@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Mono, Tag } from "./ui";
 import { Pick } from "./select";
@@ -11,6 +10,7 @@ import { NotConnected, NotBuiltValue } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { ask, type AccessEvent, type AccessLog, type Answer } from "@/lib/api/pending";
 import { readUsers } from "@/lib/api/l2";
+import { DrillLink, useDrill } from "./drill";
 
 /**
  * The access log: who opened which record, and when (`GET /api/access-log`).
@@ -59,6 +59,59 @@ function when(iso: string): string {
 const sinceOf = (w: Win): string | undefined => (w === "all" ? undefined : new Date(Date.now() - winMs(w)).toISOString());
 
 const HEADERS = ["When", "Person", "Action", "Kind", "Record", "Run"];
+
+const whoOf = (e: AccessEvent) => e.who?.name || e.who?.email || e.who?.sub || "not recorded";
+
+/** The modal's header for an access: the record, who did what and when, and the record's page when one takes it. */
+function accessModal(e: AccessEvent) {
+  return {
+    title: e.label || e.id,
+    subtitle: `${ACTION_LABEL[e.action] ?? e.action} by ${whoOf(e)} · ${when(e.at)}`,
+    href: recordHref(e) ?? undefined,
+    size: "md" as const,
+  };
+}
+
+/** A click on a control inside a row (a link, a button) is the control's; a drag that selected text is not a click. */
+function rowClick(ev: React.MouseEvent): boolean {
+  if (ev.target instanceof Element && ev.target.closest("a, button, input, select, textarea, label")) return false;
+  return !window.getSelection()?.toString();
+}
+
+/** One access in full, from the row the page holds; "—" where the log recorded nothing. */
+function AccessDetail({ e, teamUnbuilt }: { e: AccessEvent; teamUnbuilt: boolean }) {
+  const facts: [string, React.ReactNode][] = [
+    ["When", when(e.at)],
+    ["Person", whoOf(e)],
+    ["Email", e.who?.email || "—"],
+    ["Team", teamUnbuilt ? <NotBuiltValue key="team" field="events[].who.team" /> : e.who?.team || "—"],
+    ["Subject", e.who?.sub ? <Mono key="sub" className="text-[11px] break-all">{e.who.sub}</Mono> : "—"],
+    ["Action", ACTION_LABEL[e.action] ?? e.action],
+    ["Kind", KIND_LABEL[e.kind] ?? e.kind],
+    ["Record", e.label || "—"],
+    ["Record id", <Mono key="id" className="text-[11px] break-all">{e.id}</Mono>],
+    [
+      "Run",
+      e.run ? (
+        <DrillLink key="run" href={`/runs?id=${encodeURIComponent(e.run)}`} className="font-mono text-[11px] break-all underline decoration-line-strong underline-offset-2">
+          {e.run}
+        </DrillLink>
+      ) : (
+        "—"
+      ),
+    ],
+  ];
+  return (
+    <dl className="grid grid-cols-[minmax(96px,auto)_1fr] gap-x-4 gap-y-1.5 p-4 text-[12px]">
+      {facts.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-faint">{k}</dt>
+          <dd className="min-w-0 break-words text-fg">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export function AccessLogView() {
   const [subject, setSubject] = useState("");
@@ -117,6 +170,8 @@ export function AccessLogView() {
   const kindChips: Chip[] = [{ value: "", label: "Every kind", active: kind === "" }, ...KINDS.map((k) => ({ value: k.id, label: k.label, active: kind === k.id }))];
   const personOptions = [{ value: "", label: "Everyone" }, ...Object.entries(people).sort((a, b) => a[1].localeCompare(b[1])).map(([sub, name]) => ({ value: sub, label: name }))];
   const filtered = Boolean(subject || kind || win !== "7d");
+  const drill = useDrill();
+  const openEvent = (e: AccessEvent) => drill.open(<AccessDetail e={e} teamUnbuilt={teamUnbuilt} />, accessModal(e));
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -211,7 +266,14 @@ export function AccessLogView() {
                 const href = recordHref(e);
                 const name = e.label || e.id;
                 return (
-                  <tr key={`${e.at}:${e.who?.sub ?? ""}:${e.kind}:${e.id}:${i}`} className="border-b border-line align-top last:border-b-0 hover:bg-raise/40">
+                  <tr
+                    key={`${e.at}:${e.who?.sub ?? ""}:${e.kind}:${e.id}:${i}`}
+                    tabIndex={0}
+                    aria-label={`${ACTION_LABEL[e.action] ?? e.action} ${name} by ${whoOf(e)}`}
+                    onClick={(ev) => rowClick(ev) && openEvent(e)}
+                    onKeyDown={(ev) => ev.key === "Enter" && ev.target === ev.currentTarget && openEvent(e)}
+                    className="focusable cursor-pointer border-b border-line align-top last:border-b-0 hover:bg-raise/40"
+                  >
                     <td className="tnum py-2.5 pr-3 pl-4 whitespace-nowrap text-dim">{when(e.at)}</td>
                     <td className="max-w-[240px] px-3 py-2.5">
                       <span className="flex flex-col gap-0.5">
@@ -238,9 +300,22 @@ export function AccessLogView() {
                     <td className="max-w-[360px] px-3 py-2.5">
                       <span className="flex flex-col gap-0.5">
                         {href ? (
-                          <Link href={href} className="focusable w-fit max-w-full truncate rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                            {name}
-                          </Link>
+                          e.kind === "run" ? (
+                            <DrillLink href={href} className="focusable w-fit max-w-full truncate rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                              {name}
+                            </DrillLink>
+                          ) : (
+                            <DrillLink
+                              href={href}
+                              title={accessModal(e).title}
+                              subtitle={accessModal(e).subtitle}
+                              size="md"
+                              modal={() => <AccessDetail e={e} teamUnbuilt={teamUnbuilt} />}
+                              className="focusable w-fit max-w-full truncate rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+                            >
+                              {name}
+                            </DrillLink>
+                          )
                         ) : (
                           <span className="truncate text-fg">{name}</span>
                         )}
@@ -249,9 +324,9 @@ export function AccessLogView() {
                     </td>
                     <td className="max-w-[220px] py-2.5 pr-4 pl-3">
                       {e.run && e.kind !== "run" ? (
-                        <Link href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable block truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                        <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable block truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
                           {e.run}
-                        </Link>
+                        </DrillLink>
                       ) : null}
                     </td>
                   </tr>
@@ -274,6 +349,7 @@ export function AccessLogView() {
           </div>
         </div>
       </Section>
+      {drill.element}
     </div>
   );
 }

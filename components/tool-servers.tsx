@@ -9,6 +9,7 @@ import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { DigestChip } from "./digest-chip";
 import { AddServerDialog } from "./add-server-dialog";
+import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
 import { controlLabel } from "@/lib/guardrails";
 import {
@@ -301,11 +302,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
   // A tool counts as read only when its risk is set to read; unset is destructive.
   const isRead = (name: string) => risks[name] === "read";
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-line bg-canvas p-3">
-      <span className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[12px] font-semibold text-fg">{s.status === "approved" ? "Change the risks of the approved list" : "Approve the pinned list"}</span>
-        <span className="text-[11px] text-faint">a tool left unset is destructive</span>
-      </span>
+    <div className="flex flex-col gap-2">
       <span className="text-[11px] leading-[1.5] text-dim">
         Tick &ldquo;Sends data outside&rdquo; for a read tool that forwards its input.
       </span>
@@ -398,8 +395,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
  */
 function CredentialsApproval({ server: s, busy, onApprove, onCancel }: { server: RegisteredServer; busy: boolean; onApprove: () => void; onCancel: () => void }) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-line bg-canvas p-3">
-      <span className="text-[12px] font-semibold text-fg">Approve the address and its credentials</span>
+    <div className="flex flex-col gap-2">
       <span className="text-[11.5px] leading-[1.55] text-dim">
         Sends{" "}
         {s.credentials.length ? (
@@ -526,36 +522,59 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
         )}
         {s.version && <Mono className="text-[10.5px] text-faint">v{s.version}</Mono>}
         <span className="grow" />
-        {confirming ? (
-          <span className="inline-flex items-center gap-1.5">
-            <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === "delete"} onClick={() => act("delete")}>
-              Delete now
-            </Button>
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
-          </span>
-        ) : (
-          <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-            {s.status !== "refused" && (
-              <Button size="sm" variant="solid" tone={s.status === "approved" ? "neutral" : "ink"} permission="configure" disabled={!access.ok || busy !== null || deciding || approveDoor.off} title={approveDoor.why} loading={busy === "approve" || busy === "credentials"} onClick={() => setDeciding(true)}>
-                {waiting ? "Approve the address and its credentials" : s.status === "approved" ? "Change risks" : s.status === "changed" ? "Approve new list" : "Approve"}
-              </Button>
-            )}
-            <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null || rescanDoor.off || Boolean(noRescan)} title={rescanDoor.why || noRescan || undefined} loading={busy === "rescan"} onClick={() => act("rescan")}>
-              Rescan
-            </Button>
-            <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null || deleteDoor.off} title={deleteDoor.why} onClick={() => setConfirming(true)}>
-              Delete
-            </Button>
-          </span>
+        {confirming && (
+          <ConfirmModal
+            title={`Delete ${s.label}?`}
+            go="Delete now"
+            permission="configure"
+            loading={busy === "delete"}
+            onGo={() => void act("delete")}
+            onClose={() => {
+              setConfirming(false);
+              setError(null);
+            }}
+          >
+            <Mono className="block truncate text-[10.5px] text-faint">{s.id}</Mono>
+            {error && <Refusal error={error} />}
+          </ConfirmModal>
         )}
+        <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+          {s.status !== "refused" && (
+            <Button size="sm" variant="solid" tone={s.status === "approved" ? "neutral" : "ink"} permission="configure" disabled={!access.ok || busy !== null || approveDoor.off} title={approveDoor.why} loading={busy === "approve" || busy === "credentials"} onClick={() => setDeciding(true)}>
+              {waiting ? "Approve the address and its credentials" : s.status === "approved" ? "Change risks" : s.status === "changed" ? "Approve new list" : "Approve"}
+            </Button>
+          )}
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null || rescanDoor.off || Boolean(noRescan)} title={rescanDoor.why || noRescan || undefined} loading={busy === "rescan"} onClick={() => act("rescan")}>
+            Rescan
+          </Button>
+          <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null || deleteDoor.off} title={deleteDoor.why} onClick={() => setConfirming(true)}>
+            Delete
+          </Button>
+        </span>
       </div>
       {s.status !== "refused" && !access.ok && access.reason && (
         <span className="-mt-1 self-end text-[11px] text-warn">{access.reason}</span>
       )}
-      {deciding && access.ok && access.credentials && <CredentialsApproval server={s} busy={busy === "credentials"} onCancel={() => setDeciding(false)} onApprove={() => void act("credentials")} />}
-      {deciding && access.ok && !access.credentials && <RiskApproval server={s} busy={busy === "approve"} onCancel={() => setDeciding(false)} onApprove={(risks, cls, outbound) => void act("approve", { risks, cls, outbound })} />}
+      {/* Approving opens over the list: the risk table, or the credentials approval for a server whose credentials wait. */}
+      {deciding && access.ok && (
+        <DrillModal
+          title={access.credentials ? "Approve the address and its credentials" : s.status === "approved" ? "Change the risks of the approved list" : "Approve the pinned list"}
+          subtitle={access.credentials ? `${s.label} · ${s.id}` : `${s.label} · ${s.id} · a tool left unset is destructive`}
+          size={access.credentials ? "md" : "lg"}
+          onClose={() => {
+            if (busy === null) setDeciding(false);
+          }}
+        >
+          <div className="flex flex-col gap-3 p-4">
+            {access.credentials ? (
+              <CredentialsApproval server={s} busy={busy === "credentials"} onCancel={() => setDeciding(false)} onApprove={() => void act("credentials")} />
+            ) : (
+              <RiskApproval server={s} busy={busy === "approve"} onCancel={() => setDeciding(false)} onApprove={(risks, cls, outbound) => void act("approve", { risks, cls, outbound })} />
+            )}
+            {error && <Refusal error={error} />}
+          </div>
+        </DrillModal>
+      )}
 
       {where && <Mono className="block truncate text-[10.5px] text-ghost">{where}</Mono>}
       {waiting && <span className="text-[11px] leading-[1.5] text-warn">Nothing sent yet: its credentials wait for a second platform admin.</span>}
@@ -711,7 +730,7 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
       )}
 
       {notice && <p className={`text-[11.5px] leading-[1.5] ${notice.tone === "ok" ? "text-ok" : "font-medium text-err"}`}>{notice.text}</p>}
-      {error && <Refusal error={error} hideHits={s.status === "refused" && (s.last_scan?.hits.length ?? 0) > 0} />}
+      {error && !(deciding && access.ok) && <Refusal error={error} hideHits={s.status === "refused" && (s.last_scan?.hits.length ?? 0) > 0} />}
     </div>
   );
 }

@@ -18,6 +18,8 @@ import { editableDocument, retiredRefusalOf, saveAgent, type AgentSaved, type Ed
 import { UnreadFields } from "./unread-fields";
 import { runBlockers, unsupportedHeading, unsupportedReason } from "@/lib/unsupported";
 import { UnsupportedParts } from "./unsupported";
+import { DrillButton } from "./drill";
+import { NewBenchmarkModal } from "./evals";
 import { notBuilt, readConfiguration } from "@/lib/not-built";
 import { listServers } from "@/lib/api/l6";
 import { toolRisk } from "@/lib/mcp-registry";
@@ -674,9 +676,9 @@ function AgentForm({ edit, saved, onSaved }: { edit: EditableDocument; saved: Ag
         agent={a}
         actions={
           <>
-            <Button size="sm" variant="solid" tone="neutral" href={`/evals?agent=${enc}`}>
+            <DrillButton href={`/evals?agent=${enc}`} modal={(close) => <NewBenchmarkModal agent={a.id} onClose={close} />}>
               Evaluate
-            </Button>
+            </DrillButton>
             <Button size="sm" variant="solid" tone="ink" href={`/runs?agent=${enc}`} permission="run" disabled={Boolean(a.retired) || runBlockers(a.unsupported, a.version, a.deployed_version).length > 0} title={runBlockers(a.unsupported, a.version, a.deployed_version).length ? unsupportedReason(a.unsupported) : undefined}>
               Run
             </Button>

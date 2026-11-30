@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { RUN_STATE, Status, Tag, type Tone } from "./ui";
 import { FINDING_STATUSES, SEVERITIES, WORKLOADS, type Acceptance, type Finding, type FindingStatus, type Severity } from "@/lib/api/pending";
 
@@ -94,20 +94,93 @@ export function FindingStatusMark({ status }: { status: string }) {
   return <Status tone={m.tone}>{m.label}</Status>;
 }
 
-/** A run's id as a link to the run, optionally at one journal entry. */
+/*
+ * The drill-downs below are loaded on first use, not imported: drill.tsx draws the chatbot's cards, which
+ * read this file's words, and findings.tsx reads this file too, so a static import would make each load
+ * the other in a circle. Until one has loaded (at once in practice: the page has it already), the link is
+ * a plain link.
+ */
+const DrillLink = lazy(() => import("./drill").then((m) => ({ default: m.DrillLink })));
+const FindingsDrill = lazy(() => import("./findings").then((m) => ({ default: m.FindingsDrill })));
+
+/** What an href to the Findings page narrows to, in words: `SAST · High · Open · agent x · run y`. */
+export function findingsFilterLine(href: string): string {
+  const q = new URLSearchParams(href.split("?")[1] ?? "");
+  const parts: string[] = [];
+  const w = q.get("workload");
+  if (w) parts.push(workloadName(w));
+  const s = q.get("severity");
+  if (s) parts.push(severityMeta(s).label);
+  const st = q.get("status");
+  if (st) parts.push(findingStatusMeta(st).label);
+  const a = q.get("agent");
+  if (a) parts.push(`agent ${a}`);
+  const r = q.get("run");
+  if (r) parts.push(`run ${r}`);
+  const scope = q.get("scope");
+  if (scope === "mine") parts.push("runs you started");
+  if (scope === "team") parts.push("your team's runs");
+  return parts.join(" · ") || "Every finding you may see";
+}
+
+/** The findings an href to the Findings page names, as a link that opens them in a modal; Go to page is the href. */
+export function FindingsDrillLink({ href, title, className, children }: { href: string; title: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <Link href={href} className={className}>
+          {children}
+        </Link>
+      }
+    >
+      <DrillLink
+        href={href}
+        className={className}
+        title={title}
+        subtitle={findingsFilterLine(href)}
+        modal={() => (
+          <Suspense fallback={<p className="px-4 py-6 text-[12px] text-faint">Reading the findings…</p>}>
+            <FindingsDrill href={href} />
+          </Suspense>
+        )}
+      >
+        {children}
+      </DrillLink>
+    </Suspense>
+  );
+}
+
+const RUN_LINK = "focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg";
+
+/**
+ * A run's id, optionally at one journal entry. A plain click opens the run's card in a modal over the page
+ * (its Open page goes to the run, at the entry); a middle or Cmd click opens the run page in a new tab. A
+ * clickable row the link sits in never hears the click.
+ */
 export function RunLink({ run, entry, children }: { run: string; entry?: string; children?: ReactNode }) {
   const href = `/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`;
   return (
-    <Link href={href} onClick={(e) => e.stopPropagation()} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
-      {children ?? run}
-    </Link>
+    <span className="contents" onClick={(e) => e.stopPropagation()}>
+      <Suspense
+        fallback={
+          <Link href={href} className={RUN_LINK}>
+            {children ?? run}
+          </Link>
+        }
+      >
+        <DrillLink href={href} className={RUN_LINK}>
+          {children ?? run}
+        </DrillLink>
+      </Suspense>
+    </span>
   );
 }
 
 /**
  * Findings by severity as one stacked bar with its legend. The legend carries
  * the word and the figure for every severity, so the bar adds proportion and
- * nothing else. `href` makes each legend entry a link to the findings behind it.
+ * nothing else. `href` makes each legend entry open the findings behind it in
+ * a modal, with Go to page to the Findings page filtered to them.
  */
 export function SeverityBar({ counts, href }: { counts: Partial<Record<Severity, number>>; href?: (s: Severity) => string }) {
   const n = (s: Severity) => Math.max(0, Number(counts[s]) || 0);
@@ -129,9 +202,9 @@ export function SeverityBar({ counts, href }: { counts: Partial<Record<Severity,
             </>
           );
           return href ? (
-            <Link key={s} href={href(s)} className="focusable flex items-center gap-1.5 rounded-sm hover:underline">
+            <FindingsDrillLink key={s} href={href(s)} title={`${SEVERITY_META[s].label} findings`} className="focusable flex items-center gap-1.5 rounded-sm hover:underline">
               {inner}
-            </Link>
+            </FindingsDrillLink>
           ) : (
             <span key={s} className="flex items-center gap-1.5">
               {inner}

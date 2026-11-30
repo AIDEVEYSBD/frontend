@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
@@ -10,10 +9,13 @@ import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
+import { DrillLink, DrillModal, useDrill } from "./drill";
+import { EvidencePackPanel } from "./evidence";
 import { soon } from "@/lib/soon";
+import { agentHref } from "@/lib/agent-link";
 import { listAgents, type AgentSummary } from "@/lib/api/l2";
-import { OBLIGATION_STATUSES, getFrameworkView, listFrameworks, type AgentObligation, type FrameworkAgent, type FrameworkInfo, type RegulatoryView } from "@/lib/api/assurance";
-import { CONFIGURATION_META, OBLIGATION_META, frameworkLine, isUnmapped, viewCounts } from "@/lib/assurance-words";
+import { OBLIGATION_STATUSES, getFrameworkView, listFrameworks, type AgentObligation, type FrameworkAgent, type FrameworkInfo, type ObligationControl, type RegulatoryView } from "@/lib/api/assurance";
+import { CONFIGURATION_META, EMPTY_PACK_FORM, OBLIGATION_META, frameworkLine, isUnmapped, viewCounts } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
 
 /**
@@ -34,43 +36,98 @@ export function UnmappedNotice({ framework }: { framework: FrameworkInfo }) {
   return <Banner tone="warn" title={`No obligations of ${framework.short} are mapped`} />;
 }
 
-function ObligationRow({ o }: { o: AgentObligation }) {
+/** A control's firings as a link to its evidence pack: a plain click builds the pack in a modal, as the Evidence page builds it. */
+function FiringsLink({ c }: { c: ObligationControl }) {
+  const href = `/evidence?control=${encodeURIComponent(c.id)}`;
+  return (
+    <DrillLink
+      href={href}
+      title={`Evidence pack · ${c.id}`}
+      subtitle={c.title}
+      size="xl"
+      modal={() => <EvidencePackPanel form={{ ...EMPTY_PACK_FORM, control: c.id }} />}
+      className="focusable rounded-sm text-dim underline"
+    >
+      {c.firings} firing{c.firings === 1 ? "" : "s"}
+      {c.latest ? `, latest ${whenText(c.latest)}` : ""}
+    </DrillLink>
+  );
+}
+
+/** One obligation for one agent: the controls answering it, their enforcement now and their firings. */
+function ObligationDetail({ o }: { o: AgentObligation }) {
   const m = OBLIGATION_META[o.status];
   return (
-    <details className="border-b border-line last:border-b-0">
-      <summary className="focusable flex cursor-pointer flex-wrap items-center gap-2 px-3 py-1.5 text-[11.5px] hover:bg-raise/40">
+    <div className="flex flex-col gap-3 p-4">
+      <span className="flex flex-wrap items-center gap-2">
+        <Status tone={m.tone}>{m.label}</Status>
+        {o.detail && <span className="text-[12px] leading-[1.55] text-dim">{o.detail}</span>}
+      </span>
+      {o.controls.length ? (
+        <div className="overflow-x-auto rounded-md border border-line">
+          <table className="w-full min-w-[640px] border-collapse text-[11.5px]">
+            <thead>
+              <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
+                <th className="px-3 py-1.5 font-medium">Control</th>
+                <th className="px-3 py-1.5 font-medium">Enforcement now</th>
+                <th className="px-3 py-1.5 font-medium">Firings in the period</th>
+              </tr>
+            </thead>
+            <tbody>
+              {o.controls.map((c) => {
+                const conf = CONFIGURATION_META[c.configuration] ?? { label: c.configuration, tone: "neutral" as const };
+                return (
+                  <tr key={c.id} className="border-b border-line align-top last:border-0">
+                    <td className="px-3 py-1.5">
+                      <ControlRef control={c.id} />
+                      <span className="mt-0.5 block text-fg">{c.title}</span>
+                    </td>
+                    <td className="px-3 py-1.5">
+                      <span className="inline-flex">
+                        <Tag tone={conf.tone}>{conf.label}</Tag>
+                      </span>
+                      {c.detail && <span className="mt-0.5 block max-w-[46ch] leading-[1.5] text-faint">{c.detail}</span>}
+                    </td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">
+                      {c.firings === null ? <span className="text-faint">acts outside a run</span> : c.firings > 0 ? <FiringsLink c={c} /> : <span className="text-faint">no firing</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-[12px] text-faint">No control answers it.</p>
+      )}
+    </div>
+  );
+}
+
+/** An obligation's line; a click opens it in a modal with the controls behind its reading. */
+function ObligationRow({ o, agent }: { o: AgentObligation; agent: string }) {
+  const m = OBLIGATION_META[o.status];
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="focusable flex w-full cursor-pointer flex-wrap items-center gap-2 border-b border-line px-3 py-1.5 text-left text-[11.5px] last:border-b-0 hover:bg-raise/40"
+      >
         <span className="font-mono text-[10.5px] text-mist">{o.ref}</span>
         <span className="text-fg">{o.name}</span>
         <span className="grow" />
         <span title={o.detail || undefined} className="inline-flex">
           <Status tone={m.tone}>{m.label}</Status>
         </span>
-      </summary>
-      <ul className="flex flex-col gap-1 border-t border-line bg-raise/20 px-3 py-2">
-        {o.controls.map((c) => {
-          const conf = CONFIGURATION_META[c.configuration] ?? { label: c.configuration, tone: "neutral" as const };
-          return (
-            <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
-              <ControlRef control={c.id} />
-              <span className="text-fg">{c.title}</span>
-              <span title={c.detail || undefined} className="inline-flex">
-                <Tag tone={conf.tone}>{conf.label}</Tag>
-              </span>
-              {c.firings === null ? (
-                <span className="text-faint">acts outside a run</span>
-              ) : c.firings > 0 ? (
-                <Link href={`/evidence?control=${encodeURIComponent(c.id)}`} className="focusable rounded-sm text-dim underline">
-                  {c.firings} firing{c.firings === 1 ? "" : "s"}
-                  {c.latest ? `, latest ${whenText(c.latest)}` : ""}
-                </Link>
-              ) : (
-                <span className="text-faint">no firing</span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+      </button>
+      {open && (
+        <DrillModal title={`${o.ref} · ${o.name}`} subtitle={`${agent} · ${o.controls.length} control${o.controls.length === 1 ? "" : "s"} answering it`} size="lg" onClose={() => setOpen(false)}>
+          <ObligationDetail o={o} />
+        </DrillModal>
+      )}
+    </>
   );
 }
 
@@ -78,15 +135,15 @@ function AgentCard({ a }: { a: FrameworkAgent }) {
   return (
     <div className="overflow-hidden rounded-md border border-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/40 px-3 py-2">
-        <Link href={`/lifecycle?agent=${encodeURIComponent(a.agent)}`} className="focusable rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
+        <DrillLink href={agentHref(a.agent)} className="focusable rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
           {a.agent}
-        </Link>
+        </DrillLink>
         {a.deployed && <Tag>deployed version {a.deployed.version}</Tag>}
         <span className="grow" />
         <span className="text-[10.5px] text-faint">{OBLIGATION_STATUSES.filter((s) => a.summary[s]).map((s) => `${a.summary[s]} ${OBLIGATION_META[s].label.toLowerCase()}`).join(" · ") || "no obligations mapped"}</span>
       </div>
       {a.obligations.length ? (
-        a.obligations.map((o) => <ObligationRow key={`${o.ref}:${o.name}`} o={o} />)
+        a.obligations.map((o) => <ObligationRow key={`${o.ref}:${o.name}`} o={o} agent={a.agent} />)
       ) : (
         <p className="px-3 py-2 text-[11px] text-faint">No obligations mapped.</p>
       )}
@@ -123,6 +180,7 @@ export function FrameworkViewPanel({ view }: { view: RegulatoryView }) {
 function FrameworksPage() {
   const params = useSearchParams();
   const router = useRouter();
+  const drill = useDrill();
   const [frameworks, setFrameworks] = useState<FrameworkInfo[] | null>(null);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
@@ -196,7 +254,7 @@ function FrameworksPage() {
                     <li key={f.id}>
                       <button
                         type="button"
-                        onClick={() => router.push(`/frameworks?name=${encodeURIComponent(f.id)}`)}
+                        onClick={() => router.push(`/frameworks?name=${encodeURIComponent(f.id)}`, { scroll: false })}
                         className={`focusable flex w-full cursor-pointer flex-col rounded-sm px-2 py-1.5 text-left hover:bg-raise/40 ${f.id === name ? "bg-raise/60" : ""}`}
                       >
                         <span className="text-[12px] font-medium text-fg">{f.short}</span>
@@ -215,7 +273,19 @@ function FrameworksPage() {
           meta={view ? `${view.count} agent${view.count === 1 ? "" : "s"}` : error ? "not read" : frameworks?.length === 0 ? undefined : name ? "reading…" : "pick one"}
           action={
             name ? (
-              <Button size="sm" variant="solid" tone="neutral" disabled={!view || isUnmapped(view.framework)} href={`/evidence?framework=${encodeURIComponent(name)}`}>
+              <Button
+                size="sm"
+                variant="solid"
+                tone="neutral"
+                disabled={!view || isUnmapped(view.framework)}
+                onClick={() =>
+                  drill.open(<EvidencePackPanel form={{ ...EMPTY_PACK_FORM, framework: name }} />, {
+                    title: `Evidence pack · ${view?.framework.short ?? name}`,
+                    subtitle: view?.framework.name,
+                    href: `/evidence?framework=${encodeURIComponent(name)}`,
+                  })
+                }
+              >
                 Evidence pack
               </Button>
             ) : quietDown ? (
@@ -239,6 +309,7 @@ function FrameworksPage() {
           {view ? <FrameworkViewPanel view={view} /> : busy ? <p className="text-[12px] text-faint">Reading…</p> : quietDown ? <p className="text-[12px] text-faint">Not read.</p> : null}
         </Section>
       </div>
+      {drill.element}
     </div>
   );
 }

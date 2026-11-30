@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "@/lib/api/client";
 import { listAttention, listGates, type AttentionItem, type Gate } from "@/lib/api/l5";
+import { listRuns } from "@/lib/api/l2";
+import type { RunRow } from "@/lib/api/client";
 import { agentHref } from "@/lib/agent-link";
 import { ATTENTION_LABEL, orderAttention } from "@/lib/gates";
 import { soon } from "@/lib/soon";
@@ -191,6 +193,38 @@ export function useWaiting(everyMs = 15_000): { gates: Gate[] | null; gatesError
   return state;
 }
 
+/* ═══════════════════ the run ledger, for a drill-down ═══════════════════ */
+
+/** `GET /api/runs`, read once when a drill-down that lists runs opens: the rows, or the ledger's own words when it could not be read. */
+export function useRunLedger(): { runs: RunRow[] | null; error: string } {
+  const [state, setState] = useState<{ runs: RunRow[] | null; error: string }>({ runs: null, error: "" });
+  useEffect(() => {
+    let stop = false;
+    const cancel = soon(() => {
+      listRuns()
+        .then((runs) => !stop && setState({ runs, error: "" }))
+        .catch((e) => !stop && setState({ runs: null, error: message(e) }));
+    });
+    return () => {
+      stop = true;
+      cancel();
+    };
+  }, []);
+  return state;
+}
+
+/**
+ * The ledger's rows a figure counts: production's runs (no canary shadow) created at or after the window's
+ * start (`since`, the estate answer's own; null for every run), in the states asked for (every state when
+ * none), newest first. The cut `GET /api/estate` makes, so the list is the runs behind the figure.
+ */
+export function runsIn(runs: readonly RunRow[], since: string | null, states?: readonly string[]): RunRow[] {
+  const from = since ? Date.parse(since) : NaN;
+  return runs
+    .filter((r) => !r.shadow && (Number.isNaN(from) || Date.parse(r.at) >= from) && (!states?.length || states.includes(r.state)))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
+}
+
 /* ═══════════════════ rankings ═══════════════════ */
 
 export interface RankRow {
@@ -249,6 +283,10 @@ export interface Need {
   age: number | null;
   /** Where it is cleared. */
   href: string;
+  /** The attention queue's row it was read from; absent for a gate only the approvals inbox listed. */
+  item?: AttentionItem;
+  /** The run it stands in front of; "" when it names none. */
+  run: string;
 }
 
 const NEED_TONE: Record<AttentionItem["kind"], Tone> = {
@@ -287,6 +325,8 @@ export function needsOf(attention: readonly AttentionItem[] | null, gates: reado
     agent: a.agent,
     age: a.age_s * 1000,
     href: a.kind === "gate" ? "/approvals" : "/control",
+    item: a,
+    run: a.run ?? "",
   }));
   const listed = new Set((attention ?? []).filter((a) => a.kind === "gate" && a.run).map((a) => a.run));
   const waiting = (g: Gate) => (g.waiting_since ? Date.parse(g.waiting_since) : NaN);
@@ -300,6 +340,7 @@ export function needsOf(attention: readonly AttentionItem[] | null, gates: reado
       agent: g.agent,
       age: Number.isNaN(waiting(g)) ? null : now - waiting(g),
       href: "/approvals",
+      run: g.run,
     });
   }
   return out;

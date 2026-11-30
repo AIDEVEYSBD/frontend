@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { Button, Status } from "./ui";
+import { DrillLink, DrillModal } from "./drill";
+import { EvalRunLink } from "./evals";
 import { Banner, EmptyState } from "./overlays";
 import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { DigestChip } from "./digest-chip";
-import { RunLink, SeverityTag, acceptanceStatusMeta, count, shortWhen, workloadName } from "./finding-marks";
+import { SeverityTag, acceptanceStatusMeta, count, shortWhen, workloadName } from "./finding-marks";
 import { CloseIssueDialog, CriteriaDialog, DIRECTION_WORDS, IssueDialog, ResultDialog, SignDialog } from "./acceptance-dialogs";
 import { hueFor } from "@/lib/hue";
 import { useSession } from "@/lib/use-session";
@@ -95,17 +96,18 @@ function Measured({ c }: { c: AcceptanceCriterion }) {
   if (!c.run && !c.eval_run && !c.entered_by && !c.measured_at) return <span className="text-faint">nothing entered</span>;
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
+      {/* The run and the eval run each open in a modal over the record; their pages are a second click away. */}
       {c.run && (
         <span className="break-all">
-          <RunLink run={c.run} />
+          <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
+            {c.run}
+          </DrillLink>
         </span>
       )}
       {c.eval_run && (
         <span className="text-dim">
           from eval run{" "}
-          <Link href="/evals" className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg">
-            {c.eval_run}
-          </Link>
+          <EvalRunLink id={c.eval_run} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg" />
         </span>
       )}
       {(c.entered_by || c.measured_at) && (
@@ -247,9 +249,7 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
           {r.eval_run && (
             <p className="text-[11.5px] text-faint">
               Results written by eval run{" "}
-              <Link href="/evals" className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg">
-                {r.eval_run}
-              </Link>
+              <EvalRunLink id={r.eval_run} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg" />
               .
             </p>
           )}
@@ -345,6 +345,27 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
       {open?.kind === "close" && <CloseIssueDialog record={r} issue={open.issue} onDone={done} onClose={() => setOpen(null)} />}
       {open?.kind === "sign" && <SignDialog record={r} name={name} signoff={open.signoff} onDone={done} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/**
+ * One use case's acceptance record in a modal over the page the person is on (for a link that names
+ * `/acceptance#<use case>`): the record as `GET /api/acceptance` returns it, with the same writes as on its page.
+ */
+export function AcceptanceRecordModal({ useCase, name, onClose }: { useCase: string; name?: string; onClose: () => void }) {
+  const { answer, reload } = useDoor<AcceptanceList>("acceptance");
+  const { session } = useSession();
+  const record = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? (answer.data.use_cases.find((r) => r.use_case === useCase) ?? null) : null;
+  return (
+    <DrillModal title={name || workloadName(useCase)} subtitle={`acceptance record · ${useCase}`} href={`/acceptance#${encodeURIComponent(useCase)}`} size="xl" onClose={onClose}>
+      <div className="p-4">
+        {answer === null && <p className="text-[12px] text-faint">Reading the acceptance record…</p>}
+        {answer?.state === "error" && <Banner tone="err" title="Could not read the acceptance records">{answer.message}</Banner>}
+        {answer?.state === "pending" && <NotConnected door={answer.door} />}
+        {answer?.state === "ok" && !record && <p className="text-[12px] text-faint">{name || useCase} has no acceptance record yet.</p>}
+        {record && <AcceptanceRecord record={record} name={name} me={session?.email ?? ""} onChanged={reload} />}
+      </div>
+    </DrillModal>
   );
 }
 

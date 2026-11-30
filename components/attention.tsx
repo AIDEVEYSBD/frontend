@@ -1,10 +1,9 @@
 "use client";
 import { Failure } from "./pending";
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
+import { DrillLink, RecordModal, isRecordHref, useDrill } from "./drill";
 import { KillDialog } from "./kill-dialog";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
@@ -105,9 +104,9 @@ const KIND_TONE: Record<AttentionItem["kind"], "warn" | "err" | "queue" | "run">
 };
 
 const RunLink = ({ run }: { run: string }) => (
-  <Link href={`/runs?id=${encodeURIComponent(run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+  <DrillLink href={`/runs?id=${encodeURIComponent(run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
     {run}
-  </Link>
+  </DrillLink>
 );
 
 /** One end of a side channel: who, in which record, and the sub-run inside it when there was one. */
@@ -170,6 +169,38 @@ export function AttentionLinks({ item }: { item: AttentionItem }) {
 
 const HOLDS_TONE: Record<string, "err" | "warn"> = { sink: "err", destructive: "err", risky: "warn", write: "warn" };
 
+function Fact({ k, v }: { k: string; v: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[132px_minmax(0,1fr)] items-baseline gap-3 border-b border-line px-4 py-2 last:border-b-0">
+      <span className="text-[11px] text-faint">{k}</span>
+      <span className="min-w-0 text-[12px] leading-[1.5] break-words text-fg">{v}</span>
+    </div>
+  );
+}
+
+/** One row of the queue in a drill-down: what the row says and the records it links. Its page, when it has one, is the modal's Go to page. */
+function AttentionDetail({ item: it }: { item: AttentionItem }) {
+  const now = useNow();
+  const dl = countdown(it.deadline, now);
+  return (
+    <div className="flex flex-col">
+      <Fact k="Kind" v={<Status tone={KIND_TONE[it.kind]}>{ATTENTION_LABEL[it.kind]}</Status>} />
+      <Fact k="Agent" v={it.agent || "—"} />
+      <Fact k="Run" v={it.run ? <RunLink run={it.run} /> : "—"} />
+      {it.job && <Fact k="Job" v={<Mono className="text-[11px]">{it.job}</Mono>} />}
+      <Fact k="Detail" v={it.detail || "—"} />
+      <Fact k="Severity" v={<span className="tnum">S{Math.round(it.severity)}/10</span>} />
+      <Fact k="Raised" v={<span className="tnum">{it.since ? `${new Date(it.since).toLocaleString("en-GB")} · ` : ""}{ago(it.age_s)} old</span>} />
+      {it.deadline && <Fact k="Deadline" v={<span className={`tnum ${dl.overdue ? "text-err" : dl.soon ? "text-warn" : ""}`}>{dl.overdue ? dl.text : `${dl.text} left`}</span>} />}
+      {it.holds && <Fact k="Stands in front of" v={<Tag tone={HOLDS_TONE[it.holds] ?? "warn"}>{HOLDS_LABEL[it.holds] ?? it.holds}</Tag>} />}
+      <Fact k="Clears with" v={it.action.says || attentionVerb(it)} />
+      <div className="px-4 py-2.5 empty:hidden">
+        <AttentionLinks item={it} />
+      </div>
+    </div>
+  );
+}
+
 /** The words for a kind, when the platform names it in `not_built`; any other key is said as written. */
 const NOT_BUILT_KIND: Record<string, string> = { budget: "budget breaches", drift: "drift" };
 
@@ -222,8 +253,22 @@ export function AttentionPanel({
   /** The lockdown or an agent's hold changed from a row: the page reads them again. */
   onLockdown?: () => void;
 }) {
-  const router = useRouter();
   const { items, notBuilt, truncated, error, readAt, reload } = useAttention();
+  /* A row's thing, over the page: the record's card when its page is one record (a run, an agent, a finding), else the row
+     itself, its page the modal's Go to page. Approvals is not one record: a budget hold opens it, and its card lists gates. */
+  const drill = useDrill();
+  const openItem = (item: AttentionItem, href: string | null) => {
+    if (href && isRecordHref(href) && !href.startsWith("/approvals")) {
+      drill.open((close) => <RecordModal href={href} onClose={close} />);
+      return;
+    }
+    drill.open(<AttentionDetail item={item} />, {
+      title: item.title || `${item.kind} on ${item.agent}`,
+      subtitle: [ATTENTION_LABEL[item.kind], item.agent].filter(Boolean).join(" · "),
+      href: href ?? undefined,
+      size: "md",
+    });
+  };
   const now = useNow();
   const [busy, setBusy] = useState<string | null>(null);
   /* What a re-read port answered, by row: kept under the row until the row clears. */
@@ -247,9 +292,9 @@ export function AttentionPanel({
       return;
     }
     if (a.kind === "open") {
-      if (a.href) router.push(a.href);
+      if (a.href) openItem(item, a.href);
       else if (run) onOpenRun(run);
-      else if (item.agent) router.push(`/runs?agent=${encodeURIComponent(item.agent)}`);
+      else if (item.agent) openItem(item, `/runs?agent=${encodeURIComponent(item.agent)}`);
       else onNotice(a.says || item.title);
       return;
     }
@@ -312,6 +357,7 @@ export function AttentionPanel({
   const off = Boolean(error) && !items?.length;
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
+      {drill.element}
       {killAsk && killAsk.run && (
         <KillDialog
           title="Kill the run the guardian flagged?"
@@ -490,8 +536,8 @@ export function AttentionPanel({
                   onClick={() => {
                     const run = openableRun(it);
                     if (run) onOpenRun(run);
-                    else if (it.action.href) router.push(it.action.href);
-                    else if (it.agent) router.push(`/runs?agent=${encodeURIComponent(it.agent)}`);
+                    else if (it.action.href) openItem(it, it.action.href);
+                    else if (it.agent) openItem(it, `/runs?agent=${encodeURIComponent(it.agent)}`);
                     else onNotice(it.action.says || it.title);
                   }}
                   className="focusable flex min-w-0 cursor-pointer flex-col text-left"

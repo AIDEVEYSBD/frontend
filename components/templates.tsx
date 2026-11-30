@@ -8,6 +8,7 @@ import { Banner } from "./overlays";
 import { Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
 import { SpecDiffView } from "./versions";
+import { DrillLink, DrillModal } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
@@ -71,9 +72,16 @@ export function LineageView({ lineage }: { lineage: Lineage }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] text-faint">Cut from</span>
-        <Link href={`/templates?id=${encodeURIComponent(t.id)}`} className="focusable rounded-sm text-[12.5px] font-semibold text-fg underline">
+        <DrillLink
+          href={`/templates?id=${encodeURIComponent(t.id)}`}
+          title={t.name}
+          subtitle={<span className="font-mono">{t.id}</span>}
+          size="lg"
+          modal={() => <TemplatePeek id={t.id} />}
+          className="focusable rounded-sm text-[12.5px] font-semibold text-fg underline"
+        >
           {t.name}
-        </Link>
+        </DrillLink>
         <Status tone={TONE[meta.tone]}>{meta.label}</Status>
         <Mono className="text-[10.5px] text-dim">
           {t.id} · {shortDigest(lineage.template_digest)}
@@ -95,6 +103,32 @@ export function LineageView({ lineage }: { lineage: Lineage }) {
           quietNote="Nothing moved from the template except the agent's id."
         />
       </div>
+    </div>
+  );
+}
+
+/** One template, read by its id, as a modal's body: its params and document. */
+function TemplatePeek({ id }: { id: string }) {
+  const [doc, setDoc] = useState<TemplateDocument | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stop = false;
+    getTemplate(id)
+      .then((d) => {
+        if (stop) return;
+        setDoc(d);
+        setError("");
+      })
+      .catch((e) => {
+        if (!stop) setError((e as Error).message);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [id]);
+  return (
+    <div className="p-4">
+      {error ? <span className="text-[11.5px] text-err">The template could not be read: {error}</span> : doc ? <TemplateDetailView template={doc} /> : <p className="text-[12px] text-faint">Reading the template…</p>}
     </div>
   );
 }
@@ -181,7 +215,7 @@ export function TemplateDetailView({ template }: { template: TemplateDocument })
 
 /* ═══════════════════ the forms ═══════════════════ */
 
-function MakeTemplateForm({ agents, onMade }: { agents: AgentSummary[]; onMade: (t: TemplateView) => void }) {
+function MakeTemplateForm({ agents, onMade, onCancel }: { agents: AgentSummary[]; onMade: (t: TemplateView) => void; onCancel: () => void }) {
   const [agent, setAgent] = useState("");
   const [versions, setVersions] = useState<VersionView[]>([]);
   const [version, setVersion] = useState<number | null>(null);
@@ -213,11 +247,7 @@ function MakeTemplateForm({ agents, onMade }: { agents: AgentSummary[]; onMade: 
   }, [agent]);
   const problem = !agent ? "pick the agent" : version === null ? "pick a saved version" : !name.trim() ? "name the template" : "";
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-line bg-canvas/60 p-3">
-      <span className="text-[12.5px] font-semibold text-fg">Make a template from a saved version</span>
-      <span className="text-[11.5px] leading-[1.5] text-dim">
-        Copies the version&rsquo;s document; a cut fills its <span className="font-mono">{"${param:name}"}</span> references.
-      </span>
+    <div className="flex flex-col gap-3 p-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Agent">
           <Pick value={agent} onChange={setAgent} options={[{ value: "", label: "Pick an agent" }, ...agents.map((a) => ({ value: a.id, label: `${a.name} · ${a.id}` }))]} />
@@ -236,8 +266,10 @@ function MakeTemplateForm({ agents, onMade }: { agents: AgentSummary[]; onMade: 
       {versionsError && <span className="text-[11.5px] text-err">The versions could not be read: {versionsError}</span>}
       {tried && problem && <span className="text-[11px] text-err">{problem}</span>}
       {error && (<span className="text-[11.5px] text-err">{error}</span>)}
-      <span className="flex items-center gap-2">
-        <span className="grow" />
+      <span className="flex items-center justify-end gap-2 border-t border-line pt-3">
+        <Button size="sm" variant="solid" tone="err" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
         <Button
           size="sm"
           variant="solid"
@@ -394,6 +426,27 @@ function TemplatesPage() {
   const [doc, setDoc] = useState<TemplateDocument | null>(null);
   const [docError, setDocError] = useState("");
   const [cut, setCut] = useState<AgentCut | null>(null);
+  /** The template open in a modal over the list: a click on a row, or `?id=` in the address (a link from an agent's lineage). */
+  const [openId, setOpenId] = useState<string | null>(selected);
+  const [seed, setSeed] = useState(selected);
+  if (seed !== selected) {
+    setSeed(selected);
+    setOpenId(selected);
+  }
+  /** Making a template is a dialog over the page. */
+  const [making, setMaking] = useState(false);
+  const openTemplate = (id: string) => {
+    setCut(null);
+    setDoc(null);
+    setDocError("");
+    setOpenId(id);
+  };
+  const closeTemplate = () => {
+    setOpenId(null);
+    setCut(null);
+    // Opened from the address: closing it leaves the list's own address, without moving the page.
+    if (selected) router.replace("/templates", { scroll: false });
+  };
 
   const load = useCallback(async () => {
     try {
@@ -411,20 +464,20 @@ function TemplatesPage() {
       .catch(() => setAgents([]));
   }, []);
   const loadDoc = useCallback(async () => {
-    if (!selected) return;
+    if (!openId) return;
     try {
-      setDoc(await getTemplate(selected));
+      setDoc(await getTemplate(openId));
       setDocError("");
     } catch (e) {
       setDoc(null);
       setDocError((e as Error).message);
     }
-  }, [selected]);
+  }, [openId]);
   useEffect(() => soon(loadDoc), [loadDoc]);
 
   const who: Reviewer | null = session ? { name: session.name, email: session.email, sub: session.sub, roles: session.roles, appRoles: session.appRoles, groups: session.groups } : null;
   const existing = useMemo(() => agents.map((a) => a.id), [agents]);
-  const shown = doc && doc.id === selected ? doc : null;
+  const shown = doc && doc.id === openId ? doc : null;
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7" data-hue="blue">
@@ -438,71 +491,90 @@ function TemplatesPage() {
         </Banner>
       )}
       {/* With the list unread, the failure above is said once and the layout is drawn empty; an unread list is not shown as "0 on record". */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <Section title="Templates" meta={error ? "not read" : list ? `${list.count} on record${list.role ? ` · a certifier holds one of: ${list.role}` : ""}` : undefined}>
-          <div className="flex items-center gap-1">
-            {STATE_FILTERS.map((f) => (
-              <button
-                key={f.value || "all"}
-                type="button"
-                onClick={() => setState(f.value)}
-                aria-pressed={state === f.value}
-                className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${state === f.value ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          {error ? <p className="text-[12px] text-faint">Not read.</p> : list ? <TemplatesListView list={list} selected={selected} onSelect={(id) => router.push(`/templates?id=${encodeURIComponent(id)}`)} /> : <p className="text-[12px] text-faint">Reading the templates…</p>}
+      <Section title="Templates" meta={error ? "not read" : list ? `${list.count} on record${list.role ? ` · a certifier holds one of: ${list.role}` : ""}` : undefined}>
+        <div className="flex flex-wrap items-center gap-1">
+          {STATE_FILTERS.map((f) => (
+            <button
+              key={f.value || "all"}
+              type="button"
+              onClick={() => setState(f.value)}
+              aria-pressed={state === f.value}
+              className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${state === f.value ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+            >
+              {f.label}
+            </button>
+          ))}
+          <span className="grow" />
+          <Button size="sm" variant="solid" tone="ink" permission="deploy" onClick={() => setMaking(true)}>
+            Make a template…
+          </Button>
+        </div>
+        {error ? <p className="text-[12px] text-faint">Not read.</p> : list ? <TemplatesListView list={list} selected={openId} onSelect={openTemplate} /> : <p className="text-[12px] text-faint">Reading the templates…</p>}
+      </Section>
+
+      {making && (
+        <DrillModal
+          title="Make a template from a saved version"
+          subtitle={<>Copies the version&rsquo;s document; a cut fills its <span className="font-mono">{"${param:name}"}</span> references.</>}
+          size="lg"
+          onClose={() => setMaking(false)}
+        >
           <MakeTemplateForm
             agents={agents}
+            onCancel={() => setMaking(false)}
             onMade={(t) => {
               void load();
-              router.push(`/templates?id=${encodeURIComponent(t.id)}`);
+              setMaking(false);
+              openTemplate(t.id);
             }}
           />
-        </Section>
-        <Section title="Template" meta={shown ? shown.id : selected ? "reading…" : "pick one"}>
-          {!selected && <p className="text-[12px] text-faint">Pick a template to certify it or cut an agent.</p>}
-          {docError && (<span className="text-[11.5px] text-err">{docError}</span>)}
-          {shown && (
-            <>
-              <TemplateDetailView template={shown} />
-              {cut && (
-                <Banner tone="ok" title={`Cut ${cut.id}, version ${cut.version ?? "?"}`}>
-                  Saved from {shown.name}
-                  {cut.lineage ? ` at digest ${shortDigest(cut.lineage.template_digest)}` : ""}; it is not deployed.{" "}
-                  <Link href={`/lifecycle?agent=${encodeURIComponent(cut.id)}`} className="focusable rounded-sm font-medium text-fg underline">
-                    Its lifecycle and lineage
-                  </Link>
-                </Banner>
-              )}
-              {shown.state !== "certified" ? (
-                <CertifyForm
-                  template={shown}
-                  role={list?.role ?? ""}
-                  who={who}
-                  onDone={() => {
-                    void load();
-                    void loadDoc();
-                  }}
-                />
-              ) : (
-                <CutAgentForm
-                  template={shown}
-                  existing={existing}
-                  onCut={(c) => {
-                    setCut(c);
-                    listAgents()
-                      .then(setAgents)
-                      .catch(() => {});
-                  }}
-                />
-              )}
-            </>
-          )}
-        </Section>
-      </div>
+        </DrillModal>
+      )}
+
+      {openId && (
+        <DrillModal title={shown?.name ?? openId} subtitle={shown ? <span className="font-mono">{shown.id}</span> : undefined} size="lg" onClose={closeTemplate}>
+          <div className="flex flex-col gap-3 p-4">
+            {docError && <span className="text-[11.5px] text-err">The template could not be read: {docError}</span>}
+            {!shown && !docError && <p className="text-[12px] text-faint">Reading the template…</p>}
+            {shown && (
+              <>
+                <TemplateDetailView template={shown} />
+                {cut && (
+                  <Banner tone="ok" title={`Cut ${cut.id}, version ${cut.version ?? "?"}`}>
+                    Saved from {shown.name}
+                    {cut.lineage ? ` at digest ${shortDigest(cut.lineage.template_digest)}` : ""}; it is not deployed.{" "}
+                    <Link href={`/lifecycle?agent=${encodeURIComponent(cut.id)}`} className="focusable rounded-sm font-medium text-fg underline">
+                      Its lifecycle and lineage
+                    </Link>
+                  </Banner>
+                )}
+                {shown.state !== "certified" ? (
+                  <CertifyForm
+                    template={shown}
+                    role={list?.role ?? ""}
+                    who={who}
+                    onDone={() => {
+                      void load();
+                      void loadDoc();
+                    }}
+                  />
+                ) : (
+                  <CutAgentForm
+                    template={shown}
+                    existing={existing}
+                    onCut={(c) => {
+                      setCut(c);
+                      listAgents()
+                        .then(setAgents)
+                        .catch(() => {});
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </DrillModal>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { Failure } from "./pending";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Mono, Status, Tag } from "./ui";
@@ -10,6 +10,7 @@ import { GroupHeader } from "./page-tabs";
 import { Field, Input } from "./forms";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
+import { DrillLink, DrillModal } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { DoorError, type Gate } from "@/lib/api/l5";
@@ -56,12 +57,19 @@ import {
  * written with, never for a run an attached agent reported. Beside them, the
  * registers a records backend wrote to, each item with its state and every
  * run that wrote it. Filters by state, agent and run (`?state=&agent=&run=`,
- * so a run's page can link here). Reviewing is the report gate's answer in
+ * so a run's page can link here). A deliverable and a register open in a
+ * modal over the lists, the address unchanged; `?id=` and `?register=` open
+ * one on arrival. Reviewing is the report gate's answer in
  * the inbox (components/approve.tsx), not a button here. The doors are the
  * backend's (lib/api/l8b.ts); the words lib/deliverables.ts's.
  */
 
 const TONE = (state: string) => deliverableStateMeta(state).tone;
+
+/** A left click with no modifier: the one a modal takes over. Any other click opens the link as a link. */
+const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+export const deliverableHref = (id: string) => `/deliverables?id=${encodeURIComponent(id)}`;
 
 function Section({ title, meta, children }: { title: string; meta?: string; children: React.ReactNode }) {
   return (
@@ -143,9 +151,9 @@ export function ReportGateDeliverables({ gate }: { gate: Pick<Gate, "control" | 
             <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 last:border-b-0">
               <span className="flex min-w-0 grow flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
-                  <Link href={`/deliverables?id=${encodeURIComponent(d.id)}`} className="focusable rounded-sm text-[12px] font-medium text-fg hover:underline">
+                  <DeliverableLink id={d.id} title={d.title} className="focusable rounded-sm text-[12px] font-medium text-fg hover:underline">
                     {d.title}
-                  </Link>
+                  </DeliverableLink>
                   <Status tone={TONE(d.current_state || d.state)}>{deliverableStateMeta(d.current_state || d.state).label}</Status>
                 </span>
                 <span className="text-[10.5px] text-faint">{gateDeliverableLine(d)}</span>
@@ -195,16 +203,16 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
   );
 }
 
-/** One deliverable: its state, history and file. Presentational. */
-export function DeliverableDetailView({ deliverable }: { deliverable: DeliverableView }) {
+/** One deliverable: its state, history and file. Presentational. `heading` false leaves the title and id to a modal's header. */
+export function DeliverableDetailView({ deliverable, heading = true }: { deliverable: DeliverableView; heading?: boolean }) {
   const d = deliverable;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[14px] font-semibold text-fg">{d.title}</span>
+        {heading && <span className="text-[14px] font-semibold text-fg">{d.title}</span>}
         <Status tone={TONE(d.state)}>{deliverableStateMeta(d.state).label}</Status>
         <Tag>{d.kind}</Tag>
-        <Mono className="text-[10.5px] text-faint">{d.id}</Mono>
+        {heading && <Mono className="text-[10.5px] text-faint">{d.id}</Mono>}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-dim">
         <span>{deliverableLine(d)}</span>
@@ -213,9 +221,9 @@ export function DeliverableDetailView({ deliverable }: { deliverable: Deliverabl
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-faint">
         <span>
           {d.agent}, run{" "}
-          <Link href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+          <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
             {d.run}
-          </Link>
+          </DrillLink>
           {d.node ? `, node ${d.node}` : ""}
           {d.sub_run ? `, sub-run ${d.sub_run}` : ""}
         </span>
@@ -230,10 +238,10 @@ export function DeliverableDetailView({ deliverable }: { deliverable: Deliverabl
               <span className={h.applied ? "text-dim" : "text-faint"}>{historyLine(h)}</span>
               {h.entry &&
                 (h.applied ? (
-                  // The step's journal entry, in the run that wrote the deliverable: the link opens the run on it.
-                  <Link href={`/runs?id=${encodeURIComponent(d.run)}&entry=${encodeURIComponent(h.entry)}`} title="Open the run at this journal entry" className="focusable rounded-sm font-mono text-[9.5px] text-dim hover:underline">
+                  // The step's journal entry, in the run that wrote the deliverable: the run's card opens, and its Open page goes to the entry.
+                  <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}&entry=${encodeURIComponent(h.entry)}`} className="focusable rounded-sm font-mono text-[9.5px] text-dim hover:underline">
                     entry {h.entry}
-                  </Link>
+                  </DrillLink>
                 ) : (
                   <Mono className="text-[9.5px] text-ghost">entry {h.entry}</Mono>
                 ))}
@@ -290,15 +298,121 @@ export function RegisterItemsView({ items }: { items: RegisterItems }) {
             <span className="flex flex-wrap gap-x-2 text-[10px] text-faint">
               written by:
               {i.history.map((h, k) => (
-                <Link key={`${h.entry}-${k}`} href={`/runs?id=${encodeURIComponent(h.run)}${h.entry ? `&entry=${encodeURIComponent(h.entry)}` : ""}`} title={h.entry ? `Open the run at entry ${h.entry}` : undefined} className="focusable rounded-sm font-mono hover:underline">
+                <DrillLink key={`${h.entry}-${k}`} href={`/runs?id=${encodeURIComponent(h.run)}${h.entry ? `&entry=${encodeURIComponent(h.entry)}` : ""}`} className="focusable rounded-sm font-mono hover:underline">
                   {h.run}
-                </Link>
+                </DrillLink>
               ))}
             </span>
           )}
         </li>
       ))}
     </ul>
+  );
+}
+
+/* ═══════════════════ the modals ═══════════════════ */
+
+/**
+ * One deliverable in a modal: its state, history and file, read from its door.
+ * `title` is what the caller already knows of it, shown until the door answers;
+ * `href`, given, is the modal's Go to page.
+ */
+export function DeliverableModal({ id, title, href, onClose }: { id: string; title?: string; href?: string; onClose: () => void }) {
+  const [detail, setDetail] = useState<DeliverableView | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stop = false;
+    getDeliverable(id)
+      .then((d) => {
+        if (stop) return;
+        setDetail(d);
+        setError("");
+      })
+      .catch((e: Error) => !stop && setError(e.message));
+    return () => {
+      stop = true;
+    };
+  }, [id]);
+  return (
+    <DrillModal title={detail?.title || title || "Deliverable"} subtitle={<span className="font-mono text-[10.5px] break-all">{id}</span>} href={href} size="lg" onClose={onClose}>
+      <div className="flex flex-col gap-3 p-4">
+        {!detail && !error && <p className="text-[12px] text-faint">Reading the deliverable…</p>}
+        {error && <Failure inline what="This deliverable could not be read" message={error} />}
+        {detail && <DeliverableDetailView deliverable={detail} heading={false} />}
+      </div>
+    </DrillModal>
+  );
+}
+
+/** A deliverable's title as a link that keeps its href (a new tab opens the page) and opens the deliverable in a modal on a plain click. */
+export function DeliverableLink({ id, title, className, children }: { id: string; title?: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const href = deliverableHref(id);
+  return (
+    <>
+      <Link
+        href={href}
+        prefetch={false}
+        data-drill-link=""
+        className={className}
+        onClick={(e) => {
+          if (!plainClick(e)) return;
+          e.preventDefault();
+          setOpen(true);
+        }}
+      >
+        {children}
+      </Link>
+      {open && <DeliverableModal id={id} title={title} href={href} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** One register in a modal: its items with their states and the runs that wrote them, filtered by state. */
+export function RegisterModal({ name, onClose }: { name: string; onClose: () => void }) {
+  const [itemState, setItemState] = useState("");
+  const [items, setItems] = useState<RegisterItems | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stop = false;
+    listRegisterItems(name, itemState ? { state: itemState } : {})
+      .then((i) => {
+        if (stop) return;
+        setItems(i);
+        setError("");
+      })
+      .catch((e: Error) => !stop && setError(e.message));
+    return () => {
+      stop = true;
+    };
+  }, [name, itemState]);
+  const shown = items && items.register === name ? items : null;
+  return (
+    <DrillModal title={`Register ${name}`} subtitle={shown ? `${shown.count} · ${statesLine(shown.states)}` : undefined} size="lg" onClose={onClose}>
+      <div className="flex flex-col gap-3 p-4">
+        <span className="flex flex-wrap items-center gap-1">
+          {stateButton("", "All", !itemState, () => setItemState(""))}
+          {DELIVERABLE_STATES.map((s) => stateButton(s, deliverableStateMeta(s).label, itemState === s, () => setItemState(s)))}
+        </span>
+        {!shown && !error && <p className="text-[12px] text-faint">Reading the items…</p>}
+        {error && <Failure inline what={`The items of ${name} could not be read`} message={error} />}
+        {shown && !error && <RegisterItemsView items={shown} />}
+      </div>
+    </DrillModal>
+  );
+}
+
+function stateButton(value: string, label: string, on: boolean, pick: () => void) {
+  return (
+    <button
+      key={value || "all"}
+      type="button"
+      onClick={pick}
+      aria-pressed={on}
+      className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${on ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -310,17 +424,22 @@ function DeliverablesPage() {
   const state = params.get("state") ?? "";
   const agent = params.get("agent") ?? "";
   const run = params.get("run") ?? "";
-  const selected = params.get("id");
-  const register = params.get("register");
-  const [itemState, setItemState] = useState("");
+  /** `?id=` and `?register=` open one on arrival (a link from elsewhere); a click opens one without touching the address. */
+  const urlId = params.get("id");
+  const urlRegister = params.get("register");
+  const [selected, setSelected] = useState<string | null>(urlId);
+  const [register, setRegister] = useState<string | null>(urlRegister);
+  // A new `?id=` or `?register=` while the page is open (a link followed from elsewhere) opens that one.
+  const [arrived, setArrived] = useState({ id: urlId, register: urlRegister });
+  if (urlId !== arrived.id || urlRegister !== arrived.register) {
+    setArrived({ id: urlId, register: urlRegister });
+    if (urlId && urlId !== arrived.id) setSelected(urlId);
+    if (urlRegister && urlRegister !== arrived.register) setRegister(urlRegister);
+  }
   const [runText, setRunText] = useState(run);
   const [list, setList] = useState<DeliverableList | null>(null);
   const [error, setError] = useState("");
-  const [detail, setDetail] = useState<DeliverableView | null>(null);
-  const [detailError, setDetailError] = useState("");
   const [registers, setRegisters] = useState<RegisterList | null>(null);
-  const [items, setItems] = useState<RegisterItems | null>(null);
-  const [itemsError, setItemsError] = useState("");
   /* A list that was not read is not shown as an empty one: its failure is shown in its place. */
   const [registersFailed, setRegistersFailed] = useState("");
   const listOff = Boolean(error);
@@ -331,16 +450,28 @@ function DeliverablesPage() {
   /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
   const [agentsError, setAgentsError] = useState("");
 
-  const go = useCallback(
+  /** The address with these filters; `id` and `register` are carried only while they came in on it. */
+  const hrefWith = useCallback(
     (next: Record<string, string | null>) => {
       const q = new URLSearchParams();
-      const merged: Record<string, string | null> = { state, agent, run, id: selected, register, ...next };
+      const merged: Record<string, string | null> = { state, agent, run, id: urlId, register: urlRegister, ...next };
       for (const [k, v] of Object.entries(merged)) if (v) q.set(k, v);
       const s = q.toString();
-      router.push(`/deliverables${s ? `?${s}` : ""}`);
+      return `/deliverables${s ? `?${s}` : ""}`;
     },
-    [state, agent, run, selected, register, router],
+    [state, agent, run, urlId, urlRegister],
   );
+  /** Filters replace the address and keep the scroll. */
+  const go = useCallback((next: Record<string, string | null>) => router.replace(hrefWith(next), { scroll: false }), [router, hrefWith]);
+  /** Closing one that arrived on the address takes it off, so a reload does not open it again. */
+  const closeDeliverable = useCallback(() => {
+    setSelected(null);
+    if (urlId) router.replace(hrefWith({ id: null }), { scroll: false });
+  }, [urlId, router, hrefWith]);
+  const closeRegister = useCallback(() => {
+    setRegister(null);
+    if (urlRegister) router.replace(hrefWith({ register: null }), { scroll: false });
+  }, [urlRegister, router, hrefWith]);
 
   const load = useCallback(async () => {
     try {
@@ -370,48 +501,8 @@ function DeliverablesPage() {
         setAgentsError((e as Error).message);
       });
   }, []);
-  useEffect(() => {
-    if (!selected) return;
-    let stop = false;
-    getDeliverable(selected)
-      .then((d) => {
-        if (stop) return;
-        setDetail(d);
-        setDetailError("");
-      })
-      .catch((e: Error) => !stop && setDetailError(e.message));
-    return () => {
-      stop = true;
-    };
-  }, [selected]);
-  useEffect(() => {
-    if (!register) return;
-    let stop = false;
-    listRegisterItems(register, itemState ? { state: itemState } : {})
-      .then((i) => {
-        if (stop) return;
-        setItems(i);
-        setItemsError("");
-      })
-      .catch((e: Error) => !stop && setItemsError(e.message));
-    return () => {
-      stop = true;
-    };
-  }, [register, itemState]);
 
-  const shownDetail = detail && detail.id === selected ? detail : null;
-  const shownItems = items && items.register === register ? items : null;
-  const stateButton = (value: string, label: string, on: boolean, pick: () => void) => (
-    <button
-      key={value || "all"}
-      type="button"
-      onClick={pick}
-      aria-pressed={on}
-      className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${on ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
-    >
-      {label}
-    </button>
-  );
+  const selectedTitle = selected ? list?.deliverables.find((d) => d.id === selected)?.title : undefined;
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="violet">
@@ -423,19 +514,19 @@ function DeliverablesPage() {
           {error}
         </Banner>
       )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Section title="Deliverables" meta={list && !listOff ? (list.count === 0 && list.not_built.includes("producer") ? "Not built" : `${list.count} · ${statesLine(list.states)}`) : undefined}>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
               <span className="text-[11px] text-faint">State</span>
-              <span className="flex items-center gap-1">
-                {stateButton("", "All", !state, () => go({ state: null, id: null }))}
-                {DELIVERABLE_STATES.map((s) => stateButton(s, deliverableStateMeta(s).label, state === s, () => go({ state: s, id: null })))}
+              <span className="flex flex-wrap items-center gap-1">
+                {stateButton("", "All", !state, () => go({ state: null }))}
+                {DELIVERABLE_STATES.map((s) => stateButton(s, deliverableStateMeta(s).label, state === s, () => go({ state: s })))}
               </span>
             </div>
             <div className="w-56">
               <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-                <Pick value={agent} onChange={(v) => go({ agent: v || null, id: null })} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.id }))]} />
+                <Pick value={agent} onChange={(v) => go({ agent: v || null })} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.id }))]} />
               </Field>
             </div>
             <div className="w-64">
@@ -443,34 +534,18 @@ function DeliverablesPage() {
                 <Input value={runText} onChange={setRunText} placeholder="a run id" mono />
               </Field>
             </div>
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => go({ run: runText.trim() || null, id: null })}>
+            <Button size="sm" variant="solid" tone="neutral" onClick={() => go({ run: runText.trim() || null })}>
               Apply
             </Button>
           </div>
-          {listOff ? <p className="text-[12px] text-faint">Not read.</p> : list ? <DeliverablesListView list={list} selected={selected} onSelect={(id) => go({ id })} /> : <p className="text-[12px] text-faint">Reading the deliverables…</p>}
+          {listOff ? <p className="text-[12px] text-faint">Not read.</p> : list ? <DeliverablesListView list={list} selected={selected} onSelect={setSelected} /> : <p className="text-[12px] text-faint">Reading the deliverables…</p>}
         </Section>
-        <Section title="Deliverable" meta={shownDetail ? shownDetail.id : selected ? (detailError ? "not read" : "reading…") : "pick one"}>
-          {!selected && <p className="text-[12px] text-faint">Pick a deliverable to read its history and download its file.</p>}
-          {detailError && <Failure inline what="This deliverable could not be read" message={detailError} />}
-          {shownDetail && <DeliverableDetailView deliverable={shownDetail} />}
-        </Section>
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Section title="Registers" meta={registers && !registersOff ? `${registers.count} on record` : registersUnbuilt ? "not built" : undefined}>
-          {registersOff ? <Failure what="The registers could not be read" message={registersFailed} /> : registers ? <RegistersView list={registers} selected={register} onSelect={(name) => go({ register: name })} /> : <p className="text-[12px] text-faint">Reading the registers…</p>}
-        </Section>
-        <Section title={register ? `Register ${register}` : "Register items"} meta={shownItems ? `${shownItems.count} · ${statesLine(shownItems.states)}` : undefined}>
-          {!register && (registersUnbuilt ? <p className="text-[12px] text-faint">Not built</p> : <p className="text-[12px] text-faint">Pick a register to read its items and their states.</p>)}
-          {register && (
-            <span className="flex items-center gap-1">
-              {stateButton("", "All", !itemState, () => setItemState(""))}
-              {DELIVERABLE_STATES.map((s) => stateButton(s, deliverableStateMeta(s).label, itemState === s, () => setItemState(s)))}
-            </span>
-          )}
-          {itemsError && <Failure inline what={`The items of ${register} could not be read`} message={itemsError} />}
-          {shownItems && <RegisterItemsView items={shownItems} />}
+          {registersOff ? <Failure what="The registers could not be read" message={registersFailed} /> : registers ? <RegistersView list={registers} selected={register} onSelect={setRegister} /> : <p className="text-[12px] text-faint">Reading the registers…</p>}
         </Section>
       </div>
+      {selected && <DeliverableModal key={selected} id={selected} title={selectedTitle} onClose={closeDeliverable} />}
+      {register && <RegisterModal key={register} name={register} onClose={closeRegister} />}
     </div>
   );
 }

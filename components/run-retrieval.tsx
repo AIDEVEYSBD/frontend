@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { SafeLink } from "./safe-link";
+import { DrillModal } from "./drill";
 import { ClearanceHint, NOT_CLEARED } from "./clearance-hint";
 
 /**
@@ -152,9 +153,60 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const isWeb = (s: string) => /^https?:\/\//i.test(s);
 const verdictTone = (a: string) => (/block|refus|deny|reject|withh/i.test(a) ? "err" : /flag|warn|redact/i.test(a) ? "warn" : "ok");
 
-/** Sources and passages, without a frame: the body of the card, and of a retrieval row anywhere else. */
+/** One passage over the page: its whole excerpt, score, source, origin and any screening verdict. */
+function PassageModal({ p, onClose }: { p: Passage; onClose: () => void }) {
+  return (
+    <DrillModal
+      title={p.title || p.id || "Untitled passage"}
+      subtitle={[p.score === null ? "score not recorded" : `score ${p.score.toFixed(2)}`, p.source].filter(Boolean).join(" · ")}
+      size="lg"
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-3 p-4">
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12px]">
+          <dt className="text-faint">Passage</dt>
+          <dd className="font-mono text-[11px] break-words text-fg">{p.id || "—"}</dd>
+          <dt className="text-faint">Source</dt>
+          <dd className="text-fg">{p.source || "—"}</dd>
+          <dt className="text-faint">Origin</dt>
+          <dd className="min-w-0 break-words">
+            {!p.origin ? (
+              <span className="text-fg">—</span>
+            ) : isWeb(p.origin) ? (
+              <SafeLink href={p.origin} className="focusable rounded-sm font-mono text-[11px] text-dim hover:underline">
+                {p.origin}
+              </SafeLink>
+            ) : (
+              <span className="font-mono text-[11px] text-dim">{p.origin}</span>
+            )}
+          </dd>
+          <dt className="text-faint">Screening</dt>
+          <dd className="text-fg">
+            {p.verdict ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <Tag tone={verdictTone(p.verdict.action)}>{p.verdict.action}</Tag>
+                {p.verdict.control && <Mono className="text-[11px] text-dim">{p.verdict.control}</Mono>}
+                {p.verdict.reasons.length > 0 && <span className="text-[11.5px] text-dim">{p.verdict.reasons.join("; ")}</span>}
+              </span>
+            ) : (
+              <span className="text-faint">No verdict recorded</span>
+            )}
+          </dd>
+        </dl>
+        {p.excerpt ? (
+          <p className="max-w-[80ch] text-[13px] leading-[1.6] whitespace-pre-wrap text-mist">{p.excerpt}</p>
+        ) : (
+          <p className="text-[12px] text-faint">The entry holds no excerpt for this passage.</p>
+        )}
+      </div>
+    </DrillModal>
+  );
+}
+
+/** Sources and passages, without a frame: the body of the card, and of a retrieval row anywhere else. A passage opens over the page. */
 export function RetrievalBody({ r, initial = 3 }: { r: Retrieval; initial?: number }) {
   const [all, setAll] = useState(false);
+  const [opened, setOpened] = useState<Passage | null>(null);
   const shown = all ? r.passages : r.passages.slice(0, initial);
   const screened = r.passages.some((p) => p.verdict);
   // The ranking and the notes are not drawn; a NOT_CLEARED one still shows where to clear a model.
@@ -204,7 +256,9 @@ export function RetrievalBody({ r, initial = 3 }: { r: Retrieval; initial?: numb
                 </span>
                 <span className="flex min-w-0 grow flex-col gap-0.5">
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <span className="min-w-0 truncate text-[12px] font-medium text-fg">{p.title || p.id || "untitled"}</span>
+                    <button type="button" onClick={() => setOpened(p)} className="focusable min-w-0 cursor-pointer truncate rounded-sm text-left text-[12px] font-medium text-fg hover:underline" title="Open the passage">
+                      {p.title || p.id || "untitled"}
+                    </button>
                     {p.source && <Tag>{p.source}</Tag>}
                     {p.verdict && (
                       <span title={[p.verdict.control, ...p.verdict.reasons].filter(Boolean).join(" · ") || undefined} className="inline-flex">
@@ -220,7 +274,11 @@ export function RetrievalBody({ r, initial = 3 }: { r: Retrieval; initial?: numb
                     ) : (
                       <span className="min-w-0 truncate font-mono text-[10px] text-dim">{p.origin}</span>
                     ))}
-                  {p.excerpt && <span className="line-clamp-2 text-[11.5px] leading-[1.5] text-mist">{flat(p.excerpt)}</span>}
+                  {p.excerpt && (
+                    <button type="button" onClick={() => setOpened(p)} className="focusable line-clamp-2 cursor-pointer rounded-sm text-left text-[11.5px] leading-[1.5] text-mist hover:text-fg" tabIndex={-1}>
+                      {flat(p.excerpt)}
+                    </button>
+                  )}
                   {p.verdict && p.verdict.reasons.length > 0 && <span className="text-[10.5px] text-faint">{p.verdict.reasons.join("; ")}</span>}
                 </span>
               </li>
@@ -234,6 +292,7 @@ export function RetrievalBody({ r, initial = 3 }: { r: Retrieval; initial?: numb
         )}
         {!screened && r.passages.length > 0 && <span className="text-[10px] text-faint">No screening verdict recorded.</span>}
       </div>
+      {opened && <PassageModal p={opened} onClose={() => setOpened(null)} />}
     </div>
   );
 }
@@ -245,7 +304,6 @@ export function RetrievalCard({
   tainted,
   raw,
   actions,
-  startOpen = false,
 }: {
   tool: string;
   r: Retrieval;
@@ -254,9 +312,9 @@ export function RetrievalCard({
   /** The exact request and response, behind a click. */
   raw: ReactNode;
   actions?: ReactNode;
-  startOpen?: boolean;
 }) {
-  const [showRaw, setShowRaw] = useState(startOpen);
+  /** The exact request and response open over the page. */
+  const [showRaw, setShowRaw] = useState(false);
   const failed = r.consulted.filter((c) => !c.ok && !leftOut(c)).length;
   const skipped = r.consulted.filter(leftOut).length;
   const wordsOnly = r.consulted.some((c) => c.ok && c.searched === "by wording only");
@@ -283,12 +341,16 @@ export function RetrievalCard({
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <RetrievalBody r={r} />
         <span className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="quiet" onClick={() => setShowRaw(!showRaw)}>
-            {showRaw ? "hide request and response" : "view request and response"}
+          <Button size="sm" variant="quiet" onClick={() => setShowRaw(true)}>
+            view request and response
           </Button>
           {actions}
         </span>
-        {showRaw && <div className="flex flex-col gap-2">{raw}</div>}
+        {showRaw && (
+          <DrillModal title={tool} subtitle="The request and the response, as journalled" size="lg" onClose={() => setShowRaw(false)}>
+            <div className="flex flex-col gap-3 p-4">{raw}</div>
+          </DrillModal>
+        )}
       </div>
     </div>
   );

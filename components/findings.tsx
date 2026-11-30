@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Tag } from "./ui";
@@ -8,7 +8,7 @@ import { Banner, EmptyState } from "./overlays";
 import { Field, Textarea } from "./forms";
 import { Pick } from "./select";
 import { ActiveFilters, SearchBox } from "./filters";
-import { DrillModal } from "./drill";
+import { DrillLink, DrillModal, useDrill } from "./drill";
 import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
@@ -39,11 +39,13 @@ import { WORKLOADS, ask, type Door, type Finding, type FindingList, type Finding
  * and scope it is filtered to; severity and the search narrow what came back,
  * so the counts by severity above the table always describe the same rows the
  * table can show. Rows sort by severity, then the most recent first. A
- * finding opens over the list at `?id=`: what it is, the part that differs by
- * workload (components/finding-detail.tsx), its evidence as links into the
- * run's journal, its status history, and the control that changes its status
- * with a note. `?run=`, `?workload=`, `?severity=` and `?status=` preset the
- * filters, so a run's page and the outcome dashboard can link here.
+ * finding opens in a modal over the list, the address unchanged: what it is,
+ * the part that differs by workload (components/finding-detail.tsx), its
+ * evidence (each entry opens its run's card), its status history, and the
+ * control that changes its status with a note. `?id=` opens one on arrival.
+ * `?run=`, `?workload=`, `?severity=` and `?status=` preset the filters, so a
+ * run's page and the outcome dashboard can link here. `FindingsDrill` is the
+ * same list narrowed by an href, drawn in a modal where a figure is clicked.
  *
  * The doors are named in lib/api/pending.ts.
  */
@@ -58,6 +60,11 @@ const SCOPES: { id: Scope; label: string; title: string; off?: boolean }[] = [
 ];
 
 const HEAD = ["Severity", "Finding", "Workload", "Status", "Agent", "Run", "Reported"];
+
+/** A left click with no modifier: the one a modal takes over. Any other click opens the link as a link. */
+const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+const findingHref = (id: string) => `/findings?id=${encodeURIComponent(id)}`;
 
 function Filter({ label, width = "w-44", children }: { label: string; width?: string; children: ReactNode }) {
   return (
@@ -216,7 +223,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
             <ul className="flex flex-col overflow-hidden rounded-md border border-line">
               {evidence.map((e, i) => (
                 <li key={`${e.run}-${e.entry}-${i}`} className="border-b border-line last:border-b-0">
-                  <Link href={`/runs?id=${encodeURIComponent(e.run)}&entry=${encodeURIComponent(e.entry)}`} className="focusable flex flex-col gap-0.5 px-3 py-2 hover:bg-raise/50">
+                  <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}&entry=${encodeURIComponent(e.entry)}`} className="focusable flex flex-col gap-0.5 px-3 py-2 hover:bg-raise/50">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="min-w-0 text-[12px] font-medium break-words text-fg underline decoration-line-strong underline-offset-2">{e.label || `Entry ${e.entry}`}</span>
                       {e.kind && <Tag>{e.kind}</Tag>}
@@ -224,7 +231,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
                     <span className="font-mono text-[10.5px] break-all text-faint">
                       run {e.run} · entry {e.entry}
                     </span>
-                  </Link>
+                  </DrillLink>
                 </li>
               ))}
             </ul>
@@ -268,8 +275,8 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
   );
 }
 
-/** The finding at `?id=`, over the list. `row` is the list's copy, shown until the finding's own door answers. */
-function FindingPanel({ id, row, onClose, onChanged }: { id: string; row: Finding | null; onClose: () => void; onChanged: () => void }) {
+/** One finding in a modal. `row` is the list's copy, shown until the finding's own door answers; `href`, given, is its Go to page. */
+function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: Finding | null; href?: string; onClose: () => void; onChanged: () => void }) {
   const { answer, reload } = useDoor<Finding>("finding", { params: { id } });
   const full = answer?.state === "ok" && answer.data && typeof answer.data === "object" ? answer.data : null;
   const shown = full ?? row;
@@ -280,6 +287,7 @@ function FindingPanel({ id, row, onClose, onChanged }: { id: string; row: Findin
   return (
     <DrillModal
       title={shown?.title || "Finding"}
+      href={href}
       onClose={onClose}
       subtitle={
         <span className="font-mono text-[10.5px] break-all">
@@ -313,7 +321,7 @@ function FindingPanel({ id, row, onClose, onChanged }: { id: string; row: Findin
 
 /* ═══════════════════ the list ═══════════════════ */
 
-function FindingsTable({ rows, selected, hrefOf, onOpen }: { rows: Finding[]; selected: string | null; hrefOf: (id: string) => string; onOpen: (id: string) => void }) {
+function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: string | null; onOpen: (id: string) => void }) {
   return (
     <div className="af-list af-list-tall overflow-x-auto">
       <table className="w-full min-w-[920px] border-collapse text-[11.5px]">
@@ -333,7 +341,19 @@ function FindingsTable({ rows, selected, hrefOf, onOpen }: { rows: Finding[]; se
                 <SeverityTag severity={f.severity} />
               </td>
               <td className="max-w-[420px] px-3 py-2">
-                <Link href={hrefOf(f.id)} onClick={(e) => e.stopPropagation()} className="focusable rounded-sm text-[12px] font-medium break-words text-fg hover:underline">
+                {/* Keeps its href for a new tab; a plain click opens the finding over the list. */}
+                <Link
+                  href={findingHref(f.id)}
+                  prefetch={false}
+                  data-drill-link=""
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!plainClick(e)) return;
+                    e.preventDefault();
+                    onOpen(f.id);
+                  }}
+                  className="focusable rounded-sm text-[12px] font-medium break-words text-fg hover:underline"
+                >
                   {f.title || f.id}
                 </Link>
                 <div className="font-mono text-[10.5px] break-all text-faint">{f.id}</div>
@@ -368,7 +388,15 @@ function FindingsPage() {
   const scopeParam = params.get("scope");
   // `mine`, `team` (the platform answers a person with no team their own) or every finding.
   const scope: Scope = scopeParam === "mine" || scopeParam === "team" ? scopeParam : "all";
-  const selected = params.get("id");
+  /** `?id=` opens a finding on arrival (a link from elsewhere); a click on a row opens one without touching the address. */
+  const urlId = params.get("id");
+  const [selected, setSelected] = useState<string | null>(urlId);
+  // A new `?id=` while the page is open (a link followed from the assistant) opens that finding.
+  const [arrived, setArrived] = useState(urlId);
+  if (urlId !== arrived) {
+    setArrived(urlId);
+    if (urlId) setSelected(urlId);
+  }
   const [q, setQ] = useState("");
   const [agents, setAgents] = useState<string[]>([]);
   /** Why the agents were not read: the agent filter then offers only those on the findings read, and says why. */
@@ -376,17 +404,21 @@ function FindingsPage() {
 
   const hrefWith = useCallback(
     (next: Record<string, string | null>) => {
-      const merged: Record<string, string | null> = { run, workload, severity, status, agent, scope: scope === "all" ? null : scope, id: selected, ...next };
+      const merged: Record<string, string | null> = { run, workload, severity, status, agent, scope: scope === "all" ? null : scope, ...next };
       const query = new URLSearchParams();
       for (const [k, v] of Object.entries(merged)) if (v) query.set(k, v);
       const s = query.toString();
       return `/findings${s ? `?${s}` : ""}`;
     },
-    [run, workload, severity, status, agent, scope, selected],
+    [run, workload, severity, status, agent, scope],
   );
-  /** Filters replace the address; opening a finding adds to history, so Back closes it. */
+  /** Filters replace the address and keep the scroll. */
   const filter = useCallback((next: Record<string, string | null>) => router.replace(hrefWith(next), { scroll: false }), [router, hrefWith]);
-  const open = useCallback((id: string | null) => router.push(hrefWith({ id }), { scroll: false }), [router, hrefWith]);
+  /** Closing a finding that arrived at `?id=` takes the id off the address, so a reload does not open it again. */
+  const close = useCallback(() => {
+    setSelected(null);
+    if (urlId) router.replace(hrefWith({}), { scroll: false });
+  }, [urlId, router, hrefWith]);
 
   const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, scope, limit: LIMIT } });
 
@@ -485,7 +517,7 @@ function FindingsPage() {
               tone="neutral"
               onClick={() => {
                 setQ("");
-                router.replace(selected ? `/findings?id=${encodeURIComponent(selected)}` : "/findings", { scroll: false });
+                router.replace("/findings", { scroll: false });
               }}
             >
               Clear {set} filter{set === 1 ? "" : "s"}
@@ -522,7 +554,7 @@ function FindingsPage() {
       )}
 
       <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-        <FindingsTable rows={shown} selected={selected} hrefOf={(id) => hrefWith({ id })} onOpen={open} />
+        <FindingsTable rows={shown} selected={selected} onOpen={setSelected} />
         {answer === null && <p className="px-4 py-6 text-[12px] text-faint">Reading the findings…</p>}
         {answer?.state === "pending" && (
           <div className="p-4">
@@ -556,7 +588,117 @@ function FindingsPage() {
         )}
       </section>
 
-      {selected && <FindingPanel key={selected} id={selected} row={selectedRow} onClose={() => router.push(hrefWith({ id: null }), { scroll: false })} onChanged={reload} />}
+      {selected && <FindingPanel key={selected} id={selected} row={selectedRow} onClose={close} onChanged={reload} />}
+    </div>
+  );
+}
+
+/* ═══════════════════ a list in a modal ═══════════════════ */
+
+/**
+ * The findings an href to the Findings page names (its workload, severity,
+ * status, agent, run and scope), as the body of a modal opened from a figure.
+ * It reads the findings door as the page does, narrows by severity as the page
+ * does, and a row opens the finding in a modal above, with its status control.
+ */
+export function FindingsDrill({ href }: { href: string }) {
+  const q = new URLSearchParams(href.split("?")[1] ?? "");
+  const run = q.get("run") ?? "";
+  const workload = q.get("workload") ?? "";
+  const severity = q.get("severity") ?? "";
+  const status = q.get("status") ?? "";
+  const agent = q.get("agent") ?? "";
+  const scopeParam = q.get("scope");
+  const scope: Scope = scopeParam === "mine" || scopeParam === "team" ? scopeParam : "all";
+  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, scope, limit: LIMIT } });
+  const drill = useDrill();
+  const rows = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : []), [answer]);
+  const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
+  const shown = useMemo(() => rows.filter((f) => !severity || f.severity === severity).sort(bySeverityThenRecent), [rows, severity]);
+  const openFinding = (f: Finding) => drill.open((close) => <FindingPanel id={f.id} row={f} href={findingHref(f.id)} onClose={close} onChanged={reload} />);
+
+  return (
+    <div className="flex flex-col">
+      {answer === null && <p className="px-4 py-6 text-[12px] text-faint">Reading the findings…</p>}
+      {answer?.state === "pending" && (
+        <div className="p-4">
+          <NotConnected door={answer.door} />
+        </div>
+      )}
+      {answer?.state === "error" && (
+        <div className="p-4">
+          <Banner tone="err" title="Could not read the findings" action={<Button size="sm" variant="solid" tone="neutral" onClick={reload}>Try again</Button>}>
+            {answer.message}
+          </Banner>
+        </div>
+      )}
+      {answer?.state === "ok" && shown.length === 0 && (
+        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title="No finding matches" />}</div>
+      )}
+      {shown.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-[11.5px]">
+            <thead className="sticky top-0 z-10 bg-surface">
+              <tr className="border-b border-line text-left text-[10.5px] text-faint">
+                {["Severity", "Finding", ...(workload ? [] : ["Workload"]), "Status", "Agent", "Run", "Reported"].map((h, i) => (
+                  <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"}`}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((f) => (
+                <tr key={f.id} onClick={() => openFinding(f)} className="cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/50">
+                  <td className="px-4 py-2">
+                    <SeverityTag severity={f.severity} />
+                  </td>
+                  <td className="max-w-[360px] px-3 py-2">
+                    <Link
+                      href={findingHref(f.id)}
+                      prefetch={false}
+                      data-drill-link=""
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!plainClick(e)) return;
+                        e.preventDefault();
+                        openFinding(f);
+                      }}
+                      className="focusable rounded-sm text-[12px] font-medium break-words text-fg hover:underline"
+                    >
+                      {f.title || f.id}
+                    </Link>
+                    <div className="font-mono text-[10.5px] break-all text-faint">{f.id}</div>
+                  </td>
+                  {!workload && <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>}
+                  <td className="px-3 py-2">
+                    <FindingStatusMark status={f.status} />
+                  </td>
+                  <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim">{f.agent}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <RunLink run={f.run} />
+                  </td>
+                  <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
+                    {shortWhen(f.created_at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {answer?.state === "ok" && rows.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-[11px] text-faint">
+          <span className="tnum">{`${count(shown.length)} finding${shown.length === 1 ? "" : "s"}`}</span>
+          <span>Sorted by severity, then most recent.</span>
+          {total > rows.length && (
+            <span className="text-warn">
+              {count(total)} match on record, {count(rows.length)} read here.
+            </span>
+          )}
+        </div>
+      )}
+      {drill.element}
     </div>
   );
 }

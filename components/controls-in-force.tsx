@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Mono, Status, Tag, type Tone } from "./ui";
 import { ControlMark, ControlRef, resolveControl } from "./control-ref";
 import { Skeleton } from "./loaders";
+import { DrillLink } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { agentHref } from "@/lib/agent-link";
@@ -201,10 +202,11 @@ function Block({ title, where, meta, children }: { title: string; where?: { href
         <span className="text-[12px] font-semibold text-fg">{title}</span>
         {meta && <span className="text-[10.5px] text-faint">{meta}</span>}
         <span className="grow" />
+        {/* A record (the agent) opens over the page; any other place is a plain link, its label naming the page. */}
         {where && (
-          <Link href={where.href} className="focusable rounded-sm text-[11px] font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+          <DrillLink href={where.href} className="focusable rounded-sm text-[11px] font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
             {where.label}
-          </Link>
+          </DrillLink>
         )}
       </span>
       {children}
@@ -284,7 +286,36 @@ function TargetLines({ target, agent, tier }: { target: TargetKind; agent: strin
 
 interface Counted {
   byAgent?: Record<string, Record<string, number>>;
+  recent?: { control: string; run: string; agent: string; node: string; title: string; detail: string; at: string }[];
   error?: string;
+}
+
+/**
+ * One control's firings on one agent, for the modal its count opens: how many
+ * the record counts, and those among the record's latest firings (each opens
+ * its run). The evidence page, behind "Go to page", holds the rest.
+ */
+function FiredOn({ control, agent, n, record }: { control: string; agent: string; n: number; record: Counted }) {
+  const latest = (record.recent ?? []).filter((e) => e.agent === agent && (resolveControl(e.control)?.id ?? e.control) === control);
+  return (
+    <div className="flex flex-col">
+      <p className="border-b border-line px-4 py-2.5 text-[11.5px] text-dim">
+        {n.toLocaleString("en-GB")} firing{n === 1 ? "" : "s"} on record; {latest.length ? `the latest ${latest.length} below` : "none among the latest the record lists"}.
+      </p>
+      {latest.map((e, i) => (
+        <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
+          <span className="flex min-w-0 grow flex-col">
+            <span className="truncate text-[11.5px] text-fg">{e.title}</span>
+            <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
+          </span>
+          <span className="shrink-0 font-mono text-[10.5px] text-ghost">
+            {e.run}
+            {e.node ? ` · ${e.node}` : ""}
+          </span>
+        </DrillLink>
+      ))}
+    </div>
+  );
 }
 
 /* ═══════════════════ the panel ═══════════════════ */
@@ -430,9 +461,9 @@ export function ControlsInForce({ agent }: { agent: string }) {
               )}
               <p className="text-[10.5px] leading-[1.5] text-ghost">
                 {g?.autonomy ? `Declared in the spec: metadata.autonomy ${g.autonomy}.` : "None declared in the spec; reads as L0."}{" "}
-                <Link href={agentHref(agent)} className="focusable rounded-sm text-dim underline">
+                <DrillLink href={agentHref(agent)} className="focusable rounded-sm text-dim underline">
                   Open the agent
-                </Link>
+                </DrillLink>
               </p>
             </>
           )}
@@ -560,9 +591,16 @@ export function ControlsInForce({ agent }: { agent: string }) {
                     </span>
                     {fired.state === "ok" &&
                       (n > 0 ? (
-                        <Link href={evidence(d.control)} className="focusable tnum rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline">
+                        <DrillLink
+                          href={evidence(d.control)}
+                          title={`${d.control} on ${g?.name || agent}`}
+                          subtitle={resolveControl(d.control)?.title}
+                          size="lg"
+                          modal={() => <FiredOn control={d.control} agent={agent} n={n} record={fired.data} />}
+                          className="focusable tnum rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline"
+                        >
                           fired {n.toLocaleString("en-GB")}
-                        </Link>
+                        </DrillLink>
                       ) : (
                         <span className="text-[11px] whitespace-nowrap text-ghost">never fired</span>
                       ))}
@@ -585,9 +623,18 @@ export function ControlsInForce({ agent }: { agent: string }) {
                       ) : null;
                     })()}
                   </span>
-                  <Link href={resolveControl(k) ? evidence(k) : `/evidence?agent=${encodeURIComponent(agent)}`} className="focusable tnum rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline">
-                    fired {(firings.get(k) ?? 0).toLocaleString("en-GB")}
-                  </Link>
+                  {fired.state === "ok" && (
+                    <DrillLink
+                      href={resolveControl(k) ? evidence(k) : `/evidence?agent=${encodeURIComponent(agent)}`}
+                      title={`${resolveControl(k)?.id ?? k} on ${g?.name || agent}`}
+                      subtitle={resolveControl(k)?.title ?? "Not in the register"}
+                      size="lg"
+                      modal={() => <FiredOn control={k} agent={agent} n={firings.get(k) ?? 0} record={fired.data} />}
+                      className="focusable tnum rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline"
+                    >
+                      fired {(firings.get(k) ?? 0).toLocaleString("en-GB")}
+                    </DrillLink>
+                  )}
                 </Line>
               ))}
             </List>

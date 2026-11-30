@@ -2,8 +2,10 @@
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Button, Mono, Status, Tag } from "./ui";
+import { DrillLink, DrillModal } from "./drill";
+import { PeerRow, meOf, usePeers } from "./peers";
+import { useSession } from "@/lib/use-session";
 import { GroupHeader } from "./page-tabs";
 import { RunSourceTag } from "./run-source";
 import { useNow } from "./gate-form";
@@ -35,9 +37,9 @@ const WHY_TONE: Record<string, "err" | "warn"> = { calls: "warn", failures: "err
 function RunLink({ run }: { run: string }) {
   if (!run) return <span className="text-ghost">—</span>;
   return looksLikeRecordId(run) ? (
-    <Link href={`/runs?id=${encodeURIComponent(run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+    <DrillLink href={`/runs?id=${encodeURIComponent(run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
       {run}
-    </Link>
+    </DrillLink>
   ) : (
     <Mono className="min-w-0 truncate text-[10.5px] text-faint">{run}</Mono>
   );
@@ -49,13 +51,40 @@ function TargetTag({ name }: { name: string }) {
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Tag tone={t.kind === "peer" ? "run" : "neutral"}>{t.kind === "peer" ? "peer" : "tool"}</Tag>
       {t.kind === "peer" ? (
-        <Link href={`/configuration#peer-${encodeURIComponent(t.label)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[12px] font-semibold text-fg hover:underline" title={`${t.label} in the peer registry`}>
+        <DrillLink
+          href={`/configuration#peer-${encodeURIComponent(t.label)}`}
+          title={`Peer ${t.label}`}
+          size="lg"
+          modal={() => <PeerDrill id={t.label} />}
+          className="focusable min-w-0 truncate rounded-sm font-mono text-[12px] font-semibold text-fg hover:underline"
+        >
           {t.label}
-        </Link>
+        </DrillLink>
       ) : (
         <Mono className="min-w-0 truncate text-[12px] font-semibold text-fg">{t.label}</Mono>
       )}
     </span>
+  );
+}
+
+/**
+ * A peer as the registry holds it (`GET /api/peers`), in a drill-down: its own registry row from Configuration,
+ * with the row's actions and their permissions. The breakers and the Control room's partner list open it.
+ */
+export function PeerDrill({ id }: { id: string }) {
+  const { peers, twoPerson, error, refresh } = usePeers();
+  const { session } = useSession();
+  if (peers === null) return <p className="px-4 py-3 text-[11.5px] text-faint">Reading the peer registry…</p>;
+  const peer = peers.find((p) => p.id === id);
+  return (
+    <div className="flex flex-col">
+      {error && <Failure className="m-4" what="The peer registry could not be read" message={error} />}
+      {peer ? (
+        <PeerRow peer={peer} twoPerson={twoPerson} me={meOf(session)} onChanged={refresh} />
+      ) : (
+        !error && <p className="px-4 py-3 text-[12px] text-faint">{id} is not in the peer registry.</p>
+      )}
+    </div>
   );
 }
 
@@ -65,6 +94,7 @@ export function OpenBreakerRow({ breaker: b, now, onClosed, onRefresh }: { break
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const o = b.opening;
+  const target = breakerTarget(b.name);
   const close = async () => {
     setBusy(true);
     setError("");
@@ -97,23 +127,27 @@ export function OpenBreakerRow({ breaker: b, now, onClosed, onRefresh }: { break
           {closesText(b.until, now)}
         </span>
         <span className="grow" />
-        {confirming ? (
-          <span className="inline-flex items-center gap-1.5">
-            <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={close}>
-              Close now
-            </Button>
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => setConfirming(false)}>
-              Keep it open
-            </Button>
-          </span>
-        ) : (
-          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setConfirming(true)}>
-            Close by hand
-          </Button>
-        )}
+        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setConfirming(true)}>
+          Close by hand
+        </Button>
       </div>
+      {/* The close by hand asks first, in a dialog over the row: a refusal stays in it, with the service's reason. */}
       {confirming && (
-        <span className="-mt-0.5 self-end text-[11px] text-warn">Every run may call it again at once.</span>
+        <DrillModal title={`Close the breaker on ${target.kind === "peer" ? `the peer ${target.label}` : target.label}?`} size="md" onClose={() => !busy && setConfirming(false)}>
+          <div className="flex flex-col gap-3 p-4">
+            <p className="text-[12.5px] leading-[1.55] text-warn">Every run may call it again at once.</p>
+            {o && <p className="text-[11.5px] leading-[1.5] text-dim">{openingLine(o)}.</p>}
+            {error && <p className="text-[11.5px] leading-[1.5] text-err">{error}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setConfirming(false)}>
+                Keep it open
+              </Button>
+              <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={close}>
+                Close now
+              </Button>
+            </div>
+          </div>
+        </DrillModal>
       )}
       {o ? (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-dim">

@@ -1,13 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { WATCH_LABEL, type WatchEvent, type WatchKind } from "@/lib/guardrails-watch";
 import { Chips, FilterBar } from "./filters";
 import { Button, Mono, Status, Tag } from "./ui";
 import { ControlRef, resolveControl } from "./control-ref";
 import { CAT, Donut } from "./charts";
-import { DrillModal } from "./drill";
+import { DrillLink, DrillModal } from "./drill";
 import { LineageDrawer } from "./lineage";
 import { Skeleton } from "./loaders";
 
@@ -219,12 +218,12 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
         <DrillModal
           title={`${WATCH_LABEL[open.kind]} · ${open.subject.id || "(unnamed)"}`}
           subtitle={open.detail || open.title}
+          href={open.run ? `/runs?id=${encodeURIComponent(open.run)}` : undefined}
           onClose={() => setOpen(null)}
           actions={
             <span className="flex items-center gap-2">
               <Tag tone={open.action === "flagged" ? "warn" : "err"}>{open.action}</Tag>
-              <Button size="sm" variant="solid" tone="ink" onClick={() => setLineage({ run: open.run, entry: open.entry })} disabled={!open.entry}>Lineage</Button>
-              <Button size="sm" variant="quiet" href={`/runs?id=${encodeURIComponent(open.run)}`}>Open run</Button>
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => setLineage({ run: open.run, entry: open.entry })} disabled={!open.entry}>Lineage</Button>
             </span>
           }
         >
@@ -234,7 +233,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
               k={open.subject.kind === "application" ? "Application" : "Agent"}
               v={
                 open.subject.kind === "application" ? (
-                  <Link href={`/applications/${encodeURIComponent(open.subject.id)}`} className="focusable underline">{open.subject.id}</Link>
+                  <DrillLink href={`/applications/${encodeURIComponent(open.subject.id)}`} className="focusable underline">{open.subject.id}</DrillLink>
                 ) : (
                   open.subject.id || "(unnamed)"
                 )
@@ -242,7 +241,14 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
             />
             <Fact k="Principal" v={open.principal || "none presented"} />
             <Fact k="Tool" v={open.tool || "none"} />
-            <Fact k="Run · entry" v={<Mono className="text-[11px]">{open.run} · {open.entry || "—"}</Mono>} />
+            <Fact
+              k="Run · entry"
+              v={
+                <Mono className="text-[11px]">
+                  <DrillLink href={`/runs?id=${encodeURIComponent(open.run)}`} className="focusable rounded-sm underline">{open.run}</DrillLink> · {open.entry || "—"}
+                </Mono>
+              }
+            />
             <Fact k="When" v={`${ago(open.at, now)} · ${open.at ? new Date(open.at).toLocaleString("en-GB") : "unknown"} · ${(open.t / 1000).toFixed(1)}s into the run`} />
           </div>
           <div className="flex flex-col gap-1 border-t border-line px-4 py-3">

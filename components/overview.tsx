@@ -2,9 +2,11 @@
 import { Failure } from "./pending";
 
 import { Suspense, useMemo, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Button, Status } from "./ui";
+import { Button, RUN_STATE, Status } from "./ui";
+import { DrillLink } from "./drill";
+import { AttentionLinks } from "./attention";
+import { agentHref } from "@/lib/agent-link";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
 import { usePageFacts } from "./assistant";
@@ -25,10 +27,13 @@ import {
   useFigures,
   useWaiting,
   windowWords,
+  type EstateFigures,
+  type Need,
+  type RankRow,
   type RunMeasure,
   type ToolMeasure,
 } from "./overview-data";
-import { Card, CardFigure, FigureTile, FootNote, MeasureSwitch, Nothing, RankList, TrendBars } from "./overview-parts";
+import { Card, CardFigure, Facts, FigureTile, FootNote, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 
 /**
  * Overview: what the estate is doing and what needs a person, on one screen.
@@ -55,6 +60,97 @@ const TOOL_MEASURES: { id: ToolMeasure; label: string }[] = [
 const percent = (part: number, whole: number) => (whole ? `${((part / whole) * 100).toFixed(part && part / whole < 0.1 ? 1 : 0)}%` : "0%");
 const stamp = (t: number, unit: string) =>
   unit === "hour" ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** "143 complete · 88 failed": the window's runs by state, the states that have any. */
+function statesLine(f: EstateFigures): string {
+  return Object.entries(f.runs.by_state)
+    .filter(([, n]) => n > 0)
+    .map(([s, n]) => `${fmtCount(n)} ${(RUN_STATE[s]?.label ?? s).toLowerCase()}`)
+    .join(" · ");
+}
+
+/** A tool's row opens its figures over the window, as the estate answer counts them. */
+function toolDrill(f: EstateFigures, win: Win) {
+  return (row: RankRow): DrillSpec | null => {
+    const t = f.rank.tools.find((x) => x.tool === row.key);
+    if (!t) return null;
+    return {
+      title: <span className="font-mono">{t.tool}</span>,
+      subtitle: `Calls to this tool in ${windowWords(win)}`,
+      goTo: `/explore?kind=tool_call&window=${win}`,
+      body: () => (
+        <Facts
+          rows={[
+            ["Calls", fmtCount(t.calls)],
+            ["Ran", fmtCount(t.ran)],
+            ["Refused by a control", fmtCount(t.refused)],
+            ["Failed", fmtCount(t.failed)],
+            ["Still open", fmtCount(t.open)],
+            ["Time in the tool", fmtMs(t.ms)],
+          ]}
+        />
+      ),
+    };
+  };
+}
+
+const PRINCIPAL_KIND: Record<string, string> = { person: "A person", key: "An API key", service: "A service" };
+
+/** A person's (or a key's, or a service's) row opens what they started and spent over the window. */
+function personDrill(f: EstateFigures, win: Win) {
+  return (row: RankRow): DrillSpec | null => {
+    const p = f.rank.people.find((x) => (x.key || "no-person") === row.key);
+    if (!p) return null;
+    return {
+      title: row.label,
+      subtitle: `Runs started and model calls made in ${windowWords(win)}`,
+      goTo: "/iam",
+      body: () => (
+        <Facts
+          rows={[
+            ["Name", p.name],
+            ["Email", p.email],
+            ["Kind", PRINCIPAL_KIND[p.kind] ?? p.kind],
+            ["Runs started", fmtCount(p.runs)],
+            ["Spend", p.cost_usd === null ? "no price set" : fmtMoney(p.cost_usd)],
+            ["Calls with no price set", fmtCount(p.unpriced_calls)],
+          ]}
+        />
+      ),
+    };
+  };
+}
+
+const dateTime = (iso: string | null | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? "" : new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+const LINK = "focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg";
+
+/** An open item of the attention queue, as the queue holds it: what it is, who and which run, how long, and what clears it. */
+function NeedDetail({ need }: { need: Need }) {
+  const a = need.item;
+  if (!a) return null;
+  return (
+    <>
+      <Facts
+        rows={[
+          ["Kind", <Status key="k" tone={need.tone}>{need.kind}</Status>],
+          ["What happened", a.detail],
+          ["Agent", a.agent ? <DrillLink key="a" href={agentHref(a.agent)} className={LINK}>{a.agent}</DrillLink> : ""],
+          ["Run", a.run ? <DrillLink key="r" href={`/runs?id=${encodeURIComponent(a.run)}`} className={`${LINK} font-mono text-[11px] break-all`}>{a.run}</DrillLink> : ""],
+          ["Open for", need.age === null ? "age unknown" : `${fmtAge(need.age)}${a.since ? ` · since ${dateTime(a.since)}` : ""}`],
+          ["Deadline", a.deadline ? dateTime(a.deadline) : "none"],
+          ["Severity", `${a.severity} of 10`],
+          ["What clears it", a.action?.says ?? ""],
+        ]}
+      />
+      <div className="px-4 pb-4 empty:hidden">
+        <AttentionLinks item={a} />
+      </div>
+    </>
+  );
+}
 
 export function OverviewView() {
   return (
@@ -91,6 +187,7 @@ function Overview() {
   const people = useMemo(() => (f ? leaders(rankPeople(f, peopleMeasure)) : { top: [], of: 0 }), [f, peopleMeasure]);
   const tools = useMemo(() => (f ? leaders(rankTools(f, toolMeasure)) : { top: [], of: 0 }), [f, toolMeasure]);
   const peak = f ? Math.max(...f.trend.failed) : 0;
+  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
 
   const needs = useMemo(() => needsOf(attention, gates, now || Date.now()), [attention, gates, now]);
   const oldest = f?.now.oldest_gate_since ? now - Date.parse(f.now.oldest_gate_since) : null;
@@ -170,8 +267,24 @@ function Overview() {
       {/* ── figures ── */}
       <div className="@container">
         <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface elev-1 @min-[460px]:grid-cols-3 @min-[760px]:grid-cols-5">
-          <FigureTile label="Runs" chip={chip} href="/runs" value={f ? fmtCount(total) : null} off={unread} sub={sub(total ? `${fmtCount(state("done"))} complete` : "none in this window")} />
-          <FigureTile label="Running now" href="/runs" value={f ? fmtCount(f.now.running) : null} off={unread} tone={f?.now.running ? "run" : undefined} sub={sub(f?.now.running ? "in flight" : "nothing in flight")} />
+          <FigureTile
+            label="Runs"
+            chip={chip}
+            href="/runs"
+            value={f ? fmtCount(total) : null}
+            off={unread}
+            sub={sub(total ? `${fmtCount(state("done"))} complete` : "none in this window")}
+            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
+          />
+          <FigureTile
+            label="Running now"
+            href="/runs"
+            value={f ? fmtCount(f.now.running) : null}
+            off={unread}
+            tone={f?.now.running ? "run" : undefined}
+            sub={sub(f?.now.running ? "in flight" : "nothing in flight")}
+            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill since={null} states={["running"]} names={names} none="Nothing is running." /> }}
+          />
           <FigureTile
             label="Awaiting approval"
             href="/approvals"
@@ -188,6 +301,7 @@ function Overview() {
             off={unread}
             tone={state("failed") ? "err" : undefined}
             sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : "none in this window")}
+            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Spend"
@@ -196,6 +310,7 @@ function Overview() {
             value={f ? spendText(f.spend) : null}
             off={unread}
             sub={sub(!f?.spend.calls ? "no model call in this window" : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
+            drill={f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> }}
           />
         </div>
       </div>
@@ -233,7 +348,7 @@ function Overview() {
             }
           >
             {noRows(tools.top.length > 0, "No tool was called in this window.") ?? (
-              <RankList rows={tools.top} format={toolMeasure === "calls" ? fmtCount : fmtMs} measure={toolMeasure === "calls" ? "calls" : "in the tool"} />
+              <RankList rows={tools.top} format={toolMeasure === "calls" ? fmtCount : fmtMs} measure={toolMeasure === "calls" ? "calls" : "in the tool"} drill={f ? toolDrill(f, win) : undefined} />
             )}
           </Card>
 
@@ -250,7 +365,7 @@ function Overview() {
             }
           >
             {noRows(people.top.length > 0, f?.spend.unpriced_calls ? "No price set." : "No spend recorded in this window.") ?? (
-              <RankList rows={people.top} format={peopleMeasure === "runs" ? fmtCount : fmtMoney} measure={peopleMeasure === "runs" ? "runs" : "spent"} />
+              <RankList rows={people.top} format={peopleMeasure === "runs" ? fmtCount : fmtMoney} measure={peopleMeasure === "runs" ? "runs" : "spent"} drill={f ? personDrill(f, win) : undefined} />
             )}
           </Card>
 
@@ -347,20 +462,35 @@ function Overview() {
               <Nothing>Nothing is waiting on a person.</Nothing>
             ) : (
               <ul className="flex flex-col px-4 py-1">
-                {needs.slice(0, 5).map((n) => (
-                  <li key={n.id} className="border-b border-line last:border-0">
-                    <Link href={n.href} title={`${n.title}${n.agent ? ` · ${n.agent}` : ""}`} className="focusable -mx-2 grid h-9 grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 hover:bg-raise/50">
+                {needs.slice(0, 5).map((n) => {
+                  const face = "focusable -mx-2 grid h-9 grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 hover:bg-raise/50";
+                  const inner = (
+                    <>
                       <span className="min-w-0 overflow-hidden">
                         <Status tone={n.tone}>{n.kind}</Status>
                       </span>
-                      <span className="truncate text-[12px] text-mist">
+                      <span className="truncate text-[12px] text-mist" title={`${n.title}${n.agent ? ` · ${n.agent}` : ""}`}>
                         {n.title}
                         {n.agent && <span className="text-faint"> · {n.agent}</span>}
                       </span>
                       <span className="tnum text-right font-mono text-[11px] text-dim">{n.age === null ? "age unknown" : fmtAge(n.age)}</span>
-                    </Link>
-                  </li>
-                ))}
+                    </>
+                  );
+                  return (
+                    <li key={n.id} className="border-b border-line last:border-0">
+                      {/* A gate opens the approvals card with its run picked out; any other item opens as the queue holds it, Go to page where it is cleared. */}
+                      {n.item && n.item.kind !== "gate" ? (
+                        <DrillLink href={n.href} className={face} title={n.title} subtitle={`${n.kind}${n.agent ? ` · ${n.agent}` : ""}`} size="md" modal={() => <NeedDetail need={n} />}>
+                          {inner}
+                        </DrillLink>
+                      ) : (
+                        <DrillLink href="/approvals" label={n.run || undefined} className={face}>
+                          {inner}
+                        </DrillLink>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>

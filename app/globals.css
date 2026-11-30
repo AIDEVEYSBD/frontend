@@ -811,6 +811,8 @@ header nav a[aria-current="page"] {
   --ask-on-accent: #ffffff;
   --ask-action: #1a63ad;
   --ask-on-action: #ffffff;
+  /* How much slate the ground under the conversation takes, so cards and bubbles stand lighter than it. */
+  --ask-well-mix: 4%;
 }
 [data-theme="dark"] {
   --ask-red: #e5534b;
@@ -841,6 +843,7 @@ header nav a[aria-current="page"] {
   --ask-on-accent: #ffffff;
   --ask-action: #398ad6;
   --ask-on-action: #0a0a09;
+  --ask-well-mix: 0%;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -872,6 +875,7 @@ header nav a[aria-current="page"] {
     --ask-on-accent: #ffffff;
     --ask-action: #398ad6;
     --ask-on-action: #0a0a09;
+    --ask-well-mix: 0%;
   }
 }
 
@@ -883,6 +887,8 @@ header nav a[aria-current="page"] {
   --ask-surface-2: color-mix(in oklab, var(--ask-slate) var(--ask-wash), var(--t-surface));
   --ask-line: var(--t-line);
   --ask-line-strong: var(--t-line-strong);
+  /* The ground the conversation sits on (the drawer, the full page): always darker than a card. */
+  --ask-well: color-mix(in oklab, var(--ask-slate) var(--ask-well-mix), var(--t-canvas));
 
   --ask-cat-1: var(--ask-blue);
   --ask-cat-2: var(--ask-amber);
@@ -1027,6 +1033,29 @@ button.ask-tile:hover {
   background: color-mix(in oklab, var(--ask-blue) var(--ask-tint-strong), var(--ask-surface));
 }
 
+/* A record or page an answer links: a chip in the colour of the card it opens in the conversation (a finding magenta,
+   a run blue, …). Solid in both themes. .ask-action stays for what leaves the chat. */
+.ask-link {
+  color: var(--ask-tone-ink);
+  background: color-mix(in oklab, var(--ask-tone) var(--ask-tint), var(--ask-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ask-tone) var(--ask-edge), var(--ask-surface));
+}
+.ask-link:hover {
+  background: color-mix(in oklab, var(--ask-tone) var(--ask-tint-strong), var(--ask-surface));
+}
+
+/* A capped list or block with more below: its foot fades out until it is scrolled to the end. */
+.ask-fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+/* The drawer's Close stays a solid red in dark too (the console's dark error colour is a salmon that reads as off). */
+[data-assistant="panel"] header .bg-err {
+  background: #d6302b;
+  color: #fff;
+}
+
 /* A solid button that acts (a link to a console page, "Open page"): never red. */
 .ask-action {
   color: var(--ask-on-action);
@@ -1052,7 +1081,7 @@ button.ask-tile:hover {
   background: color-mix(in oklab, var(--ask-blue) var(--ask-tint), var(--ask-surface));
 }
 .ask-chevron {
-  color: var(--t-fg-5);
+  color: var(--t-fg-4);
 }
 [data-opens]:hover .ask-chevron,
 a:hover > .ask-chevron,

@@ -2,12 +2,12 @@
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { Button, Status, Tag } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
 import { Pick } from "./select";
 import { ChipEditor } from "./gate-form";
-import { OpenChanges, ProposalNote } from "./policy";
+import { ChangeLink, OpenChanges, ProposalNote } from "./policy";
+import { DrillLink } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
@@ -346,9 +346,9 @@ export function Guardian() {
                 )}
                 {changed.length > 0 && <span className="text-[11px] text-faint">{reason.trim() ? `Proposes only ${changed.join(", ")}; the rest keep their value.` : "A change needs a reason."}</span>}
                 {saved && (
-                  <Link href={`/policy?change=${encodeURIComponent(saved.id)}`} className="focusable rounded-sm text-[11.5px] text-ok hover:underline">
+                  <ChangeLink id={saved.id} className="focusable rounded-sm text-[11.5px] text-ok hover:underline">
                     {proposedLine(saved)}
-                  </Link>
+                  </ChangeLink>
                 )}
                 {saveError && <Failure inline message={saveError} />}
               </div>
@@ -433,9 +433,9 @@ export function GuardianActionsTable({ actions }: { actions: readonly object[] }
             <td className="px-3 py-2">
               <span className="flex flex-col gap-0.5">
                 <span className="text-fg">{a.agent}</span>
-                <Link href={`/runs?id=${encodeURIComponent(a.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                <DrillLink href={`/runs?id=${encodeURIComponent(a.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
                   {a.run}
-                </Link>
+                </DrillLink>
               </span>
             </td>
             <td className="px-3 py-2 whitespace-nowrap">

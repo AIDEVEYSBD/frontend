@@ -34,8 +34,8 @@ import {
  * on the register (agents, MCP servers, keys, vault credentials) share the
  * columns that mean something for both: a name, a kind, the roles a person
  * holds or the person who answers for an identity, when it was last seen,
- * and its status. A row opens the identity's page. The filter is the page's
- * to hold, so a figure above the list can narrow it.
+ * and its status. A row opens the identity in a modal over the page. The
+ * filter is the caller's to hold: the page's roster, or a modal a figure opened.
  */
 
 export interface RosterFilter {
@@ -267,7 +267,19 @@ export function IdentityRoster({
                       <KindGlyph entry={e} />
                       <span className="flex max-w-[340px] min-w-0 flex-col">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <Link href={identityUrl(e.key)} onClick={(ev) => ev.stopPropagation()} className="focusable truncate rounded-sm text-[12.5px] font-medium text-fg hover:underline">
+                          {/* The address stays on the link for a new tab; a plain click opens the identity over the page. Marked as a drill link, so a modal it sits in stays open. */}
+                          <Link
+                            href={identityUrl(e.key)}
+                            prefetch={false}
+                            data-drill-link=""
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+                              ev.preventDefault();
+                              onOpen(e.key);
+                            }}
+                            className="focusable truncate rounded-sm text-[12.5px] font-medium text-fg hover:underline"
+                          >
                             {entryName(e)}
                           </Link>
                           {mine.length > 0 && <span className={`size-1.5 shrink-0 rounded-[2px] ${mine.some((f) => f.severity === "err") ? "bg-err" : "bg-warn"}`} title={`${mine.length} finding${mine.length === 1 ? "" : "s"}`} />}

@@ -2,8 +2,7 @@
 import { useDoorOff } from "@/lib/use-doors";
 import { Failure } from "./pending";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AUTONOMIES,
   AUTONOMY_LABEL,
@@ -34,7 +33,7 @@ import { GroupHeader } from "./page-tabs";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Pick } from "./select";
 import { Code, CopyButton } from "./code";
-import { DrillModal } from "./drill";
+import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
 import { Checkbox, Field, Input, Textarea } from "./forms";
 import { SearchBox } from "./filters";
 import { usePageFacts } from "./assistant";
@@ -115,6 +114,9 @@ export function Applications() {
   const [busy, setBusy] = useState("");
   const machine = useMachineOrigin();
   const gateway = machineAddress(machine, GATEWAY_PATH);
+  // A row's Open and Agent buttons show its card over the register; the card's Open page goes on to its page.
+  const drill = useDrill();
+  const openRecord = (href: string) => drill.open((close) => <RecordModal href={href} onClose={close} />);
 
   const load = useCallback(() => {
     readRegister()
@@ -276,10 +278,10 @@ export function Applications() {
                   return (
                     <tr key={a.id} className="border-b border-line last:border-0 hover:bg-raise/50">
                       <td className="px-4 py-2 align-top">
-                        <Link href={own ? `/applications/${encodeURIComponent(a.id)}` : agentHref(a.id)} className="focusable flex flex-col">
+                        <DrillLink href={own ? `/applications/${encodeURIComponent(a.id)}` : agentHref(a.id)} className="focusable flex flex-col">
                           <span className="text-[12px] font-medium text-fg">{a.name}</span>
                           <span className="font-mono text-[10.5px] text-faint">{a.id}</span>
-                        </Link>
+                        </DrillLink>
                       </td>
                       <td className="px-3 py-2 align-top"><Tag tone={CLASS_TONE[a.class]}>{CLASS_LABEL[a.class]}</Tag></td>
                       <td className="px-3 py-2 align-top text-dim">{autonomyLabel(a.autonomy)}</td>
@@ -315,13 +317,13 @@ export function Applications() {
                         <span className="flex items-center justify-end gap-1.5">
                           {own ? (
                             <>
-                              <Button size="sm" variant="quiet" href={`/applications/${encodeURIComponent(a.id)}`}>Open</Button>
+                              <RecordButton href={`/applications/${encodeURIComponent(a.id)}`} onOpen={openRecord}>Open</RecordButton>
                               <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "err"} permission="configure" loading={busy === a.id} onClick={() => toggleBlock(a)}>
                                 {a.blocked ? "Unblock" : "Block"}
                               </Button>
                             </>
                           ) : (
-                            <Button size="sm" variant="quiet" href={agentHref(a.id)}>Agent</Button>
+                            <RecordButton href={agentHref(a.id)} onOpen={openRecord}>Agent</RecordButton>
                           )}
                         </span>
                       </td>
@@ -364,7 +366,27 @@ export function Applications() {
         />
       )}
       {minted && <MintedDialog minted={minted} onClose={() => setMinted(null)} />}
+      {drill.element}
     </div>
+  );
+}
+
+/** A solid button that stays a link (a middle or Cmd click opens the page in a new tab) and, on a plain click, shows the record's card over the register. */
+function RecordButton({ href, onOpen, children }: { href: string; onOpen: (href: string) => void; children: ReactNode }) {
+  return (
+    <span
+      className="contents"
+      onClickCapture={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen(href);
+      }}
+    >
+      <Button size="sm" variant="solid" tone="neutral" href={href}>
+        {children}
+      </Button>
+    </span>
   );
 }
 
@@ -602,7 +624,7 @@ function MintedDialog({ minted, onClose }: { minted: Minted; onClose: () => void
       title={`${a.name} registered`}
       subtitle="Shown once."
       onClose={onClose}
-      actions={<Button size="sm" variant="quiet" href={`/applications/${encodeURIComponent(a.id)}`}>Open the dashboard</Button>}
+      actions={<Button size="sm" variant="solid" tone="neutral" href={`/applications/${encodeURIComponent(a.id)}`}>Open the dashboard</Button>}
     >
       <div className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center gap-3 rounded-sm border border-ok-line bg-ok-bg px-3 py-2">

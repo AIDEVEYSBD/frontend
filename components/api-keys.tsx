@@ -7,6 +7,7 @@ import { Pick } from "./select";
 import { Dialog } from "./overlays";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
+import { DrillModal } from "./drill";
 import { listAgents, listKeys, mintKey, readUsers, revokeKey, type KeyList, type KeyRow, type MintedKey } from "@/lib/api/l2";
 
 /**
@@ -27,6 +28,10 @@ import { listAgents, listKeys, mintKey, readUsers, revokeKey, type KeyList, type
  * names it. Each key shows when it stops working, as the list answers
  * it: its own expiry, or its minting plus the longest lifetime allowed now,
  * whichever is first. An expired key is refused from that moment.
+ *
+ * Minting is a dialog over the list ("Mint a key"); the key it answers is
+ * shown in the dialog, and stays above the list until it is dismissed, so
+ * closing the dialog cannot lose it.
  */
 
 type Permission = { permission: string; means: string };
@@ -47,6 +52,9 @@ export function ApiKeys() {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState("");
   const [minted, setMinted] = useState<(MintedKey & { expires_at?: string | null }) | null>(null);
+  /** The mint dialog is open; `justMinted` once it has minted, when it shows the key instead of the form. */
+  const [minting, setMinting] = useState(false);
+  const [justMinted, setJustMinted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<KeyRow | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
@@ -86,6 +94,7 @@ export function ApiKeys() {
       // With the permission list unread, nothing is sent and the platform mints its default.
       const m = await mintKey(name.trim(), agent || null, permissions ? picked : undefined, lifetime);
       setMinted(m);
+      setJustMinted(true);
       setCopied(false);
       setName("");
       setAgent("");
@@ -122,100 +131,133 @@ export function ApiKeys() {
   const toggle = (p: string, on: boolean) => setPicked((cur) => (on ? [...new Set([...cur, p])] : cur.filter((x) => x !== p)));
   const agentName = (id: string | null | undefined) => (id ? (agents?.find((a) => a.id === id)?.name ?? id) : "");
 
+  /** The key just minted, shown this once. Dismissing it also closes the dialog. */
+  const keptIt = () => {
+    setMinted(null);
+    setMinting(false);
+  };
+  const shownOnce = minted && (
+    <div className="flex flex-col gap-2 border-b border-line bg-warn/5 px-4 py-3" role="status">
+      <span className="flex flex-wrap items-center gap-2">
+        <Status tone="warn">Copy it now</Status>
+        <span className="text-[12.5px] font-medium text-fg">{minted.name} is minted; it is shown only once.</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 grow rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-[12px] break-all text-fg" data-minted-key>
+          {minted.key}
+        </span>
+        <Button
+          size="sm"
+          variant="solid"
+          tone="ink"
+          onClick={() =>
+            void navigator.clipboard
+              ?.writeText(minted.key)
+              .then(() => setCopied(true))
+              .catch(() => setCopied(false))
+          }
+        >
+          {copied ? "Copied" : "Copy"}
+        </Button>
+        <Button size="sm" variant="solid" tone="neutral" onClick={keptIt}>
+          {copied ? "Done" : "I have kept it"}
+        </Button>
+      </span>
+      <span className="text-[11.5px] leading-[1.5] text-dim">
+        Send it as Authorization: Bearer &lt;key&gt; · prefix <Mono className="text-[11px]">{minted.prefix}</Mono>
+        {minted.agent ? ` · acts as ${agentName(minted.agent)}` : ""} · expires {minted.expires_at ? until(minted.expires_at) : "—"}
+      </span>
+    </div>
+  );
+
+  const mintForm = (
+  <form
+    className="flex flex-col gap-3 p-4"
+    onSubmit={(e) => {
+      e.preventDefault();
+      void mint();
+    }}
+  >
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px]">
+      <Field label="Name" hint="What it is for.">
+        <Input value={name} onChange={setName} autoComplete="off" />
+      </Field>
+      <Field label="Acts as" hint={agentsError ? `The saved agents could not be read: ${agentsError}` : agents && agents.length === 0 ? "No agent is saved yet." : "A bound key starts only that agent's runs."}>
+        <Pick
+          aria-label="Acts as"
+          value={agent}
+          onChange={setAgent}
+          loading={agents === null && !agentsError}
+          options={[{ value: "", label: "Any agent its permissions allow" }, ...(agents ?? []).map((a) => ({ value: a.id, label: a.name === a.id ? a.id : `${a.name} (${a.id})` }))]}
+        />
+      </Field>
+      <Field
+        label="Lifetime in days (optional)"
+        hint={
+          lifetimeProblem ||
+          (typeof maxDays === "number"
+            ? `Blank for the longest allowed: ${maxDays} day${maxDays === 1 ? "" : "s"}.`
+            : "Blank for the longest this deployment allows.")
+        }
+      >
+        <Input value={days} onChange={setDays} type="number" invalid={Boolean(lifetimeProblem)} aria-label="Lifetime in days" autoComplete="off" />
+      </Field>
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[12.5px] font-medium text-mist">Permissions</span>
+      {permissions ? (
+        <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+          {permissions.map((p) => (
+            <span key={p.permission} title={p.means}>
+              <Checkbox label={p.permission} checked={picked.includes(p.permission)} onChange={(on) => toggle(p.permission, on)} />
+            </span>
+          ))}
+        </span>
+      ) : permissionsError ? (
+        <span className="text-[11.5px] leading-[1.5] text-err">The permissions could not be read ({permissionsError}); the key gets view and run.</span>
+      ) : (
+        <span className="text-[11.5px] text-faint">Reading the permissions…</span>
+      )}
+    </div>
+    <span className="flex flex-wrap items-center justify-end gap-2">
+      {permissions !== null && picked.length === 0 && <span className="grow text-[11.5px] text-faint">Pick at least one permission.</span>}
+      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setMinting(false)}>
+        Cancel
+      </Button>
+      <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy} disabled={!name.trim() || (permissions !== null && picked.length === 0) || Boolean(lifetimeProblem)}>
+        Mint key
+      </Button>
+    </span>
+    {refused && <Failure what="The key was not minted" message={refused} />}
+  </form>
+  );
+
   return (
     <div className="flex flex-col">
-      {/* ── mint ── */}
-      <form
-        className="flex flex-col gap-3 border-b border-line px-4 py-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void mint();
-        }}
-      >
-        <span className="text-[12px] font-semibold text-fg">Mint a key</span>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px]">
-          <Field label="Name" hint="What it is for.">
-            <Input value={name} onChange={setName} autoComplete="off" />
-          </Field>
-          <Field label="Acts as" hint={agentsError ? `The saved agents could not be read: ${agentsError}` : agents && agents.length === 0 ? "No agent is saved yet." : "A bound key starts only that agent's runs."}>
-            <Pick
-              aria-label="Acts as"
-              value={agent}
-              onChange={setAgent}
-              loading={agents === null && !agentsError}
-              options={[{ value: "", label: "Any agent its permissions allow" }, ...(agents ?? []).map((a) => ({ value: a.id, label: a.name === a.id ? a.id : `${a.name} (${a.id})` }))]}
-            />
-          </Field>
-          <Field
-            label="Lifetime in days (optional)"
-            hint={
-              lifetimeProblem ||
-              (typeof maxDays === "number"
-                ? `Blank for the longest allowed: ${maxDays} day${maxDays === 1 ? "" : "s"}.`
-                : "Blank for the longest this deployment allows.")
-            }
-          >
-            <Input value={days} onChange={setDays} type="number" invalid={Boolean(lifetimeProblem)} aria-label="Lifetime in days" autoComplete="off" />
-          </Field>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-mist">Permissions</span>
-          {permissions ? (
-            <span className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {permissions.map((p) => (
-                <span key={p.permission} title={p.means}>
-                  <Checkbox label={p.permission} checked={picked.includes(p.permission)} onChange={(on) => toggle(p.permission, on)} />
-                </span>
-              ))}
-            </span>
-          ) : permissionsError ? (
-            <span className="text-[11.5px] leading-[1.5] text-err">The permissions could not be read ({permissionsError}); the key gets view and run.</span>
-          ) : (
-            <span className="text-[11.5px] text-faint">Reading the permissions…</span>
-          )}
-        </div>
-        <span className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy} disabled={!name.trim() || (permissions !== null && picked.length === 0) || Boolean(lifetimeProblem)}>
-            Mint key
-          </Button>
-          {permissions !== null && picked.length === 0 && <span className="text-[11.5px] text-faint">Pick at least one permission.</span>}
-        </span>
-        {refused && <Failure what="The key was not minted" message={refused} />}
-      </form>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+        <span className="tnum min-w-0 grow text-[11.5px] text-faint">{list ? `${keys.filter((k) => !k.revoked_at && !expired(k)).length.toLocaleString("en-GB")} active` : ""}</span>
+        <Button
+          size="sm"
+          variant="solid"
+          tone="ink"
+          permission="iam"
+          onClick={() => {
+            setJustMinted(false);
+            setRefused("");
+            setMinting(true);
+          }}
+        >
+          Mint a key
+        </Button>
+      </div>
 
-      {/* ── shown once ── */}
-      {minted && (
-        <div className="flex flex-col gap-2 border-b border-line bg-warn/5 px-4 py-3" role="status">
-          <span className="flex flex-wrap items-center gap-2">
-            <Status tone="warn">Copy it now</Status>
-            <span className="text-[12.5px] font-medium text-fg">{minted.name} is minted; it is shown only once.</span>
-          </span>
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 grow rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-[12px] break-all text-fg" data-minted-key>
-              {minted.key}
-            </span>
-            <Button
-              size="sm"
-              variant="solid"
-              tone="ink"
-              onClick={() =>
-                void navigator.clipboard
-                  ?.writeText(minted.key)
-                  .then(() => setCopied(true))
-                  .catch(() => setCopied(false))
-              }
-            >
-              {copied ? "Copied" : "Copy"}
-            </Button>
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => setMinted(null)}>
-              {copied ? "Done" : "I have kept it"}
-            </Button>
-          </span>
-          <span className="text-[11.5px] leading-[1.5] text-dim">
-            Send it as Authorization: Bearer &lt;key&gt; · prefix <Mono className="text-[11px]">{minted.prefix}</Mono>
-            {minted.agent ? ` · acts as ${agentName(minted.agent)}` : ""} · expires {minted.expires_at ? until(minted.expires_at) : "—"}
-          </span>
-        </div>
+      {/* ── shown once: also above the list, so closing the dialog cannot lose it ── */}
+      {minted && shownOnce}
+
+      {minting && (
+        <DrillModal title={justMinted && minted ? `${minted.name} is minted` : "Mint a key"} size="lg" onClose={() => !busy && setMinting(false)}>
+          {justMinted && minted ? shownOnce : mintForm}
+        </DrillModal>
       )}
 
       {revokeNote && (

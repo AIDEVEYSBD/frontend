@@ -170,15 +170,40 @@ function useClearSpot(frozen: boolean): Spot {
   return spot;
 }
 
+/**
+ * What this browser kept: the drawer's size for the session, and whether it is docked (a dock left open stays open
+ * across reloads, where the window is wide enough for it). Read once on the client; the server and the hydrating
+ * render draw nothing (`Assistant` waits for the availability check), so this cannot differ from the server's HTML.
+ */
+function kept(): { size: "compact" | "expanded"; dock: boolean; open: boolean } {
+  if (typeof window === "undefined") return { size: "compact", dock: false, open: false };
+  let size: "compact" | "expanded" = "compact";
+  let saved: string | null = null;
+  try {
+    if (sessionStorage.getItem(SIZE_STORE) === "expanded") size = "expanded";
+  } catch {
+    /* the small size */
+  }
+  try {
+    saved = localStorage.getItem(DOCK_STORE);
+  } catch {
+    /* floating */
+  }
+  const dock = saved === "open" || saved === "closed";
+  const open = saved === "open" && !onAskPage(window.location.pathname) && window.matchMedia(DOCK_MEDIA).matches;
+  return { size, dock, open };
+}
+
 /** The launcher at the bottom right, and the drawer it opens. Nothing on the full page (/ask). */
 export function Assistant() {
   const pathname = usePathname() || "/";
   const onAsk = onAskPage(pathname);
   const chat = useAssistant();
-  const [open, setOpen] = useState(false);
+  const [init] = useState(kept);
+  const [open, setOpen] = useState(init.open);
   const [mounted, setMounted] = useState(false);
-  const [size, setSize] = useState<"compact" | "expanded">("compact");
-  const [dock, setDock] = useState(false);
+  const [size, setSize] = useState<"compact" | "expanded">(init.size);
+  const [dock, setDock] = useState(init.dock);
   const wide = useWide();
   // Docked only where the window is wide enough; below it the same choice shows the floating drawer.
   const docked = dock && wide && !onAsk;
@@ -186,24 +211,14 @@ export function Assistant() {
   const spot = useClearSpot(open || onAsk);
   if (open && !mounted) setMounted(true);
 
+  // The drawer's size is kept for the session.
   useEffect(() => {
     try {
-      if (sessionStorage.getItem(SIZE_STORE) === "expanded") setSize("expanded");
+      sessionStorage.setItem(SIZE_STORE, size);
     } catch {
-      /* the small size */
+      /* held for this page only */
     }
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem(DOCK_STORE);
-    } catch {
-      /* floating */
-    }
-    if (saved === "open" || saved === "closed") {
-      setDock(true);
-      // A dock left open stays open across reloads, where the window is wide enough for it.
-      if (saved === "open" && !onAskPage(window.location.pathname) && window.matchMedia(DOCK_MEDIA).matches) setOpen(true);
-    }
-  }, []);
+  }, [size]);
 
   // While docked, remember whether the dock is open; floating, forget it.
   useEffect(() => {
@@ -229,28 +244,19 @@ export function Assistant() {
     setOpen(true);
   }, []);
 
-  const resize = useCallback((next: "compact" | "expanded") => {
-    setSize(next);
-    try {
-      sessionStorage.setItem(SIZE_STORE, next);
-    } catch {
-      /* held for this page only */
-    }
-  }, []);
-
   // Moving to another page (a card's "Open page", the sidebar) shows that page: the large floating drawer steps back to
   // the small size and a narrow window closes it; the dock stays as it is. Arriving on the full page closes the drawer,
-  // so it is not open on the way back unless docked.
-  const lastPath = useRef(pathname);
-  useEffect(() => {
-    if (lastPath.current === pathname) return;
-    lastPath.current = pathname;
+  // so it is not open on the way back unless docked. Adjusted while rendering the new path, not in an effect after it.
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
     if (onAsk) {
       if (!dock) setOpen(false);
-    } else if (docked) return;
-    else if (window.innerWidth < 640) setOpen(false);
-    else if (size === "expanded") resize("compact");
-  }, [pathname, onAsk, dock, docked, size, resize]);
+    } else if (!docked) {
+      if (typeof window !== "undefined" && window.innerWidth < 640) setOpen(false);
+      else if (size === "expanded") setSize("compact");
+    }
+  }
 
   const close = useCallback(() => {
     setOpen(false);
@@ -291,7 +297,7 @@ export function Assistant() {
   return (
     <>
       {mounted && (
-        <AssistantPanel chat={chat} open={open} onClose={close} size={size} onResize={resize} bottom={panelBottom} docked={docked} canDock={wide} onDock={toggleDock} />
+        <AssistantPanel chat={chat} open={open} onClose={close} size={size} onResize={setSize} bottom={panelBottom} docked={docked} canDock={wide} onDock={toggleDock} />
       )}
       {/* The open dock has its own Close; the launcher would sit on its composer. */}
       {!shifted && <button

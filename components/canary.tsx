@@ -3,8 +3,8 @@ import { notBuiltDoorOf } from "@/lib/api/client";
 import { NotConnectedNote } from "./pending";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Button, Mono, Status, Tag } from "./ui";
+import { DrillLink, DrillModal } from "./drill";
 import { Banner } from "./overlays";
 import { Field, Input, Radio } from "./forms";
 import { Pick } from "./select";
@@ -157,15 +157,15 @@ function ExamplesTable({ canary }: { canary: CanaryView }) {
               <tr key={`${e.production_run}:${e.shadow_run}`} className="border-b border-line align-top last:border-b-0">
                 <td className="px-3 py-1.5">
                   <span className="block font-mono text-fg">{outcomeLabel(e.production)}</span>
-                  <Link href={runHref(e.production_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
+                  <DrillLink href={runHref(e.production_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
                     {e.production_run}
-                  </Link>
+                  </DrillLink>
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="block font-mono text-warn">{outcomeLabel(e.shadow)}</span>
-                  <Link href={runHref(e.shadow_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
+                  <DrillLink href={runHref(e.shadow_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
                     {e.shadow_run}
-                  </Link>
+                  </DrillLink>
                 </td>
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(e.at)}</td>
               </tr>
@@ -204,9 +204,9 @@ function CallsTable({ canary }: { canary: CanaryView }) {
                         {line(c)}
                       </Mono>
                     ))}
-                    <Link href={runHref(p.production_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
+                    <DrillLink href={runHref(p.production_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
                       {p.production_run}
-                    </Link>
+                    </DrillLink>
                   </td>
                   <td className="px-3 py-1.5">
                     {p.shadow.map((c, i) => (
@@ -214,9 +214,9 @@ function CallsTable({ canary }: { canary: CanaryView }) {
                         {line(c)}
                       </Mono>
                     ))}
-                    <Link href={runHref(p.shadow_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
+                    <DrillLink href={runHref(p.shadow_run)} className="focusable rounded-sm font-mono text-[10px] text-dim hover:underline">
                       {p.shadow_run}
-                    </Link>
+                    </DrillLink>
                   </td>
                   <td className="px-3 py-1.5">
                     {p.only_production.map((c, i) => (
@@ -331,6 +331,8 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
   const [refusal, setRefusal] = useState<CanaryRefusal | null>(null);
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
+  /** Starting one is a dialog over the page. */
+  const [starting, setStarting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -370,6 +372,7 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
     try {
       setCanary(await putCanary(agent, canaryBody(form)));
       setTried(false);
+      setStarting(false);
       onChanged();
     } catch (e) {
       const r = canaryRefusalOf(e);
@@ -426,54 +429,85 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
           )}
         </div>
       )}
-      {error && (
+      {!starting && error && (
         <Banner tone="err" title="The canary door refused">
           {error}
         </Banner>
       )}
-      {refusal && <CanaryRefusalView refusal={refusal} />}
+      {!starting && refusal && <CanaryRefusalView refusal={refusal} />}
 
-      {/* While the canary is not built (its read answers 501), no form offers to start one. */}
+      {/* While the canary is not built (its read answers 501), nothing offers to start one. */}
       {!retired && !notBuiltDoorOf(readError) && startBuilt === false && <NotConnectedNote door={{ method: "PUT", path: "/api/agents/{agent}/canary" }} />}
       {!retired && !notBuiltDoorOf(readError) && startBuilt !== false && (
-        <div className="flex flex-col gap-2.5 rounded-md border border-line bg-canvas/60 p-3">
-          <span className="text-[12.5px] font-semibold text-fg">{canary?.active ? "Replace it with another" : "Run a version beside production"}</span>
-          <span className="text-[11.5px] leading-[1.5] text-dim">
-            One canary per agent: starting one ends the one standing.
-          </span>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] text-dim">One canary per agent: starting one ends the one standing.</span>
+          <span className="grow" />
           {production === null ? (
-            <p className="text-[12px] text-faint">Nothing is deployed to production yet.</p>
+            <span className="text-[12px] text-faint">Nothing is deployed to production yet.</span>
           ) : !choices.length ? (
-            <p className="text-[12px] text-faint">No saved version other than the one production runs.</p>
+            <span className="text-[12px] text-faint">No saved version other than the one production runs.</span>
           ) : (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Candidate">
-                  <Pick value={form.version === null ? "" : String(form.version)} onChange={(v) => setForm((f) => ({ ...f, version: v ? Number(v) : null }))} options={choices} />
-                </Field>
-                <Field label="Share (%)" error={tried && problem.startsWith("the share") ? problem : undefined} hint={form.mode === "shadow" ? "of production runs, mirrored" : "of new starts"}>
-                  <Input value={form.share} onChange={(v) => setForm((f) => ({ ...f, share: v }))} mono />
-                </Field>
-                <Field label="Until (optional)" error={tried && problem.startsWith("the end") ? problem : undefined} hint="It ends itself then">
-                  <Input type="datetime-local" value={form.until} onChange={(v) => setForm((f) => ({ ...f, until: v }))} />
-                </Field>
-                <Field label="Mode">
-                  <Radio name={`af-canary-mode-${agent}`} value={form.mode} onChange={(v) => setForm((f) => ({ ...f, mode: v as CanaryMode }))} options={CANARY_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))} />
-                </Field>
-              </div>
-              <span className="text-[11px] leading-[1.5] text-faint">
-                {MODE_LABEL[form.mode]}: {MODE_MEANS[form.mode]}.
-              </span>
-              {tried && problem && !problem.startsWith("the share") && !problem.startsWith("the end") && <span className="text-[11px] text-err">{problem}</span>}
-              <span className="flex items-center gap-2">
-                <span className="grow" />
-                <Button size="sm" variant="solid" tone="ink" permission="deploy" loading={busy === "start"} onClick={() => void start()}>
-                  {form.mode === "shadow" ? "Start the shadow" : "Start the canary"}
-                </Button>
-              </span>
-            </>
+            <Button
+              size="sm"
+              variant="solid"
+              tone="ink"
+              permission="deploy"
+              onClick={() => {
+                setError("");
+                setRefusal(null);
+                setTried(false);
+                setStarting(true);
+              }}
+            >
+              {canary?.active ? "Replace it with another…" : "Run a version beside production…"}
+            </Button>
           )}
-        </div>
+        </span>
+      )}
+      {starting && production !== null && choices.length > 0 && (
+        <DrillModal
+          title={canary?.active ? "Replace it with another" : "Run a version beside production"}
+          subtitle={`${agent} · one canary per agent: starting one ends the one standing`}
+          size="lg"
+          onClose={() => {
+            if (busy !== "start") setStarting(false);
+          }}
+        >
+          <div className="flex flex-col gap-3 p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Candidate">
+                <Pick value={form.version === null ? "" : String(form.version)} onChange={(v) => setForm((f) => ({ ...f, version: v ? Number(v) : null }))} options={choices} />
+              </Field>
+              <Field label="Share (%)" error={tried && problem.startsWith("the share") ? problem : undefined} hint={form.mode === "shadow" ? "of production runs, mirrored" : "of new starts"}>
+                <Input value={form.share} onChange={(v) => setForm((f) => ({ ...f, share: v }))} mono />
+              </Field>
+              <Field label="Until (optional)" error={tried && problem.startsWith("the end") ? problem : undefined} hint="It ends itself then">
+                <Input type="datetime-local" value={form.until} onChange={(v) => setForm((f) => ({ ...f, until: v }))} />
+              </Field>
+              <Field label="Mode">
+                <Radio name={`af-canary-mode-${agent}`} value={form.mode} onChange={(v) => setForm((f) => ({ ...f, mode: v as CanaryMode }))} options={CANARY_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))} />
+              </Field>
+            </div>
+            <span className="text-[11px] leading-[1.5] text-faint">
+              {MODE_LABEL[form.mode]}: {MODE_MEANS[form.mode]}.
+            </span>
+            {tried && problem && !problem.startsWith("the share") && !problem.startsWith("the end") && <span className="text-[11px] text-err">{problem}</span>}
+            {error && (
+              <Banner tone="err" title="The canary door refused">
+                {error}
+              </Banner>
+            )}
+            {refusal && <CanaryRefusalView refusal={refusal} />}
+            <span className="flex items-center justify-end gap-2 border-t border-line pt-3">
+              <Button size="sm" variant="solid" tone="err" onClick={() => setStarting(false)} disabled={busy === "start"}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="solid" tone="ink" permission="deploy" loading={busy === "start"} onClick={() => void start()}>
+                {form.mode === "shadow" ? "Start the shadow" : "Start the canary"}
+              </Button>
+            </span>
+          </div>
+        </DrillModal>
       )}
     </div>
   );

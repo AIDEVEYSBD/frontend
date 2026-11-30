@@ -2,8 +2,8 @@
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { api, errorText, type RunRow } from "@/lib/api/client";
+import { DrillLink } from "./drill";
 import { notBuiltOf } from "@/lib/not-built";
 import { operatorOf } from "@/lib/api/l5";
 import { redactText } from "@/lib/redact";
@@ -554,12 +554,17 @@ export function ReadNote({ read, total, pending, failed, win, onMore }: { read: 
   );
 }
 
-/** A run id as a link to the run, at an entry when one is named. */
+/**
+ * A run id as a link to the run, at an entry when one is named. A plain click opens the run in a modal over the
+ * page; any other click follows the link. No click reaches a clickable row around it.
+ */
 export function RunLink({ run, entry, children }: { run: string; entry?: string; children?: ReactNode }) {
   return (
-    <Link href={runHref(run, entry)} onClick={(e) => e.stopPropagation()} title={run} className="focusable inline-block max-w-full truncate rounded-sm align-bottom font-mono text-[10.5px] text-dim hover:underline">
-      {children ?? run}
-    </Link>
+    <span title={run} onClick={(e) => e.stopPropagation()} className="inline-block max-w-full truncate align-bottom">
+      <DrillLink href={runHref(run, entry)} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+        {children ?? run}
+      </DrillLink>
+    </span>
   );
 }
 

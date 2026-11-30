@@ -19,7 +19,7 @@ import { HARNESS } from "@/lib/spec";
 import { useSession } from "@/lib/use-session";
 import { usePageFacts } from "./assistant";
 import { Icon } from "./builder/icons";
-import { DrillModal } from "./drill";
+import { DrillLink, DrillModal } from "./drill";
 import { Chips, FilterBar, SearchBox, type Chip } from "./filters";
 import { Dialog } from "./overlays";
 import { GroupHeader } from "./page-tabs";
@@ -186,9 +186,9 @@ function Steps({ group }: { group: RosterGroup }) {
               </td>
               <td className="px-3 py-2.5">
                 {s.pending > 0 ? (
-                  <Link href="/runs" title="Open runs" className="focusable rounded-sm hover:underline">
+                  <DrillLink href="/approvals" className="focusable rounded-sm hover:underline">
                     <Status tone="warn">{s.pending} awaiting approval</Status>
-                  </Link>
+                  </DrillLink>
                 ) : (
                   <span className="whitespace-nowrap text-faint">None waiting</span>
                 )}
@@ -234,7 +234,7 @@ function MenuItem({ icon, label, hint, tone, disabled = false, href, onClick }: 
   );
 }
 
-function RowMenu({ at, canDelete, onClose, onExport, onCompare, onDelete }: { at: MenuAt; canDelete: boolean; onClose: () => void; onExport: () => void; onCompare: () => void; onDelete: () => void }) {
+function RowMenu({ at, canDelete, onClose, onOpen, onExport, onCompare, onDelete }: { at: MenuAt; canDelete: boolean; onClose: () => void; onOpen: () => void; onExport: () => void; onCompare: () => void; onDelete: () => void }) {
   // Removing an agent is offered only while its address is built (GET /api/doors); unknown leaves it, and a press hears the answer.
   const deleteBuilt = useDoorBuilt("DELETE", "/api/agents/{agent}");
   const ref = useRef<HTMLDivElement>(null);
@@ -267,7 +267,7 @@ function RowMenu({ at, canDelete, onClose, onExport, onCompare, onDelete }: { at
       <div className="truncate px-2 pt-1 pb-1.5">
         <Label>{a.name}</Label>
       </div>
-      <MenuItem icon="bot" label="Open" hint="Configuration, versions, bill of materials" href={agentHref(a.id)} onClick={onClose} />
+      <MenuItem icon="bot" label="Open" hint="Its summary and steps, here" onClick={onOpen} />
       <MenuItem icon="pulse" label="Run" hint={retired ? "Retired: it takes no new runs" : unsupported.length ? "Uses parts the platform does not carry out: it cannot be run" : "Opens Runs with this agent chosen"} disabled={Boolean(retired) || unsupported.length > 0} href={`/runs?agent=${enc}`} onClick={onClose} />
       <MenuItem icon="chip" label="Evaluate" hint="Build or run a benchmark against it" href={`/evals?agent=${enc}`} onClick={onClose} />
       <MenuItem icon="gavel" label="Versions and deployment" hint="Versions and deploy" href={`/lifecycle?agent=${enc}`} onClick={onClose} />
@@ -285,6 +285,71 @@ function RowMenu({ at, canDelete, onClose, onExport, onCompare, onDelete }: { at
         disabled={!canDelete || deleteBuilt === false}
         onClick={onDelete}
       />
+    </div>
+  );
+}
+
+/* ═══════════════════ one agent, over the list ═══════════════════ */
+
+/** A left click with no modifier: the only click that opens the summary; a middle, Cmd or Ctrl click opens the agent's page as a link. */
+const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+function PeekFact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 bg-surface px-4 py-2.5">
+      <span className="text-[10.5px] text-faint">{label}</span>
+      <span className="flex min-w-0 flex-col items-start gap-0.5 text-[12.5px] text-fg">{children}</span>
+    </div>
+  );
+}
+
+/**
+ * An agent's summary, drawn from what the list already read: what it does, its kind, owner, state, versions,
+ * last run and steps. Opened from its name, its row, Open, or the menu; "Go to page" leads to its configuration.
+ */
+function AgentPeek({ row, roster, rosterOff, stepsWhy, runsRead }: { row: Row; roster: Read<Record<string, RosterGroup>>; rosterOff: boolean; stepsWhy: string; runsRead: boolean }) {
+  const { a, retired, paused, app, steps, last } = row;
+  const st = STATE[row.state];
+  const ran = last?.state ? (RUN_STATE[last.state] ?? { tone: "neutral" as const, label: last.state }) : null;
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      {a.description && <p className="max-w-[110ch] text-[12.5px] leading-[1.6] text-dim">{a.description}</p>}
+      <div className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+        <PeekFact label="Kind">
+          {app ? <Tag tone={KIND_TONE[app.class]}>{CLASS_LABEL[app.class]}</Tag> : <span className="text-faint">—</span>}
+          <span className="tnum text-[11px] text-faint">
+            {plural(a.nodes, "step")} · starts by {a.trigger}
+          </span>
+        </PeekFact>
+        <PeekFact label="Owner">{row.owner === undefined ? <span className="text-faint">—</span> : row.owner || <span className="text-faint">Unassigned</span>}</PeekFact>
+        <PeekFact label="State and version">
+          <Status tone={st.tone}>{paused?.mode === "drain" ? "Draining" : st.label}</Status>
+          <span className="tnum text-[11px] text-faint">
+            {typeof a.deployed_version === "number" ? `Production runs version ${a.deployed_version}` : typeof a.version === "number" ? `Latest save is version ${a.version}` : "No version on record"}
+          </span>
+          {row.draft !== null && <span className="tnum text-[11px] text-warn">Draft version {row.draft} saved since</span>}
+        </PeekFact>
+        <PeekFact label="Last run">
+          {ran ? <Status tone={ran.tone}>{ran.label}</Status> : last ? null : runsRead ? <span className="text-faint">Never run</span> : <span className="text-faint">—</span>}
+          {(last || steps) && <span className="tnum text-[11px] text-faint">{[last ? ago(last.at) : "", steps ? `${plural(steps.runs7d, "run")} in 7 days` : ""].filter(Boolean).join(" · ")}</span>}
+          {steps && steps.pending > 0 && (
+            <DrillLink href="/approvals" className="focusable rounded-sm hover:underline">
+              <Status tone="warn">{steps.pending} awaiting approval</Status>
+            </DrillLink>
+          )}
+        </PeekFact>
+      </div>
+      {retired && <p className="max-w-[110ch] text-[11.5px] leading-[1.55] text-faint">{retiredLine(retired)}</p>}
+      {paused && <p className="max-w-[110ch] text-[11.5px] leading-[1.55] text-faint">{pausedLine(a.name, paused)}</p>}
+      {!retired && <UnsupportedParts parts={unsupportedOf(a)} heading={unsupportedHeading(a.version, a.deployed_version)} />}
+      <div className="flex flex-col gap-2">
+        <span className="text-[12px] font-semibold text-fg">Steps</span>
+        {roster === undefined && !rosterOff && <p className="text-[12px] text-faint">Reading its steps&hellip;</p>}
+        {roster === null && !rosterOff && <p className="text-[11.5px] text-err">Its steps could not be read: {stepsWhy}</p>}
+        {rosterOff && <p className="text-[12px] text-faint">Steps: Not built</p>}
+        {roster && !steps && <p className="text-[12px] text-faint">The registry lists no steps for this agent.</p>}
+        {steps && <Steps group={steps} />}
+      </div>
     </div>
   );
 }
@@ -325,6 +390,8 @@ function AgentsPage() {
   /** `?id=` (the address the old list was linked with) opens that agent's row. */
   const [open, setOpen] = useState<Record<string, boolean>>(() => (params.get("id") ? { [params.get("id") as string]: true } : {}));
   const [menu, setMenu] = useState<MenuAt | null>(null);
+  /** The agent whose summary is open over the list; the row is looked up on each render, so what arrives later (owner, steps) shows. */
+  const [peek, setPeek] = useState<string | null>(null);
   const [compare, setCompare] = useState<AgentSummary | null>(null);
   const [deleting, setDeleting] = useState<AgentSummary | null>(null);
   const [busy, setBusy] = useState(false);
@@ -444,6 +511,8 @@ function AgentsPage() {
       return hay.some((x) => x.toLowerCase().includes(term));
     });
   }, [rows, q, state, kind]);
+
+  const peekRow = peek ? (rows.find((r) => r.a.id === peek) ?? null) : null;
 
   // The list could not be read: the failure is shown and nothing is counted.
   const unread = Boolean(error) && (agents?.length ?? 0) === 0;
@@ -585,7 +654,13 @@ function AgentsPage() {
                       return (
                         <Fragment key={a.id}>
                           <tr
-                            className={`border-b border-line align-top transition-colors hover:bg-raise/50 ${isOpen ? "bg-raise/40" : ""} ${menu?.row.a.id === a.id ? "bg-raise/60" : ""}`}
+                            className={`cursor-pointer border-b border-line align-top transition-colors hover:bg-raise/50 ${isOpen ? "bg-raise/40" : ""} ${menu?.row.a.id === a.id || peek === a.id ? "bg-raise/60" : ""}`}
+                            onClick={(e) => {
+                              // The row opens the agent's summary; its own controls (steps, name, buttons, links) do their own thing.
+                              if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, [role='menu']")) return;
+                              if (window.getSelection()?.toString()) return;
+                              setPeek(a.id);
+                            }}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               openMenu(r, e.clientX, e.clientY);
@@ -607,7 +682,16 @@ function AgentsPage() {
                             </td>
                             <td className="min-w-[230px] px-2 py-2">
                               <span className="flex min-w-0 flex-col gap-0.5">
-                                <Link href={agentHref(a.id)} className="focusable w-fit rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
+                                <Link
+                                  href={agentHref(a.id)}
+                                  prefetch={false}
+                                  onClick={(e) => {
+                                    if (!plainClick(e)) return;
+                                    e.preventDefault();
+                                    setPeek(a.id);
+                                  }}
+                                  className="focusable w-fit rounded-sm text-[12.5px] font-semibold text-fg hover:underline"
+                                >
                                   {a.name}
                                 </Link>
                                 <span className="font-mono text-[10.5px] text-faint">{a.id}</span>
@@ -656,16 +740,16 @@ function AgentsPage() {
                                     <span className="tnum text-[10.5px] text-faint">{[last ? ago(last.at) : "", steps ? `${plural(steps.runs7d, "run")} in 7 days` : ""].filter(Boolean).join(" · ")}</span>
                                   )}
                                   {steps && steps.pending > 0 && (
-                                    <Link href="/approvals" className="focusable rounded-sm hover:underline">
+                                    <DrillLink href="/approvals" className="focusable rounded-sm hover:underline">
                                       <Status tone="warn">{steps.pending} awaiting approval</Status>
-                                    </Link>
+                                    </DrillLink>
                                   )}
                                 </span>
                               </td>
                             )}
                             <td className="py-2 pr-3 pl-3">
                               <span className="flex items-center justify-end gap-1.5">
-                                <Button size="sm" variant="solid" tone="neutral" href={agentHref(a.id)}>
+                                <Button size="sm" variant="solid" tone="neutral" onClick={() => setPeek(a.id)}>
                                   Open
                                 </Button>
                                 <Button size="sm" variant="solid" tone="ink" href={`/runs?agent=${encodeURIComponent(a.id)}`} permission="run" disabled={Boolean(retired) || runBlockers(unsupportedOf(a), a.version, a.deployed_version).length > 0} title={runBlockers(unsupportedOf(a), a.version, a.deployed_version).length ? unsupportedReason(unsupportedOf(a)) : undefined}>
@@ -730,6 +814,10 @@ function AgentsPage() {
           at={menu}
           canDelete={canDelete}
           onClose={() => setMenu(null)}
+          onOpen={() => {
+            setPeek(menu.row.a.id);
+            setMenu(null);
+          }}
           onExport={() => exportJson(menu.row.a.id)}
           onCompare={() => {
             setCompare(menu.row.a);
@@ -740,6 +828,31 @@ function AgentsPage() {
             setMenu(null);
           }}
         />
+      )}
+
+      {peekRow && (
+        <DrillModal
+          title={peekRow.a.name}
+          subtitle={<span className="font-mono">{peekRow.a.id}</span>}
+          href={agentHref(peekRow.a.id)}
+          size="xl"
+          onClose={() => setPeek(null)}
+          actions={
+            <Button
+              size="sm"
+              variant="solid"
+              tone="neutral"
+              href={`/runs?agent=${encodeURIComponent(peekRow.a.id)}`}
+              permission="run"
+              disabled={Boolean(peekRow.retired) || runBlockers(unsupportedOf(peekRow.a), peekRow.a.version, peekRow.a.deployed_version).length > 0}
+              title={runBlockers(unsupportedOf(peekRow.a), peekRow.a.version, peekRow.a.deployed_version).length ? unsupportedReason(unsupportedOf(peekRow.a)) : undefined}
+            >
+              Run
+            </Button>
+          }
+        >
+          <AgentPeek row={peekRow} roster={roster} rosterOff={rosterOff} stepsWhy={reasons.steps ?? ""} runsRead={runs !== undefined && roster !== undefined} />
+        </DrillModal>
       )}
 
       {compare && (

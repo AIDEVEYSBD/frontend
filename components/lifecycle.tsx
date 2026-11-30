@@ -6,6 +6,8 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AgentHeader, ChooseAgentHeader } from "./agent-header";
+import { DrillLink, DrillModal } from "./drill";
+import { agentHref } from "@/lib/agent-link";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input, Textarea } from "./forms";
@@ -209,9 +211,9 @@ function DeploymentRow({ d }: { d: Deployment }) {
         <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px]">
           <span className="text-faint">{d.flagged.length} run{d.flagged.length === 1 ? "" : "s"} of version {d.previous?.version ?? "?"} listed for review:</span>
           {d.flagged.map((r) => (
-            <Link key={r} href={`/runs?id=${encodeURIComponent(r)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+            <DrillLink key={r} href={`/runs?id=${encodeURIComponent(r)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
               {r}
-            </Link>
+            </DrillLink>
           ))}
         </span>
       )}
@@ -272,9 +274,9 @@ export function RollbackReceipt({ r }: { r: RollbackResult }) {
       {r.flagged.length > 0 && (
         <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
           {r.flagged.map((run) => (
-            <Link key={run} href={`/runs?id=${encodeURIComponent(run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-fg underline">
+            <DrillLink key={run} href={`/runs?id=${encodeURIComponent(run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-fg underline">
               {run}
-            </Link>
+            </DrillLink>
           ))}
         </span>
       )}
@@ -294,9 +296,9 @@ export function RetiredView({ retired, cancelled = [] }: { retired: Retired; can
       {retired.replacement && (
         <>
           {" "}
-          <Link href={`/lifecycle?agent=${encodeURIComponent(retired.replacement)}`} className="focusable rounded-sm font-medium text-fg underline">
+          <DrillLink href={agentHref(retired.replacement)} className="focusable rounded-sm font-medium text-fg underline">
             Its replacement, {retired.replacement}
-          </Link>
+          </DrillLink>
           .
         </>
       )}
@@ -320,13 +322,24 @@ function versionChoices(versions: readonly VersionView[]): { value: string; labe
   return out;
 }
 
-function ReviewForm({ agent, versions, defaultDigest, role, who, onDone }: { agent: string; versions: VersionView[]; defaultDigest: string; role: string; who: Reviewer | null; onDone: () => void }) {
+/** The footer of a form drawn in a modal: Cancel (solid red) and the form's own button. */
+function FormFoot({ onCancel, busy, children }: { onCancel: () => void; busy: boolean; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center justify-end gap-2 border-t border-line pt-3">
+      <Button size="sm" variant="solid" tone="err" onClick={onCancel} disabled={busy}>
+        Cancel
+      </Button>
+      {children}
+    </span>
+  );
+}
+
+function ReviewForm({ agent, versions, defaultDigest, role, who, onDone, onCancel }: { agent: string; versions: VersionView[]; defaultDigest: string; role: string; who: Reviewer | null; /** The review was signed: what was recorded, in a line. */ onDone: (said: string) => void; onCancel: () => void }) {
   const [digest, setDigest] = useState(defaultDigest);
   const [verdict, setVerdict] = useState<Verdict>("approved");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
   const [seed, setSeed] = useState(defaultDigest);
   if (seed !== defaultDigest) {
     setSeed(defaultDigest);
@@ -335,8 +348,7 @@ function ReviewForm({ agent, versions, defaultDigest, role, who, onDone }: { age
   const access = reviewAccess(who, authorsOf(versions, digest), role);
   const options = versionChoices(versions);
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-line bg-canvas/60 p-3">
-      <span className="text-[12.5px] font-semibold text-fg">Sign a review</span>
+    <div className="flex flex-col gap-3 p-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="The version reviewed">
           <Pick value={digest} onChange={setDigest} options={options.length ? options : [{ value: digest, label: shortDigest(digest) }]} />
@@ -361,9 +373,7 @@ function ReviewForm({ agent, versions, defaultDigest, role, who, onDone }: { age
           {error}
         </Banner>
       )}
-      {done && <span className="text-[11.5px] text-ok">{done}</span>}
-      <span className="flex items-center gap-2">
-        <span className="grow" />
+      <FormFoot onCancel={onCancel} busy={busy}>
         <Button
           size="sm"
           variant="solid"
@@ -374,12 +384,10 @@ function ReviewForm({ agent, versions, defaultDigest, role, who, onDone }: { age
           onClick={async () => {
             setBusy(true);
             setError("");
-            setDone("");
             try {
               const r = await submitReview(agent, { digest, verdict, note: note.trim() });
-              setDone(`${verdictLabel(r.verdict)} by ${r.by}, version ${r.version ?? "?"}.`);
               setNote("");
-              onDone();
+              onDone(`${verdictLabel(r.verdict)} by ${r.by}, version ${r.version ?? "?"}.`);
             } catch (e) {
               setError(e instanceof DoorError ? reviewRefusalText(e) : (e as Error).message);
             } finally {
@@ -389,12 +397,12 @@ function ReviewForm({ agent, versions, defaultDigest, role, who, onDone }: { age
         >
           Sign review
         </Button>
-      </span>
+      </FormFoot>
     </div>
   );
 }
 
-function RollbackForm({ agent, list, onDone }: { agent: string; list: DeploymentList; onDone: (r: RollbackResult) => void }) {
+function RollbackForm({ agent, list, onDone, onCancel }: { agent: string; list: DeploymentList; onDone: (r: RollbackResult) => void; onCancel: () => void }) {
   const targets = rollbackTargets(list);
   const [to, setTo] = useState<number | null>(targets[0]?.version ?? null);
   const [reason, setReason] = useState("");
@@ -402,12 +410,10 @@ function RollbackForm({ agent, list, onDone }: { agent: string; list: Deployment
   const [error, setError] = useState("");
   const [gate, setGate] = useState<GateRefusal | null>(null);
   const [tried, setTried] = useState(false);
-  if (!targets.length) return <p className="text-[12px] text-faint">Nothing to roll back to: no other version has run in production.</p>;
+  if (!targets.length) return <p className="p-4 text-[12px] text-faint">Nothing to roll back to: no other version has run in production.</p>;
   const problem = rollbackProblem(to, reason);
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-line bg-canvas/60 p-3">
-      <span className="text-[12.5px] font-semibold text-fg">Roll back production</span>
-      <span className="text-[11.5px] leading-[1.5] text-dim">Reinstates an earlier production version; every condition is checked again.</span>
+    <div className="flex flex-col gap-3 p-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Reinstate">
           <Pick
@@ -423,8 +429,7 @@ function RollbackForm({ agent, list, onDone }: { agent: string; list: Deployment
       {tried && problem && <span className="text-[11px] text-err">{problem}</span>}
       {error && (<span className="text-[11.5px] text-err">{error}</span>)}
       {gate && <GateConditions refusal={gate} agent={agent} />}
-      <span className="flex items-center gap-2">
-        <span className="grow" />
+      <FormFoot onCancel={onCancel} busy={busy}>
         <Button
           size="sm"
           variant="solid"
@@ -453,12 +458,12 @@ function RollbackForm({ agent, list, onDone }: { agent: string; list: Deployment
         >
           Roll back
         </Button>
-      </span>
+      </FormFoot>
     </div>
   );
 }
 
-function RetireForm({ agent, others, onDone }: { agent: string; others: string[]; onDone: (r: Retirement) => void }) {
+function RetireForm({ agent, others, onDone, onCancel }: { agent: string; others: string[]; onDone: (r: Retirement) => void; onCancel: () => void }) {
   // Retiring is offered only while its address is built (GET /api/doors); unknown leaves the form, and a press hears the answer.
   const retireDoor = useDoorOff("POST", "/api/agents/{agent}/retire");
   const [reason, setReason] = useState("");
@@ -469,9 +474,7 @@ function RetireForm({ agent, others, onDone }: { agent: string; others: string[]
   const [confirm, setConfirm] = useState(false);
   const problem = retireProblem(agent, reason, replacement, others);
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-line bg-canvas/60 p-3">
-      <span className="text-[12.5px] font-semibold text-fg">Retire {agent}</span>
-      <span className="text-[11.5px] leading-[1.5] text-dim">Refuses new runs, versions and deploys; running ones finish.</span>
+    <div className="flex flex-col gap-3 p-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Reason" error={tried && !reason.trim() ? "A retirement needs a reason." : undefined}>
           <Input value={reason} onChange={setReason} placeholder="Why it no longer runs" />
@@ -482,8 +485,7 @@ function RetireForm({ agent, others, onDone }: { agent: string; others: string[]
       </div>
       {tried && problem && <span className="text-[11px] text-err">{problem}</span>}
       {error && (<span className="text-[11.5px] text-err">{error}</span>)}
-      <span className="flex items-center gap-2">
-        <span className="grow" />
+      <FormFoot onCancel={onCancel} busy={busy}>
         <Button
           size="sm"
           variant="solid"
@@ -515,7 +517,7 @@ function RetireForm({ agent, others, onDone }: { agent: string; others: string[]
         >
           {confirm ? "Click again to retire" : "Retire"}
         </Button>
-      </span>
+      </FormFoot>
     </div>
   );
 }
@@ -557,6 +559,10 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
   const [deployed, setDeployed] = useState<Deployed | null>(null);
   const [rolled, setRolled] = useState<RollbackResult | null>(null);
   const [retirement, setRetirement] = useState<Retirement | null>(null);
+  /** The action open in a dialog over the page: sign a review, roll back, or retire. */
+  const [ask, setAsk] = useState<"review" | "rollback" | "retire" | null>(null);
+  /** What the last review signed here recorded, in a line. */
+  const [reviewed, setReviewed] = useState("");
 
   const load = useCallback(async () => {
     const [detail, lifecycle, reviews, deployments, benchmark, versions] = await Promise.allSettled([
@@ -617,6 +623,18 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
   const unsupported = data?.detail?.unsupported ?? [];
   // A review is offered only while its address is built (GET /api/doors); unknown leaves the form, and a press hears the answer.
   const reviewBuilt = useDoorBuilt("POST", "/api/agents/{agent}/reviews");
+  // Retiring is offered only while its address is built; the dialog's own button says the same.
+  const retireDoor = useDoorOff("POST", "/api/agents/{agent}/retire");
+  const closeAsk = () => setAsk(null);
+  const retireOpener = (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="text-[12px] text-dim">Refuses new runs, versions and deploys; running ones finish.</span>
+      <span className="grow" />
+      <Button size="sm" variant="solid" tone="err" permission="deploy" disabled={retireDoor.off} title={retireDoor.why} onClick={() => setAsk("retire")}>
+        Retire {agent}…
+      </Button>
+    </span>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -690,7 +708,7 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
           </Section>
         ))}
         <Section title="Retirement" meta="refuses new work everywhere; its records stay">
-          <RetireForm agent={agent} others={others} onDone={() => load()} />
+          {retireOpener}
         </Section>
       </> : <>
       <Section title="Spine" meta="each stage lit only by its own record">
@@ -701,7 +719,7 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
             <div className="w-80">
               <Pick
                 value={spineDigest}
-                onChange={(d) => router.push(`/lifecycle?agent=${encodeURIComponent(agent)}${d ? `&digest=${encodeURIComponent(d)}` : ""}`)}
+                onChange={(d) => router.push(`/lifecycle?agent=${encodeURIComponent(agent)}${d ? `&digest=${encodeURIComponent(d)}` : ""}`, { scroll: false })}
                 options={versionOptions}
               />
             </div>
@@ -720,25 +738,29 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
 
       <Section id="reviews" title="Reviews" meta={data?.reviews ? `${data.reviews.count} on record · role "${data.reviews.role}", never the author` : undefined}>
         {data?.failed.reviews && <Failure what="The reviews could not be read" message={data.failed.reviews} />}
+        {reviewed && <span className="text-[11.5px] text-ok">{reviewed}</span>}
         {data?.reviews && <ReviewsView list={data.reviews} />}
         {data && !retired && !notBuiltDoorOf(data.failed.reviews) && reviewBuilt !== false && (
-          <ReviewForm agent={agent} versions={data.versions} defaultDigest={spineDigest || data.detail?.digest || ""} role={data.reviews?.role ?? "policy-reviewer"} who={who} onDone={load} />
+          <span className="flex justify-end">
+            <Button size="sm" variant="solid" tone="ink" permission="approve" onClick={() => setAsk("review")}>
+              Sign a review…
+            </Button>
+          </span>
         )}
       </Section>
 
       <Section id="deployments" title="Deployments" meta="per environment; production is what runs">
         {data?.deployments ? <DeploymentsView list={data.deployments} /> : data?.failed.deployments ? <Failure what="The deployments could not be read" message={data.failed.deployments} /> : <p className="text-[12px] text-faint">{data ? "No deployments on record." : "Reading…"}</p>}
         {rolled && <RollbackReceipt r={rolled} />}
-        {data?.deployments && !retired && (
-          <RollbackForm
-            agent={agent}
-            list={data.deployments}
-            onDone={(r) => {
-              setRolled(r);
-              load();
-            }}
-          />
-        )}
+        {data?.deployments && !retired && (rollbackTargets(data.deployments).length ? (
+          <span className="flex justify-end">
+            <Button size="sm" variant="solid" tone="warn" permission="deploy" onClick={() => setAsk("rollback")}>
+              Roll back production…
+            </Button>
+          </span>
+        ) : (
+          <p className="text-[12px] text-faint">Nothing to roll back to: no other version has run in production.</p>
+        ))}
       </Section>
 
       <Section id="canary" title="Canary and shadow" meta="a share of starts, or a shadow mirror">
@@ -760,22 +782,98 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
         {retired ? (
           <p className="text-[12px] text-faint">Retired {whenText(retired.at)}; save its document as a new agent to continue.</p>
         ) : (
-          <RetireForm
-            agent={agent}
-            others={others}
-            onDone={(r) => {
-              setRetirement(r);
-              load();
-            }}
-          />
+          retireOpener
         )}
       </Section>
       </>}
+
+      {ask === "review" && data && (
+        <DrillModal title="Sign a review" subtitle={`${agent} · never by an author of the version`} size="md" onClose={closeAsk}>
+          <ReviewForm
+            agent={agent}
+            versions={data.versions}
+            defaultDigest={spineDigest || data.detail?.digest || ""}
+            role={data.reviews?.role ?? "policy-reviewer"}
+            who={who}
+            onCancel={closeAsk}
+            onDone={(said) => {
+              setReviewed(said);
+              setAsk(null);
+              load();
+            }}
+          />
+        </DrillModal>
+      )}
+      {ask === "rollback" && data?.deployments && (
+        <DrillModal title="Roll back production" subtitle="Reinstates an earlier production version; every condition is checked again." size="lg" onClose={closeAsk}>
+          <RollbackForm
+            agent={agent}
+            list={data.deployments}
+            onCancel={closeAsk}
+            onDone={(r) => {
+              setRolled(r);
+              setAsk(null);
+              load();
+            }}
+          />
+        </DrillModal>
+      )}
+      {ask === "retire" && (
+        <DrillModal title={`Retire ${agent}`} subtitle="Refuses new runs, versions and deploys; running ones finish." size="md" onClose={closeAsk}>
+          <RetireForm
+            agent={agent}
+            others={others}
+            onCancel={closeAsk}
+            onDone={(r) => {
+              setRetirement(r);
+              setAsk(null);
+              load();
+            }}
+          />
+        </DrillModal>
+      )}
     </div>
   );
 }
 
 /* ═══════════════════ every agent ═══════════════════ */
+
+/** One agent's standing, from the registry row the list already holds; "Go to page" opens its versions. */
+function IndexPeek({ a }: { a: AgentSummary }) {
+  const retired = retiredOf(a.retired);
+  const deployedV = a.deployed_version ?? null;
+  const cell = "flex min-w-0 flex-col gap-1 bg-surface px-4 py-2.5";
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      {a.description && <p className="max-w-[100ch] text-[12.5px] leading-[1.6] text-dim">{a.description}</p>}
+      <div className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3">
+        <div className={cell}>
+          <span className="text-[10.5px] text-faint">Production runs</span>
+          <span className="flex flex-wrap items-center gap-2 text-[12.5px] text-fg">
+            {deployedV !== null ? `Version ${deployedV}` : <span className="text-dim">Nothing deployed</span>}
+            {deployedV !== null && a.deployed_digest && <Mono className="text-[10.5px] text-faint">{shortDigest(a.deployed_digest)}</Mono>}
+          </span>
+        </div>
+        <div className={cell}>
+          <span className="text-[10.5px] text-faint">Latest save</span>
+          <span className="flex flex-wrap items-center gap-2 text-[12.5px] text-fg">
+            {typeof a.version === "number" ? `Version ${a.version}` : <span className="text-dim">—</span>}
+            {a.digest && <Mono className="text-[10.5px] text-faint">{shortDigest(a.digest)}</Mono>}
+          </span>
+        </div>
+        <div className={cell}>
+          <span className="text-[10.5px] text-faint">State</span>
+          <span className="flex flex-wrap items-center gap-2">
+            {retired ? <Status tone="neutral">Retired</Status> : deployedV !== null ? <Status tone="ok">Deployed</Status> : <Status tone="queue">Not deployed</Status>}
+            {!retired && <Tag>{a.autonomy ? `declares ${a.autonomy}` : "declares no tier"}</Tag>}
+          </span>
+        </div>
+      </div>
+      {!retired && typeof a.version === "number" && deployedV !== null && a.version !== deployedV && <p className="text-[11.5px] text-warn">Draft version {a.version} saved since production&rsquo;s version {deployedV}.</p>}
+      {retired && <p className="text-[11.5px] leading-[1.55] text-faint">{retiredLine(retired)}</p>}
+    </div>
+  );
+}
 
 /** Every agent, with where it stands: the latest save, what production runs, retired. */
 export function LifecycleIndexView({ agents }: { agents: AgentSummary[] }) {
@@ -787,7 +885,14 @@ export function LifecycleIndexView({ agents }: { agents: AgentSummary[] }) {
         const deployedV = a.deployed_version ?? null;
         return (
           <li key={a.id} className="border-b border-line last:border-b-0">
-            <Link href={`/lifecycle?agent=${encodeURIComponent(a.id)}`} className="focusable flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 hover:bg-raise/40">
+            <DrillLink
+              href={`/lifecycle?agent=${encodeURIComponent(a.id)}`}
+              title={a.name}
+              subtitle={<span className="font-mono">{a.id}</span>}
+              size="lg"
+              modal={() => <IndexPeek a={a} />}
+              className="focusable flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 hover:bg-raise/40"
+            >
               <span className={`text-[13px] font-semibold ${retired ? "text-dim" : "text-fg"}`}>{a.name}</span>
               <Mono className="text-[10.5px] text-faint">{a.id}</Mono>
               {retired ? (
@@ -801,7 +906,7 @@ export function LifecycleIndexView({ agents }: { agents: AgentSummary[] }) {
               {!retired && <Tag>{a.autonomy ? `declares ${a.autonomy}` : "declares no tier"}</Tag>}
               <span className="grow" />
               {retired && <span className="text-[11px] text-faint">{retired.reason}{retired.replacement ? ` · replaced by ${retired.replacement}` : ""}</span>}
-            </Link>
+            </DrillLink>
           </li>
         );
       })}

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Status } from "./ui";
+import { DrillLink } from "./drill";
 import { hueFor } from "@/lib/hue";
 import type { OfferReading } from "@/lib/workloads";
 
@@ -11,6 +12,9 @@ import type { OfferReading } from "@/lib/workloads";
  * workload's state as the door gave it, a short list, and a pair of facts.
  * Presentational; none of them reads a door.
  */
+
+/** The two drill-down helpers live with the modal shell; they are re-exported here for the screens that import them from this file. */
+export { DrillButton, TakeLinkClicks } from "./drill";
 
 export function Card({ title, hue, meta, action, children, pad = true }: { title: string; /** What the header's hue follows, when the title alone would not say. */ hue?: string; meta?: ReactNode; action?: ReactNode; children: ReactNode; pad?: boolean }) {
   return (
@@ -42,12 +46,12 @@ export function OfferMark({ reading, chip = false }: { reading: OfferReading; ch
   );
 }
 
-/** The agent that runs a workload, as a link to its configuration. */
+/** The agent that runs a workload: a click opens its card in a modal, with the way to its configuration. */
 export function AgentLink({ agent }: { agent: string }) {
   return (
-    <Link href={`/agent?id=${encodeURIComponent(agent)}`} className="focusable rounded-sm font-mono text-[11px] break-all text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
+    <DrillLink href={`/agent?id=${encodeURIComponent(agent)}`} className="focusable rounded-sm font-mono text-[11px] break-all text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
       {agent}
-    </Link>
+    </DrillLink>
   );
 }
 

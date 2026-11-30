@@ -4,9 +4,11 @@ import { errorText, notBuiltText } from "@/lib/api/client";
 import { ask } from "@/lib/api/pending";
 import { Failure } from "./pending";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { soon } from "@/lib/soon";
 import { useSearchParams } from "next/navigation";
+import { DrillModal } from "./drill";
 import { Button, IconButton, Label, Mono, Tag } from "./ui";
 import { Icon } from "./builder/icons";
 import { useModels } from "@/lib/use-models";
@@ -388,16 +390,15 @@ export function Evals() {
         group="quality"
         tab="evals"
         actions={
-          !building ? (
-            <Button variant="solid" tone="ink" size="sm" onClick={() => setBuilding("new")}>
-              New benchmark
-            </Button>
-          ) : undefined
+          <Button variant="solid" tone="ink" size="sm" onClick={() => setBuilding("new")}>
+            New benchmark
+          </Button>
         }
       >
         Score an agent on representative cases against its release threshold.
       </GroupHeader>
 
+      {/* The builder is a modal over the page: from the header, from an evaluation's Edit, or from a link that names an agent. */}
       {building && (
         <SetBuilder
           initial={building === "new" ? null : building}
@@ -432,14 +433,8 @@ export function Evals() {
             onToggle={() => setOpenId(openId === s.id ? null : s.id)}
             onChanged={refresh}
             onEdit={async () => {
-              // The set as the backend's runner reads it, else as the builder edits it; a set neither answers says why.
-              try {
-                setBuilding(await readSet(s.id));
-                setFailures((f) => f.filter((x) => x.what !== `The benchmark ${s.name || s.id} could not be opened for editing`));
-              } catch (e) {
-                setFailures((f) => [...f.filter((x) => x.what !== `The benchmark ${s.name || s.id} could not be opened for editing`), { what: `The benchmark ${s.name || s.id} could not be opened for editing`, message: (e as Error).message }]);
-              }
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              // The set as the backend's runner reads it, else as the builder edits it; a set neither answers says why, in the evaluation's modal.
+              setBuilding(await readSet(s.id));
             }}
           />
         ))}
@@ -612,14 +607,15 @@ function SetBuilder({
     }
   };
 
+  // The builder is a modal: its title and its file controls in the header, Close (solid red) in place of Cancel.
   return (
-    <div className="mt-5 flex flex-col gap-4 rounded-md border border-line bg-surface p-4">
-      {keysError && <Failure what={`The definition of ${agent} could not be read`} message={keysError} />}
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[13.5px] font-semibold text-fg">
-          {initial ? `Edit — ${initial.name}` : "New benchmark"}
-        </span>
-        <span className="grow" />
+    <DrillModal
+      title={initial ? `Edit — ${initial.name}` : "New benchmark"}
+      subtitle={initial ? `benchmarks ${initial.agent}` : undefined}
+      size="xl"
+      onClose={() => onDone(null)}
+      actions={
+      <>
         {agent && (
           <>
             <Button
@@ -663,10 +659,11 @@ function SetBuilder({
         >
           {showJson ? "Back to the form" : "Edit as JSON"}
         </Button>
-        <Button size="sm" variant="solid" tone="err" onClick={() => onDone(null)}>
-          Cancel
-        </Button>
-      </div>
+      </>
+      }
+    >
+    <div className="flex flex-col gap-4 p-4">
+      {keysError && <Failure what={`The definition of ${agent} could not be read`} message={keysError} />}
       {agent && (
         <p className="text-[11px] leading-[1.5] text-faint">
           Fill one row per case in the CSV template, then upload it.
@@ -990,6 +987,7 @@ function SetBuilder({
         </>
       )}
     </div>
+    </DrillModal>
   );
 }
 
@@ -1047,9 +1045,11 @@ function SetCard({
   open: boolean;
   onToggle: () => void;
   onChanged: () => void;
-  onEdit: () => void;
+  /** Opens the builder over this evaluation; throws with the reason when the set cannot be read for editing. */
+  onEdit: () => Promise<void>;
 }) {
   const [detail, setDetail] = useState<{ runs: HistoryRow[] } | null>(null);
+  const [editError, setEditError] = useState("");
   /* The eval being followed: one view per row the request wrote (one, or one per candidate), in the order started; null when none is. */
   const [views, setViews] = useState<EvalRunView[] | null>(null);
   /* What finished in this card, kept until the set's history read holds it. */
@@ -1218,10 +1218,11 @@ function SetCard({
 
   return (
     <section className="overflow-hidden rounded-md border border-line bg-surface">
+      {/* The evaluation opens in a modal over the list; its state lives here, so a run is followed after the modal closes. */}
       <button
         type="button"
         onClick={onToggle}
-        aria-expanded={open}
+        aria-haspopup="dialog"
         className="focusable flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-raise/40"
       >
         <span className="flex min-w-0 grow flex-col gap-0.5">
@@ -1276,13 +1277,26 @@ function SetCard({
         ) : (
           <span className="text-[11px] text-faint">never run</span>
         )}
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-faint transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-faint" aria-hidden>
           <path d="M9 6l6 6-6 6" />
         </svg>
       </button>
 
       {open && (
-        <div className="flex flex-col gap-4 border-t border-line px-4 py-4">
+        <DrillModal
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {row.name}
+              {retired && <Tag>agent retired</Tag>}
+              {row.suite && <Tag tone="run">the spec&rsquo;s suite</Tag>}
+              {row.source === "file" && <Tag>workspace file</Tag>}
+            </span>
+          }
+          subtitle={`benchmarks ${row.agent} · ${row.n} case${row.n === 1 ? "" : "s"} · runs on ${modelLabel(row.model)}`}
+          size="xl"
+          onClose={onToggle}
+        >
+        <div className="flex flex-col gap-4 px-4 py-4">
           {retired && (
             <Banner tone="neutral" title={`${row.agent} is retired`}>
               {retiredLine(retired)}
@@ -1306,7 +1320,13 @@ function SetCard({
             <span className="ml-2 flex items-center gap-2">
               <Switch label="Compare models" checked={compare} onChange={enableCompare} disabled={running} />
               {compare && (
-                <div className="w-72">
+                // PickMany's Escape closes its list without marking the key as taken (select.tsx); marked here, the modal stays open.
+                <div
+                  className="w-72"
+                  onKeyDownCapture={(e) => {
+                    if (e.key === "Escape" && document.querySelector('body > [role="listbox"]')) e.preventDefault();
+                  }}
+                >
                   <PickMany
                     values={picked}
                     onChange={setPicked}
@@ -1338,7 +1358,18 @@ function SetCard({
               )}
             </span>
             <span className="grow" />
-            <Button size="sm" variant="solid" onClick={onEdit}>
+            <Button
+              size="sm"
+              variant="solid"
+              onClick={async () => {
+                setEditError("");
+                try {
+                  await onEdit();
+                } catch (e) {
+                  setEditError((e as Error).message);
+                }
+              }}
+            >
               Edit
             </Button>
             <Button
@@ -1362,6 +1393,7 @@ function SetCard({
             </Button>
           </div>
 
+          {editError && <Failure what={`The benchmark ${row.name || row.id} could not be opened for editing`} message={editError} />}
           {runError && (
             <Banner tone="err" title="The benchmark run failed">
               {runError}
@@ -1455,6 +1487,7 @@ function SetCard({
             <p className="text-[12px] text-faint">This set has not been evaluated yet.</p>
           ) : null}
         </div>
+        </DrillModal>
       )}
     </section>
   );
@@ -1569,9 +1602,11 @@ export function CaseTable({ cases, grades }: { cases: CaseResult[]; grades?: Rec
         const tone = grade === "passed" ? "text-ok" : grade === "failed" ? "text-err" : "text-warn";
         return (
           <div key={c.id} className="border-b border-line last:border-b-0">
+            {/* A case opens in a modal above the evaluation; the run behind it is the second drill-down. */}
             <button
               type="button"
-              onClick={() => setOpenCase(openCase === c.id ? null : c.id)}
+              onClick={() => setOpenCase(c.id)}
+              aria-haspopup="dialog"
               className="focusable flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-raise/40"
             >
               <span className={`size-1.5 shrink-0 rounded-[2px] ${grade === "passed" ? "bg-ok" : grade === "failed" ? "bg-err" : "bg-warn"}`} />
@@ -1581,7 +1616,19 @@ export function CaseTable({ cases, grades }: { cases: CaseResult[]; grades?: Rec
               <span className={`shrink-0 text-[11px] font-semibold ${tone}`}>{GRADE_TEXT[grade]}</span>
             </button>
             {openCase === c.id && (
-              <div className="flex flex-col gap-1.5 border-t border-line bg-sunken/20 px-3 py-2.5">
+              <DrillModal
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono">{c.id}</span>
+                    <span className={`text-[12px] font-semibold ${tone}`}>{GRADE_TEXT[grade]}</span>
+                  </span>
+                }
+                subtitle={[c.note, c.run_file ? (c.duration_ms === null ? "time not measured" : `${(c.duration_ms / 1000).toFixed(1)}s`) : "no run"].filter(Boolean).join(" · ")}
+                size="md"
+                onClose={() => setOpenCase(null)}
+              >
+              <div className="flex flex-col gap-1.5 px-4 py-3">
+                {c.checks.length === 0 && <span className="text-[11.5px] text-faint">No check was recorded for this case.</span>}
                 {c.checks.map((ch, i) => (
                   <span key={i} className="flex items-baseline gap-2 font-mono text-[10.5px] leading-[1.5]">
                     <span className={`size-1.5 shrink-0 translate-y-[-1px] rounded-[2px] ${ch.ok ? "bg-ok" : "bg-err"}`} />
@@ -1599,11 +1646,144 @@ export function CaseTable({ cases, grades }: { cases: CaseResult[]; grades?: Rec
                   <span className="text-[10.5px] text-faint">No run: its start was refused.</span>
                 )}
               </div>
+              </DrillModal>
             )}
           </div>
         );
       })}
     </div>
+  );
+}
+
+/* ═══════════════════ drill-downs other pages open ═══════════════════ */
+
+/** A plain left click: the only click a drill-down takes over; a middle, Cmd or Ctrl click opens the link's page as a link. */
+const plainClick = (e: ReactMouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+/**
+ * One evaluation run, read on its own (`GET /api/evals/runs/{id}`): its state, score, threshold and graded
+ * cases, over the page that named it. "Go to page" opens its benchmark on the evaluations page.
+ */
+export function EvalRunModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const [read, setRead] = useState<{ view: EvalRunView; grades: Record<string, Grade> } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stop = false;
+    fetch(`/api/evals/runs/${encodeURIComponent(id)}`, { cache: "no-store" })
+      .then(async (res) => {
+        const d: unknown = await res.json().catch(() => null);
+        if (!res.ok || !d || (d as { error?: unknown }).error) throw new Error(errorText(d, res, "GET", "/api/evals/runs/{id}"));
+        if (stop) return;
+        setRead({ view: evalRunViewOf(d), grades: gradesOf(d) });
+        setError("");
+      })
+      .catch((e) => {
+        if (!stop) setError((e as Error).message);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [id]);
+  const v = read?.view ?? null;
+  const row = v ? historyRowFromView(v) : null;
+  return (
+    <DrillModal
+      title={v ? v.set_name || v.set || `Eval run ${id}` : `Eval run ${id}`}
+      subtitle={v ? [`eval run ${id}`, v.agent, v.model === "default" ? "deployment default" : v.model, v.by ? `started by ${v.by}` : "", v.at ? ago(v.at) : ""].filter(Boolean).join(" · ") : undefined}
+      href={v?.set ? `/evals?set=${encodeURIComponent(v.set)}` : "/evals"}
+      size="lg"
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-3 p-4">
+        {error && <Failure what={`The eval run ${id} could not be read`} message={error} />}
+        {!v && !error && <p className="text-[12px] text-faint">Reading the eval run…</p>}
+        {v && row && (
+          <>
+            <span className="flex flex-wrap items-center gap-2 text-[11.5px]">
+              <span className={`tnum text-[15px] font-semibold ${v.state !== "done" ? "text-fg" : v.passed === v.total ? "text-ok" : "text-warn"}`}>
+                {v.passed}/{v.total}
+              </span>
+              <span className="text-faint">cases passed</span>
+              {rowStateText(row) && <Tag tone={v.state === "failed" ? "err" : "run"}>{rowStateText(row)}</Tag>}
+              <Tag tone={thresholdTone(v)}>{thresholdText({ ...v, forced: v.forced })}</Tag>
+              {v.version !== null && <Mono className="text-[10px] text-faint">version {v.version}</Mono>}
+              {v.digest && <Mono className="text-[10px] text-ghost">spec {v.digest.slice(0, 8)}</Mono>}
+            </span>
+            {v.matrix && <ConfusionPanel matrix={v.matrix} />}
+            {v.results.length ? <CaseTable cases={v.results} grades={read?.grades} /> : <p className="text-[12px] text-faint">No case has a result on this run.</p>}
+          </>
+        )}
+      </div>
+    </DrillModal>
+  );
+}
+
+/**
+ * An eval run's id as a link: a plain click opens the run in a modal over the page; the anchor keeps
+ * `/evals`, so a middle or Cmd click opens the evaluations page as before.
+ */
+export function EvalRunLink({ id, className, children }: { id: string; className?: string; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Link
+        href="/evals"
+        prefetch={false}
+        data-drill-link=""
+        className={className}
+        onClick={(e) => {
+          if (!plainClick(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        {children ?? id}
+      </Link>
+      {open && <EvalRunModal id={id} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/**
+ * "New benchmark" for one agent, as a modal over the page the person is on: the same builder, fields,
+ * permission and save as on the evaluations page. Once saved, it says so, with the benchmark's page.
+ */
+export function NewBenchmarkModal({ agent, onClose }: { agent: string; onClose: () => void }) {
+  const [saved, setSaved] = useState<string | null>(null);
+  if (saved) {
+    return (
+      <DrillModal title="Benchmark saved" subtitle={`benchmarks ${agent}`} href={`/evals?set=${encodeURIComponent(saved)}`} size="md" onClose={onClose}>
+        <p className="px-4 py-4 text-[12.5px] text-dim">
+          The benchmark <span className="font-mono text-fg">{saved}</span> is saved. Run it from its page.
+        </p>
+      </DrillModal>
+    );
+  }
+  return <SetBuilder initial={null} presetAgent={agent} onDone={(id) => (id ? setSaved(id) : onClose())} />;
+}
+
+/** The anchor that opens NewBenchmarkModal on a plain click and keeps `/evals?agent=` for a new tab. */
+export function NewBenchmarkLink({ agent, className, children }: { agent: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Link
+        href={`/evals?agent=${encodeURIComponent(agent)}`}
+        prefetch={false}
+        data-drill-link=""
+        className={className}
+        onClick={(e) => {
+          if (!plainClick(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        {children}
+      </Link>
+      {open && <NewBenchmarkModal agent={agent} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

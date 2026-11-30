@@ -8,8 +8,9 @@ import { Button } from "./ui";
 import { Material } from "./material";
 import { BrandLockup, ABBWordmark } from "./brand";
 import { NavIcon, type NavIconName } from "./nav-icons";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDismiss } from "./dismiss";
+import { HoldScroll } from "./scroll";
 import { Assistant } from "./assistant";
 import { applyAccent } from "./appearance";
 import { isOpenPage } from "@/lib/route-policy";
@@ -407,6 +408,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   const { session, loaded, failure, can, signOut } = useSession();
   const [denied, setDenied] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
 
   // Appearance is a server-side setting; apply it once the page is up.
   useEffect(() => {
@@ -513,9 +515,11 @@ export function Chrome({ children }: { children: React.ReactNode }) {
 
         {/* The app never scrolls the document — pages scroll inside main.
             A canvas page fills it exactly; a prose page scrolls within it. */}
-        <main className="min-h-0 grow overflow-y-auto overscroll-contain">
+        <main ref={mainRef} className="min-h-0 grow overflow-y-auto overscroll-contain">
           {noRole ? <NoRole roles={who.appRoles} /> : barred?.needs ? <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} /> : children}
         </main>
+        {/* After <main>: a click that changes only the query keeps the page where it is (components/scroll.tsx). */}
+        <HoldScroll target={mainRef} />
       </div>
 
       {drawer && (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { DrillLink } from "./drill";
 import { Button, Mono, Status, Tag, type Tone } from "./ui";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
@@ -141,9 +141,9 @@ export function IngressActivity() {
                 <tr key={a.job} className="border-b border-line align-top last:border-0">
                   <td className="py-2 pr-3 pl-4">
                     <span className="flex flex-col">
-                      <Link href={`/runs?id=${encodeURIComponent(a.run_id)}`} className="focusable rounded-sm text-fg underline">
+                      <DrillLink href={`/runs?id=${encodeURIComponent(a.run_id)}`} className="focusable rounded-sm text-fg underline">
                         {a.agent}
-                      </Link>
+                      </DrillLink>
                       <Mono className="text-[10.5px] text-faint">{a.job}</Mono>
                     </span>
                   </td>
@@ -200,9 +200,9 @@ export function IngressActivity() {
             <span key={f.due_at} className="flex flex-wrap items-baseline gap-2 text-[11px]">
               <span className="tnum text-dim">{when(f.due_at)}</span>
               {f.outcome === "started" && f.run && (
-                <Link href={`/runs?id=${encodeURIComponent(f.run)}`} className="focusable rounded-sm text-fg underline">
+                <DrillLink href={`/runs?id=${encodeURIComponent(f.run)}`} className="focusable rounded-sm text-fg underline">
                   started as {f.started_as}
-                </Link>
+                </DrillLink>
               )}
               {f.outcome === "refused" && (
                 <span className="text-err">

@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { Button } from "./ui";
+import { DrillLink } from "./drill";
 import { NotConnected, useDoor, Failure } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { FindingStatusMark, SEVERITIES, SEVERITY_META, SeverityTag, bySeverityThenRecent, count, severityMeta } from "./finding-marks";
@@ -9,8 +9,8 @@ import type { Finding, FindingList } from "@/lib/api/pending";
 
 /**
  * The results workspace of one run (feature 2.5): the findings it reported,
- * grouped by severity, each with its status and a link to the finding, and a
- * link to the Findings page filtered to this run. Compact, for the run page.
+ * grouped by severity, each with its status and opening the finding over the
+ * run, and a link to the Findings page filtered to this run. Compact, for the run page.
  * It reads `GET /api/findings?run=`; until that door answers it says so in
  * one small panel and shows no row.
  */
@@ -68,10 +68,11 @@ export function RunFindings({ run }: { run: string }) {
           <ul className="flex flex-col">
             {g.items.map((f) => (
               <li key={f.id} className="border-t border-line">
-                <Link href={`${all}&id=${encodeURIComponent(f.id)}`} className="focusable flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5 hover:bg-raise/50">
+                {/* The finding opens over the run; its card's Open page goes to it on Findings. */}
+                <DrillLink href={`${all}&id=${encodeURIComponent(f.id)}`} className="focusable flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5 hover:bg-raise/50">
                   <span className="min-w-0 grow basis-[60%] text-[12px] font-medium break-words text-fg">{f.title || f.id}</span>
                   <FindingStatusMark status={f.status} />
-                </Link>
+                </DrillLink>
               </li>
             ))}
           </ul>

@@ -12,6 +12,7 @@ import { DigestChip } from "./digest-chip";
 import { SpecDiffView } from "./versions";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
+import { DrillModal } from "./drill";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
 import { api, errorText } from "@/lib/api/client";
@@ -35,8 +36,11 @@ import { diffSections, type VersionView } from "@/lib/versions";
 
 const standingHref = (agent: string) => `/attestations?agent=${encodeURIComponent(agent)}`;
 
-/** Every deployed agent's standing. Presentational. */
-export function StandingsTable({ rows, selected }: { rows: Standing[]; selected?: string | null }) {
+/** A left click with no modifier: the only click a drill-down takes over; any other opens the link as a link. */
+const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+/** Every deployed agent's standing. A plain click on an agent opens its attestations over the page (`onOpen`). */
+export function StandingsTable({ rows, selected, onOpen }: { rows: Standing[]; selected?: string | null; onOpen?: (agent: string) => void }) {
   if (!rows.length) return <p className="text-[12px] text-faint">No agent is deployed.</p>;
   return (
     <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line">
@@ -56,7 +60,16 @@ export function StandingsTable({ rows, selected }: { rows: Standing[]; selected?
             return (
               <tr key={r.agent} className={`border-b border-line align-top last:border-0 ${selected === r.agent ? "bg-raise/50" : ""}`}>
                 <td className="px-3 py-1.5">
-                  <Link href={standingHref(r.agent)} className="focusable rounded-sm font-medium text-fg hover:underline">
+                  <Link
+                    href={standingHref(r.agent)}
+                    prefetch={onOpen ? false : undefined}
+                    onClick={(e) => {
+                      if (!onOpen || !plainClick(e)) return;
+                      e.preventDefault();
+                      onOpen(r.agent);
+                    }}
+                    className="focusable rounded-sm font-medium text-fg hover:underline"
+                  >
                     {r.agent}
                   </Link>
                   {r.deployed && <span className="block text-[10.5px] text-faint">production runs version {r.deployed.version ?? "?"}</span>}
@@ -65,7 +78,7 @@ export function StandingsTable({ rows, selected }: { rows: Standing[]; selected?
                   <Status tone={s.tone}>{s.label}</Status>
                 </td>
                 <td className="px-3 py-1.5 text-dim">{r.owner.owner || "none on record"}</td>
-                <td className="px-3 py-1.5 text-dim">{r.last ? attestationLine(r.last) : "never"}</td>
+                <td className="px-3 py-1.5 text-dim">{r.last ? <LastAttested a={r.last} /> : "never"}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">
                   {whenText(r.due_at) || "not yet"} · every {r.period_days} d
                 </td>
@@ -75,6 +88,19 @@ export function StandingsTable({ rows, selected }: { rows: Standing[]; selected?
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The last attestation in a standing's row; a click opens it. */
+function LastAttested({ a }: { a: Attestation }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="focusable cursor-pointer rounded-sm text-left text-dim hover:text-fg hover:underline">
+        {attestationLine(a)}
+      </button>
+      {open && <AttestationModal a={a} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -100,12 +126,42 @@ export function AttestationRow({ a }: { a: Attestation }) {
   );
 }
 
+/** One attestation over the page: the statement, the digest attested and what changed in the definition since the one before. */
+function AttestationModal({ a, onClose }: { a: Attestation; onClose: () => void }) {
+  return (
+    <DrillModal title={`${a.agent} · ${a.version !== null ? `version ${a.version}` : "attestation"}`} size="lg" onClose={onClose}>
+      <ul className="flex flex-col py-1">
+        <AttestationRow a={a} />
+      </ul>
+    </DrillModal>
+  );
+}
+
+/** An attestation's line in an agent's record; a click opens it whole. */
+function AttestationLine({ a }: { a: Attestation }) {
+  const [open, setOpen] = useState(false);
+  const note = deployedNote(a);
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <button type="button" onClick={() => setOpen(true)} className="focusable flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left hover:bg-raise/40">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] font-semibold text-fg">{attestationLine(a)}</span>
+          {note && <Tag tone={note.tone}>{note.text}</Tag>}
+        </span>
+        <span className="line-clamp-1 text-[11.5px] text-dim">{a.statement}</span>
+        <span className="text-[11px] text-faint">{diffLine(a).replace(/:$/, ".")}</span>
+      </button>
+      {open && <AttestationModal a={a} onClose={() => setOpen(false)} />}
+    </li>
+  );
+}
+
 function versionChoices(versions: VersionView[]): { value: string; label: string }[] {
   return [...versions].reverse().map((v) => ({ value: v.digest, label: `Version ${v.version}${v.deployed ? " (production)" : ""}` }));
 }
 
-/** The owner's word: a statement about one version. */
-function AttestForm({ agent, list, onDone }: { agent: string; list: AttestationList; onDone: (a: Attestation) => void }) {
+/** The owner's word, as a dialog: a statement about one version. */
+function AttestDialog({ agent, list, onClose, onDone }: { agent: string; list: AttestationList; onClose: () => void; onDone: (a: Attestation) => void }) {
   const { session } = useSession();
   const [versions, setVersions] = useState<VersionView[]>([]);
   const [digest, setDigest] = useState("");
@@ -146,29 +202,32 @@ function AttestForm({ agent, list, onDone }: { agent: string; list: AttestationL
     }
   };
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3">
-      <div className="grid gap-3 md:grid-cols-[240px_minmax(0,1fr)]">
+    <DrillModal title={`Attest ${agent}`} subtitle={`Owner: ${ownerLine(list.owner)}`} size="md" onClose={onClose}>
+      <div className="flex flex-col gap-3 p-4">
         <Field label="Version">
           <Pick value={chosen} onChange={setDigest} options={choices} disabled={!choices.length} />
         </Field>
         <Field label="Statement" hint="what you are attesting to; it stays on the record">
-          <Textarea rows={2} value={statement} onChange={setStatement} disabled={!may} placeholder="It still does what was approved" />
+          <Textarea rows={3} value={statement} onChange={setStatement} disabled={!may} placeholder="It still does what was approved" />
         </Field>
+        <span className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!may || !chosen || !statement.trim()} loading={busy} onClick={attest}>
+            Attest
+          </Button>
+          {!may && <span className="text-[11px] text-faint">{why}.</span>}
+          {error && <span className="text-[11.5px] text-err">{error}</span>}
+        </span>
       </div>
-      <span className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!may || !chosen || !statement.trim()} loading={busy} onClick={attest}>
-          Attest
-        </Button>
-        {!may && <span className="text-[11px] text-faint">{why}.</span>}
-        {error && (<span className="text-[11.5px] text-err">{error}</span>)}
-      </span>
-    </div>
+    </DrillModal>
   );
 }
 
+/** One agent's attestations, drawn in a modal: the record, what is due, and Attest. */
 function AgentAttestations({ agent, onChanged }: { agent: string; onChanged: () => void }) {
+  const { session } = useSession();
   const [list, setList] = useState<AttestationList | null>(null);
   const [error, setError] = useState("");
+  const [attesting, setAttesting] = useState(false);
   const load = useCallback(() => {
     listAttestations(agent)
       .then((l) => {
@@ -178,42 +237,63 @@ function AgentAttestations({ agent, onChanged }: { agent: string; onChanged: () 
       .catch((e) => setError((e as Error).message));
   }, [agent]);
   useEffect(() => soon(load), [load]);
+  // The same rule the dialog applies, said before it is opened.
+  const owner = list ? mayAttest(session, list.owner) : null;
+  const may = Boolean(owner && (owner.may || isPlatformAdmin(session?.appRoles)));
   return (
-    <Section title={agent} hue="approvals" meta={list ? `${list.count} on record` : error ? "not read" : "reading…"}>
+    <div className="flex flex-col gap-3 p-4">
       {error && <Failure what="This agent's attestations could not be read" message={error} />}
+      {!list && !error && <p className="text-[12px] text-faint">Reading…</p>}
       {list && (
         <>
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-dim">
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] text-dim">
             <span>Owner: {ownerLine(list.owner)}</span>
             <span className={list.overdue ? "text-err" : ""}>{dueLine(list)}</span>
+            <span className="text-faint">{list.count} on record</span>
+            <span className="grow" />
+            <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!may} onClick={() => setAttesting(true)}>
+              Attest
+            </Button>
           </span>
+          {!may && owner && <span className="text-[11px] text-faint">{owner.why}.</span>}
           {list.attestations.length ? (
             <ul className="flex flex-col overflow-hidden rounded-md border border-line">
               {list.attestations.map((a) => (
-                <AttestationRow key={a.id} a={a} />
+                <AttestationLine key={a.id} a={a} />
               ))}
             </ul>
           ) : (
             <p className="text-[12px] text-faint">Nobody has attested this agent yet.</p>
           )}
-          <AttestForm
-            agent={agent}
-            list={list}
-            onDone={() => {
-              load();
-              onChanged();
-            }}
-          />
+          {attesting && (
+            <AttestDialog
+              agent={agent}
+              list={list}
+              onClose={() => setAttesting(false)}
+              onDone={() => {
+                setAttesting(false);
+                load();
+                onChanged();
+              }}
+            />
+          )}
         </>
       )}
-    </Section>
+    </div>
   );
 }
 
 function AttestationsPage() {
   const params = useSearchParams();
   const router = useRouter();
-  const agent = params.get("agent");
+  // An address that names an agent (another page's "Attestations" button) opens its record over this page.
+  const deep = params.get("agent");
+  const [picked, setPicked] = useState("");
+  const agent = picked || deep || "";
+  const closeAgent = () => {
+    setPicked("");
+    if (deep) router.replace("/attestations", { scroll: false });
+  };
   const [standings, setStandings] = useState<Standings | null>(null);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
@@ -244,6 +324,7 @@ function AttestationsPage() {
   const never = (standings?.agents ?? []).filter((r) => !r.last).length;
   // The attestations door did not answer: the failure is shown once above, and every figure and table says it was not read.
   const quietDown = Boolean(error) && !standings;
+  const standing = standings?.agents.find((r) => r.agent === agent);
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
       <GroupHeader group="assurance" tab="attestations">
@@ -272,7 +353,7 @@ function AttestationsPage() {
         action={<Switch label="Overdue only" checked={overdueOnly} onChange={setOverdueOnly} />}
       >
         {standings ? (
-          <StandingsTable rows={[...rows].sort((a, b) => Number(b.overdue) - Number(a.overdue))} selected={agent} />
+          <StandingsTable rows={[...rows].sort((a, b) => Number(b.overdue) - Number(a.overdue))} selected={agent || null} onOpen={setPicked} />
         ) : quietDown ? (
           <>
             <p className="text-[12px] text-faint">Not read.</p>
@@ -283,10 +364,14 @@ function AttestationsPage() {
       </Section>
       <div className="w-full max-w-sm">
         <Field label="An agent" hint="any saved agent, deployed or not" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-          <Pick value={agent ?? ""} onChange={(v) => router.push(v ? standingHref(v) : "/attestations")} options={[{ value: "", label: "Pick one" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
+          <Pick value={agent} onChange={setPicked} options={[{ value: "", label: "Pick one" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
         </Field>
       </div>
-      {agent && <AgentAttestations key={agent} agent={agent} onChanged={load} />}
+      {agent && (
+        <DrillModal key={agent} title={agent} subtitle={standing ? [standingState(standing).label, standing.deployed ? `production runs version ${standing.deployed.version ?? "?"}` : ""].filter(Boolean).join(" · ") : "Owner attestations"} size="lg" onClose={closeAgent}>
+          <AgentAttestations agent={agent} onChanged={load} />
+        </DrillModal>
+      )}
       </>
     </div>
   );

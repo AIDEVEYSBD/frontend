@@ -1,13 +1,13 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { errorText } from "@/lib/api/client";
 import { PageHeader } from "./section";
 import { Skeleton } from "./loaders";
 import { Button, Mono, Status, type Tone } from "./ui";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
 import { Card, ErrorLine, count, runHref } from "./observability-shared";
+import { DrillLink, useDrill } from "./drill";
 import { ExploreFrame, FILTERS, Timeline, VIEWS, ViewSwitch, pageChips, useAddress, type Address, type Bucket, type FacetView, type RailSection, type ViewId } from "./explore-parts";
 
 /**
@@ -195,6 +195,8 @@ function Explore() {
   const query = useMemo(() => queryOf(address, view, win).toString(), [address, view, win]);
   const { first, rows, next, error, loading, more } = usePages(query, tick);
   const kinds = kindsOf(address, view);
+  const drill = useDrill();
+  const openEntry = useCallback((e: Entry) => drill.open(<EntryDetail e={e} />, entryModal(e)), [drill]);
 
   /* A kind picked while the view's preset is in force starts from the preset. */
   const toggle = useCallback(
@@ -308,7 +310,7 @@ function Explore() {
                   </thead>
                   <tbody>
                     {rows.map((e) => (
-                      <EntryRow key={e.id} e={e} />
+                      <EntryRow key={e.id} e={e} onOpen={openEntry} />
                     ))}
                   </tbody>
                 </table>
@@ -328,26 +330,98 @@ function Explore() {
           </Card>
         </ExploreFrame>
       )}
+      {drill.element}
     </div>
   );
 }
 
-function EntryRow({ e }: { e: Entry }) {
+/** The modal's header for an entry: its title, its kind, time and agent, and the run it belongs to as the page. */
+function entryModal(e: Entry) {
+  return {
+    title: e.title || KIND_WORD[e.kind] || e.kind,
+    subtitle: [KIND_WORD[e.kind] ?? e.kind, when(e.at), e.agent].filter(Boolean).join(" · "),
+    href: e.run ? runHref(e.run, e.id) : undefined,
+    size: "lg" as const,
+  };
+}
+
+/** A click on a control inside a row (a link, a button) is the control's; a drag that selected text is not a click. */
+function rowClick(ev: React.MouseEvent): boolean {
+  if (ev.target instanceof Element && ev.target.closest("a, button, input, select, textarea, label")) return false;
+  return !window.getSelection()?.toString();
+}
+
+/** One entry in full, from the row the page holds: every field the platform answered, "—" where it answered none. */
+function EntryDetail({ e }: { e: Entry }) {
+  const cost = e.cost_usd !== null ? fmtMoney(e.cost_usd) : e.unpriced ? <span className="text-warn">no price set</span> : "—";
+  const facts: [string, React.ReactNode][] = [
+    ["When", new Date(e.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" })],
+    ["Kind", <span key="k" className="inline-flex items-center gap-2"><Status tone={KIND_TONE[e.kind] ?? "neutral"}>{KIND_WORD[e.kind] ?? e.kind}</Status>{e.entry_kind && e.entry_kind !== e.kind && <Mono className="text-[10.5px] text-faint">{e.entry_kind}</Mono>}</span>],
+    ["Outcome", e.outcome ? <Status key="o" tone={OUTCOME_TONE[e.outcome] ?? "neutral"}>{OUTCOME_WORD[e.outcome] ?? e.outcome}</Status> : "—"],
+    ["Recorded in", e.source === "audit" ? "the audit trail" : "the run's journal"],
+    ["Agent", e.agent || "—"],
+    [
+      "Run",
+      e.run ? (
+        <DrillLink key="r" href={`/runs?id=${encodeURIComponent(e.run)}`} className="font-mono text-[11px] underline decoration-line-strong underline-offset-2">
+          {e.run}
+        </DrillLink>
+      ) : (
+        "—"
+      ),
+    ],
+    ["Step", e.node ? <Mono key="s" className="text-[11px]">{e.node}</Mono> : "—"],
+    ["Tool", e.tool ? <Mono key="t" className="text-[11px]">{e.tool}</Mono> : "—"],
+    ["Model", e.model ? <Mono key="m" className="text-[11px]">{e.model}</Mono> : "—"],
+    ["Control", e.control ? <Mono key="c" className="text-[11px]">{e.control}</Mono> : "—"],
+    ["Who", e.actor && e.starter && e.actor !== e.starter ? `${e.actor}, on a run ${e.starter} started` : e.actor || e.starter || "—"],
+    ["Duration", e.ms !== null ? fmtMs(e.ms) : "—"],
+    ["Cost", cost],
+    ["Entry", <Mono key="id" className="text-[11px] break-all">{e.id}{e.seq !== null ? ` · #${e.seq}` : ""}</Mono>],
+  ];
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      {/* The title is the modal's; the detail, clamped to two lines in the row, is read here in full. */}
+      {(e.detail || e.tainted) && (
+        <div className="flex flex-col gap-1">
+          {e.detail && <p className="text-[12px] leading-[1.55] break-words whitespace-pre-wrap text-mist">{e.detail}</p>}
+          {e.tainted && <p className="text-[11.5px] text-warn">Derived from untrusted content.</p>}
+        </div>
+      )}
+      <dl className="grid grid-cols-[minmax(96px,auto)_1fr] gap-x-4 gap-y-1.5 text-[12px] sm:grid-cols-[minmax(96px,auto)_1fr_minmax(96px,auto)_1fr]">
+        {facts.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-faint">{k}</dt>
+            <dd className="min-w-0 break-words text-fg">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
   const what = e.tool || e.model ? `${e.title}${e.detail ? ` — ${e.detail}` : ""}` : e.detail ? `${e.title} — ${e.detail}` : e.title;
   const figures = [e.ms !== null ? fmtMs(e.ms) : "", e.cost_usd !== null ? fmtMoney(e.cost_usd) : e.unpriced ? "no price set" : ""].filter(Boolean).join(" · ");
   const who = e.actor || e.starter;
   return (
-    <tr className="border-b border-line align-top last:border-0 hover:bg-raise/40">
+    <tr
+      tabIndex={0}
+      aria-label={`${KIND_WORD[e.kind] ?? e.kind}: ${e.title}`}
+      onClick={(ev) => rowClick(ev) && onOpen(e)}
+      onKeyDown={(ev) => ev.key === "Enter" && ev.target === ev.currentTarget && onOpen(e)}
+      className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
+    >
       <td className="px-4 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim">{when(e.at)}</td>
       <td className="px-3 py-2 whitespace-nowrap">
         <Status tone={KIND_TONE[e.kind] ?? "neutral"}>{KIND_WORD[e.kind] ?? e.kind}</Status>
       </td>
       <td className="max-w-[220px] px-3 py-2">
         {e.run ? (
-          <Link href={runHref(e.run, e.id)} className="focusable flex min-w-0 flex-col rounded-sm hover:underline">
+          <DrillLink href={runHref(e.run, e.id)} title={entryModal(e).title} subtitle={entryModal(e).subtitle} size="lg" modal={() => <EntryDetail e={e} />} className="focusable flex min-w-0 flex-col rounded-sm hover:underline">
             <span className="truncate text-fg">{e.agent || "a draft"}</span>
             <Mono className="truncate text-[10px] text-faint">{e.id}</Mono>
-          </Link>
+          </DrillLink>
         ) : (
           <span className="text-faint">the audit trail</span>
         )}

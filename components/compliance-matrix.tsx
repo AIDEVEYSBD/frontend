@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Button, Tag } from "./ui";
+import { DrillModal } from "./drill";
 import { Field, Input, Switch, Textarea } from "./forms";
 import { SearchBox } from "./filters";
 import { CONTROLS, FAMILIES, type Control } from "@/lib/guardrails";
@@ -58,22 +59,12 @@ const CELL = `${EDGE} px-2 py-2`;
 
 export function ComplianceMatrix(p: MatrixProps) {
   const { rows, list, open } = p;
-  // The opened row's panel is as wide as the card, not as wide as the table, so it does not scroll sideways with the columns.
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const el = frame.current;
-    if (!el) return;
-    const measure = new ResizeObserver(() => setWidth(el.clientWidth));
-    measure.observe(el);
-    return () => measure.disconnect();
-  }, []);
   const byId = useMemo(() => new Map((list ?? []).map((x) => [x.id, x])), [list]);
   const firstGrouped = p.cols.findIndex((s) => s.kind === "grouped");
   const span = p.cols.length + 2;
 
   return (
-    <div ref={frame} className="max-h-[max(420px,calc(100vh-200px))] overflow-auto" role="region" aria-label="Controls against standards" tabIndex={0}>
+    <div className="max-h-[max(420px,calc(100vh-200px))] overflow-auto" role="region" aria-label="Controls against standards" tabIndex={0}>
       <table className="w-full min-w-[1064px] table-fixed border-separate border-spacing-0 text-left">
         <colgroup>
           <col className="w-[208px] lg:w-[272px]" />
@@ -124,7 +115,7 @@ export function ComplianceMatrix(p: MatrixProps) {
                   </td>
                 </tr>
                 {mine.map((c) => (
-                  <ControlRow key={c.id} c={c} p={p} byId={byId} isOpen={open === c.id} firstGrouped={firstGrouped} span={span} width={width} />
+                  <ControlRow key={c.id} c={c} p={p} byId={byId} isOpen={open === c.id} firstGrouped={firstGrouped} />
                 ))}
               </Fragment>
             );
@@ -136,7 +127,7 @@ export function ComplianceMatrix(p: MatrixProps) {
   );
 }
 
-function ControlRow({ c, p, byId, isOpen, firstGrouped, span, width }: { c: Control; p: MatrixProps; byId: Map<string, IclControl>; isOpen: boolean; firstGrouped: number; span: number; width: number }) {
+function ControlRow({ c, p, byId, isOpen, firstGrouped }: { c: Control; p: MatrixProps; byId: Map<string, IclControl>; isOpen: boolean; firstGrouped: number }) {
   const custom = tidyCustom(p.customOf(c.id));
   const off = custom?.applies === false;
   const mapped = p.mappingOf(c.id);
@@ -146,10 +137,7 @@ function ControlRow({ c, p, byId, isOpen, firstGrouped, span, width }: { c: Cont
     <>
       <tr className="group/row" data-control={c.id}>
         <th scope="row" className={`${EDGE} ${tint} sticky left-0 z-10 border-r border-r-line p-0 text-left font-normal`}>
-          <button type="button" aria-expanded={isOpen} onClick={() => p.onOpen(isOpen ? null : c.id)} className="focusable flex w-full cursor-pointer items-start gap-2 py-2 pr-2 pl-4 text-left">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`mt-[3px] shrink-0 text-faint transition-transform ${isOpen ? "" : "-rotate-90"}`}>
-              <path d="M6 9l6 6 6-6" />
-            </svg>
+          <button type="button" aria-haspopup="dialog" onClick={() => p.onOpen(c.id)} className="focusable flex w-full cursor-pointer items-start gap-2 py-2 pr-2 pl-4 text-left">
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="font-mono text-[10.5px] leading-[14px] text-faint">{c.id}</span>
               <span className={`text-[12.5px] leading-[17px] font-medium ${off ? "text-dim" : "text-fg"}`}>{c.title}</span>
@@ -187,14 +175,11 @@ function ControlRow({ c, p, byId, isOpen, firstGrouped, span, width }: { c: Cont
             ))}
         </td>
       </tr>
+      {/* Opened over the page, with its mapping and the edit for this deployment; the control's own page is the Controls catalogue. */}
       {isOpen && (
-        <tr>
-          <td colSpan={span} className="border-b border-line-strong bg-raise/40 p-0">
-            <div className="sticky left-0" style={{ width: width || "100%" }}>
-              <Opened c={c} p={p} byId={byId} />
-            </div>
-          </td>
-        </tr>
+        <DrillModal title={c.title} subtitle={c.id} href={`/guardrails?control=${encodeURIComponent(c.id)}`} size="xl" onClose={() => p.onOpen(null)}>
+          <Opened c={c} p={p} byId={byId} />
+        </DrillModal>
       )}
     </>
   );

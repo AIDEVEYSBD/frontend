@@ -5,7 +5,8 @@ import { ask, type Answer } from "@/lib/api/pending";
 import { useEffect, useMemo, useState } from "react";
 import { soon } from "@/lib/soon";
 import { Mono, Status, Tag } from "./ui";
-import { DrillModal } from "./drill";
+import { DrillLink, DrillModal } from "./drill";
+import { ControlDetail, STD_TONE, StandardChip as Chip } from "./control-ref";
 import { usePageFacts } from "./assistant";
 import { DOMAINS, EXECUTIVE_TAKEAWAY, GUARDRAILS } from "@/lib/data-guardrails";
 import { CLIENT_RESPONSIBILITIES, CONTROLS, FAMILIES, RESIDUAL_RISK, type Control } from "@/lib/guardrails";
@@ -50,23 +51,11 @@ function figure<T extends object>(row: T, key: keyof T & string): string {
 type View = "register" | "framework" | "watch";
 const VIEW_LABEL: Record<View, string> = { register: "The control catalogue", framework: "Data security guardrails", watch: "Injection and exfiltration watch" };
 
-const STD_TONE: Record<string, string> = {
-  "OWASP Agentic": "var(--t-c2)", "OWASP LLM": "var(--t-c7)", "NIST AI RMF": "var(--t-c5)", "ISO/IEC 42001": "var(--t-c1)", "EU AI Act": "var(--t-c8)",
-};
 const FAMILY_COLOR: Record<string, string> = {
   AC: "var(--t-c1)", DP: "var(--t-c2)", HO: "var(--t-c8)", IN: "var(--t-c5)", RS: "var(--t-c7)", AU: "var(--t-c3)", ID: "var(--t-c9)",
 };
 const RESP_COLOR = { platform: "var(--t-ok)", shared: "var(--t-warn)", client: "var(--t-line-strong)" } as const;
 const RESP_LABEL = { platform: "Platform", shared: "Shared", client: "Deployment" } as const;
-
-function Chip({ std, ref_, name }: { std: string; ref_: string; name: string }) {
-  return (
-    <span title={`${std} — ${name}`} className="inline-flex items-center gap-1 rounded-sm border border-line bg-raise px-1.5 py-px text-[9.5px] text-dim">
-      <span className="size-1.5 rounded-[2px]" style={{ background: STD_TONE[std] ?? "var(--t-fg-4)" }} />
-      {ref_}
-    </span>
-  );
-}
 
 export function Guardrails() {
   /** Whether this deployment enforces each control now, and its firings (GET /api/controls): the only source of either once it answers. */
@@ -117,8 +106,8 @@ export function Guardrails() {
     return () => { stop = true; };
   }, []);
 
-  // Arriving from a firing elsewhere in the console: open that control and
-  // bring it into view, so the link from the evidence lands on the statement.
+  // Arriving from a firing elsewhere in the console (a control's "Go to page"):
+  // open that control's modal over the register.
   // Arriving from an application's dashboard: open the watch.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("view") !== "watch") return;
@@ -133,7 +122,6 @@ export function Guardrails() {
       setStd("");
       setFolded(new Set());
       setOpen(id);
-      setTimeout(() => document.getElementById(`control-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
     });
   }, []);
 
@@ -182,7 +170,6 @@ export function Guardrails() {
   const openControl = open ? CONTROLS.find((c) => c.id === open) ?? null : null;
   const openGuardrail = open && !openControl ? GUARDRAILS.find((g) => g.id === open) ?? null : null;
   const openFired = openControl ? fired(openControl) : null;
-  const openFirings = openControl && data ? data.recent.filter((e) => keysOf(openControl).includes(e.control)).slice(0, 8) : [];
   usePageFacts({
     view,
     controls: CONTROLS.length,
@@ -510,78 +497,7 @@ export function Guardrails() {
             )
           }
         >
-          <div className="flex flex-wrap gap-1 border-b border-line px-4 py-3">
-            {(() => {
-              const r = refsOf(openControl);
-              if (r.refs === null) return <span className="text-[11px] text-faint">—</span>;
-              if (!r.refs.length) return <span className="text-[11px] text-faint">No standard is cited for it.</span>;
-              return r.refs.map((x) => <Chip key={`${x.std}${x.ref}`} std={x.std} ref_={x.ref} name={x.name} />);
-            })()}
-          </div>
-          <div className="grid gap-px bg-line md:grid-cols-2">
-            <Cell
-              k="On this deployment now"
-              v={
-                status?.state === "ok"
-                  ? (() => {
-                      const enf = enforcementOf(status, openControl.id)!;
-                      const facts = status.byId.get(openControl.id)?.facts ?? [];
-                      return (
-                        <span className="flex flex-col gap-1">
-                          <span>{`${enf.label[0].toUpperCase()}${enf.label.slice(1)}`}</span>
-                          {facts.length > 0 && (
-                            <span className="flex flex-col gap-0.5 text-[10.5px]">
-                              {facts.map((f, i) => (
-                                <span key={i}>
-                                  <span className={f.holds === true ? "text-ok" : f.holds === false ? "text-err" : "text-warn"}>{f.holds === true ? "holds" : f.holds === false ? "does not hold" : "not known"}</span> · {f.said || f.fact}
-                                </span>
-                              ))}
-                            </span>
-                          )}
-                        </span>
-                      );
-                    })()
-                  : status
-                    ? <AnswerFailure inline answer={status} what="Not reported" />
-                    : "Reading…"
-              }
-            />
-            {status?.state === "ok" && status.byId.has(openControl.id) && (
-              <Cell
-                k="Firings on this deployment"
-                v={(() => {
-                  const st = status.byId.get(openControl.id)!;
-                  return st.fired === null ? <span title={st.firedWhy || undefined}>—</span> : st.fired.toLocaleString("en-GB");
-                })()}
-              />
-            )}
-            <Cell k="Intended implementation" v={openControl.implementation} />
-            <Cell k="Evidence" v={openControl.evidence} />
-            {openControl.journal !== "—" && <Cell k="Journalled as" v={<Mono className="text-[11px]">{openControl.journal}</Mono>} />}
-            <Cell k="Platform family" v={FAMILIES.find((f) => f.id === openControl.family)?.name ?? openControl.family} />
-            <Cell k="Framework domains" v={placed.length ? placed.map((g) => `${g.short}: ${placedIn(g, openControl.id)?.name ?? "—"}`).join(" · ") : mapWhy || "No framework places it in a domain."} />
-            <Cell k="Derives from" v={(() => { const r = refsOf(openControl); return r.refs === null ? "—" : r.refs.length ? r.refs.map((x) => `${x.std} ${x.ref}: ${x.name}`).join(" · ") : "No standard is cited for it."; })()} />
-            {data && openFired !== null && openFired > 0 && Object.entries(data.byAgent ?? {}).some(([, m]) => sumOf(m, openControl) > 0) && (
-              <Cell k="Fired in" v={Object.entries(data.byAgent ?? {}).map(([a, m]) => [a, sumOf(m, openControl)] as const).filter(([, n]) => n > 0).map(([a, n]) => `${a} (${n})`).join(", ")} />
-            )}
-            {GUARDRAILS.some((g) => g.implementedBy.includes(openControl.id)) && (
-              <Cell k="Implements guardrails" v={GUARDRAILS.filter((g) => g.implementedBy.includes(openControl.id)).map((g) => `${g.id} ${g.area}`).join(" · ")} />
-            )}
-          </div>
-          {openFirings.length > 0 && (
-            <div className="flex flex-col border-t border-line">
-              <span className="px-4 pt-3 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Latest firings · click through to the run</span>
-              {openFirings.map((e, i) => (
-                <a key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
-                  <span className="flex min-w-0 grow flex-col">
-                    <span className="truncate text-[11.5px] text-fg">{e.title}</span>
-                    <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
-                  </span>
-                  <span className="shrink-0 text-[10.5px] text-ghost">{e.agent}{e.node ? ` · ${e.node}` : ""}</span>
-                </a>
-              ))}
-            </div>
-          )}
+          <ControlDetail id={openControl.id} status={status} record={data} recordAnswer={answer} />
         </DrillModal>
       )}
       {openGuardrail && (
@@ -607,11 +523,23 @@ export function Guardrails() {
                 k="Implemented by"
                 v={
                   <span className="flex flex-wrap gap-1.5">
-                    {openGuardrail.implementedBy.map((id) => (
-                      <button key={id} type="button" onClick={() => { setView("register"); setStd(""); setFolded(new Set()); setOpen(id); }} className="focusable rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-fg hover:bg-raise/50">
-                        {id} <span className="font-sans text-faint">{CONTROLS.find((c) => c.id === id)?.title ?? ""}</span>
-                      </button>
-                    ))}
+                    {openGuardrail.implementedBy.map((id) => {
+                      const c = CONTROLS.find((x) => x.id === id);
+                      // The control opens above the guardrail; the page behind stays as it is.
+                      return (
+                        <DrillLink
+                          key={id}
+                          href={`/guardrails?control=${encodeURIComponent(id)}`}
+                          title={c ? `${c.id} · ${c.title}` : id}
+                          subtitle={c?.statement}
+                          goTo={null}
+                          modal={() => <ControlDetail id={id} status={status} record={data} />}
+                          className="focusable rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-fg hover:bg-raise/50"
+                        >
+                          {id} <span className="font-sans text-faint">{c?.title ?? ""}</span>
+                        </DrillLink>
+                      );
+                    })}
                   </span>
                 }
               />
@@ -633,19 +561,19 @@ export function Guardrails() {
       {(!bare || noRecord) && <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <span className="text-[13px] font-semibold tracking-[-0.005em]">Latest control firings</span>
-          <span className="text-[11.5px] text-faint">{noRecord ? "not read" : data ? "click through to the run" : "reading the record…"}</span>
+          <span className="text-[11.5px] text-faint">{noRecord ? "not read" : data ? "open one for its run" : "reading the record…"}</span>
         </div>
         {noRecord && <p className="px-4 py-3 text-[11.5px] text-faint">Not read.</p>}
         {!noRecord && data?.recent.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No control has fired on this deployment yet.</p>}
         {(data?.recent ?? []).slice(0, 10).map((e, i) => (
-          <a key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
+          <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
             <Status tone={e.control === "taint" ? "warn" : e.control === "gate" ? "run" : "err"}>{e.control}</Status>
             <span className="flex min-w-0 grow flex-col">
               <span className="truncate text-[11.5px] text-fg">{e.title}</span>
               <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
             </span>
             <span className="shrink-0 text-[10.5px] text-ghost">{e.agent}{e.node ? ` · ${e.node}` : ""}</span>
-          </a>
+          </DrillLink>
         ))}
       </section>}
     </div>

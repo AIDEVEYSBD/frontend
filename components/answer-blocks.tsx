@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { BlockBoundary } from "./block-boundary";
-import { BlockChart } from "./assistant-charts";
+import { ANSWER_SLOTS, BlockChart } from "./assistant-charts";
+import { resolveHref, type CardKind } from "@/lib/assistant-cards";
 import { readWords, type Answer, type BarsBlock, type Block, type BlockFormat, type BlockSource, type ChartBlock, type Origin, type StepsBlock, type TableBlock, type TilesBlock, type Value } from "@/lib/answer-blocks";
 
 /**
@@ -94,8 +95,28 @@ function tickText(v: number, format: BlockFormat | null): string {
 
 export type Tone = "red" | "orange" | "amber" | "green" | "blue" | "teal" | "violet" | "olive" | "magenta" | "slate";
 
-/** The categorical slots, in their fixed order, for a figure or a series that means nothing by its colour. */
-const SLOTS: Tone[] = ["blue", "amber", "teal", "violet", "olive", "magenta"];
+/**
+ * A figure that means nothing by its colour keeps one colour by what it counts, whichever block it is in: spend is
+ * olive everywhere, tokens violet. Anything else hashes its label into the slots that carry no meaning nearby (amber
+ * and teal are left out: a severity uses them).
+ */
+const IDENTITY: [RegExp, Tone][] = [
+  [/spend|cost|price/i, "olive"],
+  [/token/i, "violet"],
+  [/tool/i, "blue"],
+  [/model/i, "magenta"],
+  [/journal|event|entr/i, "slate"],
+];
+const IDENTITY_SLOTS: Tone[] = ["blue", "violet", "olive", "magenta"];
+function identityTone(label: string): Tone {
+  for (const [re, t] of IDENTITY) if (re.test(label)) return t;
+  let h = 0;
+  for (const ch of label.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return IDENTITY_SLOTS[h % IDENTITY_SLOTS.length];
+}
+
+/** The colour of the card a link opens in the conversation (components/assistant-cards.tsx KIND), so the chip and its card match. */
+const KIND_TONE: Record<CardKind, Tone> = { finding: "magenta", run: "blue", agent: "violet", application: "olive", use_cases: "teal", approvals: "amber", page: "slate", unknown: "slate" };
 
 /** A finding's severity (the service's findings and alerts: critical, high, medium, low, info). */
 const SEVERITY: Record<string, Tone> = { critical: "red", high: "orange", medium: "amber", low: "teal", info: "slate" };
@@ -148,6 +169,49 @@ function countTone(v: number | null, label: string): Tone | null {
 }
 
 const plain = (v: string) => v.replace(/_/g, " ");
+/** A state or severity word in a chip, sentence-cased as the cards write it ("High", "Open"). */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * A capped list or block (the drawer's table, a card's result): whether it has more below than it shows, followed as
+ * it scrolls and resizes. `fade` is true until it is scrolled to the end, for the .ask-fade mask.
+ */
+export function useOverflow<T extends HTMLElement>(): { ref: RefObject<T | null>; over: boolean; fade: boolean } {
+  const ref = useRef<T | null>(null);
+  const [state, setState] = useState({ over: false, fade: false });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const over = el.scrollHeight > el.clientHeight + 1;
+    const fade = over && el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+    setState((s) => (s.over === over && s.fade === fade ? s : { over, fade }));
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    el.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      ro?.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, [measure]);
+  return { ref, ...state };
+}
+
+/** "Show all N": under a capped list, lifts the cap. Solid, as every button. */
+function ShowAll({ n, onClick }: { n: number; onClick: () => void }) {
+  return (
+    <div className="border-t border-[var(--ask-line)] px-3 py-1.5">
+      <button type="button" onClick={onClick} className="focusable inline-flex h-7 cursor-pointer items-center rounded-md bg-raise px-2.5 text-[11.5px] font-semibold text-fg transition-[filter] hover:brightness-95">
+        Show all {n.toLocaleString("en-GB")}
+      </button>
+    </div>
+  );
+}
 
 /** A state, a severity or a kind as a chip in its tone. */
 export function Chip({ tone, children, mono = false }: { tone: Tone; children: ReactNode; mono?: boolean }) {
@@ -176,6 +240,16 @@ function Arrow() {
   );
 }
 
+/** A card: what a link opens in the conversation (not a page it leaves for). */
+function CardGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M2 6.5h12" />
+    </svg>
+  );
+}
+
 /**
  * Something that opens the record or page an href names. With `onNavigate` it is a button the chat answers (a
  * card in the conversation) and nothing navigates; without it, an ordinary link.
@@ -196,7 +270,7 @@ function Go({ href, label, onNavigate, className, children, tone, meaning }: { h
 }
 
 function ValueView({ v, format }: { v: Value; format: BlockFormat | null }) {
-  if (v === null) return <span className="text-ghost italic">{valueText(v, format)}</span>;
+  if (v === null) return <span className="text-dim italic">{valueText(v, format)}</span>;
   if (format === "id" && typeof v === "string")
     return (
       <span className="ask-id" title={v}>
@@ -268,14 +342,18 @@ function SourceLine({ source, origin }: { source: BlockSource | null; origin: Or
   const at = source.reads.map((r) => r.at).sort().at(-1) ?? "";
   // The header's chip already says how many rows are shown.
   const note = source.note && !SHOWN_NOTE.test(source.note.trim()) ? source.note : null;
-  const text = `From ${source.reads.map((r) => `${r.id} ${readWords(r)}`).join(" and ")}${at ? ` · read ${when(at)}` : ""}${note ? ` · ${note}` : ""}`;
+  const reads = `From ${source.reads.map((r) => `${r.id} ${readWords(r)}`).join(" and ")}${at ? ` · read ${when(at)}` : ""}`;
+  // The note (a gap, a caveat) is never cut: it wraps to a second line, in the warning ink.
   return (
-    <p data-source title={text} className="flex min-w-0 items-center gap-1.5 border-t border-[var(--ask-line)] px-3 py-1.5 text-[10px] leading-[1.45] text-faint">
-      <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden className="shrink-0">
+    <p data-source title={note ? `${reads} · ${note}` : reads} className="flex min-w-0 items-start gap-1.5 border-t border-[var(--ask-line)] px-3 py-1.5 text-[10.5px] leading-[1.45] text-dim">
+      <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden className="mt-[2px] shrink-0">
         <ellipse cx="8" cy="4" rx="5" ry="2" />
         <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
       </svg>
-      <span className="min-w-0 truncate">{text}</span>
+      <span className="line-clamp-2 min-w-0 break-words">
+        {reads}
+        {note && <span style={{ color: "var(--ask-warn)" }}> · {note}</span>}
+      </span>
     </p>
   );
 }
@@ -283,18 +361,22 @@ function SourceLine({ source, origin }: { source: BlockSource | null; origin: Or
 /* ═══════════════════ the seven blocks ═══════════════════ */
 
 function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin; onNavigate?: Navigate; wide: boolean }) {
-  let slot = 0;
+  // Columns by count, so no row ends with one tile alone: six in a row on the page, three by three elsewhere; two
+  // columns where the block is narrow, the last of an odd count across both.
+  const n = b.items.length;
+  const c = n <= 4 ? n : n === 6 ? (wide ? 6 : 3) : n === 5 || n === 9 ? 3 : 4;
   return (
     <Frame title={b.title} source={b.source} origin={origin} kind="tiles">
-      <div className={`grid gap-2 p-2.5 ${wide ? "grid-cols-[repeat(auto-fit,minmax(128px,1fr))]" : "grid-cols-[repeat(auto-fit,minmax(112px,1fr))]"}`}>
+      <div className="grid grid-cols-2 gap-2 p-2.5 @xl:grid-cols-[repeat(var(--c),minmax(0,1fr))]" style={{ "--c": c } as CSSProperties}>
         {b.items.map((t, i) => {
           const meant = toneOf(t.value, t.label) ?? (typeof t.value === "number" || t.value === null ? countTone(t.value as number | null, t.label) : null);
-          // A figure that means nothing by its colour takes the next slot; past the sixth it stays slate.
-          const tone: Tone = meant ?? SLOTS[slot++] ?? "slate";
+          // A figure that means nothing by its colour keeps the colour of what it counts.
+          const tone: Tone = meant ?? identityTone(t.label);
+          const orphan = n % 2 === 1 && i === n - 1 ? "col-span-2 @xl:col-span-1" : "";
           const isNumber = typeof t.value === "number";
           const figure =
             t.value === null ? (
-              <span className="text-[15px] font-medium text-ghost italic">{valueText(null, t.format)}</span>
+              <span className="text-[15px] font-medium text-dim italic">{valueText(null, t.format)}</span>
             ) : isNumber ? (
               <span className="ask-figure text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{valueText(t.value, t.format)}</span>
             ) : t.format === "id" ? (
@@ -323,7 +405,7 @@ function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin;
               </span>
             </>
           );
-          const cls = "ask-tile flex min-h-[64px] min-w-0 flex-col justify-between gap-2 px-3 pt-3 pb-2.5 transition-[background-color] duration-100";
+          const cls = `ask-tile flex min-h-[64px] min-w-0 flex-col justify-between gap-2 px-3 pt-3 pb-2.5 transition-[background-color] duration-100 ${orphan}`;
           return t.href ? (
             <Go key={i} href={t.href} label={t.label} onNavigate={onNavigate} className={cls} tone={tone} meaning={Boolean(meant)}>
               {body}
@@ -349,21 +431,36 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
   const avgLen = (k: number) => (b.rows.length ? b.rows.reduce((n, r) => n + textAt(r, k).length, 0) / b.rows.length : 0);
   // How each column is drawn: a chip (a severity, a state, a kind), a moment, an id, a number, or text.
   const chipCol = cols.map((c, k) => b.rows.some((r) => toneOf(r.cells[k], c.label) !== null));
-  const titleCol = cols.findIndex((c, k) => (c.format === "text" || c.format === null) && !chipCol[k] && (TITLE_LABEL.test(c.label) || avgLen(k) > 28));
-  const idCol = cols.findIndex((c) => c.format === "id");
-  const days = cols.map((c, k) => (c.format === "time" ? oneDay(b.rows.map((r) => r.cells[k]).filter((v): v is string => typeof v === "string")) : null));
+  // A text column whose every value is one token with a digit and a separator ("fnd-3e2c…", a run id) is drawn as ids:
+  // whole, in the id face, never broken across lines at its hyphens.
+  const idLike = cols.map(
+    (c, k) =>
+      (c.format === "text" || c.format === null) &&
+      !chipCol[k] &&
+      b.rows.some((r) => typeof r.cells[k] === "string" && (r.cells[k] as string).length >= 10) &&
+      b.rows.every((r) => r.cells[k] === null || (typeof r.cells[k] === "string" && /^[A-Za-z0-9][\w.:/@-]*$/.test(r.cells[k] as string) && /\d/.test(r.cells[k] as string) && /[-_:]/.test(r.cells[k] as string))),
+  );
+  const fmt = cols.map((c, k): BlockFormat | null => (idLike[k] ? "id" : c.format));
+  const titleCol = cols.findIndex((c, k) => (c.format === "text" || c.format === null) && !chipCol[k] && !idLike[k] && (TITLE_LABEL.test(c.label) || avgLen(k) > 28));
+  const idCol = fmt.findIndex((f) => f === "id");
+  // A short one-word text column (an agent, a use case) stays on one line rather than breaking at its hyphens.
+  const short = cols.map(
+    (_, k) => !chipCol[k] && !idLike[k] && k !== titleCol && b.rows.every((r) => typeof r.cells[k] !== "string" || ((r.cells[k] as string).length <= 24 && !/\s/.test(r.cells[k] as string))),
+  );
+  const days =cols.map((c, k) => (c.format === "time" ? oneDay(b.rows.map((r) => r.cells[k]).filter((v): v is string => typeof v === "string")) : null));
   const ms = cols.map((_, k) => {
     if (!days[k]) return false;
     const seconds = b.rows.map((r) => r.cells[k]).filter((v): v is string => typeof v === "string").map((v) => clock(v));
     return new Set(seconds).size < seconds.length;
   });
   const anyOpens = b.rows.some((r) => r.href);
-  // A small table reads as a table even in the narrow drawer; a wide one becomes a list of records there.
-  const fits = wide || (cols.length <= 4 && (titleCol < 0 || avgLen(titleCol) <= 32));
+  // A small table reads as a table even in the narrow drawer; a wide one becomes a list of records wherever its
+  // container is narrow (the drawer, the full page on a phone), and a table where there is room.
+  const fits = cols.length <= 4 && (titleCol < 0 || avgLen(titleCol) <= 32);
 
   const labelOf = (r: TableBlock["rows"][number]) => {
     const pick = [titleCol, idCol, 0].find((k) => k >= 0 && r.cells[k] !== null && r.cells[k] !== undefined);
-    return pick === undefined ? "this row" : valueText(r.cells[pick], cols[pick]?.format ?? null);
+    return pick === undefined ? "this row" : valueText(r.cells[pick], fmt[pick] ?? null);
   };
   const go = (r: TableBlock["rows"][number]) => {
     if (!r.href) return;
@@ -374,9 +471,16 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
   const cell = (v: Value, k: number) => {
     const c = cols[k];
     const tone = toneOf(v, c?.label ?? "");
-    if (tone && typeof v === "string") return <Chip tone={tone} mono={KIND_LABEL.test(c.label) && v.includes(".")}>{plain(v)}</Chip>;
+    if (tone && typeof v === "string") {
+      const mono = KIND_LABEL.test(c.label) && v.includes(".");
+      return (
+        <Chip tone={tone} mono={mono}>
+          {mono ? v : cap(plain(v))}
+        </Chip>
+      );
+    }
     if (c?.format === "time" && typeof v === "string") return <span className="tnum whitespace-nowrap text-dim">{days[k] ? clock(v, ms[k]) : when(v)}</span>;
-    return <ValueView v={v} format={c?.format ?? null} />;
+    return <ValueView v={v} format={fmt[k] ?? null} />;
   };
 
   const shown = b.total !== null && b.total > b.rows.length;
@@ -390,10 +494,16 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
     </span>
   ) : null;
 
-  const cap = wide ? undefined : { maxHeight: "min(22rem, 54vh)" };
+  // The full page scrolls as one surface: its tables are never capped. Elsewhere a long list scrolls within the
+  // block, its foot fades while more is below, and "Show all" lifts the cap.
+  const [all, setAll] = useState(false);
+  const capped = !wide && !all;
+  const limit = capped ? { maxHeight: "min(22rem, 54vh)" } : undefined;
+  const tableBox = useOverflow<HTMLDivElement>();
+  const listBox = useOverflow<HTMLUListElement>();
 
   const table = (
-    <div className={`af-list overflow-x-auto ${fits ? "" : "hidden @xl:block"}`} style={cap}>
+    <div ref={tableBox.ref} className={`overflow-x-auto ${capped ? "af-list" : ""} ${capped && tableBox.fade ? "ask-fade" : ""} ${fits ? "" : "hidden @xl:block"}`} style={limit}>
       <table className="ask-table w-full border-separate border-spacing-0 text-[11.5px]">
         <thead>
           <tr className="text-left text-[10.5px] text-dim">
@@ -427,7 +537,10 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
               {r.cells.map((c, k) => (
                 <td
                   key={k}
-                  className={`border-b border-[var(--ask-line)] px-3 py-1.5 text-fg ${NUMERIC(cols[k]?.format) ? "text-right whitespace-nowrap" : ""} ${k === titleCol ? "min-w-[12rem] break-words" : cols[k]?.format === "id" ? (wide ? "max-w-[16rem]" : "max-w-[11rem]") : "max-w-[16rem] break-words"}`}
+                  className={`border-b border-[var(--ask-line)] px-3 py-1.5 text-fg ${NUMERIC(cols[k]?.format) ? "text-right whitespace-nowrap" : ""} ${
+                    k === titleCol ? "w-full min-w-[14rem] break-words" : fmt[k] === "id" ? "max-w-[11rem]" : short[k] ? "max-w-[14rem] truncate whitespace-nowrap" : "max-w-[16rem] break-words"
+                  }`}
+                  title={short[k] && typeof c === "string" ? c : undefined}
                 >
                   {cell(c, k)}
                 </td>
@@ -443,7 +556,7 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
   // The narrow drawer: each row a record, its id and chips on top, its title beneath, the rest as small facts.
   const others = cols.map((_, k) => k).filter((k) => k !== 0 && k !== titleCol && !chipCol[k]);
   const list = fits ? null : (
-    <ul className="ask-rows af-list @xl:hidden" style={cap}>
+    <ul ref={listBox.ref} className={`ask-rows @xl:hidden ${capped ? "af-list" : ""} ${capped && listBox.fade ? "ask-fade" : ""}`} style={limit}>
       {b.rows.map((r, i) => {
         const facts = (
           <>
@@ -490,17 +603,20 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
         <>
           {list}
           {table}
+          {capped && (tableBox.over || listBox.over) && <ShowAll n={b.rows.length} onClick={() => setAll(true)} />}
         </>
       )}
     </Frame>
   );
 }
 
-function Bars({ b, origin, onNavigate, wide }: { b: BarsBlock; origin: Origin; onNavigate?: Navigate; wide: boolean }) {
+function Bars({ b, origin, onNavigate }: { b: BarsBlock; origin: Origin; onNavigate?: Navigate; wide: boolean }) {
   const max = Math.max(0, ...b.items.map((i) => i.value ?? 0));
+  // One grid for every row (each row a subgrid), so the label column is as wide as the longest label and no wider,
+  // and every bar starts at the same place. Where the block is narrow, the label sits above its bar.
   return (
     <Frame title={b.title} source={b.source} origin={origin} kind="bars">
-      <div className="flex flex-col gap-0.5 px-1.5 py-2">
+      <div className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto_14px] gap-x-2.5 gap-y-0.5 px-1.5 py-2 @max-sm:grid-cols-[minmax(0,1fr)_auto_14px]">
         {b.items.map((it, i) => {
           // One series, one colour; a bar whose label is a severity or a state takes that tone instead.
           const meant = SEVERITY[word(it.label)] ?? STATE[word(it.label)] ?? null;
@@ -508,26 +624,20 @@ function Bars({ b, origin, onNavigate, wide }: { b: BarsBlock; origin: Origin; o
           const ratio = it.value !== null && max > 0 ? Math.max(0, it.value) / max : 0;
           const row = (
             <>
-              <span className="flex min-w-0 items-center gap-1.5 text-fg" title={it.label}>
+              <span className="flex max-w-[14rem] min-w-0 items-center gap-1.5 text-fg @max-sm:col-span-full @max-sm:max-w-none" title={it.label}>
                 {meant && <span className="size-2 shrink-0 rounded-full" style={{ background: fill }} aria-hidden />}
                 <span className={`truncate ${meant ? "capitalize" : ""}`}>{it.label}</span>
               </span>
-              <span className="flex min-w-0 items-center gap-2">
-                {it.value !== null && (
-                  <span
-                    className="block h-[11px] shrink-0 rounded-r-[4px]"
-                    title={`${it.label}: ${valueText(it.value, b.format)}`}
-                    style={{ width: `calc((100% - 5.5rem) * ${ratio})`, minWidth: it.value ? 3 : 0, background: fill }}
-                  />
-                )}
-                <span className="tnum shrink-0 text-[11px] font-semibold text-fg">
-                  <ValueView v={it.value} format={b.format} />
-                </span>
+              <span className="ask-track block h-[10px] min-w-0 rounded-full" title={`${it.label}: ${valueText(it.value, b.format)}`}>
+                {it.value !== null && <span className="block h-full rounded-full" style={{ width: `${ratio * 100}%`, minWidth: it.value ? 3 : 0, background: fill }} />}
+              </span>
+              <span className="tnum text-right text-[11px] font-semibold whitespace-nowrap text-fg">
+                <ValueView v={it.value} format={b.format} />
               </span>
               {it.href ? <Chevron /> : <span />}
             </>
           );
-          const cls = `grid w-full items-center gap-2.5 rounded-sm px-1.5 py-[5px] text-[11.5px] ${wide ? "grid-cols-[minmax(0,14rem)_1fr_14px]" : "grid-cols-[minmax(0,8.5rem)_1fr_14px]"}`;
+          const cls = "col-span-4 grid w-full grid-cols-subgrid items-center gap-y-1 rounded-sm px-1.5 py-[5px] text-[11.5px] @max-sm:col-span-3";
           return it.href ? (
             <Go key={i} href={it.href} label={it.label} onNavigate={onNavigate} className={`${cls} hover:bg-[var(--ask-info-bg)]`}>
               {row}
@@ -544,10 +654,13 @@ function Bars({ b, origin, onNavigate, wide }: { b: BarsBlock; origin: Origin; o
 }
 
 function Chart({ b, origin, wide }: { b: ChartBlock; origin: Origin; wide: boolean }) {
+  // A series of things gone wrong is red, as its tile is; the rest take the categorical slots in order.
+  let slot = 0;
+  const colours = b.series.map((s) => (/fail|error|refus|denied|blocked|killed/i.test(s.label) ? "var(--ask-red)" : ANSWER_SLOTS[slot++ % ANSWER_SLOTS.length]));
   return (
     <Frame title={b.title} source={b.source} origin={origin} kind="chart">
       <div className="px-3 pt-2.5 pb-2">
-        <BlockChart x={b.x} series={b.series} fmt={(v) => valueText(v, b.format)} tick={(v) => tickText(v, b.format)} height={wide ? 230 : 172} />
+        <BlockChart x={b.x} series={b.series} colours={colours} fmt={(v) => valueText(v, b.format)} tick={(v) => tickText(v, b.format)} height={wide ? 230 : 172} />
       </div>
     </Frame>
   );
@@ -580,7 +693,7 @@ function Steps({ b, origin }: { b: StepsBlock; origin: Origin }) {
                 {s.detail && <span className="leading-[1.45] break-words text-dim">{s.detail}</span>}
               </span>
               <span className="flex flex-col items-end gap-1 pt-px">
-                {s.state && <Chip tone={tone}>{plain(s.state)}</Chip>}
+                {s.state && <Chip tone={tone}>{cap(plain(s.state))}</Chip>}
                 {s.at && <span className="tnum text-[10px] whitespace-nowrap text-faint">{when(s.at)}</span>}
               </span>
             </li>
@@ -624,12 +737,20 @@ export function BlockView({ b, origin, onSend, onNavigate, busy, wide = false }:
         <div data-block="links" className="flex flex-col gap-1.5">
           {b.title && <span className="text-[11px] font-medium text-dim">{b.title}</span>}
           <div className="flex flex-wrap gap-1.5">
-            {b.links.map((l, i) => (
-              <Go key={i} href={l.href} label={l.label} onNavigate={onNavigate} className="ask-action inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 text-[12px] font-semibold transition-[filter] duration-100">
-                <span className="truncate">{l.label}</span>
-                <Arrow />
-              </Go>
-            ))}
+            {b.links.map((l, i) =>
+              onNavigate ? (
+                // Opens a card here: a chip in the colour of that card. .ask-action stays for what leaves the chat.
+                <Go key={i} href={l.href} label={l.label} onNavigate={onNavigate} tone={KIND_TONE[resolveHref(l.href).kind]} className="ask-link inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 text-[12px] font-semibold transition-[background-color] duration-100">
+                  <CardGlyph />
+                  <span className="truncate">{l.label}</span>
+                </Go>
+              ) : (
+                <Go key={i} href={l.href} label={l.label} className="ask-action inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 text-[12px] font-semibold transition-[filter] duration-100">
+                  <span className="truncate">{l.label}</span>
+                  <Arrow />
+                </Go>
+              ),
+            )}
           </div>
         </div>
       );

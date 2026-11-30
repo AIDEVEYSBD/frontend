@@ -11,9 +11,10 @@ import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
+import { DrillLink, useDrill } from "./drill";
 import { soon } from "@/lib/soon";
 import { listAgents, type AgentSummary } from "@/lib/api/l2";
-import { getRetention, verifyLedger, verifyRun, type ChainReading, type LedgerVerification, type RetentionView, type RunVerification } from "@/lib/api/assurance";
+import { getRetention, verifyLedger, verifyRun, type ChainReading, type LedgerBreak, type LedgerRow, type LedgerVerification, type RetentionView, type RunVerification } from "@/lib/api/assurance";
 import { CHAIN_META, ledgerHeadline, ledgerNotes, verifyLine } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
 
@@ -32,8 +33,8 @@ export function ChainStatus({ chain }: { chain: ChainReading }) {
   return <Status tone={m.tone}>{m.label}</Status>;
 }
 
-/** A reading, as the run page shows it. Presentational. */
-export function RunChainView({ reading }: { reading: RunVerification }) {
+/** A reading, as the run page shows it. Presentational. `ledger` false leaves out the link to the Ledger page (drawn on that page). */
+export function RunChainView({ reading, ledger = true }: { reading: RunVerification; ledger?: boolean }) {
   const r = reading;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2">
@@ -43,9 +44,11 @@ export function RunChainView({ reading }: { reading: RunVerification }) {
         <span className="text-[10.5px] text-faint">{r.entries} entries</span>
         {r.anchor && <DigestChip digest={r.anchor} label="Last hash verified" />}
         <span className="grow" />
-        <Link href={r.agent ? `/ledger?agent=${encodeURIComponent(r.agent)}` : "/ledger"} className="focusable rounded-sm text-[11px] text-faint hover:underline">
-          Ledger
-        </Link>
+        {ledger && (
+          <Link href={r.agent ? `/ledger?agent=${encodeURIComponent(r.agent)}` : "/ledger"} className="focusable rounded-sm text-[11px] text-faint hover:underline">
+            Ledger
+          </Link>
+        )}
       </span>
       <p className={`text-[11px] leading-[1.5] ${r.chain === "broken" ? "text-err" : "text-faint"}`}>{verifyLine(r)}</p>
     </div>
@@ -53,7 +56,7 @@ export function RunChainView({ reading }: { reading: RunVerification }) {
 }
 
 /** A run's chain, read from its door. A run still being written is read again when `tick` moves. */
-export function RunChain({ run, tick = 0 }: { run: string; tick?: number }) {
+export function RunChain({ run, tick = 0, ledger = true }: { run: string; tick?: number; ledger?: boolean }) {
   const [reading, setReading] = useState<RunVerification | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -73,14 +76,74 @@ export function RunChain({ run, tick = 0 }: { run: string; tick?: number }) {
     };
   }, [run, tick]);
   if (error) return <Failure inline what="The chain could not be read" message={error} />;
-  return reading ? <RunChainView reading={reading} /> : null;
+  return reading ? <RunChainView reading={reading} ledger={ledger} /> : null;
 }
 
-/** The walk, run by run. Presentational. */
+const runHref = (run: string) => `/runs?id=${encodeURIComponent(run)}`;
+
+/** A run by id: a plain click opens its card over the page. */
+const RunLink = ({ run }: { run: string }) => (
+  <DrillLink href={runHref(run)} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+    {run}
+  </DrillLink>
+);
+
+/** One row of the walk, drawn in a modal: what the walk read, where it broke, and the run's own chain read again now. */
+function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] }) {
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12px]">
+        <dt className="text-faint">Place in the walk</dt>
+        <dd className="tnum text-fg">{row.seq}</dd>
+        <dt className="text-faint">Agent</dt>
+        <dd className="text-fg">{row.agent || "—"}</dd>
+        <dt className="text-faint">Run</dt>
+        <dd>
+          <RunLink run={row.run} />
+        </dd>
+        <dt className="text-faint">State</dt>
+        <dd className="text-fg">{row.state || "—"}</dd>
+        <dt className="text-faint">Reading</dt>
+        <dd className="flex flex-wrap items-center gap-2">
+          <ChainStatus chain={row.chain} />
+          {row.broken_at !== null && <span className="text-[11.5px] text-err">at entry {row.broken_at}</span>}
+        </dd>
+        <dt className="text-faint">Entries</dt>
+        <dd className="tnum text-fg">{row.entries}</dd>
+        <dt className="text-faint">Last hash</dt>
+        <dd>{row.anchor ? <DigestChip digest={row.anchor} label={`Last hash of ${row.run}`} /> : "—"}</dd>
+        <dt className="text-faint">Created</dt>
+        <dd className="text-fg">{whenText(row.at) || "—"}</dd>
+      </dl>
+      {breaks.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {breaks.map((b, i) => (
+            <li key={`${b.seq}-${i}`} className="rounded-md border border-err-line px-3 py-2 text-[11.5px] leading-[1.5] text-fg">
+              {b.broken_at !== null && <span className="block font-mono text-[10.5px] text-dim">entry {b.broken_at}</span>}
+              <span className="block break-words">{b.reason}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <RunChain run={row.run} ledger={false} />
+    </div>
+  );
+}
+
+/** The walk, run by run. A row opens its entry in a modal. */
 export function LedgerWalk({ ledger }: { ledger: LedgerVerification }) {
+  const drill = useDrill();
   if (!ledger.walk.length) return <p className="text-[12px] text-faint">No run was created in this view.</p>;
+  const openRow = (r: LedgerRow) =>
+    drill.open(<LedgerEntry row={r} breaks={ledger.breaks.filter((b) => b.run === r.run)} />, {
+      title: `Ledger entry ${r.seq}`,
+      subtitle: [r.agent, r.run].filter(Boolean).join(" · "),
+      href: runHref(r.run),
+      size: "md",
+    });
   return (
     <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line">
+      {drill.element}
       <table className="w-full min-w-[860px] border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
@@ -95,13 +158,26 @@ export function LedgerWalk({ ledger }: { ledger: LedgerVerification }) {
         </thead>
         <tbody>
           {ledger.walk.map((r) => (
-            <tr key={r.seq} className="border-b border-line align-top last:border-0">
+            <tr
+              key={r.seq}
+              tabIndex={0}
+              aria-label={`Ledger entry ${r.seq}, run ${r.run}`}
+              onClick={(e) => {
+                // A link or a button in the row (the run, a hash's copy) is its own click.
+                if (e.target instanceof Element && e.target.closest("a, button")) return;
+                openRow(r);
+              }}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                e.preventDefault();
+                openRow(r);
+              }}
+              className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
+            >
               <td className="tnum px-3 py-1.5 text-dim">{r.seq}</td>
               <td className="px-3 py-1.5">
                 <span className="block text-fg">{r.agent}</span>
-                <Link href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-                  {r.run}
-                </Link>
+                <RunLink run={r.run} />
               </td>
               <td className="px-3 py-1.5 text-dim">{r.state}</td>
               <td className="px-3 py-1.5">
@@ -129,9 +205,9 @@ export function LedgerBreaks({ ledger }: { ledger: LedgerVerification }) {
       {ledger.breaks.map((b, i) => (
         <li key={`${b.seq}-${b.run}-${i}`} className="rounded-md border border-err-line px-3 py-2 text-[11.5px] leading-[1.5] text-fg">
           <span className="font-mono text-[10.5px] text-dim">
-            <Link href={`/runs?id=${encodeURIComponent(b.run)}`} className="focusable rounded-sm hover:underline">
+            <DrillLink href={runHref(b.run)} className="focusable rounded-sm hover:underline">
               {b.run}
-            </Link>
+            </DrillLink>
             {b.broken_at !== null ? ` · entry ${b.broken_at}` : ""}
           </span>
           <span className="block break-words">{b.reason}</span>

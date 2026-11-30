@@ -2,25 +2,26 @@
 
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button, Status } from "./ui";
 import { Banner } from "./overlays";
 import { Figures } from "./section";
 import { NotConnected, useDoor, Failure } from "./pending";
 import { FindingDetail, hasFindingDetail } from "./finding-detail";
-import { FindingStatusMark, RunLink, SeverityBar, SeverityTag, acceptanceStatusMeta, count, countBySeverity, shortWhen } from "./finding-marks";
-import { DeliverablesListView } from "./deliverables";
-import { Card, Note, TextLink } from "./workload-parts";
-import { listDeliverables, type DeliverableList } from "@/lib/api/l8b";
+import { FindingStatusMark, RunLink, SEVERITY_META, SeverityBar, SeverityTag, acceptanceStatusMeta, count, countBySeverity, shortWhen } from "./finding-marks";
+import { DeliverableDetailView, DeliverablesListView } from "./deliverables";
+import { DrillLink, DrillModal, DrillTable, useDrill } from "./drill";
+import { AgentLink, Card, Note, OfferMark, TakeLinkClicks } from "./workload-parts";
+import { getDeliverable, listDeliverables, type DeliverableList, type DeliverableView } from "@/lib/api/l8b";
 import { soon } from "@/lib/soon";
-import type { AcceptanceList, Finding, FindingList } from "@/lib/api/pending";
-import { workloadHref, type OfferReading, type WorkloadProfile } from "@/lib/workloads";
+import { SEVERITIES, type AcceptanceList, type Finding, type FindingList, type Severity, type WorkloadList } from "@/lib/api/pending";
+import { profileOf, readOffer, workloadHref, type OfferReading, type WorkloadProfile } from "@/lib/workloads";
 
 /**
  * The three tabs beside the set-up: this workload's findings, where its
  * reports are, and its acceptance record, each in brief with a link to the
- * page that holds the whole of it.
+ * page that holds the whole of it. A finding, a severity's findings and a
+ * report open in a modal over the tab; `WorkloadDetail` is the three tabs as
+ * a workload's modal (`WorkloadLink`, and the cards on /workloads).
  *
  * Findings and acceptance read their doors (lib/api/pending.ts). The report
  * tab reads the
@@ -51,30 +52,28 @@ const recentFirst = (a: Finding, b: Finding): number => (b.updated_at || b.creat
 
 /* ═══════════════════ findings ═══════════════════ */
 
-function FindingBeside({ finding }: { finding: Finding }) {
+const findingHref = (id: string) => `/findings?id=${encodeURIComponent(id)}`;
+
+/** One finding in a modal, from the row the list already holds; "Go to page" opens it on Findings. */
+function FindingBody({ finding }: { finding: Finding }) {
   const f = finding;
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-finding={f.id}>
-      <div className="flex flex-col gap-1.5">
-        <span className="flex flex-wrap items-center gap-2">
-          <SeverityTag severity={f.severity} />
-          <FindingStatusMark status={f.status} />
-        </span>
-        <span className="text-[14px] leading-[1.35] font-semibold break-words text-fg">{f.title || f.id}</span>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-faint">
-          <span className="font-mono text-[10.5px] break-all">{f.id}</span>
-          {f.run && (
-            <span>
-              run <RunLink run={f.run} />
-            </span>
-          )}
-          {f.created_at && (
-            <span className="tnum" title={f.created_at}>
-              reported {shortWhen(f.created_at)}
-            </span>
-          )}
-        </span>
-      </div>
+    <div className="flex min-w-0 flex-col gap-4 p-4" data-finding={f.id}>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <SeverityTag severity={f.severity} />
+        <FindingStatusMark status={f.status} />
+        <span className="font-mono text-[10.5px] break-all text-faint">{f.id}</span>
+        {f.run && (
+          <span className="text-[11px] text-faint">
+            run <RunLink run={f.run} />
+          </span>
+        )}
+        {f.created_at && (
+          <span className="tnum text-[11px] text-faint" title={f.created_at}>
+            reported {shortWhen(f.created_at)}
+          </span>
+        )}
+      </span>
       {f.summary && (
         <Block title="Summary">
           <Prose>{f.summary}</Prose>
@@ -86,18 +85,70 @@ function FindingBeside({ finding }: { finding: Finding }) {
         </Block>
       )}
       {hasFindingDetail(f) ? <FindingDetail finding={f} /> : <Note>The finding carries no further detail.</Note>}
-      <span>
-        <Button size="sm" variant="solid" tone="ink" href={`/findings?id=${encodeURIComponent(f.id)}`}>
-          Open the finding
-        </Button>
-      </span>
     </div>
   );
 }
 
-export function WorkloadFindings({ profile, selected }: { profile: WorkloadProfile; selected: string }) {
+/** A finding's row: a plain click opens it in a modal; the link opens it on Findings in a new tab. */
+function FindingRow({ finding: f }: { finding: Finding }) {
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <DrillLink
+        href={findingHref(f.id)}
+        title={f.title || f.id}
+        size="lg"
+        modal={() => <FindingBody finding={f} />}
+        className="focusable flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-4 pl-4 hover:bg-raise/40"
+      >
+        <span className="flex w-16 shrink-0">
+          <SeverityTag severity={f.severity} />
+        </span>
+        <span className="flex min-w-0 grow basis-[50%] flex-col gap-0.5">
+          <span className="text-[12px] font-medium break-words text-fg">{f.title || f.id}</span>
+          <span className="tnum text-[10.5px] text-faint" title={f.updated_at || f.created_at}>
+            {shortWhen(f.updated_at || f.created_at)}
+          </span>
+        </span>
+        <FindingStatusMark status={f.status} />
+      </DrillLink>
+    </li>
+  );
+}
+
+/** The findings of one severity, from the rows already read; a row opens its finding above. */
+function SeverityFindings({ rows }: { rows: Finding[] }) {
+  const drill = useDrill();
+  return (
+    <>
+      <DrillTable
+        rows={rows}
+        keyOf={(f) => f.id}
+        onRow={(f) => drill.open(<FindingBody finding={f} />, { title: f.title || f.id, href: findingHref(f.id), size: "lg" })}
+        empty="No finding of this severity among those read."
+        columns={[
+          { label: "Finding", cell: (f) => <span className="font-medium break-words text-fg">{f.title || f.id}</span> },
+          { label: "Status", cell: (f) => <FindingStatusMark status={f.status} /> },
+          { label: "Updated", cell: (f) => <span className="tnum text-faint">{shortWhen(f.updated_at || f.created_at)}</span>, className: "whitespace-nowrap" },
+        ]}
+      />
+      {drill.element}
+    </>
+  );
+}
+
+const severityOf = (href: string): Severity | null => {
+  try {
+    const s = new URL(href, window.location.origin).searchParams.get("severity");
+    return SEVERITIES.find((x) => x === s) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export function WorkloadFindings({ profile }: { profile: WorkloadProfile }) {
   const id = profile.id;
   const { answer, reload } = useDoor<FindingList>("findings", { query: { workload: id, limit: FINDINGS_LIMIT } });
+  const drill = useDrill();
   const all = `/findings?workload=${encodeURIComponent(id)}`;
   const openAll = (
     <Button size="sm" variant="solid" tone="neutral" href={all}>
@@ -108,7 +159,21 @@ export function WorkloadFindings({ profile, selected }: { profile: WorkloadProfi
   const rows: Finding[] = answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : [];
   const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
   const recent = [...rows].sort(recentFirst).slice(0, RECENT);
-  const picked = selected ? (rows.find((f) => f.id === selected) ?? null) : null;
+
+  // A severity in the legend opens its findings over the tab; "Go to page" is the filtered Findings list.
+  const takeSeverity = (href: string): boolean => {
+    const s = severityOf(href);
+    if (!s) return false;
+    const of = rows.filter((f) => f.severity === s).sort(recentFirst);
+    drill.open(<SeverityFindings rows={of} />, {
+      title: `${SEVERITY_META[s].label} findings`,
+      subtitle: total > rows.length ? `${profile.name}: from the ${count(rows.length)} most recent of ${count(total)} findings read` : profile.name,
+      href,
+      count: of.length,
+      size: "lg",
+    });
+    return true;
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -137,7 +202,9 @@ export function WorkloadFindings({ profile, selected }: { profile: WorkloadProfi
             </p>
           ) : (
             <>
-              <SeverityBar counts={countBySeverity(rows)} href={(s) => `${all}&severity=${s}`} />
+              <TakeLinkClicks take={takeSeverity}>
+                <SeverityBar counts={countBySeverity(rows)} href={(s) => `${all}&severity=${s}`} />
+              </TakeLinkClicks>
               {total > rows.length && (
                 <Note>
                   Counts cover {count(rows.length)} of {count(total)} findings.
@@ -146,64 +213,64 @@ export function WorkloadFindings({ profile, selected }: { profile: WorkloadProfi
             </>
           ))}
       </Card>
+      {drill.element}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <Card title="Most recent" hue="finding" meta={answer?.state === "ok" && rows.length ? `${count(recent.length)} of ${count(total)}` : undefined} pad={false}>
-          {answer?.state !== "ok" && <p className="px-4 py-3 text-[12px] text-faint">{answer === null ? "Reading…" : answer.state === "pending" ? "Not built" : "Not read."}</p>}
-          {answer?.state === "ok" && rows.length === 0 && <p className="px-4 py-3 text-[12px] text-faint">Nothing to list yet.</p>}
-          {recent.length > 0 && (
-            <ul className="flex flex-col">
-              {recent.map((f) => {
-                const on = f.id === selected;
-                return (
-                  <li key={f.id} className={`flex items-center gap-2 border-b border-line pr-3 last:border-b-0 ${on ? "bg-raise/60" : ""}`}>
-                    <Link
-                      href={workloadHref(id, { tab: "findings", finding: f.id })}
-                      scroll={false}
-                      aria-current={on ? "true" : undefined}
-                      className="focusable flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-4 hover:bg-raise/40"
-                    >
-                      <span className="flex w-16 shrink-0">
-                        <SeverityTag severity={f.severity} />
-                      </span>
-                      <span className="flex min-w-0 grow basis-[50%] flex-col gap-0.5">
-                        <span className="text-[12px] font-medium break-words text-fg">{f.title || f.id}</span>
-                        <span className="tnum text-[10.5px] text-faint" title={f.updated_at || f.created_at}>
-                          {shortWhen(f.updated_at || f.created_at)}
-                        </span>
-                      </span>
-                      <FindingStatusMark status={f.status} />
-                    </Link>
-                    <Button size="sm" variant="solid" tone="neutral" href={`/findings?id=${encodeURIComponent(f.id)}`}>
-                      Open
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Card>
-
-        <Card title="Finding" hue="finding" meta={picked ? undefined : "pick one from the list"}>
-          {picked ? (
-            <FindingBeside finding={picked} />
-          ) : selected && answer?.state === "ok" ? (
-            <Note>
-              Not in this list; try <TextLink href={`/findings?id=${encodeURIComponent(selected)}`}>its own page</TextLink>.
-            </Note>
-          ) : (
-            <p className="text-[12px] leading-[1.6] text-faint">Pick a finding to see its detail.</p>
-          )}
-        </Card>
-      </div>
+      <Card title="Most recent" hue="finding" meta={answer?.state === "ok" && rows.length ? `${count(recent.length)} of ${count(total)}` : undefined} pad={false}>
+        {answer?.state !== "ok" && <p className="px-4 py-3 text-[12px] text-faint">{answer === null ? "Reading…" : answer.state === "pending" ? "Not built" : "Not read."}</p>}
+        {answer?.state === "ok" && rows.length === 0 && <p className="px-4 py-3 text-[12px] text-faint">Nothing to list yet.</p>}
+        {recent.length > 0 && (
+          <ul className="flex flex-col">
+            {recent.map((f) => (
+              <FindingRow key={f.id} finding={f} />
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }
 
 /* ═══════════════════ report ═══════════════════ */
 
+/** One deliverable, read through the door the Deliverables page reads. */
+function DeliverableBody({ id }: { id: string }) {
+  const [got, setGot] = useState<{ view: DeliverableView | null; error: string } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    const cancel = soon(() =>
+      getDeliverable(id)
+        .then((view) => !stop && setGot({ view, error: "" }))
+        .catch((e: Error) => !stop && setGot({ view: null, error: e.message })),
+    );
+    return () => {
+      stop = true;
+      cancel();
+    };
+  }, [id, tick]);
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      {!got && <p className="text-[12px] text-faint">Reading the deliverable&hellip;</p>}
+      {got?.error && (
+        <Banner
+          tone="err"
+          title="Could not read the deliverable"
+          action={
+            <Button size="sm" variant="solid" tone="neutral" onClick={() => setTick((t) => t + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          {got.error}
+        </Banner>
+      )}
+      {got?.view && <DeliverableDetailView deliverable={got.view} />}
+    </div>
+  );
+}
+
 export function WorkloadReport({ reading }: { reading: OfferReading }) {
-  const router = useRouter();
+  const drill = useDrill();
   // The agent whose deliverables are the workload's reports: the saved agent the door names, or the attached agent that runs it.
   const agent = reading.agent || reading.attached;
   const [got, setGot] = useState<{ agent: string; list: DeliverableList | null; error: string } | null>(null);
@@ -262,10 +329,21 @@ export function WorkloadReport({ reading }: { reading: OfferReading }) {
             (mine.list.deliverables.length === 0 ? (
               <p className="rounded-md border border-line bg-canvas px-3 py-2.5 text-[12px] leading-[1.55] text-dim">No deliverable on record for this agent yet.</p>
             ) : (
-              <DeliverablesListView list={mine.list} onSelect={(d) => router.push(`/deliverables?agent=${encodeURIComponent(agent)}&id=${encodeURIComponent(d)}`)} />
+              <DeliverablesListView
+                list={mine.list}
+                onSelect={(d) =>
+                  drill.open(<DeliverableBody id={d} />, {
+                    title: mine.list?.deliverables.find((x) => x.id === d)?.title || d,
+                    subtitle: <span className="font-mono text-[10.5px]">{d}</span>,
+                    href: `/deliverables?agent=${encodeURIComponent(agent)}&id=${encodeURIComponent(d)}`,
+                    size: "lg",
+                  })
+                }
+              />
             ))}
         </>
       )}
+      {drill.element}
     </Card>
   );
 }
@@ -378,5 +456,83 @@ export function WorkloadAcceptance({ profile }: { profile: WorkloadProfile }) {
         </>
       )}
     </Card>
+  );
+}
+
+/* ═══════════════════ a workload, in a modal ═══════════════════ */
+
+const DETAIL_TABS = [
+  { id: "findings", label: "Findings" },
+  { id: "report", label: "Report" },
+  { id: "acceptance", label: "Acceptance" },
+] as const;
+type DetailTab = (typeof DETAIL_TABS)[number]["id"];
+
+/** A workload's findings, report and acceptance, as the body of a modal. Its set-up is on its page. */
+export function WorkloadDetail({ id, tab: first = "findings" }: { id: string; tab?: DetailTab }) {
+  const { answer } = useDoor<WorkloadList>("workloads");
+  const reading = readOffer(answer, id);
+  const profile = profileOf(id, reading.offer);
+  const [tab, setTab] = useState<DetailTab>(first);
+  return (
+    <div className="flex min-w-0 flex-col gap-4 p-4" data-workload={id}>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-dim">
+        <OfferMark reading={reading} chip />
+        {reading.state === "available" ? (
+          <span className="flex items-baseline gap-1.5">
+            Run by <AgentLink agent={reading.agent} />
+          </span>
+        ) : (
+          reading.why && <span className="min-w-0 break-words">{reading.why}</span>
+        )}
+      </span>
+      <div role="tablist" aria-label="Workload sections" className="flex items-center gap-5 overflow-x-auto border-b border-line">
+        {DETAIL_TABS.map((t) => {
+          const on = t.id === tab;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(t.id)}
+              className={`focusable relative -mb-px shrink-0 cursor-pointer pb-2.5 text-[13px] transition-colors duration-100 ${on ? "font-medium text-fg" : "text-faint hover:text-dim"}`}
+            >
+              {t.label}
+              {on && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-[2px] bg-fg" />}
+            </button>
+          );
+        })}
+      </div>
+      {tab === "findings" && <WorkloadFindings profile={profile} />}
+      {tab === "report" && <WorkloadReport reading={reading} />}
+      {tab === "acceptance" && <WorkloadAcceptance profile={profile} />}
+    </div>
+  );
+}
+
+/** A workload's modal: its name, its line, the three tabs, and "Go to page" to the workload's page on the tab it opened on. */
+export function WorkloadModal({ id, name, line, tab = "findings", onClose }: { id: string; name: string; line?: string; tab?: DetailTab; onClose: () => void }) {
+  return (
+    <DrillModal title={name} subtitle={line ? `${line}.` : undefined} href={workloadHref(id, { tab })} size="xl" onClose={onClose}>
+      <WorkloadDetail id={id} tab={tab} />
+    </DrillModal>
+  );
+}
+
+/** A workload's name as a link: a plain click opens the workload in a modal; the link opens its page in a new tab. */
+export function WorkloadLink({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
+  const profile = profileOf(id, undefined);
+  return (
+    <DrillLink
+      href={workloadHref(id, { tab: "findings" })}
+      title={typeof children === "string" ? children : profile.name}
+      subtitle={profile.line ? `${profile.line}.` : undefined}
+      size="xl"
+      modal={() => <WorkloadDetail id={id} />}
+      className={className}
+    >
+      {children}
+    </DrillLink>
   );
 }

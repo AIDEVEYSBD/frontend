@@ -2,9 +2,10 @@
 import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
 
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { DrillLink, DrillModal } from "./drill";
+import { DriftBody } from "./drift";
 import { Button, Status, Tag } from "./ui";
 import { GroupHeader } from "./page-tabs";
 import { hueFor } from "@/lib/hue";
@@ -83,7 +84,15 @@ function DependenciesInner() {
   const [loading, setLoading] = useState(false);
   /** The nodes the picked node's blast radius passes through, lit on the map once the backend answers. */
   const [lit, setLit] = useState<{ node: string; ids: Set<string> } | null>(null);
-  const picked = params.get("node") ?? "";
+  // The picked node opens in a modal over the map. A link from another page names one with `?node=`; a click
+  // here picks one without touching the address.
+  const param = params.get("node") ?? "";
+  const [picked, setPicked] = useState(param);
+  const [seenParam, setSeenParam] = useState(param);
+  if (param !== seenParam) {
+    setSeenParam(param);
+    setPicked(param);
+  }
 
   const load = useCallback(() => {
     setLoading(true);
@@ -100,7 +109,12 @@ function DependenciesInner() {
     return () => clearTimeout(id);
   }, [load]);
 
-  const pick = (id: string) => router.replace(id ? `/dependencies?node=${encodeURIComponent(id)}` : "/dependencies", { scroll: false });
+  const pick = (id: string) => setPicked(id);
+  const closeNode = () => {
+    setPicked("");
+    // A modal opened from a link's `?node=`: the address no longer names it once it is closed.
+    if (param) router.replace("/dependencies", { scroll: false });
+  };
   const byId = useMemo(() => new Map((map?.nodes ?? []).map((n) => [n.id, n])), [map]);
   const node = picked ? byId.get(picked) ?? null : null;
   // A map that could not be read: its failure is shown, never counts that never arrive and a map that reads forever.
@@ -156,10 +170,15 @@ function DependenciesInner() {
 
       {error && <Failure className="mt-4" what="The dependency map could not be read" message={error} />}
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="mt-4">
         <MapView map={map} picked={picked} lit={lit && lit.node === picked ? lit.ids : null} onPick={pick} quiet={quiet} />
-        <SidePanel quiet={quiet} map={map} node={node} picked={picked} window={win} byId={byId} onPick={pick} onLit={(ids) => setLit(ids ? { node: picked, ids } : null)} />
       </div>
+
+      {map && picked && (
+        <DrillModal title={<NodeHeading node={node} id={picked} />} subtitle={node ? nodeTitle(node).subtitle || undefined : undefined} size="lg" onClose={closeNode}>
+          <NodeDetail map={map} id={picked} window={win} byId={byId} onPick={pick} onLit={(ids) => setLit(ids ? { node: picked, ids } : null)} />
+        </DrillModal>
+      )}
     </div>
   );
 }
@@ -361,62 +380,55 @@ function EdgeRows({ title, rows, byId, onPick, empty }: { title: string; rows: {
   );
 }
 
-function SidePanel({
+/** A link with the looks of a small solid neutral Button: for a drill-down that keeps its href (open in a new tab). */
+const LINK_BUTTON =
+  "focusable inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95";
+
+/** A node's kind and name, as a modal's title. */
+function NodeHeading({ node, id }: { node: DepNode | null; id: string }) {
+  if (!node) return <span className="font-mono">{id}</span>;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
+      <Tag>{KIND_ONE[node.kind]}</Tag>
+      <span className="min-w-0 break-words">{nodeTitle(node).title}</span>
+    </span>
+  );
+}
+
+/**
+ * The picked node, as a modal's body: its health and counts, what it depends on, what depends on it, and its
+ * blast radius. Picking another node in it shows that node in its place; a run opens above it.
+ */
+function NodeDetail({
   map,
-  node,
-  picked,
+  id,
   window,
   byId,
   onPick,
   onLit,
-  quiet = false,
 }: {
-  quiet?: boolean;
-  map: DepMap | null;
-  node: DepNode | null;
-  picked: string;
+  map: DepMap;
+  id: string;
   window: string;
   byId: Map<string, DepNode>;
   onPick: (id: string) => void;
   onLit: (ids: Set<string> | null) => void;
 }) {
-  if (!map && !quiet) return null;
-  if (!map || !picked) {
-    return (
-      <aside className="flex flex-col gap-2 rounded-md border border-line bg-surface px-4 py-3.5">
-        <span className="text-[12px] font-semibold text-fg">Pick a node</span>
-        <span className="text-[11.5px] leading-[1.55] text-faint">Its dependencies, and everything that fails if it does.</span>
-      </aside>
-    );
-  }
+  const node = byId.get(id) ?? null;
   if (!node) {
     return (
-      <aside className="flex flex-col gap-2 rounded-md border border-line bg-surface px-4 py-3.5">
-        <span className="text-[12px] font-semibold text-fg">No node {picked} in this window</span>
+      <div className="flex flex-col gap-1 px-4 py-3.5">
+        <span className="text-[12px] font-semibold text-fg">No node {id} in this window</span>
         <span className="text-[11.5px] text-faint">Widen the window, or pick another node.</span>
-        <span>
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => onPick("")}>
-            Clear
-          </Button>
-        </span>
-      </aside>
+      </div>
     );
   }
   const adj = adjacency(map, node.id);
   const h = healthOf(node.health);
-  const { title, subtitle } = nodeTitle(node);
+  const agent = node.kind === "agent" ? node.id.slice(6) : "";
   return (
-    <aside className="flex flex-col overflow-hidden rounded-md border border-line bg-surface lg:sticky lg:top-4">
+    <div className="flex flex-col">
       <div data-hue={hueFor(node.kind === "agent" ? "agent" : node.kind)} className="flex flex-col gap-1 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <Tag>{KIND_ONE[node.kind]}</Tag>
-          <span className="min-w-0 truncate text-[13px] font-semibold text-fg">{title}</span>
-          <span className="grow" />
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => onPick("")}>
-            Clear
-          </Button>
-        </span>
-        {subtitle && <span className="text-[11px] text-faint">{subtitle}</span>}
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <Status tone={h.tone === "neutral" ? "neutral" : h.tone}>{h.label}</Status>
           {node.detail && <span className="text-faint">{node.detail}</span>}
@@ -427,12 +439,12 @@ function SidePanel({
           <span className="text-ghost">{node.declared && node.observed ? "declared and seen" : node.declared ? "declared only" : "seen only"}</span>
         </span>
         <span className="tnum font-mono truncate text-[10px] text-ghost">{node.id}</span>
-        {node.kind === "agent" && (
+        {agent && (
           <span className="flex flex-wrap gap-1.5 pt-1">
-            <Button size="sm" variant="solid" tone="neutral" href={`/drift?agent=${encodeURIComponent(node.id.slice(6))}`}>
+            <DrillLink href={`/drift?agent=${encodeURIComponent(agent)}`} title={`Drift · ${agent}`} size="xl" modal={() => <DriftBody agent={agent} />} className={LINK_BUTTON}>
               Drift
-            </Button>
-            <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(node.id.slice(6))}`}>
+            </DrillLink>
+            <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(agent)}`}>
               Run it
             </Button>
           </span>
@@ -441,7 +453,81 @@ function SidePanel({
       <EdgeRows title="Depends on" rows={adj.dependsOn} byId={byId} onPick={onPick} empty="Depends on no other node." />
       <EdgeRows title="Depended on by" rows={adj.dependedOnBy} byId={byId} onPick={onPick} empty="Nothing on the map depends on it." />
       <Blast id={node.id} window={window} byId={byId} onPick={onPick} onLit={onLit} />
-    </aside>
+    </div>
+  );
+}
+
+/** The window a node opened from another page is read over: the map's own default. */
+const NODE_WINDOW = "7d";
+
+/**
+ * One node of the dependency map, read on its own (`GET /api/dependencies?window=7d` and its blast radius), for a
+ * modal opened from another page. Picking another node in it shows that node in its place.
+ */
+export function DependencyNodeBody({ node: start }: { node: string }) {
+  const [map, setMap] = useState<DepMap | null>(null);
+  const [error, setError] = useState("");
+  const [id, setId] = useState(start);
+  useEffect(() => {
+    let stop = false;
+    getDependencies(NODE_WINDOW)
+      .then((m) => {
+        if (stop) return;
+        setMap(m);
+        setError("");
+      })
+      .catch((e) => {
+        if (!stop) setError((e as Error).message);
+      });
+    return () => {
+      stop = true;
+    };
+  }, []);
+  const byId = useMemo(() => new Map((map?.nodes ?? []).map((n) => [n.id, n])), [map]);
+  if (error) {
+    return (
+      <div className="p-4">
+        <Failure what="The dependency map could not be read" message={error} />
+      </div>
+    );
+  }
+  if (!map) return <p className="p-4 text-[12px] text-faint">Reading the map…</p>;
+  const node = byId.get(id) ?? null;
+  return (
+    <div className="flex flex-col">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-2 text-[12.5px] font-semibold text-fg">
+        <NodeHeading node={node} id={id} />
+        {node && nodeTitle(node).subtitle && <span className="text-[11px] font-normal text-faint">{nodeTitle(node).subtitle}</span>}
+        <span className="grow" />
+        {id !== start && (
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setId(start)}>
+            Back to {byId.get(start) ? nodeTitle(byId.get(start)!).title : start}
+          </Button>
+        )}
+      </span>
+      <NodeDetail map={map} id={id} window={NODE_WINDOW} byId={byId} onPick={setId} onLit={() => {}} />
+    </div>
+  );
+}
+
+/** A node's name on the map's terms: an agent's id without its `agent:` prefix. */
+const nodeLabel = (node: string) => (node.startsWith("agent:") ? node.slice(6) : node);
+
+/** One node in a modal over the page the person is on; "Go to page" opens the dependency map at that node. */
+export function DependencyNodeModal({ node, onClose }: { node: string; onClose: () => void }) {
+  return (
+    <DrillModal title={`Dependencies · ${nodeLabel(node)}`} href={`/dependencies?node=${encodeURIComponent(node)}`} size="lg" onClose={onClose}>
+      <DependencyNodeBody node={node} />
+    </DrillModal>
+  );
+}
+
+/** An anchor to a node on the dependency map: a plain click opens the node in a modal, any other click follows the link. */
+export function DependencyNodeLink({ node, className, children }: { node: string; className?: string; children: ReactNode }) {
+  return (
+    <DrillLink href={`/dependencies?node=${encodeURIComponent(node)}`} title={`Dependencies · ${nodeLabel(node)}`} size="lg" modal={() => <DependencyNodeBody node={node} />} className={className}>
+      {children}
+    </DrillLink>
   );
 }
 
@@ -523,9 +609,9 @@ export function BlastView({ blast: b, byId, onPick }: { blast: BlastRadius; byId
       {b.runs_in_flight.map((r) => (
         <span key={r.run} className="flex flex-col gap-0.5 border-t border-line/60 px-4 py-1.5">
           <span className="flex min-w-0 items-center gap-2">
-            <Link href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[11px] text-fg hover:underline">
+            <DrillLink href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[11px] text-fg hover:underline">
               {r.run}
-            </Link>
+            </DrillLink>
             <Status tone="run">{r.state}</Status>
             {r.called && <Tag tone="warn">already called it</Tag>}
           </span>

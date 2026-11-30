@@ -231,7 +231,18 @@ export function DeployDialog({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-4" onClick={busy ? undefined : onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="af-deploy-title" onClick={(e) => e.stopPropagation()} className="flex max-h-[88vh] w-full max-w-[640px] flex-col rounded-xl border border-line bg-surface elev-3 af-pop">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="af-deploy-title"
+        onClick={(e) => e.stopPropagation()}
+        onClickCapture={(e) => {
+          // A link followed from inside (a condition's record, where to mend it) is a second drill-down: the dialog closes with it, never left open over the page it leads to.
+          if (busy || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          if (e.target instanceof Element && e.target.closest("a[href]")) onClose();
+        }}
+        className="flex max-h-[88vh] w-full max-w-[640px] flex-col rounded-xl border border-line bg-surface elev-3 af-pop"
+      >
         <div className="flex flex-col gap-1.5 border-b border-line p-5 pb-4">
           <h3 id="af-deploy-title" className="text-[16px] font-semibold tracking-tight">
             Deploy {label} to {environment}

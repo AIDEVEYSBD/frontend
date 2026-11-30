@@ -125,6 +125,7 @@ export function LineageDrawer({
           ? `${root.title || root.kind} in run ${runId}`
           : `Run ${runId}`
       }
+      href={`/runs?id=${encodeURIComponent(runId)}`}
       onClose={onClose}
       actions={
         <span className="flex items-center gap-2">
@@ -133,7 +134,6 @@ export function LineageDrawer({
           {focus !== entryId && (
             <Button size="sm" variant="quiet" onClick={() => setFocus(entryId)}>Back to {entryId}</Button>
           )}
-          <Button size="sm" variant="solid" tone="ink" href={`/runs?id=${encodeURIComponent(runId)}`}>Open run</Button>
         </span>
       }
     >

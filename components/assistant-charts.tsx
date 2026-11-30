@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Donut, LineChart, RankBar, StackedBar } from "./charts";
 import { DataTable } from "./markdown";
 
@@ -270,7 +270,23 @@ function niceStep(raw: number): number {
  * or focus and the arrow keys, show every series' value at a point; two series carry a legend; a single series
  * labels its last value. `fmt` writes a value as the block's format does (components/answer-blocks.tsx).
  */
-export function BlockChart({ x, series, fmt, tick = fmt, height = 180 }: { x: string[]; series: { label: string; values: (number | null)[] }[]; fmt: (v: number) => string; tick?: (v: number) => string; height?: number }) {
+export function BlockChart({
+  x,
+  series,
+  fmt,
+  tick = fmt,
+  height = 180,
+  colours: given,
+}: {
+  x: string[];
+  series: { label: string; values: (number | null)[] }[];
+  fmt: (v: number) => string;
+  tick?: (v: number) => string;
+  height?: number;
+  /** Each series' colour, when the caller knows what it means (a failure is red); else the slots in order. */
+  colours?: string[];
+}) {
+  const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -285,7 +301,7 @@ export function BlockChart({ x, series, fmt, tick = fmt, height = 180 }: { x: st
 
   const known = series.flatMap((s) => s.values).filter((v): v is number => v !== null);
   const n = x.length;
-  const colours = series.map((_, k) => ANSWER_SLOTS[k]);
+  const colours = series.map((_, k) => given?.[k] ?? ANSWER_SLOTS[k % ANSWER_SLOTS.length]);
 
   let body: React.ReactNode = null;
   if (!known.length) {
@@ -339,7 +355,7 @@ export function BlockChart({ x, series, fmt, tick = fmt, height = 180 }: { x: st
           {ticks.map((t) => (
             <g key={t}>
               <line x1={padL} x2={padL + plotW} y1={py(t)} y2={py(t)} stroke="var(--ask-line)" strokeWidth={1} shapeRendering="crispEdges" />
-              <text x={padL - 6} y={py(t)} dy="0.32em" textAnchor="end" className="tnum fill-[var(--t-fg-4)] text-[9.5px]">
+              <text x={padL - 6} y={py(t)} dy="0.32em" textAnchor="end" className="tnum fill-[var(--t-fg-3)] text-[9.5px]">
                 {tick(t)}
               </text>
             </g>
@@ -347,7 +363,7 @@ export function BlockChart({ x, series, fmt, tick = fmt, height = 180 }: { x: st
           <line x1={padL} x2={padL + plotW} y1={base} y2={base} stroke="var(--ask-line-strong)" strokeWidth={1} shapeRendering="crispEdges" />
           {x.map((l, i) =>
             i % every === 0 ? (
-              <text key={i} x={px(i)} y={height - 6} textAnchor={n > 1 && i === 0 ? "start" : n > 1 && i === n - 1 ? "end" : "middle"} className="fill-[var(--t-fg-4)] text-[9.5px]">
+              <text key={i} x={px(i)} y={height - 6} textAnchor={n > 1 && i === 0 ? "start" : n > 1 && i === n - 1 ? "end" : "middle"} className="fill-[var(--t-fg-3)] text-[9.5px]">
                 {short(l)}
               </text>
             ) : null,

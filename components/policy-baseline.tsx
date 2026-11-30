@@ -7,6 +7,7 @@ import { Section } from "./section";
 import { BASELINE, BASELINE_AREAS, CHANGES_LABEL, KIND_LABEL, KIND_MEANS, controlsOf, liveSettings, referencesOf, type BaselineKind, type BaselinePolicy } from "@/lib/baseline-policies";
 import { enforcementOf, useControls, type ControlsRead } from "@/lib/controls-status";
 import { AnswerFailure } from "./pending";
+import { ControlRef } from "./control-ref";
 
 /**
  * The baseline policy set (lib/baseline-policies.ts) on the Policy tab: what
@@ -171,9 +172,9 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
                 {carriers.map((c) => {
                   const enf = enforcementOf(status, c.id);
                   return (
-                    <span key={c.id} className="flex flex-wrap items-baseline gap-2 text-[12px]">
-                      <span className="font-mono text-[11px] text-faint">{c.id}</span>
-                      <span className="text-fg">{c.title}</span>
+                    <span key={c.id} className="flex flex-wrap items-center gap-2 text-[12px]">
+                      {/* The control opens over the page, as it does in the catalogue. */}
+                      <ControlRef control={c.id} size="md" />
                       {enf && (
                         <span className="inline-flex">
                           <Tag tone={enf.tone}>{enf.label}</Tag>

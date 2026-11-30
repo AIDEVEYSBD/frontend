@@ -5,6 +5,8 @@ import { Button, Mono, Spinner, Status, Tag } from "./ui";
 import { Markdown } from "./markdown";
 import { AnswerBlocks } from "./answer-blocks";
 import { ControlRef, resolveControl } from "./control-ref";
+import { RecordModal } from "./drill";
+import { DrillButton } from "./workload-parts";
 import { api, errorText, type Schemas } from "@/lib/api/client";
 import { getConversation, listConversations, outcomeWords, type Application, type Conversation, type ConversationRow } from "@/lib/api/l4";
 import { answerOf, type Answer } from "@/lib/answer-blocks";
@@ -346,9 +348,9 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
           model {model} · {app.policy.data_class} data · {app.policy.system_prompt ? "registered system prompt" : "no registered system prompt"} · answers in {app.policy.answers === "blocks" ? "text and blocks" : "text"}
         </span>
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="neutral" href={`/applications/${encodeURIComponent(app.id)}`}>
+        <DrillButton href={`/applications/${encodeURIComponent(app.id)}`} modal={(close) => <RecordModal href={`/applications/${encodeURIComponent(app.id)}`} onClose={close} />}>
           Open the application
-        </Button>
+        </DrillButton>
       </div>
 
       <div className="grid min-w-0 lg:grid-cols-[240px_minmax(0,1fr)]">

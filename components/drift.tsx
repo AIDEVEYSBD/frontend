@@ -2,8 +2,10 @@
 import { Failure } from "./pending";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { DrillLink, DrillModal } from "./drill";
+import { NewBenchmarkLink } from "./evals";
+import { DependencyNodeLink } from "./dependencies";
 import { Button, Status, Tag } from "./ui";
 import { Checkbox } from "./forms";
 import { GroupHeader } from "./page-tabs";
@@ -238,67 +240,166 @@ function DriftInner() {
   );
 }
 
-/** One agent's drift: its verdict, both windows, and each measure side by side. Presentational. */
-export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; single: boolean; windows: Report["windows"] }) {
+/** A link with the looks of a small solid neutral Button: for a drill-down that keeps its href (open in a new tab). */
+const LINK_BUTTON =
+  "focusable inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95";
+
+function verdictOf(a: AgentDrift) {
   const moved = a.measures.filter((m) => m.drifted).map((m) => MEASURE_LABEL[m.name] ?? m.name);
-  const verdict = a.drifted ? { tone: "err" as const, label: "Drifted", detail: `shifted: ${moved.join(", ")}` } : !a.measures.some((m) => m.enough)
+  return a.drifted ? { tone: "err" as const, label: "Drifted", detail: `shifted: ${moved.join(", ")}` } : !a.measures.some((m) => m.enough)
     ? { tone: "neutral" as const, label: "Not enough runs", detail: a.says } : { tone: "ok" as const, label: "Within thresholds", detail: a.says };
+}
+
+const windowsLine = (a: AgentDrift, windows: Report["windows"]) =>
+  `${a.recent.runs} ended run${a.recent.runs === 1 ? "" : "s"} in the last ${windows.recent_h ?? 24} h against ${a.baseline.runs} in the ${windows.baseline_d ?? 30} days before`;
+
+/** The agent's two drill-downs: its node on the dependency map, and a new benchmark for it, each a modal over the page. */
+function AgentActions({ agent }: { agent: string }) {
+  return (
+    <>
+      <DependencyNodeLink node={`agent:${agent}`} className={LINK_BUTTON}>
+        Dependencies
+      </DependencyNodeLink>
+      <NewBenchmarkLink agent={agent} className={LINK_BUTTON}>
+        Benchmark
+      </NewBenchmarkLink>
+    </>
+  );
+}
+
+/** Each measure side by side, both windows. */
+function MeasuresTable({ a }: { a: AgentDrift }) {
+  return (
+    <table className="w-full min-w-[980px] border-collapse text-[11.5px]">
+      <thead>
+        <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
+          <th className="px-4 py-1.5 font-medium">Measure</th>
+          <th className="px-3 py-1.5 font-medium">Statistic</th>
+          <th className="px-3 py-1.5 text-right font-medium">Value</th>
+          <th className="px-3 py-1.5 font-medium">Threshold</th>
+          <th className="px-3 py-1.5 font-medium">Last day</th>
+          <th className="px-3 py-1.5 font-medium">Thirty days before</th>
+          <th className="px-4 py-1.5 font-medium">Verdict</th>
+        </tr>
+      </thead>
+      <tbody>
+        {a.measures.map((m) => (
+          <tr key={m.name} className={`border-b border-line align-top last:border-0 ${m.drifted ? "bg-err-bg/30" : ""}`}>
+            <td className="px-4 py-2">
+              <span className={`font-medium ${m.drifted ? "text-err" : "text-fg"}`}>{MEASURE_LABEL[m.name] ?? m.name}</span>
+            </td>
+            <td className="px-3 py-2 whitespace-nowrap text-dim">{STATISTIC_LABEL[m.statistic]}</td>
+            <td className={`tnum px-3 py-2 text-right font-mono whitespace-nowrap ${m.drifted ? "font-semibold text-err" : "text-fg"}`}>{statText(m)}</td>
+            <td className="px-3 py-2 whitespace-nowrap text-faint">{m.kind === "mix" ? `past ${m.threshold}` : `past ±${m.threshold}`}</td>
+            <td className="max-w-[260px] px-3 py-2 font-mono text-[10.5px] leading-[1.5] break-words text-dim">{sideText(m, m.recent)}</td>
+            <td className="max-w-[260px] px-3 py-2 font-mono text-[10.5px] leading-[1.5] break-words text-dim">{sideText(m, m.baseline)}</td>
+            <td className="px-4 py-2">
+              <span className="flex flex-col gap-0.5">
+                {!m.enough ? <Tag>not enough data</Tag> : m.drifted ? <Tag tone="err" solid>drifted</Tag> : <Tag tone="ok">within</Tag>}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** One agent's drift as a modal's body: the verdict, its two drill-downs, and the measures. */
+function AgentDriftBody({ drift: a, line }: { drift: AgentDrift; line?: string }) {
+  const verdict = verdictOf(a);
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      {line && <span className="text-[11px] text-faint">{line}</span>}
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Status tone={verdict.tone}>{verdict.label}</Status>
+        {a.drifted ? <span className="min-w-0 text-[11.5px] text-dim">{verdict.detail}</span> : verdict.detail && <span className="min-w-0 text-[11.5px] text-faint">{verdict.detail}</span>}
+        <span className="grow" />
+        <AgentActions agent={a.agent} />
+      </span>
+      {a.measures.length ? (
+        <div className="overflow-x-auto rounded-md border border-line">
+          <MeasuresTable a={a} />
+        </div>
+      ) : (
+        <p className="text-[12px] text-faint">The answer holds no measure for this agent.</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One agent's drift, read on its own (`GET /api/drift?agent=`), as the body of a modal opened from another page:
+ * both windows, the verdict, the agent's drill-downs and the measures.
+ */
+export function DriftBody({ agent }: { agent: string }) {
+  const [report, setReport] = useState<Report | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stop = false;
+    readDrift(agent)
+      .then((r) => {
+        if (stop) return;
+        setReport(r);
+        setError("");
+      })
+      .catch((e) => {
+        if (!stop) setError((e as Error).message);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [agent]);
+  const a = report?.agents.find((x) => x.agent === agent) ?? null;
+  if (error) {
+    return (
+      <div className="p-4">
+        <Failure what={`The drift of ${agent} could not be read`} message={error} />
+      </div>
+    );
+  }
+  if (!report) return <p className="p-4 text-[12px] text-faint">Reading the drift report…</p>;
+  if (!a) return <p className="p-4 text-[12px] text-faint">The drift report holds no runs of {agent} in these windows.</p>;
+  return <AgentDriftBody drift={a} line={windowsLine(a, report.windows)} />;
+}
+
+/** One agent's drift in a modal over the page the person is on; "Go to page" opens the drift page for that agent. */
+export function DriftModal({ agent, onClose }: { agent: string; onClose: () => void }) {
+  return (
+    <DrillModal title={`Drift · ${agent}`} href={`/drift?agent=${encodeURIComponent(agent)}`} size="xl" onClose={onClose}>
+      <DriftBody agent={agent} />
+    </DrillModal>
+  );
+}
+
+/** One agent's drift: its verdict, both windows, and each measure side by side. The agent's name opens it in a modal. */
+export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; single: boolean; windows: Report["windows"] }) {
+  const verdict = verdictOf(a);
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
       <div data-hue={hueFor(a.drifted ? "refusal" : "agent")} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-raise/55 px-4 py-2.5">
         {single ? (
           <span className="text-[13px] font-semibold text-fg">{a.agent}</span>
         ) : (
-          <Link href={`/drift?agent=${encodeURIComponent(a.agent)}`} className="focusable rounded-sm text-[13px] font-semibold text-fg hover:underline">
+          <DrillLink
+            href={`/drift?agent=${encodeURIComponent(a.agent)}`}
+            title={`Drift · ${a.agent}`}
+            subtitle={windowsLine(a, windows)}
+            size="xl"
+            modal={() => <AgentDriftBody drift={a} />}
+            className="focusable rounded-sm text-[13px] font-semibold text-fg hover:underline"
+          >
             {a.agent}
-          </Link>
+          </DrillLink>
         )}
         <Status tone={verdict.tone}>{verdict.label}</Status>
         {a.drifted && <span className="min-w-0 text-[11.5px] text-dim">{verdict.detail}</span>}
         <span className="grow" />
-        <span className="text-[11px] text-faint">
-          {a.recent.runs} ended run{a.recent.runs === 1 ? "" : "s"} in the last {windows.recent_h ?? 24} h against {a.baseline.runs} in the {windows.baseline_d ?? 30} days before
-        </span>
-        <Button size="sm" variant="solid" tone="neutral" href={`/dependencies?node=${encodeURIComponent(`agent:${a.agent}`)}`}>
-          Dependencies
-        </Button>
-        <Button size="sm" variant="solid" tone="neutral" href={`/evals?agent=${encodeURIComponent(a.agent)}`}>
-          Benchmark
-        </Button>
+        <span className="text-[11px] text-faint">{windowsLine(a, windows)}</span>
+        <AgentActions agent={a.agent} />
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] border-collapse text-[11.5px]">
-          <thead>
-            <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
-              <th className="px-4 py-1.5 font-medium">Measure</th>
-              <th className="px-3 py-1.5 font-medium">Statistic</th>
-              <th className="px-3 py-1.5 text-right font-medium">Value</th>
-              <th className="px-3 py-1.5 font-medium">Threshold</th>
-              <th className="px-3 py-1.5 font-medium">Last day</th>
-              <th className="px-3 py-1.5 font-medium">Thirty days before</th>
-              <th className="px-4 py-1.5 font-medium">Verdict</th>
-            </tr>
-          </thead>
-          <tbody>
-            {a.measures.map((m) => (
-              <tr key={m.name} className={`border-b border-line align-top last:border-0 ${m.drifted ? "bg-err-bg/30" : ""}`}>
-                <td className="px-4 py-2">
-                  <span className={`font-medium ${m.drifted ? "text-err" : "text-fg"}`}>{MEASURE_LABEL[m.name] ?? m.name}</span>
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap text-dim">{STATISTIC_LABEL[m.statistic]}</td>
-                <td className={`tnum px-3 py-2 text-right font-mono whitespace-nowrap ${m.drifted ? "font-semibold text-err" : "text-fg"}`}>{statText(m)}</td>
-                <td className="px-3 py-2 whitespace-nowrap text-faint">{m.kind === "mix" ? `past ${m.threshold}` : `past ±${m.threshold}`}</td>
-                <td className="max-w-[260px] px-3 py-2 font-mono text-[10.5px] leading-[1.5] break-words text-dim">{sideText(m, m.recent)}</td>
-                <td className="max-w-[260px] px-3 py-2 font-mono text-[10.5px] leading-[1.5] break-words text-dim">{sideText(m, m.baseline)}</td>
-                <td className="px-4 py-2">
-                  <span className="flex flex-col gap-0.5">
-                    {!m.enough ? <Tag>not enough data</Tag> : m.drifted ? <Tag tone="err" solid>drifted</Tag> : <Tag tone="ok">within</Tag>}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <MeasuresTable a={a} />
       </div>
     </section>
   );

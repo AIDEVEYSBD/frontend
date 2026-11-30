@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button, Meter, Status } from "./ui";
+import { DrillLink } from "./drill";
 import { Section } from "./section";
 import { Field, Input } from "./forms";
 import { NotConnected, NotConnectedNote, Failure } from "./pending";
@@ -60,9 +60,9 @@ function RunCell({ hold: h }: { hold: Hold }) {
   return (
     <span className="flex flex-col gap-0.5">
       <span className="truncate text-[12.5px] font-medium text-fg">{holdAgent(h)}</span>
-      <Link href={`/runs?id=${encodeURIComponent(h.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+      <DrillLink href={`/runs?id=${encodeURIComponent(h.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
         {h.run}
-      </Link>
+      </DrillLink>
     </span>
   );
 }

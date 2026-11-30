@@ -4,6 +4,7 @@ import { Failure } from "./pending";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Status, Tag } from "./ui";
+import { DrillLink } from "./drill";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { Pick } from "./select";
@@ -62,9 +63,10 @@ export function HealthView({ h }: { h: PlatformHealth }) {
             {h.runs.latest_failures.map((f) => (
               <li key={f.run} className="flex flex-wrap items-baseline gap-2 text-[11.5px]">
                 <span className="whitespace-nowrap text-faint">{whenText(f.at)}</span>
-                <Link href={`/runs?id=${encodeURIComponent(f.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                {/* The failed run opens in a modal over the page; its own page is the modal's Open page. */}
+                <DrillLink href={`/runs?id=${encodeURIComponent(f.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
                   {f.run}
-                </Link>
+                </DrillLink>
                 <span className="text-fg">{f.agent}</span>
                 <span className="min-w-0 break-words text-err">{f.error}</span>
               </li>

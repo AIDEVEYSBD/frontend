@@ -1,16 +1,17 @@
 "use client";
 
 import { Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Button, Status, Tag } from "./ui";
 import { Checkbox } from "./forms";
-import { Dialog, EmptyState } from "./overlays";
+import { EmptyState } from "./overlays";
 import { PageHeader } from "./section";
 import { Chips, FilterBar, SearchBox } from "./filters";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { LiveKeys, ago } from "./identity-shared";
 import { whenFull } from "./dataset-parts";
-import { Affected, KIND_WORD, STATE_TONE, SessionGlyph, SessionPanel, SessionState, clientWord, consequence, consequences, isEndable, isLive, kindWord, sameWord, targetWord, until, whoLine } from "./sessions-parts";
+import { Affected, KIND_WORD, STATE_TONE, SessionDetail, SessionGlyph, SessionState, clientWord, consequence, consequences, isEndable, isLive, kindWord, sameWord, targetWord, until, whoLine } from "./sessions-parts";
+import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
 import { notBuiltOf } from "@/lib/not-built";
 import { SESSION_KINDS, SESSION_STATES, ask, refusalField, type Door, type LiveKey, type Session, type SessionKind, type SessionList, type SessionState as State, type SessionsEnded } from "@/lib/api/pending";
@@ -25,7 +26,8 @@ import { SESSION_KINDS, SESSION_STATES, ask, refusalField, type Door, type LiveK
  * so such a session cannot be ended; removing the server from the registry
  * stops its calls). The fields the platform names in `not_built` (a session's
  * address and its activity) are said to be not built. A row opens the
- * session at the side; a session, or a selection of them, can be ended by
+ * session in a modal over the list (the address does not change; an address
+ * that names `?id=` opens it on arrival); a session, or a selection of them, can be ended by
  * someone who administers access, after a question that says what ending
  * does: a person is held out until an administrator lets them back, a key is
  * revoked, a service's tokens issued until now are refused. No row is ever
@@ -46,8 +48,8 @@ const seenAt = (s: Session): number => Date.parse(s.last_seen_at || s.started_at
 
 function SessionsPage() {
   const params = useSearchParams();
-  const router = useRouter();
-  const selectedId = params.get("id");
+  /** The session open in a modal. An address naming `?id=` opens it on arrival; a click never writes the address. */
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get("id"));
   const { answer, reload } = useDoor<SessionList>("sessions");
   const { session: me } = useSession();
   const [kind, setKind] = useState<SessionKind | "">("");
@@ -60,7 +62,7 @@ function SessionsPage() {
   // One clock reading per mount: "in 12m" must not move while the page is open.
   const [now] = useState(() => Date.now());
 
-  const open = useCallback((id: string | null) => router.push(id ? `/sessions?id=${encodeURIComponent(id)}` : "/sessions"), [router]);
+  const open = useCallback((id: string | null) => setSelectedId(id), []);
 
   const pending = answer?.state === "pending";
   const connected = answer?.state === "ok";
@@ -137,6 +139,22 @@ function SessionsPage() {
   };
 
   const noticeText: ReactNode = notice ? "door" in notice ? <NotConnectedNote door={notice.door} /> : notice.text : null;
+  /** What the last action came to: on the page, and in the session modal too, which would otherwise hide it. */
+  const noticeBar = notice && (
+    <div className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-lg border border-line bg-surface py-2.5 pr-3 pl-4 elev-1">
+      {"tone" in notice && (
+        <>
+          <span className={`absolute inset-y-0 left-0 w-[3px] ${notice.tone === "err" ? "bg-err" : notice.tone === "warn" ? "bg-warn" : "bg-ok"}`} />
+          <Status tone={notice.tone}>{notice.tone === "err" ? "Refused" : "Done"}</Status>
+        </>
+      )}
+      <span className="min-w-0 basis-[420px] grow text-[12.5px] leading-[1.5] text-fg">{noticeText}</span>
+      <Button size="sm" variant="solid" tone="neutral" onClick={() => setNotice(null)}>
+        Dismiss
+      </Button>
+      {"keys" in notice && notice.keys && <LiveKeys keys={notice.keys} onRevoked={reload} />}
+    </div>
+  );
 
   const kindTabs: { id: SessionKind | ""; label: string; count: number; off?: string }[] = [
     { id: "", label: "All", count: SESSION_KINDS.filter((k) => !kindUnbuilt(k)).reduce((n, k) => n + countOf(k), 0) },
@@ -161,21 +179,7 @@ function SessionsPage() {
         Every connection to this deployment, and who is behind it.
       </PageHeader>
 
-      {notice && (
-        <div className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-lg border border-line bg-surface py-2.5 pr-3 pl-4 elev-1">
-          {"tone" in notice && (
-            <>
-              <span className={`absolute inset-y-0 left-0 w-[3px] ${notice.tone === "err" ? "bg-err" : notice.tone === "warn" ? "bg-warn" : "bg-ok"}`} />
-              <Status tone={notice.tone}>{notice.tone === "err" ? "Refused" : "Done"}</Status>
-            </>
-          )}
-          <span className="min-w-0 basis-[420px] grow text-[12.5px] leading-[1.5] text-fg">{noticeText}</span>
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => setNotice(null)}>
-            Dismiss
-          </Button>
-          {"keys" in notice && notice.keys && <LiveKeys keys={notice.keys} onRevoked={reload} />}
-        </div>
-      )}
+      {noticeBar}
 
       {/* filters: kind, search, state */}
       <div className={`flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3 elev-1 ${connected ? "" : "pointer-events-none opacity-60"}`} aria-disabled={!connected || undefined}>
@@ -345,36 +349,46 @@ function SessionsPage() {
         )}
       </section>
 
-      {row && connected && (
-        <SessionPanel
-          key={row.id}
-          session={row}
-          now={now}
-          mine={isMine(row)}
-          issuedToClient={issuedTo(row.client.registration)}
-          locked={Boolean(ending)}
+      {selectedId && connected && (
+        <DrillModal
+          title={row ? row.principal.name || row.principal.id : "Session"}
+          subtitle={row ? `${kindWord(row.kind)} · ${row.client.name} to ${row.target.name}` : selectedId}
+          size="md"
           onClose={() => open(null)}
-          onEnd={() => setEnding({ what: "sessions", rows: [row] })}
-          onEndClient={() => row.client.registration && setEnding({ what: "client", registration: row.client.registration, client: row.client.name, rows: issuedTo(row.client.registration) })}
-          notBuilt={unbuilt}
-        />
-      )}
-      {selectedId && connected && !row && (
-        <p className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line-strong bg-surface px-4 py-3 text-[12px] text-dim">
-          No session with this id is in the list.
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => open(null)}>
-            Show the list
-          </Button>
-        </p>
+          actions={
+            row && isEndable(row) && !isMine(row) ? (
+              <>
+                {row.client.registration && (
+                  <Button
+                    size="sm"
+                    variant="solid"
+                    tone="err"
+                    permission="iam"
+                    onClick={() => row.client.registration && setEnding({ what: "client", registration: row.client.registration, client: row.client.name, rows: issuedTo(row.client.registration) })}
+                  >
+                    End the client&rsquo;s registration
+                  </Button>
+                )}
+                <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setEnding({ what: "sessions", rows: [row] })}>
+                  End session
+                </Button>
+              </>
+            ) : undefined
+          }
+        >
+          {noticeBar && <div className="border-b border-line p-3">{noticeBar}</div>}
+          {row ? (
+            <SessionDetail key={row.id} session={row} now={now} mine={isMine(row)} issuedToClient={issuedTo(row.client.registration)} notBuilt={unbuilt} />
+          ) : (
+            <p className="px-4 py-3 text-[12px] text-dim">No session with this id is in the list.</p>
+          )}
+        </DrillModal>
       )}
 
       {ending && (
-        <Dialog
-          modal
-          tone="err"
-          cancel="Cancel"
+        <ConfirmModal permission="iam"
           loading={busy}
-          onConfirm={end}
+          onGo={end}
           onClose={() => !busy && setEnding(null)}
           title={
             ending.what === "client"
@@ -383,29 +397,17 @@ function SessionsPage() {
                 ? `End the session of ${ending.rows[0].principal.name || ending.rows[0].principal.id}?`
                 : `End ${ending.rows.length.toLocaleString("en-GB")} sessions?`
           }
-          confirm={ending.what === "client" ? "End registration" : ending.rows.length === 1 ? "End session" : `End ${ending.rows.length.toLocaleString("en-GB")} sessions`}
+          go={ending.what === "client" ? "End registration" : ending.rows.length === 1 ? "End session" : `End ${ending.rows.length.toLocaleString("en-GB")} sessions`}
         >
-          <span className="flex flex-col gap-2">
-            {ending.what === "client" ? (
-              <>
-                <Affected rows={ending.rows} />
-                <span>
-                  Ends {ending.rows.length === 1 ? "one live session" : `${ending.rows.length.toLocaleString("en-GB")} live sessions`}; {ending.client} must register again.
-                </span>
-              </>
-            ) : ending.rows.length === 1 ? (
-              <>
-                <Affected rows={ending.rows} />
-                <span>{consequence(ending.rows[0])}</span>
-              </>
-            ) : (
-              <>
-                <Affected rows={ending.rows} />
-                {consequences(ending.rows) && <span>{consequences(ending.rows)}</span>}
-              </>
-            )}
+          <Affected rows={ending.rows} />
+          <span className="text-[12.5px] leading-[1.55] text-dim">
+            {ending.what === "client"
+              ? `Ends ${ending.rows.length === 1 ? "one live session" : `${ending.rows.length.toLocaleString("en-GB")} live sessions`}; ${ending.client} must register again.`
+              : ending.rows.length === 1
+                ? consequence(ending.rows[0])
+                : consequences(ending.rows)}
           </span>
-        </Dialog>
+        </ConfirmModal>
       )}
     </div>
   );

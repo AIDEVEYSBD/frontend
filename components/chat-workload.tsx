@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Button, Mono, Status } from "./ui";
 import { Pick } from "./select";
+import { DrillLink } from "./drill";
 import { Markdown } from "./markdown";
 import { NotConnected, useDoor, Failure } from "./pending";
 import { ask, type Door, type WorkloadList, type WorkloadOffer } from "@/lib/api/pending";
@@ -165,9 +165,9 @@ export function WorkloadChat() {
               {run && (
                 <span className="text-[11.5px] text-faint">
                   Started run{" "}
-                  <Link href={`/runs?id=${encodeURIComponent(run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                  <DrillLink href={`/runs?id=${encodeURIComponent(run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:decoration-fg">
                     {run}
-                  </Link>
+                  </DrillLink>
                 </span>
               )}
             </div>

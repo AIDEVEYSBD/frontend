@@ -7,7 +7,7 @@ import { roleLabel } from "@/lib/permissions";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { soon } from "@/lib/soon";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Button, IconButton, Kbd, Label, Mono, RUN_STATE, Status, Tag } from "./ui";
 import { Skeleton, Thinking } from "./loaders";
 import { Field, Textarea } from "./forms";
@@ -62,13 +62,15 @@ import { hasProvenance } from "@/lib/provenance";
 import { ApproveDialog } from "./approve";
 import { SteerPanel } from "./steer";
 import { followsLive, steerOffer } from "@/lib/steer";
-import { agentDocument } from "@/lib/api/l2";
+import { agentDocument, listAgents, type AgentSummary } from "@/lib/api/l2";
+import { retiredOf } from "@/lib/api/l8";
 import { Deadline, useNow } from "./gate-form";
 import { RunLimitsPanel, RunStrip, useRunSpec, type RunFacts } from "./run-limits";
 import { RunFindings } from "./run-findings";
 import { RunAuthorityPanel } from "./run-authority";
 import { RunBoundaryPanel } from "./run-boundary";
 import { RetrievalCard, retrievalOf } from "./run-retrieval";
+import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
 import { ModelMark, modelCallOf, routeLine, titleIsModel } from "./run-model";
 import type { Owner, Scope } from "@/lib/api/pending";
 
@@ -390,7 +392,10 @@ function RunHistory() {
   /** L8, second round: a canary's shadow runs are listed, marked; a person may set them aside. */
   const [hideShadows, setHideShadows] = useState(false);
   const shadows = (history ?? []).filter((r) => r.shadow === true).length;
-  const router = useRouter();
+  /** A run row opens the run's card over the list; its "Open page" opens the run itself. */
+  const runCard = useDrill();
+  /** "Start a run from an agent": the agents open over the list; choosing one opens its run page. */
+  const [picking, setPicking] = useState(false);
   /** Whose runs: sent as `scope` on the list call once chosen. Offered only when the ledger's rows carry owners. */
   const [scope, setScope] = useState<Scope | "">("");
   const [owned, setOwned] = useState(false);
@@ -433,9 +438,11 @@ function RunHistory() {
           <div className="flex flex-wrap items-end gap-3">
             <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Runs</h1>
             <span className="grow" />
-            <Button size="sm" variant="solid" tone="neutral" href="/agents" title="A run is started from its agent: open it on the Agents page and choose Run">
+            <Button size="sm" variant="solid" tone="neutral" onClick={() => setPicking(true)} title="A run is started from its agent: choose one">
               Start a run from an agent
             </Button>
+            {picking && <StartRunModal onClose={() => setPicking(false)} />}
+            {runCard.element}
           </div>
           <p className="max-w-[720px] text-[13.5px] leading-relaxed text-dim">Every run on this deployment, newest first.</p>
         </header>
@@ -522,7 +529,7 @@ function RunHistory() {
                 return (
                 <button
                   key={r.id}
-                  onClick={() => router.push(`/runs?id=${encodeURIComponent(r.id)}`)}
+                  onClick={() => runCard.open((close) => <RecordModal href={`/runs?id=${encodeURIComponent(r.id)}`} onClose={close} />)}
                   className={`focusable flex cursor-pointer items-center gap-4 px-4 py-2.5 text-left transition-colors hover:bg-raise/60 ${
                     i > 0 ? "border-t border-line" : ""
                   }`}
@@ -564,6 +571,64 @@ function RunHistory() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** The agents a run can be started from, over the runs list. Run opens the run page with that agent chosen, as the Agents page does. */
+function StartRunModal({ onClose }: { onClose: () => void }) {
+  const [agents, setAgents] = useState<AgentSummary[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    listAgents()
+      .then((a) => live && setAgents(a))
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <DrillModal title="Start a run" subtitle="A run is started from its agent" href="/agents" size="md" count={agents?.length} onClose={onClose}>
+      {error && <Failure className="m-4" what="The agents could not be read" message={error} />}
+      {!agents && !error && (
+        <div role="status" aria-label="Reading the agents" className="px-4 py-4">
+          <Skeleton lines={3} />
+        </div>
+      )}
+      {agents?.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">No agent is saved on this deployment.</p>}
+      {agents && agents.length > 0 && (
+        <ul className="flex flex-col">
+          {agents.map((a) => {
+            const retired = retiredOf(a.retired);
+            const unsupported = unsupportedOf(a);
+            const blockers = runBlockers(unsupported, a.version, a.deployed_version);
+            return (
+              <li key={a.id} className="flex items-center gap-3 border-b border-line px-4 py-2 last:border-b-0">
+                <span className="flex min-w-0 grow flex-col">
+                  <span className="truncate text-[12.5px] font-semibold text-fg">{a.name || a.id}</span>
+                  <Mono className="truncate text-[10.5px] text-faint">
+                    {a.id}
+                    {typeof a.deployed_version === "number" ? ` · version ${a.deployed_version} deployed` : " · not deployed"}
+                  </Mono>
+                </span>
+                {retired && <Status tone="neutral">retired</Status>}
+                <Button
+                  size="sm"
+                  variant="solid"
+                  tone="ink"
+                  href={`/runs?agent=${encodeURIComponent(a.id)}`}
+                  permission="run"
+                  disabled={Boolean(retired) || blockers.length > 0}
+                  title={retired ? "Retired: it takes no new runs" : blockers.length ? unsupportedReason(unsupported) : undefined}
+                >
+                  Run
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </DrillModal>
   );
 }
 
@@ -951,9 +1016,9 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
         ) : shadowRun ? (
           <Banner tone="neutral" title="Mirrored in shadow mode">
             Shadow run{" "}
-            <Link href={`/runs?id=${encodeURIComponent(shadowRun)}`} className="focusable rounded-sm font-mono text-fg underline">
+            <DrillLink href={`/runs?id=${encodeURIComponent(shadowRun)}`} className="focusable rounded-sm font-mono text-fg underline">
               {shadowRun}
-            </Link>
+            </DrillLink>
           </Banner>
         ) : null
       }
@@ -2093,12 +2158,9 @@ function Theater({
   };
   // The limits and the trust boundary share the room under the transcript: one is open at a time. null: neither was touched, and the limits strip opens by itself when a limit ended the run.
   const [strip, setStrip] = useState<"limits" | "boundary" | "findings" | "authority" | "" | null>(null);
-  const showRefusals = () => {
-    setHoldTranscript(true);
-    // The refusals are in the transcript: the strip gives the room back to it.
-    setStrip("");
-    setJump({ filter: "refused", n: (jump?.n ?? 0) + 1 });
-  };
+  // The trust boundary's "Show them": the refused calls open over the page, which stays where it is.
+  const [refusalsOpen, setRefusalsOpen] = useState(false);
+  const showRefusals = () => setRefusalsOpen(true);
   // The whole journal, not the scrub position: a limit is a fact about the record.
   const record = allEntries ?? entries;
   const spec = useRunSpec(limits?.facts.spec, limits?.system ?? "", limits?.facts.specDigest ?? "", limits?.facts.specLoaded === true);
@@ -2328,7 +2390,24 @@ function Theater({
       {traceOf && <TracePanel runId={traceOf} />}
       {notice}
       {footer}
+      {refusalsOpen && <RefusalsModal entries={record} live={runLive ?? live} onClose={() => setRefusalsOpen(false)} />}
     </div>
+  );
+}
+
+/** The run's refused calls over the page (what the trust boundary counts: refusals and contract breaches), each drawn as its transcript row. */
+function RefusalsModal({ entries, live, onClose }: { entries: Entry[]; live: boolean; onClose: () => void }) {
+  const outcomes = useMemo(() => callOutcomes(entries), [entries]);
+  const rows = entries.filter((e) => e.kind === "denied" || e.kind === "contract.breach");
+  return (
+    <DrillModal title="Refused in this run" subtitle="Each refused call, as journalled" count={rows.length} size="lg" onClose={onClose}>
+      <div className="flex flex-col gap-3.5 px-4 py-4">
+        {rows.map((e, i) => (
+          <JournalRow key={e.id ?? i} e={e} entries={entries} outcomes={outcomes} live={live} />
+        ))}
+        {rows.length === 0 && <p className="text-[12px] text-faint">Nothing was refused in this run{live ? " so far" : ""}.</p>}
+      </div>
+    </DrillModal>
   );
 }
 
@@ -2380,18 +2459,15 @@ function TracePanel({ runId }: { runId: string }) {
         </div>
       )}
       {open && trace && (
-        <div className="grid gap-px border-t border-line bg-line lg:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="bg-surface">
-            <Waterfall trace={trace} onPick={(sp) => setSpan(sp)} maxHeight={200} />
-          </div>
-          <div className="max-h-[236px] overflow-y-auto bg-surface">
-            {span ? (
-              <SpanDetail span={span} />
-            ) : (
-              <p className="px-4 py-3 text-[11px] leading-[1.5] text-faint">Pick a span; a faded bar is inferred, not measured.</p>
-            )}
-          </div>
+        <div className="border-t border-line bg-surface">
+          <Waterfall trace={trace} onPick={(sp) => setSpan(sp)} maxHeight={200} />
+          <p className="border-t border-line px-4 py-1.5 text-[10.5px] leading-[1.5] text-faint">A span opens over the page; a faded bar is inferred, not measured.</p>
         </div>
+      )}
+      {span && (
+        <DrillModal title={span.name || span.id} subtitle={span.node ? `Step ${span.node}` : "A span of this run's trace"} size="md" onClose={() => setSpan(null)}>
+          <SpanDetail span={span} />
+        </DrillModal>
       )}
     </div>
   );
@@ -2406,21 +2482,22 @@ const PREVIEWABLE = new Set(["json", "md", "txt", "csv", "html"]);
 
 function ArtifactRow({ a }: { a: RunFile }) {
   const [preview, setPreview] = useState<string | null>(null);
+  /** The file's whole length in characters, so a preview cut short says so. */
+  const [length, setLength] = useState(0);
   const [refused, setRefused] = useState("");
+  /** The preview opens over the page, read from the deliverable's file door the first time. */
   const [open, setOpen] = useState(false);
   const canPreview = Boolean(a.deliverable) && PREVIEWABLE.has(a.kind);
 
   const toggle = async () => {
     if (!canPreview || !a.deliverable) return;
-    if (open) {
-      setOpen(false);
-      return;
-    }
     setOpen(true);
     if (preview === null) {
       try {
         const got = await downloadDeliverable(a.deliverable);
-        setPreview((await got.blob.text()).slice(0, 8000));
+        const text = await got.blob.text();
+        setLength(text.length);
+        setPreview(text.slice(0, 8000));
         setRefused("");
       } catch (e) {
         setRefused(e instanceof DoorError ? fileRefusalText(e) : (e as Error).message);
@@ -2432,7 +2509,7 @@ function ArtifactRow({ a }: { a: RunFile }) {
       <Tag>{a.kind}</Tag>
       <Mono className="text-[10px] text-ghost">{clock(a.t)}</Mono>
       {a.bytes !== undefined && <Mono className="text-[10px] text-ghost">{sizeText(a.bytes)}</Mono>}
-      {canPreview && <span className="text-[10px] text-faint">{open ? "hide preview" : "preview"}</span>}
+      {canPreview && <span className="text-[10px] text-faint">preview</span>}
       {!a.deliverable && <span className="text-[10px] text-faint">no deliverable named: no copy to download</span>}
     </span>
   );
@@ -2462,15 +2539,41 @@ function ArtifactRow({ a }: { a: RunFile }) {
           </IconButton>
         )}
       </div>
-      {refused && (
+      {refused && !open && (
         <p className="border-t border-line px-3 py-2 text-[11px] leading-[1.5] text-err" role="alert">
           {refused}
         </p>
       )}
-      {open && !refused && (
-        <pre className="max-h-[220px] overflow-auto border-t border-line bg-sunken/30 p-2.5 font-mono text-[10px] leading-[1.6] whitespace-pre-wrap text-mist">
-          {preview ?? "reading…"}
-        </pre>
+      {open && (
+        <DrillModal
+          title={a.name}
+          subtitle={[a.kind, `written at ${clock(a.t)}`, a.bytes !== undefined ? sizeText(a.bytes) : ""].filter(Boolean).join(" · ")}
+          size="lg"
+          href={a.deliverable ? `/deliverables?id=${encodeURIComponent(a.deliverable)}` : undefined}
+          onClose={() => setOpen(false)}
+          actions={
+            a.deliverable ? (
+              <Button size="sm" variant="solid" tone="neutral" onClick={async () => setRefused(await saveRunFile(a))}>
+                Download
+              </Button>
+            ) : undefined
+          }
+        >
+          {refused ? (
+            <p className="px-4 py-3 text-[12px] leading-[1.5] text-err" role="alert">
+              {refused}
+            </p>
+          ) : (
+            <>
+              <pre className="p-4 font-mono text-[11px] leading-[1.6] whitespace-pre-wrap text-mist">{preview ?? "reading…"}</pre>
+              {preview !== null && length > preview.length && (
+                <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
+                  The first {preview.length.toLocaleString("en-GB")} of {length.toLocaleString("en-GB")} characters; download for the whole file.
+                </p>
+              )}
+            </>
+          )}
+        </DrillModal>
       )}
     </div>
   );
@@ -2835,6 +2938,8 @@ function parseJsonText(text: string): [string, string][] | null {
 
 function JournalRow({ e, entries, outcomes, live = false, located = false, onLineage, onProvenance }: { e: Entry; entries: Entry[]; /** How each tool call ended (lib/tool-calls.ts). */ outcomes: Map<string, CallOutcome<Entry>>; /** The run is still going: an open call is in flight, not unanswered. */ live?: boolean; /** A link points at this row: a tool card opens on what it holds. */ located?: boolean; onLineage?: (id: string) => void; onProvenance?: (id: string) => void }) {
   const [open, setOpen] = useState(located && e.kind === "tool.call");
+  /** A tool call's arguments and answer, open over the page. */
+  const [detail, setDetail] = useState(false);
   const lineageButton = onLineage && e.id ? (
     <Button size="sm" variant="quiet" onClick={() => onLineage(e.id)}>Lineage</Button>
   ) : null;
@@ -2896,7 +3001,8 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
     );
   }
 
-  /* Tool calls: the raised card, expandable to the arguments and the answer.
+  /* Tool calls: the raised card, opening over the page on the arguments and
+     the answer (a linked call shows them in place as well).
      A call is closed by the entry that cites it (lib/tool-calls.ts): its
      result, a refusal after the call was recorded, or a failure. A call
      nothing closed says why: in flight, waiting for a person, outcome
@@ -2933,12 +3039,22 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
     }
     const closingControl = o.closing && o.closing.kind === "denied" ? String(o.closing.data?.control ?? "") : "";
     const tone = state.tone === "ok" ? "text-ok" : state.tone === "err" ? "text-err" : state.tone === "warn" ? "text-warn" : "text-faint";
+    const toolName = String(e.data?.tool ?? e.title ?? "");
+    /** What the call was sent and what came back: in the modal, and in place for a linked call. */
+    const callBody = (
+      <>
+        <ArgsBlock tool={toolName} args={e.data?.args ?? {}} />
+        {taintedBy.length > 0 && <span className="text-[11px] leading-[1.5] text-faint">Arguments derive from untrusted content via {taintedBy.join(", ")}.</span>}
+        {sandbox ? <SandboxOutput run={sandbox} /> : response && <ResponseBlock value={response.data?.value} />}
+      </>
+    );
     return (
       <div className="flex gap-3">
         <Mono className="w-9 shrink-0 pt-2 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
         <div className={`min-w-0 grow rounded-md border bg-raise ${o.state === "refused" || o.state === "failed" ? "border-err/40" : o.state === "unknown" || o.state === "held" ? "border-warn/40" : "border-line"}`}>
           <button
-            onClick={() => setOpen(!open)}
+            onClick={() => setDetail(true)}
+            aria-haspopup="dialog"
             className="focusable flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left"
           >
             <span className="flex items-center justify-between gap-3">
@@ -2978,13 +3094,35 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
           </button>
           {open && (
             <div className="flex flex-col gap-2 border-t border-line px-3 py-2.5">
-              <ArgsBlock tool={String(e.data?.tool ?? e.title ?? "")} args={e.data?.args ?? {}} />
-              {taintedBy.length > 0 && <span className="text-[11px] leading-[1.5] text-faint">Arguments derive from untrusted content via {taintedBy.join(", ")}.</span>}
-              {sandbox ? <SandboxOutput run={sandbox} /> : response && <ResponseBlock value={response.data?.value} />}
+              {callBody}
               {provenanceButton && <span className="self-start">{provenanceButton}</span>}
             </div>
           )}
         </div>
+        {detail && (
+          <DrillModal
+            title={<span className="font-mono text-[14px]">{String(e.data?.tool ?? e.title)}</span>}
+            subtitle={`Tool call at ${clock(e.t)} · ${o.state === "refused" ? "refused" : state.text}${risk && risk !== "read" ? ` · ${risk}` : ""}`}
+            size="lg"
+            actions={
+              onProvenance && e.id && hasProvenance(e) ? (
+                <Button size="sm" variant="solid" tone="neutral" onClick={() => onProvenance(e.id)}>
+                  Provenance
+                </Button>
+              ) : undefined
+            }
+            onClose={() => setDetail(false)}
+          >
+            <div className="flex flex-col gap-3 p-4">
+              {(o.state === "refused" || o.state === "failed") && o.closing && (
+                <span className="text-[12px] leading-[1.5] text-err">
+                  {o.state === "refused" ? `${closingControl ? controlLabel(closingControl) : "Refused"}${o.closing.detail ? `: ${o.closing.detail}` : ""}` : o.closing.detail || o.closing.title}
+                </span>
+              )}
+              {callBody}
+            </div>
+          </DrillModal>
+        )}
       </div>
     );
   }

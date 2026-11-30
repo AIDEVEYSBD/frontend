@@ -203,9 +203,13 @@ export function InChatCard({ href, label, onClose, onSend }: { href: string; lab
   const [done, setDone] = useState<{ key: string; text: string } | null>(null);
   const key = `${at.href}\u0000${at.label ?? ""}`;
 
-  useEffect(() => {
+  // A new href or label starts the trail again (adjusted while rendering, not in an effect after it).
+  const origin = `${href}\u0000${label ?? ""}`;
+  const [startedAt, setStartedAt] = useState(origin);
+  if (startedAt !== origin) {
+    setStartedAt(origin);
     setTrail([{ href, label }]);
-  }, [href, label]);
+  }
 
   useEffect(() => {
     let live = true;
@@ -523,7 +527,7 @@ function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string)
       {result && (
         <div>
           <div className="text-[10.5px] font-medium tracking-[0.04em] text-dim uppercase">Result</div>
-          <pre className="mt-1 max-h-[8.5rem] overflow-hidden rounded-md border border-line bg-sunken px-2.5 py-2 font-mono text-[11px] leading-[1.45] whitespace-pre-wrap text-fg">{result}</pre>
+          <pre className="mt-1 max-h-[8.5rem] overflow-auto overscroll-contain rounded-md border border-line bg-sunken px-2.5 py-2 font-mono text-[11px] leading-[1.45] whitespace-pre-wrap text-fg">{result}</pre>
         </div>
       )}
     </>

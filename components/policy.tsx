@@ -3,9 +3,8 @@ import { useDoorOff } from "@/lib/use-doors";
 import { Failure } from "./pending";
 
 import { PolicyBaseline } from "./policy-baseline";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input, Switch, Textarea } from "./forms";
@@ -14,6 +13,7 @@ import { ChipEditor } from "./gate-form";
 import { ControlMark } from "./control-ref";
 import { TextDialog } from "./text-dialog";
 import { Figures, JsonDetails, Section } from "./section";
+import { DrillLink, DrillModal } from "./drill";
 import { GroupHeader } from "./page-tabs";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
@@ -90,6 +90,10 @@ import { whenText } from "@/lib/lifecycle";
  * Every move needs the configure permission and a person; the auditor reads
  * all of it and may simulate. The doors are lib/api/l9.ts; the words and the
  * form are lib/policy.ts.
+ *
+ * Nothing here moves the reader off the page: a change, its target, and the
+ * proposal form each open in a modal (components/drill.tsx). `?change=` from
+ * another page opens that change over the page.
  */
 
 function DiffTable({ diff }: { diff: PolicyDiff }) {
@@ -172,18 +176,18 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
       {c.rollback_of && (
         <p className="text-[11px] text-faint">
           Rolls back{" "}
-          <Link href={`/policy?change=${encodeURIComponent(c.rollback_of)}`} className="focusable rounded-sm font-mono hover:underline">
+          <ChangeLink id={c.rollback_of} className="focusable rounded-sm font-mono hover:underline">
             {c.rollback_of}
-          </Link>
+          </ChangeLink>
           .
         </p>
       )}
       {c.rolled_back_by && (
         <p className="text-[11px] text-faint">
           Rolled back by{" "}
-          <Link href={`/policy?change=${encodeURIComponent(c.rolled_back_by)}`} className="focusable rounded-sm font-mono hover:underline">
+          <ChangeLink id={c.rolled_back_by} className="focusable rounded-sm font-mono hover:underline">
             {c.rolled_back_by}
-          </Link>
+          </ChangeLink>
           .
         </p>
       )}
@@ -263,8 +267,67 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
   );
 }
 
-/** The changes, newest first. Presentational. */
-export function ChangesListView({ list, selected, onSelect, filtered = false }: { list: PolicyChangeList; selected?: string | null; onSelect?: (id: string) => void; filtered?: boolean }) {
+/**
+ * One change read by its id, with its moves: the body of a change's modal
+ * wherever a change is opened. A move answers with the change as it now
+ * stands; a rollback answers with the change that undoes it, shown instead.
+ */
+export function ChangeView({ id, onMoved }: { id: string; onMoved?: () => void }) {
+  const { session } = useSession();
+  const who: Who | null = session ? { name: session.name, email: session.email } : null;
+  const [shown, setShown] = useState(id);
+  const [change, setChange] = useState<PolicyChange | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stop = false;
+    getPolicyChange(shown)
+      .then((c) => {
+        if (stop) return;
+        setChange(c);
+        setError("");
+      })
+      .catch((e) => {
+        if (stop) return;
+        setChange(null);
+        setError((e as Error).message);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [shown]);
+  return (
+    <div className="p-4">
+      {error && <Failure inline what="The change could not be read" message={error} />}
+      {!error && change?.id !== shown && <p className="text-[12px] text-faint">Reading the change…</p>}
+      {change?.id === shown && (
+        <ChangeDetail
+          key={`${change.id}:${change.state}`}
+          change={change}
+          who={who}
+          onMoved={(c) => {
+            setChange(c);
+            setShown(c.id);
+            onMoved?.();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A change named by its id, opened in a modal on a plain click; its "Go to page" is the Policy page with the change open, except on that page. */
+export function ChangeLink({ id, className, children }: { id: string; className?: string; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const href = `/policy?change=${encodeURIComponent(id)}`;
+  return (
+    <DrillLink href={href} title="Policy change" subtitle={id} size="lg" goTo={pathname === "/policy" ? null : href} modal={() => <ChangeView id={id} />} className={className}>
+      {children}
+    </DrillLink>
+  );
+}
+
+/** The changes, newest first. A row opens its change; its target, the rules that target holds now. Presentational. */
+export function ChangesListView({ list, selected, onSelect, onTarget, filtered = false }: { list: PolicyChangeList; /** The change open now, marked in the list. */ selected?: string | null; onSelect?: (c: PolicyChange) => void; onTarget?: (c: PolicyChange) => void; filtered?: boolean }) {
   if (!list.changes.length) {
     return <p className="text-[12px] text-faint">{filtered ? "No change matches." : "No policy change is on record."}</p>;
   }
@@ -272,9 +335,35 @@ export function ChangesListView({ list, selected, onSelect, filtered = false }: 
     <ul className="flex flex-col overflow-hidden rounded-md border border-line">
       {list.changes.map((c) => (
         <li key={c.id} className={`border-b border-line last:border-b-0 ${selected === c.id ? "bg-raise/50" : ""}`}>
-          <button type="button" onClick={() => onSelect?.(c.id)} className="focusable flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left hover:bg-raise/40">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-haspopup="dialog"
+            onClick={() => onSelect?.(c)}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+              e.preventDefault();
+              onSelect?.(c);
+            }}
+            className="focusable flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left hover:bg-raise/40"
+          >
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[12.5px] font-semibold text-fg">{targetLine(c.target)}</span>
+              {onTarget ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  title={`The rules ${targetLine(c.target)} holds now`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTarget(c);
+                  }}
+                  className="focusable cursor-pointer rounded-sm text-[12.5px] font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+                >
+                  {targetLine(c.target)}
+                </button>
+              ) : (
+                <span className="text-[12.5px] font-semibold text-fg">{targetLine(c.target)}</span>
+              )}
               <ChangeStatus state={c.state} />
               {c.emergency && <Tag tone="err">emergency</Tag>}
               <span className="grow" />
@@ -284,7 +373,7 @@ export function ChangesListView({ list, selected, onSelect, filtered = false }: 
             <span className="truncate text-[10.5px] text-faint">
               {c.proposed_by} · <Mono className="text-[10px]">{c.id}</Mono>
             </span>
-          </button>
+          </div>
         </li>
       ))}
     </ul>
@@ -298,6 +387,8 @@ export function ChangesListView({ list, selected, onSelect, filtered = false }: 
  */
 export function OpenChanges({ target, tick = 0 }: { target: PolicyTarget; tick?: number }) {
   const [open, setOpen] = useState<PolicyChange[]>([]);
+  /** Bumped when a change opened from here moves: the list is read again. */
+  const [moved, setMoved] = useState(0);
   /** Why the changes waiting on review were not read: said, never taken as "none waiting". */
   const [failed, setFailed] = useState("");
   const query = targetQuery(target);
@@ -317,20 +408,37 @@ export function OpenChanges({ target, tick = 0 }: { target: PolicyTarget; tick?:
     return () => {
       stop = true;
     };
-  }, [query, tick]);
+  }, [query, tick, moved]);
   if (failed) return <Failure inline message={`Pending changes could not be read: ${failed}`} />;
   if (!open.length) return null;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-line bg-raise/30 px-3 py-2">
       <span className="text-[11px] font-semibold text-dim">Waiting on review</span>
       {open.map((c) => (
-        <Link key={c.id} href={`/policy?change=${encodeURIComponent(c.id)}`} className="focusable flex flex-wrap items-center gap-2 rounded-sm text-[11px] text-dim hover:underline">
-          <ChangeStatus state={c.state} />
-          <span>{changeSummary(c)}</span>
-          <span className="text-faint">by {c.proposed_by}</span>
-        </Link>
+        <OpenChangeLink key={c.id} change={c} onMoved={() => setMoved((n) => n + 1)} />
       ))}
     </div>
+  );
+}
+
+/** One change waiting on review, opened in a modal on a plain click (its moves are there). */
+function OpenChangeLink({ change: c, onMoved }: { change: PolicyChange; onMoved: () => void }) {
+  const pathname = usePathname();
+  const href = `/policy?change=${encodeURIComponent(c.id)}`;
+  return (
+    <DrillLink
+      href={href}
+      title={targetLine(c.target)}
+      subtitle={`${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}`}
+      size="lg"
+      goTo={pathname === "/policy" ? null : href}
+      modal={() => <ChangeView id={c.id} onMoved={onMoved} />}
+      className="focusable flex flex-wrap items-center gap-2 rounded-sm text-[11px] text-dim hover:underline"
+    >
+      <ChangeStatus state={c.state} />
+      <span>{changeSummary(c)}</span>
+      <span className="text-faint">by {c.proposed_by}</span>
+    </DrillLink>
   );
 }
 
@@ -475,9 +583,9 @@ function ProposalFields({ target, id, current, inherits, onProposed }: { target:
   );
 }
 
-function ProposeForm({ targets, agents, agentsError = "", kind, onKind, onProposed }: { targets: TargetKind[]; agents: AgentSummary[]; agentsError?: string; kind: string; onKind: (k: string) => void; onProposed: (c: PolicyChange) => void }) {
+function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialId = "estate", onProposed }: { targets: TargetKind[]; agents: AgentSummary[]; agentsError?: string; kind: string; onKind: (k: string) => void; initialId?: string; onProposed: (c: PolicyChange) => void }) {
   const target = targets.find((t) => t.kind === kind) ?? targets[0];
-  const [id, setId] = useState("estate");
+  const [id, setId] = useState(initialId);
   const [current, setCurrent] = useState<{ key: string; rules: Record<string, unknown> | null; inherits: Record<string, unknown> | null } | null>(null);
   const [error, setError] = useState("");
   // A target is the estate's, the estate's or one saved agent's, or one approved attached agent's (listed in the target's by_id).
@@ -563,9 +671,9 @@ export function SimulationView({ result }: { result: SimulationResult }) {
               {r.changed.map((c) => (
                 <tr key={`${c.run}:${c.entry}`} className="border-b border-line align-top last:border-0">
                   <td className="px-3 py-1.5">
-                    <Link href={`/runs?id=${encodeURIComponent(c.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                    <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
                       {c.run}
-                    </Link>
+                    </DrillLink>
                     <span className="block font-mono text-[10px] text-ghost">
                       {c.node} · {c.entry}
                     </span>
@@ -736,11 +844,77 @@ export function TargetRules({ target, onPropose }: { target: TargetKind; onPropo
 
 const STATE_OPTIONS = [{ value: "", label: "Every state" }, ...CHANGE_STATES.map((s) => ({ value: s, label: CHANGE_STATE_META[s].label }))];
 
+/**
+ * One target's rules now, for the modal a change's target opens: the estate's
+ * as the targets door lists them, or one agent's as its own door reads them
+ * (a field it leaves unset inherits). Below them, the changes still waiting on
+ * that target.
+ */
+function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targets: TargetKinds | null; onPropose: (kind: string) => void }) {
+  const kind = targets?.targets.find((t) => t.kind === target.kind) ?? null;
+  const estate = !target.id || target.id === "estate";
+  const [own, setOwn] = useState<{ rules: Record<string, unknown>; inherits: Record<string, unknown> | null } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (estate) return;
+    let stop = false;
+    getPolicyTarget(target.kind, target.id)
+      .then((r) => {
+        if (!stop) setOwn({ rules: r.current, inherits: r.inherits });
+      })
+      .catch((e) => {
+        if (!stop) setError((e as Error).message);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [estate, target.kind, target.id]);
+  const value = (v: unknown) => (v === null || v === undefined ? "unset" : typeof v === "string" ? v || "none" : JSON.stringify(v));
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      {!targets ? (
+        <p className="text-[12px] text-faint">Reading the targets…</p>
+      ) : !kind ? (
+        <p className="text-[12px] text-faint">{targetLabel(target.kind)} is not among the targets the policy door lists.</p>
+      ) : estate ? (
+        <TargetRules target={kind} onPropose={onPropose} />
+      ) : (
+        <div className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-semibold text-fg">{targetLine(target)}</span>
+            <span className="grow" />
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onPropose(kind.kind)}>
+              Propose
+            </Button>
+          </span>
+          {error && <Failure inline what="Its rules could not be read" message={error} />}
+          {!error && !own && <p className="text-[11px] text-faint">Reading its rules…</p>}
+          {own && (
+            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
+              {kind.fields.map((k) => (
+                <div key={k} className="contents">
+                  <dt className="truncate text-dim" title={k}>
+                    {kind.labels[k] ?? k}
+                  </dt>
+                  <dd className="truncate font-mono text-[10.5px] text-fg" title={JSON.stringify(own.rules[k] ?? null)}>
+                    {own.rules[k] === null || own.rules[k] === undefined ? (own.inherits && k in own.inherits ? `inherits ${value(own.inherits[k])}` : "unset") : value(own.rules[k])}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+      <OpenChanges target={target} />
+    </div>
+  );
+}
+
+/** A change's modal title and its one quiet line. */
+const changeHead = (c: PolicyChange) => ({ id: c.id, title: targetLine(c.target), subtitle: `${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}` });
+
 function PolicyPage() {
   const params = useSearchParams();
-  const router = useRouter();
-  const { session } = useSession();
-  const who: Who | null = session ? { name: session.name, email: session.email } : null;
   const selected = params.get("change");
   const preset = params.get("simulate");
   const [targets, setTargets] = useState<TargetKinds | null>(null);
@@ -750,15 +924,17 @@ function PolicyPage() {
   /** Targets later phases own, as the targets door names them (the typed read leaves them out). */
   const [notBuilt, setNotBuilt] = useState<{ kind: string; what: string; why: string }[]>([]);
   const [list, setList] = useState<PolicyChangeList | null>(null);
-  const [change, setChange] = useState<PolicyChange | null>(null);
   const [agents, setAgents] = useState<AgentSummary[] | null>(null);
   const [state, setState] = useState("");
   const [target, setTarget] = useState("");
-  const [kind, setKind] = useState("");
   const [error, setError] = useState("");
-  const [detailError, setDetailError] = useState("");
   const [notice, setNotice] = useState("");
-  const proposeAt = useRef<HTMLDivElement>(null);
+  /** The change open in a modal: a row's, a proposal just made, or `?change=` from another page. */
+  const [opened, setOpened] = useState<{ id: string; title: string; subtitle: string } | null>(null);
+  /** The target open in a modal, from a change's target. */
+  const [targetOpen, setTargetOpen] = useState<PolicyTarget | null>(null);
+  /** The proposal dialog, on the target it starts from. */
+  const [proposing, setProposing] = useState<{ kind: string; id: string } | null>(null);
 
   const load = useCallback(() => {
     listPolicyChanges({ state: (state || undefined) as ChangeState | undefined, target: target || undefined })
@@ -800,26 +976,23 @@ function PolicyPage() {
         setAgentsError((e as Error).message);
       });
   }, []);
+  // Arriving with ?change= (a link from another page, or the attention queue): that change opens over the page.
   useEffect(() => {
     if (!selected) return;
-    let stop = false;
-    getPolicyChange(selected)
-      .then((c) => {
-        if (stop) return;
-        setChange(c);
-        setDetailError("");
-      })
-      .catch((e) => {
-        if (stop) return;
-        setChange(null);
-        setDetailError((e as Error).message);
-      });
-    return () => {
-      stop = true;
-    };
+    return soon(() => setOpened({ id: selected, title: "Policy change", subtitle: selected }));
   }, [selected]);
 
-  const open = (id: string) => router.push(`/policy?change=${encodeURIComponent(id)}`);
+  const closeChange = () => {
+    setOpened(null);
+    // A change the address opened leaves the address with it: a reload shows the page, not the change again.
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("change")) return;
+    q.delete("change");
+    const rest = q.toString();
+    // null state: Next takes a native replaceState into its own router state (its own calls carry its tree).
+    window.history.replaceState(null, "",`${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+  };
+  const startProposal = (kind: string, id = "estate") => setProposing({ kind, id });
   const pending = list ? (list.states.pending ?? 0) : null;
   const waiting = list ? (list.states.approved ?? 0) : null;
   // A policy door that did not answer: its failure is shown first, and every section says it was not read.
@@ -845,63 +1018,36 @@ function PolicyPage() {
         </Banner>
       )}
 
-      <>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Section title="Changes" hue="approvals" meta={list ? `${list.count} shown · ${pending} awaiting review · ${waiting} approved, not yet effective` : error ? "not read" : "reading…"}>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="w-56">
-              <Field label="State">
-                <Pick value={state} onChange={setState} options={STATE_OPTIONS} />
-              </Field>
-            </div>
-            <div className="w-56">
-              <Field label="Target">
-                <Pick value={target} onChange={setTarget} options={[{ value: "", label: "Every target" }, ...Object.entries(TARGET_LABEL).map(([value, label]) => ({ value, label }))]} />
-              </Field>
-            </div>
+      <Section
+        title="Changes"
+        hue="approvals"
+        meta={list ? `${list.count} shown · ${pending} awaiting review · ${waiting} approved, not yet effective` : error ? "not read" : "reading…"}
+        action={
+          <Button size="sm" variant="solid" tone="ink" disabled={!targets?.targets.length} title={targets ? undefined : quietDown ? "The targets were not read" : "Reading the targets"} onClick={() => targets?.targets[0] && startProposal(targets.targets[0].kind)}>
+            Propose a change
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-56">
+            <Field label="State">
+              <Pick value={state} onChange={setState} options={STATE_OPTIONS} />
+            </Field>
           </div>
-          {list ? <ChangesListView list={list} selected={selected} onSelect={open} filtered={Boolean(state || target)} /> : error ? <p className="text-[12px] text-faint">Not read.</p> : <p className="text-[12px] text-faint">Reading the history…</p>}
-        </Section>
-        <Section title="Change" hue="approvals" meta={selected ?? "pick one to review it"}>
-          {detailError && (<p className="text-[11.5px] text-err">{detailError}</p>)}
-          {!selected && <p className="text-[12px] text-faint">{quietDown ? "Not read." : "Pick a change from the list."}</p>}
-          {selected && change?.id === selected && (
-            <ChangeDetail
-              key={`${change.id}:${change.state}`}
-              change={change}
-              who={who}
-              onMoved={(c) => {
-                if (c.id === change.id) setChange(c);
-                else open(c.id);
-                load();
-              }}
-            />
-          )}
-        </Section>
-      </div>
-
-      <div ref={proposeAt}>
-        <Section id="propose" title="Propose a change" hue="approvals" meta="it waits for someone other than you">
-          {targets ? (
-            <ProposeForm
-              targets={targets.targets}
-              agents={agents ?? []}
-              agentsError={agentsError}
-              kind={kind || targets.targets[0]?.kind || ""}
-              onKind={setKind}
-              onProposed={(c) => {
-                setNotice(proposedLine(c));
-                load();
-                open(c.id);
-              }}
-            />
-          ) : error ? (
-            <p className="text-[12px] text-faint">Not read.</p>
-          ) : (
-            <p className="text-[12px] text-faint">Reading the targets…</p>
-          )}
-        </Section>
-      </div>
+          <div className="w-56">
+            <Field label="Target">
+              <Pick value={target} onChange={setTarget} options={[{ value: "", label: "Every target" }, ...Object.entries(TARGET_LABEL).map(([value, label]) => ({ value, label }))]} />
+            </Field>
+          </div>
+        </div>
+        {list ? (
+          <ChangesListView list={list} selected={opened?.id ?? null} onSelect={(c) => setOpened(changeHead(c))} onTarget={(c) => setTargetOpen(c.target)} filtered={Boolean(state || target)} />
+        ) : error ? (
+          <p className="text-[12px] text-faint">Not read.</p>
+        ) : (
+          <p className="text-[12px] text-faint">Reading the history…</p>
+        )}
+      </Section>
 
       <Section id="simulate" title="Simulate" hue="run" meta="rule what already happened under what is proposed">
         <SimulatePanel key={preset ?? ""} agents={agents} agentsError={agentsError} preset={preset} quiet={quietDown} />
@@ -911,14 +1057,7 @@ function PolicyPage() {
         {targets ? (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {targets.targets.map((t) => (
-              <TargetRules
-                key={t.kind}
-                target={t}
-                onPropose={(k) => {
-                  setKind(k);
-                  proposeAt.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-              />
+              <TargetRules key={t.kind} target={t} onPropose={(k) => startProposal(k)} />
             ))}
           </div>
         ) : error ? (
@@ -937,7 +1076,38 @@ function PolicyPage() {
           </div>
         )}
       </Section>
-      </>
+
+      {/* ── the modals: a change, a change's target, the proposal form ── */}
+      {targetOpen && (
+        <DrillModal title={targetLine(targetOpen)} subtitle="The rules it holds now" size="lg" onClose={() => setTargetOpen(null)}>
+          <TargetView target={targetOpen} targets={targets} onPropose={(k) => startProposal(k, targetOpen.id || "estate")} />
+        </DrillModal>
+      )}
+      {opened && (
+        <DrillModal title={opened.title} subtitle={opened.subtitle} size="lg" onClose={closeChange}>
+          <ChangeView key={opened.id} id={opened.id} onMoved={load} />
+        </DrillModal>
+      )}
+      {proposing && targets && (
+        <DrillModal title="Propose a change" subtitle="It waits for someone other than you." size="xl" onClose={() => setProposing(null)}>
+          <div className="p-4">
+            <ProposeForm
+              targets={targets.targets}
+              agents={agents ?? []}
+              agentsError={agentsError}
+              kind={proposing.kind}
+              onKind={(k) => setProposing((p) => (p ? { ...p, kind: k } : p))}
+              initialId={proposing.id}
+              onProposed={(c) => {
+                setProposing(null);
+                setNotice(proposedLine(c));
+                load();
+                setOpened(changeHead(c));
+              }}
+            />
+          </div>
+        </DrillModal>
+      )}
     </div>
   );
 }

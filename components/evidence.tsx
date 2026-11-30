@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, Tag } from "./ui";
 import { Banner } from "./overlays";
@@ -12,6 +11,8 @@ import { DigestChip } from "./digest-chip";
 import { Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { ChainStatus } from "./chain";
+import { DrillLink } from "./drill";
+import { Failure } from "./pending";
 import { soon } from "@/lib/soon";
 import { listAgents, type AgentSummary } from "@/lib/api/l2";
 import { getControls, saveFile, type ControlsCatalogue } from "@/lib/api/l9";
@@ -50,15 +51,13 @@ function Rows({ head, children, min = 720 }: { head: string[]; children: React.R
   );
 }
 
-/** A run, by id. With `entry`, the link opens the run on that journal entry, marked. */
+/** A run, by id: a plain click opens its card over the page. With `entry`, its page opens on that journal entry, marked. */
 const Run = ({ run, entry }: { run: string; entry?: string }) => (
-  <Link
-    href={`/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`}
-    title={entry ? `Open the run at entry ${entry}` : undefined}
-    className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline"
-  >
-    {run}
-  </Link>
+  <span title={entry ? `The run, at entry ${entry}` : undefined}>
+    <DrillLink href={`/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+      {run}
+    </DrillLink>
+  </span>
 );
 
 /** The pack as an assessor reads it. Presentational. */
@@ -302,6 +301,63 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
   );
 }
 
+/**
+ * A pack drawn in a modal: the read and the zip the Evidence page makes for the same form, so its
+ * "Go to page" (the page with that form filled in) builds the same pack.
+ */
+export function EvidencePackPanel({ form }: { form: PackForm }) {
+  const [pack, setPack] = useState<EvidencePack | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const query = JSON.stringify(packQuery(form));
+  useEffect(() => {
+    let stop = false;
+    const cancel = soon(() =>
+      getEvidence(JSON.parse(query))
+        .then((p) => !stop && setPack(p))
+        .catch((e) => !stop && setError((e as Error).message)),
+    );
+    return () => {
+      stop = true;
+      cancel();
+    };
+  }, [query]);
+  const download = async () => {
+    setSaving(true);
+    setSaveError("");
+    try {
+      const f = await downloadEvidence(JSON.parse(query));
+      saveFile(f);
+      setSaved(f.sha256 ? `Saved ${f.filename} · manifest SHA-256 ${f.sha256}` : `Saved ${f.filename}.`);
+    } catch (e) {
+      setSaveError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      {error ? (
+        <Failure what="The pack could not be built" message={error} />
+      ) : pack ? (
+        <>
+          <span className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="solid" tone="ink" loading={saving} onClick={download}>
+              Download zip
+            </Button>
+            {saved && <Mono className="text-[10.5px] break-all text-faint">{saved}</Mono>}
+            {saveError && <span className="text-[11.5px] text-err">The zip was not saved: {saveError}</span>}
+          </span>
+          <EvidencePackView pack={pack} />
+        </>
+      ) : (
+        <p className="text-[12px] text-faint">Building the pack…</p>
+      )}
+    </div>
+  );
+}
 
 function EvidencePage() {
   const params = useSearchParams();

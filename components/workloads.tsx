@@ -9,9 +9,9 @@ import { Banner, EmptyState } from "./overlays";
 import { PageHeader } from "./section";
 import { NavIcon } from "./nav-icons";
 import { NotConnected, useDoor } from "./pending";
-import { AgentLink, Lines, OfferMark } from "./workload-parts";
+import { AgentLink, DrillButton, Lines, OfferMark } from "./workload-parts";
 import { WorkloadSetup } from "./workload-setup";
-import { WorkloadAcceptance, WorkloadFindings, WorkloadReport } from "./workload-tabs";
+import { WorkloadAcceptance, WorkloadFindings, WorkloadModal, WorkloadReport } from "./workload-tabs";
 import { UseCases } from "./use-cases";
 import { WORKLOADS, type Answer, type WorkloadList } from "@/lib/api/pending";
 import {
@@ -37,7 +37,9 @@ import {
  * `/workloads` shows them as cards, always: what each is, its state as the
  * workloads door gives it (available with the agent that runs it, not
  * deployed, or not connected), what a person hands over, where a person
- * decides, what comes out, and the way into its set-up.
+ * decides, what comes out, and the way into its set-up. "Findings and
+ * report" opens the workload's findings, report and acceptance in a modal
+ * over the cards, with "Go to page" to the workload's own page.
  * `/workloads?id=<workload>` is one workload, with its tabs kept in the
  * address (`&tab=`): the guided set-up (`&step=`), its findings, where its
  * reports are and its acceptance record.
@@ -56,6 +58,15 @@ function Column({ title, items, empty }: { title: string; items: string[]; empty
     </div>
   );
 }
+
+/** The host a workload's own console is at, as its button's hover names it. */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+};
 
 function WorkloadCard({ profile, reading }: { profile: WorkloadProfile; reading: OfferReading }) {
   const form = formOf(profile, reading);
@@ -104,11 +115,11 @@ function WorkloadCard({ profile, reading }: { profile: WorkloadProfile; reading:
             reading.short
           )}
         </span>
-        <Button size="sm" variant="solid" tone="neutral" href={workloadHref(profile.id, { tab: "findings" })}>
+        <DrillButton href={workloadHref(profile.id, { tab: "findings" })} modal={(close) => <WorkloadModal id={profile.id} name={profile.name} line={profile.line} onClose={close} />}>
           Findings and report
-        </Button>
+        </DrillButton>
         {/* A run is set up in the workload's own console, which this one opens and does not embed. Until a deployment names its address, it is not live. */}
-        <span className="flex items-center gap-2" title={url ? undefined : linksError ? `The console addresses could not be read: ${linksError}` : links ? `The ${profile.name.toLowerCase()} console is not live yet.` : "Reading the console addresses…"}>
+        <span className="flex items-center gap-2" title={url ? `Opens the ${profile.name.toLowerCase()} console in a new tab: ${hostOf(url)}` : linksError ? `The console addresses could not be read: ${linksError}` : links ? `The ${profile.name.toLowerCase()} console is not live yet.` : "Reading the console addresses…"}>
           <Button size="sm" variant="solid" tone="ink" disabled={!url} onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")}>
             Set up a run
             {url && <NavIcon name="external-link" size={12} className="ml-1.5" />}
@@ -164,7 +175,6 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
   const tab = tabOf(params.get("tab"));
   const step = stepOf(params.get("step"));
   const run = params.get("run") ?? "";
-  const finding = params.get("finding") ?? "";
   const reading = readOffer(answer, id);
   const profile = profileOf(id, reading.offer);
   // What the person has given so far: kept here, so it survives a change of step or tab.
@@ -243,7 +253,7 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
           </nav>
 
           {tab === "setup" && <WorkloadSetup profile={profile} reading={reading} values={values} onValue={onValue} step={step} run={run} />}
-          {tab === "findings" && <WorkloadFindings profile={profile} selected={finding} />}
+          {tab === "findings" && <WorkloadFindings profile={profile} />}
           {tab === "report" && <WorkloadReport reading={reading} />}
           {tab === "acceptance" && <WorkloadAcceptance profile={profile} />}
         </>

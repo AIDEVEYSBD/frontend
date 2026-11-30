@@ -4,14 +4,14 @@ import { IapAccess } from "./iap-access";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag, type Tone } from "./ui";
-import { Dialog } from "./overlays";
 import { PageHeader } from "./section";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { Card, ago } from "./identity-shared";
 import { whenFull } from "./dataset-parts";
 import { until } from "./sessions-parts";
-import { ServerState, subjectKind } from "./authorization-parts";
+import { IssuerDetail, PURPOSES, ServerState, subjectKind } from "./authorization-parts";
 import { AddAuthServerDialog } from "./authorization-add";
+import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
 import { ask, type Answer, type AuthServer, type AuthServerList, type Door } from "@/lib/api/pending";
 
@@ -23,8 +23,8 @@ import { ask, type Answer, type AuthServer, type AuthServerList, type Door } fro
  * example of what a sign-in yields. Workloads are the issuers whose signed
  * tokens a service signs in with (`GET /api/authorization-servers`). Upstream
  * trust (a per-person token for a tool) is not built: the platform refuses to
- * add one with 409 and `not_built: "upstream"`, and its card says so. No row
- * is ever made up.
+ * add one with 409 and `not_built: "upstream"`, and its card says so. A row
+ * opens its issuer in a modal over the page. No row is ever made up.
  */
 
 type Notice = { tone: "ok" | "err"; text: string } | { door: Door };
@@ -137,7 +137,7 @@ function StateCell({ s, now }: { s: AuthServer; now: number }) {
 
 function RemoveCell({ onRemove }: { onRemove: () => void }) {
   return (
-    <td className="py-2 pr-4 pl-3 text-right whitespace-nowrap">
+    <td className="py-2 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
       <Button size="sm" variant="solid" tone="err" permission="iam" onClick={onRemove}>
         Remove
       </Button>
@@ -159,10 +159,34 @@ function ListState({ answer, count, emptyText }: { answer: Answer<AuthServerList
   return null;
 }
 
+/** One trusted issuer over the page; "Withdraw trust" asks first, as the row's Remove does. */
+function IssuerModal({ server: s, id, now, notice, onRemove, onClose }: { server: AuthServer | null; id: string; now: number; /** A refusal of the last action, shown here too: the page's notice sits behind the modal. */ notice: string; onRemove: (s: AuthServer) => void; onClose: () => void }) {
+  return (
+    <DrillModal
+      title={s ? s.name || s.id : id}
+      subtitle={s ? PURPOSES[s.purpose]?.label : undefined}
+      size="md"
+      onClose={onClose}
+      actions={
+        s && (
+          <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => onRemove(s)}>
+            {s.purpose === "workload" ? "Withdraw trust" : "Remove"}
+          </Button>
+        )
+      }
+    >
+      {notice && <p className="border-b border-line px-4 py-2.5 text-[12px] leading-[1.5] text-err">Refused: {notice}</p>}
+      {s ? <IssuerDetail server={s} now={now} /> : <p className="px-4 py-3 text-[12px] text-dim">This issuer is no longer on the list.</p>}
+    </DrillModal>
+  );
+}
+
 export function AuthorizationView() {
   const { answer, reload } = useDoor<AuthServerList>("authServers");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<AuthServer | null>(null);
+  /** The issuer open in a modal, by id: drawn from the latest read, so a re-read shows in it. */
+  const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [now] = useState(() => Date.now());
@@ -181,6 +205,8 @@ export function AuthorizationView() {
     setRemoving(null);
     if (a.state === "pending") return setNotice({ door: a.door });
     if (a.state === "error") return setNotice({ tone: "err", text: a.message });
+    // It is gone: a modal showing it closes with it.
+    setOpenId((id) => (id === was.id ? null : id));
     setNotice({ tone: "ok", text: was.purpose === "workload" ? `Trust in ${was.name || was.id} was withdrawn.` : `${was.name || was.id} was removed.` });
     reload();
   };
@@ -251,7 +277,7 @@ export function AuthorizationView() {
             </thead>
             <tbody>
               {workload.map((s) => (
-                <tr key={s.id} className="border-b border-line align-top last:border-0">
+                <tr key={s.id} onClick={() => setOpenId(s.id)} className="cursor-pointer border-b border-line align-top transition-colors last:border-0 hover:bg-raise/40">
                   <NameCell s={s} />
                   <td className="max-w-[320px] px-3 py-2.5">
                     <Mono className="text-[11px] break-all text-fg">{s.issuer}</Mono>
@@ -285,6 +311,17 @@ export function AuthorizationView() {
         />
       </Card>
 
+      {openId && (
+        <IssuerModal
+          server={all.find((s) => s.id === openId) ?? null}
+          id={openId}
+          now={now}
+          notice={notice && "tone" in notice && notice.tone === "err" ? notice.text : ""}
+          onRemove={(s) => setRemoving(s)}
+          onClose={() => setOpenId(null)}
+        />
+      )}
+
       {adding && (
         <AddAuthServerDialog
           onClose={() => setAdding(false)}
@@ -295,34 +332,29 @@ export function AuthorizationView() {
       )}
 
       {removing && (
-        <Dialog
-          modal
-          tone="err"
-          cancel="Cancel"
-          confirm={removing.purpose === "workload" ? "Withdraw trust" : "Remove"}
+        <ConfirmModal permission="iam"
+          go={removing.purpose === "workload" ? "Withdraw trust" : "Remove"}
           title={removing.purpose === "workload" ? `Withdraw trust in ${removing.name || removing.id}?` : `Remove ${removing.name || removing.id}?`}
           loading={busy}
-          onConfirm={remove}
+          onGo={remove}
           onClose={() => !busy && setRemoving(null)}
         >
-          <span className="flex flex-col gap-2">
-            <span className="font-mono text-[11.5px] break-all text-fg">{removing.issuer}</span>
-            {removing.purpose === "workload" ? (
-              <span>
-                Its next token is refused
-                {removing.sessions ? `; ${removing.sessions === 1 ? "one connected service is" : `${removing.sessions.toLocaleString("en-GB")} connected services are`} cut off` : ""}.
+          <span className="font-mono text-[11.5px] break-all text-fg">{removing.issuer}</span>
+          {removing.purpose === "workload" ? (
+            <span className="text-[12.5px] leading-[1.55] text-dim">
+              Its next token is refused
+              {removing.sessions ? `; ${removing.sessions === 1 ? "one connected service is" : `${removing.sessions.toLocaleString("en-GB")} connected services are`} cut off` : ""}.
+            </span>
+          ) : (
+            removing.tool_servers !== undefined && (
+              <span className="text-[12.5px] leading-[1.55] text-dim">
+                {removing.tool_servers.length === 0
+                  ? "No tool server uses it."
+                  : `${removing.tool_servers.length === 1 ? "One tool server" : `${removing.tool_servers.length.toLocaleString("en-GB")} tool servers`} can no longer be called as the person.`}
               </span>
-            ) : (
-              removing.tool_servers !== undefined && (
-                <span>
-                  {removing.tool_servers.length === 0
-                    ? "No tool server uses it."
-                    : `${removing.tool_servers.length === 1 ? "One tool server" : `${removing.tool_servers.length.toLocaleString("en-GB")} tool servers`} can no longer be called as the person.`}
-                </span>
-              )
-            )}
-          </span>
-        </Dialog>
+            )
+          )}
+        </ConfirmModal>
       )}
     </div>
   );

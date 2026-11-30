@@ -1,10 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
 import { Figures } from "./section";
+import { ConfirmModal, DrillLink, DrillModal } from "./drill";
+import { useDoor } from "./pending";
+import { IssuerDetail } from "./authorization-parts";
+import type { AuthServerList } from "@/lib/api/pending";
 import {
   Card,
   EventLine,
@@ -53,8 +56,8 @@ export interface IamActions {
   gateAgent: (i: Identity) => void;
   disconnectServer: (i: Identity) => void;
   removeSecret: (i: Identity) => void;
-  /** Resolves true when the owner was saved. */
-  saveOwner: (i: Identity, draft: OwnerDraft) => Promise<boolean>;
+  /** Resolves null when the owner was saved, else the platform's refusal. */
+  saveOwner: (i: Identity, draft: OwnerDraft) => Promise<string | null>;
   runFinding: (f: Finding) => void;
   /** Hold out by signing out everywhere; `revokeKeys` revokes their API keys that still work in the same act. */
   signOut: (p: Person, revokeKeys?: boolean) => void;
@@ -73,12 +76,17 @@ const keyedAgent = (i: Identity): boolean => i.kind === "attached_agent" && i.fa
  * Records they create carry it, and the Costs page groups spend by it.
  * Setting it needs the iam permission (`PATCH /api/iam/users {sub, team}`).
  */
-function TeamLine({ sub, team, from }: { sub: string; team: string | null; from: string | null }) {
+function TeamLine({ sub, who, team, from }: { sub: string; who: string; team: string | null; from: string | null }) {
   const [shown, setShown] = useState<{ team: string | null; from: string | null }>({ team, from });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(team && from === "set" ? team : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const close = () => {
+    if (busy) return;
+    setEditing(false);
+    setError("");
+  };
   const save = async () => {
     setBusy(true);
     setError("");
@@ -94,19 +102,6 @@ function TeamLine({ sub, team, from }: { sub: string; team: string | null; from:
       setBusy(false);
     }
   };
-  if (editing)
-    return (
-      <span className="flex flex-wrap items-center gap-1.5">
-        <Input value={draft} onChange={setDraft} placeholder="Team name, or empty to clear" aria-label="Team" />
-        <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy} onClick={save}>
-          Save team
-        </Button>
-        <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setEditing(false)}>
-          Cancel
-        </Button>
-        {error && <span className="text-[11px] text-err">Not saved: {error}</span>}
-      </span>
-    );
   return (
     <span className="flex items-center gap-1.5">
       <span>
@@ -115,8 +110,91 @@ function TeamLine({ sub, team, from }: { sub: string; team: string | null; from:
       <Button size="sm" variant="solid" tone="neutral" permission="iam" onClick={() => setEditing(true)}>
         Set team
       </Button>
+      {editing && (
+        <DrillModal title={`Set the team of ${who}`} size="md" onClose={close}>
+          <form
+            className="flex flex-col gap-3 p-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <Field label="Team">
+              <Input value={draft} onChange={setDraft} placeholder="Team name, or empty to clear" aria-label="Team" />
+            </Field>
+            {error && <span className="text-[11.5px] leading-[1.5] text-err">Not saved: {error}</span>}
+            <span className="flex justify-end gap-2">
+              <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={close}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy}>
+                Save team
+              </Button>
+            </span>
+          </form>
+        </DrillModal>
+      )}
     </span>
   );
+}
+
+/**
+ * Who answers for a non-human identity, and why it exists, as a dialog over
+ * where it was asked (the roster's and a finding's "Assign owner", the Access
+ * card's "Change owner"). The same three fields and the same door as ever.
+ */
+export function OwnerDialog({ identity: i, busy, onSave, onClose }: { identity: Identity; busy: string; onSave: (i: Identity, draft: OwnerDraft) => Promise<string | null>; onClose: () => void }) {
+  const [draft, setDraft] = useState<OwnerDraft>({ owner: i.owner?.owner ?? "", purpose: i.owner?.purpose ?? "", review: i.owner?.review_due_at?.slice(0, 10) ?? "" });
+  const [refused, setRefused] = useState("");
+  const saving = busy === `owner:${i.id}`;
+  const save = async () => {
+    setRefused("");
+    const why = await onSave(i, draft);
+    if (why === null) onClose();
+    else setRefused(why);
+  };
+  return (
+    <DrillModal title={`${i.owner ? "Change the owner of" : "Assign an owner to"} ${i.name || i.id}`} subtitle={`${KIND_META[i.kind].label} · ${i.id}`} size="md" onClose={() => !saving && onClose()}>
+      <form
+        className="flex flex-col gap-3 p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Field label="Person">
+          <Input value={draft.owner} onChange={(v) => setDraft((d) => ({ ...d, owner: v }))} placeholder="Name or email" />
+        </Field>
+        <Field label="Purpose">
+          <Input value={draft.purpose} onChange={(v) => setDraft((d) => ({ ...d, purpose: v }))} placeholder="Why this identity exists" />
+        </Field>
+        <Field label="Review due" hint="YYYY-MM-DD; empty for none.">
+          <Input value={draft.review} onChange={(v) => setDraft((d) => ({ ...d, review: v }))} placeholder="YYYY-MM-DD" mono />
+        </Field>
+        {refused && <span className="text-[11.5px] leading-[1.5] text-err">Not saved: {refused}</span>}
+        <span className="flex justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={saving}>
+            Save
+          </Button>
+        </span>
+      </form>
+    </DrillModal>
+  );
+}
+
+/** The trusted issuer an identity signs in through, read from the authorization servers door; what it does not list is said, never filled in. */
+function IssuerLookup({ server, issuer, now }: { server: string; issuer: string; now: number }) {
+  const { answer } = useDoor<AuthServerList>("authServers");
+  if (answer === null) return <p className="px-4 py-3 text-[12px] text-faint">Reading the authorization servers…</p>;
+  if (answer.state === "pending") return <p className="px-4 py-3 text-[12px] text-faint">The authorization servers door is not connected.</p>;
+  if (answer.state === "error") return <p className="px-4 py-3 text-[12px] text-err">The authorization servers could not be read: {answer.message}</p>;
+  const all = Array.isArray(answer.data?.servers) ? answer.data.servers : [];
+  const s = all.find((x) => (server && (x.id === server || x.name === server)) || (issuer && x.issuer === issuer));
+  if (!s) return <p className="px-4 py-3 text-[12px] text-dim">No trusted issuer named {server || issuer || "—"} is on the list now.</p>;
+  return <IssuerDetail server={s} now={now} />;
 }
 
 function Fact({ k, children }: { k: string; children: React.ReactNode }) {
@@ -142,7 +220,10 @@ export function IdentityPage({
   actions,
   unread = false,
   keysOfPerson = null,
+  compact = false,
 }: {
+  /** Drawn in a modal whose header already names it: the glyph and the large name are left out. */
+  compact?: boolean;
   entry: Entry;
   findings: Finding[];
   /** The audit trail as the users door returned it; null while it has not answered. */
@@ -193,34 +274,74 @@ export function IdentityPage({
   const unowned = Boolean(i && !i.owner && i.status !== "revoked");
   const attention = findings.length + personIssues.length + (unowned ? 1 : 0);
 
-  const confirmPair = (go: string, onGo: () => void, loading: boolean) => (
-    <>
-      <Button size="sm" variant="solid" tone="err" permission="iam" loading={loading} onClick={onGo}>
-        {go}
-      </Button>
-      <Button
-        size="sm"
-        variant="solid"
-        tone="neutral"
-        onClick={() => {
-          setConfirming("");
-          setRevokeWithHold(false);
-        }}
-      >
-        Keep
-      </Button>
-    </>
-  );
+  const closeConfirm = () => {
+    setConfirming("");
+    setRevokeWithHold(false);
+  };
+  /** Each action that cannot be taken back asks first, in a dialog over where it was clicked. */
+  const confirmModal = (() => {
+    if (p && !self && !p.disabled_at && (confirming === "disable" || confirming === "signout")) {
+      const signout = confirming === "signout";
+      return (
+        <ConfirmModal permission="iam"
+          title={signout ? `Sign ${who} out everywhere?` : `Hold ${who} out?`}
+          go={signout ? (revokeWithHold ? "Sign out everywhere and revoke keys" : "Sign out everywhere") : revokeWithHold ? "Hold out and revoke keys" : "Hold out"}
+          loading={busy === `user:${p.sub}` || busy === `signout:${p.sub}`}
+          onClose={closeConfirm}
+          onGo={() => {
+            const revoke = revokeWithHold;
+            closeConfirm();
+            if (signout) actions.signOut(p, revoke);
+            else actions.setAccess(p, true, revoke);
+          }}
+        >
+          <span className="text-[12.5px] leading-[1.55] text-dim">{signout ? `Holds ${who} out: every request refused until let back.` : `Every request ${who} makes is refused until let back.`}</span>
+          <Checkbox
+            label={
+              keysOfPerson === null
+                ? "Also revoke their API keys"
+                : theirKeys.length
+                  ? `Also revoke their ${theirKeys.length === 1 ? "API key" : `${theirKeys.length} API keys`}: ${theirKeys.map((k) => k.name).join(", ")}`
+                  : "Also revoke their API keys (the register lists none that still work)"
+            }
+            checked={revokeWithHold}
+            onChange={setRevokeWithHold}
+          />
+        </ConfirmModal>
+      );
+    }
+    if (!i) return null;
+    if (confirming === "disconnect-service" && i.kind === "attached_agent")
+      return (
+        <ConfirmModal permission="iam" title={`Disconnect ${i.name}?`} go="Disconnect now" loading={busy === `service:${i.id}`} onClose={closeConfirm} onGo={() => { closeConfirm(); actions.disconnectService(i); }}>
+          <span className="text-[12.5px] leading-[1.55] text-dim">Every token issued to {i.name} until now is refused.</span>
+        </ConfirmModal>
+      );
+    if (confirming === "revoke" && i.kind === "api_key")
+      return (
+        <ConfirmModal permission="iam" title={`Revoke ${i.name}?`} go="Revoke now" loading={busy === `revoke:${i.id}`} onClose={closeConfirm} onGo={() => { closeConfirm(); actions.revokeKey(i); }}>
+          <span className="text-[12.5px] leading-[1.55] text-dim">
+            Anything using <Mono className="text-[11.5px]">{typeof i.facts.prefix === "string" ? `${i.facts.prefix}…` : i.id}</Mono> is refused; it cannot be restored.
+          </span>
+        </ConfirmModal>
+      );
+    if (confirming === "disconnect" && i.kind === "mcp_server")
+      return <ConfirmModal permission="iam" title={`Disconnect ${i.name} from the registry?`} go="Disconnect now" loading={busy === `disconnect:${i.id}`} onClose={closeConfirm} onGo={() => { closeConfirm(); actions.disconnectServer(i); }} />;
+    if (confirming === "remove" && i.kind === "vault_credential")
+      return <ConfirmModal permission="iam" title={`Remove \${secret:${i.id}} from the vault?`} go="Remove now" loading={busy === `secret:${i.id}`} onClose={closeConfirm} onGo={() => { closeConfirm(); actions.removeSecret(i); }} />;
+    return null;
+  })();
 
   const href = i ? recordHref(i) : null;
 
   return (
     <div className="flex flex-col gap-4">
+      {confirmModal}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <KindGlyph entry={entry} size="size-11 text-[15px]" />
+        {!compact && <KindGlyph entry={entry} size="size-11 text-[15px]" />}
         <div className="flex min-w-0 grow basis-[320px] flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] break-words">{entryName(entry)}</h1>
+            {!compact && <h1 className="min-w-0 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] break-words">{entryName(entry)}</h1>}
             <Tag>{kindLabel(entry)}</Tag>
             <Status tone={st.tone}>{st.label}</Status>
             {self && <Tag>you</Tag>}
@@ -230,15 +351,16 @@ export function IdentityPage({
               <>
                 {p.email && <span>{p.email}</span>}
                 <Mono className="text-[11px]">{p.sub}</Mono>
-                <TeamLine sub={p.sub} team={(p as { team?: string | null }).team ?? null} from={(p as { team_from?: string | null }).team_from ?? null} />
+                <TeamLine sub={p.sub} who={who} team={(p as { team?: string | null }).team ?? null} from={(p as { team_from?: string | null }).team_from ?? null} />
               </>
             ) : (
               <>
                 <Mono className="text-[11px]">{i!.id}</Mono>
+                {/* An agent opens its card in a modal above; any other record's page is a plain link. */}
                 {href && (
-                  <Link href={href} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                  <DrillLink href={href} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
                     Open {i!.kind === "workflow" ? "agent" : i!.kind === "vault_credential" ? "settings" : KIND_META[i!.kind].label.toLowerCase()}
-                  </Link>
+                  </DrillLink>
                 )}
               </>
             )}
@@ -253,39 +375,6 @@ export function IdentityPage({
               <Button size="sm" variant="solid" tone="ok" permission="iam" loading={busy === `user:${p.sub}`} onClick={() => actions.setAccess(p, false)}>
                 Let back in
               </Button>
-            ) : confirming === "disable" || confirming === "signout" ? (
-              <span className="flex max-w-[460px] flex-col items-end gap-1.5">
-                <span className="text-right text-[11.5px] leading-[1.5] text-dim">
-                  {confirming === "signout" ? `Holds ${who} out: every request refused until let back.` : `Every request ${who} makes is refused until let back.`}
-                </span>
-                <span className="flex flex-col items-end gap-0.5">
-                  <Checkbox
-                    label={
-                      keysOfPerson === null
-                        ? "Also revoke their API keys"
-                        : theirKeys.length
-                          ? `Also revoke their ${theirKeys.length === 1 ? "API key" : `${theirKeys.length} API keys`}: ${theirKeys.map((k) => k.name).join(", ")}`
-                          : "Also revoke their API keys (the register lists none that still work)"
-                    }
-                    checked={revokeWithHold}
-                    onChange={setRevokeWithHold}
-                  />
-                </span>
-                <span className="flex gap-1.5">
-                  {confirmPair(
-                    confirming === "signout" ? (revokeWithHold ? "Sign out everywhere and revoke keys" : "Sign out everywhere") : revokeWithHold ? "Hold out and revoke keys" : "Hold out",
-                    () => {
-                      const how = confirming;
-                      const revoke = revokeWithHold;
-                      setConfirming("");
-                      setRevokeWithHold(false);
-                      if (how === "signout") actions.signOut(p, revoke);
-                      else actions.setAccess(p, true, revoke);
-                    },
-                    busy === `user:${p.sub}` || busy === `signout:${p.sub}`,
-                  )}
-                </span>
-              </span>
             ) : (
               <>
                 {p.sessions > 0 && (
@@ -304,48 +393,31 @@ export function IdentityPage({
               {i.status === "blocked" ? "Unblock" : "Block"}
             </Button>
           )}
-          {i?.kind === "attached_agent" &&
-            !keyedAgent(i) &&
-            (confirming === "disconnect-service" ? (
-              <span className="flex max-w-[460px] flex-col items-end gap-1.5">
-                <span className="text-right text-[11.5px] leading-[1.5] text-dim">Every token issued to {i.name} until now is refused.</span>
-                <span className="flex gap-1.5">{confirmPair("Disconnect now", () => { setConfirming(""); actions.disconnectService(i); }, busy === `service:${i.id}`)}</span>
-              </span>
-            ) : (
-              <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `service:${i.id}`} onClick={() => setConfirming("disconnect-service")}>
-                Disconnect
+          {i?.kind === "attached_agent" && !keyedAgent(i) && (
+            <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `service:${i.id}`} onClick={() => setConfirming("disconnect-service")}>
+              Disconnect
+            </Button>
+          )}
+          {i?.kind === "api_key" && i.status === "active" && (
+            <>
+              <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy === `rotate:${i.id}`} onClick={() => actions.rotateKey(i)}>
+                Rotate
               </Button>
-            ))}
-          {i?.kind === "api_key" &&
-            i.status === "active" &&
-            (confirming === "revoke" ? (
-              confirmPair("Revoke now", () => { setConfirming(""); actions.revokeKey(i); }, busy === `revoke:${i.id}`)
-            ) : (
-              <>
-                <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy === `rotate:${i.id}`} onClick={() => actions.rotateKey(i)}>
-                  Rotate
-                </Button>
-                <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `revoke:${i.id}`} onClick={() => setConfirming("revoke")}>
-                  Revoke
-                </Button>
-              </>
-            ))}
-          {i?.kind === "mcp_server" &&
-            (confirming === "disconnect" ? (
-              confirmPair("Disconnect now", () => { setConfirming(""); actions.disconnectServer(i); }, busy === `disconnect:${i.id}`)
-            ) : (
-              <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `disconnect:${i.id}`} onClick={() => setConfirming("disconnect")}>
-                Disconnect
+              <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `revoke:${i.id}`} onClick={() => setConfirming("revoke")}>
+                Revoke
               </Button>
-            ))}
-          {i?.kind === "vault_credential" &&
-            (confirming === "remove" ? (
-              confirmPair("Remove now", () => { setConfirming(""); actions.removeSecret(i); }, busy === `secret:${i.id}`)
-            ) : (
-              <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `secret:${i.id}`} onClick={() => setConfirming("remove")}>
-                Remove
-              </Button>
-            ))}
+            </>
+          )}
+          {i?.kind === "mcp_server" && (
+            <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `disconnect:${i.id}`} onClick={() => setConfirming("disconnect")}>
+              Disconnect
+            </Button>
+          )}
+          {i?.kind === "vault_credential" && (
+            <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === `secret:${i.id}`} onClick={() => setConfirming("remove")}>
+              Remove
+            </Button>
+          )}
         </span>
       </div>
 
@@ -456,8 +528,8 @@ export function IdentityPage({
 
 /** A non-human identity's access: what it may reach and how, and who answers for it. */
 function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, actions }: { identity: Identity; now: number; busy: string; ownerStoreDown: boolean; editOwner: boolean; actions: IamActions }) {
+  /** The owner dialog; open at once when the address asked for it (`&owner=1`). */
   const [editing, setEditing] = useState(editOwner && i.status !== "revoked");
-  const [draft, setDraft] = useState<OwnerDraft>({ owner: i.owner?.owner ?? "", purpose: i.owner?.purpose ?? "", review: i.owner?.review_due_at?.slice(0, 10) ?? "" });
   const f = i.facts;
   const facts: { k: string; v: React.ReactNode }[] = [];
   const text = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -508,9 +580,16 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
       {
         k: "Trusted through",
         v: (
-          <Link href="/authorization" className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-            {text(f.server)}
-          </Link>
+          <DrillLink
+            href="/authorization"
+            title={text(f.server) || "Trusted issuer"}
+            subtitle="Authorization server"
+            size="md"
+            modal={() => <IssuerLookup server={text(f.server)} issuer={text(f.issuer)} now={now} />}
+            className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+          >
+            {text(f.server) || "—"}
+          </DrillLink>
         ),
       },
       { k: "First signed in", v: when(f.first_seen, "not yet") },
@@ -538,10 +617,6 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
   }
   if (i.kind === "vault_credential") facts.push({ k: "Referenced by", v: list(f.referenced_by).join(", ") || "no spec" }, { k: "Declared users", v: list(f.declared_users).join(", ") || "none" }, { k: "Value set", v: f.set ? "yes" : "no" });
 
-  const save = async () => {
-    if (await actions.saveOwner(i, draft)) setEditing(false);
-  };
-
   return (
     <Card id="access" title="Access" meta={i.kind === "workflow" || i.kind === "attached_agent" ? "what it may call, and who answers for it" : "what it gives access to, and who answers for it"}>
       <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -559,56 +634,26 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
             </Fact>
           ))}
         </div>
-        <form
-          id="owner"
-          className="flex flex-col gap-2.5 bg-surface px-4 py-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
+        <div id="owner" className="flex flex-col gap-2.5 bg-surface px-4 py-3">
           <span className="text-[11px] font-medium text-faint">Owner and purpose</span>
-          {editing ? (
-            <>
-              <Field label="Person">
-                <Input value={draft.owner} onChange={(v) => setDraft((d) => ({ ...d, owner: v }))} placeholder="Name or email" />
-              </Field>
-              <Field label="Purpose">
-                <Input value={draft.purpose} onChange={(v) => setDraft((d) => ({ ...d, purpose: v }))} placeholder="Why this identity exists" />
-              </Field>
-              <Field label="Review due" hint="YYYY-MM-DD; empty for none.">
-                <Input value={draft.review} onChange={(v) => setDraft((d) => ({ ...d, review: v }))} placeholder="YYYY-MM-DD" mono />
-              </Field>
-              <span className="flex gap-2">
-                <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy === `owner:${i.id}`}>
-                  Save
-                </Button>
-                <Button size="sm" variant="solid" tone="err" onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
-              </span>
-            </>
-          ) : (
-            <>
-              {i.owner ? <OwnerChip owner={i.owner} /> : <span className="text-[12px] text-warn">No owner.</span>}
-              {i.owner && (f.owner_from === "minted" || f.owner_from === "saved") && (
-                <span className="text-[11.5px] leading-[1.5] text-faint">Owner by default: the person who {f.owner_from === "minted" ? "minted it" : "first saved it"}.</span>
-              )}
-              {i.owner?.review_due_at && (
-                <span className="text-[11.5px] text-dim">
-                  Review due {i.owner.review_due_at.slice(0, 10)} · set by {i.owner.updated_by} {ago(i.owner.updated_at, now)}
-                </span>
-              )}
-              {i.status !== "revoked" && (
-                <Button size="sm" variant="solid" tone={i.owner ? "neutral" : "warn"} permission="iam" className="w-fit" onClick={() => setEditing(true)} disabled={ownerStoreDown}>
-                  {i.owner ? "Change owner" : "Assign owner"}
-                </Button>
-              )}
-              {ownerStoreDown && (<span className="text-[11.5px] leading-[1.5] text-faint">Owners cannot be saved: their table is not reachable.</span>)}
-            </>
+          {i.owner ? <OwnerChip owner={i.owner} /> : <span className="text-[12px] text-warn">No owner.</span>}
+          {i.owner && (f.owner_from === "minted" || f.owner_from === "saved") && (
+            <span className="text-[11.5px] leading-[1.5] text-faint">Owner by default: the person who {f.owner_from === "minted" ? "minted it" : "first saved it"}.</span>
           )}
-        </form>
+          {i.owner?.review_due_at && (
+            <span className="text-[11.5px] text-dim">
+              Review due {i.owner.review_due_at.slice(0, 10)} · set by {i.owner.updated_by} {ago(i.owner.updated_at, now)}
+            </span>
+          )}
+          {i.status !== "revoked" && (
+            <Button size="sm" variant="solid" tone={i.owner ? "neutral" : "warn"} permission="iam" className="w-fit" onClick={() => setEditing(true)} disabled={ownerStoreDown}>
+              {i.owner ? "Change owner" : "Assign owner"}
+            </Button>
+          )}
+          {ownerStoreDown && (<span className="text-[11.5px] leading-[1.5] text-faint">Owners cannot be saved: their table is not reachable.</span>)}
+        </div>
       </div>
+      {editing && <OwnerDialog identity={i} busy={busy} onSave={actions.saveOwner} onClose={() => setEditing(false)} />}
     </Card>
   );
 }

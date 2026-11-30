@@ -1,15 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button, Status, Tag } from "./ui";
 import { Dialog } from "./overlays";
 import { Section } from "./section";
 import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { RegisterDialog, tierLabel } from "./use-cases-dialog";
+import { RegisterDialog, TIER_CHOICES, tierLabel } from "./use-cases-dialog";
+import { useDrill } from "./drill";
+import { Facts } from "./workload-parts";
+import { WorkloadLink } from "./workload-tabs";
 import { DATA_CLASS_TONE } from "@/lib/bom";
-import { otherOffers, workloadHref } from "@/lib/workloads";
+import { otherOffers } from "@/lib/workloads";
 import { WORKLOADS, ask, type Answer, type Door, type UseCase, type UseCaseChange, type UseCaseGate, type UseCaseList, type UseCaseState, type WorkloadList } from "@/lib/api/pending";
 
 /**
@@ -24,6 +26,9 @@ import { WORKLOADS, ask, type Answer, type Door, type UseCase, type UseCaseChang
  *
  * Its doors are `useCases`, `useCaseRegister` and `useCase` in
  * lib/api/pending.ts. No row is ever made up.
+ *
+ * A use case's name opens it in a modal, its workload opens the workload in
+ * a modal, and registering, sending for approval and approving are dialogs.
  */
 
 type Notice = { tone: "ok" | "err"; text: string } | { door: Door };
@@ -62,12 +67,49 @@ function Gate({ gate: g }: { gate: UseCaseGate }) {
   );
 }
 
+/** Who answers for a use case, as recorded. */
+const ownerText = (u: UseCase): string => (u.owner ? u.owner.name || u.owner.email || u.owner.sub : "");
+
+/** One use case in a modal, from the row the register already gave. */
+function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadName: (id: string) => string }) {
+  const s = STATE[u.state] ?? { tone: "neutral" as const, label: String(u.state) };
+  const classes = Array.isArray(u.data_classes) ? u.data_classes : [];
+  const gates = Array.isArray(u.gates) ? u.gates : [];
+  const tier = TIER_CHOICES.find((t) => t.value === u.autonomy);
+  return (
+    <div className="flex flex-col gap-4 p-4" data-use-case={u.id}>
+      <Facts
+        items={[
+          { k: "State", v: <span className="flex flex-wrap items-center gap-2"><Status tone={s.tone}>{s.label}</Status>{u.state === "approved" && u.approved_by && <span className="text-[11.5px] text-faint">by {u.approved_by.name || u.approved_by.email || u.approved_by.sub}</span>}</span> },
+          { k: "Owner", v: u.owner ? <span>{ownerText(u)}{(u.owner.team || (u.owner.name && u.owner.email)) && <span className="text-faint"> · {u.owner.team || u.owner.email}</span>}</span> : <span className="text-faint">not recorded</span> },
+          { k: "Data classes", v: classes.length ? <span className="flex flex-wrap gap-1">{classes.map((c) => <Tag key={c} tone={DATA_CLASS_TONE[c] ?? "neutral"}>{c}</Tag>)}</span> : <span className="text-faint">none declared</span> },
+          { k: "Autonomy level", v: u.autonomy ? <span>{tierLabel(u.autonomy)}{tier?.means && <span className="text-faint"> · {tier.means}</span>}</span> : <span className="text-faint">not set</span> },
+          { k: "Workload", v: u.workload ? <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">{workloadName(u.workload)}</WorkloadLink> : <span className="text-faint">not set</span> },
+        ]}
+      />
+      <div className="flex flex-col gap-2">
+        <span className="text-[11px] font-semibold text-dim">Gates</span>
+        {gates.length ? (
+          <ul className="flex flex-col gap-2.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-[12px]">
+            {gates.map((g, i) => (
+              <Gate key={`${g.name}:${i}`} gate={g} />
+            ))}
+          </ul>
+        ) : (
+          <span className="text-[12px] text-faint">No gate: no run waits for a person.</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function UseCases({ workloads, calm }: { /** The workloads door's answer, for the names of the workloads a use case can use. */ workloads: Answer<WorkloadList> | null; /** The page already says nothing is connected: say what will appear, and no more. */ calm: boolean }) {
   const { answer, reload } = useDoor<UseCaseList>("useCases");
   const [registering, setRegistering] = useState(false);
   const [moving, setMoving] = useState<{ useCase: UseCase; to: UseCaseState } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const drill = useDrill();
 
   const connected = answer?.state === "ok";
   const rows = useMemo(() => {
@@ -164,7 +206,13 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                   <tr key={u.id} className="border-b border-line align-top last:border-b-0">
                     <td className="max-w-[220px] py-2.5 pr-3 pl-4">
                       <span className="flex flex-col gap-0.5">
-                        <span className="text-[12.5px] font-medium break-words text-fg">{u.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => drill.open(<UseCaseBody useCase={u} workloadName={workloadName} />, { title: u.name, subtitle: <span className="font-mono text-[10.5px]">{u.id}</span>, size: "md" })}
+                          className="focusable w-fit cursor-pointer rounded-sm text-left text-[12.5px] font-medium break-words text-fg hover:underline"
+                        >
+                          {u.name}
+                        </button>
                         <span className="truncate font-mono text-[10.5px] text-faint">{u.id}</span>
                       </span>
                     </td>
@@ -194,9 +242,9 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                     <td className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint">not set</span>}</td>
                     <td className="max-w-[170px] px-3 py-2.5">
                       {u.workload ? (
-                        <Link href={workloadHref(u.workload)} className="focusable rounded-sm text-fg hover:underline">
+                        <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg hover:underline">
                           {workloadName(u.workload)}
-                        </Link>
+                        </WorkloadLink>
                       ) : (
                         <span className="text-faint">not set</span>
                       )}
@@ -238,6 +286,7 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
         </div>
       )}
 
+      {drill.element}
       {registering && (
         <RegisterDialog
           workloads={workloadChoices}

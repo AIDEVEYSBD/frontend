@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button, Mono, Tag } from "./ui";
 import { Field, Textarea } from "./forms";
 import { DigestChip } from "./digest-chip";
+import { DrillModal } from "./drill";
 import { Skeleton } from "./loaders";
 import { setSystemPrompt, systemPrompts, type Application, type PromptHistory } from "@/lib/api/l4";
 
@@ -72,7 +73,7 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
           {history?.says ? "none for this application" : history ? `${history.count} version${history.count === 1 ? "" : "s"}` : "the prompt the gateway puts first"}
         </span>
         <span className="grow" />
-        {history && !history.says && !editing && (
+        {history && !history.says && (
           <Button
             size="sm"
             variant="solid"
@@ -109,23 +110,34 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
               : "—"}
           </p>
 
+          {/* Changing the prompt opens over the page; a refusal is said inside it. */}
           {editing && (
-            <div className="flex flex-col gap-3 border-b border-line px-4 py-3">
-              <Field label="New system prompt" hint="Recorded under your name. Empty clears the prompt.">
-                <Textarea rows={5} value={draft} onChange={setDraft} disabled={busy} />
-              </Field>
-              <span className="flex items-center gap-2">
-                <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={draft.trim() === (current?.prompt ?? "").trim()} onClick={record}>
-                  Record version {(history.versions[0]?.version ?? 0) + 1}
-                </Button>
-                <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
-              </span>
-            </div>
+            <DrillModal
+              title="Change the system prompt"
+              subtitle={`${app.name} · recorded under your name as a new version`}
+              size="lg"
+              onClose={() => {
+                if (!busy) setEditing(false);
+              }}
+            >
+              <div className="flex flex-col gap-3 p-4">
+                <Field label="New system prompt" hint="Empty clears the prompt.">
+                  <Textarea rows={8} value={draft} onChange={setDraft} disabled={busy} />
+                </Field>
+                {error && <p className="text-[11.5px] text-err" role="alert">{error}</p>}
+                <span className="flex items-center gap-2">
+                  <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={draft.trim() === (current?.prompt ?? "").trim()} onClick={record}>
+                    Record version {(history.versions[0]?.version ?? 0) + 1}
+                  </Button>
+                  <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setEditing(false)}>
+                    Cancel
+                  </Button>
+                </span>
+              </div>
+            </DrillModal>
           )}
           {receipt && <p className="border-b border-line px-4 py-2 text-[11.5px] text-ok">{receipt}</p>}
-          {error && <p className="border-b border-line px-4 py-2 text-[11.5px] text-err">{error}</p>}
+          {error && !editing && <p className="border-b border-line px-4 py-2 text-[11.5px] text-err">{error}</p>}
 
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[11.5px]">

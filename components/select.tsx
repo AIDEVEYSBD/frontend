@@ -385,6 +385,8 @@ export function PickMany<T extends string>({
     switch (e.key) {
       case "Escape":
       case "Tab":
+        // Escape closes the list only: a modal around it sees the key as taken (as `Pick` does). Tab moves on as usual.
+        if (e.key === "Escape") e.preventDefault();
         setOpen(false);
         trigger.current?.focus();
         break;

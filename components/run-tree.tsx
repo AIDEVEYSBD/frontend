@@ -2,12 +2,14 @@
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Button, RUN_STATE, Status, Tag, type Tone } from "./ui";
+import { Button, Mono, RUN_STATE, Status, Tag, type Tone } from "./ui";
 import { KillDialog } from "./kill-dialog";
 import { RunSourceTag } from "./run-source";
 import { RunAuthorityPanel } from "./run-authority";
+import { DrillLink, DrillModal } from "./drill";
 import { DoorError } from "@/lib/api/l5";
+import { listPeers, type Peer } from "@/lib/api/l7b";
+import { PEER_STATUS_META } from "@/lib/peers";
 import { getRunTree, killRefusalOf, killRun, type KillReceipt, type KillRefusal, type Reached, type RunTree, type TreeNode } from "@/lib/api/l7";
 import {
   alreadySummary,
@@ -44,8 +46,9 @@ import {
  * panel draws all of it as one outline under the root, each node with its
  * own figures (nothing counted twice) and, where it set anything off, the
  * total under it; the header carries the rollup to the orchestrator, and
- * where the refusals happened. Only a record opens a run page: a sub-run and
- * a peer task are shown, never linked. A replayed run whose tree still has
+ * where the refusals happened. Only a record opens: its run card over the
+ * page, whose Open page goes to the run; a sub-run and a peer task are shown,
+ * never linked. A row's authority opens over the page too. A replayed run whose tree still has
  * runs in flight offers the kill that reaches them (the door answers
  * `delivery: tree` when the run itself has ended). Shown in the theater
  * under both views, the transcript and the agents board.
@@ -111,6 +114,7 @@ function NodeRow({ row }: { row: TreeRow }) {
   // peer's task runs under the peer's own.
   const inherits = n.parent !== null && n.kind !== "peer";
   const [authority, setAuthority] = useState(false);
+  const closeAuthority = useCallback(() => setAuthority(false), []);
   return (
     <div className={`flex min-w-0 items-stretch gap-0 px-3 ${row.asked ? "bg-run-bg/50" : ""}`}>
       <Guides row={row} />
@@ -120,9 +124,9 @@ function NodeRow({ row }: { row: TreeRow }) {
             <Tag tone={KIND_TONE[n.kind]}>{nodeKindLabel(n)}</Tag>
           </span>
           {href ? (
-            <Link href={href} className="focusable min-w-0 truncate rounded-sm text-[12.5px] font-semibold text-fg hover:underline" title={`Open run ${n.run}`}>
+            <DrillLink href={href} className="focusable min-w-0 truncate rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
               {title}
-            </Link>
+            </DrillLink>
           ) : (
             <span className="min-w-0 truncate text-[12.5px] font-semibold text-fg" title={nodeLinkText(n)}>
               {title}
@@ -156,15 +160,18 @@ function NodeRow({ row }: { row: TreeRow }) {
           </span>
         )}
         {inherits && (
-          <Button size="sm" variant="outline" onClick={() => setAuthority(!authority)}>
-            {authority ? "Hide authority" : "Authority"}
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setAuthority(true)}>
+            Authority
           </Button>
         )}
         {n.error && <span className="w-full truncate pl-0.5 text-[10.5px] text-err" title={n.error}>{n.error}</span>}
         {inherits && authority && (
-          <div className="w-full min-w-0 pt-1 pb-1.5" aria-label={`Authority ${n.run} ran under`}>
-            <RunAuthorityPanel run={n.run} />
-          </div>
+          // Go to page is the run's own page, left out on the row of the run already open.
+          <DrillModal title={`Authority ${title} ran under`} subtitle={n.run} size="lg" href={row.asked ? undefined : (href ?? undefined)} onClose={closeAuthority}>
+            <div className="p-4">
+              <RunAuthorityPanel run={n.run} />
+            </div>
+          </DrillModal>
         )}
       </div>
     </div>
@@ -179,16 +186,23 @@ function ReachedRow({ r }: { r: Reached }) {
     <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line/70 px-4 py-1.5 last:border-b-0" style={{ paddingLeft: 16 + Math.min(6, r.depth) * 16 }}>
       <Tag tone={r.kind === "sub_run" ? "queue" : r.kind === "job" ? "warn" : peerTask ? (r.delivery === "a2a" ? "run" : "err") : "neutral"}>{reachedKindLabel(r)}</Tag>
       {peerTask && peer ? (
-        <Link href={`/configuration#peer-${encodeURIComponent(peer)}`} className="focusable rounded-sm text-[12px] font-medium text-fg hover:underline" title={`${peer} in the peer registry`}>
+        <DrillLink
+          href={`/configuration#peer-${encodeURIComponent(peer)}`}
+          title={peer}
+          subtitle="In the peer registry"
+          size="md"
+          modal={() => <PeerBody id={peer} />}
+          className="focusable rounded-sm text-[12px] font-medium text-fg hover:underline"
+        >
           {peer}
-        </Link>
+        </DrillLink>
       ) : (
         <span className="text-[12px] font-medium text-fg">{r.agent || "—"}</span>
       )}
       {isRecordReached(r) ? (
-        <Link href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+        <DrillLink href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
           {r.run}
-        </Link>
+        </DrillLink>
       ) : (
         <span className="tnum font-mono min-w-0 truncate text-[10.5px] text-faint" title={r.run}>
           {r.kind === "job" ? `job ${r.run}` : peerTask && r.task_id ? `task ${r.task_id}` : r.run}
@@ -210,10 +224,57 @@ function ReachedRow({ r }: { r: Reached }) {
   );
 }
 
+/** A peer a kill reached, as the registry holds it: its address, status, classes and last card fetch. */
+function PeerBody({ id }: { id: string }) {
+  const [got, setGot] = useState<{ peer: Peer | null; error: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    listPeers()
+      .then((r) => live && setGot({ peer: r.peers.find((p) => p.id === id) ?? null, error: "" }))
+      .catch((e: Error) => live && setGot({ peer: null, error: e.message }));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  if (!got) return <p className="p-4 text-[12px] text-faint">Reading the peer registry…</p>;
+  if (got.error) return <div className="p-4"><Failure what="The peer registry could not be read" message={got.error} /></div>;
+  const p = got.peer;
+  if (!p) return <p className="p-4 text-[12px] text-faint">No peer {id} is in the registry.</p>;
+  const meta = PEER_STATUS_META[p.status];
+  const row = (k: string, v: React.ReactNode) => (
+    <>
+      <dt className="text-faint">{k}</dt>
+      <dd className="min-w-0 break-words text-fg">{v}</dd>
+    </>
+  );
+  return (
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 p-4 text-[12px]">
+      {row("Name", p.label || p.id)}
+      {row("Status", <span title={meta?.means} className="inline-flex"><Tag tone={meta?.tone ?? "neutral"} solid={meta?.alarming}>{meta?.label ?? p.status}</Tag></span>)}
+      {row("Address", <Mono className="text-[11px]">{p.url || "—"}</Mono>)}
+      {row("Calls in as", <Mono className="text-[11px]">{p.agent || "—"}</Mono>)}
+      {row("Returns", p.data_class || "undeclared")}
+      {row("May be handed", p.max_data_class ? `up to ${p.max_data_class}` : "no limit here")}
+      {row("Registered", `${p.added_by || "—"}${p.added_at ? `, ${p.added_at.replace("T", " ").slice(0, 16)}` : ""}`)}
+      {row(
+        "Last card fetch",
+        p.last_fetch ? (
+          <span className={p.last_fetch.ok ? "text-fg" : "text-err"}>
+            {p.last_fetch.ok ? "fetched" : `failed: ${p.last_fetch.error || "no reason recorded"}`}
+            {p.last_fetch.at ? `, ${p.last_fetch.at.replace("T", " ").slice(0, 16)}` : ""}
+          </span>
+        ) : (
+          "never fetched"
+        ),
+      )}
+    </dl>
+  );
+}
+
 /**
  * Whom a kill reached and how: the receipt `POST /api/runs/{id}/kill`
  * answers. A task a run in the tree handed a peer is a row of its own
- * (`peer_task`): the peer by its registry id, linked to its row on Configuration, the
+ * (`peer_task`): the peer by its registry id, opening its registry row over the page, the
  * task's id at the peer, and, when the signed cancel did not reach it, why.
  * What an earlier kill is still stopping (`already`) is listed apart, with
  * that kill: nothing was thrown at it again.
@@ -297,9 +358,9 @@ export function RunTreeBody({ tree, footer }: { tree: RunTree; footer?: React.Re
         {tree.asked !== tree.root && (
           <p className="border-b border-line px-4 py-1.5 text-[11px] text-faint">
             Orchestrator:{" "}
-            <Link href={`/runs?id=${encodeURIComponent(tree.root)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+            <DrillLink href={`/runs?id=${encodeURIComponent(tree.root)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
               {root?.agent ? `${root.agent} · ${tree.root}` : tree.root}
-            </Link>
+            </DrillLink>
             {asked ? ` · this run is ${asked.depth} level${asked.depth === 1 ? "" : "s"} below` : ""}
           </p>
         )}

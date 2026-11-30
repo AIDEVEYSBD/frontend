@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button, Status, type Tone } from "./ui";
 import { Banner } from "./overlays";
 import { RunLink, count, runStateMeta, shortWhen } from "./finding-marks";
-import { Card, Facts, Note } from "./workload-parts";
+import { Card, DrillButton, Facts, Note } from "./workload-parts";
+import { RecordModal } from "./drill";
 import { api, errorText } from "@/lib/api/client";
 import { soon } from "@/lib/soon";
 import { RUN_PHASES, readRun, runIsOpen, type RunLike, type RunPhase, type RunReading } from "@/lib/workloads";
@@ -293,9 +294,9 @@ export function FirstRun({ run }: { run: string }) {
                 </Button>
               </>
             )}
-            <Button size="sm" variant="solid" tone="neutral" href={runHref}>
+            <DrillButton href={runHref} modal={(close) => <RecordModal href={runHref} onClose={close} />}>
               Open the run
-            </Button>
+            </DrillButton>
           </div>
           {r.phase === "gate" && <Note>Answered in Approvals; this step moves on by itself.</Note>}
         </>

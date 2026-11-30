@@ -9,6 +9,7 @@ import { Button, Mono, Status, Tag } from "./ui";
 import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { DigestChip } from "./digest-chip";
+import { ConfirmModal, DrillModal } from "./drill";
 import { dataClassChoices } from "@/lib/bom";
 import { soon } from "@/lib/soon";
 import { controlLabel } from "@/lib/guardrails";
@@ -198,13 +199,12 @@ function RegisterPeerForm({ onAdded, onCancel }: { onAdded: (p: Peer) => void; o
 
   return (
     <form
-      className="flex flex-col gap-2.5 border-b border-line bg-raise/40 px-4 py-3"
+      className="flex flex-col gap-2.5 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <span className="text-[12px] font-semibold text-fg">Register a peer</span>
       <div className="flex flex-wrap items-end gap-2">
         <label className={cell}>
           <span className="text-[10.5px] text-ghost">Name</span>
@@ -324,30 +324,35 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
           Changed on the Policy page
         </Link>
         <span className="grow" />
-        {confirming ? (
-          <span className="inline-flex items-center gap-1.5">
-            <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === "delete"} onClick={() => act("delete")}>
-              Delete now
-            </Button>
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
-          </span>
-        ) : (
-          <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-            {p.status !== "approved" && (
-              <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!access.ok || busy !== null} loading={busy === "approve"} onClick={() => act("approve")}>
-                {p.status === "changed" ? "Approve new card" : "Approve"}
-              </Button>
-            )}
-            <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null} loading={busy === "rescan"} onClick={() => act("rescan")}>
-              Rescan
-            </Button>
-            <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null} onClick={() => setConfirming(true)}>
-              Delete
-            </Button>
-          </span>
+        {confirming && (
+          <ConfirmModal
+            title={`Delete ${p.label}?`}
+            go="Delete now"
+            permission="configure"
+            loading={busy === "delete"}
+            onGo={() => void act("delete")}
+            onClose={() => {
+              setConfirming(false);
+              setError(null);
+            }}
+          >
+            <Mono className="block truncate text-[10.5px] text-faint">{p.url}</Mono>
+            {error && <Refusal error={error} />}
+          </ConfirmModal>
         )}
+        <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+          {p.status !== "approved" && (
+            <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!access.ok || busy !== null} loading={busy === "approve"} onClick={() => act("approve")}>
+              {p.status === "changed" ? "Approve new card" : "Approve"}
+            </Button>
+          )}
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null} loading={busy === "rescan"} onClick={() => act("rescan")}>
+            Rescan
+          </Button>
+          <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null} onClick={() => setConfirming(true)}>
+            Delete
+          </Button>
+        </span>
       </div>
       {p.status !== "approved" && !access.ok && access.reason && <span className="-mt-1 self-end text-[11px] text-warn">{access.reason}</span>}
 
@@ -509,22 +514,23 @@ export function PeerList({ peers, twoPerson, me, error, refresh }: { peers: Peer
           </>
         )}
         <span className="grow" />
-        {!adding && (
-          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={addDoor.off} title={addDoor.why} onClick={() => setAdding(true)}>
-            Register a peer
-          </Button>
-        )}
+        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={addDoor.off} title={addDoor.why} onClick={() => setAdding(true)}>
+          Register a peer
+        </Button>
       </div>
 
+      {/* Registering opens over the list; the row it adds is announced under the counts. */}
       {adding && (
-        <RegisterPeerForm
-          onCancel={() => setAdding(false)}
-          onAdded={(p) => {
-            setAdded(p);
-            setAdding(false);
-            refresh();
-          }}
-        />
+        <DrillModal title="Register a peer" subtitle="Its agent card is fetched and pinned; it waits for an approval." size="lg" onClose={() => setAdding(false)}>
+          <RegisterPeerForm
+            onCancel={() => setAdding(false)}
+            onAdded={(p) => {
+              setAdded(p);
+              setAdding(false);
+              refresh();
+            }}
+          />
+        </DrillModal>
       )}
       {added && (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/40 px-4 py-2">

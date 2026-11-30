@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Banner, EmptyState } from "./overlays";
@@ -10,6 +9,7 @@ import { Chips, FilterBar, SearchBox, type Chip } from "./filters";
 import { Figures, PageHeader, Section } from "./section";
 import { WindowPick, winMs, type Win } from "./window-pick";
 import { ApproveDialog } from "./approve";
+import { DrillLink } from "./drill";
 import { PausedAtBudget, holdsOf } from "./paused-at-budget";
 import { useDoor, Failure } from "./pending";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
@@ -26,7 +26,7 @@ import type { BudgetHoldList } from "@/lib/api/pending";
  * The queue is the approvals door's inbox (`GET /api/approvals`, the same
  * read the Control page's inbox and the attention queue make), ordered by
  * what runs out first: overdue, then the nearest deadline, then the longest
- * wait. A row opens the same dialog every other answer goes through
+ * wait. A row opens, over the page, the same dialog every other answer goes through
  * (components/approve.tsx); a person whose roles do not match a gate's
  * approvers sees which role it needs, on the row and in the dialog.
  *
@@ -279,9 +279,12 @@ export function ApprovalsView() {
                       <td className="max-w-[240px] px-3 py-2.5">
                         <span className="flex flex-col gap-0.5">
                           <span className="truncate text-[12.5px] font-medium text-fg">{g.agent}</span>
-                          <Link href={`/runs?id=${encodeURIComponent(g.run)}`} onClick={(e) => e.stopPropagation()} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-                            {g.run}
-                          </Link>
+                          {/* The run's card opens over the page; the row (which opens the answer) does not hear the click. */}
+                          <span className="flex min-w-0" onClick={(e) => e.stopPropagation()}>
+                            <DrillLink href={`/runs?id=${encodeURIComponent(g.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                              {g.run}
+                            </DrillLink>
+                          </span>
                         </span>
                       </td>
                       <td className="max-w-[340px] px-3 py-2.5">
@@ -375,9 +378,9 @@ export function ApprovalsView() {
                       <td className="max-w-[240px] px-3 py-2.5">
                         <span className="flex flex-col gap-0.5">
                           <span className="truncate font-medium text-fg">{d.agent}</span>
-                          <Link href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                          <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
                             {d.run}
-                          </Link>
+                          </DrillLink>
                         </span>
                       </td>
                       <td className="px-3 py-2.5">

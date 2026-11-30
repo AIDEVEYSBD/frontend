@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { Button } from "./ui";
 import { CURRENT_USER } from "@/lib/user";
 import { useSession } from "@/lib/use-session";
@@ -111,8 +111,9 @@ export function AssistantThread({ chat, size }: { chat: AssistantChat; size: Siz
               <Working t={t} live={busy && i === turns.length - 1} />
               {t.content && (
                 <div
-                  className={`af-fade-up min-w-0 rounded-2xl rounded-tl-md border text-fg ${size === "page" ? "px-4.5 py-3.5" : "px-3.5 py-2.5"}`}
+                  className={`af-fade-up min-w-0 rounded-2xl rounded-tl-md border text-fg ${size === "page" ? "max-w-[740px] self-start px-4.5 py-3.5" : "px-3.5 py-2.5"} [&_a]:font-medium [&_a]:text-[color:var(--ask-info,var(--t-queue))]`}
                   style={{ background: ASK.surface, borderColor: ASK.line, boxShadow: "var(--shadow-1)" }}
+                  onClickCapture={(e) => opensHere(e, (href, label) => chat.openCard(i, href, label))}
                 >
                   <Markdown text={t.content} />
                 </div>
@@ -134,7 +135,7 @@ export function AssistantThread({ chat, size }: { chat: AssistantChat; size: Siz
                   <div
                     key={c.href}
                     data-card-slot={c.href}
-                    className="af-pop min-w-0 scroll-my-3"
+                    className={`af-pop min-w-0 scroll-my-3 ${size === "compact" ? "" : "[&>article]:max-w-none"}`}
                     ref={(el) => {
                       if (el) cardEls.current.set(key, el);
                       else cardEls.current.delete(key);
@@ -155,6 +156,20 @@ export function AssistantThread({ chat, size }: { chat: AssistantChat; size: Siz
   );
 }
 
+/**
+ * A plain click on a console link in the answer's words opens it as a card here, like a tile or a row: caught before
+ * the link's own handler, which then leaves it alone. A click with a modifier (a new tab) and an outside link keep
+ * their usual behaviour.
+ */
+function opensHere(e: MouseEvent<HTMLElement>, open: (href: string, label?: string) => void): void {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+  const href = a?.getAttribute("href");
+  if (!a || !href || !href.startsWith("/") || href.startsWith("//")) return;
+  e.preventDefault();
+  open(href, a.textContent?.trim() || undefined);
+}
+
 /* ── a question ── */
 
 function UserTurn({ t, size, initials }: { t: Turn; size: Size; initials: string }) {
@@ -167,7 +182,7 @@ function UserTurn({ t, size, initials }: { t: Turn; size: Size; initials: string
         {t.content}
       </div>
       <span
-        className={`grid shrink-0 place-items-center rounded-full font-semibold ${size === "page" ? "size-8 text-[11px]" : "size-7 text-[10px]"}`}
+        className={`grid shrink-0 place-items-center rounded-full font-semibold ${size === "page" ? "size-8 text-[11px] max-sm:hidden" : "size-7 text-[10px]"}`}
         style={{ background: tint(ASK.cat(1), 18), color: ASK.cat(1), boxShadow: `inset 0 0 0 1px ${tint(ASK.cat(1), 35)}` }}
         aria-hidden
       >
@@ -179,7 +194,8 @@ function UserTurn({ t, size, initials }: { t: Turn; size: Size; initials: string
 
 /** The assistant's mark beside each answer: the brand colour. */
 function Mark({ size }: { size: Size }) {
-  const box = size === "page" ? "size-8" : "size-7";
+  // On a phone-width page the marks give their width to the answer.
+  const box = size === "page" ? "size-8 max-sm:hidden" : "size-7";
   return (
     <span className={`grid ${box} shrink-0 place-items-center rounded-full`} style={{ background: ASK.accent, color: ASK.onAccent }} aria-hidden>
       <SparkIcon size={size === "page" ? 15 : 13} />

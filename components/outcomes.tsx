@@ -1,14 +1,13 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
 import { Button, Status } from "./ui";
 import { Banner } from "./overlays";
 import { GroupHeader } from "./page-tabs";
 import { WindowPick, type Win } from "./window-pick";
 import { NotConnected, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { FINDING_STATUSES, FindingStatusMark, RunLink, SEVERITIES, SeverityBar, count, runStateMeta, shortWhen } from "./finding-marks";
+import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SEVERITIES, SeverityBar, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
 import { hueFor } from "@/lib/hue";
 import { WORKLOADS, type Answer, type FindingsSummary, type WorkloadList } from "@/lib/api/pending";
 
@@ -16,7 +15,8 @@ import { WORKLOADS, type Answer, type FindingsSummary, type WorkloadList } from 
  * The Results summary (feature 2.4): each security workload over a time
  * window. One card per workload: how many runs, the last run and how it
  * ended, the findings by severity as one bar with its figures, the findings
- * by status, and links to the Findings page filtered to what a figure counts.
+ * by status. A figure opens the findings it counts in a modal over the page,
+ * with Go to page to the Findings page filtered to them.
  *
  * The four workloads are the product's structure, so their cards are always
  * here; a workload the summary has nothing for says it has no runs yet. A
@@ -41,7 +41,7 @@ const WINDOW_WORDS: Record<Win, string> = {
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-function Cell({ figure, label, href }: { figure: string; label: React.ReactNode; href?: string }) {
+function Cell({ figure, label, href, title }: { figure: string; label: React.ReactNode; /** The findings the figure counts, as an href to the Findings page: opened in a modal titled `title`. */ href?: string; title?: string }) {
   const inner = (
     <>
       <span className="tnum text-[17px] leading-none font-semibold tracking-[-0.01em] text-fg">{figure}</span>
@@ -50,9 +50,9 @@ function Cell({ figure, label, href }: { figure: string; label: React.ReactNode;
   );
   const cls = "flex min-w-0 flex-col gap-1.5 bg-surface px-3 py-2.5";
   return href ? (
-    <Link href={href} className={`focusable ${cls} hover:bg-raise/50`}>
+    <FindingsDrillLink href={href} title={title ?? "Findings"} className={`focusable ${cls} hover:bg-raise/50`}>
       {inner}
-    </Link>
+    </FindingsDrillLink>
   ) : (
     <div className={cls}>{inner}</div>
   );
@@ -90,7 +90,7 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
           <>
             <div className="grid grid-cols-[repeat(2,minmax(0,150px))_minmax(0,1fr)] gap-px overflow-hidden rounded-md border border-line bg-line">
               <Cell figure={count(runs)} label={`run${runs === 1 ? "" : "s"} ${WINDOW_WORDS[win]}`} />
-              <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}`} href={findingsHref} />
+              <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}`} href={findingsHref} title={`${name} findings`} />
               <div className="flex min-w-0 flex-col justify-center gap-1 bg-surface px-3 py-2.5">
                 <span className="text-[10.5px] text-faint">Last run</span>
                 {last?.id ? (
@@ -121,7 +121,7 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
               <div className="@container">
                 <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line @min-[340px]:grid-cols-3 @min-[530px]:grid-cols-5">
                   {FINDING_STATUSES.map((s) => (
-                    <Cell key={s} figure={count(n(byStatus[s]))} label={<FindingStatusMark status={s} />} href={`${findingsHref}&status=${s}`} />
+                    <Cell key={s} figure={count(n(byStatus[s]))} label={<FindingStatusMark status={s} />} href={`${findingsHref}&status=${s}`} title={`${findingStatusMeta(s).label} findings`} />
                   ))}
                   {/* Fills the last row where five figures do not divide into the columns, so no bare gap shows. */}
                   <span className="bg-surface @min-[340px]:col-span-1 @min-[530px]:hidden" aria-hidden />

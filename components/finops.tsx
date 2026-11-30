@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Mono, Status } from "./ui";
 import { CAT } from "./charts";
 import { usePageFacts } from "./assistant";
-import { DrillModal, DrillTable } from "./drill";
+import { DrillLink, DrillModal, DrillTable } from "./drill";
+import { Field } from "./forms";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
 import { WindowPick, type Win } from "./window-pick";
@@ -128,6 +129,8 @@ async function write(method: "POST" | "PUT" | "DELETE", path: string, body?: unk
 /* ═══════════════════ the page ═══════════════════ */
 
 type Drill = { kind: "calls"; title: string; subtitle?: string; rows: Call[] } | { kind: "runs"; title: string; subtitle?: string; rows: Run[] };
+/** What is open over the page: a list behind a figure, or a tile drawn from the page's live figures. */
+type Open = Drill | { kind: "check" } | { kind: "budget" };
 
 export function FinOps() {
   const [win, setWin] = useState<Win>("30d");
@@ -135,7 +138,7 @@ export function FinOps() {
   const [error, setError] = useState("");
   const [plan, setPlan] = useState<{ win: Win; p: Planning } | null>(null);
   const [planError, setPlanError] = useState("");
-  const [drill, setDrill] = useState<Drill | null>(null);
+  const [drill, setDrill] = useState<Open | null>(null);
   const [folds, setFolds] = useState<Record<string, boolean>>({});
 
   const load = useCallback((w: Win) => {
@@ -221,7 +224,7 @@ export function FinOps() {
                 <Kpi label="Tokens" value={fmtTokens(s.totals.tokens_in + s.totals.tokens_out)} sub={`${fmtTokens(s.totals.tokens_in)} in · ${fmtTokens(s.totals.tokens_out)} out`}
                   onOpen={() => setDrill({ kind: "calls", title: "Calls by tokens", rows: [...callsIn].sort((a, b) => b.in + b.out - (a.in + a.out)) })} />
                 <Kpi label="Runs checked" value={`${s.runs.agree} of ${s.runs.runs}`} sub={s.runs.differ.length ? `${plural(s.runs.differ.length, "run")} whose calls do not add up` : "each run's calls add up to its cost"} tone={s.runs.differ.length ? "err" : undefined}
-                  onOpen={() => document.getElementById("check")?.scrollIntoView({ behavior: "smooth" })} />
+                  onOpen={() => setDrill({ kind: "check" })} />
                 <Kpi
                   label={d.budgetState ? `Budget · last ${d.budgetState.period}` : "Budget"}
                   value={d.budgetState ? (d.budgetState.used === null ? "unknown" : `${Math.round(d.budgetState.used * 100)}%`) : "not set"}
@@ -235,7 +238,7 @@ export function FinOps() {
                       : "for the deployment, set below"
                   }
                   tone={d.budgetState?.exceeded === true ? "err" : d.budgetState && (d.budgetState.exceeded === null || (d.budgetState.used ?? 0) > 0.8) ? "warn" : undefined}
-                  onOpen={() => document.getElementById("budgets")?.scrollIntoView({ behavior: "smooth" })}
+                  onOpen={() => setDrill({ kind: "budget" })}
                 />
               </div>
             </section>
@@ -352,35 +355,7 @@ export function FinOps() {
 
             {/* ── runs checked ── */}
             <Section id="check" title="Runs checked against their calls" caption="Whether each run's recorded calls add up to its recorded cost." folded={folds.check} onToggle={() => toggleFold("check")}>
-              <div className="flex flex-col gap-2 px-4 py-3 text-[12px] leading-[1.55]">
-                <p className="text-dim">
-                  {plural(s.runs.runs, "run")} with calls in this window: <span className="text-ok">{s.runs.agree} agree</span>
-                  {s.runs.cost_unknown ? `, ${s.runs.cost_unknown} with no price set` : ""}
-                  {s.runs.differ.length ? <span className="text-err">; {plural(s.runs.differ.length, "run does", "runs do")} not add up</span> : ""}.
-                </p>
-                {s.runs.differ.length > 0 && (
-                  <table className="w-full border-collapse text-[11.5px]">
-                    <thead>
-                      <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                        <th className="py-1.5 pr-3 font-medium">Run</th>
-                        <th className="px-3 py-1.5 text-right font-medium">Recorded on the run</th>
-                        <th className="px-3 py-1.5 text-right font-medium">Its calls add up to</th>
-                        <th className="px-3 py-1.5 text-right font-medium">No price set</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {s.runs.differ.map((x) => (
-                        <tr key={x.run} className="border-b border-line last:border-0">
-                          <td className="py-1.5 pr-3"><Link href={`/runs?id=${encodeURIComponent(x.run)}`} className="font-mono text-[11px] underline decoration-line-strong">{x.run}</Link></td>
-                          <td className="tnum px-3 py-1.5 text-right">{x.recorded_usd === null ? "none" : fmtUsd(x.recorded_usd)}</td>
-                          <td className="tnum px-3 py-1.5 text-right">{x.calls_usd === null ? "none" : fmtUsd(x.calls_usd)}</td>
-                          <td className="tnum px-3 py-1.5 text-right">{x.unpriced_calls}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
+              <RunsCheck runs={s.runs} />
             </Section>
 
             {/* ── budgets ── */}
@@ -397,7 +372,19 @@ export function FinOps() {
         {!d && !error && <p className="text-[12px] text-faint">Reading the costs…</p>}
       </div>
 
-      {drill && <DrillView drill={drill} now={now} name={name} onClose={() => setDrill(null)} />}
+      {(drill?.kind === "calls" || drill?.kind === "runs") && <DrillView drill={drill} now={now} name={name} onClose={() => setDrill(null)} />}
+      {drill?.kind === "check" && s && (
+        <DrillModal title="Runs checked against their calls" subtitle="Whether each run's recorded calls add up to its recorded cost." size="lg" onClose={() => setDrill(null)}>
+          <RunsCheck runs={s.runs} />
+        </DrillModal>
+      )}
+      {drill?.kind === "budget" && d && (
+        <DrillModal title="The deployment's budget" subtitle="Once spent, new runs are refused and running ones pause." size="md" onClose={() => setDrill(null)}>
+          <div className="px-4 py-3">
+            <DeploymentBudget state={d.budgetState} onSaved={() => load(win)} />
+          </div>
+        </DrillModal>
+      )}
     </div>
   );
 }
@@ -480,7 +467,7 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
             </>
           );
           const cls = "grid grid-cols-[minmax(96px,1fr)_1.4fr_auto] items-center gap-3 border-b border-line py-2 last:border-0";
-          if (href) return <Link key={r.key || "none"} href={href(r.key)} className={`${cls} focusable -mx-1 rounded-sm px-1 hover:bg-raise/60`}>{body}</Link>;
+          if (href) return <DrillLink key={r.key || "none"} href={href(r.key)} className={`${cls} focusable -mx-1 rounded-sm px-1 hover:bg-raise/60`}>{body}</DrillLink>;
           return (
             <div key={r.key || "none"} role={onPick ? "button" : undefined} onClick={onPick ? () => onPick(r.key, r.label) : undefined} className={`${cls} ${onPick ? "focusable -mx-1 cursor-pointer rounded-sm px-1 hover:bg-raise/60" : ""}`}>
               {body}
@@ -613,18 +600,78 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
   );
 }
 
+/* ═══════════════════ runs checked ═══════════════════ */
+
+/** Whether each run's recorded calls add up to its recorded cost: the section's body, and the "Runs checked" tile's modal. */
+function RunsCheck({ runs }: { runs: Reconciled }) {
+  return (
+    <div className="flex flex-col gap-2 px-4 py-3 text-[12px] leading-[1.55]">
+      <p className="text-dim">
+        {plural(runs.runs, "run")} with calls in this window: <span className="text-ok">{runs.agree} agree</span>
+        {runs.cost_unknown ? `, ${runs.cost_unknown} with no price set` : ""}
+        {runs.differ.length ? <span className="text-err">; {plural(runs.differ.length, "run does", "runs do")} not add up</span> : ""}.
+      </p>
+      {runs.differ.length > 0 && (
+        <table className="w-full border-collapse text-[11.5px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[10.5px] text-faint">
+              <th className="py-1.5 pr-3 font-medium">Run</th>
+              <th className="px-3 py-1.5 text-right font-medium">Recorded on the run</th>
+              <th className="px-3 py-1.5 text-right font-medium">Its calls add up to</th>
+              <th className="px-3 py-1.5 text-right font-medium">No price set</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.differ.map((x) => (
+              <tr key={x.run} className="border-b border-line last:border-0">
+                <td className="py-1.5 pr-3"><DrillLink href={`/runs?id=${encodeURIComponent(x.run)}`} className="font-mono text-[11px] underline decoration-line-strong">{x.run}</DrillLink></td>
+                <td className="tnum px-3 py-1.5 text-right">{x.recorded_usd === null ? "none" : fmtUsd(x.recorded_usd)}</td>
+                <td className="tnum px-3 py-1.5 text-right">{x.calls_usd === null ? "none" : fmtUsd(x.calls_usd)}</td>
+                <td className="tnum px-3 py-1.5 text-right">{x.unpriced_calls}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 /* ═══════════════════ budgets ═══════════════════ */
 
+type Said = { tone: "ok" | "err"; text: string };
+
+const PERIODS: { value: Period; label: string }[] = [{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }];
+
+/** A typed amount: the number when it is one, else the text as typed, so the service refuses it in its own words. */
+const typed = (s: string): number | string => (Number.isFinite(Number(s.trim())) && s.trim() !== "" ? Number(s.trim()) : s.trim());
+
+const setBy = (r: BudgetRow) => r.set_by?.name || r.set_by?.email || r.set_by?.sub || "";
+
+/** A click on a control inside a row (a button, a link) is the control's; a drag that selected text is not a click. */
+function rowClick(e: React.MouseEvent): boolean {
+  if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, label")) return false;
+  return !window.getSelection()?.toString();
+}
+
+function SaidLine({ said, className = "" }: { said: Said; className?: string }) {
+  return (
+    <p className={`text-[11.5px] leading-[1.5] ${said.tone === "ok" ? "text-ok" : "text-err"} ${className}`} role={said.tone === "err" ? "alert" : undefined}>
+      {said.tone === "err" && <span className="font-medium">Not saved. </span>}
+      {said.text}
+    </p>
+  );
+}
+
+const AMOUNT_INPUT = "focusable h-9 w-32 rounded-md border border-line-strong bg-field px-2 font-mono text-[12px] text-fg";
+
 function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: BudgetRow[]; onSaved: () => void }) {
-  const [amount, setAmount] = useState(state ? String(state.budget_usd) : "");
-  const [period, setPeriod] = useState<Period>(state?.period ?? "month");
   const [busy, setBusy] = useState("");
-  const [said, setSaid] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
   const [useCases, setUseCases] = useState<UseCase[] | null>(null);
   const [ucError, setUcError] = useState("");
-  const [uc, setUc] = useState("");
-  const [ucAmount, setUcAmount] = useState("");
-  const [ucPeriod, setUcPeriod] = useState<Period>("month");
+  const [adding, setAdding] = useState(false);
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
   useEffect(() => {
     read<{ use_cases: UseCase[] }>("/api/use-cases")
@@ -635,17 +682,20 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
       });
   }, []);
 
-  /** A typed amount: the number when it is one, else the text as typed, so the service refuses it in its own words. */
-  const typed = (s: string): number | string => (Number.isFinite(Number(s.trim())) && s.trim() !== "" ? Number(s.trim()) : s.trim());
+  const useCaseRows = rows.filter((r) => r.scope === "use_case");
+  const nameOf = (workload: string) => useCases?.find((u) => u.workload === workload)?.name ?? "";
+  const openRow = openKey === null ? undefined : useCaseRows.find((r) => r.key === openKey);
+  const saved = (text: string) => {
+    setSaid({ tone: "ok", text });
+    onSaved();
+  };
 
-  const act = async (what: string, run: () => Promise<Rec>, done: string, after?: () => void) => {
-    setBusy(what);
+  const remove = async (r: BudgetRow) => {
+    setBusy(`uc:${r.key}`);
     setSaid(null);
     try {
-      await run();
-      after?.();
-      setSaid({ tone: "ok", text: done });
-      onSaved();
+      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`);
+      saved(`The budget of ${nameOf(r.key) || r.key} is removed.`);
     } catch (e) {
       setSaid({ tone: "err", text: (e as Error).message });
     } finally {
@@ -653,57 +703,27 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
     }
   };
 
-  const useCaseRows = rows.filter((r) => r.scope === "use_case");
-  const nameOf = (workload: string) => useCases?.find((u) => u.workload === workload)?.name ?? "";
-  const by = (r: BudgetRow) => r.set_by?.name || r.set_by?.email || r.set_by?.sub || "";
-
   return (
     <div className="flex flex-col">
-      {said && (
-        <p className={`border-b border-line px-4 py-2 text-[11.5px] leading-[1.5] ${said.tone === "ok" ? "text-ok" : "text-err"}`} role={said.tone === "err" ? "alert" : undefined}>
-          {said.tone === "err" && <span className="font-medium">Not saved. </span>}
-          {said.text}
-        </p>
-      )}
-
       {/* the deployment's */}
-      <div className="flex flex-col gap-2 border-b border-line px-4 py-3">
-        <span className="text-[12px] font-semibold text-fg">The deployment</span>
-        {/* Unpriced calls in the period leave what was spent unknown; the service's reason stays in the tooltip. */}
-        <span className="text-[11.5px] leading-[1.5] text-dim">
-          {state
-            ? state.exceeded === null || state.spent === null || state.remaining === null
-              ? `${fmtUsd(state.budget_usd)} per ${state.period}, since ${when(state.since)}: ${state.exceeded === true ? "spent" : "remaining unknown"}.`
-              : `${fmtUsd(state.budget_usd)} per ${state.period}: ${fmtUsd(state.spent)} spent since ${when(state.since)}, ${state.exceeded ? "nothing left" : `${fmtUsd(state.remaining)} left`}${state.unpriced ? `; ${plural(state.unpriced, "call")} with no price set` : ""}.`
-            : "No budget set for the deployment."}
-        </span>
-        {state && <span className="text-[11.5px] leading-[1.5] text-faint">While set, a call with no price set is refused.</span>}
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-[11.5px] text-dim">
-            USD
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="amount" aria-label="Deployment budget in USD" className="focusable h-7 w-28 rounded-md border border-line-strong bg-field px-1.5 font-mono text-[11px] text-fg" />
-          </label>
-          <span className="text-[11px] text-faint">per</span>
-          <div className="w-24">
-            <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }]} aria-label="Budget period" />
-          </div>
-          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === "deployment"} disabled={!amount.trim()}
-            onClick={() => act("deployment", () => write("POST", "/api/finops", { budget_usd: typed(amount), period }), `The deployment's budget is ${amount.trim()} USD per ${period}.`)}>
-            Set the budget
-          </Button>
-          {state && (
-            <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === "remove"}
-              onClick={() => act("remove", () => write("POST", "/api/finops", { budget_usd: null, period: null }), "The deployment's budget is removed.", () => setAmount(""))}>
-              Remove it
-            </Button>
-          )}
-        </div>
+      <div className="border-b border-line px-4 py-3">
+        <DeploymentBudget state={state} onSaved={onSaved} />
       </div>
 
       {/* each use case's */}
       <div className="flex flex-col gap-2 px-4 py-3">
-        <span className="text-[12px] font-semibold text-fg">Use cases</span>
-        <span className="text-[11.5px] leading-[1.5] text-faint">Runs that served a use case count against its budget too.</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex min-w-0 grow flex-col gap-0.5">
+            <span className="text-[12px] font-semibold text-fg">Use cases</span>
+            <span className="text-[11.5px] leading-[1.5] text-faint">Runs that served a use case count against its budget too.</span>
+          </span>
+          {useCases && useCases.length > 0 && (
+            <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setAdding(true)}>
+              Set a use case&rsquo;s budget
+            </Button>
+          )}
+        </div>
+        {said && <SaidLine said={said} />}
         {useCaseRows.length > 0 && (
           <table className="w-full border-collapse text-[11.5px]">
             <thead>
@@ -718,7 +738,14 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
             </thead>
             <tbody>
               {useCaseRows.map((r) => (
-                <tr key={r.key} className="border-b border-line align-top last:border-0">
+                <tr
+                  key={r.key}
+                  tabIndex={0}
+                  aria-label={`The budget of ${nameOf(r.key) || r.key}`}
+                  onClick={(e) => rowClick(e) && setOpenKey(r.key)}
+                  onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpenKey(r.key)}
+                  className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
+                >
                   <td className="py-1.5 pr-3">
                     <span className="block text-fg">{nameOf(r.key) || r.key}</span>
                     <Mono className="text-[10px] text-faint">{r.key}</Mono>
@@ -731,10 +758,9 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
                   <td className={`tnum px-3 py-1.5 text-right ${r.remaining_usd !== null && r.remaining_usd <= 0 ? "text-err" : r.remaining_usd === null ? "text-warn" : ""}`}>
                     {r.remaining_usd === null ? "unknown" : r.remaining_usd <= 0 ? "spent" : fmtUsd(r.remaining_usd)}
                   </td>
-                  <td className="px-3 py-1.5 text-dim">{by(r)}{r.set_at ? `, ${when(r.set_at)}` : ""}</td>
+                  <td className="px-3 py-1.5 text-dim">{setBy(r)}{r.set_at ? `, ${when(r.set_at)}` : ""}</td>
                   <td className="py-1.5 pl-3 text-right">
-                    <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === `uc:${r.key}`}
-                      onClick={() => act(`uc:${r.key}`, () => write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`), `The budget of ${nameOf(r.key) || r.key} is removed.`)}>
+                    <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === `uc:${r.key}`} onClick={() => void remove(r)}>
                       Remove
                     </Button>
                   </td>
@@ -745,27 +771,254 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
         )}
         {ucError && <Failure inline message={ucError} />}
         {useCases?.length === 0 && !ucError && <span className="text-[11.5px] text-faint">No use case is registered.</span>}
-        {useCases && useCases.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-64">
-              <Pick value={uc} onChange={setUc} options={[{ value: "", label: "choose a use case" }, ...useCases.map((u) => ({ value: u.workload, label: `${u.name} (${u.workload})` }))]} aria-label="Use case" />
-            </div>
-            <label className="flex items-center gap-2 text-[11.5px] text-dim">
-              USD
-              <input value={ucAmount} onChange={(e) => setUcAmount(e.target.value)} inputMode="decimal" placeholder="amount" aria-label="Use case budget in USD" className="focusable h-7 w-28 rounded-md border border-line-strong bg-field px-1.5 font-mono text-[11px] text-fg" />
-            </label>
-            <span className="text-[11px] text-faint">per</span>
-            <div className="w-24">
-              <Pick value={ucPeriod} onChange={setUcPeriod} options={[{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }]} aria-label="Use case budget period" />
-            </div>
-            <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === "uc"} disabled={!uc || !ucAmount.trim()}
-              onClick={() => act("uc", () => write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod }), `The budget of ${nameOf(uc) || uc} is ${ucAmount.trim()} USD per ${ucPeriod}.`)}>
-              Set its budget
-            </Button>
-          </div>
+        {useCases && useCases.length > 0 && useCaseRows.length === 0 && <span className="text-[11.5px] text-faint">No use case has a budget.</span>}
+      </div>
+
+      {adding && useCases && <UseCaseBudgetDialog useCases={useCases} nameOf={nameOf} onClose={() => setAdding(false)} onSaved={saved} />}
+      {openRow && (
+        <UseCaseBudgetModal
+          row={openRow}
+          name={nameOf(openRow.key)}
+          useCases={useCases ?? []}
+          nameOf={nameOf}
+          onClose={() => setOpenKey(null)}
+          onSaved={saved}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The deployment's budget: what it is, and setting, changing or removing it. In the Budgets card and in the Budget tile's modal. */
+function DeploymentBudget({ state, onSaved }: { state: BudgetState | null; onSaved: () => void }) {
+  const [dialog, setDialog] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Said | null>(null);
+
+  const remove = async () => {
+    setBusy(true);
+    setSaid(null);
+    try {
+      await write("POST", "/api/finops", { budget_usd: null, period: null });
+      setSaid({ tone: "ok", text: "The deployment's budget is removed." });
+      onSaved();
+    } catch (e) {
+      setSaid({ tone: "err", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 grow text-[12px] font-semibold text-fg">The deployment</span>
+        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setDialog(true)}>
+          {state ? "Change the budget" : "Set the budget"}
+        </Button>
+        {state && (
+          <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy} onClick={() => void remove()}>
+            Remove it
+          </Button>
         )}
       </div>
+      {said && <SaidLine said={said} />}
+      {/* Unpriced calls in the period leave what was spent unknown; the service's reason stays in the tooltip. */}
+      <span className="text-[11.5px] leading-[1.5] text-dim" title={state?.unknown_why ?? undefined}>
+        {state
+          ? state.exceeded === null || state.spent === null || state.remaining === null
+            ? `${fmtUsd(state.budget_usd)} per ${state.period}, since ${when(state.since)}: ${state.exceeded === true ? "spent" : "remaining unknown"}.`
+            : `${fmtUsd(state.budget_usd)} per ${state.period}: ${fmtUsd(state.spent)} spent since ${when(state.since)}, ${state.exceeded ? "nothing left" : `${fmtUsd(state.remaining)} left`}${state.unpriced ? `; ${plural(state.unpriced, "call")} with no price set` : ""}.`
+          : "No budget set for the deployment."}
+      </span>
+      {state && <span className="text-[11.5px] leading-[1.5] text-faint">While set, a call with no price set is refused.</span>}
+      {dialog && (
+        <DeploymentBudgetDialog
+          state={state}
+          onClose={() => setDialog(false)}
+          onSaved={(text) => {
+            setSaid({ tone: "ok", text });
+            onSaved();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Setting the deployment's budget (`POST /api/finops`): an amount per rolling period. It closes only once saved. */
+function DeploymentBudgetDialog({ state, onClose, onSaved }: { state: BudgetState | null; onClose: () => void; onSaved: (text: string) => void }) {
+  const [amount, setAmount] = useState(state ? String(state.budget_usd) : "");
+  const [period, setPeriod] = useState<Period>(state?.period ?? "month");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await write("POST", "/api/finops", { budget_usd: typed(amount), period });
+      onSaved(`The deployment's budget is ${amount.trim()} USD per ${period}.`);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <DrillModal title={state ? "Change the deployment's budget" : "Set the deployment's budget"} subtitle="While set, a call with no price set is refused." size="md" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4 p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (amount.trim() && !busy) void submit();
+        }}
+      >
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Amount (USD)" htmlFor="deployment-budget-amount">
+            <input id="deployment-budget-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="amount" aria-label="Deployment budget in USD" className={AMOUNT_INPUT} />
+          </Field>
+          <span className="pb-2 text-[11.5px] text-faint">per</span>
+          <div className="w-28">
+            <Pick value={period} onChange={setPeriod} options={PERIODS} aria-label="Budget period" size="md" />
+          </div>
+        </div>
+        {error && (
+          <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
+            <span className="font-medium">Not saved.</span> {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" type="submit" permission="configure" loading={busy} disabled={!amount.trim()}>
+            Set the budget
+          </Button>
+        </div>
+      </form>
+    </DrillModal>
+  );
+}
+
+/** Setting a use case's budget (`PUT /api/budgets/use-cases/{workload}`). Opened on a row, it starts from that budget. It closes only once saved. */
+function UseCaseBudgetDialog({ useCases, nameOf, from, onClose, onSaved }: { useCases: UseCase[]; nameOf: (w: string) => string; from?: BudgetRow; onClose: () => void; onSaved: (text: string) => void }) {
+  const [uc, setUc] = useState(from?.key ?? "");
+  const [ucAmount, setUcAmount] = useState(from ? String(from.amount_usd) : "");
+  const [ucPeriod, setUcPeriod] = useState<Period>(from?.period ?? "month");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod });
+      onSaved(`The budget of ${nameOf(uc) || uc} is ${ucAmount.trim()} USD per ${ucPeriod}.`);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <DrillModal title={from ? `Change the budget of ${nameOf(from.key) || from.key}` : "Set a use case's budget"} subtitle="Runs that served the use case count against it." size="md" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4 p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (uc && ucAmount.trim() && !busy) void submit();
+        }}
+      >
+        <Field label="Use case">
+          <Pick value={uc} onChange={setUc} options={[{ value: "", label: "choose a use case" }, ...useCases.map((u) => ({ value: u.workload, label: `${u.name} (${u.workload})` }))]} aria-label="Use case" size="md" disabled={Boolean(from)} />
+        </Field>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Amount (USD)" htmlFor="use-case-budget-amount">
+            <input id="use-case-budget-amount" value={ucAmount} onChange={(e) => setUcAmount(e.target.value)} inputMode="decimal" placeholder="amount" aria-label="Use case budget in USD" className={AMOUNT_INPUT} />
+          </Field>
+          <span className="pb-2 text-[11.5px] text-faint">per</span>
+          <div className="w-28">
+            <Pick value={ucPeriod} onChange={setUcPeriod} options={PERIODS} aria-label="Use case budget period" size="md" />
+          </div>
+        </div>
+        {error && (
+          <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
+            <span className="font-medium">Not saved.</span> {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" type="submit" permission="configure" loading={busy} disabled={!uc || !ucAmount.trim()}>
+            Set its budget
+          </Button>
+        </div>
+      </form>
+    </DrillModal>
+  );
+}
+
+/** One use case's budget, from the row the page holds: its figures, and changing or removing it. */
+function UseCaseBudgetModal({ row, name, useCases, nameOf, onClose, onSaved }: { row: BudgetRow; name: string; useCases: UseCase[]; nameOf: (w: string) => string; onClose: () => void; onSaved: (text: string) => void }) {
+  const [changing, setChanging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const remove = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(row.key)}`);
+      onSaved(`The budget of ${name || row.key} is removed.`);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const facts: [string, React.ReactNode][] = [
+    ["Budget", `${fmtUsd(row.amount_usd)} per ${row.period}`],
+    ["Period since", when(row.since) || "—"],
+    ["Spent in the period", row.spent_usd === null ? "unknown" : `${row.remaining_usd === null ? "at least " : ""}${fmtUsd(row.spent_usd)}`],
+    ["Left", <span key="left" className={row.remaining_usd !== null && row.remaining_usd <= 0 ? "text-err" : row.remaining_usd === null ? "text-warn" : ""}>{row.remaining_usd === null ? "unknown" : row.remaining_usd <= 0 ? "spent" : fmtUsd(row.remaining_usd)}</span>],
+    ["No price set", row.unpriced_calls ? <span key="np" className="text-warn">{plural(row.unpriced_calls, "call")}</span> : "every call was priced"],
+    ["Set by", setBy(row) || "—"],
+    ["Set at", when(row.set_at) || "—"],
+  ];
+
+  return (
+    <DrillModal title={name || row.key} subtitle={<>Use case budget · <Mono className="text-[11px]">{row.key}</Mono></>} size="md" onClose={onClose}>
+      <div className="flex flex-col gap-3 p-4">
+        <dl className="grid grid-cols-[minmax(110px,auto)_1fr] gap-x-4 gap-y-1.5 text-[12px]">
+          {facts.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-faint">{k}</dt>
+              <dd className="tnum text-fg">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {row.unknown_why && <p className="text-[11.5px] leading-[1.5] text-warn">{row.unknown_why}</p>}
+        {error && (
+          <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
+            <span className="font-medium">Not removed.</span> {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy} onClick={() => void remove()}>
+            Remove
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setChanging(true)}>
+            Change the budget
+          </Button>
+        </div>
+      </div>
+      {changing && <UseCaseBudgetDialog useCases={useCases} nameOf={nameOf} from={row} onClose={() => setChanging(false)} onSaved={onSaved} />}
+    </DrillModal>
   );
 }
 
@@ -882,20 +1135,20 @@ function DrillView({ drill, now, name, onClose }: { drill: Drill; now: number; n
                 c.source === "run" ? (
                   <span className="flex flex-col">
                     <span><span className="text-dim">{name(c.system)}</span> › <span className="font-mono text-[10.5px]">{c.node}</span></span>
-                    <Link href={`/runs?id=${encodeURIComponent(c.run)}`} className="font-mono text-[10px] text-faint underline decoration-line-strong" onClick={(e) => e.stopPropagation()}>{c.run}</Link>
+                    <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="font-mono text-[10px] text-faint underline decoration-line-strong">{c.run}</DrillLink>
                   </span>
                 ) : c.source === "service" ? (
                   <span className="flex flex-col">
                     <span className="text-dim">the service&rsquo;s own call{c.purpose ? `: ${c.purpose}` : ""}</span>
                     {c.run ? (
-                      <Link href={`/runs?id=${encodeURIComponent(c.run)}`} className="font-mono text-[10px] text-faint underline decoration-line-strong" onClick={(e) => e.stopPropagation()}>for {c.run}</Link>
+                      <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="font-mono text-[10px] text-faint underline decoration-line-strong">for {c.run}</DrillLink>
                     ) : (
                       <span className="text-[10px] text-faint">made for no run</span>
                     )}
                   </span>
                 ) : (
                   <span className="flex flex-col">
-                    <Link href={`/applications/${encodeURIComponent(c.application)}`} className="underline decoration-line-strong" onClick={(e) => e.stopPropagation()}>{c.application}</Link>
+                    <DrillLink href={`/applications/${encodeURIComponent(c.application)}`} className="underline decoration-line-strong">{c.application}</DrillLink>
                     <span className="text-[10px] text-faint">through the gateway</span>
                   </span>
                 ),
@@ -917,7 +1170,7 @@ function DrillView({ drill, now, name, onClose }: { drill: Drill; now: number; n
       <DrillTable
         columns={[
           { label: "When", cell: (r: Run) => <span className="whitespace-nowrap text-dim">{ago(r.at, now)}</span> },
-          { label: "Run", cell: (r: Run) => <Link href={`/runs?id=${encodeURIComponent(r.id)}`} className="font-mono text-[10.5px] underline decoration-line-strong" onClick={(e) => e.stopPropagation()}>{r.id.slice(0, 32)}</Link> },
+          { label: "Run", cell: (r: Run) => <DrillLink href={`/runs?id=${encodeURIComponent(r.id)}`} className="font-mono text-[10.5px] underline decoration-line-strong">{r.id.slice(0, 32)}</DrillLink> },
           { label: "Agent", cell: (r: Run) => name(r.system) },
           { label: "Started by", cell: (r: Run) => <span className="text-dim">{r.owner ? `${r.owner.name}${r.owner.team ? ` · ${r.owner.team}` : ""}` : "not recorded"}</span> },
           { label: "State", cell: (r: Run) => <Status tone={r.state === "done" ? "ok" : r.state === "failed" || r.state === "killed" ? "err" : r.state === "suspended" ? "warn" : "neutral"}>{r.state}</Status> },

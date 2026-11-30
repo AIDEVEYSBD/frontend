@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status, Tag } from "./ui";
+import { DrillLink } from "./drill";
 import { Switch } from "./forms";
 import { Pick } from "./select";
 import { EmptyState } from "./overlays";
@@ -287,9 +287,9 @@ function RetrievalAccessPage() {
                               A
                             </span>
                             <span className="flex min-w-0 flex-col">
-                              <Link href={`/agent?id=${encodeURIComponent(grp.agent)}`} className="focusable w-fit max-w-full truncate rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
+                              <DrillLink href={`/agent?id=${encodeURIComponent(grp.agent)}`} className="focusable w-fit max-w-full truncate rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
                                 {names.agent(grp.agent)}
-                              </Link>
+                              </DrillLink>
                               {names.agent(grp.agent) !== grp.agent && <span className="truncate font-mono text-[10.5px] text-faint">{grp.agent}</span>}
                             </span>
                             <span className="text-[11px] text-faint">

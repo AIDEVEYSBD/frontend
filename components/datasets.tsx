@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Mono, Tag } from "./ui";
+import { DrillLink } from "./drill";
 import { Banner, Dialog, EmptyState } from "./overlays";
 import { GroupHeader } from "./page-tabs";
 import { Chips, FilterBar, SearchBox } from "./filters";
@@ -81,8 +81,14 @@ async function downloadDataset(id: string, fallbackName: string): Promise<string
 
 function DatasetsPage() {
   const params = useSearchParams();
-  const router = useRouter();
-  const selected = params.get("id");
+  /** The dataset open over the list. A link that names one (`/datasets?id=…`) opens it; a click opens it in place, and the address stays put. */
+  const linked = params.get("id");
+  const [selected, setSelected] = useState<string | null>(linked);
+  const [seen, setSeen] = useState(linked);
+  if (linked !== seen) {
+    setSeen(linked);
+    if (linked) setSelected(linked);
+  }
   const { answer, reload } = useDoor<DatasetList>("datasets");
   const [kind, setKind] = useState("");
   const [mode, setMode] = useState("");
@@ -91,7 +97,13 @@ function DatasetsPage() {
   const [notice, setNotice] = useState("");
   const [now] = useState(() => Date.now());
 
-  const open = useCallback((id: string | null) => router.push(id ? `/datasets?id=${encodeURIComponent(id)}` : "/datasets"), [router]);
+  const router = useRouter();
+  const open = setSelected;
+  /** Closing one a link opened also drops `?id=` from the address, so a reload does not open it again (it may have been removed). */
+  const closeDetail = () => {
+    setSelected(null);
+    if (linked) router.replace("/datasets", { scroll: false });
+  };
 
   const all = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.datasets) ? answer.data.datasets : []), [answer]);
   /** The list answer names `used_by` as not built: no run is recorded as using a dataset, so the column says so. */
@@ -265,10 +277,10 @@ function DatasetsPage() {
           id={selected}
           row={row}
           now={now}
-          onClose={() => open(null)}
+          onClose={closeDetail}
           onRemoved={(name) => {
             setNotice(`${name} was removed.`);
-            open(null);
+            closeDetail();
             reload();
           }}
         />
@@ -447,9 +459,9 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
                     {used.map((u) => (
                       <tr key={`${u.run}-${u.at}`} className="border-b border-line last:border-0">
                         <td className="px-4 py-2">
-                          <Link href={`/runs?id=${encodeURIComponent(u.run)}`} className="focusable rounded-sm font-mono text-[11px] text-fg hover:underline">
+                          <DrillLink href={`/runs?id=${encodeURIComponent(u.run)}`} className="focusable rounded-sm font-mono text-[11px] text-fg hover:underline">
                             {u.run}
-                          </Link>
+                          </DrillLink>
                         </td>
                         <td className="px-3 py-2 text-dim">{u.agent}</td>
                         <td className="tnum px-3 py-2 whitespace-nowrap text-dim" title={agoText(u.at, now)}>

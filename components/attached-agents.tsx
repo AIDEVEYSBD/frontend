@@ -6,11 +6,11 @@ import { Failure } from "./pending";
 import { useEffect, useMemo, useState } from "react";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { machineAddress, machineLine } from "@/lib/site";
-import Link from "next/link";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Pick } from "./select";
 import { Code, CopyButton } from "./code";
-import { OpenChanges, ProposalNote } from "./policy";
+import { ConfirmModal, DrillModal } from "./drill";
+import { ChangeLink, OpenChanges, ProposalNote } from "./policy";
 import {
   A2A_STEPS,
   PATHS,
@@ -39,10 +39,11 @@ import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/li
  *
  * The manual (the Python and TypeScript SDKs, or the gateway and broker
  * route for an agent whose code cannot change) sits behind "Show the code",
- * so the panel opens on the attach form and the registry. It renders with the
- * id and key of whatever was just attached, so the snippet on screen is the
- * one to paste, and it opens by itself when a key is minted. The registry is
- * every attached agent with its approval, its policy and its activity.
+ * so the panel opens on the registry. Attaching, and a row's policy, open in
+ * dialogs over it. The code renders with the id and key of whatever was just
+ * attached, so the snippet on screen is the one to paste, and it opens by
+ * itself when a key is minted; the key itself is shown once, on the panel. The
+ * registry is every attached agent with its approval, its policy and its activity.
  *
  * An attachment waits for a second person's approval before its key works.
  * Until then its policy editor saves every field at once (and whoever saves
@@ -252,6 +253,8 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [minted, setMinted] = useState<{ agent: AttachedAgent; key: string } | null>(null);
+  /** The attach form is open, over the panel. */
+  const [attaching, setAttaching] = useState(false);
   const [confirming, setConfirming] = useState("");
   /** A detach the platform refused or failed: the key is not revoked, and the row says why. */
   const [detachError, setDetachError] = useState<{ id: string; message: string } | null>(null);
@@ -446,7 +449,8 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     try {
       const d = await attachAgent({ name, mode, framework, language, owner, card_url: cardUrl });
       setMinted({ agent: d.agent as AttachedAgent, key: d.key });
-      // The snippet now carries the new agent's id and key: show it.
+      // The key is shown on the panel, outside the dialog, so closing nothing can lose it; the snippet now carries the new agent's id and key: show it.
+      setAttaching(false);
       setCode(true);
       setName("");
       setOwner("");
@@ -476,6 +480,11 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     await load();
   };
 
+  /** The agent whose policy editor is open; the tools on offer, by server, for its grants. */
+  const policyAgent = editing ? (agents ?? []).find((x) => x.id === editing) ?? null : null;
+  const servers = [...new Map(registry.map((t) => [t.server, t.label])).entries()];
+  const toggle = (name: string) => setDraft((d) => ({ ...d, grants: d.grants.includes(name) ? d.grants.filter((g) => g !== name) : [...d.grants, name] }));
+
   const counts = {
     total: agents?.length ?? 0,
     sdk: agents?.filter((a) => a.mode === "sdk").length ?? 0,
@@ -495,7 +504,35 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         <Button size="sm" variant="solid" tone="neutral" onClick={() => setCode(!code)}>
           {code ? "Hide the code" : "Show the code"}
         </Button>
+        <Button
+          size="sm"
+          variant="solid"
+          tone="ink"
+          permission="configure"
+          disabled={store === "db unreachable" || attachDoor.off}
+          title={attachDoor.why}
+          onClick={() => {
+            setError("");
+            setAttaching(true);
+          }}
+        >
+          Attach an agent
+        </Button>
       </div>
+
+      {/* The key just minted, once: on the panel, so it outlives the dialog that asked for it. */}
+      {minted && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-line bg-ok-bg px-4 py-2">
+          <Status tone="ok">{minted.agent.name} attached</Status>
+          <Mono className="text-[11px] text-fg">{minted.key}</Mono>
+          <CopyButton text={minted.key} />
+          <span className="text-[10.5px] text-faint">Shown once. Works after someone else approves the attachment.</span>
+          <span className="grow" />
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setMinted(null)}>Dismiss</Button>
+        </div>
+      )}
+      {/* Approve and Block refuse here; the attach dialog says its own refusal. */}
+      {error && !attaching && <p className="border-b border-line px-4 py-2 text-[11px] text-err">{error}</p>}
 
       {!code ? null : mode === "sdk" ? (
         <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -572,9 +609,20 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         </div>
       )}
 
-      {/* ── attach ── */}
+      {/* ── attach: a dialog over the panel ── */}
+      {attaching && (
+      <DrillModal
+        title="Attach a third-party agent"
+        subtitle="Its key is shown once, and works after someone else approves the attachment."
+        size="lg"
+        onClose={() => {
+          if (busy) return;
+          setAttaching(false);
+          setError("");
+        }}
+      >
       <form
-        className={`flex flex-wrap items-end gap-2 bg-raise/40 px-4 py-3 ${code ? "border-t border-line" : ""}`}
+        className="flex flex-wrap items-end gap-2 p-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy && name.trim()) attach();
@@ -616,22 +664,26 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         <Button type="submit" variant="solid" tone="ink" size="sm" permission="configure" disabled={!name.trim() || store === "db unreachable" || attachDoor.off} title={attachDoor.why} loading={busy}>
           Attach
         </Button>
+        <Button
+          size="sm"
+          variant="solid"
+          tone="err"
+          disabled={busy}
+          onClick={() => {
+            setAttaching(false);
+            setError("");
+          }}
+        >
+          Cancel
+        </Button>
         {name.trim() && <Mono className="pb-1.5 text-[10.5px] text-ghost">id · {slugOf(name) || "—"}</Mono>}
-        {error && (<span className="basis-full text-[11px] text-err">{error}</span>)}
-        {minted && (
-          <div className="mt-1 flex basis-full flex-wrap items-center gap-3 rounded-sm border border-ok-line bg-ok-bg px-3 py-2">
-            <Status tone="ok">{minted.agent.name} attached</Status>
-            <Mono className="text-[11px] text-fg">{minted.key}</Mono>
-            <CopyButton text={minted.key} />
-            <span className="text-[10.5px] text-faint">Shown once. Works after someone else approves the attachment.</span>
-            <span className="grow" />
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => setMinted(null)}>Dismiss</Button>
-          </div>
-        )}
+        {error && (<span className="basis-full text-[11px] text-err" role="alert">{error}</span>)}
       </form>
+      </DrillModal>
+      )}
 
       {/* ── the registry: it fits its panel at 1280 px and up, long text wrapping and each row's actions stacking ── */}
-      <div className="af-list overflow-x-auto border-t border-line">
+      <div className={`af-list overflow-x-auto ${code ? "border-t border-line" : ""}`}>
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left align-bottom text-[10.5px] text-faint">
@@ -690,153 +742,48 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                   <td className="tnum px-2 py-2.5 text-right align-top">{a.gates30d === null ? <span className="text-ghost">—</span> : a.gates30d}</td>
                   <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap text-faint">{a.p50ms === null ? <span className="text-ghost">—</span> : a.p50ms >= 1000 ? `${(a.p50ms / 1000).toFixed(1)} s` : `${a.p50ms} ms`}</td>
                   <td className="py-2.5 pr-4 pl-2 text-right align-top">
-                    {confirming === a.id ? (
-                      <span className="ml-auto flex w-max flex-col items-stretch gap-1.5">
-                        <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => detach(a.id)} loading={detaching === a.id}>Detach and revoke key</Button>
+                    {confirming === a.id && (
+                      <ConfirmModal
+                        title={`Detach ${a.id}?`}
+                        go="Detach and revoke key"
+                        permission="configure"
+                        loading={detaching === a.id}
+                        onGo={() => void detach(a.id)}
+                        onClose={() => {
+                          setConfirming("");
+                          setDetachError(null);
+                        }}
+                      >
+                        {detachError?.id === a.id && <span className="text-left text-[11.5px] leading-[1.45] text-err">Not detached, and the key is not revoked: {detachError.message}</span>}
+                      </ConfirmModal>
+                    )}
+                    <span className="ml-auto grid w-max grid-cols-2 gap-1.5 [&>*]:justify-center">
+                      {awaiting(a) && (
                         <Button
                           size="sm"
                           variant="solid"
-                          tone="neutral"
-                          onClick={() => {
-                            setConfirming("");
-                            setDetachError(null);
-                          }}
+                          tone="ok"
+                          permission="configure"
+                          onClick={() => approve(a)}
+                          disabled={saving || proposedByMe(a)}
+                          title={proposedByMe(a) ? "You attached this agent or changed its policy, so someone else approves it" : "Approve the attachment exactly as its policy stands now; its key works from then"}
                         >
-                          Keep
+                          Approve
                         </Button>
-                        {detachError?.id === a.id && <span className="max-w-[240px] text-left text-[10.5px] leading-[1.45] whitespace-normal text-err">Not detached, and the key is not revoked: {detachError.message}</span>}
-                      </span>
-                    ) : (
-                      <span className="ml-auto grid w-max grid-cols-2 gap-1.5 [&>*]:justify-center">
-                        {awaiting(a) && (
-                          <Button
-                            size="sm"
-                            variant="solid"
-                            tone="ok"
-                            permission="configure"
-                            onClick={() => approve(a)}
-                            disabled={saving || proposedByMe(a)}
-                            title={proposedByMe(a) ? "You attached this agent or changed its policy, so someone else approves it" : "Approve the attachment exactly as its policy stands now; its key works from then"}
-                          >
-                            Approve
-                          </Button>
-                        )}
-                        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => (editing === a.id ? setEditing("") : openPolicy(a))} disabled={store === "db unreachable"}>
-                          {editing === a.id ? "Close" : "Policy"}
-                        </Button>
-                        <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => patch(a.id, { blocked: !a.blocked })} disabled={store === "db unreachable" || saving}>
-                          {a.blocked ? "Unblock" : "Block"}
-                        </Button>
-                        <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setConfirming(a.id)} disabled={store === "db unreachable"}>
-                          Detach
-                        </Button>
-                      </span>
-                    )}
+                      )}
+                      <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => openPolicy(a)} disabled={store === "db unreachable"}>
+                        Policy
+                      </Button>
+                      <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => patch(a.id, { blocked: !a.blocked })} disabled={store === "db unreachable" || saving}>
+                        {a.blocked ? "Unblock" : "Block"}
+                      </Button>
+                      <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setConfirming(a.id)} disabled={store === "db unreachable"}>
+                        Detach
+                      </Button>
+                    </span>
                   </td>
                 </tr>
               );
-            }).flatMap((row) => {
-              const a = (agents ?? []).find((x) => x.id === row.key);
-              if (!a || editing !== a.id) return [row];
-              const servers = [...new Map(registry.map((t) => [t.server, t.label])).entries()];
-              const toggle = (name: string) =>
-                setDraft((d) => ({ ...d, grants: d.grants.includes(name) ? d.grants.filter((g) => g !== name) : [...d.grants, name] }));
-              return [
-                row,
-                <tr key={`${a.id}-policy`} className="border-b border-line bg-raise/30">
-                  <td colSpan={11} className="px-4 py-3">
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-wrap items-end gap-3">
-                        <span className="text-[12px] font-semibold text-fg">Policy for {a.name}</span>
-                        <span className="text-[11px] text-faint">Starts with nothing granted; agent.invoke cannot be granted.</span>
-                        <span className="grow" />
-                        <label className="flex flex-col gap-1">
-                          <span className="text-[10.5px] text-ghost">Gate at</span>
-                          <span className="block w-[180px]">
-                            <Pick
-                              value={draft.gate_at}
-                              onChange={(v) => setDraft((d) => ({ ...d, gate_at: v }))}
-                              options={[
-                                { value: "" as AttachedAgent["gate_at"], label: "never" },
-                                { value: "read", label: "read and above" },
-                                { value: "write", label: "write and above" },
-                                { value: "risky", label: "risky and above" },
-                                { value: "destructive", label: "destructive only" },
-                              ]}
-                              aria-label="Gate at"
-                            />
-                          </span>
-                        </label>
-                        <label className="flex flex-col gap-1">
-                          <span className="text-[10.5px] text-ghost">Injection filter</span>
-                          <span className="block w-[190px]">
-                            <Pick
-                              value={draft.injection}
-                              onChange={(v) => setDraft((d) => ({ ...d, injection: v }))}
-                              options={[
-                                { value: "block" as AttachedAgent["injection"], label: "block the prompt" },
-                                { value: "flag", label: "record and continue" },
-                              ]}
-                              aria-label="Injection filter"
-                            />
-                          </span>
-                        </label>
-                        <Button
-                          size="sm"
-                          variant="solid"
-                          tone="ink"
-                          permission="configure"
-                          loading={saving}
-                          disabled={Boolean(effectiveProblem(effective))}
-                          onClick={() => savePolicy(a)}
-                        >
-                          {!awaiting(a) && Object.keys(attachedSplit(a, draft).reviewed).length ? "Propose for review" : "Save"}
-                        </Button>
-                        <Button size="sm" variant="solid" tone="err" onClick={() => setEditing("")}>Cancel</Button>
-                      </div>
-                      <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} control={control} catalogueError={catalogueError} />
-                      <span className="text-[10.5px] leading-[1.5] text-faint">
-                        {awaiting(a) ? "Saves at once; whoever saves it cannot approve it." : "Grants, gate, routing and limits go to review; injection applies at once."}
-                      </span>
-                      {!awaiting(a) && <OpenChanges target={{ kind: "attached", id: a.id }} tick={proposals} />}
-                      {!awaiting(a) && Object.keys(attachedSplit(a, draft).reviewed).length > 0 && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
-                      {proposed && (
-                        <Link href={`/policy?change=${encodeURIComponent(proposed.id)}`} className="focusable w-fit rounded-sm text-[11px] text-ok hover:underline">
-                          {proposedLine(proposed)}
-                        </Link>
-                      )}
-                      {policyError && <span className="text-[11px] text-err">{policyError}</span>}
-                      <div className="grid gap-px overflow-hidden rounded-sm border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
-                        {servers.map(([server, label]) => (
-                          <div key={server} className="flex flex-col bg-surface">
-                            <span className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-                              <span className="min-w-0 truncate text-[11px] font-semibold text-fg">{label}</span>
-                              <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>
-                            </span>
-                            {registry.filter((t) => t.server === server).map((t) => (
-                              <label key={t.name} className="flex cursor-pointer items-start gap-2 border-b border-line px-3 py-1.5 last:border-0 hover:bg-raise/40">
-                                <input type="checkbox" checked={draft.grants.includes(t.name)} onChange={() => toggle(t.name)} className="mt-0.5 accent-[var(--t-fg)]" />
-                                <span className="flex min-w-0 flex-col">
-                                  <span className="flex items-center gap-1.5">
-                                    <Mono className="text-[10.5px] text-fg">{t.tool}</Mono>
-                                    <Tag tone={t.risk === "read" ? "ok" : t.risk === "destructive" ? "err" : "warn"}>{t.risk}</Tag>
-                                  </span>
-                                  <span className="line-clamp-1 text-[10px] text-ghost">{t.description}</span>
-                                </span>
-                              </label>
-                            ))}
-                          </div>
-                        ))}
-                        {registryError ? (
-                          <span className="bg-surface px-3 py-2"><Failure inline what="The tools on offer could not be read" message={registryError} /></span>
-                        ) : (
-                          registry.length === 0 && <span className="bg-surface px-3 py-2 text-[11px] text-faint">No tool is on offer yet.</span>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                </tr>,
-              ];
             })}
             {agents && agents.length === 0 && (
               <tr>
@@ -851,6 +798,104 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
           </tbody>
         </table>
       </div>
+      {/* The policy editor opens over the panel; a refusal is said inside it. */}
+      {policyAgent && (
+        <DrillModal
+          title={`Policy for ${policyAgent.name}`}
+          subtitle="Starts with nothing granted; agent.invoke cannot be granted."
+          size="xl"
+          onClose={() => {
+            if (!saving) setEditing("");
+          }}
+        >
+          <div className="flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-[10.5px] text-ghost">Gate at</span>
+                <span className="block w-[180px]">
+                  <Pick
+                    value={draft.gate_at}
+                    onChange={(v) => setDraft((d) => ({ ...d, gate_at: v }))}
+                    options={[
+                      { value: "" as AttachedAgent["gate_at"], label: "never" },
+                      { value: "read", label: "read and above" },
+                      { value: "write", label: "write and above" },
+                      { value: "risky", label: "risky and above" },
+                      { value: "destructive", label: "destructive only" },
+                    ]}
+                    aria-label="Gate at"
+                  />
+                </span>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[10.5px] text-ghost">Injection filter</span>
+                <span className="block w-[190px]">
+                  <Pick
+                    value={draft.injection}
+                    onChange={(v) => setDraft((d) => ({ ...d, injection: v }))}
+                    options={[
+                      { value: "block" as AttachedAgent["injection"], label: "block the prompt" },
+                      { value: "flag", label: "record and continue" },
+                    ]}
+                    aria-label="Injection filter"
+                  />
+                </span>
+              </label>
+              <Button
+                size="sm"
+                variant="solid"
+                tone="ink"
+                permission="configure"
+                loading={saving}
+                disabled={Boolean(effectiveProblem(effective))}
+                onClick={() => savePolicy(policyAgent)}
+              >
+                {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length ? "Propose for review" : "Save"}
+              </Button>
+              <Button size="sm" variant="solid" tone="err" onClick={() => setEditing("")}>Cancel</Button>
+            </div>
+            <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} control={control} catalogueError={catalogueError} />
+            <span className="text-[10.5px] leading-[1.5] text-faint">
+              {awaiting(policyAgent) ? "Saves at once; whoever saves it cannot approve it." : "Grants, gate, routing and limits go to review; injection applies at once."}
+            </span>
+            {!awaiting(policyAgent) && <OpenChanges target={{ kind: "attached", id: policyAgent.id }} tick={proposals} />}
+            {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length > 0 && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
+            {proposed && (
+              <ChangeLink id={proposed.id} className="focusable w-fit rounded-sm text-[11px] text-ok hover:underline">
+                {proposedLine(proposed)}
+              </ChangeLink>
+            )}
+            {policyError && <span className="text-[11px] text-err">{policyError}</span>}
+            <div className="grid gap-px overflow-hidden rounded-sm border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
+              {servers.map(([server, label]) => (
+                <div key={server} className="flex flex-col bg-surface">
+                  <span className="flex items-center gap-2 border-b border-line px-3 py-1.5">
+                    <span className="min-w-0 truncate text-[11px] font-semibold text-fg">{label}</span>
+                    <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>
+                  </span>
+                  {registry.filter((t) => t.server === server).map((t) => (
+                    <label key={t.name} className="flex cursor-pointer items-start gap-2 border-b border-line px-3 py-1.5 last:border-0 hover:bg-raise/40">
+                      <input type="checkbox" checked={draft.grants.includes(t.name)} onChange={() => toggle(t.name)} className="mt-0.5 accent-[var(--t-fg)]" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="flex items-center gap-1.5">
+                          <Mono className="text-[10.5px] text-fg">{t.tool}</Mono>
+                          <Tag tone={t.risk === "read" ? "ok" : t.risk === "destructive" ? "err" : "warn"}>{t.risk}</Tag>
+                        </span>
+                        <span className="line-clamp-1 text-[10px] text-ghost">{t.description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ))}
+              {registryError ? (
+                <span className="bg-surface px-3 py-2"><Failure inline what="The tools on offer could not be read" message={registryError} /></span>
+              ) : (
+                registry.length === 0 && <span className="bg-surface px-3 py-2 text-[11px] text-faint">No tool is on offer yet.</span>
+              )}
+            </div>
+          </div>
+        </DrillModal>
+      )}
       {store === "db unreachable" && (
         <p className="border-t border-line px-4 py-2 text-[10.5px] text-warn">The registry database is unreachable; attaching is disabled until it answers.</p>
       )}

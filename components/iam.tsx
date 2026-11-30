@@ -3,7 +3,7 @@ import { Failure } from "./pending";
 
 import { IapAccess } from "./iap-access";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { agentHref } from "@/lib/agent-link";
 import { Button, Mono, Status, Tag, type Tone } from "./ui";
 import { Donut, RankBar, StackedBar } from "./charts";
@@ -28,6 +28,7 @@ import {
   identityEntry,
   identityKey,
   identityUrl,
+  kindLabel,
   personEntry,
   type Entry,
   type Finding,
@@ -37,7 +38,8 @@ import {
   type Register,
 } from "./identity-shared";
 import { IdentityRoster, NO_FILTER, keyToReview, type RosterFilter } from "./identity-roster";
-import { IdentityPage, type IamActions, type OwnerDraft } from "./identity-page";
+import { IdentityPage, OwnerDialog, type IamActions, type OwnerDraft } from "./identity-page";
+import { DrillModal, RecordModal } from "./drill";
 
 /**
  * Identity and access: who may use this platform, and every identity that
@@ -45,9 +47,11 @@ import { IdentityPage, type IamActions, type OwnerDraft } from "./identity-page"
  *
  * One roster holds both: the people the identity provider has signed in and
  * the workflows, attached agents, MCP servers, keys and vault credentials
- * that can act here. A row opens the identity's page (`/iam?identity=<id>`):
- * what needs attention, what it may do, what the register measured of its
- * use, and its entries in the audit trail.
+ * that can act here. A row opens the identity in a modal over the page, with
+ * a "Go to page" to its own page (`/iam?identity=<id>`): what needs
+ * attention, what it may do, what the register measured of its use, and its
+ * entries in the audit trail. A figure or a chart segment opens the
+ * identities it counts in a modal; the page never scrolls or moves for it.
  *
  * Every number is computed from what the two IAM doors answered on this
  * read (`GET /api/iam/identities`, `GET /api/iam/users`). Nothing here is a
@@ -66,8 +70,13 @@ export function Iam() {
   );
 }
 
+/** The roster in a modal, narrowed to what a figure counts; its filter is its own, so the page's roster is left as it was. */
+function RosterDrill({ initial, ...rest }: { initial: RosterFilter } & Omit<Parameters<typeof IdentityRoster>[0], "filter" | "onFilter">) {
+  const [filter, setFilter] = useState<RosterFilter>(initial);
+  return <IdentityRoster {...rest} filter={filter} onFilter={setFilter} />;
+}
+
 function IamPage() {
-  const router = useRouter();
   const params = useSearchParams();
   const selected = params.get("identity") ?? "";
   const editOwner = params.get("owner") === "1";
@@ -86,6 +95,12 @@ function IamPage() {
   // One clock reading per mount; "idle 30 days" must not move while the page is open.
   const [now] = useState(() => Date.now());
   const [folded, setFolded] = useState<Record<string, boolean>>({});
+  /* What is open over the page. Each is a key into the latest read, so an action's re-read shows in the modal at once. */
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [ownerKey, setOwnerKey] = useState<string | null>(null);
+  const [rosterView, setRosterView] = useState<{ title: string; filter: RosterFilter; n: number } | null>(null);
+  const [findingsOpen, setFindingsOpen] = useState(false);
+  const [record, setRecord] = useState<string | null>(null);
   const fold = (id: string) => ({ folded: Boolean(folded[id]), onToggle: () => setFolded((f) => ({ ...f, [id]: !f[id] })) });
 
   /* The two doors are read apart: one failing leaves the other on the page. */
@@ -126,6 +141,10 @@ function IamPage() {
 
   const entries: Entry[] = useMemo(() => [...persons.map(personEntry), ...all.map(identityEntry)], [persons, all]);
   const entry = selected ? findEntry(entries, selected) : null;
+  const openEntry = openKey ? findEntry(entries, openKey) : null;
+  const ownerEntry = ownerKey ? findEntry(entries, ownerKey) : null;
+  const ownerIdentity = ownerEntry?.type === "identity" ? ownerEntry.identity : null;
+  const shownEntry = entry ?? openEntry;
 
   /* ── the posture ── */
 
@@ -167,7 +186,7 @@ function IamPage() {
           ownership: { owned, unowned },
           findings: reg.findings.map((f) => ({ severity: f.severity, title: f.title, identity: f.identity.name })),
           filters: filter,
-          open: entry ? { key: entry.key, name: entryName(entry) } : null,
+          open: shownEntry ? { key: shownEntry.key, name: entryName(shownEntry) } : null,
         }
       : null,
   );
@@ -213,17 +232,23 @@ function IamPage() {
   const gateAgent = (i: Identity) => act(`gate:${i.id}`, () => setAttachedPolicy({ id: i.id, gate_at: "write" }), () => ({ tone: "ok", text: `${i.name} now stops for a person at write and above.` }));
   const disconnectServer = (i: Identity) => act(`disconnect:${i.id}`, () => disconnectIdentity("mcp_server", i.id), () => ({ tone: "ok", text: `Disconnected ${i.name} from the registry.` }));
   const removeSecret = (i: Identity) => act(`secret:${i.id}`, () => removeVaultKey(i.id), () => ({ tone: "ok", text: `Removed \${secret:${i.id}} from the vault.` }));
-  const saveOwner = async (i: Identity, draft: OwnerDraft): Promise<boolean> => {
+  /** Null when saved; the refusal otherwise, for the owner dialog to show where it was asked. */
+  const saveOwner = async (i: Identity, draft: OwnerDraft): Promise<string | null> => {
     let saved = false;
+    let refused = "";
     await act(
       `owner:${i.id}`,
-      () => setIdentityOwner({ kind: i.kind, id: i.id, owner: draft.owner, purpose: draft.purpose, review_due_at: draft.review || null, by: byName }),
+      () =>
+        setIdentityOwner({ kind: i.kind, id: i.id, owner: draft.owner, purpose: draft.purpose, review_due_at: draft.review || null, by: byName }).catch((e: Error) => {
+          refused = e.message || "the request failed";
+          throw e;
+        }),
       () => {
         saved = true;
         return { tone: "ok", text: draft.owner ? `${draft.owner} now answers for ${i.id}.` : `Owner cleared on ${i.id}.` };
       },
     );
-    return saved;
+    return saved ? null : refused || "the request failed";
   };
   const liveKeysOf = (d: Record<string, unknown>): LiveKey[] =>
     Array.isArray(d.live_keys) ? (d.live_keys as LiveKey[]).filter((k) => k && typeof k.id === "string") : [];
@@ -246,7 +271,8 @@ function IamPage() {
         : { tone: "ok", text: `${p.name || p.email} is let back in.` },
     );
 
-  const open = (key: string, owner = false) => router.push(`${identityUrl(key)}${owner ? "&owner=1" : ""}`);
+  /** An identity opens in a modal over the page; "Assign owner" opens only the owner dialog. */
+  const open = (key: string, owner = false) => (owner ? setOwnerKey(key) : setOpenKey(key));
   const byRef = (f: Finding) => all.find((i) => i.kind === f.identity.kind && i.id === f.identity.id);
   const runFinding = (f: Finding) => {
     const i = byRef(f);
@@ -267,8 +293,8 @@ function IamPage() {
       case "assign_owner":
         return open(identityKey(i), true);
       case "open_builder":
-        // The register names the agent by an old address; the agent's own page is where it opens.
-        return router.push(agentHref(i.id));
+        // The register names the agent by an old address; the agent's card opens over the page, with its own page a click away.
+        return setRecord(agentHref(i.id));
     }
   };
   const actions: IamActions = {
@@ -285,11 +311,8 @@ function IamPage() {
     setAccess: (p, d, revokeKeys) => void setAccess(p, d, revokeKeys),
   };
 
-  /** Narrow the roster to what a figure counts, and bring it into view. */
-  const show = (patch: Partial<RosterFilter>) => {
-    setFilter({ ...NO_FILTER, ...patch });
-    document.getElementById("roster")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  /** The identities a figure counts, in a modal over the page: the page's own roster and its scroll stay as they were. */
+  const show = (title: string, patch: Partial<RosterFilter>) => setRosterView((v) => ({ title, filter: { ...NO_FILTER, ...patch }, n: (v?.n ?? 0) + 1 }));
   const ownerStoreDown = reg?.store === "db unreachable";
   /* The users door answers an empty trail when its store is down; that is "not read", not "nothing happened". */
   const auditDown = people?.store === "db unreachable";
@@ -302,24 +325,21 @@ function IamPage() {
   const notRead = (what: string) => (what ? "Not read." : "");
 
   const strip: { label: string; value: string; sub: string; go: () => void }[] = [
-    { label: "People", value: people ? String(persons.length) : "—", sub: people ? (people.sso.configured ? "signed in through Identity-Aware Proxy" : "sign-in is not set up on the service") : "", go: () => show({ groups: ["people"] }) },
-    { label: "Sessions open", value: people ? String(sessionsOpen) : "—", sub: people ? "people seen in the last 30 minutes" : "", go: () => show({ groups: ["people"], statuses: ["signed in"] }) },
+    { label: "People", value: people ? String(persons.length) : "—", sub: people ? (people.sso.configured ? "signed in through Identity-Aware Proxy" : "sign-in is not set up on the service") : "", go: () => show("People", { groups: ["people"] }) },
+    { label: "Sessions open", value: people ? String(sessionsOpen) : "—", sub: people ? "people seen in the last 30 minutes" : "", go: () => show("Sessions open", { groups: ["people"], statuses: ["signed in"] }) },
     {
       label: "Non-human identities",
       value: reg ? String(live.length) : "—",
       sub: reg ? `${KINDS.filter((k) => live.some((i) => i.kind === k)).length} kinds on the register${unbuiltWords.length ? `; ${unbuiltWords.join(" and ")}: not built` : ""}` : "",
-      go: () => show({ groups: ["agents", "machines"] }),
+      go: () => show("Non-human identities", { groups: ["agents", "machines"] }),
     },
-    { label: "With a named owner", value: reg ? `${live.length ? Math.round((owned / live.length) * 100) : 0}%` : "—", sub: reg ? `${unowned} without one` : "", go: () => show({ flags: ["unowned"] }) },
-    { label: "Credentials to review", value: reg ? String(toReview) : "—", sub: "keys unused, idle or past 90 days", go: () => show({ flags: ["review"] }) },
+    { label: "With a named owner", value: reg ? `${live.length ? Math.round((owned / live.length) * 100) : 0}%` : "—", sub: reg ? `${unowned} without one` : "", go: () => show("Without a named owner", { flags: ["unowned"] }) },
+    { label: "Credentials to review", value: reg ? String(toReview) : "—", sub: "keys unused, idle or past 90 days", go: () => show("Credentials to review", { flags: ["review"] }) },
     {
       label: "Findings",
       value: reg ? String(findings.length) : "—",
       sub: reg ? `${errs} to fix now · ${warns} to review` : "",
-      go: () => {
-        setFolded((f) => ({ ...f, findings: false }));
-        document.getElementById("findings")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      },
+      go: () => setFindingsOpen(true),
     },
   ];
 
@@ -342,10 +362,112 @@ function IamPage() {
       {notice.keys && <LiveKeys keys={notice.keys} onRevoked={() => void load()} />}
     </div>
   );
+  /** The findings by severity; each opens its identity in a modal, and its action runs where it is. */
+  const findingGroups = (["err", "warn", "info"] as const).map((sev) => {
+    const group = findings.filter((f) => f.severity === sev);
+    if (!group.length) return null;
+    return (
+      <div key={sev} className="border-b border-line last:border-0">
+        <div className="flex items-center gap-2 border-b border-line bg-raise/40 px-4 py-1.5 text-[11px] font-medium text-faint">
+          <span className={`size-1.5 rounded-[2px] ${sev === "err" ? "bg-err" : sev === "warn" ? "bg-warn" : "bg-line-strong"}`} />
+          {sev === "err" ? "Fix now" : sev === "warn" ? "Review" : "Notes"} · {group.length}
+        </div>
+        {group.map((f) => (
+          <FindingLine
+            key={f.id}
+            finding={f}
+            showIdentity
+            busy={Boolean(f.identity.id) && busy.endsWith(`:${f.identity.id}`)}
+            onRun={runFinding}
+            onOpen={f.identity.id ? () => open(identityKey(f.identity)) : () => show("Without a named owner", { flags: ["unowned"] })}
+          />
+        ))}
+      </div>
+    );
+  });
+
   const errorLines = (
     <>
       {regError && <Failure what="The identity register could not be read" message={regError} />}
       {peopleError && <Failure what="People and the audit trail could not be read" message={peopleError} />}
+    </>
+  );
+
+  /** One identity: on its own page (`/iam?identity=`), or in the modal a row opens. */
+  const identityView = (e: Entry, opts: { editOwner?: boolean; compact?: boolean } = {}) => (
+    <IdentityPage
+      key={e.key}
+      entry={e}
+      findings={findingsOf.get(e.key) ?? []}
+      events={people && !auditDown ? people.events : null}
+      eventsError={auditError}
+      people={people}
+      now={now}
+      meSub={me?.sub ?? ""}
+      busy={busy}
+      ownerStoreDown={ownerStoreDown}
+      editOwner={Boolean(opts.editOwner)}
+      compact={opts.compact}
+      actions={actions}
+      unread={quietDown}
+      keysOfPerson={e.type === "person" && reg ? all.filter((i) => i.kind === "api_key" && i.status === "active" && i.owner?.owner_sub === e.person.sub) : null}
+    />
+  );
+
+  /* ═══════════════════ what opens over the page ═══════════════════ */
+
+  const modals = (
+    <>
+      {rosterView && (
+        <DrillModal title={rosterView.title} size="xl" onClose={() => setRosterView(null)}>
+          <RosterDrill
+            key={rosterView.n}
+            initial={rosterView.filter}
+            entries={entries}
+            findingsOf={findingsOf}
+            now={now}
+            loading={loading}
+            meSub={me?.sub ?? ""}
+            onOpen={(key) => open(key)}
+            onAssignOwner={(key) => open(key, true)}
+            ownerStoreDown={ownerStoreDown}
+            unread={noReg || noPeople}
+            notBuiltKinds={unbuiltKinds}
+          />
+        </DrillModal>
+      )}
+      {findingsOpen && (
+        <DrillModal title="Findings" subtitle="Each finding has the action that clears it." count={reg ? findings.length : undefined} size="lg" onClose={() => setFindingsOpen(false)}>
+          {noticeBar && <div className="border-b border-line p-3">{noticeBar}</div>}
+          {!reg && !regError && <p className="px-4 py-3 text-[12px] text-faint">Reading the register…</p>}
+          {noReg && <p className="px-4 py-3 text-[12px] text-faint">Not read.</p>}
+          {reg && findings.length === 0 && <p className="px-4 py-3 text-[12px] text-dim">No findings on this read.</p>}
+          {findingGroups}
+        </DrillModal>
+      )}
+      {openKey && (
+        <DrillModal
+          title={openEntry ? entryName(openEntry) : openKey}
+          subtitle={openEntry ? `${kindLabel(openEntry)} · ${openEntry.type === "person" ? openEntry.person.email || openEntry.person.sub : openEntry.identity.id}` : undefined}
+          href={identityUrl(openKey)}
+          size="xl"
+          onClose={() => setOpenKey(null)}
+        >
+          <div className="flex flex-col gap-4 p-4">
+            {errorLines}
+            {noticeBar}
+            {openEntry ? (
+              identityView(openEntry, { compact: true })
+            ) : loading || (!reg && !regError) || (!people && !peopleError) ? (
+              <p className="text-[12.5px] text-faint">Reading the identity…</p>
+            ) : (
+              <p className="text-[12.5px] text-dim">This identity is no longer on the roster.</p>
+            )}
+          </div>
+        </DrillModal>
+      )}
+      {ownerKey && ownerIdentity && <OwnerDialog key={ownerKey} identity={ownerIdentity} busy={busy} onSave={saveOwner} onClose={() => setOwnerKey(null)} />}
+      {record && <RecordModal href={record} onClose={() => setRecord(null)} />}
     </>
   );
 
@@ -367,22 +489,7 @@ function IamPage() {
         {quietDown && !entry ? (
           <p className="text-[12.5px] text-faint">The roster could not be read.</p>
         ) : entry ? (
-          <IdentityPage
-            key={entry.key}
-            entry={entry}
-            findings={findingsOf.get(entry.key) ?? []}
-            events={people && !auditDown ? people.events : null}
-            eventsError={auditError}
-            people={people}
-            now={now}
-            meSub={me?.sub ?? ""}
-            busy={busy}
-            ownerStoreDown={ownerStoreDown}
-            editOwner={editOwner}
-            actions={actions}
-            unread={quietDown}
-            keysOfPerson={entry.type === "person" && reg ? all.filter((i) => i.kind === "api_key" && i.status === "active" && i.owner?.owner_sub === entry.person.sub) : null}
-          />
+          identityView(entry, { editOwner })
         ) : loading || (!reg && !regError) || (!people && !peopleError) ? (
           <p className="text-[12.5px] text-faint">Reading the identity…</p>
         ) : (
@@ -391,6 +498,7 @@ function IamPage() {
             <Mono className="text-[12px] text-dim">{selected}</Mono>
           </div>
         )}
+        {modals}
       </div>
     );
   }
@@ -443,28 +551,7 @@ function IamPage() {
         {!reg && !regError && <p className="px-4 py-3 text-[12px] text-faint">Reading the register…</p>}
         {noReg && <p className="px-4 py-3 text-[12px] text-faint">Not read.</p>}
         {reg && findings.length === 0 && <p className="px-4 py-3 text-[12px] text-dim">No findings on this read.</p>}
-        {(["err", "warn", "info"] as const).map((sev) => {
-          const group = findings.filter((f) => f.severity === sev);
-          if (!group.length) return null;
-          return (
-            <div key={sev} className="border-b border-line last:border-0">
-              <div className="flex items-center gap-2 border-b border-line bg-raise/40 px-4 py-1.5 text-[11px] font-medium text-faint">
-                <span className={`size-1.5 rounded-[2px] ${sev === "err" ? "bg-err" : sev === "warn" ? "bg-warn" : "bg-line-strong"}`} />
-                {sev === "err" ? "Fix now" : sev === "warn" ? "Review" : "Notes"} · {group.length}
-              </div>
-              {group.map((f) => (
-                <FindingLine
-                  key={f.id}
-                  finding={f}
-                  showIdentity
-                  busy={Boolean(f.identity.id) && busy.endsWith(`:${f.identity.id}`)}
-                  onRun={runFinding}
-                  onOpen={f.identity.id ? () => open(identityKey(f.identity)) : () => show({ flags: ["unowned"] })}
-                />
-              ))}
-            </div>
-          );
-        })}
+        {findingGroups}
       </FoldSection>
 
       {/* ── the roster ── */}
@@ -497,7 +584,7 @@ function IamPage() {
                 size={104}
                 onPick={(label) => {
                   const k = KINDS.find((x) => KIND_META[x].plural === label);
-                  if (k) show({ kinds: [k] });
+                  if (k) show(label, { kinds: [k] });
                 }}
               />
             ) : (
@@ -518,7 +605,7 @@ function IamPage() {
               height={120}
               onPick={(label, seg) => {
                 const k = KINDS.find((x) => KIND_META[x].glyph === label);
-                if (k) show({ kinds: [k], flags: seg === "no owner" ? ["unowned"] : [] });
+                if (k) show(`${KIND_META[k].plural}${seg === "no owner" ? " without an owner" : ""}`, { kinds: [k], flags: seg === "no owner" ? ["unowned"] : [] });
               }}
             />
           )}
@@ -533,7 +620,7 @@ function IamPage() {
               onPick={(label) => {
                 const risk = REACH.find((r) => r.label === label)?.risk;
                 // "Risk not known" counts agents, attached agents and keys with no risk, not the tool servers and credentials that call nothing.
-                show(risk ? { risks: [risk] } : { risks: ["none"], kinds: ["workflow", "attached_agent", "api_key"] });
+                show(label, risk ? { risks: [risk] } : { risks: ["none"], kinds: ["workflow", "attached_agent", "api_key"] });
               }}
             />
           )}
@@ -560,7 +647,7 @@ function IamPage() {
                 </thead>
                 <tbody>
                   {roleList.map((r) => (
-                    <tr key={r.role} className="cursor-pointer border-t border-line hover:bg-raise/50" onClick={() => show({ groups: ["people"], roles: [r.role] })} title={`List the people holding ${r.role}`}>
+                    <tr key={r.role} className="cursor-pointer border-t border-line hover:bg-raise/50" onClick={() => show(`People holding ${r.role}`, { groups: ["people"], roles: [r.role] })} title={`List the people holding ${r.role}`}>
                       <td className="py-1.5 pr-2 font-mono text-[10.5px] text-fg">{r.role}</td>
                       {permList.map((p) => (
                         <td
@@ -568,7 +655,7 @@ function IamPage() {
                           className="px-1 py-1.5 text-center"
                           onClick={(e) => {
                             e.stopPropagation();
-                            show({ groups: ["people"], permissions: [p] });
+                            show(`People who may ${p}`, { groups: ["people"], permissions: [p] });
                           }}
                         >
                           <span className={`inline-block size-3 rounded-[3px] ${r.permissions.includes(p) ? "bg-ok" : "bg-sunken"}`} title={`${r.role} ${r.permissions.includes(p) ? "may" : "may not"} ${p}`} />
@@ -601,7 +688,7 @@ function IamPage() {
             <div className="flex flex-col bg-surface">
               <span className="border-b border-line px-4 py-2 text-[11px] text-faint">Roles this deployment recognises, as its role map names them</span>
               {roleList.map((r) => (
-                <button key={r.role} type="button" onClick={() => show({ groups: ["people"], roles: [r.role] })} className="focusable flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-left last:border-0 hover:bg-raise/40">
+                <button key={r.role} type="button" onClick={() => show(`People holding ${r.role}`, { groups: ["people"], roles: [r.role] })} className="focusable flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-left last:border-0 hover:bg-raise/40">
                   <Mono className="w-[120px] shrink-0 pt-px text-[11.5px] text-fg">{r.role}</Mono>
                   <span className="flex min-w-0 grow basis-[180px] flex-wrap gap-1">
                     {r.permissions.map((p) => (
@@ -647,6 +734,7 @@ function IamPage() {
         )}
       </FoldSection>
       </>
+      {modals}
     </div>
   );
 }

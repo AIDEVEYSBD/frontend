@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Status, Tag } from "./ui";
+import { Mono, Status, Tag } from "./ui";
+import { DrillLink, DrillModal } from "./drill";
 import { Pick } from "./select";
 import { soon } from "@/lib/soon";
 import { listJobs, type JobList, type JobQuery, type JobView } from "@/lib/api/l2";
@@ -22,8 +22,67 @@ import { whenText } from "@/lib/lifecycle";
 
 const TONE: Record<string, "warn" | "run" | "ok" | "err" | "neutral"> = { warn: "warn", run: "run", ok: "ok", err: "err", neutral: "neutral" };
 
-/** The jobs, newest first. Presentational, so tests render it from a captured list. */
-export function JobsListView({ jobs }: { jobs: JobView[] }) {
+/** A click on a control inside a row (a link, a button) is the control's; a drag that selected text is not a click. */
+function rowClick(ev: React.MouseEvent): boolean {
+  if (ev.target instanceof Element && ev.target.closest("a, button, input, select, textarea, label")) return false;
+  return !window.getSelection()?.toString();
+}
+
+const runLink = (run: string, text: string = run) => (
+  <DrillLink href={`/runs?id=${encodeURIComponent(run)}`} className="font-mono text-[11px] break-all underline decoration-line-strong underline-offset-2">
+    {text}
+  </DrillLink>
+);
+
+/** One job in full, from the list the page holds (re-read every few seconds); "—" where the queue recorded nothing. */
+function JobModal({ job: j, onClose }: { job: JobView; onClose: () => void }) {
+  const meta = JOB_STATUS_META[j.dead ? "dead" : j.status] ?? { label: j.status, tone: "neutral" };
+  const arm = canaryArmOf(j);
+  const taint = taintOf(j.taint);
+  const facts: [string, React.ReactNode][] = [
+    ["Job", <Mono key="job" className="text-[11px] break-all">{j.job}</Mono>],
+    ["Agent", <Mono key="agent" className="text-[11px]">{j.agent}</Mono>],
+    ["Status", <Status key="status" tone={TONE[meta.tone] ?? "neutral"}>{meta.label}</Status>],
+    ["Source", j.source || "an unnamed source"],
+    ["Attempts", `${j.attempts} of ${j.max_attempts}`],
+    ["Created", whenText(j.created_at) || "—"],
+    ["Started", whenText(j.started_at) || "—"],
+    ["Finished", whenText(j.finished_at) || "—"],
+    ["Claimed by", j.claimed_by || "—"],
+    ["Run", j.run_id ? runLink(j.run_id) : "—"],
+    ["Called from run", j.parent_run ? runLink(j.parent_run) : "—"],
+    ["External id", j.external_id ? <Mono key="ext" className="text-[11px] break-all">{j.external_id}</Mono> : "—"],
+    ["Data class", j.data_class || "—"],
+    ["Mirror", j.shadow ? "a shadow job: it mirrors a production job" : "—"],
+    ["Canary", arm || "—"],
+    ["Input", taint ? <span key="taint" className="text-warn">untrusted: {j.taint}</span> : "—"],
+  ];
+  return (
+    <DrillModal title={`Job ${j.job.slice(0, 8)}`} subtitle={`${j.agent} · ${meta.label}`} href={j.run_id ? `/runs?id=${encodeURIComponent(j.run_id)}` : undefined} size="md" onClose={onClose}>
+      <div className="flex flex-col gap-3 p-4">
+        {j.status === "cancelled" && j.cancel_reason && <p className="text-[12px] text-dim">Withdrawn: {j.cancel_reason}</p>}
+        {j.status !== "cancelled" && j.error && <p className={`text-[12px] break-words ${j.dead ? "text-err" : "text-dim"}`}>{j.error}</p>}
+        <dl className="grid grid-cols-[minmax(110px,auto)_1fr] gap-x-4 gap-y-1.5 text-[12px]">
+          {facts.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-faint">{k}</dt>
+              <dd className="min-w-0 break-words text-fg">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {j.result !== undefined && j.result !== null && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] text-faint">Result</span>
+            <pre className="max-h-64 overflow-auto rounded-md border border-line bg-raise/40 p-2 font-mono text-[10.5px] leading-[1.5] text-mist">{JSON.stringify(j.result, null, 2)}</pre>
+          </div>
+        )}
+      </div>
+    </DrillModal>
+  );
+}
+
+/** The jobs, newest first. Presentational, so tests render it from a captured list; `onOpen` makes a row open its job. */
+export function JobsListView({ jobs, onOpen }: { jobs: JobView[]; onOpen?: (job: JobView) => void }) {
   if (!jobs.length) return <p className="px-3 py-3 text-[11.5px] text-faint">No job matches.</p>;
   return (
     <ul className="flex flex-col">
@@ -32,13 +91,20 @@ export function JobsListView({ jobs }: { jobs: JobView[] }) {
         const arm = canaryArmOf(j);
         const taint = taintOf(j.taint);
         return (
-          <li key={j.job} className="flex flex-col gap-0.5 border-b border-line px-3 py-1.5 text-[11px] last:border-b-0">
+          <li
+            key={j.job}
+            tabIndex={onOpen ? 0 : undefined}
+            aria-label={onOpen ? `Job ${j.job.slice(0, 8)} of ${j.agent}` : undefined}
+            onClick={onOpen ? (ev) => rowClick(ev) && onOpen(j) : undefined}
+            onKeyDown={onOpen ? (ev) => ev.key === "Enter" && ev.target === ev.currentTarget && onOpen(j) : undefined}
+            className={`flex flex-col gap-0.5 border-b border-line px-3 py-1.5 text-[11px] last:border-b-0 ${onOpen ? "focusable cursor-pointer hover:bg-raise/40" : ""}`}
+          >
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-fg">{j.agent}</span>
               {j.run_id ? (
-                <Link href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+                <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
                   {j.job.slice(0, 8)}
-                </Link>
+                </DrillLink>
               ) : (
                 <span className="font-mono text-ghost">{j.job.slice(0, 8)}</span>
               )}
@@ -68,6 +134,9 @@ export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs
   const [agent, setAgent] = useState("");
   const [list, setList] = useState<JobList | null>(null);
   const [error, setError] = useState("");
+  /** The job open in a modal: drawn from the latest read while the list still holds it, else as it was last read. */
+  const [opened, setOpened] = useState<JobView | null>(null);
+  const shown = opened ? (list?.jobs.find((j) => j.job === opened.job) ?? opened) : null;
   const load = useCallback(async () => {
     try {
       const q: JobQuery = { limit: 50 };
@@ -110,7 +179,8 @@ export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs
         )}
       </div>
       {error && <p className="px-3 pb-2 text-[11px] text-err">{error}</p>}
-      {list ? <JobsListView jobs={list.jobs} /> : !error && <p className="px-3 pb-2 text-[11px] text-faint">Reading the jobs…</p>}
+      {list ? <JobsListView jobs={list.jobs} onOpen={setOpened} /> : !error && <p className="px-3 pb-2 text-[11px] text-faint">Reading the jobs…</p>}
+      {shown && <JobModal job={shown} onClose={() => setOpened(null)} />}
     </div>
   );
 }

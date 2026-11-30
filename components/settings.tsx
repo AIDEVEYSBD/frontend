@@ -11,6 +11,7 @@ import { Pick } from "./select";
 import { Cross, Row, Text } from "./builder/controls";
 import { listVault, removeVaultKey, setVaultKey } from "@/lib/api/l2";
 import { useDoorOff } from "@/lib/use-doors";
+import { DrillModal } from "./drill";
 
 /**
  * The bodies of two of Configuration's panels (components/configuration.tsx):
@@ -522,22 +523,31 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
           </>
         )}
         <span className="grow" />
-        {!adding && (
-          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={setDoor.off} title={setDoor.why} onClick={() => setAdding(true)}>
-            Add a key
-          </Button>
-        )}
+        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={setDoor.off} title={setDoor.why} onClick={() => setAdding(true)}>
+          Add a key
+        </Button>
       </div>
 
+      {/* Adding a key opens over the list; the vault's refusal is said inside it. */}
       {adding && (
+        <DrillModal
+          title="Add a key"
+          subtitle="Stored by name; the value is never shown again."
+          size="md"
+          onClose={() => {
+            if (busy) return;
+            setAdding(false);
+            setError("");
+          }}
+        >
         <form
-          className="flex flex-col gap-2.5 border-b border-line bg-raise/40 px-4 py-3 last:border-b-0"
+          className="flex flex-col gap-2.5 p-4"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
           }}
         >
-          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="grid gap-2.5">
             <Row label="Name" tight hint="Lower-case, digits, - and _; a repeated name replaces it.">
               <Text mono value={name} placeholder="key-name" onChange={setName} />
             </Row>
@@ -567,10 +577,10 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
               Referenced as <code className="font-mono">{`\${secret:${name.trim() || "name"}}`}</code>
             </span>
           </div>
+          {error && <PanelFailure title="The vault refused">{error}</PanelFailure>}
         </form>
+        </DrillModal>
       )}
-
-      {error && <PanelFailure title="The vault refused">{error}</PanelFailure>}
       {unread && <PanelFailure title="The vault could not be read again">{unread}</PanelFailure>}
 
       {keys.map((k) => (

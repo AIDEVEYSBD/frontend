@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { Tag } from "./ui";
+import { DrillLink } from "./drill";
 import { tierLabel } from "./use-cases-dialog";
 import { workloadHref } from "@/lib/workloads";
 import { NotConnected, NotBuiltValue, useDoor } from "./pending";
@@ -16,7 +16,7 @@ import type { RunAuthority, RunUseCase } from "@/lib/api/pending";
  * where the platform builds them, its tool grants, what was narrowed and its
  * data class ceiling. A field the answer names in `not_built` reads "not
  * built", never "none". Opened from the run's page and from a row of the run
- * tree.
+ * tree. The run it was started under and its use case open over the page.
  */
 
 const FROM: Record<RunAuthority["grants"][number]["from"], string> = {
@@ -46,9 +46,10 @@ function UseCaseRow({ a }: { a: RunAuthority }) {
             <span className="font-medium text-fg">{u.name || u.id}</span>
             <span className="font-mono text-[10.5px] text-faint">{u.id}</span>
             {u.workload && (
-              <Link href={workloadHref(u.workload)} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+              // The use case opens over the run, picked out among the use cases; its card's Open page goes to the workload.
+              <DrillLink href={workloadHref(u.workload)} label={u.id} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
                 {u.workload}
-              </Link>
+              </DrillLink>
             )}
           </span>
           <span className="flex flex-wrap items-center gap-1">
@@ -82,9 +83,9 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
         {a.caller && (
           <>
             {" "}Started under run{" "}
-            <Link href={`/runs?id=${encodeURIComponent(a.caller.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-fg hover:underline">
+            <DrillLink href={`/runs?id=${encodeURIComponent(a.caller.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-fg hover:underline">
               {a.caller.run}
-            </Link>
+            </DrillLink>
             {a.caller.agent ? ` (${a.caller.agent})` : ""}.
           </>
         )}

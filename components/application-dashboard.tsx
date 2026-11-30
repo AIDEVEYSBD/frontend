@@ -480,7 +480,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
           onClose={() => !busy && setRemoving(false)}
         >
           <div className="flex justify-end gap-2 p-4">
-            <Button variant="solid" tone="neutral" size="sm" disabled={busy} onClick={() => setRemoving(false)}>
+            <Button variant="solid" tone="err" size="sm" disabled={busy} onClick={() => setRemoving(false)}>
               Keep it
             </Button>
             <Button

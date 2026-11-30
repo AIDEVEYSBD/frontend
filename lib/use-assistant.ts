@@ -102,6 +102,14 @@ export function toolLabel(name: string): string {
 /* ── the store ── */
 
 const STORE = "saros.ask.v1";
+
+/**
+ * A lapsed sign-in at the identity-aware proxy: it answers a GET with a 302 to Google's sign-in page and a POST with a
+ * 401 it made itself. fetch() cannot follow the 302 to another site (Safari says "Load failed"); asked with
+ * `redirect: "manual"`, it returns an opaque redirect instead, which is read here as signed out.
+ */
+const SIGNED_OUT = "Your sign-in to this console has expired. Reload the page to sign in again; this conversation is kept.";
+const signedOut = (r: Response) => r.type === "opaqueredirect" || (r.status === 401 && r.headers.get("x-goog-iap-generated-response") === "true");
 const KEEP = 30;
 
 interface State {
@@ -162,8 +170,9 @@ function load(): void {
 
 function check(): void {
   if (checking || (state.availability.checked && state.availability.available)) return;
-  checking = fetch("/api/assistant", { cache: "no-store" })
+  checking = fetch("/api/assistant", { cache: "no-store", redirect: "manual" })
     .then(async (r) => {
+      if (signedOut(r)) throw new Error(SIGNED_OUT);
       const d = (await r.json().catch(() => null)) as (Partial<Availability> & { error?: string; phase?: number }) | null;
       if (!r.ok || !d) throw new Error(d?.error ? `${d.error}${d.error === "not built" && d.phase ? ` (phase ${d.phase})` : ""}` : `the server answered ${r.status}`);
       const available = d.available === true;
@@ -181,7 +190,16 @@ function check(): void {
       );
     })
     .catch((e: Error) =>
-      set({ availability: { ...CHECKING, checked: true, reason: `The assistant could not be reached: ${e.message || "the request did not reach the server"}` } }, false),
+      set(
+        {
+          availability: {
+            ...CHECKING,
+            checked: true,
+            reason: e.message === SIGNED_OUT ? SIGNED_OUT : `The assistant could not be reached: ${e.message || "the request did not reach the server"}`,
+          },
+        },
+        false,
+      ),
     )
     .finally(() => {
       checking = null;
@@ -217,13 +235,17 @@ async function send(base: Turn[], text: string, page: { path: string; title: str
   controller = ac;
   set({ turns: [...history, { role: "assistant", content: "", tools: [] }], busy: true });
   const live = () => controller === ac;
+  const asked = Date.now();
+  let frames = 0;
   try {
     const res = await fetch("/api/assistant", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ messages: history.map((t) => ({ role: t.role, content: t.content })), page }),
       signal: ac.signal,
+      redirect: "manual",
     });
+    if (signedOut(res)) throw new Error(SIGNED_OUT);
     if (!res.ok || !res.body) {
       let msg = `The server answered ${res.status}.`;
       try {
@@ -248,12 +270,14 @@ async function send(base: Turn[], text: string, page: { path: string; title: str
         buf = buf.slice(nl + 2);
         const line = chunk.split("\n").find((l) => l.startsWith("data:"));
         if (!line) continue;
-        let ev: { delta?: string; tool?: string; error?: string; done?: boolean; answer?: unknown };
+        // `heartbeat` (seconds since asked) only keeps the connection open while the service works.
+        let ev: { delta?: string; tool?: string; error?: string; done?: boolean; answer?: unknown; heartbeat?: number };
         try {
           ev = JSON.parse(line.slice(5));
         } catch {
           continue;
         }
+        frames++;
         if (ev.tool) patchLast((t) => ({ ...t, tools: [...(t.tools ?? []), ev.tool!] }));
         if (ev.delta) patchLast((t) => ({ ...t, content: t.content + ev.delta }));
         if (ev.answer) {
@@ -271,8 +295,15 @@ async function send(base: Turn[], text: string, page: { path: string; title: str
       }
     }
   } catch (e) {
-    if ((e as Error).name !== "AbortError" && live()) {
-      patchLast((t) => ({ ...t, error: (e as Error).message || "The request did not reach the server." }));
+    const err = e as Error;
+    if (err.name !== "AbortError" && live()) {
+      const secs = Math.round((Date.now() - asked) / 1000);
+      // A TypeError from fetch or the reader is the connection itself failing ("Load failed", "network error").
+      const message =
+        err instanceof TypeError
+          ? `The connection to the service was lost ${frames ? "while the answer was being made" : "before the service replied"}${secs >= 1 ? `, ${secs} s after asking` : ""}. The browser said: ${err.message}.`
+          : err.message || "The request did not reach the server.";
+      patchLast((t) => ({ ...t, error: message }));
     }
   } finally {
     if (live()) {

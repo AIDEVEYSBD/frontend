@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 import { Banner } from "./overlays";
-import { Tag } from "./ui";
+import { Mono, Tag } from "./ui";
+import { DrillLink } from "./drill";
+import { Failure } from "./pending";
+import { CanaryReport } from "./canary";
+import { DeploymentsView } from "./lifecycle";
 import { api, type Schemas } from "@/lib/api/client";
+import { listDeployments } from "@/lib/api/l8";
+import { getCanary, getEvalSet, listAgentEvalSets, type EvalSetDocument } from "@/lib/api/l8b";
 import { hasRunFlags, inboundLine, runFlagLine, whenText, type CanaryAssignment, type RunFlags } from "@/lib/lifecycle";
 import { jobLine } from "@/lib/queue";
 import { runMarkersOf, shareText, type MarkedRun } from "@/lib/canary";
@@ -16,6 +21,95 @@ function canaryLine(c: CanaryAssignment): string {
   if (c.mode === "shadow" && c.shadow_refused) return `Shadow ${c.id} could not mirror it: ${c.shadow_refused}.`;
   if (c.mode === "shadow") return `Mirrored by canary ${c.id}${!c.shadow_run && c.shadow_job ? ` (job ${c.shadow_job})` : ""}.`;
   return `Canary ${c.id} · candidate ${ver(c.candidate)}.`;
+}
+
+/** One read for a drill-down's body: reading, the reader's own failure, or what it answered. */
+function useRead<T>(load: () => Promise<T>, key: string): { data: T | undefined; error: string } {
+  const [got, setGot] = useState<{ key: string; data?: T; error: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    load()
+      .then((data) => live && setGot({ key, data, error: "" }))
+      .catch((e: Error) => live && setGot({ key, error: e.message }));
+    return () => {
+      live = false;
+    };
+    // The key names the read; `load` is a fresh closure on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return got && got.key === key ? { data: got.data, error: got.error } : { data: undefined, error: "" };
+}
+
+function Reading({ what }: { what: string }) {
+  return <p className="text-[12px] text-faint">Reading {what}…</p>;
+}
+
+/** The canary a run's banner names, over the run: its report as the lifecycle page draws it. */
+function CanaryBody({ agent, id }: { agent: string; id: string }) {
+  const { data, error } = useRead(() => getCanary(agent, id || undefined), `${agent}:${id}`);
+  let body: ReactNode;
+  if (error) body = <Failure what="The canary could not be read" message={error} />;
+  else if (data === undefined) body = <Reading what="the canary" />;
+  else if (data === null) body = <p className="text-[12px] text-faint">No canary is on record for {agent}.</p>;
+  else body = <CanaryReport canary={data} />;
+  return <div className="p-4">{body}</div>;
+}
+
+/** The agent's deployments, over the run: per environment, what runs in each now first. */
+function DeploymentsBody({ agent }: { agent: string }) {
+  const { data, error } = useRead(() => listDeployments(agent), agent);
+  return (
+    <div className="p-4">
+      {error ? <Failure what="The deployments could not be read" message={error} /> : data === undefined ? <Reading what="the deployments" /> : <DeploymentsView list={data} />}
+    </div>
+  );
+}
+
+/** The set a run names, by id or by name: the agent's sets are read to find it, then the set itself. Null when the agent has no such set. */
+async function findEvalSet(agent: string, set: string): Promise<EvalSetDocument | null> {
+  if (!agent) return getEvalSet(set);
+  const list = await listAgentEvalSets(agent);
+  const hit = list.sets.find((x) => x.id === set) ?? list.sets.find((x) => x.name === set);
+  return hit ? getEvalSet(hit.id) : null;
+}
+
+/** The eval set a run is a case of, over the run: the set's facts and the case as the set holds it now. */
+function EvalSetBody({ agent, set, caseId }: { agent: string; set: string; caseId: string }) {
+  const { data, error } = useRead(() => findEvalSet(agent, set), `${agent}:${set}`);
+  if (error) return <div className="p-4"><Failure what="The eval set could not be read" message={error} /></div>;
+  if (data === undefined) return <div className="p-4"><Reading what="the eval set" /></div>;
+  if (data === null) return <p className="p-4 text-[12px] text-faint">{agent} has no eval set {set} on record now.</p>;
+  const one = data.cases.find((c) => c.id === caseId || c.name === caseId) ?? null;
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12px]">
+        <dt className="text-faint">Agent</dt>
+        <dd className="font-mono text-[11.5px] text-fg">{data.agent || "—"}</dd>
+        <dt className="text-faint">Cases</dt>
+        <dd className="tnum text-fg">{data.count}</dd>
+        <dt className="text-faint">Model</dt>
+        <dd className="font-mono text-[11.5px] text-fg">{data.model || "the deployment's default"}</dd>
+        <dt className="text-faint">Updated</dt>
+        <dd className="text-fg">{data.updated_at ? whenText(data.updated_at) : "—"}</dd>
+        {data.suite && (
+          <>
+            <dt className="text-faint">Suite</dt>
+            <dd className="text-fg">Its agent&rsquo;s own suite: its threshold gates a deploy</dd>
+          </>
+        )}
+      </dl>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-medium text-faint">
+          Case <Mono className="text-[11px] text-fg">{caseId || "—"}</Mono>
+        </span>
+        {one ? (
+          <pre className="max-h-[360px] overflow-auto rounded-md border border-line bg-sunken/40 p-2.5 font-mono text-[10.5px] leading-[1.6] whitespace-pre-wrap text-mist">{JSON.stringify(one, null, 2)}</pre>
+        ) : (
+          <p className="text-[12px] text-faint">This case is not in the set as it stands now.</p>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -81,17 +175,24 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
           {flags.canary?.of && (
             <>
               {" "}
-              <Link href={`/runs?id=${encodeURIComponent(flags.canary.of)}`} className="focusable rounded-sm font-medium text-fg underline">
+              <DrillLink href={`/runs?id=${encodeURIComponent(flags.canary.of)}`} className="focusable rounded-sm font-medium text-fg underline">
                 The production run it mirrors
-              </Link>
+              </DrillLink>
             </>
           )}
           {agent && (
             <>
               {flags.canary ? " · " : null}
-              <Link href={`/lifecycle?agent=${encodeURIComponent(agent)}#canary`} className="focusable rounded-sm font-medium text-fg underline">
+              <DrillLink
+                href={`/lifecycle?agent=${encodeURIComponent(agent)}#canary`}
+                title={flags.canary?.id ? `Canary ${flags.canary.id}` : `The canary of ${agent}`}
+                subtitle={agent}
+                size="lg"
+                modal={() => <CanaryBody agent={agent} id={flags.canary?.id ?? ""} />}
+                className="focusable rounded-sm font-medium text-fg underline"
+              >
                 The canary
-              </Link>
+              </DrillLink>
             </>
           )}
         </Banner>
@@ -102,9 +203,9 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
           {flags.canary.shadow_run && (
             <>
               {" "}
-              <Link href={`/runs?id=${encodeURIComponent(flags.canary.shadow_run)}`} className="focusable rounded-sm font-medium text-fg underline">
+              <DrillLink href={`/runs?id=${encodeURIComponent(flags.canary.shadow_run)}`} className="focusable rounded-sm font-medium text-fg underline">
                 Its shadow run
-              </Link>
+              </DrillLink>
             </>
           )}
         </Banner>
@@ -117,9 +218,15 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
           {agent && (
             <>
               {" "}
-              <Link href={`/lifecycle?agent=${encodeURIComponent(agent)}#deployments`} className="focusable rounded-sm font-medium text-fg underline">
+              <DrillLink
+                href={`/lifecycle?agent=${encodeURIComponent(agent)}#deployments`}
+                title={`Deployments of ${agent}`}
+                size="lg"
+                modal={() => <DeploymentsBody agent={agent} />}
+                className="focusable rounded-sm font-medium text-fg underline"
+              >
                 The deployments
-              </Link>
+              </DrillLink>
             </>
           )}
         </Banner>
@@ -134,9 +241,16 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
       {flags.eval && (
         <Banner tone="neutral" title={`A case of eval ${flags.eval.id}`}>
           Case <span className="font-mono">{flags.eval.case}</span> of the set{" "}
-          <Link href={`/evals?set=${encodeURIComponent(flags.eval.set)}`} className="focusable rounded-sm font-mono text-fg underline">
+          <DrillLink
+            href={`/evals?set=${encodeURIComponent(flags.eval.set)}`}
+            title={`Eval set ${flags.eval.set}`}
+            subtitle={`Eval ${flags.eval.id} · case ${flags.eval.case}`}
+            size="lg"
+            modal={() => <EvalSetBody agent={agent} set={flags.eval!.set} caseId={flags.eval!.case} />}
+            className="focusable rounded-sm font-mono text-fg underline"
+          >
             {flags.eval.set}
-          </Link>
+          </DrillLink>
           .
         </Banner>
       )}

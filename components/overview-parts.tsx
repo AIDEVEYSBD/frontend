@@ -1,17 +1,178 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { hueFor } from "@/lib/hue";
+import { agentHref } from "@/lib/agent-link";
+import type { RunRow } from "@/lib/api/client";
 import { BarSpark } from "./data";
 import { CAT } from "./charts";
-import type { RankRow } from "./overview-data";
+import { RUN_STATE, Status } from "./ui";
+import { DrillLink, DrillTable, useDrill, type DrillSize } from "./drill";
+import { fmtCount, fmtMoney, fmtMs, plural, runsIn, spendText, unpricedWords, useRunLedger, type EstateFigures, type RankRow } from "./overview-data";
 
 /**
  * The Overview page's pieces: a card with a header, a body and a footer, the
  * switch between a ranking's two measures, a ranked list, a figure tile and
- * the failure chart's frame. No data is read here.
+ * the failure chart's frame. Tiles and ranked rows open what they count in a
+ * modal over the page (components/drill.tsx); the bodies of those modals are
+ * here too, and only the run list reads anything of its own (the run ledger).
  */
+
+/* ═══════════════════ drill-downs ═══════════════════ */
+
+/** What a tile or a ranked row opens: the modal's title, one quiet line, its width and its body. */
+export interface DrillSpec {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  size?: DrillSize;
+  /** The modal's Go to page: the tile's or the row's href unless given; null for none. */
+  goTo?: string | null;
+  body: (close: () => void) => ReactNode;
+}
+
+/** A modal's facts, label and value, two columns. A value the record does not hold is "—". */
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-4 text-[12px] leading-[1.5]">
+      {rows.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="text-faint">{k}</dt>
+          <dd className="min-w-0 break-words text-fg">{v === "" || v === null || v === undefined ? "—" : v}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** A labelled part of a modal's body, a table or facts under a small heading. */
+export function DrillSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col border-t border-line first:border-t-0">
+      <h3 className="px-4 pt-3 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+const LINK = "focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg";
+const RUN_LINK = `${LINK} font-mono text-[11px]`;
+/** How many runs a list draws before it says the rest are on the Runs page. */
+const RUNS_SHOWN = 200;
+const shortWhen = (iso: string | null | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? "—" : new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+};
+/** The ledger's count of a run's calls on a model with no price set. */
+const unpricedOf = (r: RunRow): number => {
+  const v = (r as unknown as { unpriced?: unknown }).unpriced;
+  return typeof v === "number" ? v : Array.isArray(v) ? v.length : 0;
+};
+/** A run's cost as the ledger has it: the priced calls' sum, with the calls that had no price said apart, never as $0. */
+function runCost(r: RunRow): string {
+  const unpriced = unpricedOf(r);
+  if (!r.modelCalls) return "no model call";
+  if (unpriced >= r.modelCalls || typeof r.cost !== "number") return "no price set";
+  const priced = r.cost > 0 && r.cost < 0.01 ? `$${r.cost.toFixed(4)}` : fmtMoney(r.cost);
+  return unpriced ? `${priced} + ${unpriced} unpriced` : priced;
+}
+
+/**
+ * The runs behind a figure, read from the run ledger (`GET /api/runs`) and cut as the estate answer cuts
+ * them: created since the window's start, production's only, in the states asked for. Each run's id opens
+ * the run in a modal above.
+ */
+export function RunsDrill({ since, states, names = {}, none }: { since: string | null; states?: string[]; names?: Record<string, string>; /** What the list says when it holds no run. */ none: string }) {
+  const { runs, error } = useRunLedger();
+  if (error) return <ReadError>The run ledger could not be read: {error}</ReadError>;
+  if (!runs) return <Nothing>Reading the run ledger.</Nothing>;
+  const rows = runsIn(runs, since, states);
+  const shown = rows.slice(0, RUNS_SHOWN);
+  return (
+    <>
+      <DrillTable<RunRow>
+        columns={[
+          {
+            label: "Run",
+            cell: (r) => (
+              <DrillLink href={`/runs?id=${encodeURIComponent(r.id)}`} className={RUN_LINK}>
+                {r.id}
+              </DrillLink>
+            ),
+            className: "min-w-[15rem] max-w-[22rem] break-all",
+          },
+          { label: "Agent", cell: (r) => <span className="text-dim">{names[r.agent] ?? (r.agent || "—")}</span> },
+          { label: "State", cell: (r) => <Status tone={RUN_STATE[r.state]?.tone ?? "neutral"}>{RUN_STATE[r.state]?.label ?? r.state}</Status> },
+          { label: "Created", cell: (r) => <span className="whitespace-nowrap text-dim">{shortWhen(r.at)}</span> },
+          { label: "Took", cell: (r) => (typeof r.ms === "number" && r.ms > 0 && r.finished ? fmtMs(r.ms) : "—"), right: true },
+          { label: "Cost", cell: (r) => <span className="whitespace-nowrap">{runCost(r)}</span>, right: true },
+        ]}
+        rows={shown}
+        keyOf={(r) => r.id}
+        empty={none}
+      />
+      {rows.length > shown.length && (
+        <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
+          The newest {fmtCount(shown.length)} of {fmtCount(rows.length)}; the Runs page has every one.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What the window's model calls were costed at: the totals, then by model and by agent, from the estate answer. */
+export function SpendDrill({ f }: { f: EstateFigures }) {
+  const s = f.spend;
+  const models = [...f.rank.models].filter((m) => m.calls > 0).sort((a, b) => (b.cost_usd ?? -1) - (a.cost_usd ?? -1) || b.calls - a.calls);
+  const agents = [...f.rank.agents].filter((a) => (a.cost_usd ?? 0) > 0 || a.unpriced_calls > 0).sort((a, b) => (b.cost_usd ?? -1) - (a.cost_usd ?? -1));
+  const cost = (c: number | null, unpriced: number) => (c === null ? "no price set" : `${fmtMoney(c)}${unpriced ? ` + ${unpriced} unpriced` : ""}`);
+  return (
+    <>
+      <Facts
+        rows={[
+          ["Spend", spendText(s)],
+          ["Model calls", fmtCount(s.calls)],
+          ["Priced calls", fmtCount(s.priced_calls)],
+          ["Calls with no price set", s.unpriced_calls ? unpricedWords(s) : "none"],
+          ["Tokens in", fmtCount(s.tokens_in)],
+          ["Tokens out", fmtCount(s.tokens_out)],
+        ]}
+      />
+      <DrillSection title="By model">
+        <DrillTable
+          columns={[
+            { label: "Model", cell: (m) => <span className="font-mono text-[11px]">{m.model}</span> },
+            { label: "Calls", cell: (m) => fmtCount(m.calls), right: true },
+            { label: "Tokens", cell: (m) => fmtCount(m.tokens), right: true },
+            { label: "Cost", cell: (m) => cost(m.cost_usd, m.unpriced_calls), right: true },
+          ]}
+          rows={models}
+          keyOf={(m) => m.model}
+          empty="No model was called in this window."
+        />
+      </DrillSection>
+      <DrillSection title="By agent">
+        <DrillTable
+          columns={[
+            {
+              label: "Agent",
+              cell: (a) => (
+                <DrillLink href={agentHref(a.id)} className={LINK}>
+                  {a.name}
+                </DrillLink>
+              ),
+            },
+            { label: "Runs", cell: (a) => fmtCount(a.runs), right: true },
+            { label: "Cost", cell: (a) => cost(a.cost_usd, a.unpriced_calls), right: true },
+          ]}
+          rows={agents}
+          keyOf={(a) => a.id}
+          empty="No agent spent anything in this window."
+        />
+      </DrillSection>
+      {s.calls > 0 && <p className="border-t border-line px-4 py-2 text-[11px] text-faint">{plural(s.calls, "model call")} in the window; a call with no price set is never counted as $0.</p>}
+    </>
+  );
+}
 
 /* ═══════════════════ card ═══════════════════ */
 
@@ -92,17 +253,47 @@ export function MeasureSwitch<T extends string>({ value, onChange, options, labe
  * one grid, so the figure column is as wide as its widest figure, every bar
  * starts on the same edge and sits on a track of the same length.
  */
-export function RankList({ rows, format, measure }: { rows: RankRow[]; format: (v: number) => string; /** What the figure counts, for a screen reader. */ measure: string }) {
+export function RankList({
+  rows,
+  format,
+  measure,
+  drill,
+}: {
+  rows: RankRow[];
+  format: (v: number) => string;
+  /** What the figure counts, for a screen reader. */
+  measure: string;
+  /** What a row's name opens over the page. Left out (or null for a row), a row whose href names a record opens that record's card, and any other href is a link. */
+  drill?: (row: RankRow) => DrillSpec | null;
+}) {
   const lead = rows[0]?.value ?? 0;
+  const modal = useDrill();
   return (
     <ol className="grid grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1fr)_auto] gap-x-3 px-4 py-1">
-      {rows.map((r, i) => (
+      {modal.element}
+      {rows.map((r, i) => {
+        const spec = drill?.(r) ?? null;
+        const face = `focusable truncate rounded-sm text-left text-mist hover:text-fg hover:underline ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`;
+        const name = <span title={r.label}>{r.label}</span>;
+        return (
         <li key={r.key} className="col-span-4 grid h-9 grid-cols-subgrid items-center border-b border-line last:border-0">
           <span className="tnum w-3 font-mono text-[10.5px] text-faint">{i + 1}</span>
-          {r.href ? (
-            <Link href={r.href} title={r.label} className={`focusable truncate rounded-sm text-mist hover:text-fg hover:underline ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`}>
-              {r.label}
-            </Link>
+          {r.href && spec ? (
+            <DrillLink href={r.href} className={face} title={spec.title} subtitle={spec.subtitle} size={spec.size ?? "md"} goTo={spec.goTo} modal={spec.body}>
+              {name}
+            </DrillLink>
+          ) : r.href ? (
+            <DrillLink href={r.href} className={face}>
+              {name}
+            </DrillLink>
+          ) : spec ? (
+            <button
+              type="button"
+              className={`${face} cursor-pointer`}
+              onClick={() => modal.open(spec.body, { title: spec.title, subtitle: spec.subtitle, size: spec.size ?? "md", href: spec.goTo ?? undefined })}
+            >
+              {name}
+            </button>
           ) : (
             <span title={r.label} className={`truncate text-mist ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`}>
               {r.label}
@@ -115,14 +306,19 @@ export function RankList({ rows, format, measure }: { rows: RankRow[]; format: (
             {format(r.value)}
           </span>
         </li>
-      ))}
+        );
+      })}
     </ol>
   );
 }
 
 /* ═══════════════════ figure tile ═══════════════════ */
 
-/** One figure of the band, as a link to the page behind it. */
+/**
+ * One figure of the band. A plain click opens what it counts in a modal over the page (`drill`), with Go
+ * to page to `href`; an href that names a record (the approvals) opens that record's card when no `drill`
+ * is given. The tile stays a link to `href`, so a middle or Cmd click opens the page in a new tab.
+ */
 export function FigureTile({
   label,
   chip,
@@ -131,6 +327,7 @@ export function FigureTile({
   sub,
   href,
   tone,
+  drill,
 }: {
   label: string;
   /** The window the figure is cut over; none for a figure that is about now. */
@@ -143,9 +340,12 @@ export function FigureTile({
   href: string;
   /** A tone on the figure, only when the state warrants it. */
   tone?: "run" | "warn" | "err";
+  /** What the tile opens over the page; left out, a record href opens its card and any other href is a link. */
+  drill?: DrillSpec | null;
 }) {
-  return (
-    <Link href={href} className="focusable -mr-px -mb-px flex min-w-0 flex-col gap-1.5 border-r border-b border-line px-4 py-3 hover:bg-raise/50">
+  const face = "focusable -mr-px -mb-px flex min-w-0 flex-col gap-1.5 border-r border-b border-line px-4 py-3 text-left hover:bg-raise/50";
+  const inner = (
+    <>
       <span className="flex items-center gap-1.5">
         <span className="truncate text-[11px] text-faint">{label}</span>
         {chip && <span className="rounded-[3px] border border-line bg-canvas px-1 font-mono text-[9px] leading-[14px] text-dim">{chip}</span>}
@@ -158,7 +358,16 @@ export function FigureTile({
         </span>
       )}
       <span className="truncate text-[10.5px] text-ghost">{off && value === null ? "\u00a0" : sub}</span>
-    </Link>
+    </>
+  );
+  return drill ? (
+    <DrillLink href={href} className={face} title={drill.title} subtitle={drill.subtitle} size={drill.size ?? "lg"} goTo={drill.goTo} modal={drill.body}>
+      {inner}
+    </DrillLink>
+  ) : (
+    <DrillLink href={href} className={face}>
+      {inner}
+    </DrillLink>
   );
 }
 

@@ -268,7 +268,8 @@ export function Dialog({
       Array.from(
         panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, textarea, [tabindex]:not([tabindex="-1"])') ?? [],
       );
-    const primary = panel.current?.querySelector<HTMLElement>("[data-dialog-primary]");
+    // The marker is a `display: contents` span, which cannot take focus: the button inside it does.
+    const primary = panel.current?.querySelector<HTMLElement>("[data-dialog-primary] button:not([disabled])");
     (primary ?? focusables()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !modal) {

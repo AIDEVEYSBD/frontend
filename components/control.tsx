@@ -5,8 +5,10 @@ import { ask, type Answer } from "@/lib/api/pending";
 import { agentHref } from "@/lib/agent-link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Button, IconButton, Label, Mono, Status, Tag } from "./ui";
+import { Button, Label, Mono, Status, Tag } from "./ui";
+import { DrillButton, DrillLink, DrillModal, useDrill } from "./drill";
+import { NewBenchmarkModal } from "./evals";
+import { PeerDrill } from "./breakers";
 import { Banner } from "./overlays";
 import { useDismiss } from "./dismiss";
 import { Sparkline } from "./data";
@@ -27,7 +29,7 @@ import { Checkbox } from "./forms";
 import { api, type RunRow as LedgerRow, errorText } from "@/lib/api/client";
 import { listAttached, readQueue, type QueueSummary } from "@/lib/api/l2";
 import type { AttachedAgent } from "@/lib/attached";
-import { getLifecycle, STAGE_NAMES, type Lifecycle } from "@/lib/api/l8";
+import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
 import { STAGE_LABEL, spineOf } from "@/lib/lifecycle";
 import { DeployDialog } from "./deploy-gate";
 import { JOB_STATUS_META, countOf, jobLine } from "@/lib/queue";
@@ -420,7 +422,8 @@ function useRefusals(active: boolean, window: Win) {
 }
 
 export function Control() {
-  const router = useRouter();
+  /* Drill-downs that are not records of the estate read: a lifecycle stage, the gates answered. */
+  const modal = useDrill();
   const [raw, setRaw] = useState<ControlData | null>(null);
   const [error, setError] = useState("");
   /* The kill switch's question: which run (none means every run in flight), answered with a reason. */
@@ -569,16 +572,8 @@ export function Control() {
       return [...s, d].slice(-8);
     });
   }, []);
-  const back = useCallback(() => setStack((s) => s.slice(0, -1)), []);
-  const close = useCallback(() => setStack([]), []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setStack((s) => s.slice(0, -1));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  /* Each level of the stack is its own modal: Escape, the backdrop or Close shuts the top one (components/drill.tsx). */
+  const closeFrom = useCallback((level: number) => setStack((s) => s.slice(0, level)), []);
 
   /* The spines, for the agents on the page: one read per agent, again after a deploy. */
   const agentIds = (raw?.agents ?? []).map((a) => a.id).join(",");
@@ -602,16 +597,21 @@ export function Control() {
     };
   }, [agentIds, spineTick]);
 
-  /* Each lifecycle stage is a control, not a caption: the design opens the
-     agent's own page, an undeployed agent's deploy opens the gate's dialog, every
-     other stage opens the agent's lifecycle page at that record. */
+  /* Each lifecycle stage is a control, not a caption: an undeployed agent's deploy
+     opens the gate's dialog; every other stage opens its record from the spine in a
+     modal, whose Go to page is the agent's own page for the design and the
+     lifecycle page at that record for the rest. */
   const stageAction = useCallback(
-    (a: AgentRow, stage: string, lit: boolean, retired: boolean) => {
-      if (stage === "designed") return router.push(agentHref(a.id));
+    (a: AgentRow, stage: StageName, lit: boolean, retired: boolean) => {
       if (stage === "deployed" && !lit && !retired) return setDeployAsk(a.id);
-      router.push(`/lifecycle?agent=${encodeURIComponent(a.id)}${STAGE_ANCHOR[stage] ?? ""}`);
+      modal.open(<StageDetail stage={stage} spine={spines[a.id]} error={spineErrors[a.id] ?? ""} />, {
+        title: `${a.name} · ${STAGE_LABEL[stage]}`,
+        subtitle: "Lifecycle stage, from the agent's spine",
+        href: stage === "designed" ? agentHref(a.id) : `/lifecycle?agent=${encodeURIComponent(a.id)}${STAGE_ANCHOR[stage] ?? ""}`,
+        size: "md",
+      });
     },
-    [router],
+    [modal, spines, spineErrors],
   );
 
   /* Which single-run kill is in flight: the run's id. The button that fired
@@ -1054,7 +1054,7 @@ export function Control() {
                   <span className={`tnum text-right text-[12.5px] ${a.unpriced7d ? "text-warn" : "text-mist"}`} title={a.unpriced7d ? unpricedLine(a.unpriced7d) + ", not in the sum" : undefined}>{partialCost(a.cost7d, a.unpriced7d)}</span>
 
                   <span className="flex justify-end" onClick={(e) => e.stopPropagation()}>
-                    <Button size="sm" variant="outline" href={`/runs?agent=${encodeURIComponent(a.id)}`}>
+                    <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(a.id)}`}>
                       Run
                     </Button>
                   </span>
@@ -1268,7 +1268,11 @@ export function Control() {
                 <button
                   key={g.label}
                   type="button"
-                  onClick={() => (g.drill === "gates" ? router.push(`/explore?kind=gate&outcome=approved,refused,answered&window=${win}`) : open({ kind: "kpi", which: g.drill }))}
+                  onClick={() =>
+                    g.drill === "gates"
+                      ? modal.open(<GateAnswers window={win} />, { title: `Gates answered · ${win}`, href: `/explore?${GATE_ANSWERS}&window=${win}`, size: "md" })
+                      : open({ kind: "kpi", which: g.drill })
+                  }
                   className="focusable flex cursor-pointer flex-col items-center gap-0.5 px-2 py-3 transition-colors hover:bg-raise/50"
                 >
                   <span className={`tnum text-[18px] leading-none font-semibold ${g.tone}`}>{g.value}</span>
@@ -1381,7 +1385,15 @@ export function Control() {
           {(data?.peers ?? []).map((p) => {
             const st = partnerStatus(p);
             return (
-              <Link key={`${p.name}@${p.url}`} href={`/configuration#peer-${encodeURIComponent(p.name)}`} className="focusable flex items-center gap-2.5 border-b border-line px-3 py-2.5 transition-colors last:border-b-0 hover:bg-raise/50">
+              <DrillLink
+                key={`${p.name}@${p.url}`}
+                href={`/configuration#peer-${encodeURIComponent(p.name)}`}
+                title={p.title}
+                subtitle={`Peer ${p.name}${p.agent ? ` · used by ${p.agent}` : ""}`}
+                size="lg"
+                modal={() => <PeerDrill id={p.name} />}
+                className="focusable flex items-center gap-2.5 border-b border-line px-3 py-2.5 transition-colors last:border-b-0 hover:bg-raise/50"
+              >
                 <span className={`size-2 shrink-0 rounded-full ${st.tone === "ok" ? "bg-ok" : st.tone === "warn" ? "bg-warn" : st.tone === "err" ? "bg-err" : "bg-line-strong"}`} aria-hidden />
                 <span className="flex min-w-0 grow flex-col">
                   <span className="truncate text-[12px] font-medium text-fg">{p.title}</span>
@@ -1391,7 +1403,7 @@ export function Control() {
                   </span>
                 </span>
                 <span className={`shrink-0 text-[10px] ${st.tone === "err" ? "text-err" : st.tone === "warn" ? "text-warn" : "text-ghost"}`}>{st.text}</span>
-              </Link>
+              </DrillLink>
             );
           })}
           {data && !regOff && data.peers !== null && data.peers.length === 0 && (
@@ -1502,27 +1514,28 @@ export function Control() {
 
       {/* Stage-action feedback — the honest answer, or the receipt. */}
       {stageNotice && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-md border border-line bg-surface px-4 py-2 text-[12px] text-fg elev-3 af-pop">
+        <div className="fixed bottom-5 left-1/2 z-[80] -translate-x-1/2 rounded-md border border-line bg-surface px-4 py-2 text-[12px] text-fg elev-3 af-pop">
           {stageNotice}
         </div>
       )}
 
-      {/* ── The drawer: primary records behind whatever was clicked ── */}
+      {/* ── The drill-downs: primary records behind whatever was clicked, one modal per level ── */}
       {drill && data && (
         <Drawer
-          drill={drill}
+          stack={stack}
+          level={0}
           data={data}
-          depth={stack.length}
-          onBack={back}
-          onClose={close}
+          onCloseFrom={closeFrom}
           onOpen={open}
           onKill={askKill}
           killing={killing}
           onAnswer={(runId) => {
-            answerRun(runId);
+            // The inbox dialog (components/approve.tsx) is drawn beneath the drill-down layer: the drill-downs close as it opens.
+            if (answerRun(runId)) setStack([]);
           }}
         />
       )}
+      {modal.element}
 
       {killAsk?.id && (
         <KillDialog
@@ -1593,6 +1606,16 @@ function FinOpsPanel({
   const [period, setPeriod] = useState<"day" | "week" | "month">("month");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  /* The amount field takes focus once the dialog is up, a tick after the dialog focuses its own panel. */
+  const budgetInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    const t = setTimeout(() => {
+      budgetInput.current?.focus();
+      budgetInput.current?.select();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [editing]);
   const spend = finops?.spend7d ?? null;
   // The budget is a rate (so much per period). The window's spend is compared
   // to the budget scaled to the window: $5 a day is $150 over 30 days, and
@@ -1644,77 +1667,84 @@ function FinOpsPanel({
         </div>
       )}
       <div className="flex items-center gap-2 px-3 py-2.5">
-        {editing ? (
-          <>
-            <input
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder="budget, USD"
-              inputMode="decimal"
-              autoFocus
-              className="focusable h-7 w-28 rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost"
-            />
-            <span className="text-[11px] text-faint">per</span>
-            <div className="w-24">
-              <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }]} aria-label="Budget period" />
-            </div>
-            <Button
-              size="sm"
-              variant="solid"
-              tone="ink"
-              permission="configure"
-              loading={saving}
-              onClick={async () => {
-                const n = Number(value);
-                if (!Number.isFinite(n) || n < 0) return;
-                setSaving(true);
-                setSaveError("");
-                try {
-                  const res = await fetch("/api/control", {
-                    method: "POST",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ budget_usd: n, period }),
-                  });
-                  // A refusal is shown and the editor stays open: nothing is closed as if it were saved.
-                  if (!res.ok) {
-                    setSaveError(errorText(await res.json().catch(() => null), res, "POST", "/api/control"));
-                    return;
-                  }
-                  setEditing(false);
-                  onSaved();
-                } catch (e) {
-                  setSaveError(`the backend did not answer POST /api/control (${(e as Error).message})`);
-                } finally {
-                  setSaving(false);
-                }
-              }}
-            >
-              Set
-            </Button>
-            <Button size="sm" variant="solid" tone="err" disabled={saving} onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              size="sm"
-              variant="quiet"
-              permission="configure"
-              onClick={() => {
-                setValue(finops?.budget != null ? String(finops.budget) : "");
-                setPeriod(finops?.period ?? "month");
-                setEditing(true);
-              }}
-            >
-              {finops?.budget != null ? "Change budget" : "Set a budget"}
-            </Button>
-            <span className="grow" />
-            <span className="truncate text-[10px] text-ghost">Billed · {billingNotBuilt ? "Not built" : "—"}</span>
-            {saveError && <Failure inline message={saveError} />}
-          </>
-        )}
+        <Button
+          size="sm"
+          variant="solid"
+          tone="neutral"
+          permission="configure"
+          onClick={() => {
+            setValue(finops?.budget != null ? String(finops.budget) : "");
+            setPeriod(finops?.period ?? "month");
+            setSaveError("");
+            setEditing(true);
+          }}
+        >
+          {finops?.budget != null ? "Change budget" : "Set a budget"}
+        </Button>
+        <span className="grow" />
+        <span className="truncate text-[10px] text-ghost">Billed · {billingNotBuilt ? "Not built" : "—"}</span>
       </div>
+      {/* The budget is set in a dialog over the panel; a refusal is shown in it and it stays open: nothing is closed as if it were saved. */}
+      {editing && (
+        <DrillModal title={finops?.budget != null ? "Change budget" : "Set a budget"} size="md" onClose={() => !saving && setEditing(false)}>
+          <div className="flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={budgetInput}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder="budget, USD"
+                inputMode="decimal"
+                aria-label="Budget, USD"
+                className="focusable h-8 w-36 rounded-sm border border-line bg-canvas px-2 text-[12px] text-fg placeholder:text-ghost"
+              />
+              <span className="text-[11.5px] text-faint">per</span>
+              <div className="w-28">
+                <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }]} aria-label="Budget period" />
+              </div>
+            </div>
+            {saveError && <Failure inline message={saveError} />}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" variant="solid" tone="err" disabled={saving} onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                variant="solid"
+                tone="ink"
+                permission="configure"
+                loading={saving}
+                onClick={async () => {
+                  const n = Number(value);
+                  if (!Number.isFinite(n) || n < 0) return;
+                  setSaving(true);
+                  setSaveError("");
+                  try {
+                    const res = await fetch("/api/control", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ budget_usd: n, period }),
+                    });
+                    // A refusal is shown and the editor stays open: nothing is closed as if it were saved.
+                    if (!res.ok) {
+                      setSaveError(errorText(await res.json().catch(() => null), res, "POST", "/api/control"));
+                      return;
+                    }
+                    setEditing(false);
+                    onSaved();
+                  } catch (e) {
+                    setSaveError(`the backend did not answer POST /api/control (${(e as Error).message})`);
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              >
+                Set
+              </Button>
+            </div>
+          </div>
+        </DrillModal>
+      )}
     </section>
   );
 }
@@ -2016,29 +2046,43 @@ function ModelMix({
   );
 }
 
-/* ═══════════════════ the drawer ═══════════════════ */
+/* ═══════════════════ the drill-downs ═══════════════════ */
 
+/** The page a drill-down's thing has, for its modal's Go to page: a run opens its theater, an agent its configuration. */
+function drillHref(drill: Drill, data: ControlData): string | undefined {
+  if (drill.kind === "agent" || drill.kind === "versions") return agentHref(drill.id);
+  if (drill.kind === "run") return `/runs?id=${encodeURIComponent(drill.id)}`;
+  if (drill.kind === "span") return `/runs?id=${encodeURIComponent(drill.run)}`;
+  if (drill.kind === "kpi" && drill.which === "denials") return `/explore?kind=refusal&window=${data.window}`;
+  return undefined;
+}
+
+/**
+ * One level of the drill-down stack, as a modal over the room, with the level above it drawn inside: each
+ * level is its own modal, so Escape, a click on the backdrop or Close shuts the top one and leaves the one
+ * beneath (components/drill.tsx).
+ */
 function Drawer({
-  drill,
+  stack,
+  level,
   data,
-  depth,
-  onBack,
-  onClose,
+  onCloseFrom,
   onOpen,
   onKill,
   killing,
   onAnswer,
 }: {
-  drill: Drill;
+  stack: Drill[];
+  level: number;
   data: ControlData;
-  depth: number;
-  onBack: () => void;
-  onClose: () => void;
+  /** Shut this level and every level above it. */
+  onCloseFrom: (level: number) => void;
   onOpen: (d: Drill) => void;
   onKill: (id: string) => void;
   killing: string | null;
   onAnswer: (runId: string) => void;
 }) {
+  const drill = stack[level];
   // The trace loads beside the drill rather than inside it: renderDrill is a
   // pure function of what is already known, and a waterfall needs a fetch.
   const runInView = drill.kind === "run" ? drill.id : drill.kind === "span" ? drill.run : null;
@@ -2048,37 +2092,107 @@ function Drawer({
   const refusals = useRefusals(drill.kind === "kpi" && drill.which === "denials", data.window);
   const { title, body } = renderDrill(drill, data, onOpen, onKill, killing, trace, traceState, refusals, onAnswer, traceFailure);
   return (
-    // A modal over the room: the backdrop is a click target — empty space
-    // closes the drill-down, Esc steps back one level.
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/70 p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[82vh] w-[min(560px,94vw)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop"
-      >
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-raise/55 px-3">
-          {depth > 1 && (
-            <IconButton size="sm" label="Back" onClick={onBack}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M15 6l-6 6 6 6" />
-              </svg>
-            </IconButton>
-          )}
-          <span className="min-w-0 truncate text-[12.5px] font-semibold text-fg">{title}</span>
-          <span className="grow" />
-          <IconButton size="sm" label="Close" onClick={onClose}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </IconButton>
+    <DrillModal title={title} href={drillHref(drill, data)} size="md" onClose={() => onCloseFrom(level)}>
+      {body}
+      {level + 1 < stack.length && (
+        <Drawer
+          key={level + 1}
+          stack={stack}
+          level={level + 1}
+          data={data}
+          onCloseFrom={onCloseFrom}
+          onOpen={onOpen}
+          onKill={onKill}
+          killing={killing}
+          onAnswer={onAnswer}
+        />
+      )}
+    </DrillModal>
+  );
+}
+
+const STAGE_TONE: Record<string, "ok" | "warn" | "err" | "neutral"> = { ok: "ok", warn: "warn", err: "err" };
+
+/** One lifecycle stage of an agent, from its spine as the page read it (`GET /api/agents/{id}/lifecycle`): reached or not, by whom and when, and what its record says. */
+function StageDetail({ stage, spine, error }: { stage: StageName; spine: Lifecycle | undefined; error: string }) {
+  if (!spine) {
+    return error ? <Failure className="m-4" what="The lifecycle could not be read" message={error} /> : <p className="px-4 py-3 text-[11.5px] text-faint">Reading the spine…</p>;
+  }
+  const st = spineOf(spine).find((x) => x.stage === stage);
+  if (!st) return <p className="px-4 py-3 text-[12px] text-faint">The spine has no {STAGE_LABEL[stage]} stage.</p>;
+  return (
+    <div className="flex flex-col">
+      <Fact k="Stage" v={<Status tone={STAGE_TONE[st.tone] ?? "neutral"}>{st.lit ? (st.tone === "past" ? "reached, no longer holds" : "reached") : "not reached"}</Status>} />
+      {st.lit && <Fact k="Recorded" v={st.who || "—"} />}
+      {st.note && <Fact k="Record" v={<span className="font-normal">{st.note}</span>} />}
+      {!st.lit && <Fact k="Waiting on" v={<span className="font-normal">{st.needs || "—"}</span>} />}
+      {st.now && <Fact k="Now" v="the digest stands here" />}
+      <Fact k="Version" v={spine.version === null ? "—" : String(spine.version)} />
+      <Fact k="Digest" v={spine.digest ? <Mono className="text-[10.5px]">{spine.digest.slice(0, 12)}</Mono> : "—"} />
+      {spine.retired && <Fact k="Retired" v={<span className="font-normal">{spine.retired.reason}{spine.retired.replacement ? ` · replaced by ${spine.retired.replacement}` : ""}</span>} />}
+    </div>
+  );
+}
+
+/** Explore's filter for the gates a person answered: the figure behind the Gates answered tile. */
+const GATE_ANSWERS = "kind=gate&outcome=approved,refused,answered";
+
+/** A gate entry as Explore answers it, as far as the gates-answered drill reads it. */
+interface GateEntry {
+  id: string;
+  run: string | null;
+  agent: string;
+  node: string;
+  outcome: string;
+  actor: string;
+  title: string;
+  detail: string;
+  at: string;
+}
+
+/** The gates answered in the window (`GET /api/explore?kind=gate&outcome=approved,refused,answered`), newest first. */
+function GateAnswers({ window }: { window: Win }) {
+  const [read, setRead] = useState<{ rows: GateEntry[]; total: number; error: string } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    fetch(`/api/explore?${GATE_ANSWERS}&window=${window}&limit=200`, { cache: "no-store" })
+      .then(async (res) => {
+        const body = (await res.json().catch(() => null)) as { entries?: GateEntry[]; total?: number; error?: string } | null;
+        if (!res.ok || !body || !Array.isArray(body.entries)) throw new Error(errorText(body, res, "GET", "/api/explore"));
+        if (!stop) setRead({ rows: body.entries, total: body.total ?? body.entries.length, error: "" });
+      })
+      .catch((e: Error) => !stop && setRead({ rows: [], total: 0, error: e.message }));
+    return () => {
+      stop = true;
+    };
+  }, [window]);
+  if (read === null) return <p className="px-4 py-3 text-[11.5px] text-faint">Reading the journals…</p>;
+  if (read.error) return <Failure className="m-4" what="The gate answers could not be read" message={read.error} />;
+  if (!read.rows.length) return <p className="px-4 py-4 text-[12px] text-faint">No gate was answered in this window.</p>;
+  return (
+    <div className="flex flex-col">
+      {read.total > read.rows.length && <p className="border-b border-line px-4 py-2 text-[10.5px] text-faint">The newest {read.rows.length} of {read.total}.</p>}
+      {read.rows.map((x, i) => (
+        <div key={`${x.id}-${i}`} className="flex flex-col gap-1 border-b border-line px-4 py-2.5 last:border-0">
+          <span className="flex flex-wrap items-center gap-2">
+            <Status tone={x.outcome === "refused" ? "err" : x.outcome ? "ok" : "neutral"}>{x.outcome || "—"}</Status>
+            <span className="min-w-0 grow truncate text-[12px] text-fg">{x.title || "—"}</span>
+          </span>
+          {x.detail && <span className="text-[11.5px] leading-[1.5] text-mist">{x.detail}</span>}
+          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10.5px] text-faint">
+            <span>{x.agent || "—"}</span>
+            {x.node && <Mono className="text-[10px]">{x.node}</Mono>}
+            {x.actor && <span>by {x.actor}</span>}
+            {x.run && (
+              <DrillLink href={`/runs?id=${encodeURIComponent(x.run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+                {x.run}
+              </DrillLink>
+            )}
+            <span className="grow" />
+            <span>{ago(x.at)}</span>
+          </span>
         </div>
-        <div className="min-h-0 grow overflow-y-auto">{body}</div>
-      </div>
+      ))}
     </div>
   );
 }
@@ -2190,10 +2304,7 @@ function renderDrill(
             <Fact k="Started" v={ago(l.startedAt)} />
             <Fact k="Run file" v={<Mono className="text-[10px]">{l.id}</Mono>} />
             <div className="flex gap-2 px-4 py-3">
-              {/* The run itself, followed live with its kill switch and steering, whoever started it. */}
-              <Button size="sm" variant="solid" tone="ink" href={`/runs?id=${encodeURIComponent(l.id)}`}>
-                Open theater
-              </Button>
+              {/* The run itself, followed live with its kill switch and steering, is behind "Go to page". */}
               <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
             </div>
             <p className="px-4 pb-4 text-[11px] leading-[1.5] text-faint">Still running; the full record lands when it settles.</p>
@@ -2263,14 +2374,11 @@ function renderDrill(
             {trace && <Waterfall trace={trace} onPick={(sp) => onOpen({ kind: "span", run: r.id, span: sp })} />}
           </div>
           <div className="flex flex-wrap gap-2 px-4 py-3">
-            <Button size="sm" variant="solid" tone="ink" href={`/runs?id=${encodeURIComponent(r.id)}`}>
-              Open in theater
-            </Button>
-            <Button size="sm" variant="quiet" href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>
+            <Button size="sm" variant="solid" tone="neutral" href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>
               OpenTelemetry payload
             </Button>
             {r.state === "suspended" && (
-              <Button size="sm" variant="outline" tone="warn" onClick={() => onAnswer(r.id)}>
+              <Button size="sm" variant="solid" tone="warn" onClick={() => onAnswer(r.id)}>
                 Answer the gate
               </Button>
             )}
@@ -2315,7 +2423,7 @@ function renderDrill(
           <Fact
             k="Versions"
             v={
-              <Button size="sm" variant="quiet" onClick={() => onOpen({ kind: "versions", id: a.id })}>
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => onOpen({ kind: "versions", id: a.id })}>
                 History and diff
               </Button>
             }
@@ -2363,16 +2471,13 @@ function renderDrill(
             <Button size="sm" variant="solid" tone="ink" href={`/runs?agent=${encodeURIComponent(a.id)}`}>
               Run
             </Button>
-            <Button size="sm" variant="outline" href={agentHref(a.id)}>
-              Open
-            </Button>
-            <Button size="sm" variant="outline" href={`/evals?agent=${encodeURIComponent(a.id)}`}>
+            <DrillButton href={`/evals?agent=${encodeURIComponent(a.id)}`} modal={(close) => <NewBenchmarkModal agent={a.id} onClose={close} />}>
               Benchmark
-            </Button>
-            <Button size="sm" variant="outline" href={`/drift?agent=${encodeURIComponent(a.id)}`}>
+            </DrillButton>
+            <Button size="sm" variant="solid" tone="neutral" href={`/drift?agent=${encodeURIComponent(a.id)}`}>
               Drift
             </Button>
-            <Button size="sm" variant="outline" href={`/dependencies?node=${encodeURIComponent(`agent:${a.id}`)}`}>
+            <Button size="sm" variant="solid" tone="neutral" href={`/dependencies?node=${encodeURIComponent(`agent:${a.id}`)}`}>
               Dependencies
             </Button>
           </div>
@@ -2927,9 +3032,9 @@ function QueuePanel({ queue, error, now }: { queue: QueueData | null; error: str
             <span key={j.job} className="flex min-w-0 items-baseline gap-2 px-3 py-1 text-[10.5px]">
               <span className="shrink-0 font-mono text-fg">{j.agent}</span>
               {j.run_id ? (
-                <Link href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable shrink-0 rounded-sm font-mono text-dim hover:underline">
+                <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable shrink-0 rounded-sm font-mono text-dim hover:underline">
                   {j.job.slice(0, 8)}
-                </Link>
+                </DrillLink>
               ) : (
                 <span className="shrink-0 font-mono text-ghost">{j.job.slice(0, 8)}</span>
               )}

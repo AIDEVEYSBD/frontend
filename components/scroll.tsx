@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -213,4 +214,102 @@ export function ScrollArea({
       </div>
     </div>
   );
+}
+
+/**
+ * Keeps the page where it is when a click changes only the query. Next
+ * scrolls a changed page's top into view on every navigation, and a page
+ * that records a selection in its address (`router.push("?change=…")`)
+ * would jump to the top under the person's click. After such a change
+ * the scroll container gets back the place it had.
+ *
+ * Not held, so the page starts at its top as before:
+ * - a followed link (Go to page, Open page, a plain link: the new address is
+ *   the one the clicked link named), where the person asked for the page;
+ * - a click on the page whose element the change removed: the page swapped
+ *   what was clicked for another view of it (a list for one record);
+ * - an address with a #fragment, which Next scrolls to;
+ * - a change of page.
+ * A click in a modal or a Select's list (both drawn outside `<main>`) is held.
+ * The shell mounts this after `<main>`, so its layout effect runs after Next's
+ * scroll.
+ */
+export function HoldScroll({ target }: { target: RefObject<HTMLElement | null> }) {
+  // useSearchParams needs a Suspense boundary to keep the pages statically rendered; this draws nothing.
+  return (
+    <Suspense fallback={null}>
+      <Hold target={target} />
+    </Suspense>
+  );
+}
+
+/** How long after a click a change of address still counts as that click's doing. */
+const CLICK_WINDOW_MS = 10_000;
+
+/** An address as path and normalised query, so a link's href and the router's address compare. */
+function addressOf(pathname: string, search: string): string {
+  const q = new URLSearchParams(search).toString();
+  return q ? `${pathname}?${q}` : pathname;
+}
+
+function Hold({ target }: { target: RefObject<HTMLElement | null> }) {
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  // The place before the navigation: scroll events arrive after the layout effect, so this is not yet Next's.
+  const place = useRef(0);
+  // The last click: the address its link names (null off a link), and the element, when it was on the page.
+  const lastClick = useRef<{ href: string | null; onPage: Element | null; at: number }>({ href: null, onPage: null, at: 0 });
+  const seen = useRef({ pathname, query });
+
+  useEffect(() => {
+    const el = target.current;
+    if (!el) return;
+    place.current = el.scrollTop;
+    const onScroll = () => {
+      place.current = el.scrollTop;
+    };
+    // Capture: heard before any handler can stop it.
+    const onClick = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      let href: string | null = null;
+      if (a instanceof HTMLAnchorElement) {
+        try {
+          const u = new URL(a.href, window.location.href);
+          if (u.origin === window.location.origin) href = addressOf(u.pathname, u.search);
+        } catch {
+          /* not an address: not a link followed */
+        }
+      }
+      // The control clicked, not the icon or text inside it, which a re-render may replace on its own.
+      const hit = e.target instanceof Element ? (e.target.closest('a[href], button, [role="button"], [role="tab"], [role="row"], tr, label') ?? e.target) : null;
+      const onPage = hit && el.contains(hit) ? hit : null;
+      lastClick.current = { href, onPage, at: performance.now() };
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("click", onClick, true);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [target]);
+
+  useBrowserLayoutEffect(() => {
+    const was = seen.current;
+    seen.current = { pathname, query };
+    if (was.pathname !== pathname || was.query === query) return;
+    const el = target.current;
+    if (!el) return;
+    const c = lastClick.current;
+    lastClick.current = { href: null, onPage: null, at: 0 };
+    // A new address with a #fragment: Next brought that element into view on purpose.
+    const loc = window.location;
+    if (loc.hash && addressOf(loc.pathname, loc.search) === addressOf(pathname, query)) return;
+    if (performance.now() - c.at < CLICK_WINDOW_MS) {
+      if (c.href === addressOf(pathname, query)) return;
+      if (c.onPage && !c.onPage.isConnected) return;
+    }
+    if (el.scrollTop !== place.current) el.scrollTo({ top: place.current });
+  }, [pathname, query, target]);
+
+  return null;
 }

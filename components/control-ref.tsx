@@ -1,7 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { CONTROLS, FAMILIES, controlLabel, explainControl } from "@/lib/guardrails";
+import { GUARDRAILS } from "@/lib/data-guardrails";
+import { enforcementOf, servedReferences, useControls, type ControlsRead } from "@/lib/controls-status";
+import { ask, type Answer } from "@/lib/api/pending";
+import { AnswerFailure } from "./pending";
+import { Mono } from "./ui";
+import { DrillLink } from "./drill";
 
 /**
  * A reference to a control in the register, wherever a control fired.
@@ -9,13 +16,30 @@ import { CONTROLS, FAMILIES, controlLabel, explainControl } from "@/lib/guardrai
  * A refusal, a taint mark, a gate or a kill is the register doing its job;
  * the entry that records it should name the control the way the register
  * does, with its identifier, so a reviewer can go from the firing to the
- * control statement in one click. The chip links to the Controls page with
- * that control opened.
+ * control statement in one click. A plain click on the chip opens the
+ * control over the page the reader is on (ControlDetail, the same body the
+ * Controls page opens); its "Go to page" goes to the Controls page with the
+ * control opened. The anchor keeps its href, so a new tab still works.
  */
 
 const FAMILY_COLOR: Record<string, string> = {
   AC: "var(--t-c1)", DP: "var(--t-c2)", HO: "var(--t-c8)", IN: "var(--t-c5)", RS: "var(--t-c7)", AU: "var(--t-c3)", ID: "var(--t-c9)",
 };
+
+/** Each cited standard's mark colour. */
+export const STD_TONE: Record<string, string> = {
+  "OWASP Agentic": "var(--t-c2)", "OWASP LLM": "var(--t-c7)", "NIST AI RMF": "var(--t-c5)", "ISO/IEC 42001": "var(--t-c1)", "EU AI Act": "var(--t-c8)",
+};
+
+/** One cited entry of a standard, as a small chip. */
+export function StandardChip({ std, ref_, name }: { std: string; ref_: string; name: string }) {
+  return (
+    <span title={`${std} — ${name}`} className="inline-flex items-center gap-1 rounded-sm border border-line bg-raise px-1.5 py-px text-[9.5px] text-dim">
+      <span className="size-1.5 rounded-[2px]" style={{ background: STD_TONE[std] ?? "var(--t-fg-4)" }} />
+      {ref_}
+    </span>
+  );
+}
 
 /** The control an operator kill is the evidence of. */
 export const KILL_CONTROL = "AF-RS-03";
@@ -30,23 +54,191 @@ export function resolveControl(key: string): { id: string; title: string; family
   return { id: c.id, title: c.title, family: c.family, statement: c.statement };
 }
 
+/** The record of firings (`GET /api/guardrails`) as a control's detail reads it. */
+export interface FiringRecord {
+  counts: Record<string, number>;
+  byAgent?: Record<string, Record<string, number>>;
+  recent: { control: string; run: string; agent: string; node: string; title: string; detail: string; at: string }[];
+}
+
+/** The keys a control is counted under: its journal key (a refusal) and its catalogue id (a kill or a marking). */
+function keysOf(c: { id: string; journal: string }): string[] {
+  return (c.journal === c.id ? [c.id] : [c.journal, c.id]).filter((k) => k !== "—");
+}
+const sumOf = (m: Record<string, number> | undefined, c: { id: string; journal: string }) => keysOf(c).reduce((n, k) => n + (m?.[k] ?? 0), 0);
+
+function Cell({ k, v }: { k: string; v: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5 bg-surface px-4 py-2.5">
+      <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">{k}</span>
+      <span className="text-[11.5px] leading-[1.6] text-faint">{v}</span>
+    </div>
+  );
+}
+
+/**
+ * One register control in full: the standards it cites, whether this
+ * deployment enforces it now, its firings, implementation, evidence, family,
+ * framework domains, the guardrails it implements, and its latest firings
+ * (each opens its run). Drawn from the controls answer and the firing record;
+ * null for either leaves out what it would have said. The body of every
+ * control's modal.
+ */
+export function ControlDetail({ id, status, record, recordAnswer }: { id: string; status: ControlsRead | null; record: FiringRecord | null; recordAnswer?: Answer<unknown> | null }) {
+  const control = CONTROLS.find((c) => c.id === id);
+  if (!control) return <p className="px-4 py-3 text-[12px] text-faint">{id} is not in the register.</p>;
+  const served = status?.state === "ok" ? status.frameworks : null;
+  const placed = (served ?? []).filter((f) => f.basis === "placed");
+  const mapWhy = !status ? "Reading…" : status.state === "pending" ? "Not built" : status.state !== "ok" ? "Not read" : served === null ? "—" : "";
+  const refs = servedReferences(status, control.id);
+  const placedIn = (obligations: { ref: string; name: string; controls: string[] }[]) => obligations.find((o) => o.controls.includes(control.id)) ?? null;
+  const fired = control.journal === "—" ? null : sumOf(record?.counts, control);
+  const firings = record ? record.recent.filter((e) => keysOf(control).includes(e.control)).slice(0, 8) : [];
+  const implementsGuardrails = GUARDRAILS.filter((g) => g.implementedBy.includes(control.id));
+  return (
+    <>
+      <div className="flex flex-wrap gap-1 border-b border-line px-4 py-3">
+        {refs.refs === null ? (
+          <span className="text-[11px] text-faint">—</span>
+        ) : !refs.refs.length ? (
+          <span className="text-[11px] text-faint">No standard is cited for it.</span>
+        ) : (
+          refs.refs.map((x) => <StandardChip key={`${x.std}${x.ref}`} std={x.std} ref_={x.ref} name={x.name} />)
+        )}
+      </div>
+      <div className="grid gap-px bg-line md:grid-cols-2">
+        <Cell
+          k="On this deployment now"
+          v={
+            status?.state === "ok" ? (
+              (() => {
+                const enf = enforcementOf(status, control.id)!;
+                const facts = status.byId.get(control.id)?.facts ?? [];
+                return (
+                  <span className="flex flex-col gap-1">
+                    <span>{`${enf.label[0].toUpperCase()}${enf.label.slice(1)}`}</span>
+                    {facts.length > 0 && (
+                      <span className="flex flex-col gap-0.5 text-[10.5px]">
+                        {facts.map((f, i) => (
+                          <span key={i}>
+                            <span className={f.holds === true ? "text-ok" : f.holds === false ? "text-err" : "text-warn"}>{f.holds === true ? "holds" : f.holds === false ? "does not hold" : "not known"}</span> · {f.said || f.fact}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                );
+              })()
+            ) : status ? (
+              <AnswerFailure inline answer={status} what="Not reported" />
+            ) : (
+              "Reading…"
+            )
+          }
+        />
+        {status?.state === "ok" && status.byId.has(control.id) ? (
+          <Cell
+            k="Firings on this deployment"
+            v={(() => {
+              const st = status.byId.get(control.id)!;
+              return st.fired === null ? <span title={st.firedWhy || undefined}>—</span> : st.fired.toLocaleString("en-GB");
+            })()}
+          />
+        ) : (
+          record && <Cell k="Firings on record" v={fired === null ? "Outside the run" : fired.toLocaleString("en-GB")} />
+        )}
+        <Cell k="Intended implementation" v={control.implementation} />
+        <Cell k="Evidence" v={control.evidence} />
+        {control.journal !== "—" && <Cell k="Journalled as" v={<Mono className="text-[11px]">{control.journal}</Mono>} />}
+        <Cell k="Platform family" v={FAMILIES.find((f) => f.id === control.family)?.name ?? control.family} />
+        <Cell k="Framework domains" v={placed.length ? placed.map((g) => `${g.short}: ${placedIn(g.obligations)?.name ?? "—"}`).join(" · ") : mapWhy || "No framework places it in a domain."} />
+        <Cell k="Derives from" v={refs.refs === null ? "—" : refs.refs.length ? refs.refs.map((x) => `${x.std} ${x.ref}: ${x.name}`).join(" · ") : "No standard is cited for it."} />
+        {record && fired !== null && fired > 0 && Object.entries(record.byAgent ?? {}).some(([, m]) => sumOf(m, control) > 0) && (
+          <Cell
+            k="Fired in"
+            v={Object.entries(record.byAgent ?? {})
+              .map(([a, m]) => [a, sumOf(m, control)] as const)
+              .filter(([, n]) => n > 0)
+              .map(([a, n]) => `${a} (${n})`)
+              .join(", ")}
+          />
+        )}
+        {implementsGuardrails.length > 0 && <Cell k="Implements guardrails" v={implementsGuardrails.map((g) => `${g.id} ${g.area}`).join(" · ")} />}
+      </div>
+      {recordAnswer && recordAnswer.state !== "ok" && (
+        <p className="border-t border-line px-4 py-2.5">
+          <AnswerFailure inline answer={recordAnswer} what="The record of firings could not be read" />
+        </p>
+      )}
+      {firings.length > 0 && (
+        <div className="flex flex-col border-t border-line">
+          <span className="px-4 pt-3 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Latest firings · open one for its run</span>
+          {firings.map((e, i) => (
+            <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
+              <span className="flex min-w-0 grow flex-col">
+                <span className="truncate text-[11.5px] text-fg">{e.title}</span>
+                <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
+              </span>
+              <span className="shrink-0 text-[10.5px] text-ghost">
+                {e.agent}
+                {e.node ? ` · ${e.node}` : ""}
+              </span>
+            </DrillLink>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** ControlDetail for a modal opened away from the Controls page: it reads the controls answer and the firing record itself. */
+function ControlDetailLive({ id }: { id: string }) {
+  const status = useControls();
+  const [answer, setAnswer] = useState<Answer<unknown> | null>(null);
+  const [record, setRecord] = useState<FiringRecord | null>(null);
+  useEffect(() => {
+    let stop = false;
+    ask<FiringRecord>("guardrails").then((a) => {
+      if (stop) return;
+      // An answer that is not the record is a failed read, never a record to draw.
+      if (a.state === "ok" && (!a.data || typeof a.data.counts !== "object")) {
+        setAnswer({ state: "error", message: "GET /api/guardrails answered with something that is not the record of firings" });
+        return;
+      }
+      setAnswer(a);
+      if (a.state === "ok") setRecord({ counts: a.data.counts, byAgent: a.data.byAgent, recent: Array.isArray(a.data.recent) ? a.data.recent : [] });
+    });
+    return () => {
+      stop = true;
+    };
+  }, []);
+  return <ControlDetail id={id} status={status} record={record} recordAnswer={answer} />;
+}
+
 export function ControlRef({ control, size = "sm" }: { control: string; size?: "sm" | "md" }) {
+  const pathname = usePathname();
   const c = resolveControl(control);
   if (!c) return null;
   const family = FAMILIES.find((f) => f.id === c.family)?.name ?? c.family;
   return (
-    <Link
-      href={`/guardrails?control=${encodeURIComponent(c.id)}`}
-      title={`${c.id} · ${family}. ${c.statement}`}
-      onClick={(e) => e.stopPropagation()}
-      className={`focusable inline-flex max-w-full items-center gap-1.5 rounded-sm border border-line bg-surface font-medium text-fg transition-colors hover:border-line-strong hover:bg-raise ${
-        size === "md" ? "px-2 py-1 text-[11px]" : "px-1.5 py-px text-[10px]"
-      }`}
-    >
-      <span className="size-1.5 shrink-0 rounded-[2px]" style={{ background: FAMILY_COLOR[c.family] ?? "var(--t-fg-4)" }} />
-      <span className="tnum shrink-0 font-mono">{c.id}</span>
-      <span className="truncate text-faint">{c.title}</span>
-    </Link>
+    // Not the row it sits in: a click of any kind on the chip is the chip's (a plain click is held by the modal itself).
+    <span className="contents" title={`${c.id} · ${family}. ${c.statement}`} onClick={(e) => e.stopPropagation()}>
+      <DrillLink
+        href={`/guardrails?control=${encodeURIComponent(c.id)}`}
+        title={`${c.id} · ${c.title}`}
+        subtitle={c.statement}
+        // On the Controls page the modal is the control in full: no page to go to.
+        goTo={pathname === "/guardrails" ? null : undefined}
+        modal={() => <ControlDetailLive id={c.id} />}
+        className={`focusable inline-flex max-w-full items-center gap-1.5 rounded-sm border border-line bg-surface font-medium text-fg transition-colors hover:border-line-strong hover:bg-raise ${
+          size === "md" ? "px-2 py-1 text-[11px]" : "px-1.5 py-px text-[10px]"
+        }`}
+      >
+        <span className="size-1.5 shrink-0 rounded-[2px]" style={{ background: FAMILY_COLOR[c.family] ?? "var(--t-fg-4)" }} />
+        <span className="tnum shrink-0 font-mono">{c.id}</span>
+        <span className="truncate text-faint">{c.title}</span>
+      </DrillLink>
+    </span>
   );
 }
 
