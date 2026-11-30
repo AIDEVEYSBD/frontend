@@ -14,6 +14,25 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 30 November 2026, fifth release: model prices filled from Google
+
+**Nothing to change in your pipeline.** No migration and no setting. One API to enable in the project, once:
+
+```sh
+gcloud services enable cloudbilling.googleapis.com --project=$PROJECT_ID
+```
+
+No role is needed: Google's list prices are public. Without the API the Models panel says the price list could not
+be read, and prices are typed by hand as before.
+
+| What | Where |
+|---|---|
+| **Prices fill themselves.** Configuration → Models shows Google's list price beside each Gemini and Claude model on Vertex AI. Ticking a model to offer it fills in its price, and **Fill N missing prices from Google** prices the offered models that have none. A price someone entered is never replaced, so a rate agreed with Google stays | backend + console |
+| A model the list does not price plainly gets no price, with the reason on its "not priced" mark: a preview without a standard price, Claude on a single region, or a model whose thinking Google prices apart from its other output (Gemini 2.5 Flash) | backend |
+| `GET /api/models/prices` (view): the list price of each model a Vertex AI endpoint serves or the deployment offers, read from the Cloud Billing catalogue and held for six hours; `?fresh=1` reads it again | backend |
+
+---
+
 ## 30 November 2026, fourth release: why Gemini blocked a call
 
 **Nothing to change in your pipeline.** No migration and no setting: one new field in an attached agent's policy,

@@ -38,6 +38,8 @@ Then, in the console (a platform admin; a second one approves):
   reason when it refuses content. Both go to review.
 - **Models enabled through Anthropic's Cyber Verification Program, or any model no list shows** (Configuration →
   Models → Connections): **Add a model by name**, then **Check access**, then set its price and the data it may receive.
+- **Prices** (Configuration → Models): click **Fill N missing prices from Google**. It needs the Cloud Billing API once:
+  `gcloud services enable cloudbilling.googleapis.com`. If ABB pays Google a different rate, type that price instead.
 - **Other model endpoints** are added under Connections, not in the backend settings.
 
 `deploy/UPGRADE.md` lists what each release changed.
@@ -63,7 +65,7 @@ Follow `deploy/GCP.md` from the top. The order, with what a real deployment ran 
 Each step is done by a signed-in platform admin. Where it says "second admin", the person who made the change
 cannot approve it.
 
-1. **Models:** Configuration → Models. Offer a model, set its price, clear it for the data classes it may receive,
+1. **Models:** Configuration → Models. Offer a model (its Google list price fills in; change it if your rate differs), clear it for the data classes it may receive,
    and make it the default. For agents that call tools, use Gemini 2.5 Pro or a Gemini 4 model.
 2. **Use case:** Workloads → Use cases → register (for SAST: workload `sast`), send for approval; the second admin
    approves.

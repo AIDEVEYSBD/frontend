@@ -41,6 +41,20 @@ interface CatalogueModel {
 }
 
 type ModelClass = "small" | "medium" | "large";
+
+/** Google's list price of a model (`GET /api/models/prices`): USD per million tokens, or why the list gives none. */
+interface ListPrice {
+  price_in?: number;
+  price_out?: number;
+  location?: string;
+  effective?: string;
+  reason?: string;
+}
+/** The list price when it has both figures, else null. */
+const listed = (p?: ListPrice): (ListPrice & { price_in: number; price_out: number }) | null =>
+  p && typeof p.price_in === "number" && typeof p.price_out === "number" ? (p as ListPrice & { price_in: number; price_out: number }) : null;
+/** A price as the panel writes it: cents above a dollar, up to four places below. */
+const usd = (n: number) => (n >= 1 ? n.toFixed(2) : String(Number(n.toFixed(4))));
 const MODEL_CLASSES: ModelClass[] = ["small", "medium", "large"];
 
 interface Config {
@@ -110,6 +124,10 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   /** Per endpoint, why its model list could not be read (`errors` in `GET /api/models`). */
   const [listErrors, setListErrors] = useState<Record<string, string>>({});
   const [config, setConfig] = useState<Config | null>(null);
+  /** Google's list prices, by model id. A model gets one only when a person offers it or asks, and only when it has no price. */
+  const [listPrices, setListPrices] = useState<Record<string, ListPrice>>({});
+  /** Why Google's price list could not be read, when it could not. */
+  const [listPricesError, setListPricesError] = useState("");
   /** Why the configuration's read failed, when it did: nothing is counted and nothing is said to be offered or not. */
   const [unread, setUnread] = useState("");
   const [query, setQuery] = useState("");
@@ -154,6 +172,17 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
         setCatalogueError((e as Error).message);
         setCatalogue([]);
       });
+    fetch("/api/models/prices")
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d) throw new Error(errorText(d, r, "GET", "/api/models/prices"));
+        return d;
+      })
+      .then((d) => {
+        setListPrices(d.prices && typeof d.prices === "object" ? (d.prices as Record<string, ListPrice>) : {});
+        setListPricesError(d.error ? String(d.error) : "");
+      })
+      .catch((e) => setListPricesError((e as Error).message));
   }, [reloadConfig]);
 
   const chosen = useMemo(() => new Set((config?.models ?? []).map((m) => m.id)), [config]);
@@ -252,10 +281,33 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
     const models = has
       ? config.models.filter((x) => x.id !== m.id)
       : // A newly offered model starts in the medium tier, as the service stores one saved without a tier.
-        [...config.models, { id: m.id, label: m.label, class: "medium" as ModelClass, ...(m.provider ? { provider: m.provider } : {}) }];
+        [
+          ...config.models,
+          {
+            id: m.id,
+            label: m.label,
+            class: "medium" as ModelClass,
+            ...(m.provider ? { provider: m.provider } : {}),
+            // Google's list price, when the list gives a sure one; the admin changes it for a rate agreed with Google.
+            ...(listed(listPrices[m.id]) ? { price_in: listed(listPrices[m.id])!.price_in, price_out: listed(listPrices[m.id])!.price_out } : {}),
+          },
+        ];
     const default_model = models.some((x) => x.id === config.default_model) ? config.default_model : (models[0]?.id ?? "");
     // The rest of the configuration stays on screen (the endpoints name each model's chip); only the list and the default are sent.
     save({ ...config, models, default_model }, { models, default_model });
+  };
+
+  const fillable = (config?.models ?? []).filter((x) => x.price_in == null && x.price_out == null && listed(listPrices[x.id]));
+  const fillMissing = () => {
+    if (!config) return;
+    const ids = new Set(fillable.map((x) => x.id));
+    save({
+      ...config,
+      models: config.models.map((x) => {
+        const lp = ids.has(x.id) ? listed(listPrices[x.id]) : null;
+        return lp ? { ...x, price_in: lp.price_in, price_out: lp.price_out } : x;
+      }),
+    });
   };
 
   if (!config && unread) return <PanelFailure title="The offered models could not be read">{unread}</PanelFailure>;
@@ -291,6 +343,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
           <Segmented options={["Name"]} defaultValue="Name" />
         </div>
         <span className="grow" />
+        {fillable.length > 0 && (
+          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={fillMissing} title="Google's list prices, for the offered models with no price. A price someone entered is kept.">
+            Fill {fillable.length} missing price{fillable.length === 1 ? "" : "s"} from Google
+          </Button>
+        )}
         <span className={`text-[11px] transition-opacity ${savedTick ? "text-ok opacity-100" : "opacity-0"}`}>saved</span>
         <span className="tnum text-[11px] text-faint">{config.models.length} offered</span>
       </div>
@@ -308,6 +365,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
           <span className="font-medium">The models of {providerLabel(endpoint)?.label ?? endpoint} could not be listed.</span> {why}
         </p>
       ))}
+      {listPricesError && (
+        <p className="line-clamp-1 border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] break-words text-warn" title={listPricesError}>
+          <span className="font-medium">Google's price list could not be read.</span> {listPricesError}
+        </p>
+      )}
       {lastGuard && <p className="border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] text-warn">At least one model must stay offered.</p>}
 
       <div className="max-h-[460px] overflow-y-auto border-b border-line">
@@ -361,6 +423,14 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                         : `$${m.price.toFixed(2)}/M in`}
                     </span>
                   )}
+                  {(m.price == null || m.price <= 0) && listed(listPrices[m.id]) && (
+                    <span
+                      className="tnum font-mono text-[10px] text-ghost"
+                      title={`Google's list price at ${listPrices[m.id].location ?? "its location"}${listPrices[m.id].effective ? `, from ${listPrices[m.id].effective}` : ""}`}
+                    >
+                      ${usd(listed(listPrices[m.id])!.price_in)} in · ${usd(listed(listPrices[m.id])!.price_out)} out /M list
+                    </span>
+                  )}
                   {m.context != null && m.context > 0 && (
                     <span className="tnum font-mono text-[10px] text-ghost">{Math.round(m.context / 1000)}k ctx</span>
                   )}
@@ -375,7 +445,10 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                     </span>
                   )}
                   {on && offered && (offered.price_in == null || offered.price_out == null) && (
-                    <span className="text-[10px] font-medium text-warn" title="With no price set, a run that calls this model shows its cost as not priced, and a cost budget cannot be kept.">
+                    <span
+                      className="text-[10px] font-medium text-warn"
+                      title={`With no price set, a run that calls this model shows its cost as not priced, and a cost budget cannot be kept.${listPrices[m.id]?.reason ? ` ${listPrices[m.id].reason}.` : ""}`}
+                    >
                       not priced
                     </span>
                   )}
