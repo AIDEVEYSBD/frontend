@@ -813,6 +813,7 @@ function RunActions({ r, open, acted }: { r: RunCard; open: (href: string, label
       {asking && !r.kill && (
         <ActionBox>
           <p className="text-[12px] font-semibold text-fg">Stop this run and everything it set off?</p>
+          <p className="text-[11.5px] text-dim">This also stops the runs waiting on it.</p>
           <Textarea value={reason} onChange={setReason} rows={1} disabled={busy} placeholder="Why it is stopped (required, journalled)" aria-label="Reason" />
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="solid" tone="err" permission="run" disabled={!reason.trim()} loading={busy} onClick={fire}>

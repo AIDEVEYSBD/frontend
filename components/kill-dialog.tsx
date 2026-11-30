@@ -84,6 +84,8 @@ export function KillDialog({
               {title}
             </h3>
             <p className="text-[13px] leading-[1.55] text-dim">{what}</p>
+            {/* A kill climbs: the runs waiting on this one (a caller and, from the top of that chain, everything below it) are stopped too. */}
+            <p className="text-[12px] leading-[1.5] text-dim">This also stops the runs waiting on it.</p>
           </div>
           <Field
             label="Reason"

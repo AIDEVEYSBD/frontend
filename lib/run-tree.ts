@@ -245,10 +245,11 @@ export const deliveryText = (d: string): string => DELIVERY_TEXT[d] ?? `delivere
 export const isRecordReached = (r: Pick<Reached, "kind" | "run">): boolean => r.kind === "run" && looksLikeRecordId(r.run);
 
 /** What a reached entry is, in a word or two. A delivery over A2A is a peer's task, whatever kind a newer backend names it. */
-export function reachedKindLabel(r: Pick<Reached, "kind" | "delivery" | "depth">): string {
+export function reachedKindLabel(r: Pick<Reached, "kind" | "delivery" | "depth">, dependent = false): string {
   if (r.kind === "peer_task" || r.delivery.startsWith("a2a")) return "peer task";
   if (r.kind === "sub_run") return "sub-run";
   if (r.kind === "job") return "queued job";
+  if (dependent) return "depends on it";
   return r.depth === 0 ? "this run" : "child run";
 }
 
@@ -348,8 +349,26 @@ export function reachedGroups(receipt: Pick<KillReceipt, "reached">): { delivery
  * tree` the run itself had already ended, and the kill reached what it set
  * off.
  */
+/**
+ * The runs a kill stopped because they depended on the run it named: the
+ * callers waiting on it up to the top of that chain, and everything below
+ * that top outside the named run's own tree, siblings included. The
+ * platform marks each such row of `reached` `dependent` (with `depth` -1 for
+ * the run waiting on it, 0 for a sibling).
+ */
+export function dependentsOf(receipt: Pick<KillReceipt, "reached">): Set<string> {
+  return new Set(receipt.reached.filter((r) => r.dependent).map((r) => r.run));
+}
+
+/** "2 runs depending on it stopped too", or "" when the kill reached none. */
+export function dependentsText(receipt: Pick<KillReceipt, "reached">): string {
+  const d = dependentsOf(receipt).size;
+  return d ? `${d} run${d === 1 ? "" : "s"} depending on it stopped too` : "";
+}
+
 export function killSummary(receipt: KillReceipt): string {
-  const others = receipt.reached.filter((r) => r.run !== receipt.run);
+  const dependents = dependentsOf(receipt);
+  const others = receipt.reached.filter((r) => r.run !== receipt.run && !dependents.has(r.run));
   const count = (d: string, one: string, many: string) => {
     const n = others.filter((r) => r.delivery === d).length;
     return n ? `${n} ${n === 1 ? one : many}` : "";
@@ -367,6 +386,8 @@ export function killSummary(receipt: KillReceipt): string {
   const odd = others.filter((r) => !known.has(r.delivery)).length;
   if (odd) parts.push(`${odd} more`);
   // Only what the platform names in its receipt is said; it stops one run, and says nothing of any other.
+  const climbed = dependentsText(receipt);
+  if (climbed) parts.push(climbed);
   const rest = parts.join(", ");
   const by = receipt.kill.by ? ` by ${receipt.kill.by}` : "";
   const stopping = recordsOf(receipt.already).length;

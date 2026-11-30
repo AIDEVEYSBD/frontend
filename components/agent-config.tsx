@@ -7,6 +7,7 @@ import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Mono, Status, Tag, type Tone } from "./ui";
 import { Banner } from "./overlays";
+import { AgentsInsideButton } from "./agents-inside";
 import { Section } from "./section";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
@@ -840,6 +841,7 @@ function AgentConfig({ id }: { id: string }) {
             title={`${attached.name} is an attached third-party agent`}
             action={
               <span className="flex gap-2">
+                <AgentsInsideButton of={{ agent: id }} />
                 <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(id)}`}>Its runs</Button>
                 <Button size="sm" variant="solid" tone="neutral" href="/configuration?tab=connections">Its access and limits</Button>
               </span>

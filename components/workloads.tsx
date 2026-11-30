@@ -13,6 +13,7 @@ import { AgentLink, DrillButton, Lines, OfferMark } from "./workload-parts";
 import { WorkloadSetup } from "./workload-setup";
 import { WorkloadAcceptance, WorkloadFindings, WorkloadModal, WorkloadReport } from "./workload-tabs";
 import { UseCases } from "./use-cases";
+import { AgentsInsideButton } from "./agents-inside";
 import { WORKLOADS, type Answer, type WorkloadList } from "@/lib/api/pending";
 import {
   WORKLOAD_TABS,
@@ -115,6 +116,7 @@ function WorkloadCard({ profile, reading }: { profile: WorkloadProfile; reading:
             reading.short
           )}
         </span>
+        <AgentsInsideButton of={{ workload: profile.id }} />
         <DrillButton href={workloadHref(profile.id, { tab: "findings" })} modal={(close) => <WorkloadModal id={profile.id} name={profile.name} line={profile.line} onClose={close} />}>
           Findings and report
         </DrillButton>

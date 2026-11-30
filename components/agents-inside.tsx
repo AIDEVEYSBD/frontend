@@ -1,0 +1,189 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button, Tag } from "./ui";
+import { DrillModal } from "./drill";
+import { whenText } from "@/lib/lifecycle";
+import { getSubagents, subagentCostText, type SubagentFigures, type SubagentRow, type SubagentsAnswer } from "@/lib/api/subagents";
+
+/**
+ * "Agents inside": the agents within one workload's agent, in a modal over
+ * the page (a drill-down never navigates). An attached agent such as SAST
+ * labels each call with the agent inside it that made it; a platform-built
+ * agent lists the nodes of its definition. The door is
+ * `GET /api/subagents` (lib/api/subagents.ts); every figure here is the
+ * door's, the totals row included.
+ *
+ * The labelled agents of an attached agent share its runs, so there is no
+ * kill per label: a run is stopped whole, from the Runs page.
+ */
+
+type Of = { workload: string } | { agent: string };
+
+const n = (v: number) => v.toLocaleString("en-US");
+
+function FiguresCells({ f }: { f: SubagentFigures }) {
+  const td = "px-3 py-2 align-top";
+  return (
+    <>
+      <td className={`${td} tnum text-right`}>{n(f.runs)}</td>
+      <td className={`${td} tnum text-right`}>{n(f.model_calls)}</td>
+      <td className={td}>
+        {f.models.length ? (
+          f.models.map((m) => (
+            <span key={m} className="block font-mono text-[10.5px] leading-[1.6] whitespace-nowrap text-dim">
+              {m}
+            </span>
+          ))
+        ) : (
+          <span className="text-faint">—</span>
+        )}
+      </td>
+      <td className={`${td} tnum text-right whitespace-nowrap`}>
+        {n(f.tokens_in)} <span className="text-faint">/</span> {n(f.tokens_out)}
+      </td>
+      <td className={`${td} tnum text-right whitespace-nowrap ${f.cost_usd === null && f.unpriced_calls ? "text-warn" : ""}`}>{subagentCostText(f)}</td>
+      <td className={td}>
+        <span className="tnum">{n(f.tool_calls)}</span>
+        {f.tools.map((t) => (
+          <span key={t.name} className="block font-mono text-[10.5px] leading-[1.6] whitespace-nowrap text-dim">
+            {t.name} <span className="tnum text-faint">×{t.calls}</span>
+          </span>
+        ))}
+      </td>
+      <td className={`${td} tnum text-right ${f.refusals ? "text-err" : ""}`}>{n(f.refusals)}</td>
+      <td className={`${td} tnum text-right`}>{n(f.findings)}</td>
+      <td className={`${td} min-w-[92px] text-dim`}>{f.last_seen ? whenText(f.last_seen) : "—"}</td>
+    </>
+  );
+}
+
+function NameCell({ r }: { r: SubagentRow }) {
+  return (
+    <td className="px-4 py-2 align-top">
+      <span className="flex flex-wrap items-center gap-1.5">
+        {r.name === null ? <span className="text-dim italic">Not labelled</span> : <span className="font-mono text-[11.5px] font-medium text-fg">{r.name}</span>}
+        {r.name !== null && r.source === "reported" && (
+          <span title="The agent named this itself, in the X-Agentfactory-Subagent header of its calls.">
+            <Tag tone="queue">reported by the agent</Tag>
+          </span>
+        )}
+      </span>
+    </td>
+  );
+}
+
+function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
+  const th = "px-3 py-2 font-medium whitespace-nowrap";
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[880px] border-collapse text-[11.5px]">
+        <thead className="sticky top-0 z-10 bg-surface">
+          <tr className="border-b border-line text-left text-[10.5px] text-faint">
+            <th className={`${th} pl-4`}>Agent</th>
+            <th className={`${th} text-right`}>Runs</th>
+            <th className={`${th} text-right`}>Model calls</th>
+            <th className={th}>Models</th>
+            <th className={`${th} text-right`}>Tokens in / out</th>
+            <th className={`${th} text-right`}>Cost</th>
+            <th className={th}>Tool calls</th>
+            <th className={`${th} text-right`}>Refusals</th>
+            <th className={`${th} text-right`}>Findings</th>
+            <th className={th}>Last seen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {answer.agents.map((r) => (
+            <tr key={`${r.source}:${r.name ?? "\u0000"}`} className="border-b border-line">
+              <NameCell r={r} />
+              <FiguresCells f={r} />
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="bg-raise/50 font-medium">
+            <td className="px-4 py-2 align-top text-dim">Total</td>
+            <FiguresCells f={answer.totals} />
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void }) {
+  const [answer, setAnswer] = useState<SubagentsAnswer | null>(null);
+  const [error, setError] = useState("");
+  const [tick, setTick] = useState(0);
+  const key = "workload" in of ? `w:${of.workload}` : `a:${of.agent}`;
+
+  useEffect(() => {
+    let live = true;
+    getSubagents(of)
+      .then((a) => {
+        if (!live) return;
+        setAnswer(a);
+        setError("");
+      })
+      .catch((e: Error) => {
+        if (!live) return;
+        setError(e.message || "the request failed");
+      });
+    return () => {
+      live = false;
+    };
+    // `of` is read through its key, so a new object for the same workload does not read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tick]);
+
+  const who = answer?.agent ? `${answer.agent.id} · ${answer.agent.kind === "attached" ? "attached agent" : "platform-built agent"}` : "workload" in of ? `Workload ${of.workload}` : `Agent ${of.agent}`;
+
+  return createPortal(
+    <DrillModal
+      title="Agents inside"
+      count={answer?.agent ? answer.agents.length : undefined}
+      subtitle={
+        <>
+          <span className="font-mono">{who}</span>
+          {answer?.agent && <span className="block">Stopping a run stops all its agents.</span>}
+        </>
+      }
+      onClose={onClose}
+    >
+      {error ? (
+        <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+          <p className="min-w-0 grow text-[12px] leading-[1.5] text-err" role="alert">
+            Could not read the agents inside: {error}
+          </p>
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setTick((t) => t + 1)}>
+            Try again
+          </Button>
+        </div>
+      ) : !answer ? (
+        <p className="px-4 py-4 text-[12px] text-faint">Reading&hellip;</p>
+      ) : !answer.agent ? (
+        <p className="px-4 py-4 text-[12px] text-dim">{answer.reason || "No agent is connected to this workload."}</p>
+      ) : answer.agents.length === 0 ? (
+        <p className="px-4 py-4 text-[12px] text-dim">{answer.reason || "No calls are recorded for it yet."}</p>
+      ) : (
+        <AgentsTable answer={answer} />
+      )}
+    </DrillModal>,
+    document.body,
+  );
+}
+
+/** The solid button that opens the modal; for a workload's card or an attached agent's page. */
+export function AgentsInsideButton({ of, size = "sm" }: { of: Of; size?: "sm" | "md" }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <Button size={size} variant="solid" tone="neutral" onClick={() => setOpen(true)}>
+        Agents inside
+      </Button>
+      {open && <AgentsInsideModal of={of} onClose={close} />}
+    </>
+  );
+}

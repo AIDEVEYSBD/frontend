@@ -7741,6 +7741,8 @@ export interface components {
         ReachedRun: {
             /** Agent */
             agent: string;
+            /** Dependent: stopped because it depended on the run the kill named */
+            dependent?: boolean;
             /** Answered State */
             answered_state?: string | null;
             /** Delivery */

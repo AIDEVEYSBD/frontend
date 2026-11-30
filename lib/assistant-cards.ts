@@ -30,6 +30,7 @@ import { listAttached } from "./api/l2";
 import { getApplication, type Application } from "./api/l4";
 import { answerGate, fleet, getFleet, listGates, type AnswerResult, type Gate, type PauseInfo } from "./api/l5";
 import { killRefusalOf, killRun } from "./api/l7";
+import { dependentsText } from "./run-tree";
 import type { Permission } from "./permissions";
 import { PAGES as PAGE_INFO } from "./assistant";
 
@@ -516,7 +517,7 @@ export async function answerDecision(run: string, approved: boolean, note: strin
 export async function killFromCard(id: string, reason: string): Promise<ActionOutcome> {
   try {
     const r = await killRun(id, reason);
-    const parts = [r.delivery === "tree" ? "it reached what the run set off" : "", r.reached.length > 1 ? `${r.reached.length} runs reached` : ""].filter(Boolean);
+    const parts = [r.delivery === "tree" ? "it reached what the run set off" : "", r.reached.length > 1 ? `${r.reached.length} runs reached` : "", dependentsText(r)].filter(Boolean);
     return { ok: true, at: new Date(), detail: parts.join(", ") };
   } catch (e) {
     const refusal = killRefusalOf(e);

@@ -180,11 +180,13 @@ function NodeRow({ row }: { row: TreeRow }) {
 
 /** One row a kill reached, or (under `already`) one an earlier kill is still stopping. */
 function ReachedRow({ r }: { r: Reached }) {
+  // A run stopped because it depended on the one named (a caller waiting on it, or a sibling): `depth` -1 or 0, drawn at the left edge.
+  const dependent = r.dependent;
   const peerTask = r.kind === "peer_task" || r.delivery.startsWith("a2a");
   const peer = r.peer || r.agent;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line/70 px-4 py-1.5 last:border-b-0" style={{ paddingLeft: 16 + Math.min(6, r.depth) * 16 }}>
-      <Tag tone={r.kind === "sub_run" ? "queue" : r.kind === "job" ? "warn" : peerTask ? (r.delivery === "a2a" ? "run" : "err") : "neutral"}>{reachedKindLabel(r)}</Tag>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line/70 px-4 py-1.5 last:border-b-0" style={{ paddingLeft: 16 + Math.max(0, Math.min(6, dependent ? 0 : r.depth)) * 16 }}>
+      <Tag tone={r.kind === "sub_run" ? "queue" : r.kind === "job" ? "warn" : peerTask ? (r.delivery === "a2a" ? "run" : "err") : dependent ? "warn" : "neutral"}>{reachedKindLabel(r, dependent)}</Tag>
       {peerTask && peer ? (
         <DrillLink
           href={`/configuration#peer-${encodeURIComponent(peer)}`}

@@ -235,6 +235,8 @@ export interface Reached {
   error: string | null;
   /** Under `already`: the earlier kill that run is still stopping on (who, why, when); null for a run this kill reached. */
   kill: KillInfo | null;
+  /** Stopped because it depended on the run the kill named (a caller waiting on it, up to the top of that chain, or a run below that top outside the named run's tree); its own reason says so. False from a platform that does not climb. */
+  dependent: boolean;
 }
 
 export interface KillInfo {
@@ -290,6 +292,7 @@ export function reachedOf(v: unknown): Reached {
     task_id: strOrNull(o.task_id),
     error: strOrNull(o.error),
     kill: o.kill && typeof o.kill === "object" && !Array.isArray(o.kill) ? killInfoOf(o.kill) : null,
+    dependent: o.dependent === true,
   };
 }
 
