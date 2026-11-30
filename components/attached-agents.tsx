@@ -11,6 +11,7 @@ import { Pick } from "./select";
 import { Code, CopyButton } from "./code";
 import { ConfirmModal, DrillModal } from "./drill";
 import { ScreeningProfile } from "./screening-profile";
+import { DiagnoseBlocks } from "./diagnose-blocks";
 import { ChangeLink, OpenChanges, ProposalNote } from "./policy";
 import {
   A2A_STEPS,
@@ -857,8 +858,9 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
             </div>
             <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} control={control} catalogueError={catalogueError} />
             <ScreeningProfile agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
+            <DiagnoseBlocks agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
             <span className="text-[10.5px] leading-[1.5] text-faint">
-              {awaiting(policyAgent) ? "Saves at once; whoever saves it cannot approve it." : "Grants, gate, routing, limits, injection and screening go to review."}
+              {awaiting(policyAgent) ? "Saves at once; whoever saves it cannot approve it." : "Grants, gate, routing, limits, injection, screening and block diagnosis go to review."}
             </span>
             {!awaiting(policyAgent) && <OpenChanges target={{ kind: "attached", id: policyAgent.id }} tick={proposals} />}
             {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length > 0 && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}

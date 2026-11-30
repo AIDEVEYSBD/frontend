@@ -14,6 +14,19 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 30 November 2026, fourth release: why Gemini blocked a call
+
+**Nothing to change in your pipeline.** No migration and no setting: one new field in an attached agent's policy,
+`diagnose_blocks` (off by default).
+
+| What | Where |
+|---|---|
+| **Diagnose blocked calls (Gemini)** in the attached agent's policy editor: a call Gemini refuses (400 `model_blocked`) is asked again of Gemini's native API on the same Vertex AI host and project, and the refusal carries the reason and the safety ratings as `error.blocked.diagnosis`. It costs a second call, counted in the run's cost; after approval the switch is a reviewed change | backend + console |
+| The run's journal shows the reason under the refusal, in one line ("Gemini: SAFETY (harassment HIGH)") | console |
+| **Gemini's thinking is now counted in the cost.** Vertex AI's OpenAI-compatible endpoint reports thinking tokens apart from `completion_tokens`; they were not counted, so Gemini calls cost more than the console showed and spend caps let more through. From this release they are counted as output, as Google bills them | backend |
+
+---
+
 ## 30 November 2026, third release: model connections in the console
 
 **One database migration (`0035_model_connections.sql`), nothing else in your pipeline.** Run your migrate step as for

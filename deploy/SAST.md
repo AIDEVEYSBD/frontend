@@ -106,6 +106,12 @@ After approval, any change to the agent's models, data class or caps is a **revi
 one admin and approved by another, who is neither the proposer nor the person who attached the agent. Make these
 changes on the **Policy** page.
 
+**Diagnose blocked calls (Gemini)**, in the agent's policy editor, is off by default. When it is on and Gemini refuses
+a call (400 `model_blocked`), the gateway asks Gemini's native API the same request once more and adds the reason to
+the refusal as `error.blocked.diagnosis`: SAFETY, RECITATION, PROHIBITED_CONTENT, BLOCKLIST, SPII or OTHER, the safety
+ratings, or `block_reason` for a blocked prompt. It costs a second call, counted in the run's cost, so after approval
+it is a reviewed change like the caps.
+
 ## S5. The per-scan cap
 
 Console → Security and Policy → **Policy** → propose a change to the **guardian**:

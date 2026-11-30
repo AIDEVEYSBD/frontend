@@ -73,6 +73,7 @@ import { RetrievalCard, retrievalOf } from "./run-retrieval";
 import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
 import { ModelMark, modelCallOf, routeLine, titleIsModel } from "./run-model";
 import type { Owner, Scope } from "@/lib/api/pending";
+import { BlockDiagnosis } from "./diagnose-blocks";
 
 /**
  * The runs console: where a workflow actually runs.
@@ -3181,6 +3182,7 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
             {e.detail && (
               <span className="text-[11.5px] leading-[1.55] text-fg">{e.detail}</span>
             )}
+            {refused && <BlockDiagnosis data={e.data} />}
             {gate && (
               <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-faint">
                 <span>Held by</span>

@@ -293,8 +293,8 @@ function sortedLimits(limits: Record<string, unknown>): Record<string, number> {
 }
 
 export function attachedSplit(
-  row: { grants: string[]; gate_at: string; injection: string; secret_name?: string | null; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown> },
-  draft: { grants: string[]; gate_at: string; injection: string; secret_name: string; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown> },
+  row: { grants: string[]; gate_at: string; injection: string; secret_name?: string | null; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown>; diagnose_blocks?: boolean },
+  draft: { grants: string[]; gate_at: string; injection: string; secret_name: string; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown>; diagnose_blocks?: boolean },
 ): { reviewed: Record<string, unknown>; direct: { injection?: string; secret_name?: string } } {
   const reviewed: Record<string, unknown> = {};
   if ([...draft.grants].sort().join() !== [...row.grants].sort().join()) reviewed.grants = draft.grants;
@@ -304,6 +304,8 @@ export function attachedSplit(
   if (draft.models !== undefined && draft.models.join() !== (row.models ?? []).join()) reviewed.models = draft.models;
   if (draft.fallbacks !== undefined && draft.fallbacks.join() !== (row.fallbacks ?? []).join()) reviewed.fallbacks = draft.fallbacks;
   if (draft.limits !== undefined && JSON.stringify(sortedLimits(draft.limits)) !== JSON.stringify(sortedLimits(row.limits ?? {}))) reviewed.limits = sortedLimits(draft.limits);
+  // Diagnosing a blocked call doubles what such a call costs, so it is reviewed like the limits (brief 67).
+  if (draft.diagnose_blocks !== undefined && draft.diagnose_blocks !== (row.diagnose_blocks ?? false)) reviewed.diagnose_blocks = draft.diagnose_blocks;
   const direct: { injection?: string; secret_name?: string } = {};
   // After approval the injection action is reviewed too, like the screening profile it aliases (brief 66).
   if (draft.injection !== row.injection) reviewed.injection = draft.injection;
