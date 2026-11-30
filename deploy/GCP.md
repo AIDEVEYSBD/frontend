@@ -930,6 +930,7 @@ From that base, the backend makes these calls:
 | `EMBEDDING_ENDPOINT` | `vertex` | Which endpoint embeds: `vertex` or `default` (`MODEL_ENDPOINT`). Default: the first endpoint the settings name, which is Vertex AI when it is present. |
 | `EMBEDDING_DIMENSIONS` | `0` | The width to ask for (`outputDimensionality`); 0 is the model's own. |
 | `EVAL_JUDGE_MODEL` | not set | The model a judge check asks (default: the deployment's default model). |
+| `GATEWAY_MODEL_CALLS` | not set | How many model calls naming a run the attached agents' gateway makes at once, across all agents (default 64, from 1 to 1024). A call that finds them all busy for 2 s is answered 429 `gateway_busy` with Retry-After 5 instead of waiting behind slow model calls. A 429 from Vertex AI is retried after its own Retry-After (at most 20 s), and one that persists reaches the agent as 429 `upstream_rate_limited` with Retry-After. |
 | `MODEL_ENDPOINT`, `MODEL_API_KEY`, `MODEL_AUTH`, `MODEL_NAMES`, `MODEL_ENDPOINT_LABEL` | not set | A second, OpenAI-compatible endpoint, if you have one. The backend's `.env.example` describes each. |
 | `GCP_TOKEN`, `GCP_METADATA_HOST`, `GCP_CREDENTIALS_FILE`, `GOOGLE_APPLICATION_CREDENTIALS` | never on GKE | Development and stand-ins only. On GKE the metadata server gives the identity. |
 

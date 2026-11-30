@@ -5,6 +5,7 @@ import { Failure, AnswerFailure, NotBuiltValue } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 
 import { VertexDetected, useVertex } from "./vertex-detected";
+import { ModelConnections } from "./model-connections";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Mono, Status, Tag } from "./ui";
@@ -183,7 +184,7 @@ type TabId = "models" | "tools" | "connections" | "access" | "deployment";
 const TABS: { id: TabId; panels: string[]; about: string }[] = [
   {
     id: "models",
-    panels: ["vertex", "providers", "models"],
+    panels: ["vertex", "model-connections", "providers", "models"],
     about: "Model endpoints, the models teams may pick, and their prices.",
   },
   {
@@ -211,6 +212,7 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
 /** Each panel's heading, by its id (the id is also its address after `#`). */
 const TITLES: Record<string, string> = {
   vertex: "Detected on Google Vertex AI",
+  "model-connections": "Connections",
   providers: "Providers",
   models: "Models",
   registry: "Tool servers",
@@ -612,12 +614,16 @@ function ConfigurationTabs() {
                 <VertexDetected />
               </Panel>
             )}
+            {/* ── connections: the deployment's own, and those added here after a second admin approves ── */}
+            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="Where model calls go; one added here works once a second admin approves it.">
+              <ModelConnections onModelsChanged={() => { setModelsRead((n) => n + 1); changed(); }} />
+            </Panel>
             {/* ── providers: where model calls can go ── */}
             <Panel
               id="providers"
               {...fold("providers")}
               title={TITLES.providers}
-              caption="Set when the platform is deployed."
+              caption="Every endpoint a model call can go to, with the models offered on it."
             >
               <Providers />
             </Panel>

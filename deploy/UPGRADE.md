@@ -14,6 +14,37 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 30 November 2026, third release: model connections in the console
+
+**One database migration (`0035_model_connections.sql`), nothing else in your pipeline.** Run your migrate step as for
+every release. No settings change; the endpoints in your settings stay as they are and show as "from deployment
+settings".
+
+| What | Where |
+|---|---|
+| Configuration → Models → **Connections**: add a Vertex AI connection (project and location only; it uses the service's own Google identity, so the service account needs Vertex AI User on that project), an OpenAI-compatible endpoint (https address; its key goes into the vault) or Anthropic's API (set up and checked; calls through it are not built yet and answer 501). One platform admin proposes, a second approves; removal the same way | backend + console |
+| **Add a model by name**: models no list names (Claude models enabled through Anthropic's Cyber Verification Program, private or allowlisted models) can be offered by their id, and **Check access** makes one real call of one output token to confirm the project can call it | backend + console |
+| What stays in Google: granting the service account its roles, and enabling models in Model Garden | — |
+
+A connection that needs a key needs a working vault. The example settings in `GCP.md` §8 use `SECRETS=secret-manager`,
+which has not yet been run against Google; `SECRETS=local` with `VAULT_KEY` is the proven store.
+
+---
+
+## 30 November 2026, second release: rate limits, gateway capacity, a screening profile for security tools
+
+**Nothing to change in your pipeline.** No migration and no required setting. One optional setting:
+`GATEWAY_MODEL_CALLS` (default 64) caps the model calls naming a run that the attached agents' gateway makes at once.
+
+| What | Where |
+|---|---|
+| A model provider's 429 is retried as its `Retry-After` says (capped at 20 s); one that persists reaches the agent as **429 `upstream_rate_limited`** with `Retry-After`, not 502; the policy's fallback models are tried first | backend |
+| When the gateway is full, a call waits at most 2 s, then gets **429 `gateway_busy`** with `Retry-After: 5` (it used to queue silently behind slow calls) | backend |
+| An attached agent's policy has a **screening profile**: named controls (prompt injection on prompts and tool results, malicious URIs, each RAI filter, the platform's patterns) turned from block into flag, each flag recorded on the run. A **`security_testing`** preset for SAST and DAST. Secrets and child safety can never be softened. `GET /api/attached/screening-controls` lists them | backend |
+| After approval, `screening` and `injection` are reviewed policy changes like grants and limits (a PATCH naming them is 409 `policy_change`); before approval they save directly | backend |
+
+---
+
 ## 30 November 2026: agents inside a workload, and a stop reaches the runs that depend on it
 
 **One database migration, nothing else in your pipeline.** No new settings, build arguments or manifests. Rebuild

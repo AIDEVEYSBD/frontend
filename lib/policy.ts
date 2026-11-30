@@ -305,7 +305,8 @@ export function attachedSplit(
   if (draft.fallbacks !== undefined && draft.fallbacks.join() !== (row.fallbacks ?? []).join()) reviewed.fallbacks = draft.fallbacks;
   if (draft.limits !== undefined && JSON.stringify(sortedLimits(draft.limits)) !== JSON.stringify(sortedLimits(row.limits ?? {}))) reviewed.limits = sortedLimits(draft.limits);
   const direct: { injection?: string; secret_name?: string } = {};
-  if (draft.injection !== row.injection) direct.injection = draft.injection;
+  // After approval the injection action is reviewed too, like the screening profile it aliases (brief 66).
+  if (draft.injection !== row.injection) reviewed.injection = draft.injection;
   // The secret is sent only when it changed: the door checks the vault holds it, and "" removes it.
   if (draft.secret_name.trim() !== (row.secret_name ?? "")) direct.secret_name = draft.secret_name.trim();
   return { reviewed, direct };
