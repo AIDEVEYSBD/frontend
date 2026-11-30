@@ -14,6 +14,22 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 1 December 2026: an attached agent reads its own settings; where a call's time went
+
+**Nothing to change in your pipeline.** No migration, no setting, backend only. The console is unchanged.
+
+| What | Where |
+|---|---|
+| `GET /api/a2a/gateway/v1/policy` (the agent's own key, read-only): the models the agent may call with their labels, tiers and prices; its limits with what is used and left now; the period budgets that apply; what it has spent (last 24 hours, last 30 days, the UTC day and month); how its calls are screened and whether blocked calls are diagnosed. `?run=<id>` adds one of its own runs with that run's spend. For an agent's own settings page, such as SAST's: it shows what people set in the Saros console and changes nothing | backend |
+| Every chat answer and every refusal on the attached agents' gateway carries `X-Agentfactory-Timing: total_ms=…, model_ms=…, model_tries=…, model_last_try_ms=…, screen_ms=…`, and the same figures as `timing` in the answer (`error.timing` in a refusal). `model_ms` is the whole wait for the model, every try and the pauses between tries | backend |
+| SDK 0.3.0 (Python and TypeScript): `af.policy()` and `reply.timing`. 0.2.0 keeps working | `sdk/` |
+
+What the settings door does not carry, because Saros keeps no value for it: a model's context window, a price for
+cached input, a long-context price, and a cost cap per run. Saros counts cost as tokens in and tokens out at one
+price each, so its figure can differ from Google's bill where cached input is discounted.
+
+---
+
 ## 30 November 2026, fifth release: model prices filled from Google
 
 **Nothing to change in your pipeline.** No migration and no setting. One API to enable in the project, once:
