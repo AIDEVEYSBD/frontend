@@ -14,6 +14,42 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 30 November 2026: agents inside a workload, and a stop reaches the runs that depend on it
+
+**One database migration, nothing else in your pipeline.** No new settings, build arguments or manifests. Rebuild
+both images from the new commits and roll them out as usual; the backend applies `0034_subagent.sql` when it starts
+(or run your migration job first, as for every migration). It adds one nullable column, `subagent`, to
+`attached_completions` and an index; no existing row is changed.
+
+| What | Where |
+|---|---|
+| An attached agent names the agent inside it that makes each model or tool call in the header `X-Agentfactory-Subagent: <name>` (`^[a-z0-9][a-z0-9-]{0,62}$`; any other value is 400). The name is recorded on every entry and gateway row the call writes | backend |
+| `GET /api/subagents?workload=<id>` (or `?agent=<id>`, permission `view`): the agents inside, with calls, models, tokens, cost, tools, refusals, findings and last seen; the calls nobody labelled as one row | backend |
+| SDK **0.2.0** (Python and TypeScript): `chat(..., subagent=)` and `call_tool(..., subagent=)`; `sdk/WIRE.md` and both READMEs show the header for OpenAI and LangChain clients (`default_headers`) | backend `sdk/` |
+| Stopping a run also stops the runs waiting on it, up to the top of that chain, and everything below that top; the kill answer marks those runs `dependent` and counts them in `dependents` | backend |
+| Workloads: "Agents inside" opens the list; a kill says that the runs waiting on it are stopped too | console |
+| A model that refuses the content (Gemini's safety or recitation stop, or a blocked prompt) is answered **400 `model_blocked`** with `error.blocked` = `{stage: prompt\|reply, finish_reason or block_reason, safety_ratings when given, model}`, not 502 `upstream_error`; a blocked reply's tokens are still counted. Vertex AI's OpenAI-compatible endpoint reports every reply stop as `content_filter` and drops Gemini's ratings, and a blocked prompt as no choices (`inferred: true`) | backend |
+
+The SAST agent needs no change to keep working: a call without the header is recorded as unlabelled. To label its
+agents, send the header (or update the vendored SDK to 0.2.0 and pass `subagent=`).
+## 28 November 2026: Claude and the project's own models are listed
+
+**Nothing changes in your pipeline.** No new build arguments, settings, files or database migrations: rebuild the
+backend image from `abb` and roll it out. The console is unchanged by this release.
+
+| What you saw | Why | Now |
+|---|---|---|
+| Claude enabled in Model Garden but not on Configuration → Models | the guide's `VERTEX_PUBLISHERS=google` left Anthropic out, and on a single-region `REGION` Google lists no partner model | Google, Anthropic, Mistral AI and Meta are always listed; partners are read from Google's global list |
+| "Deployed in this project / Registered in this project did not list its models: answered 400 INVALID_ARGUMENT" | Saros asked for 200 rows a page; these lists take at most 100 | 100 a page |
+| `REGION=eu` or `us` could not reach Vertex AI | the address was built as `eu-aiplatform.googleapis.com`, which Google refuses | `aiplatform.eu.rep.googleapis.com` (and `.us.`) |
+
+`VERTEX_PUBLISHERS` can stay as it is; it now only adds publishers. Claude models are served on `global`, `us` and `eu`,
+not on a single region: if `REGION` is a single region, Claude is listed but calls answer 404 (`GCP.md` §6). Google has
+no API that says which Claude models a project has enabled, so all are listed; offer only the ones you enabled, each with
+its price and clearance.
+
+---
+
 ## 27 November 2026, second release: chatbot and model-call fixes
 
 **Nothing changes in your pipeline.** There are no new build arguments, settings, files to apply or database
@@ -70,7 +106,6 @@ from branch `abb-brand`, read the next section as well.
 | Setting | When |
 |---|---|
 | `WORKLOAD_URLS={"sast":"https://SAST_HOST"}` | once the SAST tool is joined: the Workloads page lists it and links to its screens |
-| `VERTEX_PUBLISHERS=google,anthropic` | once Claude is enabled in Model Garden: the Models page then offers it |
 
 ### What a real deployment taught (added to `GCP.md`)
 | If you see | Do |

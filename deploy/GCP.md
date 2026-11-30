@@ -577,7 +577,6 @@ PUBLIC_API_URL=https://api.example.com
 # 6. Vertex AI
 GCP_PROJECT=PROJECT_ID
 REGION=global
-VERTEX_PUBLISHERS=google
 EMBEDDING_ENDPOINT=vertex
 EMBEDDING_MODEL=google/EMBEDDING_MODEL_ID
 
@@ -917,15 +916,16 @@ From that base, the backend makes these calls:
 - **Embeddings:** `POST {host}/v1/projects/{GCP_PROJECT}/locations/{REGION}/publishers/{publisher}/models/{model}:predict`,
   Vertex AI's own embedding call. Embeddings are not sent to the OpenAI-compatible endpoint, because Google documents
   chat completions only there.
-- **Model lists:** `GET {host}/v1beta1/publishers/{publisher}/models` for each `VERTEX_PUBLISHERS` entry, up to 6 pages
-  of 200. The project's own `…/endpoints` and `…/models` are listed too.
+- **Model lists:** `GET {host}/v1beta1/publishers/{publisher}/models` for Google, Anthropic, Mistral AI and Meta, and any
+  other `VERTEX_PUBLISHERS` entry, up to 12 pages of 100. A partner's list is read on the global host when `REGION` is a
+  single region, because a regional host lists no partner model. The project's own `…/endpoints` and `…/models` are listed too.
 
 | Setting | Set it to | Meaning (default) |
 |---|---|---|
 | `GCP_PROJECT` | `PROJECT_ID` | The project in every Vertex AI, Secret Manager and Security Command Center address (default: the metadata server's project; Secret Manager and findings read only this setting). |
 | `REGION` | `VERTEX_LOCATION` | The Vertex AI location: `global`, `us`, `eu` or a region (default: from the metadata server; on GKE, the node's zone without its last part). |
 | `VERTEX_ENDPOINT` | see below | The host, in place of the one worked out from `REGION`. https only (plain http only to the pod's own loopback). |
-| `VERTEX_PUBLISHERS` | `google` | Whose model lists are read (default `google,anthropic,meta,mistralai`). |
+| `VERTEX_PUBLISHERS` | — | More publishers whose model lists are read. Google, Anthropic, Mistral AI and Meta are always read; this cannot remove one. |
 | `EMBEDDING_MODEL` | `google/EMBEDDING_MODEL_ID` | The embedding model; a bare name means a Google model (default: none; knowledge search is then by wording only). |
 | `EMBEDDING_ENDPOINT` | `vertex` | Which endpoint embeds: `vertex` or `default` (`MODEL_ENDPOINT`). Default: the first endpoint the settings name, which is Vertex AI when it is present. |
 | `EMBEDDING_DIMENSIONS` | `0` | The width to ask for (`outputDimensionality`); 0 is the model's own. |
@@ -957,7 +957,11 @@ the same identity ([Claude on Vertex AI](https://docs.cloud.google.com/gemini-en
 It answers 404 until Claude is enabled for the project: open the model's card in Model Garden and click **Enable**
 (this needs the Consumer Procurement Entitlement Manager role; the backend's identity needs `aiplatform.endpoints.predict`,
 which Vertex AI User holds). Claude Opus 5.5 and Sonnet 5.5 are served on `global` and the `us` and `eu` multi-regions,
-not on a single region. Add `anthropic` to `VERTEX_PUBLISHERS` to list them.
+not on a single region: with `REGION` set to a single region, Configuration → Models lists Claude but calling it answers 404;
+set `REGION` to `global`, `us` or `eu` (a data-residency choice: `global` lets Google pick the region). The `us` and `eu`
+multi-regions are called at `aiplatform.us.rep.googleapis.com` and `aiplatform.eu.rep.googleapis.com`. Google offers no
+API that says which partner models a project has enabled, so every Claude model is listed; one not enabled answers 404
+"was not found or your project does not have access to it" when offered and called.
 
 Other publishers are called in the form Google documents for each (`vertex_form` in `providers/endpoints.py`):
 the open models served as a service (`openai/gpt-oss-120b-maas`, `deepseek-ai/…-maas`, `zai-org/…-maas`,
@@ -965,8 +969,7 @@ the open models served as a service (`openai/gpt-oss-120b-maas`, `deepseek-ai/�
 (`mistralai/mistral-medium-3`) through `rawPredict`, at `us-central1` or `europe-west4` only; Muse models from Meta
 (`meta/muse-wonder-1.0`, `global` only) and OpenAI's partner models (`openai/gpt-6.1-sol`, Private Preview) through
 their Responses API. Each must be enabled on its Model Garden card first. None of these has been called on Google
-Cloud from this backend, only against a stand-in: add a publisher to `VERTEX_PUBLISHERS` after one of its models has
-answered a run.
+Cloud from this backend, only against a stand-in.
 
 ### 6.2 Offering models and setting their prices
 

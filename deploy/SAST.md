@@ -292,7 +292,7 @@ Saros `10ff27b` and later can call Model Garden's partner models:
 
 To use Claude:
 1. **Enable it.** In the Cloud console, Model Garden → Claude Opus 5.5 (and Sonnet 5.5) → **Enable**. This accepts Anthropic's terms and is billed through the project. It needs someone authorised to accept those terms, which is often not the platform admin. Until it is enabled, every call answers 404.
-2. **List the publisher.** Add `anthropic` to the backend's `VERTEX_PUBLISHERS`, for example `google,anthropic`, then re-create the Secret and restart. Without it, Configuration → Models will not offer Claude.
+2. **Check the location.** Claude is listed on its own (from the release of 28 November). It is served on the backend's `REGION` only when that is `global`, `us` or `eu`; on a single region a call answers 404.
 3. **Offer and allow it.** Offer it with its price and clearance (S2), then propose it for the agent (S4, a reviewed change).
 4. **Raise the per-scan cap.** Claude Opus costs more per token; $40 a scan was the planned figure.
 
