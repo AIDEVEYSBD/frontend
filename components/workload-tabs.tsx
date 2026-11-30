@@ -98,18 +98,26 @@ function FindingRow({ finding: f }: { finding: Finding }) {
         title={f.title || f.id}
         size="lg"
         modal={() => <FindingBody finding={f} />}
-        className="focusable flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-4 pl-4 hover:bg-raise/40"
+        className="focusable flex min-w-0 items-center gap-x-3 gap-y-1 py-2 pr-4 pl-4 hover:bg-raise/40 sm:flex-wrap"
       >
         <span className="flex w-16 shrink-0">
           <SeverityTag severity={f.severity} />
         </span>
         <span className="flex min-w-0 grow basis-[50%] flex-col gap-0.5">
           <span className="text-[12px] font-medium break-words text-fg">{f.title || f.id}</span>
-          <span className="tnum text-[10.5px] text-faint" title={f.updated_at || f.created_at}>
-            {shortWhen(f.updated_at || f.created_at)}
+          {/* On a phone the status sits under the title with the date, so the title keeps the width. */}
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            <span className="tnum text-[10.5px] text-faint" title={f.updated_at || f.created_at}>
+              {shortWhen(f.updated_at || f.created_at)}
+            </span>
+            <span className="sm:hidden">
+              <FindingStatusMark status={f.status} />
+            </span>
           </span>
         </span>
-        <FindingStatusMark status={f.status} />
+        <span className="max-sm:hidden">
+          <FindingStatusMark status={f.status} />
+        </span>
       </DrillLink>
     </li>
   );
@@ -125,6 +133,7 @@ function SeverityFindings({ rows }: { rows: Finding[] }) {
         keyOf={(f) => f.id}
         onRow={(f) => drill.open(<FindingBody finding={f} />, { title: f.title || f.id, href: findingHref(f.id), size: "lg" })}
         empty="No finding of this severity among those read."
+        stack
         columns={[
           { label: "Finding", cell: (f) => <span className="font-medium break-words text-fg">{f.title || f.id}</span> },
           { label: "Status", cell: (f) => <FindingStatusMark status={f.status} /> },
@@ -486,7 +495,7 @@ export function WorkloadDetail({ id, tab: first = "findings" }: { id: string; ta
           reading.why && <span className="min-w-0 break-words">{reading.why}</span>
         )}
       </span>
-      <div role="tablist" aria-label="Workload sections" className="flex items-center gap-5 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label="Workload sections" className="af-no-scrollbar flex items-center gap-5 overflow-x-auto border-b border-line">
         {DETAIL_TABS.map((t) => {
           const on = t.id === tab;
           return (
@@ -496,7 +505,7 @@ export function WorkloadDetail({ id, tab: first = "findings" }: { id: string; ta
               role="tab"
               aria-selected={on}
               onClick={() => setTab(t.id)}
-              className={`focusable relative -mb-px shrink-0 cursor-pointer pb-2.5 text-[13px] transition-colors duration-100 ${on ? "font-medium text-fg" : "text-faint hover:text-dim"}`}
+              className={`focusable relative -mb-px shrink-0 cursor-pointer pb-2.5 text-[13px] whitespace-nowrap transition-colors max-sm:pt-2 duration-100 ${on ? "font-medium text-fg" : "text-faint hover:text-dim"}`}
             >
               {t.label}
               {on && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-[2px] bg-fg" />}

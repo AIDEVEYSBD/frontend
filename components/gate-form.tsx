@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Mono, Status, Tag } from "./ui";
+import { Mono, Status, TableScroll, Tag } from "./ui";
 import { RunSourceTag } from "./run-source";
 import { Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
@@ -373,7 +373,8 @@ export function VerdictTable({ items, verdicts, transitions, chosen, errors, onC
           />
         </div>
       </div>
-      <div className="overflow-x-auto rounded-md border border-line">
+      {/* Below 640px each item is a card: its title on top, a line per column, then its verdict. */}
+      <TableScroll stack className="rounded-md border border-line">
         <table className="w-full border-collapse text-[11.5px]">
           <thead className="bg-raise/60">
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -392,15 +393,17 @@ export function VerdictTable({ items, verdicts, transitions, chosen, errors, onC
               const err = errors[it.id];
               return (
                 <tr key={it.id} className="border-b border-line align-top last:border-0">
-                  <td className="px-3 py-2">
+                  <td data-label="" className="px-3 py-2">
                     <span className="flex flex-col">
-                      <span className="text-[12px] font-medium text-fg">{it.title}</span>
-                      {it.title !== it.id && <Mono className="text-[10px] text-faint">{it.id}</Mono>}
+                      <span className="text-[12px] font-medium break-words text-fg">{it.title}</span>
+                      {it.title !== it.id && <Mono className="text-[10px] break-all text-faint">{it.id}</Mono>}
                     </span>
                   </td>
                   {columns.map((c) => (
-                    <td key={c} className="max-w-[26ch] px-3 py-2 text-mist">
-                      <span className="line-clamp-2">{String(it.fields[c] ?? "")}</span>
+                    <td key={c} className="max-w-[26ch] px-3 py-2 text-mist max-sm:max-w-none">
+                      <span className="line-clamp-2" title={String(it.fields[c] ?? "")}>
+                        {String(it.fields[c] ?? "")}
+                      </span>
                     </td>
                   ))}
                   <td className="px-3 py-2">{it.verdict ? <Tag>{it.verdict}</Tag> : <span className="text-ghost">none</span>}</td>
@@ -425,7 +428,7 @@ export function VerdictTable({ items, verdicts, transitions, chosen, errors, onC
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </div>
   );
 }

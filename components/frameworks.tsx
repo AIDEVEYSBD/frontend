@@ -16,7 +16,8 @@ import { agentHref } from "@/lib/agent-link";
 import { listAgents, type AgentSummary } from "@/lib/api/l2";
 import { OBLIGATION_STATUSES, getFrameworkView, listFrameworks, type AgentObligation, type FrameworkAgent, type FrameworkInfo, type ObligationControl, type RegulatoryView } from "@/lib/api/assurance";
 import { CONFIGURATION_META, EMPTY_PACK_FORM, OBLIGATION_META, frameworkLine, isUnmapped, viewCounts } from "@/lib/assurance-words";
-import { whenText } from "@/lib/lifecycle";
+// The console's one date format: "23 Nov 2026, 11:02 UTC".
+import { stamp as whenText } from "@/lib/when";
 
 /**
  * Framework views: the estate through one framework. Each saved agent is set
@@ -61,11 +62,16 @@ function ObligationDetail({ o }: { o: AgentObligation }) {
     <div className="flex flex-col gap-3 p-4">
       <span className="flex flex-wrap items-center gap-2">
         <Status tone={m.tone}>{m.label}</Status>
-        {o.detail && <span className="text-[12px] leading-[1.55] text-dim">{o.detail}</span>}
+        {o.detail && (
+          <span className="line-clamp-2 min-w-0 text-[12px] leading-[1.55] text-dim" title={o.detail}>
+            {o.detail}
+          </span>
+        )}
       </span>
       {o.controls.length ? (
+        // Below 640px each control is a card of "label: value" lines inside the modal; from 640px a table that fits it.
         <div className="overflow-x-auto rounded-md border border-line">
-          <table className="w-full min-w-[640px] border-collapse text-[11.5px]">
+          <table className="af-stack w-full border-collapse text-[11.5px] sm:min-w-[560px]">
             <thead>
               <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
                 <th className="px-3 py-1.5 font-medium">Control</th>
@@ -78,17 +84,22 @@ function ObligationDetail({ o }: { o: AgentObligation }) {
                 const conf = CONFIGURATION_META[c.configuration] ?? { label: c.configuration, tone: "neutral" as const };
                 return (
                   <tr key={c.id} className="border-b border-line align-top last:border-0">
-                    <td className="px-3 py-1.5">
+                    <td data-label="" className="px-3 py-1.5">
                       <ControlRef control={c.id} />
                       <span className="mt-0.5 block text-fg">{c.title}</span>
                     </td>
-                    <td className="px-3 py-1.5">
+                    <td data-label="Enforcement now" className="px-3 py-1.5">
                       <span className="inline-flex">
                         <Tag tone={conf.tone}>{conf.label}</Tag>
                       </span>
-                      {c.detail && <span className="mt-0.5 block max-w-[46ch] leading-[1.5] text-faint">{c.detail}</span>}
+                      {/* The engine's own sentence is one line here; the whole of it is the title. */}
+                      {c.detail && (
+                        <span className="mt-0.5 line-clamp-1 max-w-[46ch] leading-[1.5] text-faint" title={c.detail}>
+                          {c.detail}
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-1.5 whitespace-nowrap">
+                    <td data-label="Firings in the period" className="px-3 py-1.5 whitespace-nowrap">
                       {c.firings === null ? <span className="text-faint">acts outside a run</span> : c.firings > 0 ? <FiringsLink c={c} /> : <span className="text-faint">no firing</span>}
                     </td>
                   </tr>
@@ -113,12 +124,11 @@ function ObligationRow({ o, agent }: { o: AgentObligation; agent: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="focusable flex w-full cursor-pointer flex-wrap items-center gap-2 border-b border-line px-3 py-1.5 text-left text-[11.5px] last:border-b-0 hover:bg-raise/40"
+        className="focusable flex w-full cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-left text-[11.5px] last:border-b-0 hover:bg-raise/40 max-sm:min-h-9"
       >
-        <span className="font-mono text-[10.5px] text-mist">{o.ref}</span>
-        <span className="text-fg">{o.name}</span>
-        <span className="grow" />
-        <span title={o.detail || undefined} className="inline-flex">
+        <span className="shrink-0 font-mono text-[10.5px] text-mist">{o.ref}</span>
+        <span className="min-w-0 flex-1 text-fg">{o.name}</span>
+        <span title={o.detail || undefined} className="inline-flex shrink-0">
           <Status tone={m.tone}>{m.label}</Status>
         </span>
       </button>
@@ -156,16 +166,20 @@ export function FrameworkViewPanel({ view }: { view: RegulatoryView }) {
   const unmapped = isUnmapped(view.framework);
   const counts = viewCounts(view);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <UnmappedNotice framework={view.framework} />
       {!unmapped && <Figures items={OBLIGATION_STATUSES.map((s) => ({ k: OBLIGATION_META[s].label.toLowerCase(), v: counts[s] }))} />}
-      <p className="text-[11px] text-faint">
+      {/* One line: the framework and the period. Where the mapping comes from and the as-of sentence are its title. */}
+      <p
+        className="text-[11px] break-words text-faint"
+        title={
+          [view.framework.mapping.length ? `Mapped from ${view.framework.mapping.join(" and ")}.` : "", view.as_of ? `${view.as_of.charAt(0).toUpperCase()}${view.as_of.slice(1)}.` : ""].filter(Boolean).join(" ") || undefined
+        }
+      >
         {view.framework.name} · {whenText(view.period.from)} to {whenText(view.period.to)}
-        {view.framework.mapping.length ? ` · mapped from ${view.framework.mapping.join(" and ")}` : ""}
       </p>
-      {view.as_of && <p className="text-[11px] text-faint">{`${view.as_of.charAt(0).toUpperCase()}${view.as_of.slice(1)}.`}</p>}
       {view.agents.length ? (
-        <div className="af-list af-list-tall grid items-start gap-3 lg:grid-cols-2">
+        <div className="af-list af-list-tall grid grid-cols-1 items-start gap-3 @3xl:grid-cols-2">
           {view.agents.map((a) => (
             <AgentCard key={a.agent} a={a} />
           ))}
@@ -249,12 +263,13 @@ function FrameworksPage() {
             g.rows.length ? (
               <div key={g.title} className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-dim">{g.title}</span>
-                <ul className="flex flex-col">
+                <ul className="grid grid-cols-2 gap-x-2 sm:grid-cols-3 lg:grid-cols-1">
                   {g.rows.map((f) => (
                     <li key={f.id}>
                       <button
                         type="button"
                         onClick={() => router.push(`/frameworks?name=${encodeURIComponent(f.id)}`, { scroll: false })}
+                        aria-current={f.id === name || undefined}
                         className={`focusable flex w-full cursor-pointer flex-col rounded-sm px-2 py-1.5 text-left hover:bg-raise/40 ${f.id === name ? "bg-raise/60" : ""}`}
                       >
                         <span className="text-[12px] font-medium text-fg">{f.short}</span>
@@ -295,7 +310,8 @@ function FrameworksPage() {
             ) : undefined
           }
         >
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
             <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
               <Pick value={agent} onChange={setAgent} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
             </Field>
@@ -305,6 +321,7 @@ function FrameworksPage() {
             <Field label="To" hint="default: now">
               <Input type="datetime-local" value={to} onChange={setTo} />
             </Field>
+          </div>
           </div>
           {view ? <FrameworkViewPanel view={view} /> : busy ? <p className="text-[12px] text-faint">Reading…</p> : quietDown ? <p className="text-[12px] text-faint">Not read.</p> : null}
         </Section>

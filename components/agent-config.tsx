@@ -218,7 +218,7 @@ function Bounds({ form, steps }: { form: Form; steps: StepRow[] }) {
   return (
     <Section title="Bounds" hue="run" meta="how far each step and the agent as a whole may go">
       <div className="overflow-x-auto rounded-md border border-line">
-        <table className="w-full min-w-[820px] border-collapse text-[11.5px]">
+        <table className="af-stack w-full min-w-[680px] border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
               <th className="px-4 py-2 font-medium">Step</th>
@@ -234,7 +234,7 @@ function Bounds({ form, steps }: { form: Form; steps: StepRow[] }) {
               const stop = `step.${s.id}.stop_when`;
               return (
                 <tr key={s.id} className="border-b border-line align-top last:border-0">
-                  <td className="px-4 py-2.5">
+                  <td data-label="" className="px-4 py-2.5">
                     <span className="flex flex-col gap-0.5">
                       <span className="text-[12px] font-medium text-fg">{s.label}</span>
                       <span className="font-mono text-[10.5px] text-faint">{s.id}</span>
@@ -246,13 +246,13 @@ function Bounds({ form, steps }: { form: Form; steps: StepRow[] }) {
                       )}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="What decides the next call" className="px-3 py-2.5">
                     <span className="flex flex-col gap-0.5">
                       <span className="text-dim">{harnessName(s.harness)}</span>
                       {s.model && <span className="text-[10.5px] text-faint">{s.model}</span>}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="Step limit" className="px-3 py-2.5">
                     {loop ? (
                       <FieldText form={form} k={limit} label={`${s.label}: model calls`} numeric placeholder="12" unset="12, the runtime default" hint="Model calls this step may make; running out fails it." />
                     ) : s.harness === "sequence" ? (
@@ -261,7 +261,7 @@ function Bounds({ form, steps }: { form: Form; steps: StepRow[] }) {
                       <span className="text-faint">One wait</span>
                     )}
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="Stop condition" className="px-3 py-2.5">
                     {loop ? (
                       <FieldText form={form} k={stop} label={`${s.label}: stop when`} mono unset="Not set" hint="Checked after each turn, over emitted fields and counters." />
                     ) : s.harness === "sequence" ? (
@@ -464,7 +464,7 @@ function Tools({ doc, form, registry }: { doc: Doc; form: Form; registry: Regist
   return (
     <Section title="Tools" meta={`${plural(total, "grant")} across ${plural(steps.length, "step")}${form.edit ? "" : " · read only"}`}>
       <div className="overflow-x-auto rounded-md border border-line">
-        <table className="w-full min-w-[820px] border-collapse text-[11.5px]">
+        <table className="af-stack w-full min-w-[680px] border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
               <th className="px-4 py-2 font-medium">Tool</th>
@@ -496,7 +496,7 @@ function Tools({ doc, form, registry }: { doc: Doc; form: Form; registry: Regist
                       )}
                       {form.edit && addable.length === 0 && <span className="text-[10.5px] text-faint">{declared.length ? "every declared tool is granted" : "the document declares no tool to grant"}</span>}
                     </span>
-                    {problem && <span role="alert" className="block pt-1 text-[11.5px] text-err">{problem}</span>}
+                    {problem && <span role="alert" className="block pt-1 text-left text-[11.5px] text-err">{problem}</span>}
                   </td>
                 </tr>,
                 ...names.map((name) => {
@@ -506,7 +506,7 @@ function Tools({ doc, form, registry }: { doc: Doc; form: Form; registry: Regist
                   const effective = stricter(t.risk || "", registered);
                   return (
                     <tr key={`${g.step}:${name}`} className="border-b border-line align-top last:border-0">
-                      <td className="px-4 py-2">
+                      <td data-label="" className="px-4 py-2">
                         <span className="flex flex-col gap-0.5">
                           <span className="flex items-center gap-2">
                             <span className="font-mono text-[11px] text-fg">{t.name}</span>
@@ -519,7 +519,7 @@ function Tools({ doc, form, registry }: { doc: Doc; form: Form; registry: Regist
                           {t.summary && <span className="max-w-[60ch] text-[10.5px] leading-[1.45] text-faint">{t.summary}</span>}
                         </span>
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td data-label="Risk" className="px-3 py-2 whitespace-nowrap">
                         {t.registered ? (
                           <span className="flex flex-col items-start gap-1">
                             <Status tone={RISK_TONE[effective || t.risk] ?? "neutral"}>{riskLabel(effective || t.risk)}</Status>
@@ -534,7 +534,7 @@ function Tools({ doc, form, registry }: { doc: Doc; form: Form; registry: Regist
                           <span className="text-warn">not declared in this document</span>
                         )}
                       </td>
-                      <td className="px-3 py-2">
+                      <td data-label="Scope" className="px-3 py-2">
                         <span className="flex flex-col gap-0.5">
                           {scope(t.scope)}
                           {t.narrowed.length > 0 && <span className="text-[10.5px] text-faint">Narrowed for this step:</span>}
@@ -542,7 +542,7 @@ function Tools({ doc, form, registry }: { doc: Doc; form: Form; registry: Regist
                           {t.scope.length === 0 && t.narrowed.length === 0 && <span className="text-faint">Not limited</span>}
                         </span>
                       </td>
-                      <td className="px-3 py-2">
+                      <td data-label="Marks" className="px-3 py-2">
                         <span className="flex flex-wrap gap-1">
                           {t.taints && <Tag tone="warn">untrusted output</Tag>}
                           {t.sink && <Tag tone="err">acts outside</Tag>}
@@ -745,7 +745,7 @@ function AgentForm({ edit, saved, onSaved }: { edit: EditableDocument; saved: Ag
 
       {/* The save bar stops short of the corner the console's Ask button floats in. */}
       {canEdit && (dirty || saved || refusal) && (
-        <div className="sticky bottom-3 z-10 mr-[104px] flex flex-col gap-2 rounded-lg border border-line-strong bg-surface px-4 py-3 elev-3" role="region" aria-label="Save">
+        <div className="sticky bottom-3 z-10 mr-[104px] flex flex-col max-sm:mr-[68px] gap-2 rounded-lg border border-line-strong bg-surface px-4 py-3 elev-3" role="region" aria-label="Save">
           {refusal && (
             <p role="alert" className="text-[12.5px] leading-[1.55] whitespace-pre-wrap text-err">
               <span className="font-medium">The save was refused.</span> {refusal}
@@ -753,7 +753,7 @@ function AgentForm({ edit, saved, onSaved }: { edit: EditableDocument; saved: Ag
           )}
           {!dirty && saved && !refusal && (
             <div className="flex flex-wrap items-center gap-3">
-              <Status tone="queue">Saved, not deployed</Status>
+              <Status tone="neutral">Saved, not deployed</Status>
               <span className="min-w-0 text-[12.5px] leading-[1.55] text-dim">{savedText(saved, a.deployed_version)}</span>
               <span className="grow" />
               <Button size="sm" variant="solid" tone="ink" href={`/lifecycle?agent=${enc}`}>
@@ -840,7 +840,7 @@ function AgentConfig({ id }: { id: string }) {
           <Banner
             title={`${attached.name} is an attached third-party agent`}
             action={
-              <span className="flex gap-2">
+              <span className="flex flex-wrap gap-2">
                 <AgentsInsideButton of={{ agent: id }} />
                 <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(id)}`}>Its runs</Button>
                 <Button size="sm" variant="solid" tone="neutral" href="/configuration?tab=connections">Its access and limits</Button>

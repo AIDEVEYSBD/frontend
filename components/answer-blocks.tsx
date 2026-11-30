@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { BlockBoundary } from "./block-boundary";
 import { ANSWER_SLOTS, BlockChart } from "./assistant-charts";
-import { resolveHref, type CardKind } from "@/lib/assistant-cards";
-import { readWords, type Answer, type BarsBlock, type Block, type BlockFormat, type BlockSource, type ChartBlock, type Origin, type StepsBlock, type TableBlock, type TilesBlock, type Value } from "@/lib/answer-blocks";
+import { DrillModal, isRecordHref, RecordModal } from "./drill";
+import { pageCard, resolveHref, type CardKind } from "@/lib/assistant-cards";
+import { idParts, ISO_DATE, ISO_MOMENT, readWords, type Answer, type BarsBlock, type Block, type BlockFormat, type BlockSource, type ChartBlock, type Origin, type StepsBlock, type TableBlock, type TilesBlock, type Value } from "@/lib/answer-blocks";
 
 /**
  * One renderer for answers as blocks, used by both chats: the console
@@ -16,9 +15,10 @@ import { readWords, type Answer, type BarsBlock, type Block, type BlockFormat, t
  * The console assistant's blocks were filled by the service from its own
  * records: each carries a quiet one-line footer naming the read it came from
  * and when, and a tile, a row, a bar or a link opens the record or page
- * behind it. When the chat gives `onNavigate`, that opening is the chat's to
- * do (it draws the record as a card in the conversation) and nothing here
- * navigates; without it, the link is an ordinary link. A chatbot's blocks hold
+ * behind it. Nothing here navigates. When the chat gives `onNavigate`, that
+ * opening is the chat's to do (it draws the record as a card in the
+ * conversation); without it, the record opens in a modal over the page (its
+ * card, or the page's name with a solid "Go to page"). A chatbot's blocks hold
  * the chatbot's own words; they are marked as written by it and link nothing
  * but console pages.
  *
@@ -206,7 +206,7 @@ export function useOverflow<T extends HTMLElement>(): { ref: RefObject<T | null>
 function ShowAll({ n, onClick }: { n: number; onClick: () => void }) {
   return (
     <div className="border-t border-[var(--ask-line)] px-3 py-1.5">
-      <button type="button" onClick={onClick} className="focusable inline-flex h-7 cursor-pointer items-center rounded-md bg-raise px-2.5 text-[11.5px] font-semibold text-fg transition-[filter] hover:brightness-95">
+      <button type="button" onClick={onClick} className="focusable inline-flex h-7 cursor-pointer items-center rounded-md bg-raise px-2.5 text-[11.5px] font-semibold text-fg transition-[filter] hover:brightness-95 max-sm:h-8">
         Show all {n.toLocaleString("en-GB")}
       </button>
     </div>
@@ -218,6 +218,23 @@ export function Chip({ tone, children, mono = false }: { tone: Tone; children: R
   return (
     <span className={`ask-chip ${mono ? "font-mono font-medium" : ""}`} data-tone={tone}>
       <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+/**
+ * An id that wraps whole: unbreakable pieces with a break opportunity between them, after a separator and never inside
+ * a date (lib/answer-blocks.ts idParts). The full id is its tooltip.
+ */
+export function IdText({ id, className = "" }: { id: string; className?: string }) {
+  return (
+    <span className={`ask-id ${className}`} title={id}>
+      {idParts(id).map((p, k) => (
+        <Fragment key={k}>
+          {k > 0 && <wbr />}
+          <span className="whitespace-nowrap">{p}</span>
+        </Fragment>
+      ))}
     </span>
   );
 }
@@ -250,33 +267,26 @@ function CardGlyph() {
   );
 }
 
-/**
- * Something that opens the record or page an href names. With `onNavigate` it is a button the chat answers (a
- * card in the conversation) and nothing navigates; without it, an ordinary link.
- */
-function Go({ href, label, onNavigate, className, children, tone, meaning }: { href: string; label: string; onNavigate?: Navigate; className: string; children: ReactNode; tone?: Tone; meaning?: boolean }) {
-  const data = { "data-tone": tone, "data-meaning": meaning ? "" : undefined, "data-href": href };
-  if (onNavigate)
-    return (
-      <button type="button" {...data} title={`Show ${label} here`} onClick={() => onNavigate(href, label)} className={`focusable cursor-pointer text-left ${className}`}>
-        {children}
-      </button>
-    );
+/** Something that opens the record or page an href names: a button, answered by a card in the chat or a modal. Nothing navigates. */
+function Go({ href, label, onNavigate, className, children, tone, meaning }: { href: string; label: string; onNavigate: Navigate; className: string; children: ReactNode; tone?: Tone; meaning?: boolean }) {
   return (
-    <Link {...data} href={href} title={`Open ${label}`} className={`focusable ${className}`}>
+    <button
+      type="button"
+      data-tone={tone}
+      data-meaning={meaning ? "" : undefined}
+      data-href={href}
+      title={`Open ${label}`}
+      onClick={() => onNavigate(href, label)}
+      className={`focusable cursor-pointer text-left ${className}`}
+    >
       {children}
-    </Link>
+    </button>
   );
 }
 
 function ValueView({ v, format }: { v: Value; format: BlockFormat | null }) {
   if (v === null) return <span className="text-dim italic">{valueText(v, format)}</span>;
-  if (format === "id" && typeof v === "string")
-    return (
-      <span className="ask-id" title={v}>
-        {v}
-      </span>
-    );
+  if (format === "id" && typeof v === "string") return <IdText id={v} />;
   return <span className={typeof v === "number" ? "tnum" : undefined}>{valueText(v, format)}</span>;
 }
 
@@ -291,7 +301,7 @@ export function AskButton({ text, onSend, disabled = false, full = false }: { te
       type="button"
       disabled={disabled}
       onClick={() => onSend(text)}
-      className={`ask-pill focusable group inline-flex min-h-7 cursor-pointer items-center gap-1.5 px-3 py-1 text-left text-[12px] leading-[1.4] font-medium break-words transition-[background-color,opacity] duration-100 disabled:pointer-events-none disabled:opacity-45 ${full ? "w-full justify-between rounded-lg" : "max-w-full rounded-full"}`}
+      className={`ask-pill focusable group inline-flex min-h-7 cursor-pointer items-center gap-1.5 px-3 py-1 text-left text-[12px] leading-[1.4] font-medium break-words transition-[background-color,opacity] duration-100 disabled:pointer-events-none disabled:opacity-45 max-sm:min-h-8 ${full ? "w-full justify-between rounded-lg" : `max-w-full ${text.length > 40 ? "rounded-xl" : "rounded-full"}`}`}
     >
       <span className="min-w-0">{text}</span>
       <Arrow />
@@ -360,7 +370,7 @@ function SourceLine({ source, origin }: { source: BlockSource | null; origin: Or
 
 /* ═══════════════════ the seven blocks ═══════════════════ */
 
-function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin; onNavigate?: Navigate; wide: boolean }) {
+function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin; onNavigate: Navigate; wide: boolean }) {
   // Columns by count, so no row ends with one tile alone: six in a row on the page, three by three elsewhere; two
   // columns where the block is narrow, the last of an odd count across both.
   const n = b.items.length;
@@ -380,15 +390,15 @@ function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin;
             ) : isNumber ? (
               <span className="ask-figure text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{valueText(t.value, t.format)}</span>
             ) : t.format === "id" ? (
-              <span className="ask-id max-w-full self-start text-[11.5px]">{String(t.value)}</span>
+              <IdText id={String(t.value)} className="self-start text-[11.5px]" />
             ) : meant ? (
               <span className="ask-figure flex items-center gap-1.5 text-[18px] leading-tight font-semibold tracking-[-0.01em] capitalize">
                 <span className="size-2 shrink-0 rounded-full" style={{ background: "var(--ask-tone)" }} aria-hidden />
-                <span className="truncate">{plain(valueText(t.value, t.format))}</span>
+                <span className="min-w-0 break-words">{plain(valueText(t.value, t.format))}</span>
               </span>
             ) : (
-              // A long name ("google/gemini-4-argon") may break after a slash, never inside a word.
-              <span className="ask-figure line-clamp-2 text-[13px] leading-[1.3] font-semibold break-words text-fg">
+              // A long name ("google/gemini-4-argon") may break after a slash, never inside a word; it is never cut.
+              <span className="ask-figure text-[13px] leading-[1.3] font-semibold break-words text-fg">
                 {valueText(t.value, t.format)
                   .split("/")
                   .flatMap((part, k) => (k ? [<wbr key={k} />, `/${part}`] : [part]))}
@@ -396,8 +406,8 @@ function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin;
             );
           const body = (
             <>
-              <span className="flex min-w-0 items-center justify-between gap-1">
-                <span className="truncate text-[10.5px] font-medium text-dim">{t.label}</span>
+              <span className="flex min-w-0 items-start justify-between gap-1">
+                <span className="min-w-0 text-[10.5px] leading-[1.35] font-medium break-words text-dim">{t.label}</span>
                 {t.href && <Chevron className="-mr-1" />}
               </span>
               <span className="min-w-0" title={valueText(t.value, t.format)}>
@@ -424,30 +434,38 @@ function Tiles({ b, origin, onNavigate, wide }: { b: TilesBlock; origin: Origin;
 const NUMERIC = (f: BlockFormat | null) => f === "usd" || f === "number";
 const TITLE_LABEL = /\b(title|name|summary|description|what|finding title)\b/i;
 
-function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin; onNavigate?: Navigate; wide: boolean }) {
-  const router = useRouter();
+function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin; onNavigate: Navigate; wide: boolean }) {
   const cols = b.columns;
   const textAt = (r: TableBlock["rows"][number], k: number) => (typeof r.cells[k] === "string" ? (r.cells[k] as string) : "");
   const avgLen = (k: number) => (b.rows.length ? b.rows.reduce((n, r) => n + textAt(r, k).length, 0) / b.rows.length : 0);
   // How each column is drawn: a chip (a severity, a state, a kind), a moment, an id, a number, or text.
   const chipCol = cols.map((c, k) => b.rows.some((r) => toneOf(r.cells[k], c.label) !== null));
-  // A text column whose every value is one token with a digit and a separator ("fnd-3e2c…", a run id) is drawn as ids:
-  // whole, in the id face, never broken across lines at its hyphens.
+  // A text column holding only ISO moments is a time column. One whose every value is one token with a digit and a
+  // separator ("fnd-3e2c…", a run id) is drawn as ids: in the id face, wrapping whole, never inside a date.
+  const isText = (c: TableBlock["columns"][number]) => c.format === "text" || c.format === null;
+  const every = (k: number, re: RegExp) => b.rows.some((r) => typeof r.cells[k] === "string") && b.rows.every((r) => r.cells[k] === null || (typeof r.cells[k] === "string" && re.test(r.cells[k] as string)));
+  const moments = cols.map((c, k) => isText(c) && !chipCol[k] && every(k, ISO_MOMENT));
   const idLike = cols.map(
     (c, k) =>
-      (c.format === "text" || c.format === null) &&
+      isText(c) &&
       !chipCol[k] &&
+      !moments[k] &&
+      !every(k, ISO_DATE) &&
       b.rows.some((r) => typeof r.cells[k] === "string" && (r.cells[k] as string).length >= 10) &&
       b.rows.every((r) => r.cells[k] === null || (typeof r.cells[k] === "string" && /^[A-Za-z0-9][\w.:/@-]*$/.test(r.cells[k] as string) && /\d/.test(r.cells[k] as string) && /[-_:]/.test(r.cells[k] as string))),
   );
-  const fmt = cols.map((c, k): BlockFormat | null => (idLike[k] ? "id" : c.format));
+  const fmt = cols.map((c, k): BlockFormat | null => (idLike[k] ? "id" : moments[k] ? "time" : c.format));
+  // An id column is as wide as its longest id needs to sit on one line, up to 11rem; a longer id wraps whole beneath.
+  // (The title column takes the rest, so without this the ids would shrink to their narrowest piece.)
+  // (A table cell ignores min-width, so it is set on a box inside the cell.)
+  const idWidth = cols.map((_, k) => (fmt[k] === "id" ? Math.min(168, Math.max(...b.rows.map((r) => textAt(r, k).length)) * 6.3 + 10) : undefined));
   const titleCol = cols.findIndex((c, k) => (c.format === "text" || c.format === null) && !chipCol[k] && !idLike[k] && (TITLE_LABEL.test(c.label) || avgLen(k) > 28));
   const idCol = fmt.findIndex((f) => f === "id");
   // A short one-word text column (an agent, a use case) stays on one line rather than breaking at its hyphens.
   const short = cols.map(
     (_, k) => !chipCol[k] && !idLike[k] && k !== titleCol && b.rows.every((r) => typeof r.cells[k] !== "string" || ((r.cells[k] as string).length <= 24 && !/\s/.test(r.cells[k] as string))),
   );
-  const days =cols.map((c, k) => (c.format === "time" ? oneDay(b.rows.map((r) => r.cells[k]).filter((v): v is string => typeof v === "string")) : null));
+  const days = cols.map((_, k) => (fmt[k] === "time" ? oneDay(b.rows.map((r) => r.cells[k]).filter((v): v is string => typeof v === "string")) : null));
   const ms = cols.map((_, k) => {
     if (!days[k]) return false;
     const seconds = b.rows.map((r) => r.cells[k]).filter((v): v is string => typeof v === "string").map((v) => clock(v));
@@ -463,9 +481,7 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
     return pick === undefined ? "this row" : valueText(r.cells[pick], fmt[pick] ?? null);
   };
   const go = (r: TableBlock["rows"][number]) => {
-    if (!r.href) return;
-    if (onNavigate) onNavigate(r.href, labelOf(r));
-    else router.push(r.href);
+    if (r.href) onNavigate(r.href, labelOf(r));
   };
 
   const cell = (v: Value, k: number) => {
@@ -479,7 +495,7 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
         </Chip>
       );
     }
-    if (c?.format === "time" && typeof v === "string") return <span className="tnum whitespace-nowrap text-dim">{days[k] ? clock(v, ms[k]) : when(v)}</span>;
+    if (fmt[k] === "time" && typeof v === "string") return <span className="tnum whitespace-nowrap text-dim" title={v}>{days[k] ? clock(v, ms[k]) : when(v)}</span>;
     return <ValueView v={v} format={fmt[k] ?? null} />;
   };
 
@@ -503,12 +519,12 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
   const listBox = useOverflow<HTMLUListElement>();
 
   const table = (
-    <div ref={tableBox.ref} className={`overflow-x-auto ${capped ? "af-list" : ""} ${capped && tableBox.fade ? "ask-fade" : ""} ${fits ? "" : "hidden @xl:block"}`} style={limit}>
+    <div ref={tableBox.ref} className={`overflow-x-auto ${titleCol !== 0 ? "ask-sticky-first" : ""} ${capped ? "af-list" : ""} ${capped && tableBox.fade ? "ask-fade" : ""} ${fits ? "" : "hidden @xl:block"}`} style={limit}>
       <table className="ask-table w-full border-separate border-spacing-0 text-[11.5px]">
         <thead>
           <tr className="text-left text-[10.5px] text-dim">
             {cols.map((c, k) => (
-              <th key={k} scope="col" className={`px-3 py-1.5 font-semibold whitespace-nowrap ${NUMERIC(c.format) ? "text-right" : ""}`}>
+              <th key={k} scope="col" className={`px-2.5 py-1.5 font-semibold whitespace-nowrap @4xl:px-3 ${NUMERIC(c.format) ? "text-right" : ""}`}>
                 {c.label}
                 {days[k] && <span className="ml-1 font-normal text-faint">· {days[k]}</span>}
               </th>
@@ -527,22 +543,22 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
               data-row={i}
               data-opens={r.href ? "" : undefined}
               data-href={r.href ?? undefined}
-              role={r.href ? (onNavigate ? "button" : "link") : undefined}
+              role={r.href ? "button" : undefined}
               tabIndex={r.href ? 0 : undefined}
               onClick={r.href ? () => go(r) : undefined}
               onKeyDown={r.href ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go(r)) : undefined}
-              title={r.href ? `${onNavigate ? "Show" : "Open"} ${labelOf(r)}${onNavigate ? " here" : ""}` : undefined}
+              title={r.href ? `Open ${labelOf(r)}` : undefined}
               className={`align-top ${r.href ? "focusable cursor-pointer" : ""}`}
             >
               {r.cells.map((c, k) => (
                 <td
                   key={k}
-                  className={`border-b border-[var(--ask-line)] px-3 py-1.5 text-fg ${NUMERIC(cols[k]?.format) ? "text-right whitespace-nowrap" : ""} ${
-                    k === titleCol ? "w-full min-w-[14rem] break-words" : fmt[k] === "id" ? "max-w-[11rem]" : short[k] ? "max-w-[14rem] truncate whitespace-nowrap" : "max-w-[16rem] break-words"
+                  className={`border-b border-[var(--ask-line)] px-2.5 py-1.5 text-fg @4xl:px-3 ${NUMERIC(cols[k]?.format) ? "text-right whitespace-nowrap" : ""} ${
+                    k === titleCol ? "w-full min-w-[11rem] break-words @4xl:min-w-[14rem]" : fmt[k] === "id" ? "max-w-[11rem]" : short[k] ? "max-w-[14rem] truncate whitespace-nowrap" : "max-w-[16rem] break-words"
                   }`}
                   title={short[k] && typeof c === "string" ? c : undefined}
                 >
-                  {cell(c, k)}
+                  {idWidth[k] ? <div style={{ minWidth: idWidth[k] }}>{cell(c, k)}</div> : cell(c, k)}
                 </td>
               ))}
               {anyOpens && <td className="border-b border-[var(--ask-line)] px-1 py-1.5 align-middle">{r.href && <Chevron />}</td>}
@@ -571,7 +587,7 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
                   {others.map((k) => (
                     <span key={k} className="flex min-w-0 max-w-full items-baseline gap-1">
                       <span className="shrink-0">{cols[k]?.label}</span>
-                      <span className="min-w-0 truncate text-dim">{cell(r.cells[k] ?? null, k)}</span>
+                      <span className="min-w-0 break-words text-dim">{cell(r.cells[k] ?? null, k)}</span>
                     </span>
                   ))}
                 </span>
@@ -610,7 +626,7 @@ function Table({ b, origin, onNavigate, wide }: { b: TableBlock; origin: Origin;
   );
 }
 
-function Bars({ b, origin, onNavigate }: { b: BarsBlock; origin: Origin; onNavigate?: Navigate; wide: boolean }) {
+function Bars({ b, origin, onNavigate }: { b: BarsBlock; origin: Origin; onNavigate: Navigate; wide: boolean }) {
   const max = Math.max(0, ...b.items.map((i) => i.value ?? 0));
   // One grid for every row (each row a subgrid), so the label column is as wide as the longest label and no wider,
   // and every bar starts at the same place. Where the block is narrow, the label sits above its bar.
@@ -626,7 +642,7 @@ function Bars({ b, origin, onNavigate }: { b: BarsBlock; origin: Origin; onNavig
             <>
               <span className="flex max-w-[14rem] min-w-0 items-center gap-1.5 text-fg @max-sm:col-span-full @max-sm:max-w-none" title={it.label}>
                 {meant && <span className="size-2 shrink-0 rounded-full" style={{ background: fill }} aria-hidden />}
-                <span className={`truncate ${meant ? "capitalize" : ""}`}>{it.label}</span>
+                <span className={`min-w-0 leading-[1.35] break-words ${meant ? "capitalize" : ""}`}>{it.label}</span>
               </span>
               <span className="ask-track block h-[10px] min-w-0 rounded-full" title={`${it.label}: ${valueText(it.value, b.format)}`}>
                 {it.value !== null && <span className="block h-full rounded-full" style={{ width: `${ratio * 100}%`, minWidth: it.value ? 3 : 0, background: fill }} />}
@@ -720,7 +736,7 @@ function AskNext({ label, options, onSend, busy, kind }: { label: string; option
   );
 }
 
-export function BlockView({ b, origin, onSend, onNavigate, busy, wide = false }: { b: Block; origin: Origin; onSend: (text: string) => void; onNavigate?: Navigate; busy: boolean; wide?: boolean }) {
+export function BlockView({ b, origin, onSend, onNavigate, busy, wide = false }: { b: Block; origin: Origin; onSend: (text: string) => void; onNavigate: Navigate; busy: boolean; wide?: boolean }) {
   switch (b.type) {
     case "tiles":
       return <Tiles b={b} origin={origin} onNavigate={onNavigate} wide={wide} />;
@@ -737,20 +753,13 @@ export function BlockView({ b, origin, onSend, onNavigate, busy, wide = false }:
         <div data-block="links" className="flex flex-col gap-1.5">
           {b.title && <span className="text-[11px] font-medium text-dim">{b.title}</span>}
           <div className="flex flex-wrap gap-1.5">
-            {b.links.map((l, i) =>
-              onNavigate ? (
-                // Opens a card here: a chip in the colour of that card. .ask-action stays for what leaves the chat.
-                <Go key={i} href={l.href} label={l.label} onNavigate={onNavigate} tone={KIND_TONE[resolveHref(l.href).kind]} className="ask-link inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 text-[12px] font-semibold transition-[background-color] duration-100">
-                  <CardGlyph />
-                  <span className="truncate">{l.label}</span>
-                </Go>
-              ) : (
-                <Go key={i} href={l.href} label={l.label} className="ask-action inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 text-[12px] font-semibold transition-[filter] duration-100">
-                  <span className="truncate">{l.label}</span>
-                  <Arrow />
-                </Go>
-              ),
-            )}
+            {b.links.map((l, i) => (
+              // Opens a card here (or a modal): a chip in the colour of that card. .ask-action stays for what leaves.
+              <Go key={i} href={l.href} label={l.label} onNavigate={onNavigate} tone={KIND_TONE[resolveHref(l.href).kind]} className="ask-link inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-md px-3 py-1 text-[12px] leading-[1.35] font-semibold transition-[background-color] duration-100">
+                <CardGlyph />
+                <span className="min-w-0 break-words">{l.label}</span>
+              </Go>
+            ))}
           </div>
         </div>
       );
@@ -767,8 +776,9 @@ export function BlockView({ b, origin, onSend, onNavigate, busy, wide = false }:
  * `onSend` sends a choice or a follow-up as the next message. `onNavigate`,
  * when given, is called with the href and a label for everything that opens
  * a record or page (a tile, a row, a bar, a link) instead of navigating: the
- * chat draws that record as a card in the conversation. `wide` is the full
- * page: tiles in one row, tables as tables at full width, taller charts.
+ * chat draws that record as a card in the conversation; without it, the
+ * record opens in a modal over the page. `wide` is the full page: tiles in one
+ * row, tables as tables at full width, taller charts.
  */
 export function AnswerBlocks({
   answer,
@@ -787,6 +797,8 @@ export function AnswerBlocks({
   followups?: boolean;
   wide?: boolean;
 }) {
+  const [opened, setOpened] = useState<{ href: string; label?: string } | null>(null);
+  const navigate: Navigate = onNavigate ?? ((href, label) => setOpened({ href, label }));
   const fellBack = origin.kind === "chatbot" && answer.replyFormat && answer.replyFormat !== "json_schema";
   // Only blocks this console could not read (lib/answer-blocks.ts `answerOf`); the service's refusals are not read.
   const refused = answer.refused;
@@ -799,7 +811,7 @@ export function AnswerBlocks({
       {fellBack && <p className="text-[10.5px] leading-[1.45] text-warn">Answered as plain JSON ({answer.replyFormat}), checked by the service.</p>}
       {answer.blocks.map((b, i) => (
         <BlockBoundary key={i} what={`The ${b.type} block`}>
-          <BlockView b={b} origin={origin} onSend={onSend} onNavigate={onNavigate} busy={busy} wide={wide} />
+          <BlockView b={b} origin={origin} onSend={onSend} onNavigate={navigate} busy={busy} wide={wide} />
         </BlockBoundary>
       ))}
       {refused.map((r, i) => (
@@ -809,6 +821,20 @@ export function AnswerBlocks({
         </div>
       ))}
       {followups && answer.followups.length > 0 && <AskNext kind="followups" label="Ask next" options={answer.followups} onSend={onSend} busy={busy} />}
+      {opened && <OpenedModal href={opened.href} label={opened.label} onClose={() => setOpened(null)} />}
     </div>
+  );
+}
+
+/** Where no chat draws cards: a record opens as its card in a modal; any other page as its name, with a solid "Go to page". */
+function OpenedModal({ href, label, onClose }: { href: string; label?: string; onClose: () => void }) {
+  if (isRecordHref(href)) return <RecordModal href={href} label={label} onClose={onClose} />;
+  const target = resolveHref(href);
+  const page = target.kind === "page" ? pageCard(target.path) : null;
+  const line = page?.shows ? (/^(.+?[.!?])(\s|$)/.exec(page.shows.trim())?.[1] ?? page.shows) : null;
+  return (
+    <DrillModal title={page?.title ?? label ?? href} href={href} size="md" onClose={onClose}>
+      <p className="px-4 py-3 text-[12.5px] leading-[1.55] text-dim">{line ?? <span className="font-mono text-[11.5px]">{href}</span>}</p>
+    </DrillModal>
   );
 }

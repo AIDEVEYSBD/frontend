@@ -185,6 +185,45 @@ export function answerOf(v: unknown): Answer | null {
   return { text: str(a.text), blocks, followups: arr(a.followups).map(str).filter(Boolean), refused, replyFormat: strOrNull(a.reply_format) };
 }
 
+/** A date, with its time when it has one, as ids and records write it: "2026-11-23", "2026-11-23T11-02-44", "2026-11-23T11:02:44.419Z". */
+const STAMP = /\d{4}-\d{2}-\d{2}(?:[T ]\d{2}[-:]\d{2}(?:[-:]\d{2}(?:\.\d+)?)?Z?)?/g;
+/** A whole ISO moment, with its time, and nothing else: a column of these is a time column, not ids. */
+export const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+/** A date alone: kept as the text it is (no time is made up for it), and not an id either. */
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SEPARATOR = /[-_/.:@]/;
+
+/**
+ * An id cut into the pieces it may wrap between: after each separator ("fnd-", "code-", "runner-"), but never inside
+ * a date or a date-time, which stays one piece with the separator after it ("2026-11-23T11-02-44-"). Drawn as
+ * unbreakable pieces with a break opportunity between them, an id wraps whole and never reads as another date.
+ */
+export function idParts(id: string): string[] {
+  const parts: string[] = [];
+  const add = (s: string) => {
+    let cur = "";
+    for (const ch of s) {
+      cur += ch;
+      if (SEPARATOR.test(ch)) {
+        // A separator alone (the one after a date) joins the piece before it.
+        if (cur.length === 1 && parts.length) parts[parts.length - 1] += cur;
+        else parts.push(cur);
+        cur = "";
+      }
+    }
+    if (cur) parts.push(cur);
+  };
+  let at = 0;
+  for (const m of id.matchAll(STAMP)) {
+    const start = m.index ?? 0;
+    add(id.slice(at, start));
+    parts.push(m[0]);
+    at = start + m[0].length;
+  }
+  add(id.slice(at));
+  return parts;
+}
+
 /** The read a source names, in words: its name and the arguments it was made with. */
 export function readWords(r: BlockSource["reads"][number]): string {
   const args = Object.entries(r.arguments).filter(([, v]) => v !== "" && v !== null && v !== undefined);

@@ -4,7 +4,7 @@ import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, Tag, TableScroll } from "./ui";
 import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { DigestChip } from "./digest-chip";
@@ -95,7 +95,7 @@ export function ServerStatusTag({ status }: { status: McpServer["status"] }) {
 export function HitsTable({ hits }: { hits: ScreenHit[] }) {
   if (!hits.length) return null;
   return (
-    <div className="overflow-x-auto rounded-sm border border-err-line">
+    <TableScroll stack className="rounded-sm border border-err-line">
       <table className="w-full min-w-[560px] border-collapse text-[11px]">
         <thead>
           <tr className="border-b border-line bg-raise/60 text-left text-[10.5px] text-faint">
@@ -124,7 +124,7 @@ export function HitsTable({ hits }: { hits: ScreenHit[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }
 
@@ -306,7 +306,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
       <span className="text-[11px] leading-[1.5] text-dim">
         Tick &ldquo;Sends data outside&rdquo; for a read tool that forwards its input.
       </span>
-      <div className="overflow-x-auto rounded-sm border border-line">
+      <TableScroll stack className="rounded-sm border border-line">
         <table className="w-full min-w-[720px] border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line bg-raise/60 text-left text-[10.5px] text-faint">
@@ -322,7 +322,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
               const read = isRead(t.name);
               return (
                 <tr key={t.name} className="border-b border-line align-top last:border-0">
-                  <td className="px-3 py-1.5">
+                  <td data-label="" className="px-3 py-1.5">
                     <span className="flex flex-col gap-0.5">
                       <Mono className="text-[11px] text-fg">{t.name}</Mono>
                       {t.description && <span className="line-clamp-2 max-w-[52ch] text-[10.5px] text-faint">{t.description}</span>}
@@ -361,7 +361,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-[11px] text-dim">Most sensitive data it may be sent</span>
         <span className="block w-[170px]">
@@ -576,7 +576,7 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
         </DrillModal>
       )}
 
-      {where && <Mono className="block truncate text-[10.5px] text-ghost">{where}</Mono>}
+      {where && <Mono className="block text-[10.5px] text-ghost [overflow-wrap:anywhere]">{where}</Mono>}
       {waiting && <span className="text-[11px] leading-[1.5] text-warn">Nothing sent yet: its credentials wait for a second platform admin.</span>}
       {isolated && <span className="text-[11px] leading-[1.5] text-faint">Runs {isolated}.</span>}
 

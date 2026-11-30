@@ -8,7 +8,7 @@ import { VertexDetected, useVertex } from "./vertex-detected";
 import { ModelConnections } from "./model-connections";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Mono, Status, Tag } from "./ui";
+import { Mono, Status, TableScroll, Tag } from "./ui";
 import { usePageFacts } from "./assistant";
 import { GroupHeader } from "./page-tabs";
 import { MCP_PATH, machineAddress, machineLine } from "@/lib/site";
@@ -682,7 +682,7 @@ function ConfigurationTabs() {
                   {workflowPick}
                 </div>
               )}
-              <div className="max-h-[420px] overflow-x-auto overflow-y-auto">
+              <TableScroll stack stickyFirst className="max-h-[420px] overflow-y-auto">
                 <table className="w-full min-w-[960px] border-collapse text-[11.5px]">
                   <thead className="sticky top-0 z-10 bg-surface">
                     <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -702,7 +702,7 @@ function ConfigurationTabs() {
                       .sort((a, b) => a.name.localeCompare(b.name) || a.agentName.localeCompare(b.agentName))
                       .map((t, i) => (
                         <tr key={`${t.agent}:${t.name}:${i}`} className="border-b border-line align-top last:border-0">
-                          <td className="px-4 py-2.5">
+                          <td data-label="" className="px-4 py-2.5">
                             <span className="flex flex-col gap-0.5">
                               <span className="font-mono text-[11px] text-fg">{t.name}</span>
                               <span className="text-[10.5px] text-faint">{t.registered === false ? "not registered" : t.server === "builtin" ? "built in" : t.server ? `tool server ${t.server}` : ""}</span>
@@ -744,7 +744,7 @@ function ConfigurationTabs() {
                     )}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </Panel>
             {/* ── the platform as an MCP server ── */}
             <Panel
@@ -774,16 +774,16 @@ function ConfigurationTabs() {
                     ].map((f) => (
                       <div key={f.k} className="flex flex-col gap-0.5 bg-surface px-4 py-2.5">
                         <span className="text-[10.5px] text-ghost">{f.k}</span>
-                        <span className={`truncate text-[12px] ${f.faint ? "text-faint" : "text-fg"} ${f.mono ? "font-mono text-[11px]" : ""}`}>{f.v}</span>
+                        <span title={f.v} className={`min-w-0 text-[12px] [overflow-wrap:anywhere] ${f.faint ? "text-faint" : "text-fg"} ${f.mono ? "font-mono text-[11px]" : ""}`}>{f.v}</span>
                       </div>
                     ))}
                   </div>
                   <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Tools exposed</span>
                   {(mcp?.tools ?? []).map((t) => (
-                    <span key={t.name} className="flex items-start gap-3 border-b border-line px-4 py-2 last:border-0">
-                      <Mono className="w-[150px] shrink-0 pt-px text-[11px] text-fg">{t.name}</Mono>
-                      <span className="min-w-0 grow text-[11px] leading-[1.5] text-faint">{t.description}</span>
-                      <Tag tone={t.action ? "warn" : "neutral"}>{t.action ? "action" : "read"}</Tag>
+                    <span key={t.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2 last:border-0 sm:grid-cols-[180px_minmax(0,1fr)_auto]">
+                      <Mono className="min-w-0 pt-px text-[11px] text-fg">{t.name}</Mono>
+                      <span className="col-span-2 row-start-2 min-w-0 text-[11px] leading-[1.5] text-faint sm:col-span-1 sm:col-start-2 sm:row-start-1">{t.description}</span>
+                      <span className="col-start-2 row-start-1 sm:col-start-3"><Tag tone={t.action ? "warn" : "neutral"}>{t.action ? "action" : "read"}</Tag></span>
                     </span>
                   ))}
                 </div>
@@ -824,7 +824,7 @@ function ConfigurationTabs() {
                     onChange={(e) => setQ(e.target.value)}
                     placeholder="Search by name, kind, tool or workflow"
                     aria-label="Search connections"
-                    className="focusable h-7 w-64 max-w-full rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost"
+                    className="focusable h-7 w-64 max-w-full rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost max-sm:h-8 max-sm:w-full"
                   />
                   <span className="grow" />
                   {workflowPick}
@@ -843,7 +843,7 @@ function ConfigurationTabs() {
               )}
 
               {data && rows.length > 0 && (
-                <div className="max-h-[560px] overflow-x-auto overflow-y-auto">
+                <TableScroll stack stickyFirst className="max-h-[560px] overflow-y-auto">
                   <table className="w-full min-w-[980px] border-collapse text-left">
                     <thead className="sticky top-0 z-10 bg-surface">
                       <tr className="border-b border-line text-[10.5px] text-faint">
@@ -860,7 +860,7 @@ function ConfigurationTabs() {
                     <tbody>
                       {shown.map((r) => (
                         <tr key={r.key} className="border-b border-line align-top transition-colors last:border-0 hover:bg-raise/50">
-                          <td className="max-w-[420px] px-4 py-2.5">
+                          <td data-label="" className="max-w-[420px] px-4 py-2.5">
                             <span className="flex min-w-0 flex-col">
                               <span className="flex flex-wrap items-baseline gap-2">
                                 <span className="font-mono text-[12px] font-medium text-fg">{r.name}</span>
@@ -889,8 +889,8 @@ function ConfigurationTabs() {
                           </td>
                           <td className="px-3 py-2.5 text-[11.5px]">
                             <span className="flex flex-col">
-                              <span className="text-dim">{r.heldBy}</span>
-                              <span className="font-mono text-[10px] text-ghost">{r.node ? `${r.agent} · ${r.node}` : r.agent}</span>
+                              <span className="text-dim whitespace-nowrap">{r.heldBy}</span>
+                              <span className="font-mono text-[10px] text-ghost">{r.node ? <><span className="whitespace-nowrap">{r.agent}</span> · <span className="whitespace-nowrap">{r.node}</span></> : <span className="whitespace-nowrap">{r.agent}</span>}</span>
                             </span>
                           </td>
                           <td className="tnum px-3 py-2.5 text-right font-mono text-[11.5px] text-dim">{r.calls === null ? <span className="text-ghost">unknown</span> : r.calls.toLocaleString("en-GB")}</td>
@@ -917,7 +917,7 @@ function ConfigurationTabs() {
                       )}
                     </tbody>
                   </table>
-                </div>
+                </TableScroll>
               )}
             </Panel>
             {/* ── the peer registry: other parties' agents, admitted the way a tool server is ── */}
@@ -1011,7 +1011,7 @@ function ConfigurationTabs() {
               title={TITLES.ingress}
               caption="Keys that may post work here, and the queue."
             >
-              <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <div className="flex min-w-0 flex-col bg-surface">
                   <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">API keys</span>
                   <ApiKeys />
@@ -1101,7 +1101,7 @@ function ConfigurationTabs() {
                 ].map((f) => (
                   <div key={f.k} className="flex flex-col gap-0.5 bg-surface px-4 py-2.5">
                     <span className="text-[10.5px] text-ghost">{f.k}</span>
-                    <span className={`truncate text-[12px] text-fg ${f.mono ? "font-mono text-[11px]" : ""}`}>{f.v}</span>
+                    <span title={f.v} className={`min-w-0 text-[12px] text-fg [overflow-wrap:anywhere] ${f.mono ? "font-mono text-[11px]" : ""}`}>{f.v}</span>
                   </div>
                 ))}
               </div>

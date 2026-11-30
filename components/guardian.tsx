@@ -265,8 +265,8 @@ export function Guardian() {
     <div className="mx-auto w-full max-w-[1520px] px-5 py-7" data-hue="red">
       <header className="flex flex-wrap items-end gap-4">
         <div className="flex max-w-[86ch] flex-col gap-1.5">
-          <span className="flex items-center gap-3">
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-fg">Guardian</h1>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-fg sm:text-[22px]">Guardian</h1>
             {view && <Status tone={view.enabled ? "ok" : "neutral"}>{view.enabled ? "watching" : "no limit set"}</Status>}
           </span>
           <p className="text-[12.5px] leading-[1.6] text-dim">Holds runs in flight to the limits set here.</p>
@@ -276,7 +276,7 @@ export function Guardian() {
       {error && <Failure className="mt-4" what="The guardian could not be read" message={error} />}
       {actionsError && <Failure className="mt-2" what="The guardian's actions could not be read" message={actionsError} />}
 
-      <div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="mt-5 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
           <div data-hue={hueFor("approvals person")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12px] font-semibold">Limits</span>
@@ -294,7 +294,7 @@ export function Guardian() {
               {editable && <p className="text-[11px] text-faint">Changes go to review on the Policy page.</p>}
               <OpenChanges target={{ kind: "guardian", id: "estate" }} tick={proposals} />
               {LIMITS.map((l) => (
-                <div key={l.name} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+                <div key={l.name} className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
                   <Field label={l.label} error={problemOf(l.name)} hint={l.hint}>
                     <Input type="number" value={f.limits[l.name]} onChange={(v) => edit({ ...f, limits: { ...f.limits, [l.name]: v } })} disabled={locked} />
                   </Field>
@@ -362,7 +362,7 @@ export function Guardian() {
             <span className="text-[11px] text-faint">{view ? (view.enabled ? `watching ${view.watching} run${view.watching === 1 ? "" : "s"} in flight` : "watching nothing") : ""}</span>
           </div>
           {view ? (
-            <div className="grid grid-cols-2 gap-px bg-line">
+            <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4 xl:grid-cols-2">
               {[
                 { k: "acted", v: view.counts.acted, tone: view.counts.acted ? "text-err" : "" },
                 { k: "raised for a person", v: view.counts.attention, tone: view.counts.attention ? "text-warn" : "" },
@@ -386,7 +386,7 @@ export function Guardian() {
           <span className="text-[12px] font-semibold">What it did</span>
           <span className="text-[11px] text-faint">{actions ? `${actions.length} on record, newest first` : actionsError ? "not read" : "reading…"}</span>
           <span className="grow" />
-          <span role="radiogroup" aria-label="Show" className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px">
+          <span role="radiogroup" aria-label="Show" className="af-no-scrollbar inline-flex max-w-full items-center gap-px overflow-x-auto rounded-md border border-line bg-raise p-px">
             {(["all", "acted", "attention"] as Filter[]).map((x) => (
               <button
                 key={x}
@@ -394,14 +394,14 @@ export function Guardian() {
                 role="radio"
                 aria-checked={filter === x}
                 onClick={() => setFilter(x)}
-                className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${filter === x ? "bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "font-medium text-faint hover:text-dim"}`}
+                className={`focusable shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:py-2 ${filter === x ? "bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "font-medium text-faint hover:text-dim"}`}
               >
                 {x === "all" ? "All" : x === "acted" ? "Acted" : "Raised, or could not act"}
               </button>
             ))}
           </span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="af-scroll-x af-sticky-first">
           {shown.length > 0 && <GuardianActionsTable actions={shown} />}
           {!actions && actionsError && <p className="px-4 py-4 text-[12px] text-faint">Not read.</p>}
           {actions && shown.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">{actions.length ? "None of this kind." : "The guardian has not acted on any run yet."}</p>}
@@ -414,7 +414,7 @@ export function Guardian() {
 /** What the guardian did, as rows: when, the run (a link), the limit and what was measured, what it did, and why. Each row is read as the backend writes it. */
 export function GuardianActionsTable({ actions }: { actions: readonly object[] }) {
   return (
-    <table className="w-full min-w-[980px] border-collapse text-[11.5px]">
+    <table className="af-stack w-full min-w-[980px] border-collapse text-[11.5px]">
       <thead>
         <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
           <th className="px-4 py-1.5 font-medium">When</th>
@@ -427,28 +427,28 @@ export function GuardianActionsTable({ actions }: { actions: readonly object[] }
       <tbody>
         {actions.map(actionOf).map((a) => (
           <tr key={a.id} className="border-b border-line align-top last:border-0">
-            <td className="px-4 py-2 whitespace-nowrap text-dim" title={a.at}>
+            <td data-label="When" className="px-4 py-2 whitespace-nowrap text-dim max-sm:!bg-transparent" title={a.at}>
               {ago(a.at)}
             </td>
-            <td className="px-3 py-2">
+            <td data-label="Run" className="px-3 py-2">
               <span className="flex flex-col gap-0.5">
                 <span className="text-fg">{a.agent}</span>
-                <DrillLink href={`/runs?id=${encodeURIComponent(a.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                <DrillLink href={`/runs?id=${encodeURIComponent(a.run)}`} className="focusable rounded-sm font-mono text-[10.5px] whitespace-nowrap text-dim hover:underline">
                   {a.run}
                 </DrillLink>
               </span>
             </td>
-            <td className="px-3 py-2 whitespace-nowrap">
+            <td data-label="Limit" className="px-3 py-2 whitespace-nowrap">
               <span className="font-mono text-[10.5px] text-dim">{a.limit}</span>
-              <span className="block text-[10.5px] text-faint">{a.measured === null ? "not measurable" : a.measured} of {a.limit_value}</span>
+              <span className="tnum block text-[10.5px] text-faint">{a.measured === null ? "not measurable" : a.measured} of {a.limit_value}</span>
             </td>
-            <td className="px-3 py-2 whitespace-nowrap">
-              <span className="flex flex-col gap-0.5">
+            <td data-label="What it did" className="px-3 py-2 whitespace-nowrap">
+              <span className="flex flex-col items-start gap-0.5">
                 <Tag tone={a.action === "stop" ? "err" : a.action === "hold" ? "warn" : "neutral"}>{a.action}</Tag>
                 <Status tone={a.outcome === "acted" ? "err" : "warn"}>{a.outcome === "acted" ? "acted" : a.outcome === "failed" ? "could not act" : "raised for a person"}</Status>
               </span>
             </td>
-            <td className="max-w-[520px] px-4 py-2 leading-[1.5] text-fg">{a.why}</td>
+            <td data-label="Why" className="max-w-[520px] px-4 py-2 leading-[1.5] text-fg max-sm:max-w-none">{a.why}</td>
           </tr>
         ))}
       </tbody>

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 import { NavIcon, type NavIconName } from "./nav-icons";
-import { AssistantThread } from "./assistant-thread";
+import { ASK, AssistantThread, greeting, MARK as MARK_FILL, SparkIcon } from "./assistant-thread";
 import { useAssistant } from "@/lib/use-assistant";
 import { useSession } from "@/lib/use-session";
 import { PAGES } from "@/lib/assistant";
@@ -66,8 +66,11 @@ function topicQuestions(): { topic: Topic; questions: string[] }[] {
 }
 
 const GROUPS = topicQuestions();
-const ACCENT = "var(--ask-accent, var(--color-brand))";
-const MARK: CSSProperties = { background: `linear-gradient(135deg, ${ACCENT}, var(--ask-cat-6, var(--t-ab-magenta)))` };
+const MARK: CSSProperties = { background: MARK_FILL };
+/** The ground the conversation sits on, shared with the drawer: cards and bubbles always stand lighter than it. */
+const WELL = "var(--ask-well, var(--t-canvas))";
+/** One column width for the conversation and the composer, as the large drawer's. */
+const COLUMN = "mx-auto w-full max-w-[860px]";
 
 export function AskPage() {
   const chat = useAssistant();
@@ -120,27 +123,25 @@ export function AskPage() {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas" data-page="ask">
-      <header className="flex h-14 shrink-0 items-center justify-end gap-3 border-b border-line bg-surface px-4 max-lg:h-12 sm:px-6">
-        {/* Below lg the console's own top bar already names the page; the mark and title stay for a wide screen. */}
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg text-white max-lg:hidden" style={MARK}>
-          <NavIcon name="sparkles" size={16} />
+    <div className="flex h-full min-h-0 flex-col" style={{ background: WELL }} data-page="ask">
+      {/* Below lg the console's own top bar names the page: no second bar, and "New conversation" sits by the composer. */}
+      <h1 className="sr-only lg:hidden">Assistant</h1>
+      <header className="relative flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-6 max-lg:hidden">
+        <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: `linear-gradient(90deg, ${ASK.accent} 0%, ${ASK.accent} 35%, ${ASK.cat(1)} 70%, ${ASK.cat(3)} 100%)` }} aria-hidden />
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg text-white" style={MARK}>
+          <SparkIcon size={15} />
         </span>
-        <div className="flex min-w-0 grow flex-col leading-tight max-lg:sr-only">
-          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">Assistant</h1>
-          <p className="truncate text-[11.5px] text-faint">Reads this deployment&rsquo;s records with your permissions</p>
-        </div>
+        <h1 className="min-w-0 grow text-[15px] font-semibold tracking-[-0.01em] text-fg">Assistant</h1>
         <Button variant="solid" tone="neutral" size="md" onClick={fresh} disabled={empty && !draft} title="Start again; the record of this conversation is kept">
           <NavIcon name="plus" size={14} />
-          <span className="max-sm:hidden">New conversation</span>
-          <span className="sm:hidden">New</span>
+          New conversation
         </Button>
       </header>
 
       {/* The thread follows the end of the conversation itself (components/assistant-thread.tsx); this is the box it scrolls in. */}
       <div ref={scroller} className="min-h-0 grow overflow-x-hidden overflow-y-auto overscroll-contain">
         {cannot && (
-          <div className="mx-auto w-full max-w-[960px] px-4 pt-5 sm:px-8">
+          <div className={`${COLUMN} px-4 pt-5 sm:px-8`}>
             <p role="alert" className="flex items-start gap-2 rounded-lg border border-err-line bg-err-bg px-3.5 py-2.5 text-[12.5px] leading-[1.55] text-err">
               <NavIcon name="circle-alert" size={15} className="mt-px shrink-0" />
               {cannot}
@@ -151,7 +152,7 @@ export function AskPage() {
         {!mounted ? null : empty ? (
           <Welcome name={first} disabled={Boolean(cannot) || chat.busy} onAsk={send} />
         ) : (
-          <div className="mx-auto w-full max-w-[960px] px-4 pt-6 pb-10 sm:px-8 sm:pt-8">
+          <div className={`${COLUMN} px-4 pt-6 pb-10 sm:px-8 sm:pt-8`}>
             <AssistantThread chat={chat} size="page" />
           </div>
         )}
@@ -163,9 +164,12 @@ export function AskPage() {
             e.preventDefault();
             send(draft);
           }}
-          className="mx-auto w-full max-w-[960px] px-3 sm:px-8"
+          className={`${COLUMN} flex items-end gap-2 px-4 sm:px-8`}
         >
-          <div className="flex items-end gap-2 rounded-2xl border border-line-strong bg-canvas p-2 pl-4 elev-2 transition-[border-color,box-shadow] duration-150 focus-within:border-[color:color-mix(in_oklab,var(--color-ink)_45%,var(--color-line))] focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-ink)_10%,transparent)]">
+          <IconButton size="md" label="New conversation" className="mb-1.5 shrink-0 lg:hidden" disabled={empty && !draft} onClick={fresh}>
+            <NavIcon name="plus" size={16} />
+          </IconButton>
+          <div className="flex min-w-0 grow items-end gap-2 rounded-2xl border border-line-strong bg-canvas p-2 pl-4 elev-2 transition-[border-color,box-shadow] duration-150 focus-within:border-[color:color-mix(in_oklab,var(--color-ink)_45%,var(--color-line))] focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-ink)_10%,transparent)]">
             <textarea
               ref={input}
               value={draft}
@@ -179,15 +183,15 @@ export function AskPage() {
               rows={1}
               disabled={Boolean(cannot)}
               aria-label="Question to the assistant"
+              title="Enter sends · Shift+Enter starts a new line"
               placeholder={cannot ? "The assistant cannot answer: see above" : "Ask about this deployment…"}
               className="max-h-[200px] min-h-[44px] grow resize-none bg-transparent py-[11px] text-[14px] leading-[1.5] text-fg outline-none placeholder:text-ghost disabled:cursor-not-allowed"
             />
-            <Button type="submit" variant="solid" tone="ink" size="lg" loading={chat.busy} disabled={Boolean(cannot) || !draft.trim()}>
-              Send
+            <Button type="submit" variant="solid" tone="ink" size="lg" loading={chat.busy} disabled={Boolean(cannot) || !draft.trim()} title="Send (Enter)">
+              <span className="max-sm:sr-only">Send</span>
               <NavIcon name="arrow-right" size={15} />
             </Button>
           </div>
-          <p className="mt-1.5 text-center text-[11px] text-faint max-sm:hidden">Enter sends · Shift+Enter starts a new line</p>
         </form>
       </footer>
     </div>
@@ -197,19 +201,30 @@ export function AskPage() {
 /** The empty page: a greeting, and the questions grouped by what they are about. */
 function Welcome({ name, disabled, onAsk }: { name: string | undefined; disabled: boolean; onAsk: (q: string) => void }) {
   return (
-    <div className="@container mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-4 pt-10 pb-10 sm:px-8 sm:pt-16">
+    <div className="@container mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-4 pt-8 pb-10 sm:px-8 sm:pt-16">
       <div className="af-fade-up flex flex-col items-center gap-3 text-center">
         <span className="grid size-12 place-items-center rounded-2xl text-white elev-2" style={MARK}>
-          <NavIcon name="sparkles" size={24} />
+          <SparkIcon size={22} />
         </span>
-        <h2 className="text-[26px] leading-tight font-semibold tracking-[-0.02em] text-fg max-sm:text-[21px]">
-          What would you like to know{name ? `, ${name}` : ""}?
-        </h2>
-        <p className="max-w-[520px] text-[13.5px] leading-[1.55] text-dim">Every answer is read from this deployment&rsquo;s records, and any record it names opens here as a card.</p>
+        <h2 className="text-[26px] leading-tight font-semibold tracking-[-0.02em] text-fg max-sm:text-[21px]">{greeting(name)}</h2>
+        <p className="max-w-[520px] text-[13.5px] leading-[1.55] text-dim">Every answer is read from this deployment&rsquo;s records.</p>
       </div>
+      <TopicGrid onAsk={onAsk} disabled={disabled} />
+    </div>
+  );
+}
 
+/**
+ * The questions grouped by what they are about, each group in its categorical colour: the empty page, and the empty
+ * drawer (`perTopic` 2, without the questions it already offers for its page). One column where the box is narrow,
+ * two from 620 px, three from 960 px.
+ */
+export function TopicGrid({ onAsk, disabled, perTopic = PER_TOPIC, skip = [] }: { onAsk: (q: string) => void; disabled: boolean; perTopic?: number; skip?: string[] }) {
+  const groups = GROUPS.map((g) => ({ ...g, questions: g.questions.filter((q) => !skip.includes(q)).slice(0, perTopic) })).filter((g) => g.questions.length);
+  return (
+    <div className="@container">
       <div className="grid grid-cols-1 gap-3 @[620px]:grid-cols-2 @[960px]:grid-cols-3">
-        {GROUPS.map(({ topic, questions }, i) => (
+        {groups.map(({ topic, questions }, i) => (
           <section
             key={topic.title}
             aria-label={topic.title}

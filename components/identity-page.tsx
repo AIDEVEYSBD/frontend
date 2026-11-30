@@ -350,12 +350,12 @@ export function IdentityPage({
             {p ? (
               <>
                 {p.email && <span>{p.email}</span>}
-                <Mono className="text-[11px]">{p.sub}</Mono>
+                <Mono className="min-w-0 text-[11px] break-all">{p.sub}</Mono>
                 <TeamLine sub={p.sub} who={who} team={(p as { team?: string | null }).team ?? null} from={(p as { team_from?: string | null }).team_from ?? null} />
               </>
             ) : (
               <>
-                <Mono className="text-[11px]">{i!.id}</Mono>
+                <Mono className="min-w-0 text-[11px] break-all">{i!.id}</Mono>
                 {/* An agent opens its card in a modal above; any other record's page is a plain link. */}
                 {href && (
                   <DrillLink href={href} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
@@ -518,9 +518,14 @@ export function IdentityPage({
             {events.length === 0 ? "The audit trail holds no events yet." : "None of the audit trail's latest events names this identity."}
           </p>
         )}
-        {mine.map((e) => (
-          <EventLine key={e.id} event={e} now={now} />
-        ))}
+        {/* On its own page a long history scrolls inside the card, as the audit trail on the roster page does; in the modal it runs on, so a phone never scrolls one box inside another. */}
+        {mine.length > 0 && (
+          <div className={compact ? "" : "af-list"}>
+            {mine.map((e) => (
+              <EventLine key={e.id} event={e} now={now} />
+            ))}
+          </div>
+        )}
       </Card>
     </div>
   );

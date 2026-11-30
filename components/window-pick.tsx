@@ -33,7 +33,7 @@ export function WindowPick({ value, onChange, inherited }: { value: Win; onChang
             e.stopPropagation();
             onChange(w.id);
           }}
-          className={`focusable rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+          className={`focusable rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] transition-colors max-sm:min-h-8 max-sm:px-2.5 ${
             value === w.id ? (inherited ? "bg-raise text-fg" : "bg-ink text-on-ink") : "text-faint hover:text-fg"
           }`}
           title={inherited && value === w.id ? "Following the page window" : undefined}

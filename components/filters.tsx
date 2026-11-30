@@ -41,7 +41,7 @@ export function Chips({ items, label, onToggle }: { items: Chip[]; label?: strin
           aria-pressed={c.active}
           disabled={Boolean(c.off)}
           title={c.off}
-          className={`focusable inline-flex h-7 items-center gap-1.5 rounded-sm border px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-100 ${
+          className={`focusable inline-flex h-7 max-sm:h-8 items-center gap-1.5 rounded-sm border px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-100 ${
             c.off ? "cursor-not-allowed border-dashed border-line-strong bg-raise text-faint" : c.active ? "border-transparent bg-ink text-on-ink" : "border-line bg-surface text-dim hover:bg-raise hover:text-fg"
           }`}
         >
@@ -64,7 +64,7 @@ export function FilterBar({ children, count, onClear }: { children: ReactNode; c
           <button
             type="button"
             onClick={onClear}
-            className="focusable inline-flex h-7 items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 text-[12px] font-medium text-dim whitespace-nowrap transition-colors duration-100 hover:bg-raise hover:text-fg"
+            className="focusable inline-flex h-7 max-sm:h-8 items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 text-[12px] font-medium text-dim whitespace-nowrap transition-colors duration-100 hover:bg-raise hover:text-fg"
           >
             Clear {count} filter{count === 1 ? "" : "s"}
             <span aria-hidden className="text-faint">×</span>
@@ -78,7 +78,7 @@ export function FilterBar({ children, count, onClear }: { children: ReactNode; c
 export function MoreFilters({ children, open = false }: { children: ReactNode; open?: boolean }) {
   return (
     <details open={open} className="group flex flex-col gap-2">
-      <summary className="focusable inline-flex h-7 w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 text-[12px] font-medium text-dim transition-colors duration-100 hover:bg-raise hover:text-fg [&::-webkit-details-marker]:hidden">
+      <summary className="focusable inline-flex h-7 max-sm:h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 text-[12px] font-medium text-dim transition-colors duration-100 hover:bg-raise hover:text-fg [&::-webkit-details-marker]:hidden">
         <span aria-hidden className="text-[10px] text-faint transition-transform group-open:rotate-90">▶</span>
         More filters
       </summary>
@@ -93,7 +93,7 @@ export function ActiveFilters({ items, onClear }: { items: { key: string; label:
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="mr-1 text-[11px] font-medium text-faint">Filtered by</span>
       {items.map((f) => (
-        <button key={f.key} type="button" onClick={() => onClear(f.key)} className="focusable inline-flex items-center gap-1.5 rounded-sm border border-line-strong bg-raise px-2 py-1 text-[11.5px] font-medium text-fg hover:bg-sunken" title="Remove this filter">
+        <button key={f.key} type="button" onClick={() => onClear(f.key)} className="focusable inline-flex items-center gap-1.5 rounded-sm border border-line-strong bg-raise px-2 py-1 max-sm:py-1.5 text-[11.5px] font-medium text-fg hover:bg-sunken" title="Remove this filter">
           {f.label}
           <span aria-hidden className="text-faint">×</span>
         </button>
@@ -109,7 +109,7 @@ export function SearchBox({ value, onChange, placeholder, width = "w-[300px]" }:
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
       </svg>
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="focusable h-7 w-full rounded-sm border border-line bg-canvas pr-2 pl-7 text-[12px] text-fg placeholder:text-ghost" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="focusable h-7 max-sm:h-8 w-full rounded-sm border border-line bg-canvas pr-2 pl-7 text-[12px] text-fg placeholder:text-ghost" />
     </span>
   );
 }

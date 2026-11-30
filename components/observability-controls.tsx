@@ -34,6 +34,8 @@ function ControlsPage() {
   const asked = params.get("agent");
   const agent = asked ?? agents?.[0]?.id ?? "";
   const known = !agents || agents.some((a) => a.id === agent);
+  // The trigger shows the name alone (the id heads the card below); a name two agents share keeps its id to tell them apart.
+  const sharedNames = new Set((agents ?? []).map((a) => a.name).filter((n, i, all) => n && all.indexOf(n) !== i));
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
       <GroupHeader
@@ -41,14 +43,14 @@ function ControlsPage() {
         tab="inforce"
         actions={
           agents && agents.length > 0 ? (
-            <label className="flex items-center gap-2">
+            <label className="flex w-full items-center gap-2 sm:w-auto">
               <span className="text-[11.5px] font-medium text-faint">Agent</span>
-              <span className="w-[min(320px,60vw)]">
+              <span className="min-w-0 grow sm:w-[320px] sm:grow-0">
                 <Pick
                   aria-label="Agent"
                   value={agent}
                   onChange={(id) => router.replace(`/observability/controls?agent=${encodeURIComponent(id)}`, { scroll: false })}
-                  options={[...(known ? [] : [{ value: agent, label: `${agent} · not in the registry` }]), ...agents.map((a) => ({ value: a.id, label: a.name ? `${a.name} · ${a.id}` : a.id }))]}
+                  options={[...(known ? [] : [{ value: agent, label: `${agent} · not in the registry` }]), ...agents.map((a) => ({ value: a.id, label: a.name ? (sharedNames.has(a.name) ? `${a.name} · ${a.id}` : a.name) : a.id }))]}
                 />
               </span>
             </label>

@@ -106,7 +106,7 @@ export function ControlDetail({ id, status, record, recordAnswer }: { id: string
           refs.refs.map((x) => <StandardChip key={`${x.std}${x.ref}`} std={x.std} ref_={x.ref} name={x.name} />)
         )}
       </div>
-      <div className="grid gap-px bg-line md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
         <Cell
           k="On this deployment now"
           v={
@@ -117,15 +117,25 @@ export function ControlDetail({ id, status, record, recordAnswer }: { id: string
                 return (
                   <span className="flex flex-col gap-1">
                     <span>{`${enf.label[0].toUpperCase()}${enf.label.slice(1)}`}</span>
-                    {facts.length > 0 && (
-                      <span className="flex flex-col gap-0.5 text-[10.5px]">
-                        {facts.map((f, i) => (
-                          <span key={i}>
-                            <span className={f.holds === true ? "text-ok" : f.holds === false ? "text-err" : "text-warn"}>{f.holds === true ? "holds" : f.holds === false ? "does not hold" : "not known"}</span> · {f.said || f.fact}
+                    {/* One line counts the checks; the engine's own sentences stay folded away. */}
+                    {facts.length > 0 && (() => {
+                      const held = facts.filter((f) => f.holds === true).length;
+                      const broken = facts.filter((f) => f.holds === false).length;
+                      const unknown = facts.length - held - broken;
+                      const line = [`${held} of ${facts.length} check${facts.length === 1 ? "" : "s"} hold${held === 1 && facts.length === 1 ? "s" : ""}`, broken ? `${broken} do${broken === 1 ? "es" : ""} not` : "", unknown ? `${unknown} not known` : ""].filter(Boolean).join(" · ");
+                      return (
+                        <details className="text-[10.5px]">
+                          <summary className={`focusable w-fit cursor-pointer rounded-sm leading-4 select-none max-sm:py-2 ${broken ? "text-err" : unknown ? "text-warn" : "text-ok"}`}>{line}</summary>
+                          <span className="mt-1 flex max-h-40 flex-col gap-0.5 overflow-y-auto text-dim">
+                            {facts.map((f, i) => (
+                              <span key={i} className="line-clamp-2" title={f.said || f.fact}>
+                                <span className={f.holds === true ? "text-ok" : f.holds === false ? "text-err" : "text-warn"}>{f.holds === true ? "holds" : f.holds === false ? "does not hold" : "not known"}</span> · {f.said || f.fact}
+                              </span>
+                            ))}
                           </span>
-                        ))}
-                      </span>
-                    )}
+                        </details>
+                      );
+                    })()}
                   </span>
                 );
               })()
@@ -174,12 +184,12 @@ export function ControlDetail({ id, status, record, recordAnswer }: { id: string
         <div className="flex flex-col border-t border-line">
           <span className="px-4 pt-3 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Latest firings · open one for its run</span>
           {firings.map((e, i) => (
-            <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
-              <span className="flex min-w-0 grow flex-col">
-                <span className="truncate text-[11.5px] text-fg">{e.title}</span>
-                <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
+            <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40 sm:flex-nowrap">
+              <span className="flex min-w-0 grow flex-col max-sm:basis-full">
+                <span className="truncate text-[11.5px] text-fg" title={e.title}>{e.title}</span>
+                <span className="truncate text-[10.5px] text-faint" title={e.detail}>{e.detail}</span>
               </span>
-              <span className="shrink-0 text-[10.5px] text-ghost">
+              <span className="text-[10.5px] break-all text-ghost sm:shrink-0 sm:break-normal">
                 {e.agent}
                 {e.node ? ` · ${e.node}` : ""}
               </span>
@@ -230,8 +240,8 @@ export function ControlRef({ control, size = "sm" }: { control: string; size?: "
         // On the Controls page the modal is the control in full: no page to go to.
         goTo={pathname === "/guardrails" ? null : undefined}
         modal={() => <ControlDetailLive id={c.id} />}
-        className={`focusable inline-flex max-w-full items-center gap-1.5 rounded-sm border border-line bg-surface font-medium text-fg transition-colors hover:border-line-strong hover:bg-raise ${
-          size === "md" ? "px-2 py-1 text-[11px]" : "px-1.5 py-px text-[10px]"
+        className={`focusable relative inline-flex max-w-full items-center gap-1.5 rounded-sm border border-line bg-surface font-medium text-fg transition-colors hover:border-line-strong hover:bg-raise max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:content-[''] ${
+          size === "md" ? "px-2 py-1 text-[11px] max-sm:before:-inset-y-1" : "px-1.5 py-px text-[10px] max-sm:before:-inset-y-[7px]"
         }`}
       >
         <span className="size-1.5 shrink-0 rounded-[2px]" style={{ background: FAMILY_COLOR[c.family] ?? "var(--t-fg-4)" }} />

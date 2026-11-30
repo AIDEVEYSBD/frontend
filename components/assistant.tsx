@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, IconButton } from "./ui";
 import { useSession } from "@/lib/use-session";
 import { pageFor } from "@/lib/assistant";
 import { useAssistant, type AssistantChat } from "@/lib/use-assistant";
-import { ASK, AssistantThread, SparkIcon, tint } from "./assistant-thread";
+import { ASK, AssistantThread, greeting, MARK, SparkIcon, tint } from "./assistant-thread";
+import { TopicGrid } from "./ask-page";
 
 /**
  * The console assistant: a round launcher at the bottom right of every page,
@@ -22,7 +23,7 @@ import { ASK, AssistantThread, SparkIcon, tint } from "./assistant-thread";
  * a table whose rows open their records, bars, a chart, steps, links,
  * choices) that the service filled from the reads it made in the same turn.
  * A record or page an answer points to opens as a card inside the
- * conversation (components/assistant-thread.tsx); the card's "Open page"
+ * conversation (components/assistant-thread.tsx); the card's "Go to page"
  * button is what leaves the chat. The drawer sends the conversation and the
  * page's path and title, nothing else. Every question and its answer, or why
  * there is none, is kept by the service with who asked.
@@ -35,7 +36,7 @@ import { ASK, AssistantThread, SparkIcon, tint } from "./assistant-thread";
  * docks it on the right of the page as a full-height sidebar instead: the
  * page's main column makes room for it (the marked "ask dock" rule in
  * app/globals.css, keyed on `data-ask-dock` on the root element), and a click
- * on the page leaves it open. Below 1024 px wide the dock is the floating
+ * on the page leaves it open. Below 1280 px wide the dock is the floating
  * drawer again. "Go to" opens the same conversation on the full page.
  *
  * The drawer's size is kept in this browser for the session; whether it is
@@ -57,8 +58,13 @@ const SIZE_STORE = "af.assistant.size";
 const DOCK_STORE = "saros.ask.dock";
 /** The dock's width; the "ask dock" rule in app/globals.css gives the main column the same right margin. */
 const DOCK_WIDTH = 420;
-/** The narrowest window the dock is offered on; below it, the floating drawer. Matches the "ask dock" rule's media query. */
-const DOCK_MEDIA = "(min-width: 1024px)";
+/** The ground the conversation sits on, shared with the full page: cards and bubbles always stand lighter than it. */
+const WELL = "var(--ask-well, var(--t-canvas))";
+/**
+ * The narrowest window the dock is offered on; below it, the floating drawer. Matches the "ask dock" rule's media query.
+ * 1280px: beside the 232px sidebar and the 420px dock, the page keeps 628px; from 1024px it was left 372px, a phone's width.
+ */
+const DOCK_MEDIA = "(min-width: 1280px)";
 
 /** Whether the window is wide enough for the dock, followed as it resizes. False on the server and the first render. */
 function useWide(): boolean {
@@ -127,6 +133,11 @@ function clearSpot(): Spot {
   const vh = window.innerHeight;
   const main = document.querySelector("main");
   const edge = main ? Math.max(0, main.offsetWidth - main.clientWidth) : 0;
+  // On a phone, at the end of a page that scrolls, the last lines of text sit in the corner and nothing lies below them
+  // to lift the launcher clear of: it folds into its tab.
+  if (main && vw < 640 && main.scrollHeight > main.clientHeight + 1 && main.scrollTop + main.clientHeight >= main.scrollHeight - LAUNCHER - HOME) {
+    return { lift: HOME, tab: true, edge };
+  }
   const x0 = vw - HOME - LAUNCHER - GAP;
   const x1 = vw - HOME + GAP;
   let lift = HOME;
@@ -317,8 +328,9 @@ export function Assistant() {
         {folded ? (
           <span className="h-5 w-[3px] rounded-full bg-on-ink/80" aria-hidden />
         ) : open ? (
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M6 6l12 12M18 6L6 18" />
+          // Open, the launcher folds the drawer down: the drawer's own Close is the one cross on screen.
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 9l6 6 6-6" />
           </svg>
         ) : (
           <SparkIcon size={21} />
@@ -382,20 +394,21 @@ function AssistantPanel({
       data-assistant="panel"
       data-size={docked ? "docked" : size}
       inert={!open}
-      style={docked ? { width: DOCK_WIDTH, background: ASK.surface2 } : { bottom, background: ASK.surface2 }}
+      // Floating, its height leaves room above for its header wherever the launcher sits (it lifts past a control).
+      style={docked ? { width: DOCK_WIDTH, background: WELL } : ({ bottom, background: WELL, "--ask-bottom": `${bottom}px` } as CSSProperties)}
       className={
         docked
           ? `fixed inset-y-0 right-0 z-40 flex flex-col overflow-hidden border-l border-line-strong elev-2 transition-[opacity,transform] duration-200 ease-out ${
               open ? "visible translate-x-0 opacity-100" : "pointer-events-none invisible translate-x-6 opacity-0"
             }`
-          : `fixed right-6 z-40 flex origin-bottom-right flex-col overflow-hidden rounded-2xl border border-line-strong elev-3 transition-[opacity,transform,width,height] duration-200 ease-out max-sm:right-3 max-sm:h-[calc(100dvh-92px)] max-sm:w-[calc(100vw-1.5rem)] ${
-              expanded ? "h-[calc(100dvh-104px)] w-[min(860px,calc(100vw-3rem))]" : "h-[min(700px,calc(100dvh-112px))] w-[440px]"
+          : `fixed right-6 z-40 flex origin-bottom-right flex-col overflow-hidden rounded-2xl border border-line-strong elev-3 transition-[opacity,transform,width,height] duration-200 ease-out max-sm:right-3 max-sm:h-[calc(100dvh_-_var(--ask-bottom)_-_8px)] max-sm:w-[calc(100vw-1.5rem)] ${
+              expanded ? "h-[calc(100dvh_-_var(--ask-bottom)_-_16px)] w-[min(860px,calc(100vw-3rem))]" : "h-[min(700px,calc(100dvh_-_var(--ask-bottom)_-_24px))] w-[440px]"
             } ${open ? "visible translate-y-0 scale-100 opacity-100" : "pointer-events-none invisible translate-y-2 scale-[0.96] opacity-0"}`
       }
     >
       <header className="relative flex h-14 shrink-0 items-center gap-2 border-b pr-2.5 pl-3.5" style={{ background: ASK.surface, borderColor: ASK.line }}>
         <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: `linear-gradient(90deg, ${ASK.accent} 0%, ${ASK.accent} 35%, ${ASK.cat(1)} 70%, ${ASK.cat(3)} 100%)` }} aria-hidden />
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg" style={{ background: ASK.accent, color: ASK.onAccent }}>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg" style={{ background: MARK, color: ASK.onAccent }}>
           <SparkIcon size={15} />
         </span>
         <span className="flex min-w-0 grow flex-col leading-tight">
@@ -420,12 +433,12 @@ function AssistantPanel({
             {docked ? "Undock" : "Embed"}
           </Button>
         )}
-        {/* Button's link form takes no title, so the link is drawn here with the solid ink look. */}
+        {/* Button's link form takes no title, so the link is drawn here with the solid neutral look of Embed beside it. */}
         <Link
           href="/ask"
           title="Open full page"
           aria-label="Go to the full page"
-          className="focusable inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent bg-ink px-2.5 text-[12px] font-medium whitespace-nowrap text-on-ink transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95"
+          className="focusable inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95 max-sm:h-8"
         >
           Go to
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -447,10 +460,11 @@ function AssistantPanel({
           {turns.length === 0 && !cannot && (
             <div className="af-fade-up flex flex-col gap-4 pt-2">
               <div className="flex flex-col gap-1">
-                <h2 className="text-[17px] font-semibold tracking-[-0.015em]">{first ? `Hi ${first}, what would you like to know?` : "What would you like to know?"}</h2>
-                <p className="text-[12.5px] leading-[1.55] text-dim">Ask about Saros or this deployment. Answers come from its records, read with your permissions.</p>
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em]">{greeting(first)}</h2>
+                <p className="text-[12.5px] leading-[1.55] text-dim">Answers come from this deployment&rsquo;s records.</p>
               </div>
               <Suggestions items={page.info.suggested} onSend={send} />
+              <TopicGrid onAsk={send} disabled={busy} perTopic={2} skip={page.info.suggested} />
             </div>
           )}
           <AssistantThread chat={chat} size={expanded ? "large" : "compact"} />

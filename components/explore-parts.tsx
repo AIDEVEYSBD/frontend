@@ -453,7 +453,7 @@ function Facet({ facet, onToggle }: { facet: FacetView; onToggle: (id: string, v
           onClick={() => onToggle(facet.id, v.value)}
           title={v.label}
           data-value={v.value}
-          className={`focusable flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-left transition-colors duration-100 ${v.on ? "bg-raise" : "hover:bg-raise/60"}`}
+          className={`focusable flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-left transition-colors duration-100 max-sm:min-h-8 ${v.on ? "bg-raise" : "hover:bg-raise/60"}`}
         >
           <span className={`grid size-3.5 shrink-0 place-items-center rounded-[3px] border ${v.on ? "border-transparent bg-ink text-on-ink" : "border-line-strong bg-surface"}`} aria-hidden>
             {v.on && (
@@ -606,7 +606,7 @@ export function ExploreFrame({
 export function ViewSwitch({ value, onChange }: { value: ViewId; onChange: (v: ViewId) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="inline-flex w-fit max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-md border border-line bg-raise p-0.5" role="radiogroup" aria-label="What to read">
+      <div className="grid w-full grid-cols-2 gap-0.5 rounded-md border border-line bg-raise p-0.5 sm:inline-flex sm:w-fit sm:max-w-full sm:shrink-0 sm:items-center sm:overflow-x-auto af-no-scrollbar" role="radiogroup" aria-label="What to read">
         {VIEWS.map((v) => (
           <button
             key={v.id}

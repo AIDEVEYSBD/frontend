@@ -532,7 +532,7 @@ function IamPage() {
               <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{k.value}</span>
             )}
             <span className="text-[11.5px] text-dim">{k.label}</span>
-            {k.sub && <span className="truncate text-[10.5px] text-faint">{k.sub}</span>}
+            {k.sub && <span className="line-clamp-2 text-[10.5px] leading-[1.35] break-words text-faint" title={k.sub}>{k.sub}</span>}
           </button>
         ))}
       </section>
@@ -574,7 +574,7 @@ function IamPage() {
       </Card>
 
       {/* ── the shape of the estate; each segment narrows the roster ── */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.15fr)]">
         <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 elev-1">
           <span className="text-[11px] font-medium text-faint">What can act here</span>
           {reg ? (
@@ -632,38 +632,52 @@ function IamPage() {
         <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 elev-1">
           <span className="text-[11px] font-medium text-faint">Who may do what</span>
           {people ? (
-            <div className="overflow-x-auto">
+            // A permission to a row and a role to a column: there are far fewer roles than permissions, so the grid fits a card at any width.
+            <div className="af-scroll-x">
               <table className="w-full border-collapse text-[11px]">
                 <thead>
                   <tr className="text-faint">
-                    <th className="pr-2 pb-1 text-left font-medium">role</th>
-                    {permList.map((p) => (
-                      <th key={p} className="px-1 pb-1 text-center font-medium">
-                        {p}
+                    <th className="pr-2 pb-1 text-left font-medium">permission</th>
+                    {roleList.map((r) => (
+                      <th key={r.role} className="px-1 pb-1 text-center font-medium">
+                        <button
+                          type="button"
+                          onClick={() => show(`People holding ${r.role}`, { groups: ["people"], roles: [r.role] })}
+                          title={`List the people holding ${r.role}`}
+                          className="focusable inline-flex cursor-pointer items-center rounded-sm font-mono text-[10.5px] font-normal whitespace-nowrap text-fg hover:underline max-sm:min-h-8"
+                        >
+                          {r.role}
+                        </button>
                       </th>
                     ))}
-                    <th className="pb-1 pl-2 text-right font-medium">held</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {roleList.map((r) => (
-                    <tr key={r.role} className="cursor-pointer border-t border-line hover:bg-raise/50" onClick={() => show(`People holding ${r.role}`, { groups: ["people"], roles: [r.role] })} title={`List the people holding ${r.role}`}>
-                      <td className="py-1.5 pr-2 font-mono text-[10.5px] text-fg">{r.role}</td>
-                      {permList.map((p) => (
-                        <td
-                          key={p}
-                          className="px-1 py-1.5 text-center"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            show(`People who may ${p}`, { groups: ["people"], permissions: [p] });
-                          }}
-                        >
+                  {permList.map((p) => (
+                    <tr key={p} className="cursor-pointer border-t border-line hover:bg-raise/50" onClick={() => show(`People who may ${p}`, { groups: ["people"], permissions: [p] })} title={`List the people who may ${p}`}>
+                      <td className="py-1.5 pr-2 font-mono text-[10.5px] text-fg">{p}</td>
+                      {roleList.map((r) => (
+                        <td key={r.role} className="px-1 py-1.5 text-center">
                           <span className={`inline-block size-3 rounded-[3px] ${r.permissions.includes(p) ? "bg-ok" : "bg-sunken"}`} title={`${r.role} ${r.permissions.includes(p) ? "may" : "may not"} ${p}`} />
                         </td>
                       ))}
-                      <td className="tnum py-1.5 pl-2 text-right text-dim">{holders(r.role)}</td>
                     </tr>
                   ))}
+                  <tr className="border-t border-line">
+                    <td className="py-1.5 pr-2 text-faint">held</td>
+                    {roleList.map((r) => (
+                      <td key={r.role} className="px-1 py-1 text-center">
+                        <button
+                          type="button"
+                          onClick={() => show(`People holding ${r.role}`, { groups: ["people"], roles: [r.role] })}
+                          title={`List the people holding ${r.role}`}
+                          className="focusable tnum inline-flex min-w-6 cursor-pointer items-center justify-center rounded-sm text-dim hover:underline max-sm:min-h-8"
+                        >
+                          {holders(r.role)}
+                        </button>
+                      </td>
+                    ))}
+                  </tr>
                 </tbody>
               </table>
             </div>

@@ -117,23 +117,23 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-4" onClick={busy ? undefined : onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-2 sm:p-4" onClick={busy ? undefined : onClose}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby="af-use-case-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-xl border border-line bg-surface elev-3 af-pop"
+        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[680px] flex-col sm:max-h-[92dvh] overflow-hidden rounded-xl border border-line bg-surface elev-3 af-pop"
       >
-        <div className="flex shrink-0 flex-col gap-1 border-b border-line px-5 py-3.5">
+        <div className="flex shrink-0 flex-col gap-1 border-b border-line px-4 py-3.5 sm:px-5">
           <h3 id="af-use-case-title" className="text-[16px] font-semibold tracking-tight">
             Register a use case
           </h3>
           <p className="text-[12.5px] leading-[1.5] text-dim">Registered as a draft; runs wait until a second person approves.</p>
         </div>
 
-        <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-5 py-4">
+        <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name" error={need(!name.trim(), "The use case needs a name.")}>
               <Input value={name} onChange={setName} disabled={busy} autoComplete="off" />
@@ -204,8 +204,9 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <span className="min-w-0 grow basis-[40%] text-[11.5px] leading-[1.5] text-faint">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
+          {/* On a phone the note takes its own line, so the two buttons share one; with nothing to say it takes no room. */}
+          <span className="min-w-0 grow basis-[40%] text-[11.5px] empty:hidden max-sm:basis-full leading-[1.5] text-faint">
             {waits ? <NotConnectedNote door={waits} /> : error ? <span className="text-err">The use case was not registered: {error}</span> : tried && !ready ? <span className="text-err">Some fields above still need an answer.</span> : null}
           </span>
           <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>

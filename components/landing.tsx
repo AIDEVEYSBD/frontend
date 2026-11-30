@@ -6,7 +6,7 @@ import { NavIcon, type NavIconName } from "./nav-icons";
 import { WorkFlow } from "./landing-flow";
 import "./landing.css";
 
-const WRAP = "mx-auto w-full max-w-[1240px] px-6 sm:px-10";
+const WRAP = "mx-auto w-full max-w-[1240px] px-4 sm:px-10";
 const PHOTO_SOURCE = "https://new.abb.com/news/detail/133078/abb-introduces-automation-extended-enabling-industrial-innovation-with-continuity";
 
 function Rule() {
@@ -38,7 +38,7 @@ export function LandingHeader() {
     <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-md">
       <a href="#main-content" className="focusable sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-4 focus:z-50 focus:bg-surface focus:p-4">Skip to content</a>
       <div className={`${WRAP} flex h-20 items-center justify-between gap-3`}>
-        <Link href="/" aria-label="ABB Saros home" className="focusable min-w-0 rounded-sm"><BrandLockup height={22} /></Link>
+        <Link href="/" aria-label="ABB Saros home" className="focusable flex min-h-11 min-w-0 items-center rounded-sm"><span className="sm:hidden"><BrandLockup height={22} line={false} /></span><span className="hidden sm:block"><BrandLockup height={22} /></span></Link>
         <nav aria-label="On this page" className="hidden items-center gap-7 text-[13px] font-medium text-dim lg:flex">
           <a className="focusable py-3 hover:text-fg" href="#workloads">Security workloads</a>
           <a className="focusable py-3 hover:text-fg" href="#controls">Platform controls</a>
@@ -69,10 +69,10 @@ export function Hero() {
         </div>
         <figure data-reveal data-reveal-delay="120" className="min-w-0">
           <div className="landing-photo relative aspect-[5/4] overflow-hidden bg-canvas lg:aspect-[4/5]">
-            <Image src="/images/landing/control-room.webp" alt="Two ABB specialists reviewing information in an industrial control room" fill sizes="(min-width: 1240px) 500px, (min-width: 1024px) 44vw, (min-width: 640px) calc(100vw - 80px), calc(100vw - 48px)" loading="eager" fetchPriority="high" className="object-cover object-[58%_center]" />
+            <Image src="/images/landing/control-room.webp" alt="Two ABB specialists reviewing information in an industrial control room" fill sizes="(min-width: 1240px) 500px, (min-width: 1024px) 44vw, (min-width: 640px) calc(100vw - 80px), calc(100vw - 32px)" loading="eager" fetchPriority="high" className="object-cover object-[58%_center]" />
             <span aria-hidden className="absolute bottom-0 left-0 h-1 w-20 bg-brand" />
           </div>
-          <figcaption className="mt-3 flex justify-between gap-4 text-[11px] text-faint"><span>Industrial expertise. Digital capability.</span><a href={PHOTO_SOURCE} className="focusable underline-offset-4 hover:underline">Image: ABB</a></figcaption>
+          <figcaption className="mt-3 flex items-center justify-between gap-4 text-[11px] text-faint"><span>Industrial expertise. Digital capability.</span><a href={PHOTO_SOURCE} className="focusable -my-2.5 inline-flex min-h-8 shrink-0 items-center underline-offset-4 hover:underline">Image: ABB</a></figcaption>
         </figure>
       </div>
       <div className="border-t border-line">
@@ -107,10 +107,10 @@ export function Workloads() {
               <div className="mb-7 flex items-center justify-between"><NavIcon name={w.icon} size={28} /><span aria-hidden className="font-mono text-[12px] text-faint">0{i + 1}</span></div>
               <h3 className="text-[24px] leading-tight font-semibold tracking-[-0.025em] text-fg">{w.name}</h3>
               <p className="mt-3 max-w-[44ch] text-[15px] leading-[1.65] text-dim">{w.summary}</p>
-              <dl className="mt-7 flex flex-col gap-4 border-t border-line pt-6">
-                {[["Inputs", w.input], ["Human oversight", w.review], ["Deliverables", w.output]].map(([label, text]) => <div key={label} className="grid gap-1 sm:grid-cols-[120px_1fr] sm:gap-4"><dt className="text-[12px] font-semibold text-fg">{label}</dt><dd className="text-[13px] leading-[1.6] text-dim">{text}</dd></div>)}
+              <dl className="mt-7 mb-7 flex flex-col gap-4 border-t border-line pt-6">
+                {[["Inputs", w.input], ["Human oversight", w.review], ["Deliverables", w.output]].map(([label, text]) => <div key={label} className="grid gap-1 sm:grid-cols-[120px_1fr] sm:gap-4 md:grid-cols-1 md:gap-1 lg:grid-cols-[120px_1fr] lg:gap-4"><dt className="text-[12px] font-semibold text-fg">{label}</dt><dd className="text-[13px] leading-[1.6] text-dim">{text}</dd></div>)}
               </dl>
-              <Link href="/workloads" aria-label={`Explore ${w.name.toLowerCase()}`} className="landing-action focusable mt-7 flex min-h-11 w-fit items-center gap-3 text-[13px] font-semibold text-fg">Explore workload <NavIcon name="arrow-right" size={16} /></Link>
+              <Link href="/workloads" aria-label={`Explore ${w.name.toLowerCase()}`} className="landing-action focusable mt-auto flex min-h-11 w-fit items-center gap-3 text-[13px] font-semibold text-fg">Explore workload <NavIcon name="arrow-right" size={16} /></Link>
             </article>
           ))}
         </div>
@@ -193,7 +193,7 @@ export function Controls() {
         <div data-reveal className="grid overflow-hidden border border-line bg-surface lg:grid-cols-2">
           <figure className="flex min-w-0 flex-col">
             <div className="landing-photo relative min-h-60 grow overflow-hidden sm:min-h-72"><Image src="/images/landing/industrial-operations.webp" alt="ABB illustration of an industrial automation environment with connected control systems" fill sizes="(min-width: 1240px) 580px, (min-width: 1024px) 46vw, 100vw" className="object-cover" /></div>
-            <figcaption className="px-5 py-3 text-[11px] text-faint">Industrial automation environment. <a href={PHOTO_SOURCE} className="focusable underline-offset-4 hover:underline">Image: ABB</a></figcaption>
+            <figcaption className="px-5 py-1 text-[11px] text-faint">Industrial automation environment. <a href={PHOTO_SOURCE} className="focusable inline-flex min-h-8 items-center underline-offset-4 hover:underline">Image: ABB</a></figcaption>
           </figure>
           <div className="flex flex-col justify-center gap-5 p-7 sm:p-10">
             <Rule /><h3 className="max-w-[22ch] text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] text-fg">Empower your people.<br />Keep decisions accountable.</h3>
@@ -243,7 +243,7 @@ export function LandingFooter() {
       <div className={`${WRAP} flex flex-col gap-10 py-12`}>
         <div className="flex flex-wrap items-center justify-between gap-5"><BrandLockup height={24} /><p className="text-[13px] text-dim">AI-powered security. Human-led control.</p></div>
         <nav aria-label="The console" className="grid grid-cols-2 gap-x-8 gap-y-9 border-t border-line pt-9 sm:grid-cols-3 lg:grid-cols-6">
-          {AREAS.map((a) => <div key={a.group} className="flex flex-col gap-3"><span className="text-[12px] font-semibold text-fg">{a.group}</span>{a.pages.map((p) => <Link key={p.href} href={p.href} className="focusable w-fit rounded-sm py-1 text-[13px] text-dim underline-offset-4 hover:text-fg hover:underline">{p.label}</Link>)}</div>)}
+          {AREAS.map((a) => <div key={a.group} className="flex flex-col gap-2"><span className="text-[12px] font-semibold text-fg">{a.group}</span>{a.pages.map((p) => <Link key={p.href} href={p.href} className="focusable inline-flex min-h-8 w-fit items-center rounded-sm text-[13px] text-dim underline-offset-4 hover:text-fg hover:underline">{p.label}</Link>)}</div>)}
         </nav>
       </div>
     </footer>

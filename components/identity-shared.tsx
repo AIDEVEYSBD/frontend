@@ -6,6 +6,7 @@ import { hueFor } from "@/lib/hue";
 import { agentHref } from "@/lib/agent-link";
 import { revokeKey } from "@/lib/api/l2";
 import type { LiveKey } from "@/lib/api/pending";
+import { stamp } from "@/lib/when";
 
 /**
  * What the identity roster, the identity page and the IAM page share: the
@@ -282,9 +283,9 @@ export function EventLine({ event: e, now }: { event: AuthEvent; now: number }) 
       <span className="w-[120px] shrink-0">
         <Status tone={EVENT_TONE(e.kind)}>{e.kind.replace(/_/g, " ")}</Status>
       </span>
-      <span className="min-w-0 grow basis-[220px] truncate text-[12px] text-fg">{line}</span>
-      <span className="min-w-0 max-w-[46%] truncate font-mono text-[10.5px] text-faint">{e.detail && typeof e.detail === "object" ? JSON.stringify(e.detail).slice(0, 160) : ""}</span>
-      <span className="tnum shrink-0 text-[11px] text-faint" title={new Date(e.at).toLocaleString()}>
+      {/* The line names who did what; the raw detail stays in the title, never printed as JSON on the row. */}
+      <span className="min-w-0 grow basis-[220px] truncate text-[12px] text-fg" title={e.detail && typeof e.detail === "object" ? `${line}\n${JSON.stringify(e.detail)}` : line}>{line}</span>
+      <span className="tnum ml-auto shrink-0 text-[11px] text-faint" title={stamp(e.at) || e.at}>
         {ago(e.at, now)}
       </span>
     </div>

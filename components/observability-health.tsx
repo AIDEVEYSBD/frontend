@@ -59,12 +59,12 @@ export function HealthView({ h }: { h: PlatformHealth }) {
           ]}
         />
         {h.runs.latest_failures.length > 0 ? (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col">
             {h.runs.latest_failures.map((f) => (
-              <li key={f.run} className="flex flex-wrap items-baseline gap-2 text-[11.5px]">
+              <li key={f.run} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line/60 py-1.5 text-[11.5px] first:border-t-0 first:pt-0">
                 <span className="whitespace-nowrap text-faint">{whenText(f.at)}</span>
                 {/* The failed run opens in a modal over the page; its own page is the modal's Open page. */}
-                <DrillLink href={`/runs?id=${encodeURIComponent(f.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                <DrillLink href={`/runs?id=${encodeURIComponent(f.run)}`} className="focusable rounded-sm font-mono text-[10.5px] break-all text-dim hover:underline">
                   {f.run}
                 </DrillLink>
                 <span className="text-fg">{f.agent}</span>
@@ -147,9 +147,9 @@ export function HealthView({ h }: { h: PlatformHealth }) {
         </Section>
         <Section title="Alerts" meta={`${h.alerts.count} waiting for a person`}>
           {h.alerts.items.length ? (
-            <ul className="af-list flex flex-col gap-1 text-[11.5px]">
+            <ul className="af-list flex flex-col text-[11.5px]">
               {h.alerts.items.slice(0, 12).map((a) => (
-                <li key={a.id} className="flex flex-wrap items-baseline gap-2">
+                <li key={a.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-line/60 py-2 first:border-t-0 first:pt-0">
                   <Tag tone={a.severity >= 8 ? "err" : a.severity >= 5 ? "warn" : "neutral"}>{a.kind}</Tag>
                   <span className="text-fg">{a.title}</span>
                   <span className="min-w-0 break-words text-faint">{a.detail}</span>
@@ -161,7 +161,7 @@ export function HealthView({ h }: { h: PlatformHealth }) {
           )}
           <p className="text-[11px] text-faint">
             {h.alerts.not_built.length ? `Not built: ${h.alerts.not_built.join(", ")} · ` : ""}
-            <Link href="/control" className="focusable rounded-sm underline">
+            <Link href="/control" className="focusable rounded-sm underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
               Control room
             </Link>
           </p>
@@ -189,9 +189,9 @@ export function HealthView({ h }: { h: PlatformHealth }) {
 function Dependencies({ h }: { h: PlatformHealth }) {
   if (!h.dependencies.checked) return <p className="text-[12px] text-faint">Not checked.</p>;
   return (
-    <ul className="flex flex-col gap-1 text-[11.5px]">
+    <ul className="flex flex-col text-[11.5px]">
       {h.dependencies.ports.map((p) => (
-        <li key={p.port} className="flex flex-wrap items-baseline gap-2">
+        <li key={p.port} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line/60 py-1.5 first:border-t-0 first:pt-0">
           <Status tone={p.ok === true ? "ok" : p.ok === false ? "err" : "warn"}>{p.port}</Status>
           <span className="text-faint">{p.implementation}</span>
           <span className={`min-w-0 break-words ${p.ok === false || !p.ran ? "text-err" : "text-dim"}`}>{p.ran ? p.detail : `the check could not be made: ${p.detail}`}</span>

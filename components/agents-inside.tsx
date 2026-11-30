@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Tag } from "./ui";
+import { Button, TableScroll, Tag } from "./ui";
 import { DrillModal } from "./drill";
 import { whenText } from "@/lib/lifecycle";
 import { getSubagents, subagentCostText, type SubagentFigures, type SubagentRow, type SubagentsAnswer } from "@/lib/api/subagents";
@@ -41,7 +41,10 @@ function FiguresCells({ f }: { f: SubagentFigures }) {
         )}
       </td>
       <td className={`${td} tnum text-right whitespace-nowrap`}>
-        {n(f.tokens_in)} <span className="text-faint">/</span> {n(f.tokens_out)}
+        {/* One span, so the spaces around the slash survive when the row stacks on a phone. */}
+        <span>
+          {n(f.tokens_in)} <span className="text-faint">/</span> {n(f.tokens_out)}
+        </span>
       </td>
       <td className={`${td} tnum text-right whitespace-nowrap ${f.cost_usd === null && f.unpriced_calls ? "text-warn" : ""}`}>{subagentCostText(f)}</td>
       <td className={td}>
@@ -61,9 +64,10 @@ function FiguresCells({ f }: { f: SubagentFigures }) {
 
 function NameCell({ r }: { r: SubagentRow }) {
   return (
-    <td className="px-4 py-2 align-top">
+    // Stacked on a phone, the name heads its card rather than taking a label.
+    <td data-label="" className="min-w-[168px] px-4 py-2 align-top">
       <span className="flex flex-wrap items-center gap-1.5">
-        {r.name === null ? <span className="text-dim italic">Not labelled</span> : <span className="font-mono text-[11.5px] font-medium text-fg">{r.name}</span>}
+        {r.name === null ? <span className="text-dim italic">Not labelled</span> : <span title={r.name} className="font-mono text-[11.5px] font-medium break-words text-fg">{r.name}</span>}
         {r.name !== null && r.source === "reported" && (
           <span title="The agent named this itself, in the X-Agentfactory-Subagent header of its calls.">
             <Tag tone="queue">reported by the agent</Tag>
@@ -77,7 +81,8 @@ function NameCell({ r }: { r: SubagentRow }) {
 function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
   const th = "px-3 py-2 font-medium whitespace-nowrap";
   return (
-    <div className="overflow-x-auto">
+    // Below 640 each agent is a card of label: value lines; wider, the table scrolls inside the modal with the names held in view.
+    <TableScroll stack stickyFirst>
       <table className="w-full min-w-[880px] border-collapse text-[11.5px]">
         <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -101,14 +106,18 @@ function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
             </tr>
           ))}
         </tbody>
-        <tfoot>
+        {/* The totals row is a body of its own (not a tfoot), so it stacks with the rows on a phone. */}
+        <tbody>
           <tr className="bg-raise/50 font-medium">
-            <td className="px-4 py-2 align-top text-dim">Total</td>
+            {/* Solid inline, so the sticky first cell keeps the totals row's tint. */}
+            <td data-label="" className="px-4 py-2 align-top text-dim" style={{ background: "color-mix(in srgb, var(--color-raise) 50%, var(--color-surface))" }}>
+              Total
+            </td>
             <FiguresCells f={answer.totals} />
           </tr>
-        </tfoot>
+        </tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }
 

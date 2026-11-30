@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Status, Tag } from "./ui";
+import { Button, Status, Tag, TableScroll } from "./ui";
 import { Checkbox } from "./forms";
 import { EmptyState } from "./overlays";
 import { PageHeader } from "./section";
@@ -35,6 +35,8 @@ import { SESSION_KINDS, SESSION_STATES, ask, refusalField, type Door, type LiveK
  */
 
 const COLUMNS = ["Who", "Kind", "Client", "Connected to", "Started", "Last active", "Ends", "State"];
+/** Columns the table leaves out until there is room for them beside the sidebar; the session's modal and the stacked rows below 1024 px keep them. */
+const WIDE_ONLY: Record<string, string> = { Client: "max-xl:hidden", Started: "max-2xl:hidden", Ends: "max-2xl:hidden" };
 
 type Ending = { what: "sessions"; rows: Session[] } | { what: "client"; registration: string; client: string; rows: Session[] };
 type Notice = { tone: "ok" | "err" | "warn"; text: string; keys?: LiveKey[] } | { door: Door };
@@ -184,7 +186,7 @@ function SessionsPage() {
       {/* filters: kind, search, state */}
       <div className={`flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3 elev-1 ${connected ? "" : "pointer-events-none opacity-60"}`} aria-disabled={!connected || undefined}>
         <FilterBar count={filters} onClear={clear}>
-          <span role="radiogroup" aria-label="Kind of session" className="inline-flex h-8 max-w-full items-center gap-px overflow-x-auto rounded-md border border-line bg-raise p-px">
+          <span role="radiogroup" aria-label="Kind of session" className="af-no-scrollbar inline-flex h-9 max-w-full items-center gap-px overflow-x-auto rounded-md border border-line bg-raise p-px sm:h-8">
             {kindTabs.map((t) => (
               <button
                 key={t.id || "all"}
@@ -224,6 +226,25 @@ function SessionsPage() {
         <div className="flex min-h-[44px] flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2">
           <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Sessions on this deployment</span>
           <span className="tnum text-[11px] text-faint">{answer === null ? "reading…" : connected ? (filters ? `${shown.length} of ${all.length}` : all.length.toLocaleString("en-GB")) : ""}</span>
+          {/* Below 1024 the rows stack and the header row with its select-all is not drawn: it is offered here instead. */}
+          {endable.length > 0 && (
+            // The padding widens what a finger can hit around the 16 px box; a tap on it ticks the box.
+            <span
+              className="-my-2 ml-1 py-2 pr-1 lg:hidden"
+              onClick={(e) => {
+                if (e.target !== e.currentTarget) return;
+                const on = !allTicked;
+                setPicked((p) => (on ? [...new Set([...p, ...endable.map((s) => s.id)])] : p.filter((id) => !endable.some((s) => s.id === id))));
+              }}
+            >
+              <Checkbox
+                label="Select all"
+                checked={allTicked}
+                indeterminate={!allTicked && endable.some((s) => picked.includes(s.id))}
+                onChange={(on) => setPicked((p) => (on ? [...new Set([...p, ...endable.map((s) => s.id)])] : p.filter((id) => !endable.some((s) => s.id === id))))}
+              />
+            </span>
+          )}
           {selection.length > 0 && (
             <>
               <span className="grow" />
@@ -237,8 +258,8 @@ function SessionsPage() {
             </>
           )}
         </div>
-        <div className="af-list af-list-tall overflow-x-auto">
-          <table className="w-full min-w-[1100px] border-collapse text-left text-[12px]">
+        <TableScroll stack="md" className="af-list af-list-tall">
+          <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
             <thead>
               <tr className="border-b border-line">
                 <th className="w-9 py-2 pr-1 pl-4">
@@ -252,7 +273,7 @@ function SessionsPage() {
                   )}
                 </th>
                 {COLUMNS.map((c) => (
-                  <th key={c} className="px-3 py-2 text-[10.5px] font-medium whitespace-nowrap text-faint">
+                  <th key={c} className={`px-3 py-2 text-[10.5px] font-medium whitespace-nowrap text-faint ${WIDE_ONLY[c] ?? ""}`}>
                     {c}
                   </th>
                 ))}
@@ -265,11 +286,22 @@ function SessionsPage() {
                 const live = isLive(s);
                 return (
                   <tr key={s.id} onClick={() => open(s.id)} className={`cursor-pointer border-b border-line align-top transition-colors last:border-0 hover:bg-raise/50 ${selectedId === s.id ? "bg-raise/50" : ""}`}>
-                    <td className="py-2.5 pr-1 pl-4" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 pr-1 pl-4 max-lg:hidden" onClick={(e) => e.stopPropagation()}>
                       {canEnd(s) && <Checkbox aria-label={`Select the session of ${s.principal.name || s.principal.id}`} checked={picked.includes(s.id)} onChange={() => toggle(s.id)} />}
                     </td>
-                    <td className="max-w-[280px] px-3 py-2.5">
+                    <td data-label="" className="px-3 py-2.5 lg:max-w-[190px] xl:max-w-[240px]">
                       <span className="flex items-start gap-2.5">
+                        {canEnd(s) && (
+                          <span
+                            className="-m-2 p-2 pt-2.5 lg:hidden"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (e.target === e.currentTarget) toggle(s.id);
+                            }}
+                          >
+                            <Checkbox aria-label={`Select the session of ${s.principal.name || s.principal.id}`} checked={picked.includes(s.id)} onChange={() => toggle(s.id)} />
+                          </span>
+                        )}
                         <SessionGlyph session={s} />
                         <span className="flex min-w-0 flex-col">
                           <span className="flex min-w-0 items-center gap-1.5">
@@ -279,42 +311,43 @@ function SessionsPage() {
                                 e.stopPropagation();
                                 open(s.id);
                               }}
+                              title={s.principal.name || s.principal.id}
                               className={`focusable min-w-0 cursor-pointer truncate rounded-sm text-left text-[12.5px] font-medium hover:underline ${live ? "text-fg" : "text-dim"}`}
                             >
                               {s.principal.name || s.principal.id}
                             </button>
                             {mine && <Tag>you</Tag>}
                           </span>
-                          <span className="truncate text-[10.5px] text-faint">{whoLine(s)}</span>
+                          <span className="truncate text-[10.5px] text-faint" title={whoLine(s)}>{whoLine(s)}</span>
                         </span>
                       </span>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-dim">{kindWord(s.kind)}</td>
-                    <td className="max-w-[190px] px-3 py-2.5">
+                    <td className={`px-3 py-2.5 lg:max-w-[180px] ${WIDE_ONLY.Client}`}>
                       <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-fg">{s.client.name}</span>
+                        <span className="truncate text-fg" title={s.client.name}>{s.client.name}</span>
                         {!sameWord(s.client.name, clientWord(s.client.kind)) && <span className="truncate text-[10.5px] text-faint">{clientWord(s.client.kind)}</span>}
                       </span>
                     </td>
-                    <td className="max-w-[200px] px-3 py-2.5">
+                    <td className="px-3 py-2.5 lg:max-w-[160px] xl:max-w-[190px]">
                       <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-fg">{s.target.name}</span>
+                        <span className="truncate text-fg" title={s.target.name}>{s.target.name}</span>
                         {!sameWord(s.target.name, targetWord(s.target.kind)) && <span className="truncate text-[10.5px] text-faint">{targetWord(s.target.kind)}</span>}
                       </span>
                     </td>
-                    <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={whenFull(s.started_at)}>
+                    <td className={`tnum px-3 py-2.5 whitespace-nowrap text-dim ${WIDE_ONLY.Started}`} title={whenFull(s.started_at)}>
                       {ago(s.started_at, now)}
                     </td>
                     <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={whenFull(s.last_seen_at)}>
                       {s.last_seen_at ? ago(s.last_seen_at, now) : <span className="text-ghost">not recorded</span>}
                     </td>
-                    <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={whenFull(s.expires_at)}>
+                    <td className={`tnum px-3 py-2.5 whitespace-nowrap text-dim ${WIDE_ONLY.Ends}`} title={whenFull(s.expires_at)}>
                       {s.expires_at ? until(s.expires_at, now) : <span className="text-ghost">no end recorded</span>}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <SessionState state={s.state} />
                     </td>
-                    <td className="py-2 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td data-label="" className="py-2 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {canEnd(s) && (
                         <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setEnding({ what: "sessions", rows: [s] })}>
                           End session
@@ -326,7 +359,7 @@ function SessionsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         {answer === null && <p className="px-4 py-4 text-[12px] text-faint">Reading the sessions…</p>}
         {pending && (
           <div className="p-4">

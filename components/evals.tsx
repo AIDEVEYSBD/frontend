@@ -615,7 +615,8 @@ function SetBuilder({
       size="xl"
       onClose={() => onDone(null)}
       actions={
-      <>
+      // The header's actions row does not wrap on its own (components/drill.tsx): on a phone these three wrap in a box that leaves room for Close.
+      <span className="flex flex-wrap items-center justify-end gap-2">
         {agent && (
           <>
             <Button
@@ -659,7 +660,7 @@ function SetBuilder({
         >
           {showJson ? "Back to the form" : "Edit as JSON"}
         </Button>
-      </>
+      </span>
       }
     >
     <div className="flex flex-col gap-4 p-4">
@@ -718,14 +719,14 @@ function SetBuilder({
           {agent &&
             cases.map((c, i) => (
               <div key={i} className="flex flex-col gap-3 rounded-md border border-line bg-canvas/60 p-3">
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span className="grid size-6 shrink-0 place-items-center rounded-md bg-raise font-mono text-[10.5px] text-dim">
                     {i + 1}
                   </span>
-                  <div className="w-44 shrink-0">
+                  <div className="w-44 shrink-0 max-sm:w-auto max-sm:min-w-0 max-sm:grow">
                     <Input mono value={c.id} onChange={(v) => patchCase(i, { id: slug(v) })} aria-label="Case id" />
                   </div>
-                  <div className="min-w-0 grow">
+                  <div className="min-w-0 grow max-sm:order-last max-sm:basis-full">
                     <Input
                       value={c.note ?? ""}
                       onChange={(v) => patchCase(i, { note: v })}
@@ -960,7 +961,7 @@ function SetBuilder({
             ))}
 
           {agent && (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Button
                 size="sm"
                 variant="solid"
@@ -1223,23 +1224,23 @@ function SetCard({
         type="button"
         onClick={onToggle}
         aria-haspopup="dialog"
-        className="focusable flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-raise/40"
+        className="focusable flex w-full cursor-pointer items-center gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-raise/40 max-sm:flex-wrap"
       >
-        <span className="flex min-w-0 grow flex-col gap-0.5">
-          <span className="flex items-center gap-2">
+        <span className="flex min-w-0 grow basis-0 flex-col gap-0.5">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[13.5px] font-semibold text-fg">{row.name}</span>
             {retired && <Tag>agent retired</Tag>}
             {/* L8, second round: the set the agent's spec names as its suite; its threshold gates a deploy. */}
             {row.suite && <Tag tone="run">the spec&rsquo;s suite</Tag>}
             {row.source === "file" && <Tag>workspace file</Tag>}
           </span>
-          <span className="truncate font-mono text-[10.5px] text-faint">
-            benchmarks <span className="text-dim">{row.agent}</span> · {row.n} case
+          <span className="font-mono text-[10.5px] break-words text-faint">
+            benchmarks <span className="inline-block max-w-full break-all text-dim">{row.agent}</span> · {row.n} case
             {row.n === 1 ? "" : "s"} · runs on {modelLabel(row.model)}
           </span>
         </span>
         {live ? (
-          <span className="flex items-center gap-2.5">
+          <span className="flex items-center gap-2.5 max-sm:order-last max-sm:basis-full">
             <span className="h-1.5 w-32 overflow-hidden rounded-full bg-raise">
               <span
                 className="block h-full rounded-full bg-run transition-[width] duration-[260ms] ease-[var(--ease-out)]"
@@ -1251,9 +1252,9 @@ function SetCard({
             </Mono>
           </span>
         ) : running ? (
-          <span className="text-[11px] text-faint">starting…</span>
+          <span className="text-[11px] text-faint max-sm:order-last max-sm:basis-full">starting…</span>
         ) : score ? (
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full">
             {headline && (
               <span className="flex items-baseline gap-1">
                 <span className="text-[10px] text-faint">F1</span>
@@ -1272,10 +1273,10 @@ function SetCard({
                 </Tag>
               </span>
             )}
-            <span className="text-[10.5px] text-ghost">{ago(score.at)}</span>
+            <span className="text-[10.5px] whitespace-nowrap text-ghost">{ago(score.at)}</span>
           </span>
         ) : (
-          <span className="text-[11px] text-faint">never run</span>
+          <span className="text-[11px] text-faint max-sm:order-last max-sm:basis-full">never run</span>
         )}
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-faint" aria-hidden>
           <path d="M9 6l6 6-6 6" />
@@ -1307,7 +1308,7 @@ function SetCard({
               {running ? "Measuring…" : compare ? `Compare ${picked.length} models` : "Run the benchmark"}
             </Button>
             <span className="text-[11px] text-faint">on</span>
-            <div className="w-64">
+            <div className="w-64 max-w-full">
               <Pick
                 value={override}
                 onChange={setOverride}
@@ -1317,12 +1318,12 @@ function SetCard({
                 ]}
               />
             </div>
-            <span className="ml-2 flex items-center gap-2">
+            <span className="flex max-w-full flex-wrap items-center gap-2 sm:ml-2">
               <Switch label="Compare models" checked={compare} onChange={enableCompare} disabled={running} />
               {compare && (
                 // PickMany's Escape closes its list without marking the key as taken (select.tsx); marked here, the modal stays open.
                 <div
-                  className="w-72"
+                  className="w-72 max-w-full"
                   onKeyDownCapture={(e) => {
                     if (e.key === "Escape" && document.querySelector('body > [role="listbox"]')) e.preventDefault();
                   }}
@@ -1430,7 +1431,7 @@ function SetCard({
               {activeCmp && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold text-dim">Results for</span>
-                  <div className="w-72">
+                  <div className="w-72 max-w-full">
                     <Pick
                       value={viewRun?.model ?? ""}
                       onChange={setViewModel}
@@ -1610,7 +1611,7 @@ export function CaseTable({ cases, grades }: { cases: CaseResult[]; grades?: Rec
               className="focusable flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-raise/40"
             >
               <span className={`size-1.5 shrink-0 rounded-[2px] ${grade === "passed" ? "bg-ok" : grade === "failed" ? "bg-err" : "bg-warn"}`} />
-              <span className="min-w-0 grow truncate text-[12.5px] font-medium text-fg">{c.id}</span>
+              <span className="min-w-0 grow text-[12.5px] font-medium break-all text-fg">{c.id}</span>
               {c.note && <span className="hidden truncate text-[11px] text-faint sm:inline">{c.note}</span>}
               <Mono className="shrink-0 text-[10px] text-ghost">{c.run_file ? (c.duration_ms === null ? "time not measured" : `${(c.duration_ms / 1000).toFixed(1)}s`) : "no run"}</Mono>
               <span className={`shrink-0 text-[11px] font-semibold ${tone}`}>{GRADE_TEXT[grade]}</span>
@@ -1983,12 +1984,12 @@ export function ComparePanel({
           { k: "avg time", v: fmtMs(m.avg_ms), sub: `${m.model_calls} model calls`, s: score.time },
         ];
         return (
-          <div key={m.model} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-3 py-2.5 last:border-b-0">
+          <div key={m.model} className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-3 py-2.5 last:border-b-0 max-sm:grid-cols-[56px_minmax(0,1fr)] max-sm:[&>svg]:h-auto max-sm:[&>svg]:w-14">
             <TriangleGlyph score={score} color={color} size={88} />
             <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="size-2 shrink-0 rounded-[2px]" style={{ background: color }} />
-                <span className="min-w-0 truncate font-mono text-[11.5px] font-medium text-fg" title={m.model}>{label(m.model)}</span>
+                <span className="min-w-0 font-mono text-[11.5px] font-medium break-all text-fg" title={m.model}>{label(m.model)}</span>
                 {m.tier && <Tag>{m.tier}</Tag>}
                 {isInc && <Tag>incumbent</Tag>}
                 {isRec && <Tag tone="ok">recommended</Tag>}
@@ -2005,14 +2006,14 @@ export function ComparePanel({
                 )}
               </div>
               {stats.map((row) => (
-                <span key={row.k} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-2">
+                <span key={row.k} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-2 max-sm:grid-cols-[64px_minmax(0,1fr)_auto]">
                   <span className="text-[10px] text-faint">{row.k}</span>
                   <span className="h-1.5 overflow-hidden rounded-full bg-raise">
                     <span className="block h-full rounded-full" style={{ width: `${Math.round((row.s ?? 0) * 100)}%`, background: row.s === null ? "transparent" : color }} />
                   </span>
-                  <span className="flex items-baseline gap-1 whitespace-nowrap">
+                  <span className="flex items-baseline gap-1 whitespace-nowrap max-sm:flex-col max-sm:items-end max-sm:gap-0">
                     <span className="tnum w-16 text-right text-[11.5px] font-semibold text-fg">{row.v}</span>
-                    <span className="w-28 truncate text-[9.5px] text-ghost">{row.sub}</span>
+                    <span className="w-28 truncate text-[9.5px] text-ghost max-sm:w-auto max-sm:text-right" title={row.sub}>{row.sub}</span>
                   </span>
                 </span>
               ))}

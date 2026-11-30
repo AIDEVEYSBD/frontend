@@ -140,9 +140,7 @@ export function WorkloadChat() {
 
         <div className="flex min-w-0 flex-col gap-3">
           {offered?.state === "error" && <Failure what="The workloads could not be read" message={offered.message} />}
-          {offered?.state === "ok" && available.length === 0 && !absent && (
-            <p className="rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-faint">No workload is available on this deployment yet.</p>
-          )}
+          {/* No workload offered: the select and the helper line under the composer already say so. */}
           {(offered?.state === "pending" || absent) && (
             <NotConnected door={absent ?? (offered?.state === "pending" ? offered.door : "chatStart")} compact />
           )}

@@ -207,7 +207,7 @@ export function Pick<T extends string>({
           bad ? "border-err hover:border-err" : "border-line-strong hover:border-fg/40"
         } ${open ? "border-fg" : ""}`}
       >
-        <span className={`min-w-0 grow truncate ${selected?.label && !inert ? "text-fg" : "text-ghost"}`}>
+        <span className={`min-w-0 grow truncate ${selected?.label && !inert ? "text-fg" : "text-ghost"}`} title={selected?.label}>
           {selected?.label ?? options[0]?.label ?? ""}
         </span>
         {loading ? (
@@ -245,6 +245,7 @@ export function Pick<T extends string>({
                 left: box.left,
                 top: box.top,
                 minWidth: box.width,
+                maxWidth: `calc(100vw - ${box.left + 8}px)`,
                 maxHeight: 280,
               }}
               className={`z-[90] overflow-y-auto rounded-md border border-line bg-surface p-1 elev-3 ${
@@ -262,11 +263,11 @@ export function Pick<T extends string>({
                     aria-selected={isSel}
                     onPointerEnter={() => setActive(i)}
                     onClick={() => commit(i)}
-                    className={`flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[12.5px] transition-colors ${
+                    className={`flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[12.5px] transition-colors max-sm:py-2 ${
                       i === active ? "bg-raise" : ""
                     } ${isSel ? "font-medium text-fg" : "text-mist"}`}
                   >
-                    <span className="min-w-0 grow truncate">{o.label}</span>
+                    <span className="min-w-0 grow truncate" title={o.label}>{o.label}</span>
                     {isSel && (
                       <svg
                         width="11"
@@ -435,7 +436,7 @@ export function PickMany<T extends string>({
               aria-multiselectable
               tabIndex={-1}
               onKeyDown={onKey}
-              style={{ position: "fixed", left: box.left, top: box.top, minWidth: box.width, maxHeight: 320 }}
+              style={{ position: "fixed", left: box.left, top: box.top, minWidth: box.width, maxWidth: `calc(100vw - ${box.left + 8}px)`, maxHeight: 320 }}
               className={`z-[90] flex flex-col overflow-hidden rounded-md border border-line bg-surface elev-3 ${box.up ? "af-pop-up" : "af-pop"}`}
             >
               <div className="overflow-y-auto p-1">
@@ -450,7 +451,7 @@ export function PickMany<T extends string>({
                       aria-disabled={o.locked || undefined}
                       onPointerEnter={() => setActive(i)}
                       onClick={() => toggle(o.value)}
-                      className={`flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-[12.5px] transition-colors ${o.locked ? "cursor-default" : "cursor-pointer"} ${i === active ? "bg-raise" : ""} ${on ? "text-fg" : "text-mist"}`}
+                      className={`flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-[12.5px] transition-colors max-sm:py-2 ${o.locked ? "cursor-default" : "cursor-pointer"} ${i === active ? "bg-raise" : ""} ${on ? "text-fg" : "text-mist"}`}
                     >
                       <span
                         className={`grid size-4 shrink-0 place-items-center rounded-[3px] border transition-colors ${on ? "border-fg bg-fg" : "border-line-strong bg-field"} ${o.locked ? "opacity-60" : ""}`}
@@ -462,7 +463,7 @@ export function PickMany<T extends string>({
                           </svg>
                         )}
                       </span>
-                      <span className="min-w-0 grow truncate">{o.label}</span>
+                      <span className="min-w-0 grow truncate" title={o.label}>{o.label}</span>
                       {o.note && <span className="shrink-0 font-mono text-[10px] text-faint">{o.note}</span>}
                     </div>
                   );

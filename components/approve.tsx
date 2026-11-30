@@ -253,19 +253,20 @@ export function ApproveDialog({
   const wide = gate.shape !== "decision" || batch;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/70 p-4" onClick={onClose}>
+    // On a phone the dialog takes the screen less 8px a side, with its own scroll; the footer's buttons stay in view.
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/70 p-2 sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={batch ? `Answer ${gates.length} gates on ${gate.agent}` : `Answer the gate on ${gate.agent}`}
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[88vh] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop ${wide ? "w-[min(860px,94vw)]" : "w-[min(560px,94vw)]"}`}
+        className={`flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop sm:max-h-[88vh] ${wide ? "sm:w-[min(860px,94vw)]" : "sm:w-[min(560px,94vw)]"}`}
       >
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
           <Status tone="warn">{batch ? `${gates.length} gates` : "gate"}</Status>
-          <span className="min-w-0 grow truncate text-[13px] font-semibold">{gate.agent}</span>
+          <span className="min-w-0 grow text-[13px] font-semibold break-words">{gate.agent}</span>
           <ShapeTag shape={gate.shape} />
-          {!batch && <Mono className="shrink-0 text-[10px] text-ghost">{gate.node}</Mono>}
+          {!batch && <Mono className="min-w-0 text-[10px] break-all text-ghost">{gate.node}</Mono>}
         </header>
 
         <div className="min-h-0 grow overflow-y-auto">
@@ -304,7 +305,7 @@ export function ApproveDialog({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2">
                       <span className="flex min-w-0 grow flex-col">
                         <span className="truncate text-[12px] font-medium text-fg">{g.asks || g.node}</span>
-                        <Mono className="truncate text-[10px] text-faint">{g.run} · {g.node}</Mono>
+                        <Mono className="text-[10px] break-all text-faint">{g.run} · {g.node}</Mono>
                       </span>
                       <Deadline deadline={g.deadline} now={now} />
                       {overrides[run] && <Tag tone="queue">on its own</Tag>}
@@ -329,7 +330,7 @@ export function ApproveDialog({
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="flex min-w-0 grow flex-col">
                         <span className="truncate text-[12px] font-medium text-fg">{g.asks || g.node}</span>
-                        <Mono className="truncate text-[10px] text-faint">{g.run} · {g.node}</Mono>
+                        <Mono className="text-[10px] break-all text-faint">{g.run} · {g.node}</Mono>
                       </span>
                       <Deadline deadline={g.deadline} now={now} />
                       <Checkbox
@@ -392,7 +393,7 @@ export function ApproveDialog({
                     {minted.expires_at ? ` · works until ${new Date(minted.expires_at).toLocaleString()}` : ""} · single use
                   </span>
                   <span className="flex items-center gap-2">
-                    <code className="min-w-0 grow truncate rounded-sm border border-line bg-raise px-2 py-1.5 font-mono text-[11px] text-fg">{minted.url}</code>
+                    <code className="min-w-0 grow rounded-sm border border-line bg-raise px-2 py-1.5 font-mono text-[11px] break-all text-fg">{minted.url}</code>
                     <Button
                       size="sm"
                       variant="solid"
@@ -411,7 +412,7 @@ export function ApproveDialog({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-[220px] grow">
+                  <div className="min-w-0 grow basis-[220px]">
                     <Field
                       label="Their email address"
                       error={linkError || undefined}

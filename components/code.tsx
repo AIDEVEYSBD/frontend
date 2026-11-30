@@ -49,7 +49,7 @@ export function Code({ text, lang, className = "" }: { text: string; lang: CodeL
   }
   if (last < text.length) parts.push(text.slice(last));
   return (
-    <pre className={`m-0 overflow-x-auto px-4 py-3 font-mono text-[10.5px] leading-[1.65] text-mist ${className}`}>
+    <pre className={`m-0 max-w-full overflow-x-auto overscroll-x-contain px-4 py-3 font-mono text-[10.5px] leading-[1.65] text-mist ${className}`}>
       {parts}
     </pre>
   );

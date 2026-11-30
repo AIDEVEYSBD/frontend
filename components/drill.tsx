@@ -253,7 +253,7 @@ function Layer({
         aria-labelledby={labelledBy}
         aria-label={labelledBy ? undefined : label}
         data-drill-depth={depth}
-        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-6"
         onClickCapture={onClickCapture}
         onClick={contain}
         onDoubleClick={contain}
@@ -299,14 +299,14 @@ export interface DrillModalProps {
   title: ReactNode;
   /** One quiet line under the title: what this is, where it came from. */
   subtitle?: ReactNode;
-  /** The page this thing has; given, the header carries a solid "Go to page" that closes the modal and goes there. */
+  /** The page this thing has; given, the footer carries a solid "Go to page" that closes the modal and goes there. */
   href?: string;
   onClose: () => void;
   /** md 640px, lg 860px, xl 1080px (the default: the width drill-down tables were drawn at). */
   size?: DrillSize;
   /** How many records the body lists, beside the title. */
   count?: number;
-  /** The modal's own controls, in the header before Go to page and Close. */
+  /** The modal's own controls, under the title (Close stays alone at the top right). */
   actions?: ReactNode;
   /** The body. It scrolls and has no padding of its own: a table runs edge to edge, a form adds its own. */
   children: ReactNode;
@@ -319,13 +319,16 @@ export function DrillModal({ title, subtitle, href, onClose, size = "xl", count,
     <Layer
       onClose={onClose}
       labelledBy={titleId}
-      panelClassName={`flex max-h-[min(88vh,980px)] ${WIDTH[size]} flex-col overflow-hidden rounded-xl border border-line-strong bg-surface elev-3`}
+      panelClassName={`flex max-h-[calc(100dvh-1rem)] sm:max-h-[min(88dvh,980px)] ${WIDTH[size]} flex-col overflow-hidden rounded-xl border border-line-strong bg-surface elev-3`}
     >
+      {/* The same shell as a record's modal (RecordModal's card): the title and a quiet line on the left, a solid red
+          Close at the top right, and a footer row with the solid Go to page. The modal's own controls (a filter, a
+          count, a button) sit under the title, above what they act on. */}
       <header
-        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3"
+        className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3"
         style={{ background: "color-mix(in srgb, var(--t-raise) 55%, var(--t-surface))" }}
       >
-        <span className="flex min-w-0 grow basis-[16rem] flex-col gap-0.5">
+        <span className="flex min-w-0 grow flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2">
             <h2 id={titleId} className="min-w-0 text-[15px] leading-snug font-semibold tracking-[-0.01em] break-words text-fg">
               {title}
@@ -335,25 +338,25 @@ export function DrillModal({ title, subtitle, href, onClose, size = "xl", count,
             )}
           </span>
           {subtitle && <span className="max-w-[100ch] text-[12px] leading-[1.5] text-faint">{subtitle}</span>}
+          {actions && <span className="mt-1.5 flex max-w-full min-w-0 flex-wrap items-center gap-2 empty:hidden">{actions}</span>}
         </span>
-        <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          {actions}
-          {href && (
-            <Button size="sm" variant="solid" tone="ink" href={href}>
-              <span className="inline-flex items-center gap-1.5">
-                Go to page
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-                  <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-            </Button>
-          )}
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
-            Close
-          </Button>
-        </span>
+        <Button size="sm" variant="solid" tone="err" onClick={onClose} className="shrink-0">
+          Close
+        </Button>
       </header>
       <div className="min-h-0 grow overflow-y-auto overscroll-contain">{children}</div>
+      {href && (
+        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-canvas px-4 py-2.5">
+          <Button size="sm" variant="solid" tone="ink" href={href}>
+            <span className="inline-flex items-center gap-1.5">
+              Go to page
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+          </Button>
+        </footer>
+      )}
     </Layer>
   );
 }
@@ -423,7 +426,7 @@ function RecordLayer({ href, kind, id, label, onClose, onAsk }: { href: string; 
     <Layer
       onClose={onClose}
       label={`${KIND_NAME[kind] ?? "Record"}${id ? ` ${id}` : ""}`}
-      panelClassName="max-h-[min(88vh,980px)] w-[min(760px,100%)] overflow-y-auto overscroll-contain rounded-lg elev-3"
+      panelClassName="max-h-[calc(100dvh-1rem)] w-[min(760px,100%)] overflow-y-auto overscroll-contain rounded-lg elev-3 sm:max-h-[min(88dvh,980px)]"
     >
       <InChatCard href={href} label={label} onClose={onClose} onSend={ask} />
     </Layer>
@@ -613,7 +616,7 @@ export function ConfirmModal({
     <DrillModal title={title} size="md" onClose={() => !loading && onClose()}>
       <div className="flex flex-col gap-3 p-4">
         {children}
-        <span className="flex justify-end gap-2">
+        <span className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="solid" tone="err" disabled={loading} onClick={onClose}>
             Cancel
           </Button>
@@ -680,22 +683,33 @@ function DrillSlot({ children }: { children: ReactNode }) {
 
 /* ═══════════════════ DrillTable ═══════════════════ */
 
-/** A plain table for a drill-down: columns and rows, nothing clever. */
+const DRILL_STACK = { sm: "af-stack", md: "af-stack-md" } as const;
+
+/**
+ * A plain table for a drill-down: columns and rows, nothing clever. It scrolls with the modal's body, both ways,
+ * so its header stays in view. `stack` turns each row into a card of "label: value" lines below 640px ("md":
+ * below 1024px), labelled from the columns; `stickyFirst` keeps the first column in view while the rest scrolls.
+ */
 export function DrillTable<T>({
   columns,
   rows,
   keyOf,
   onRow,
   empty = "Nothing here.",
+  stack = false,
+  stickyFirst = false,
 }: {
   columns: { label: string; cell: (row: T) => ReactNode; right?: boolean; className?: string }[];
   rows: T[];
   keyOf: (row: T) => string;
   onRow?: (row: T) => void;
   empty?: string;
+  stack?: boolean | "sm" | "md";
+  stickyFirst?: boolean;
 }) {
+  const stacked = stack === false ? "" : DRILL_STACK[stack === true ? "sm" : stack];
   return (
-    <table className="w-full border-collapse text-[11.5px]">
+    <table className={`w-full border-collapse text-[11.5px] ${stacked} ${stickyFirst ? "af-sticky-first" : ""}`}>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="border-b border-line text-left text-[10.5px] text-faint">
           {columns.map((c, i) => (
@@ -707,7 +721,7 @@ export function DrillTable<T>({
         {rows.map((r) => (
           <tr key={keyOf(r)} onClick={onRow ? () => onRow(r) : undefined} className={`border-b border-line last:border-0 ${onRow ? "cursor-pointer hover:bg-raise/40" : ""}`}>
             {columns.map((c, i) => (
-              <td key={i} className={`px-4 py-2 align-top ${c.right ? "tnum text-right" : ""} ${c.className ?? ""}`}>{c.cell(r)}</td>
+              <td key={i} data-label={c.label} className={`px-4 py-2 align-top ${c.right ? "tnum text-right" : ""} ${c.className ?? ""}`}>{c.cell(r)}</td>
             ))}
           </tr>
         ))}

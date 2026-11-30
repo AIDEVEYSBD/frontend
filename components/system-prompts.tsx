@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Button, Mono, Tag } from "./ui";
+import { Button, Mono, TableScroll, Tag } from "./ui";
 import { Field, Textarea } from "./forms";
 import { DigestChip } from "./digest-chip";
 import { DrillModal } from "./drill";
@@ -139,7 +139,7 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
           {receipt && <p className="border-b border-line px-4 py-2 text-[11.5px] text-ok">{receipt}</p>}
           {error && !editing && <p className="border-b border-line px-4 py-2 text-[11.5px] text-err">{error}</p>}
 
-          <div className="overflow-x-auto">
+          <TableScroll stack="md">
             <table className="w-full border-collapse text-[11.5px]">
               <thead className="bg-surface">
                 <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -198,7 +198,7 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
                 )}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </>
       )}
     </section>

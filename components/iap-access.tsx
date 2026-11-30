@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Status, Tag } from "./ui";
+import { Button, Status, Tag, TableScroll } from "./ui";
 import { Card } from "./identity-shared";
 import { roleLabel } from "@/lib/permissions";
 import { ask, refusalField, type Answer } from "@/lib/api/pending";
 import { AnswerFailure } from "./pending";
+import { DrillModal } from "./drill";
 
 /** One entry on IAP's access list, as GET /api/auth/access answers it. */
 export interface IapPrincipal {
@@ -71,6 +72,8 @@ export function IapAccess() {
   const [failed, setFailed] = useState<Answer<unknown> | null>(null);
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
+  /** The full reason a read failed, opened from the card's one line. */
+  const [why, setWhy] = useState(false);
   useEffect(() => {
     let live = true;
     ask<IapAccessAnswer>("authAccess", { query: tick ? { fresh: 1 } : {} })
@@ -92,27 +95,53 @@ export function IapAccess() {
     const needs = refusalField(failed, "needs") as Needs | undefined;
     const levels = (refusalField(failed, "levels") as IapLevel[] | undefined) ?? [];
     if (failed.state === "error" && needs && typeof needs === "object") {
+      // On the card, one line and the role that would fix it; the platform's full reason opens in a modal.
       return (
-        <Card title="Who can open this console" meta={<span className="text-err">not read</span>}>
-          <div className="flex flex-col gap-2.5 px-4 py-3">
-            <p className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err" role="alert">
-              The IAP access list could not be read: {failed.message}
+        <Card
+          title="Who can open this console"
+          meta={<span className="text-err">not read</span>}
+          action={
+            <Button size="sm" variant="solid" tone="neutral" onClick={() => setWhy(true)}>
+              Details
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-1 px-4 py-3 text-[12px] leading-[1.55]">
+            <p className="text-err" role="alert">
+              The IAP access list could not be read.
             </p>
-            {levels.length > 0 && <LevelsNotRead levels={levels} />}
-            <dl className="flex flex-col gap-1 text-[12px] leading-[1.55]">
-              {needs.role && (
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <dt className="text-faint">The service account needs</dt>
-                  <dd className="font-mono text-[11.5px] text-fg">{needs.role}</dd>
-                  {needs.permissions?.length ? (
-                    <dd className="text-dim">
-                      or a narrower role with <span className="font-mono text-[11px] text-fg">{needs.permissions.join(", ")}</span>
-                    </dd>
-                  ) : null}
-                </div>
-              )}
-            </dl>
+            {needs.role && (
+              <p className="text-dim">
+                The service account needs <span className="font-mono text-[11.5px] break-all text-fg">{needs.role}</span>
+              </p>
+            )}
           </div>
+          {why && (
+            <DrillModal title="Why the access list was not read" subtitle="Who can open this console" size="md" onClose={() => setWhy(false)}>
+              <div className="flex flex-col gap-3 p-4">
+                {/* One line per scope; the raw answer is clamped, whole in its title and behind Copy. */}
+                <div className="flex flex-col gap-1 rounded-md border border-err/40 bg-surface px-3 py-2">
+                  <p className="text-[11.5px] leading-[1.5] text-err">
+                    The IAP access list could not be read{statusOf(failed.message) ? `: answered ${statusOf(failed.message)}` : "."}
+                  </p>
+                  <p className="line-clamp-2 font-mono text-[10.5px] leading-[1.5] break-words text-dim" title={failed.message}>{failed.message}</p>
+                  <span><CopyText text={failed.message} /></span>
+                </div>
+                {levels.length > 0 && <LevelsNotRead levels={levels} />}
+                {needs.role && (
+                  <dl className="flex flex-wrap items-baseline gap-x-2 text-[12px] leading-[1.55]">
+                    <dt className="text-faint">The service account needs</dt>
+                    <dd className="font-mono text-[11.5px] text-fg">{needs.role}</dd>
+                    {needs.permissions?.length ? (
+                      <dd className="text-dim">
+                        or a narrower role with <span className="font-mono text-[11px] break-words text-fg">{needs.permissions.join(", ")}</span>
+                      </dd>
+                    ) : null}
+                  </dl>
+                )}
+              </div>
+            </DrillModal>
+          )}
         </Card>
       );
     }
@@ -155,7 +184,7 @@ export function IapAccess() {
       {rows.length === 0 ? (
         <p className="px-4 py-4 text-[12.5px] text-dim">Nobody is on the access list at the levels read.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <TableScroll stack>
           <table className="w-full min-w-[640px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -168,8 +197,8 @@ export function IapAccess() {
             <tbody>
               {rows.map((p) => (
                 <tr key={p.member} className="border-b border-line last:border-0">
-                  <td className="px-4 py-2.5">
-                    <span className="font-mono text-[11.5px] text-fg">{p.name}</span>
+                  <td data-label="" className="px-4 py-2.5">
+                    <span className="font-mono text-[11.5px] break-all text-fg">{p.name}</span>
                     {p.condition && <span className="mt-0.5 block text-[11px] text-faint">only when: {p.condition}</span>}
                   </td>
                   <td className="px-3 py-2.5 text-dim">{KIND[p.kind]}</td>
@@ -192,7 +221,7 @@ export function IapAccess() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {(answer.mappedOnly.length > 0 || unread.length > 0) && (
         <div className="flex flex-col gap-1.5 border-t border-line px-4 py-2.5 text-[11.5px] leading-[1.55] text-faint">
@@ -202,14 +231,56 @@ export function IapAccess() {
               <span className="font-mono text-[11px] text-dim">{answer.mappedOnly.join(", ")}</span>
             </span>
           )}
-          {unread.length > 0 && <LevelsNotRead levels={unread} />}
+          {unread.length > 0 && (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Status tone="err">Not read</Status>
+              <span className="min-w-0 grow text-dim">{unread.map((l) => l.label).join(" · ")}</span>
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => setWhy(true)}>
+                Details
+              </Button>
+            </span>
+          )}
         </div>
+      )}
+      {why && unread.length > 0 && (
+        <DrillModal title="Levels not read" subtitle="Who can open this console" size="md" onClose={() => setWhy(false)}>
+          <div className="p-4">
+            <LevelsNotRead levels={unread} />
+          </div>
+        </DrillModal>
       )}
     </Card>
   );
 }
 
 /** The levels whose access list could not be read, each with the platform's reason. A grant made at one of them would also let someone in. */
+/** The HTTP status the service's sentence names ("… answered 401: …"), or "" when it names none. */
+function statusOf(text: string): string {
+  return /\banswered ([45]\d\d)\b/.exec(text)?.[1] ?? "";
+}
+
+/** Copies a long answer whole, where the screen shows it clamped. A refused copy says so. */
+function CopyText({ text }: { text: string }) {
+  const [said, setSaid] = useState("");
+  const done = (s: string) => {
+    setSaid(s);
+    setTimeout(() => setSaid(""), 1400);
+  };
+  return (
+    <Button
+      size="sm"
+      variant="solid"
+      tone="neutral"
+      onClick={() => {
+        if (!navigator.clipboard) done("Not copied");
+        else navigator.clipboard.writeText(text).then(() => done("Copied"), () => done("Not copied"));
+      }}
+    >
+      {said || "Copy the full answer"}
+    </Button>
+  );
+}
+
 function LevelsNotRead({ levels }: { levels: IapLevel[] }) {
   const unread = levels.filter((l) => !l.read);
   if (!unread.length) return null;
@@ -220,7 +291,11 @@ function LevelsNotRead({ levels }: { levels: IapLevel[] }) {
         <span key={l.level} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11.5px] leading-[1.5]">
           <Status tone="err">Not read</Status>
           <span className="text-fg">{l.label}</span>
-          {l.reason && <span className="min-w-0 basis-full font-mono text-[10.5px] break-all text-dim sm:basis-auto">{l.reason}</span>}
+          {l.reason && (statusOf(l.reason) ? (
+            <span className="text-dim" title={l.reason}>answered {statusOf(l.reason)}</span>
+          ) : (
+            <span className="line-clamp-1 min-w-0 basis-full font-mono text-[10.5px] break-words text-dim sm:basis-auto" title={l.reason}>{l.reason}</span>
+          ))}
         </span>
       ))}
     </span>

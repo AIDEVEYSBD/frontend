@@ -30,7 +30,7 @@ export function PipelineView() {
           <path d="M6 9l6 6 6-6" />
         </svg>
         <span className="text-[12.5px] font-semibold tracking-[-0.005em]">How a source becomes retrievable</span>
-        <span className="text-[11px] leading-[1.55] text-faint">reference only</span>
+        <span className="text-[11px] leading-[1.55] text-faint max-sm:hidden">reference only</span>
         <span className="grow" />
         <span className="text-[10.5px] text-ghost">{shown ? "hide" : "show"}</span>
       </button>

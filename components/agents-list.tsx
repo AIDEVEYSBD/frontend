@@ -146,7 +146,7 @@ function Steps({ group }: { group: RosterGroup }) {
   if (!group.agents.length) return <p className="text-[12px] text-faint">This agent has no steps.</p>;
   return (
     <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line bg-surface">
-      <table className="w-full min-w-[900px] border-collapse text-[11.5px]">
+      <table className="af-stack w-full min-w-[900px] border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line text-left text-[10.5px] text-faint">
             <th className="px-4 py-2 font-medium">Step</th>
@@ -160,31 +160,31 @@ function Steps({ group }: { group: RosterGroup }) {
         <tbody>
           {group.agents.map((s) => (
             <tr key={s.node} className="border-b border-line align-top last:border-0">
-              <td className="min-w-[150px] px-4 py-2.5">
+              <td data-label="" className="min-w-[150px] px-4 py-2.5">
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[12px] font-semibold text-fg">{s.label}</span>
                   <span className="font-mono text-[10.5px] text-faint">{s.node}</span>
                 </span>
               </td>
-              <td className="px-3 py-2.5">
+              <td data-label="Purpose and tools" className="px-3 py-2.5">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="text-[12px] leading-[1.5] text-mist">{s.purpose}</span>
                   {s.tools.length > 0 && <span className="font-mono text-[10px] leading-[1.5] break-words text-faint">{s.tools.join(" · ")}</span>}
                 </span>
               </td>
-              <td className="px-3 py-2.5">
+              <td data-label="Autonomy" className="px-3 py-2.5">
                 <Autonomy a={s.autonomy} />
               </td>
-              <td className="px-3 py-2.5">
+              <td data-label="Position" className="px-3 py-2.5">
                 <Position h={s.hierarchy} harness={s.harness} />
               </td>
-              <td className="px-3 py-2.5">
+              <td data-label="Last run" className="px-3 py-2.5">
                 <span className="flex flex-col gap-0.5 whitespace-nowrap">
                   <span className="tnum text-dim">{s.lastRun ? ago(s.lastRun) : "Never run"}</span>
                   <span className="tnum text-[10.5px] text-faint">{plural(s.runs7d, "run")} in 7 days</span>
                 </span>
               </td>
-              <td className="px-3 py-2.5">
+              <td data-label="Approvals" className="px-3 py-2.5">
                 {s.pending > 0 ? (
                   <DrillLink href="/approvals" className="focusable rounded-sm hover:underline">
                     <Status tone="warn">{s.pending} awaiting approval</Status>
@@ -314,7 +314,7 @@ function AgentPeek({ row, roster, rosterOff, stepsWhy, runsRead }: { row: Row; r
   return (
     <div className="flex flex-col gap-4 p-4">
       {a.description && <p className="max-w-[110ch] text-[12.5px] leading-[1.6] text-dim">{a.description}</p>}
-      <div className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
         <PeekFact label="Kind">
           {app ? <Tag tone={KIND_TONE[app.class]}>{CLASS_LABEL[app.class]}</Tag> : <span className="text-faint">—</span>}
           <span className="tnum text-[11px] text-faint">
@@ -618,22 +618,24 @@ function AgentsPage() {
                 {exportError && <span className="text-[11px] text-err">{exportError}</span>}
                 {rosterOff && <span className="text-[11px] text-faint">Steps not built yet: GET /api/roster</span>}
                 <span className="grow" />
-                <SearchBox value={q} onChange={setQ} placeholder="Name, id, owner or step" width="w-[240px]" />
+                <SearchBox value={q} onChange={setQ} placeholder="Name, id, owner or step" width="w-full sm:w-[240px]" />
               </div>
               {/* Positioned, so the visually hidden column names stay inside the scrolling area and never widen the page. */}
-              <div className="relative af-list af-list-tall overflow-x-auto">
-                <table className="w-full min-w-[920px] border-collapse text-[11.5px]">
+              <div className="af-stack-fit relative af-list af-list-tall overflow-x-auto">
+                {/* Below 1024px each row is a card, and so it is while the list itself is narrower than 900px (beside the
+                    sidebar up to about 1280px: af-stack-fit). Wider, the table scrolls sideways under its held actions column. */}
+                <table className="af-stack-md w-full min-w-[760px] border-collapse text-[11.5px]">
                   <thead>
                     <tr className="border-b border-line text-left text-[10.5px] text-faint">
                       <th className="w-9 py-2 pl-3 font-medium">
                         <span className="sr-only">Steps</span>
                       </th>
-                      <th className="w-[38%] px-2 py-2 font-medium">Agent</th>
+                      <th className="w-[30%] px-2 py-2 font-medium">Agent</th>
                       <th className="px-3 py-2 font-medium">Kind</th>
                       {owners && <th className="px-3 py-2 font-medium">Owner</th>}
                       <th className="px-3 py-2 font-medium whitespace-nowrap">State and version</th>
                       {activity && <th className="px-3 py-2 font-medium">Last run</th>}
-                      <th className="px-3 py-2 font-medium">
+                      <th className="px-3 py-2 font-medium lg:right-0 lg:z-[3] lg:shadow-[inset_1px_0_0_var(--color-line)]">
                         <span className="sr-only">Actions</span>
                       </th>
                     </tr>
@@ -654,7 +656,7 @@ function AgentsPage() {
                       return (
                         <Fragment key={a.id}>
                           <tr
-                            className={`cursor-pointer border-b border-line align-top transition-colors hover:bg-raise/50 ${isOpen ? "bg-raise/40" : ""} ${menu?.row.a.id === a.id || peek === a.id ? "bg-raise/60" : ""}`}
+                            className={`group cursor-pointer border-b border-line align-top transition-colors hover:bg-raise/50 ${isOpen ? "bg-raise/40" : ""} ${menu?.row.a.id === a.id || peek === a.id ? "bg-raise/60" : ""}`}
                             onClick={(e) => {
                               // The row opens the agent's summary; its own controls (steps, name, buttons, links) do their own thing.
                               if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, [role='menu']")) return;
@@ -666,7 +668,7 @@ function AgentsPage() {
                               openMenu(r, e.clientX, e.clientY);
                             }}
                           >
-                            <td className="py-2 pl-3">
+                            <td className="py-2 pl-3 max-[640px]:hidden">
                               {!rosterOff && (
                               <button
                                 type="button"
@@ -680,7 +682,7 @@ function AgentsPage() {
                               </button>
                               )}
                             </td>
-                            <td className="min-w-[230px] px-2 py-2">
+                            <td data-label="" className="min-w-[180px] px-2 py-2">
                               <span className="flex min-w-0 flex-col gap-0.5">
                                 <Link
                                   href={agentHref(a.id)}
@@ -702,25 +704,25 @@ function AgentsPage() {
                                 )}
                               </span>
                             </td>
-                            <td className="px-3 py-2">
+                            <td data-label="Kind" className="px-3 py-2">
                               <span className="flex flex-col items-start gap-1">
                                 {app && <Tag tone={KIND_TONE[app.class]}>{CLASS_LABEL[app.class]}</Tag>}
-                                <span className="tnum text-[10.5px] whitespace-nowrap text-faint">
+                                <span className="tnum text-[10.5px] text-faint">
                                   {plural(a.nodes, "step")} · starts by {a.trigger}
                                 </span>
                               </span>
                             </td>
-                            {owners && <td className="max-w-[200px] px-3 py-2 break-words text-dim">{r.owner === undefined ? "" : r.owner || <span className="text-faint">Unassigned</span>}</td>}
-                            <td className="max-w-[240px] min-w-[150px] px-3 py-2">
+                            {owners && <td data-label="Owner" className="max-w-[200px] px-3 py-2 break-words text-dim">{r.owner === undefined ? "" : r.owner || <span className="text-faint">Unassigned</span>}</td>}
+                            <td data-label="State and version" className="max-w-[240px] min-w-[180px] px-3 py-2">
                               <span className="flex flex-col gap-0.5">
                                 <span title={retired ? retiredLine(retired) : paused ? pausedLine(a.name, paused) : undefined}>
                                   <Status tone={st.tone}>{paused?.mode === "drain" ? "Draining" : st.label}</Status>
                                 </span>
                                 <span className="tnum text-[10.5px] leading-[1.4] text-faint">
                                   {typeof a.deployed_version === "number"
-                                    ? `Production runs version ${a.deployed_version}`
+                                    ? `Production runs version\u00a0${a.deployed_version}`
                                     : typeof a.version === "number"
-                                      ? `Latest save is version ${a.version}`
+                                      ? `Latest save is version\u00a0${a.version}`
                                       : "No version on record"}
                                 </span>
                                 {r.draft !== null && <span className="tnum text-[10.5px] leading-[1.4] text-warn">Draft version {r.draft} saved since</span>}
@@ -733,7 +735,7 @@ function AgentsPage() {
                               </span>
                             </td>
                             {activity && (
-                              <td className="px-3 py-2">
+                              <td data-label="Last run" className="px-3 py-2">
                                 <span className="flex flex-col items-start gap-0.5 whitespace-nowrap">
                                   {ran ? <Status tone={ran.tone}>{ran.label}</Status> : !last && runs !== undefined && roster !== undefined ? <span className="text-faint">Never run</span> : null}
                                   {(last || steps) && (
@@ -747,12 +749,13 @@ function AgentsPage() {
                                 </span>
                               </td>
                             )}
-                            <td className="py-2 pr-3 pl-3">
-                              <span className="flex items-center justify-end gap-1.5">
+                            {/* Held at the right edge while the row scrolls under it, painted solid (and tinted with the row on hover). */}
+                            <td data-label="" className="py-2 pr-3 pl-3 lg:sticky lg:right-0 lg:z-[1] lg:bg-surface lg:shadow-[inset_1px_0_0_var(--color-line)] lg:group-hover:bg-[color-mix(in_srgb,var(--color-raise)_50%,var(--color-surface))]">
+                              <span className="flex items-center justify-end gap-1.5 max-lg:justify-start">
                                 <Button size="sm" variant="solid" tone="neutral" onClick={() => setPeek(a.id)}>
                                   Open
                                 </Button>
-                                <Button size="sm" variant="solid" tone="ink" href={`/runs?agent=${encodeURIComponent(a.id)}`} permission="run" disabled={Boolean(retired) || runBlockers(unsupportedOf(a), a.version, a.deployed_version).length > 0} title={runBlockers(unsupportedOf(a), a.version, a.deployed_version).length ? unsupportedReason(unsupportedOf(a)) : undefined}>
+                                <Button size="sm" variant="solid" tone="ink" href={`/runs?agent=${encodeURIComponent(a.id)}`} permission="run" disabled={Boolean(retired) || runBlockers(unsupportedOf(a), a.version, a.deployed_version).length > 0} title={runBlockers(unsupportedOf(a), a.version, a.deployed_version).length ? unsupportedReason(unsupportedOf(a)) : "Opens the run page with this agent chosen"}>
                                   Run
                                 </Button>
                                 <IconButton
@@ -776,7 +779,7 @@ function AgentsPage() {
                           {isOpen && (
                             <tr className="border-b border-line bg-canvas">
                               <td colSpan={cols} className="px-4 py-3 pl-12">
-                                <div className="flex flex-col gap-3">
+                                <div className="flex flex-col gap-3 text-left">
                                   {a.description && <p className="max-w-[110ch] text-[12px] leading-[1.6] text-dim">{a.description}</p>}
                                   {retired && <p className="max-w-[110ch] text-[11.5px] leading-[1.55] text-faint">{retiredLine(retired)}</p>}
                                   {paused && <p className="max-w-[110ch] text-[11.5px] leading-[1.55] text-faint">{pausedLine(a.name, paused)}</p>}

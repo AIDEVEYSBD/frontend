@@ -3,7 +3,7 @@
 import { IapAccess } from "./iap-access";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { Button, Mono, Status, Tag, type Tone } from "./ui";
+import { Button, Mono, Status, Tag, TableScroll, type Tone } from "./ui";
 import { PageHeader } from "./section";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { Card, ago } from "./identity-shared";
@@ -67,7 +67,7 @@ function ConsoleSignIn({ now }: { now: number }) {
               </Fact>
               <Fact k="Roles come from">
                 <span className="text-dim">This deployment&rsquo;s email-to-role map.</span>
-                <Link href="/iam" className="focusable w-fit rounded-sm text-[11.5px] text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                <Link href="/iam" className="focusable w-fit rounded-sm text-[11.5px] text-fg underline max-sm:-my-1.5 max-sm:py-1.5 decoration-line-strong underline-offset-2 hover:decoration-fg">
                   Open people and agents
                 </Link>
               </Fact>
@@ -111,10 +111,10 @@ const th = "px-3 py-2 text-[10.5px] font-medium whitespace-nowrap text-faint";
 
 function NameCell({ s }: { s: AuthServer }) {
   return (
-    <td className="max-w-[240px] py-2.5 pr-3 pl-4">
+    <td data-label="" className="py-2.5 pr-3 pl-4 lg:max-w-[240px]">
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[12.5px] font-medium text-fg">{s.name || s.id}</span>
-        <span className="truncate font-mono text-[10.5px] text-faint">{s.id}</span>
+        <span className="truncate text-[12.5px] font-medium text-fg" title={s.name || s.id}>{s.name || s.id}</span>
+        <span className="truncate font-mono text-[10.5px] text-faint" title={s.id}>{s.id}</span>
       </span>
     </td>
   );
@@ -137,7 +137,7 @@ function StateCell({ s, now }: { s: AuthServer; now: number }) {
 
 function RemoveCell({ onRemove }: { onRemove: () => void }) {
   return (
-    <td className="py-2 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+    <td data-label="" className="py-2 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
       <Button size="sm" variant="solid" tone="err" permission="iam" onClick={onRemove}>
         Remove
       </Button>
@@ -263,8 +263,8 @@ export function AuthorizationView() {
       {/* ── workloads ── */}
       <Card title="Workloads" meta={count(workload.length)}>
         <p className="border-b border-line px-4 py-2.5 text-[12px] leading-[1.55] text-dim">Issuers whose signed tokens a service signs in with.</p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left text-[12px]">
+        <TableScroll stack="md">
+          <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
             <thead>
               <tr className="border-b border-line">
                 <th className={`${th} pl-4`}>Name</th>
@@ -279,10 +279,10 @@ export function AuthorizationView() {
               {workload.map((s) => (
                 <tr key={s.id} onClick={() => setOpenId(s.id)} className="cursor-pointer border-b border-line align-top transition-colors last:border-0 hover:bg-raise/40">
                   <NameCell s={s} />
-                  <td className="max-w-[320px] px-3 py-2.5">
+                  <td className="px-3 py-2.5 lg:max-w-[320px]">
                     <Mono className="text-[11px] break-all text-fg">{s.issuer}</Mono>
                   </td>
-                  <td className="max-w-[380px] px-3 py-2.5">
+                  <td className="px-3 py-2.5 lg:max-w-[380px]">
                     {s.subjects?.length ? (
                       <span className="flex flex-wrap gap-1">
                         {s.subjects.map((x) => (
@@ -303,7 +303,7 @@ export function AuthorizationView() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         <ListState
           answer={answer}
           count={workload.length}

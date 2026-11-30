@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DrillLink } from "./drill";
-import { Button, Mono, Status, Tag, type Tone } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag, type Tone } from "./ui";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
 import { errorText } from "@/lib/api/client";
@@ -125,7 +125,8 @@ export function IngressActivity() {
         <p className="px-4 py-3 text-[11.5px] text-faint">No run has been started from outside.</p>
       )}
       {view && view.arrivals.length > 0 && (
-        <div className="overflow-x-auto">
+        <>
+        <TableScroll stack stickyFirst>
           <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
             <thead>
               <tr className="border-b border-line text-[10.5px] text-faint">
@@ -139,7 +140,7 @@ export function IngressActivity() {
             <tbody>
               {view.arrivals.slice(0, SHOWN).map((a) => (
                 <tr key={a.job} className="border-b border-line align-top last:border-0">
-                  <td className="py-2 pr-3 pl-4">
+                  <td data-label="" className="py-2 pr-3 pl-4">
                     <span className="flex flex-col">
                       <DrillLink href={`/runs?id=${encodeURIComponent(a.run_id)}`} className="focusable rounded-sm text-fg underline">
                         {a.agent}
@@ -170,10 +171,11 @@ export function IngressActivity() {
               ))}
             </tbody>
           </table>
+        </TableScroll>
           {view.arrivals.length > SHOWN && (
             <p className="border-t border-line px-4 py-2 text-[11px] text-faint">The newest {SHOWN} of the {view.arrivals.length} read are shown.</p>
           )}
-        </div>
+        </>
       )}
 
       <span className="border-y border-line px-4 py-2 text-[10.5px] text-ghost">Schedules</span>

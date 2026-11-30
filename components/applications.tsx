@@ -30,7 +30,7 @@ import { agentHref } from "@/lib/agent-link";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { machineAddress, machineLine } from "@/lib/site";
 import { GroupHeader } from "./page-tabs";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
 import { Code, CopyButton } from "./code";
 import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
@@ -210,7 +210,7 @@ export function Applications() {
 
         {/* ── the band ── */}
         <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-4 xl:grid-cols-7">
-          {tiles.map((t) => {
+          {tiles.map((t, i) => {
             const isClass = t.id === "chatbot" || t.id === "rag" || t.id === "agent" || t.id === "multi_agent";
             const active = isClass && cls === t.id;
             return (
@@ -229,15 +229,19 @@ export function Applications() {
                   }
                 }}
                 aria-pressed={active}
-                className={`focusable -mr-px -mb-px flex cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${active ? "bg-raise/80" : "hover:bg-raise/50"}`}
+                className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${i === tiles.length - 1 && tiles.length % 2 === 1 ? "col-span-2 xl:col-span-1" : ""} ${active ? "bg-raise/80" : "hover:bg-raise/50"}`}
               >
-                <span className="truncate text-[10.5px] text-faint">{t.label}</span>
+                {/* The figure stays plain; a tone is a dot beside the label. */}
+                <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint">
+                  {t.tone && !off && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--color-${t.tone})` }} />}
+                  <span className="truncate">{t.label}</span>
+                </span>
                 {off ? (
                   <span className="flex h-[22px] items-center text-[12px] text-faint">Not read</span>
                 ) : (
-                  <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]" style={t.tone ? { color: `var(--color-${t.tone})` } : undefined}>{t.value}</span>
+                  <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{t.value}</span>
                 )}
-                <span className="truncate text-[10px] text-ghost">{t.sub}</span>
+                <span className="line-clamp-2 text-[10px] leading-[1.35] break-words text-ghost" title={t.sub}>{t.sub}</span>
               </div>
             );
           })}
@@ -251,24 +255,24 @@ export function Applications() {
               {off ? "" : apps ? `${shown.length} of ${apps.length} · ` : "reading the register… · "}last 30 days
             </span>
             <span className="grow" />
-            <SearchBox value={q} onChange={setQ} placeholder="Name, id or owner" width="w-[220px]" />
+            <SearchBox value={q} onChange={setQ} placeholder="Name, id or owner" width="w-full sm:w-[220px]" />
             {cls && <Button size="sm" variant="quiet" onClick={() => setCls("")}>Every class</Button>}
           </div>
-          <div className="af-list af-list-tall overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-[11.5px]">
+          <TableScroll stack stickyFirst className="af-list af-list-tall">
+            <table className="w-full min-w-[1000px] border-collapse text-[11.5px]">
               <thead className="sticky top-0 z-10 bg-surface">
                 <tr className="border-b border-line text-left text-[10.5px] text-faint">
                   <th className="px-4 py-2 font-medium">Application</th>
-                  <th className="px-3 py-2 font-medium">Class</th>
-                  <th className="px-3 py-2 font-medium">Autonomy</th>
-                  <th className="px-3 py-2 font-medium">Owner</th>
-                  <th className="px-3 py-2 font-medium">Identity</th>
-                  <th className="px-3 py-2 font-medium">Policy</th>
-                  <th className="px-3 py-2 font-medium">Last seen</th>
-                  <th className="px-3 py-2 text-right font-medium">Cost</th>
-                  <th className="px-3 py-2 text-right font-medium">Controls fired</th>
-                  <th className="px-3 py-2 font-medium">State</th>
-                  <th className="px-3 py-2 font-medium"></th>
+                  <th className="px-2 py-2 font-medium">Class</th>
+                  <th className="px-2 py-2 font-medium">Autonomy</th>
+                  <th className="px-2 py-2 font-medium">Owner</th>
+                  <th className="px-2 py-2 font-medium">Identity</th>
+                  <th className="min-w-[180px] px-2 py-2 font-medium">Policy</th>
+                  <th className="px-2 py-2 font-medium">Last seen</th>
+                  <th className="px-2 py-2 text-right font-medium">Cost</th>
+                  <th className="px-2 py-2 text-right font-medium">Controls fired</th>
+                  <th className="px-2 py-2 font-medium">State</th>
+                  <th className="px-2 py-2 font-medium sm:sticky sm:right-0 sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)]"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -276,27 +280,30 @@ export function Applications() {
                   const own = a.source === "application";
                   const act = activity[a.id];
                   return (
-                    <tr key={a.id} className="border-b border-line last:border-0 hover:bg-raise/50">
-                      <td className="px-4 py-2 align-top">
+                    <tr key={a.id} className="group border-b border-line last:border-0 hover:bg-raise/50">
+                      <td data-label="" className="px-4 py-2 align-top">
                         <DrillLink href={own ? `/applications/${encodeURIComponent(a.id)}` : agentHref(a.id)} className="focusable flex flex-col">
                           <span className="text-[12px] font-medium text-fg">{a.name}</span>
-                          <span className="font-mono text-[10.5px] text-faint">{a.id}</span>
+                          <span className="font-mono text-[10.5px] whitespace-nowrap text-faint" title={a.id}>{a.id}</span>
                         </DrillLink>
                       </td>
-                      <td className="px-3 py-2 align-top"><Tag tone={CLASS_TONE[a.class]}>{CLASS_LABEL[a.class]}</Tag></td>
-                      <td className="px-3 py-2 align-top text-dim">{autonomyLabel(a.autonomy)}</td>
-                      <td className="px-3 py-2 align-top text-dim">{a.owner || <span className="text-ghost">not recorded</span>}</td>
-                      <td className="px-3 py-2 align-top">
+                      <td className="px-2 py-2 align-top"><Tag tone={CLASS_TONE[a.class]}>{CLASS_LABEL[a.class]}</Tag></td>
+                      <td className="px-2 py-2 align-top text-dim">{autonomyLabel(a.autonomy)}</td>
+                      <td className="px-2 py-2 align-top text-dim">{a.owner || <span className="text-ghost">not recorded</span>}</td>
+                      <td className="px-2 py-2 align-top">
                         <span className="flex flex-col">
                           <Mono className="text-[10.5px]">{a.key_prefix ? `${a.key_prefix}…` : "—"}</Mono>
                           <span className="text-[10px] text-ghost">{own ? "application key" : "deployed agent"}</span>
                         </span>
                       </td>
-                      <td className="px-3 py-2 align-top">
+                      <td className="min-w-[180px] px-2 py-2 align-top">
                         {own ? (
                           <span className="flex flex-col">
                             <span className="text-dim">{policyLine(a.policy)}</span>
-                            <span className="text-[10px] text-ghost">
+                            <span
+                              className="line-clamp-2 text-[10px] text-ghost"
+                              title={[a.policy.models.join(", "), a.policy.knowledge_stores.length ? `stores ${a.policy.knowledge_stores.join(", ")}` : ""].filter(Boolean).join(" · ")}
+                            >
                               {a.policy.models.join(", ")}
                               {a.policy.knowledge_stores.length ? ` · stores ${a.policy.knowledge_stores.join(", ")}` : ""}
                               {a.class === "chatbot" ? (a.policy.system_prompt ? " · registered prompt" : " · no registered prompt") : ""}
@@ -307,14 +314,15 @@ export function Applications() {
                           <span className="text-ghost">its definition&rsquo;s policy</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 align-top whitespace-nowrap text-dim">{!own ? <span className="text-ghost">runs</span> : act ? (act.unknown ? "not read" : ago(act.last_seen, now)) : "…"}</td>
-                      <td className="tnum px-3 py-2 text-right align-top">{!own ? <span className="text-ghost">on Costs</span> : act ? (act.unknown ? "not read" : costLine(act.cost, act.unpriced)) : "…"}</td>
-                      <td className="tnum px-3 py-2 text-right align-top">
+                      <td className="px-2 py-2 align-top whitespace-nowrap text-dim">{!own ? <span className="text-ghost">runs</span> : act ? (act.unknown ? "not read" : ago(act.last_seen, now)) : "…"}</td>
+                      <td className="tnum px-2 py-2 text-right align-top">{!own ? <span className="text-ghost">on Costs</span> : act ? (act.unknown ? "not read" : costLine(act.cost, act.unpriced)) : "…"}</td>
+                      <td className="tnum px-2 py-2 text-right align-top">
                         {!own ? <span className="text-ghost">—</span> : act ? act.unknown ? <span className="text-ghost">not read</span> : <span className={act.controls_fired ? "text-warn" : "text-ghost"}>{act.controls_fired.toLocaleString("en-GB")}</span> : "…"}
                       </td>
-                      <td className="px-3 py-2 align-top">{!own ? <Status tone="ok">deployed</Status> : a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}</td>
-                      <td className="px-3 py-2 align-top">
-                        <span className="flex items-center justify-end gap-1.5">
+                      <td className="px-2 py-2 align-top">{!own ? <Status tone="ok">deployed</Status> : a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}</td>
+                      {/* Held at the right edge while the row scrolls under it; the two buttons stack so the column stays narrow. */}
+                      <td className="px-2 py-2 align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)] sm:group-hover:bg-[color-mix(in_srgb,var(--color-raise)_50%,var(--color-surface))]">
+                        <span className="flex items-center gap-1.5 max-sm:pt-1 sm:flex-col sm:items-stretch">
                           {own ? (
                             <>
                               <RecordButton href={`/applications/${encodeURIComponent(a.id)}`} onOpen={openRecord}>Open</RecordButton>
@@ -339,7 +347,7 @@ export function Applications() {
                 )}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </section>
 
         {Object.keys(notBuilt).length > 0 && (
@@ -523,14 +531,14 @@ function ConnectDialog({ notBuilt, onClose, onMinted }: { notBuilt: Record<strin
         <Field label="Data class" hint="The most sensitive data it handles; calls go only to cleared models.">
           <Pick value={dataClass} onChange={setDataClass} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} size="md" aria-label="Data class" />
         </Field>
-        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+        <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
           <Field label="Rate per minute" htmlFor="app-rate">
             <Input id="app-rate" value={rate} onChange={setRate} placeholder="no limit" mono />
           </Field>
           <Field label="Budget (USD)" htmlFor="app-budget">
             <Input id="app-budget" value={amount} onChange={setAmount} placeholder="none" mono />
           </Field>
-          <div className="w-24 pb-px">
+          <div className="col-span-2 pb-px sm:col-span-1 sm:w-24">
             <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "a day" }, { value: "week", label: "a week" }, { value: "month", label: "a month" }]} size="md" aria-label="Budget period" />
           </div>
         </div>

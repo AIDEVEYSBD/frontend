@@ -183,7 +183,8 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
       {connected && rows.length === 0 && <p className="text-[12px] text-faint">No use case is registered.</p>}
 
       {rows.length > 0 && (
-        <div className={`overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
+        // Below 1024 each use case is a card of label: value lines; wider, the table scrolls inside the section with the names held in view.
+        <div className={`af-sticky-first af-stack-md overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
           <table className="w-full min-w-[1080px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -204,7 +205,7 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                 const gates = Array.isArray(u.gates) ? u.gates : [];
                 return (
                   <tr key={u.id} className="border-b border-line align-top last:border-b-0">
-                    <td className="max-w-[220px] py-2.5 pr-3 pl-4">
+                    <td data-label="" className="py-2.5 pr-3 pl-4 lg:max-w-[220px]">
                       <span className="flex flex-col gap-0.5">
                         <button
                           type="button"
@@ -213,20 +214,20 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                         >
                           {u.name}
                         </button>
-                        <span className="truncate font-mono text-[10.5px] text-faint">{u.id}</span>
+                        <span title={u.id} className="font-mono text-[10.5px] break-all text-faint">{u.id}</span>
                       </span>
                     </td>
-                    <td className="max-w-[170px] px-3 py-2.5">
+                    <td data-label="Owner" className="px-3 py-2.5">
                       {u.owner ? (
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-fg">{u.owner.name || u.owner.email || u.owner.sub}</span>
-                          {(u.owner.team || (u.owner.name && u.owner.email)) && <span className="truncate text-[10.5px] text-faint">{u.owner.team || u.owner.email}</span>}
+                          <span className="break-words text-fg">{u.owner.name || u.owner.email || u.owner.sub}</span>
+                          {(u.owner.team || (u.owner.name && u.owner.email)) && <span className="text-[10.5px] break-words text-faint">{u.owner.team || u.owner.email}</span>}
                         </span>
                       ) : (
                         <span className="text-faint">not recorded</span>
                       )}
                     </td>
-                    <td className="max-w-[170px] px-3 py-2.5">
+                    <td data-label="Data classes" className="px-3 py-2.5 lg:max-w-[170px]">
                       {classes.length ? (
                         <span className="flex flex-wrap gap-1">
                           {classes.map((c) => (
@@ -239,8 +240,8 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                         <span className="text-faint">none declared</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint">not set</span>}</td>
-                    <td className="max-w-[170px] px-3 py-2.5">
+                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint">not set</span>}</td>
+                    <td data-label="Workload" className="px-3 py-2.5 lg:max-w-[170px]">
                       {u.workload ? (
                         <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg hover:underline">
                           {workloadName(u.workload)}
@@ -249,7 +250,7 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                         <span className="text-faint">not set</span>
                       )}
                     </td>
-                    <td className="min-w-[260px] px-3 py-2.5 text-[11.5px]">
+                    <td data-label="Gates" className="px-3 py-2.5 text-[11.5px] lg:min-w-[260px]">
                       {gates.length ? (
                         <ul className="flex flex-col gap-2">
                           {gates.map((g, i) => (
@@ -260,13 +261,13 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                         <span className="text-faint">No gate: no run waits for a person.</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td data-label="State" className="px-3 py-2.5">
                       <span className="flex flex-col gap-0.5">
                         <Status tone={s.tone}>{s.label}</Status>
                         {u.state === "approved" && u.approved_by && <span className="text-[10.5px] text-faint">by {u.approved_by.name || u.approved_by.email || u.approved_by.sub}</span>}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap">
+                    <td data-label="" className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap">
                       {u.state === "draft" && (
                         <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setMoving({ useCase: u, to: "awaiting_approval" })}>
                           Send for approval

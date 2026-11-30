@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Button, Status, Tag } from "./ui";
+import { Button, Status, Tag, TableScroll } from "./ui";
 import { ActiveFilters, Chips, FilterBar, MoreFilters, SearchBox, type Chip } from "./filters";
 import {
   DAY,
@@ -209,8 +209,8 @@ export function IdentityRoster({
   };
   const more = filter.kinds.length + filter.statuses.length + filter.risks.length + filter.flags.length > 0;
 
-  const sortBtn = (k: SortKey, label: string) => (
-    <th className="px-3 py-2 font-medium whitespace-nowrap" aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+  const sortBtn = (k: SortKey, label: string, className = "") => (
+    <th className={`px-3 py-2 font-medium whitespace-nowrap ${className}`} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
       <button type="button" onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? ((s.dir * -1) as 1 | -1) : 1 }))} className={`focusable inline-flex cursor-pointer items-center gap-1 rounded-sm ${sort.key === k ? "text-fg" : ""}`}>
         {label}
         <span aria-hidden className="w-2 text-[9px] text-faint">
@@ -235,8 +235,9 @@ export function IdentityRoster({
         </MoreFilters>
         <ActiveFilters items={active} onClear={clearOne} />
       </div>
-      <div className="af-list af-list-tall overflow-x-auto">
-        <table className="w-full min-w-[820px] border-collapse text-[12px]">
+      {/* Below 1024 px each row stacks into label: value lines; between 1024 and 1280 the kind column gives way (the glyph and the Kind filter carry it). */}
+      <TableScroll stack="md" className="af-list af-list-tall">
+        <table className="w-full min-w-[720px] border-collapse text-[12px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
               <th className="py-2 pr-3 pl-4 font-medium whitespace-nowrap" aria-sort={sort.key === "name" ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
@@ -247,11 +248,11 @@ export function IdentityRoster({
                   </span>
                 </button>
               </th>
-              {sortBtn("kind", "Kind")}
+              {sortBtn("kind", "Kind", "max-xl:hidden")}
               <th className="px-3 py-2 font-medium whitespace-nowrap">Role or owner</th>
               {sortBtn("last", "Last seen")}
               {sortBtn("status", "Status")}
-              <th className="w-8 py-2 pr-4 pl-1" />
+              <th className="w-8 py-2 pr-4 pl-1 max-lg:hidden" />
             </tr>
           </thead>
           <tbody>
@@ -262,10 +263,10 @@ export function IdentityRoster({
               const second = e.type === "person" ? e.person.email || e.person.sub : e.identity.kind === "api_key" ? e.identity.description || e.identity.id : e.identity.id;
               return (
                 <tr key={e.key} onClick={() => onOpen(e.key)} className={`cursor-pointer border-b border-line align-middle transition-colors last:border-0 hover:bg-raise/40 ${e.type === "person" && e.person.disabled_at ? "text-faint" : ""}`}>
-                  <td className="py-2.5 pr-3 pl-4">
+                  <td data-label="" className="py-2.5 pr-3 pl-4">
                     <span className="flex items-center gap-2.5">
                       <KindGlyph entry={e} />
-                      <span className="flex max-w-[340px] min-w-0 flex-col">
+                      <span className="flex min-w-0 flex-col lg:max-w-[220px] xl:max-w-[340px]">
                         <span className="flex min-w-0 items-center gap-1.5">
                           {/* The address stays on the link for a new tab; a plain click opens the identity over the page. Marked as a drill link, so a modal it sits in stays open. */}
                           <Link
@@ -278,6 +279,7 @@ export function IdentityRoster({
                               ev.preventDefault();
                               onOpen(e.key);
                             }}
+                            title={entryName(e)}
                             className="focusable truncate rounded-sm text-[12.5px] font-medium text-fg hover:underline"
                           >
                             {entryName(e)}
@@ -285,13 +287,13 @@ export function IdentityRoster({
                           {mine.length > 0 && <span className={`size-1.5 shrink-0 rounded-[2px] ${mine.some((f) => f.severity === "err") ? "bg-err" : "bg-warn"}`} title={`${mine.length} finding${mine.length === 1 ? "" : "s"}`} />}
                           {e.type === "person" && e.person.sub === meSub && <Tag>you</Tag>}
                         </span>
-                        <span className="truncate font-mono text-[10.5px] text-faint" title={e.type === "identity" ? (e.identity.description ?? undefined) : undefined}>
+                        <span className="truncate font-mono text-[10.5px] text-faint" title={e.type === "identity" && e.identity.description ? e.identity.description : second}>
                           {second}
                         </span>
                       </span>
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 whitespace-nowrap text-dim">{kindLabel(e)}</td>
+                  <td className="px-3 py-2.5 whitespace-nowrap text-dim max-xl:hidden">{kindLabel(e)}</td>
                   <td className="px-3 py-2.5" onClick={e.type === "identity" && !e.identity.owner && !ownerStoreDown && e.identity.status !== "revoked" ? (ev) => ev.stopPropagation() : undefined}>
                     {e.type === "person" ? (
                       <span className="flex flex-wrap gap-1">{e.person.last_app_roles.length ? e.person.last_app_roles.map((r) => <Tag key={r}>{r}</Tag>) : <Tag tone="warn">no role in this app</Tag>}</span>
@@ -313,7 +315,7 @@ export function IdentityRoster({
                   <td className="px-3 py-2.5 whitespace-nowrap">
                     <Status tone={st.tone}>{st.label}</Status>
                   </td>
-                  <td className="py-2.5 pr-4 pl-1 text-right text-faint" aria-hidden>
+                  <td className="py-2.5 pr-4 pl-1 text-right text-faint max-lg:hidden" aria-hidden>
                     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block">
                       <path d="M9 6l6 6-6 6" />
                     </svg>
@@ -337,7 +339,7 @@ export function IdentityRoster({
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </>
   );
 }

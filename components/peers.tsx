@@ -4,7 +4,6 @@ import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
@@ -320,9 +319,8 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
         )}
         {title.version && <Mono className="text-[10.5px] text-faint">v{title.version}</Mono>}
         <span className="text-[10.5px] text-faint">{peerClassLine(p)}</span>
-        <Link href="/policy" className="focusable rounded-sm text-[10.5px] text-dim hover:underline">
-          Changed on the Policy page
-        </Link>
+        {/* Where this is changed, said plainly: not a link that leaves the page. */}
+        <span className="text-[10.5px] text-faint">Changed on the Policy page</span>
         <span className="grow" />
         {confirming && (
           <ConfirmModal
@@ -356,7 +354,7 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
       </div>
       {p.status !== "approved" && !access.ok && access.reason && <span className="-mt-1 self-end text-[11px] text-warn">{access.reason}</span>}
 
-      <Mono className="block truncate text-[10.5px] text-ghost">{p.url}</Mono>
+      <Mono className="block text-[10.5px] text-ghost [overflow-wrap:anywhere]">{p.url}</Mono>
       {(title.name || title.description) && (
         <span className="text-[11px] leading-[1.5] text-dim">
           {title.name && <span className="font-medium text-fg">{title.name}</span>}
@@ -628,7 +626,7 @@ function OfferedSkills() {
       </span>
       {error && <Refusal error={error} />}
       {read && !read.accepted && (
-        <p className="text-[11px] leading-[1.5] font-medium text-warn">Tasks door closed{read.why.length ? `: ${read.why.join("; ")}` : ""}.</p>
+        <p className="line-clamp-2 text-[11px] leading-[1.5] font-medium text-warn" title={read.why.join("; ") || undefined}>Tasks door closed{read.why.length ? `: ${read.why.join("; ")}` : ""}.</p>
       )}
       {read && read.skills.length === 0 && <span className="text-[11.5px] text-dim">No agent is offered to peers.</span>}
       {read?.skills.map((s) => (
@@ -636,9 +634,12 @@ function OfferedSkills() {
           <Mono className="text-[11px] text-fg">{s.agent}</Mono>
           {s.name !== s.agent && <span className="text-[11px] text-dim">{s.name}</span>}
           {s.ready ? <Tag tone="ok">Takes tasks</Tag> : <Tag tone="err">Cannot take a task</Tag>}
-          <span className="text-[10.5px] text-faint">
-            {s.ready ? (s.text_input ? `text fills ${s.text_input}; or a data part with ${s.input.map((f) => f.name).join(", ")}` : `a data part with ${s.input.map((f) => f.name).join(", ") || "no fields"}`) : s.why}
-          </span>
+          {/* While the door is closed its one line above says why; a skill repeats no reason of its own. */}
+          {(s.ready || read?.accepted) && (
+            <span className="line-clamp-1 min-w-0 text-[10.5px] text-faint" title={s.ready ? undefined : s.why || undefined}>
+              {s.ready ? (s.text_input ? `text fills ${s.text_input}; or a data part with ${s.input.map((f) => f.name).join(", ")}` : `a data part with ${s.input.map((f) => f.name).join(", ") || "no fields"}`) : s.why}
+            </span>
+          )}
           <span className="text-[10.5px] text-ghost" title={s.set_by}>
             offered by {who(s.set_by)} {ago(s.set_at)}
           </span>

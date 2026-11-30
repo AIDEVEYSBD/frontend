@@ -6,7 +6,8 @@ import { GroupHeader } from "./page-tabs";
 import { Chips, FilterBar } from "./filters";
 import { Pick } from "./select";
 import { CAT } from "./charts";
-import { Card, Nothing, ReadError } from "./overview-parts";
+import { Card, Facts, Nothing } from "./overview-parts";
+import { useDrill } from "./drill";
 import { NotConnectedNote, useDoor, AnswerFailure } from "./pending";
 import { whenFull } from "./dataset-parts";
 import { usePageFacts } from "./assistant";
@@ -15,6 +16,7 @@ import { ComplianceMatrix } from "./compliance-matrix";
 import { ICL, ICL_ID, coverage, plural, readCompliance, sameCustom, sameIds, standardColsOf, tidyCustom, useFirings } from "./compliance-parts";
 import { useControls } from "@/lib/controls-status";
 import { CONTROLS, FAMILIES } from "@/lib/guardrails";
+import { FAMILY_COLOR } from "./guardrails";
 import { useSession } from "@/lib/use-session";
 import { ask, type Compliance, type ComplianceSave, type ControlCustom, type Door, type IclControl } from "@/lib/api/pending";
 
@@ -209,9 +211,11 @@ export function ComplianceView() {
   // Until the door has answered there is nothing to say about the list, and after a failed read only that it was not read.
   const noList = answer === null ? "" : answer.state === "error" ? "not read" : "not loaded";
   const iclSays = !list ? noList : `${cover.icl?.mapped ?? 0} of ${cover.applying.length}`;
+  /** A control's firing count as the Catalogue tab reads it: the platform's own figure once GET /api/controls answers, else the record's sum. */
+  const firedOf = (c: (typeof CONTROLS)[number]): number | null => (controlsRead?.state === "ok" ? (controlsRead.byId.get(c.id)?.fired ?? null) : firings.fired(c));
   const totalFired = firings.record ? FAMILIES.reduce((n, f) => n + familyFired(f.id), 0) : 0;
   function familyFired(id: string): number {
-    return CONTROLS.filter((c) => c.family === id).reduce((n, c) => n + (firings.fired(c) ?? 0), 0);
+    return CONTROLS.filter((c) => c.family === id).reduce((n, c) => n + (firedOf(c) ?? 0), 0);
   }
   const lead = Math.max(0, ...FAMILIES.map((f) => familyFired(f.id)));
   const showFirings = firings.record !== null && !firings.noRecord;
@@ -299,7 +303,7 @@ export function ComplianceView() {
                   const n = familyFired(f.id);
                   const on = family === f.id;
                   // A family whose controls all act outside a run has no firing to count, which is not the same as none.
-                  const counted = CONTROLS.some((c) => c.family === f.id && firings.fired(c) !== null);
+                  const counted = CONTROLS.some((c) => c.family === f.id && firedOf(c) !== null);
                   return (
                     <button
                       key={f.id}
@@ -313,7 +317,7 @@ export function ComplianceView() {
                       {counted ? (
                         <>
                           <span className="block h-1.5 overflow-hidden rounded-[2px] bg-raise" aria-hidden>
-                            {n > 0 && <span className="block h-full min-w-[2px] rounded-[2px]" style={{ width: `${lead > 0 ? (n / lead) * 100 : 0}%`, background: BAR }} />}
+                            {n > 0 && <span className="block h-full min-w-[2px] rounded-[2px]" style={{ width: `${lead > 0 ? (n / lead) * 100 : 0}%`, background: FAMILY_COLOR[f.id] ?? BAR }} />}
                           </span>
                           <span className="tnum min-w-7 text-right font-mono text-[11px] text-dim">{n.toLocaleString("en-GB")}</span>
                         </>
@@ -428,7 +432,7 @@ export function ComplianceView() {
                   setUnmapped(!unmapped);
                   if (std === ICL_ID) setStd("");
                 }}
-                className={`focusable inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-100 disabled:pointer-events-none disabled:opacity-40 ${
+                className={`focusable inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-[12px] font-medium whitespace-nowrap max-sm:h-8 transition-colors duration-100 disabled:pointer-events-none disabled:opacity-40 ${
                   unmapped ? "border-transparent bg-ink text-on-ink" : "border-line bg-surface text-dim hover:bg-raise hover:text-fg"
                 }`}
               >
@@ -450,7 +454,7 @@ export function ComplianceView() {
           savedCustomOf={savedCustomOf}
           changed={changed}
           answeredBy={answeredBy}
-          firedOf={(c) => (showFirings ? firings.fired(c) : undefined)}
+          firedOf={(c) => (showFirings ? firedOf(c) : undefined)}
           open={open}
           onOpen={(id) => {
             setOpen(id);
@@ -465,9 +469,9 @@ export function ComplianceView() {
         />
       </section>
 
-      {/* ── changes waiting to be saved ── */}
+      {/* ── changes waiting to be saved (on a phone the bar keeps clear of the assistant button in the corner) ── */}
       {unsaved && (
-        <div className="sticky bottom-4 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line-strong bg-surface px-4 py-2.5 elev-3" role="region" aria-label="Changes not saved">
+        <div className="sticky bottom-4 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line-strong bg-surface px-4 py-2.5 elev-3 max-sm:pr-[72px]" role="region" aria-label="Changes not saved">
           <span className="flex min-w-0 grow flex-col gap-0.5">
             <span className="text-[12.5px] font-semibold text-fg">
               {plural(dirty.length, "control has", "controls have")} changes not saved
@@ -547,6 +551,23 @@ function CoverageRow({ name, title, n, of, on, onPick }: { name: string; title: 
 /** The ICL controls no applying catalogue control answers, by the list's own domains. */
 function Gaps({ gaps, total }: { gaps: IclControl[]; total: number }) {
   const [shut, setShut] = useState(false);
+  // A gap opens over the page with what the list says of it; closing one is done in the matrix, on this page.
+  const modal = useDrill();
+  const openGap = (g: IclControl) =>
+    modal.open(
+      <>
+        <Facts
+          rows={[
+            ["Control", <span key="id" className="font-mono text-[11.5px]">{g.id}</span>],
+            ["Domain", g.domain?.trim() || "No domain given"],
+            ["What it asks", g.text?.trim() ? <span key="t" className="line-clamp-3" title={g.text}>{g.text}</span> : "The list gives no text"],
+            ["Answered by", "No catalogue control that applies here"],
+          ]}
+        />
+        <p className="px-4 pb-4 text-[11.5px] text-faint">To close it, add it to a catalogue control&rsquo;s mapping in the matrix.</p>
+      </>,
+      { title: g.title || g.id, subtitle: `${ICL} ${g.id}`, size: "md" },
+    );
   const domains = [...new Set(gaps.map((g) => g.domain?.trim() || ""))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   return (
     <Card
@@ -572,18 +593,25 @@ function Gaps({ gaps, total }: { gaps: IclControl[]; total: number }) {
                 {gaps
                   .filter((g) => (g.domain?.trim() || "") === d)
                   .map((g) => (
-                    <span key={g.id} className="flex items-baseline gap-3 border-b border-line px-4 py-1.5 text-[12px]">
-                      <span className="w-[120px] shrink-0 truncate font-mono text-[11px] text-faint" title={g.id}>
+                    <button
+                      key={g.id}
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => openGap(g)}
+                      className="focusable flex w-full cursor-pointer items-baseline gap-3 border-b border-line px-4 py-1.5 text-left text-[12px] hover:bg-raise/50 max-sm:min-h-8"
+                    >
+                      <span className="w-[120px] shrink-0 font-mono text-[11px] break-words text-faint" title={g.id}>
                         {g.id}
                       </span>
                       <span className="min-w-0 text-fg">{g.title}</span>
-                    </span>
+                    </button>
                   ))}
               </div>
             ))}
           </div>
         </>
       )}
+      {modal.element}
     </Card>
   );
 }

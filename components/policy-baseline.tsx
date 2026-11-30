@@ -44,7 +44,7 @@ export function PolicyBaseline({ rules = null, rulesError = "" }: { rules?: Rule
   }, [refs]);
   const shown = BASELINE.filter((p) => (!std || (refs.get(p.id) ?? []).some((r) => r.std === std)) && (!kind || p.kind === kind));
   const chip = (on: boolean) =>
-    `focusable flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium ${on ? "border-fg bg-fg text-canvas" : "border-line-strong bg-raise text-fg hover:bg-field"}`;
+    `focusable flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium max-sm:min-h-8 ${on ? "border-fg bg-fg text-canvas" : "border-line-strong bg-raise text-fg hover:bg-field"}`;
 
   return (
     <Section
@@ -95,7 +95,7 @@ export function PolicyBaseline({ rules = null, rulesError = "" }: { rules?: Rule
           const rows = shown.filter((p) => p.area === area);
           if (!rows.length) return null;
           return (
-            <div key={area} className="flex flex-col overflow-hidden rounded-md border border-line">
+            <div key={area} className="flex shrink-0 flex-col overflow-hidden rounded-md border border-line">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/40 px-4 py-2">
                 <span className="text-[12.5px] font-semibold text-fg">{area}</span>
                 <span className="text-[11.5px] text-faint">{purpose}</span>
@@ -122,7 +122,7 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
   const enforced = status?.state === "ok" ? carriers.filter((c) => status.byId.get(c.id)?.state === "enforced").length : null;
   return (
     <div className="border-b border-line last:border-b-0" data-baseline={p.id}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="focusable flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-raise/40">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="focusable flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-raise/40 max-sm:gap-2.5">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`mt-1 shrink-0 text-faint transition-transform ${open ? "" : "-rotate-90"}`}>
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -130,6 +130,15 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
         <span className="flex min-w-0 grow flex-col gap-1">
           <span className="text-[13px] font-medium text-fg">{p.name}</span>
           <span className="max-w-[88ch] text-[12px] leading-[1.55] text-dim">{p.requires}</span>
+          {/* On a phone the kind and the enforced count sit under the name rather than squeezing it. */}
+          <span className="flex flex-wrap items-center gap-2 pt-0.5 sm:hidden">
+            <Tag tone={KIND_TONE[p.kind]}>{KIND_LABEL[p.kind]}</Tag>
+            {enforced !== null && (
+              <span className="tnum text-[10.5px] text-faint">
+                {enforced} of {carriers.length} enforced
+              </span>
+            )}
+          </span>
         </span>
         <span className="hidden w-[250px] shrink-0 flex-wrap justify-end gap-1 pt-px lg:flex">
           {stds.map((s) => (
@@ -138,17 +147,17 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
             </span>
           ))}
         </span>
-        <span className="flex w-[112px] shrink-0 flex-col items-end gap-1 pt-px text-right">
+        <span className="hidden w-[112px] shrink-0 flex-col items-end gap-1 pt-px text-right sm:flex">
           <Tag tone={KIND_TONE[p.kind]}>{KIND_LABEL[p.kind]}</Tag>
           {enforced !== null && (
-            <span className="text-[10.5px] text-faint" title="Of the controls that carry it, how many this deployment enforces now (GET /api/controls).">
+            <span className="tnum text-[10.5px] text-faint" title="Of the controls that carry it, how many this deployment enforces now (GET /api/controls).">
               {enforced} of {carriers.length} enforced
             </span>
           )}
         </span>
       </button>
       {open && (
-        <div className="grid gap-x-8 gap-y-4 border-t border-line bg-raise/25 px-4 py-3.5 pl-[84px] xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 border-t border-line bg-raise/25 px-4 py-3.5 sm:pl-[84px] xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-semibold text-dim">
               {live ? "The rules now" : p.live ? "The platform's defaults (rules now not read)" : "What it ships with"}
@@ -190,7 +199,7 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
               <span className="flex flex-col gap-1">
                 {refs.map((r) => (
                   <span key={`${r.std}-${r.ref}`} className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                    <span className="w-[112px] shrink-0 text-dim">{r.std}</span>
+                    <span className="w-[112px] shrink-0 text-dim max-sm:w-[96px]">{r.std}</span>
                     <span className="font-mono text-[11px] text-faint">{r.ref}</span>
                     <span className="text-fg">{r.name}</span>
                   </span>

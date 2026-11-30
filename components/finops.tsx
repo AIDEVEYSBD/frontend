@@ -4,7 +4,8 @@ import { Failure } from "./pending";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Mono, Status } from "./ui";
+import { Button, Mono, Status, TableScroll } from "./ui";
+import { PageHeader } from "./section";
 import { CAT } from "./charts";
 import { usePageFacts } from "./assistant";
 import { DrillLink, DrillModal, DrillTable } from "./drill";
@@ -191,19 +192,17 @@ export function FinOps() {
   return (
     <div className="min-h-full" data-hue="green">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
-        <header className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-fg">Costs</h1>
-            <p className="max-w-[80ch] text-[12.5px] leading-[1.55] text-dim">
-              What model calls cost, by model, agent, step, application, person and team.
-            </p>
-          </div>
-          <span className="grow" />
-          <div className="flex flex-col items-end gap-1">
-            <span className="text-[10.5px] text-faint">{d && !current ? "Reading this window…" : "Window"}</span>
-            <WindowPick value={win} onChange={setWin} />
-          </div>
-        </header>
+        <PageHeader
+          title="Costs"
+          action={
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-faint">{d && !current ? "Reading this window…" : "Window"}</span>
+              <WindowPick value={win} onChange={setWin} />
+            </span>
+          }
+        >
+          What model calls cost, by model, agent, step, application, person and team.
+        </PageHeader>
 
         {error && <Failure what="The costs could not be read" message={error} />}
 
@@ -215,7 +214,7 @@ export function FinOps() {
                 <span className="text-[12px] font-semibold">Spend · {s.window}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-                <Kpi label="Spend" value={groupCost(s.totals)} sub={`${plural(s.totals.priced_calls, "priced call")}${s.since ? ` since ${when(s.since)}` : ""}`} tone={s.totals.cost_usd === null ? undefined : "ok"}
+                <Kpi label="Spend" value={groupCost(s.totals)} sub={`${plural(s.totals.priced_calls, "priced call")}${s.since ? ` since ${when(s.since)}` : ""}`} 
                   onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, subtitle: "Every recorded call, newest first.", rows: [...callsIn].reverse() })} />
                 <Kpi label="No price set" value={s.totals.unpriced_calls.toLocaleString("en-GB")} sub={s.totals.unpriced_calls ? `calls on ${s.totals.unpriced_models.join(", ")}` : "every call was priced"} tone={s.totals.unpriced_calls ? "warn" : undefined}
                   onOpen={() => setDrill({ kind: "calls", title: "Calls with no price set", subtitle: "Setting a price later does not price them.", rows: callsIn.filter((c) => c.unpriced).reverse() })} />
@@ -250,12 +249,13 @@ export function FinOps() {
               </Section>
 
               <Section id="models" title="Spend by model" caption="Every call by the model that answered it." folded={folds.models} onToggle={() => toggleFold("models")}>
-                <div className="af-list overflow-x-auto">
+                <TableScroll stack className="af-list">
                   <table className="w-full border-collapse text-[11.5px]">
                     <thead>
                       <tr className="border-b border-line text-left text-[10.5px] text-faint">
                         {["Model", "Price now ($/M in · out)", "Calls", "Tokens", "No price set", "Cost"].map((h, i) => (
-                          <th key={h} className={`px-3 py-2 font-medium whitespace-nowrap ${i >= 2 ? "text-right" : ""}`}>{h}</th>
+                          // Headers wrap so the six columns fit the half-width card; the figures below stay on one line.
+                          <th key={h} className={`px-3 py-2 align-bottom font-medium ${i >= 2 ? "text-right" : ""}`}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -264,10 +264,10 @@ export function FinOps() {
                         const o = d.config.models.find((x) => x.id === m.model);
                         return (
                           <tr key={m.model} onClick={() => setDrill({ kind: "calls", title: m.model, subtitle: `Calls answered by ${m.model} in the window.`, rows: callsIn.filter((c) => c.model === m.model).reverse() })} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/40">
-                            <td className="px-3 py-2 font-mono text-[11px]">{m.model}</td>
-                            <td className="px-3 py-2 text-dim">{!m.offered ? "not offered now" : o && o.price_in !== null && o.price_out !== null ? `$${o.price_in} · $${o.price_out}` : <span className="text-warn">no price set</span>}</td>
+                            <td data-label="" className="px-3 py-2 font-mono text-[11px] font-medium whitespace-nowrap">{m.model}</td>
+                            <td className="px-3 py-2 whitespace-nowrap text-dim">{!m.offered ? "not offered now" : o && o.price_in !== null && o.price_out !== null ? `$${o.price_in} · $${o.price_out}` : <span className="text-warn">no price set</span>}</td>
                             <td className="tnum px-3 py-2 text-right">{m.calls}</td>
-                            <td className="tnum px-3 py-2 text-right text-dim">{fmtTokens(m.tokens_in)} / {fmtTokens(m.tokens_out)}</td>
+                            <td className="tnum px-3 py-2 text-right whitespace-nowrap text-dim">{fmtTokens(m.tokens_in)} / {fmtTokens(m.tokens_out)}</td>
                             <td className={`tnum px-3 py-2 text-right ${m.unpriced_calls ? "text-warn" : "text-ghost"}`}>{m.unpriced_calls}</td>
                             <td className="tnum px-3 py-2 text-right font-medium">{groupCost(m)}</td>
                           </tr>
@@ -276,7 +276,7 @@ export function FinOps() {
                       {!s.by_model.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No model call was recorded in this window.</td></tr>}
                     </tbody>
                   </table>
-                </div>
+                </TableScroll>
                 <AddsUp rows={s.by_model} totals={s.totals} />
               </Section>
             </div>
@@ -322,7 +322,7 @@ export function FinOps() {
 
             {/* ── by step ── */}
             <Section id="steps" title="Spend by step" caption="Each agent step that made model calls; click for its calls." folded={folds.steps} onToggle={() => toggleFold("steps")}>
-              <div className="af-list overflow-x-auto">
+              <TableScroll stack className="af-list">
                 <table className="w-full border-collapse text-[11.5px]">
                   <thead>
                     <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -334,10 +334,10 @@ export function FinOps() {
                   <tbody>
                     {s.by_step.map((p) => (
                       <tr key={`${p.agent}/${p.node}`} onClick={() => setDrill({ kind: "calls", title: `${name(p.agent)} › ${p.node}`, rows: callsIn.filter((c) => c.source === "run" && c.system === p.agent && c.node === p.node).reverse() })} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/40">
-                        <td className="px-3 py-2"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] text-fg">{p.node}</span></td>
+                        <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium text-fg">{p.node}</span></td>
                         <td className="tnum px-3 py-2 text-right">{p.calls}</td>
                         <td className="tnum px-3 py-2 text-right text-dim">{p.runs}</td>
-                        <td className="tnum px-3 py-2 text-right text-dim">{fmtTokens(p.tokens_in)} / {fmtTokens(p.tokens_out)}</td>
+                        <td className="tnum px-3 py-2 text-right whitespace-nowrap text-dim">{fmtTokens(p.tokens_in)} / {fmtTokens(p.tokens_out)}</td>
                         <td className={`tnum px-3 py-2 text-right ${p.unpriced_calls ? "text-warn" : "text-ghost"}`}>{p.unpriced_calls}</td>
                         <td className="tnum px-3 py-2 text-right font-medium">{groupCost(p)}</td>
                       </tr>
@@ -345,7 +345,7 @@ export function FinOps() {
                     {!s.by_step.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No step made a model call in this window.</td></tr>}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </Section>
 
             {/* ── cost planning ── */}
@@ -416,9 +416,13 @@ function Section({ id, title, caption, meta, children, folded = false, onToggle 
 function Kpi({ label, value, sub, tone, onOpen }: { label: string; value: string; sub: string; tone?: "ok" | "warn" | "err"; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="focusable -mr-px -mb-px flex cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors hover:bg-raise/50">
-      <span className="truncate text-[10.5px] text-faint">{label}</span>
-      <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]" style={tone ? { color: `var(--color-${tone})` } : undefined}>{value}</span>
-      <span className="truncate text-[10px] text-ghost" title={sub}>{sub}</span>
+      {/* The figure stays plain; a tone is a dot beside the label. The sub-line wraps to a second line rather than lose a figure or a date. */}
+      <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint">
+        {tone && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--color-${tone})` }} />}
+        <span className="truncate">{label}</span>
+      </span>
+      <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{value}</span>
+      <span className="line-clamp-2 text-[10px] leading-[1.35] break-words text-ghost" title={sub}>{sub}</span>
     </button>
   );
 }
@@ -452,21 +456,22 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
   return (
     <>
       <div className="af-list flex flex-col px-3 py-1">
-        {rows.map((r, i) => {
+        {rows.map((r) => {
           const max = Math.max(...rows.map((x) => x.f.cost_usd ?? 0));
           const width = max > 0 ? ((r.f.cost_usd ?? 0) / max) * 100 : 0;
           const body = (
             <>
-              <span className="truncate text-[12px] text-mist">{r.label}</span>
-              <span className="flex h-3.5 items-center">{width > 0 && <span className="h-full rounded-[2px]" style={{ width: `${width}%`, background: CAT[i % CAT.length] }} />}</span>
-              <span className="tnum text-right text-[11px] whitespace-nowrap text-dim">
+              <span className="truncate text-[12px] text-mist max-sm:col-span-2" title={r.label}>{r.label}</span>
+              <span className="flex h-3.5 items-center">{width > 0 && <span className="h-full rounded-[2px]" style={{ width: `${width}%`, background: CAT[0] }} />}</span>
+              <span className="tnum text-right text-[11px] text-dim sm:whitespace-nowrap">
                 {groupCost(r.f)} · {plural(r.f.calls, "call")}
                 {r.f.runs ? ` · ${plural(r.f.runs, "run")}` : ""}
                 {r.f.unpriced_calls && r.f.cost_usd !== null ? <span className="text-warn"> · {r.f.unpriced_calls} no price set</span> : ""}
               </span>
             </>
           );
-          const cls = "grid grid-cols-[minmax(96px,1fr)_1.4fr_auto] items-center gap-3 border-b border-line py-2 last:border-0";
+          // On a phone the name takes the first line, the bar and the figures the second.
+          const cls = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-line py-2 last:border-0 sm:grid-cols-[minmax(96px,1fr)_1.4fr_auto]";
           if (href) return <DrillLink key={r.key || "none"} href={href(r.key)} className={`${cls} focusable -mx-1 rounded-sm px-1 hover:bg-raise/60`}>{body}</DrillLink>;
           return (
             <div key={r.key || "none"} role={onPick ? "button" : undefined} onClick={onPick ? () => onPick(r.key, r.label) : undefined} className={`${cls} ${onPick ? "focusable -mx-1 cursor-pointer rounded-sm px-1 hover:bg-raise/60" : ""}`}>
@@ -545,7 +550,7 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
   if (!plan) return <p className="px-4 py-3 text-[12px] text-faint">Reading the cost plan…</p>;
   return (
     <div className="flex flex-col">
-      <div className="af-list overflow-x-auto">
+      <TableScroll stack stickyFirst className="af-list">
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -559,18 +564,25 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
           <tbody>
             {plan.steps.map((p) => (
               <tr key={`${p.agent}/${p.node}`} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-2 whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px]">{p.node}</span></td>
-                <td className="px-3 py-2 font-mono text-[10.5px]">{p.models.join(", ")}</td>
-                <td className="tnum px-3 py-2 text-right text-dim">{fmtTokens(p.tokens_in)} / {fmtTokens(p.tokens_out)}</td>
+                <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium">{p.node}</span></td>
+                <td className="px-3 py-2">
+                  {p.models.map((m, i) => (
+                    <span key={m} className="font-mono text-[10.5px] sm:whitespace-nowrap">
+                      {m}
+                      {i < p.models.length - 1 ? ", " : ""}
+                    </span>
+                  ))}
+                </td>
+                <td className="tnum px-3 py-2 text-right whitespace-nowrap text-dim">{fmtTokens(p.tokens_in)} / {fmtTokens(p.tokens_out)}</td>
                 <td className="tnum px-3 py-2 text-right">
                   {groupCost(p)}
                   {p.unpriced_calls > 0 && p.cost_usd !== null && <span className="block text-[10px] text-warn">{unpricedNote(p)}</span>}
                 </td>
-                <td className="px-3 py-2">
+                <td data-label="On other models" className="px-3 py-2">
                   {p.elsewhere.length ? (
                     <span className="flex flex-wrap gap-x-4 gap-y-1">
                       {p.elsewhere.map((e) => (
-                        <span key={e.model} className="tnum whitespace-nowrap">
+                        <span key={e.model} className="tnum sm:whitespace-nowrap">
                           <Mono className="text-[10.5px]">{e.model}</Mono> {fmtUsd(e.cost_usd)}
                           {e.cleared === false ? (
                             <span className="text-err"> (not cleared for this step&rsquo;s data)</span>
@@ -590,7 +602,7 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
             {!plan.steps.length && <tr><td colSpan={5} className="px-3 py-5 text-center text-faint">No step made a model call in this window.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {plan.unpriced_models.length > 0 && (
         <div className="flex flex-col gap-1 border-t border-line px-3 py-2 text-[10.5px] leading-[1.5] text-faint">
           <span className="text-warn">No price set: {plan.unpriced_models.join(", ")}</span>
@@ -612,6 +624,7 @@ function RunsCheck({ runs }: { runs: Reconciled }) {
         {runs.differ.length ? <span className="text-err">; {plural(runs.differ.length, "run does", "runs do")} not add up</span> : ""}.
       </p>
       {runs.differ.length > 0 && (
+        <TableScroll stack className="max-sm:[&_tbody>tr]:!px-0">
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -624,7 +637,7 @@ function RunsCheck({ runs }: { runs: Reconciled }) {
           <tbody>
             {runs.differ.map((x) => (
               <tr key={x.run} className="border-b border-line last:border-0">
-                <td className="py-1.5 pr-3"><DrillLink href={`/runs?id=${encodeURIComponent(x.run)}`} className="font-mono text-[11px] underline decoration-line-strong">{x.run}</DrillLink></td>
+                <td data-label="" className="py-1.5 pr-3 whitespace-nowrap"><span title={x.run}><DrillLink href={`/runs?id=${encodeURIComponent(x.run)}`} className="font-mono text-[11px] underline decoration-line-strong">{x.run}</DrillLink></span></td>
                 <td className="tnum px-3 py-1.5 text-right">{x.recorded_usd === null ? "none" : fmtUsd(x.recorded_usd)}</td>
                 <td className="tnum px-3 py-1.5 text-right">{x.calls_usd === null ? "none" : fmtUsd(x.calls_usd)}</td>
                 <td className="tnum px-3 py-1.5 text-right">{x.unpriced_calls}</td>
@@ -632,6 +645,7 @@ function RunsCheck({ runs }: { runs: Reconciled }) {
             ))}
           </tbody>
         </table>
+        </TableScroll>
       )}
     </div>
   );
@@ -725,6 +739,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
         </div>
         {said && <SaidLine said={said} />}
         {useCaseRows.length > 0 && (
+          <TableScroll stack className="max-sm:[&_tbody>tr]:!px-0">
           <table className="w-full border-collapse text-[11.5px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -746,11 +761,11 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
                   onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpenKey(r.key)}
                   className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
                 >
-                  <td className="py-1.5 pr-3">
-                    <span className="block text-fg">{nameOf(r.key) || r.key}</span>
+                  <td data-label="" className="py-1.5 pr-3">
+                    <span className="block font-medium text-fg">{nameOf(r.key) || r.key}</span>
                     <Mono className="text-[10px] text-faint">{r.key}</Mono>
                   </td>
-                  <td className="tnum px-3 py-1.5 text-right">{fmtUsd(r.amount_usd)} per {r.period}</td>
+                  <td className="tnum px-3 py-1.5 text-right whitespace-nowrap">{fmtUsd(r.amount_usd)} per {r.period}</td>
                   <td className="tnum px-3 py-1.5 text-right">
                     {r.spent_usd === null ? "unknown" : `${r.remaining_usd === null ? "at least " : ""}${fmtUsd(r.spent_usd)}`}
                     {r.unpriced_calls > 0 && <span className="block text-[10px] text-warn">{plural(r.unpriced_calls, "call")} with no price set</span>}
@@ -759,7 +774,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
                     {r.remaining_usd === null ? "unknown" : r.remaining_usd <= 0 ? "spent" : fmtUsd(r.remaining_usd)}
                   </td>
                   <td className="px-3 py-1.5 text-dim">{setBy(r)}{r.set_at ? `, ${when(r.set_at)}` : ""}</td>
-                  <td className="py-1.5 pl-3 text-right">
+                  <td data-label="" className="py-1.5 pl-3 text-right">
                     <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === `uc:${r.key}`} onClick={() => void remove(r)}>
                       Remove
                     </Button>
@@ -768,6 +783,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
               ))}
             </tbody>
           </table>
+          </TableScroll>
         )}
         {ucError && <Failure inline message={ucError} />}
         {useCases?.length === 0 && !ucError && <span className="text-[11.5px] text-faint">No use case is registered.</span>}
@@ -1071,7 +1087,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
           Save routes
         </Button>
       </div>
-      <div className="af-list overflow-x-auto">
+      <TableScroll stack stickyFirst className="af-list">
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -1085,7 +1101,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
               const changed = (routes[r.key] ?? "") !== (config.node_routes?.[r.key] ?? "");
               return (
                 <tr key={r.key} className={`border-b border-line align-top last:border-0 ${routes[r.key] ? "bg-ok/5" : ""}`}>
-                  <td className="px-3 py-1.5 whitespace-nowrap"><span className="text-dim">{r.agent.name}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px]">{r.node.id}</span></td>
+                  <td data-label="" className="px-3 py-1.5 sm:whitespace-nowrap"><span className="text-dim">{r.agent.name}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium">{r.node.id}</span></td>
                   <td className="px-3 py-1.5 text-[10.5px] text-faint">{r.node.model ? `model ${r.node.model}` : r.node.model_class ? `the ${r.node.model_class} tier` : "nothing: the deployment default"}</td>
                   <td className="px-3 py-1.5">
                     {r.node.effective?.error ? (
@@ -1097,7 +1113,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-1.5"><div className="w-56"><Pick value={routes[r.key] ?? ""} onChange={(v) => setRoute(r.key, v)} options={options} aria-label={`Route ${r.key}`} /></div></td>
+                  <td className="px-3 py-1.5"><div className="w-full sm:w-56"><Pick value={routes[r.key] ?? ""} onChange={(v) => setRoute(r.key, v)} options={options} aria-label={`Route ${r.key}`} /></div></td>
                   <td className="tnum px-3 py-1.5 text-right text-dim">{r.f?.calls ?? 0}</td>
                   <td className="tnum px-3 py-1.5 text-right">{r.f ? groupCost(r.f) : "$0.00"}</td>
                 </tr>
@@ -1106,14 +1122,14 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
             {!rows.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No agent has a step that calls a model.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-3 py-2 text-[10.5px] text-faint">
         <span>Deployment default: <Mono>{config.default_model || "none"}</Mono></span>
         {(["small", "medium", "large"] as const).map((c) => (
           <span key={c}>{c} tier: <Mono>{config.class_defaults?.[c] || "no default"}</Mono></span>
         ))}
         <span className="grow" />
-        <Link href="/configuration?tab=models" className="underline">Models, prices, clearances and fallbacks in Configuration</Link>
+        <Link href="/configuration?tab=models" className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Models, prices, clearances and fallbacks in Configuration</Link>
       </div>
     </div>
   );
@@ -1153,12 +1169,13 @@ function DrillView({ drill, now, name, onClose }: { drill: Drill; now: number; n
                   </span>
                 ),
             },
-            { label: "Model", cell: (c: Call) => <Mono className="text-[10.5px]">{c.model}</Mono> },
-            { label: "In / out", cell: (c: Call) => `${fmtTokens(c.in)} / ${fmtTokens(c.out)}`, right: true },
+            { label: "Model", cell: (c: Call) => <Mono className="text-[10.5px] sm:whitespace-nowrap">{c.model}</Mono> },
+            { label: "In / out", cell: (c: Call) => <span className="sm:whitespace-nowrap">{fmtTokens(c.in)} / {fmtTokens(c.out)}</span>, right: true },
             { label: "Latency", cell: (c: Call) => fmtMs(c.ms), right: true },
             { label: "Cost", cell: (c: Call) => <span className={c.unpriced ? "text-warn" : ""}>{cost(c.cost, c.unpriced)}</span>, right: true },
           ]}
           rows={drill.rows.slice(0, 500)}
+          stack
           keyOf={(c) => c.ref}
           empty="No recorded call matches."
         />
@@ -1170,7 +1187,7 @@ function DrillView({ drill, now, name, onClose }: { drill: Drill; now: number; n
       <DrillTable
         columns={[
           { label: "When", cell: (r: Run) => <span className="whitespace-nowrap text-dim">{ago(r.at, now)}</span> },
-          { label: "Run", cell: (r: Run) => <DrillLink href={`/runs?id=${encodeURIComponent(r.id)}`} className="font-mono text-[10.5px] underline decoration-line-strong">{r.id.slice(0, 32)}</DrillLink> },
+          { label: "Run", cell: (r: Run) => <span title={r.id}><DrillLink href={`/runs?id=${encodeURIComponent(r.id)}`} className="font-mono text-[10.5px] [overflow-wrap:anywhere] underline decoration-line-strong">{r.id}</DrillLink></span> },
           { label: "Agent", cell: (r: Run) => name(r.system) },
           { label: "Started by", cell: (r: Run) => <span className="text-dim">{r.owner ? `${r.owner.name}${r.owner.team ? ` · ${r.owner.team}` : ""}` : "not recorded"}</span> },
           { label: "State", cell: (r: Run) => <Status tone={r.state === "done" ? "ok" : r.state === "failed" || r.state === "killed" ? "err" : r.state === "suspended" ? "warn" : "neutral"}>{r.state}</Status> },
@@ -1179,6 +1196,7 @@ function DrillView({ drill, now, name, onClose }: { drill: Drill; now: number; n
           { label: "Cost", cell: (r: Run) => (r.cost !== null ? fmtUsd(r.cost) : r.modelCalls ? <span className="text-warn">no price set</span> : "$0.00"), right: true },
         ]}
         rows={drill.rows.slice(0, 500)}
+        stack
         keyOf={(r) => r.id}
         empty="No run matches."
       />

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import { Button, Status } from "./ui";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Button, Status, TableScroll } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { EvalRunLink } from "./evals";
 import { Banner, EmptyState } from "./overlays";
@@ -45,10 +45,14 @@ const figure = (v: unknown): string => (typeof v === "number" && Number.isFinite
 const who = (p: { email: string; name?: string } | undefined): string => (p ? p.name || p.email : "");
 const same = (a: string | undefined, b: string | undefined): boolean => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
 
-function Rows({ head, right = [], min = 640, children }: { head: string[]; right?: number[]; min?: number; children?: ReactNode }) {
+/** The tables' widths as classes, not an inline style, so a phone's stacked rows can drop them. */
+const MIN_WIDTH = { 0: "", 560: "min-w-[560px]", 640: "min-w-[640px]" } as const;
+
+/** A record's table: it scrolls inside its own box; below `stack` (a phone, or "md" below 1024px) each row is a card of "label: value" lines. */
+function Rows({ head, right = [], min = 640, stack = true, children }: { head: string[]; right?: number[]; min?: keyof typeof MIN_WIDTH; stack?: true | "md"; children?: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line">
-      <table className="w-full border-collapse text-[11.5px]" style={{ minWidth: min }}>
+    <TableScroll stack={stack} className="rounded-md border border-line">
+      <table className={`w-full border-collapse text-[11.5px] ${MIN_WIDTH[min]}`}>
         <thead>
           <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint last:border-b-0">
             {head.map((h, i) => (
@@ -60,7 +64,7 @@ function Rows({ head, right = [], min = 640, children }: { head: string[]; right
         </thead>
         {children && <tbody>{children}</tbody>}
       </table>
-    </div>
+    </TableScroll>
   );
 }
 
@@ -98,9 +102,15 @@ function Measured({ c }: { c: AcceptanceCriterion }) {
     <span className="flex min-w-0 flex-col gap-0.5">
       {/* The run and the eval run each open in a modal over the record; their pages are a second click away. */}
       {c.run && (
-        <span className="break-all">
+        // The run id stays whole: it wraps only after a hyphen, never mid-token.
+        <span className="break-words" title={c.run}>
           <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
-            {c.run}
+            {c.run.split(/(?<=-)/).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && <wbr />}
+                {part}
+              </Fragment>
+            ))}
           </DrillLink>
         </span>
       )}
@@ -215,10 +225,10 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
           {criteria.length === 0 ? (
             <p className="text-[12px] text-faint">The record lists no criteria.</p>
           ) : (
-            <Rows head={CRITERIA_HEAD} right={[2, 3]} min={980}>
+            <Rows head={CRITERIA_HEAD} right={[2, 3]} min={0} stack="md">
               {criteria.map((c) => (
                 <tr key={c.id} className="border-b border-line align-top last:border-0">
-                  <td className="max-w-[420px] px-3 py-2">
+                  <td data-label="" className="max-w-[420px] px-3 py-2 max-lg:max-w-none">
                     <span className="text-[12px] break-words text-fg">{c.text}</span>
                     <div className="font-mono text-[10.5px] text-faint">{c.id}</div>
                   </td>
@@ -234,7 +244,7 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
                   <td className="px-3 py-2 whitespace-nowrap">
                     <Met c={c} />
                   </td>
-                  <td className="max-w-[260px] px-3 py-2">
+                  <td className="max-w-[300px] px-3 py-2 max-lg:max-w-none xl:min-w-[260px]">
                     <Measured c={c} />
                   </td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
@@ -303,14 +313,14 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
                   const counts = Boolean(s.decision) && !s.stale;
                   return (
                     <tr key={`${s.role}-${i}`} className="border-b border-line align-top last:border-0">
-                      <td className="px-3 py-2 text-[12px] font-medium text-fg">{s.role}</td>
+                      <td data-label="" className="px-3 py-2 text-[12px] font-medium text-fg">{s.role}</td>
                       <td className="px-3 py-2">
                         <span className="flex min-w-0 flex-col">
                           {s.person?.name && <span className="text-dim">{s.person.name}</span>}
                           <span className="font-mono text-[10.5px] break-words text-faint">{s.person?.email || "no person named"}</span>
                         </span>
                       </td>
-                      <td className="max-w-[300px] px-3 py-2">
+                      <td className="max-w-[300px] px-3 py-2 max-sm:max-w-none">
                         <span className="flex flex-col gap-0.5">
                           <SignoffDecision s={s} />
                           {s.at && (
@@ -460,7 +470,7 @@ export function AcceptanceView() {
             </div>
             <div className="flex flex-col gap-5 p-4">
               <Block title="Criteria">
-                <Rows head={CRITERIA_HEAD} right={[2, 3]} min={980} />
+                <Rows head={CRITERIA_HEAD} right={[2, 3]} min={0} stack="md" />
               </Block>
               <Block title="Sign-offs">
                 <Rows head={SIGNOFF_HEAD} min={560} />

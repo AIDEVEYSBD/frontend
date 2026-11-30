@@ -161,7 +161,7 @@ export function FleetBar({
   };
 
   return (
-    <span className="flex items-center gap-1.5 whitespace-nowrap">
+    <span className="flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap">
       <span className="text-[11px] text-faint">
         {agents.length} selected
       </span>

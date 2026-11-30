@@ -147,7 +147,7 @@ function PickDot({ on, label, onPick }: { on: boolean; label: string; onPick: ()
       aria-label={label}
       title={label}
       onClick={onPick}
-      className={`focusable mx-auto grid size-4 cursor-pointer place-items-center rounded-full border transition-all duration-100 ${on ? "border-ink" : "border-line-strong bg-field"}`}
+      className={`focusable relative mx-auto grid size-4 cursor-pointer place-items-center rounded-full border transition-all duration-100 max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] ${on ? "border-ink" : "border-line-strong bg-field"}`}
     >
       {on && <span className="size-2 rounded-full bg-ink" />}
     </button>

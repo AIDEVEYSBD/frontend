@@ -33,6 +33,8 @@ import { TextDialog } from "./text-dialog";
 import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { rateLimitText } from "@/lib/rate-limit";
 import { useNow } from "./gate-form";
+import { budgetDollars } from "./paused-at-budget";
+import { stamp } from "@/lib/when";
 
 /**
  * What needs a person, ranked.
@@ -147,7 +149,7 @@ export function AttentionLinks({ item }: { item: AttentionItem }) {
   if (!agents.length && !runs.length && !first && !bench && !override && !rollback) return null;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px]">
-      {first && <span className="text-faint">drifting since first seen {first.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}</span>}
+      {first && <span className="text-faint">drifting since first seen {stamp(first) || first}</span>}
       {bench && <span className="text-faint">{driftBenchmarkLine(bench)}</span>}
       {override && (
         <span className="text-faint">
@@ -169,6 +171,18 @@ export function AttentionLinks({ item }: { item: AttentionItem }) {
 
 const HOLDS_TONE: Record<string, "err" | "warn"> = { sink: "err", destructive: "err", risky: "warn", write: "warn" };
 
+/**
+ * A budget row's figures, from the numbers it carries: `spent $0.00008 of $0.000001`. The row's detail sentence repeats
+ * them (and writes small amounts as 1e-06), so the figures are shown and the sentence is kept in a title. "" when the
+ * row is not a budget row or carries no numbers.
+ */
+export function budgetFigures(it: Pick<AttentionItem, "kind" | "data">): string {
+  const spent = it.data?.spent_usd;
+  const limit = it.data?.limit_usd;
+  if (it.kind !== "budget" || typeof spent !== "number" || typeof limit !== "number") return "";
+  return `spent ${budgetDollars(spent)} of ${budgetDollars(limit)}`;
+}
+
 function Fact({ k, v }: { k: string; v: ReactNode }) {
   return (
     <div className="grid grid-cols-[132px_minmax(0,1fr)] items-baseline gap-3 border-b border-line px-4 py-2 last:border-b-0">
@@ -188,9 +202,13 @@ function AttentionDetail({ item: it }: { item: AttentionItem }) {
       <Fact k="Agent" v={it.agent || "—"} />
       <Fact k="Run" v={it.run ? <RunLink run={it.run} /> : "—"} />
       {it.job && <Fact k="Job" v={<Mono className="text-[11px]">{it.job}</Mono>} />}
-      <Fact k="Detail" v={it.detail || "—"} />
+      {budgetFigures(it) ? (
+        <Fact k="Spent" v={<span className="tnum" title={it.detail || undefined}>{budgetFigures(it)}</span>} />
+      ) : (
+        <Fact k="Detail" v={it.detail ? <span className="line-clamp-2" title={it.detail}>{it.detail}</span> : "—"} />
+      )}
       <Fact k="Severity" v={<span className="tnum">S{Math.round(it.severity)}/10</span>} />
-      <Fact k="Raised" v={<span className="tnum">{it.since ? `${new Date(it.since).toLocaleString("en-GB")} · ` : ""}{ago(it.age_s)} old</span>} />
+      <Fact k="Raised" v={<span className="tnum">{it.since ? `${stamp(it.since)} · ` : ""}{ago(it.age_s)} old</span>} />
       {it.deadline && <Fact k="Deadline" v={<span className={`tnum ${dl.overdue ? "text-err" : dl.soon ? "text-warn" : ""}`}>{dl.overdue ? dl.text : `${dl.text} left`}</span>} />}
       {it.holds && <Fact k="Stands in front of" v={<Tag tone={HOLDS_TONE[it.holds] ?? "warn"}>{HOLDS_LABEL[it.holds] ?? it.holds}</Tag>} />}
       <Fact k="Clears with" v={it.action.says || attentionVerb(it)} />
@@ -502,18 +520,18 @@ export function AttentionPanel({
         />
       )}
       <div data-hue={hueFor("attention queue")} className="flex h-9 shrink-0 items-center gap-2 border-b border-line bg-raise/55 px-3">
-        <span className="text-[12px] font-semibold">Attention</span>
+        <span className="shrink-0 text-[12px] font-semibold">Attention</span>
         {worst && (
-          <span className="relative flex size-2">
+          <span className="relative flex size-2 shrink-0">
             <span className={`absolute inline-flex size-2 animate-ping rounded-full opacity-60 ${worst.severity >= URGENT_SEVERITY ? "bg-err" : "bg-warn"}`} />
             <span className={`relative inline-flex size-2 rounded-full ${worst.severity >= URGENT_SEVERITY ? "bg-err" : "bg-warn"}`} />
           </span>
         )}
-        <span className="truncate text-[11px] text-faint">
+        <span className="min-w-0 truncate text-[11px] text-faint">
           {off ? "" : items === null ? "reading the queue…" : error ? `as it last answered · ${items.length} thing${items.length === 1 ? "" : "s"}` : items.length ? `${items.length} thing${items.length === 1 ? "" : "s"} need a person · ranked by severity, then age` : "nothing it raises needs a person"}
         </span>
         <span className="grow" />
-        <Mono className="text-[10px] text-ghost">{error ? "" : "every 5 s"}</Mono>
+        <Mono className="shrink-0 text-[10px] whitespace-nowrap text-ghost">{error ? "" : "every 5 s"}</Mono>
       </div>
       {off && <Failure className="m-3" what="The attention queue could not be read" message={error} />}
       {error && !off && (
@@ -523,14 +541,20 @@ export function AttentionPanel({
           message={error}
         />
       )}
-      <div className="max-h-[320px] overflow-y-auto">
+      <div className="max-h-[320px] overflow-y-auto max-sm:max-h-[440px]">
         {(items ?? []).map((it, i) => {
           const dl = countdown(it.deadline, now);
           return (
-            <div key={it.id} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-b-0">
+            <div key={it.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-3 py-2 last:border-b-0 sm:flex-nowrap">
               <span className="tnum w-5 shrink-0 text-right font-mono text-[10px] text-ghost">{i + 1}</span>
               <Status tone={KIND_TONE[it.kind]}>{ATTENTION_LABEL[it.kind]}</Status>
-              <span className="flex min-w-0 grow flex-col">
+              {/* On a phone: how old and how severe, beside the kind (the columns on the right are hidden there). */}
+              <span className="tnum flex min-w-0 grow items-center gap-2 font-mono text-[10px] text-faint sm:hidden">
+                {it.deadline && <span className={dl.overdue ? "text-err" : dl.soon ? "text-warn" : ""}>{dl.overdue ? dl.text : `${dl.text} left`}</span>}
+                <span>{ago(it.age_s)} old</span>
+                <span className="text-ghost">S{Math.round(it.severity)}/10</span>
+              </span>
+              <span className="order-last flex min-w-0 basis-full flex-col pl-8 sm:order-none sm:grow sm:basis-auto sm:pl-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -542,13 +566,17 @@ export function AttentionPanel({
                   }}
                   className="focusable flex min-w-0 cursor-pointer flex-col text-left"
                 >
-                  <span className="truncate text-[12px] font-medium text-fg">{it.title || `${it.kind} on ${it.agent}`}</span>
-                  <span className="truncate font-mono text-[9.5px] text-faint">
-                    {[it.agent, it.run ?? (it.job ? `job ${it.job}` : ""), it.detail].filter(Boolean).join(" · ")}
+                  <span className="text-[12px] font-medium text-fg sm:truncate" title={it.title || undefined}>{it.title || `${it.kind} on ${it.agent}`}</span>
+                  {/* An ID is never cut on a phone: the line wraps to two lines (the agent and run come first), and the full line is the tooltip. */}
+                  <span
+                    className="truncate font-mono text-[9.5px] text-faint max-sm:line-clamp-2 max-sm:break-all max-sm:whitespace-normal"
+                    title={[it.agent, it.run ?? (it.job ? `job ${it.job}` : ""), it.detail].filter(Boolean).join(" · ")}
+                  >
+                    {[it.agent, it.run ?? (it.job ? `job ${it.job}` : ""), budgetFigures(it) || it.detail].filter(Boolean).join(" · ")}
                   </span>
                   {checked[it.id] && (
                     <span className={`truncate text-[10.5px] ${checked[it.id].ok === true ? "text-ok" : checked[it.id].ok === false ? "text-err" : "text-faint"}`} title={JSON.stringify(checked[it.id].detail)}>
-                      Read {checked[it.id].checked_at ? new Date(checked[it.id].checked_at).toLocaleTimeString() : "just now"}: {portHealthLine(checked[it.id])}
+                      Read {checked[it.id].checked_at ? stamp(checked[it.id].checked_at) : "just now"}: {portHealthLine(checked[it.id])}
                     </span>
                   )}
                 </button>
@@ -558,7 +586,7 @@ export function AttentionPanel({
               <span className="hidden shrink-0 items-center gap-2 sm:flex">
                 {it.holds && <Tag tone={HOLDS_TONE[it.holds] ?? "warn"}>{HOLDS_LABEL[it.holds] ?? it.holds}</Tag>}
                 {it.deadline && <span className={`tnum font-mono text-[10px] ${dl.overdue ? "text-err" : dl.soon ? "text-warn" : "text-faint"}`}>{dl.overdue ? dl.text : `${dl.text} left`}</span>}
-                <span className="tnum font-mono text-[10px] text-faint" title={it.since ? new Date(it.since).toLocaleString() : ""}>
+                <span className="tnum font-mono text-[10px] text-faint" title={it.since ? stamp(it.since) : ""}>
                   {ago(it.age_s)} old
                 </span>
                 <span className="tnum font-mono text-[10px] text-ghost">S{Math.round(it.severity)}/10</span>

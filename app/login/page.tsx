@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const q = await searchParams;
   const next = typeof q.next === "string" && q.next.startsWith("/") && !q.next.startsWith("//") ? q.next : "/overview";
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-6">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 sm:px-6">
       <div className="flex w-[min(440px,100%)] flex-col gap-5 rounded-lg border border-line bg-surface p-7 elev-2">
         <BrandLockup />
         <span className="text-[20px] leading-tight font-semibold tracking-[-0.01em]">Open the console</span>

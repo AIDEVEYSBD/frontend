@@ -69,21 +69,22 @@ export function KillDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-4" onClick={busy ? undefined : onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-2 sm:p-4" onClick={busy ? undefined : onClose}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby="af-kill-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px] rounded-xl border border-line bg-surface elev-3 af-pop"
+        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[440px] flex-col rounded-xl border border-line bg-surface elev-3 af-pop sm:max-h-[calc(100dvh-2rem)]"
       >
-        <div className="flex flex-col gap-3 p-5 pb-4">
+        {/* The text scrolls on a short screen; the buttons stay in view. */}
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pb-4 sm:p-5">
           <div className="flex flex-col gap-1.5">
             <h3 id="af-kill-title" className="text-[16px] font-semibold tracking-tight">
               {title}
             </h3>
-            <p className="text-[13px] leading-[1.55] text-dim">{what}</p>
+            <p className="text-[13px] leading-[1.55] [overflow-wrap:anywhere] text-dim">{what}</p>
             {/* A kill climbs: the runs waiting on this one (a caller and, from the top of that chain, everything below it) are stopped too. */}
             <p className="text-[12px] leading-[1.5] text-dim">This also stops the runs waiting on it.</p>
           </div>
@@ -104,7 +105,7 @@ export function KillDialog({
             />
           </Field>
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
           <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

@@ -213,7 +213,11 @@ function ExchangeView({ x, name, asker, onSend, busy, last }: { x: Exchange; nam
                 <Control control={c} />
               </span>
             ))}
-            {x.completion && <Mono className="text-[10px] text-ghost">{x.completion}</Mono>}
+            {x.completion && (
+              <span title={x.completion} className="inline-flex min-w-0">
+                <Mono className="text-[10px] break-all text-ghost">{x.completion}</Mono>
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -342,7 +346,9 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
     <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
       <div data-hue="blue" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-raise/55 px-4 py-2.5">
         <span className="text-[12.5px] font-semibold tracking-[-0.005em]">{app.name}</span>
-        <Mono className="text-[10.5px] text-faint">{app.id}</Mono>
+        <span title={app.id} className="inline-flex min-w-0">
+          <Mono className="text-[10.5px] break-all text-faint">{app.id}</Mono>
+        </span>
         {app.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}
         <span className="text-[11px] leading-[1.55] text-faint">
           model {model} · {app.policy.data_class} data · {app.policy.system_prompt ? "registered system prompt" : "no registered system prompt"} · answers in {app.policy.answers === "blocks" ? "text and blocks" : "text"}
@@ -376,8 +382,8 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
                 aria-current={cid === c.id || undefined}
                 className={`focusable flex cursor-pointer flex-col gap-0.5 border-b border-line px-3 py-2 text-left last:border-0 ${cid === c.id ? "bg-raise/80" : "hover:bg-raise/50"}`}
               >
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate text-[12px] font-medium text-fg">{c.kept ? (mine(c.principal) ? "You" : c.principal || "a person not recorded") : "named by the application"}</span>
+                <span className="flex items-start gap-1.5">
+                  <span className="min-w-0 text-[12px] font-medium break-words text-fg">{c.kept ? (mine(c.principal) ? "You" : c.principal || "a person not recorded") : "named by the application"}</span>
                   <span className="grow" />
                   <span className="shrink-0 text-[10.5px] text-faint">{opening === c.id ? "opening…" : ago(c.last, now)}</span>
                 </span>
@@ -389,7 +395,7 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
                   <span className="tnum">{c.cost !== null ? money(c.cost) : c.unpriced ? "no price set" : ""}</span>
                   {c.cost !== null && c.unpriced > 0 && <span className="tnum">+ {c.unpriced} unpriced</span>}
                 </span>
-                <span className="truncate font-mono text-[10px] text-ghost">{c.id}</span>
+                <span title={c.id} className="font-mono text-[10px] break-all text-ghost">{c.id}</span>
               </button>
             ))}
           </div>
@@ -398,7 +404,7 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
 
         {/* ── the conversation ── */}
         <div className="flex min-w-0 flex-col">
-          <div ref={scroller} className="flex h-[min(52vh,520px)] min-h-[260px] flex-col gap-4 overflow-y-auto px-4 py-4">
+          <div ref={scroller} className={`flex h-[min(52vh,520px)] min-h-[260px] flex-col gap-4 overflow-y-auto px-4 py-4 ${exchanges.length === 0 && !openError ? "max-xl:h-auto max-xl:min-h-40" : ""}`}>
             {openError && <p className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{openError}</p>}
             {exchanges.length === 0 && !openError && (
               <div className="m-auto flex max-w-[46ch] flex-col items-center gap-1.5 text-center">
@@ -408,7 +414,7 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
             )}
             {cid && exchanges.some((x) => x.recorded) && (
               <span className="self-center text-[10.5px] text-ghost">
-                Conversation <span className="font-mono">{cid}</span>, as recorded: secrets and personal data are masked.
+                Conversation <span title={cid} className="font-mono break-all">{cid}</span>, as recorded: secrets and personal data are masked.
               </span>
             )}
             {exchanges.map((x, i) => (

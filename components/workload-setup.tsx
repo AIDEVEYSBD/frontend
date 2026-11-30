@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "./ui";
+import { Button, TableScroll } from "./ui";
 import { Banner } from "./overlays";
 import { NotConnectedNote, useDoor } from "./pending";
 import { AgentLink, Card, Facts, Note, TextLink } from "./workload-parts";
@@ -108,7 +108,8 @@ function WhyDefault({ reading }: { reading: OfferReading }) {
 
 function GateRows({ gates }: { gates: WorkloadGate[] }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line">
+    // Below 640 each gate is a card of label: value lines under its name.
+    <TableScroll stack className="rounded-md border border-line">
       <table className="w-full min-w-[520px] border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
@@ -122,14 +123,16 @@ function GateRows({ gates }: { gates: WorkloadGate[] }) {
         <tbody>
           {gates.map((g, i) => (
             <tr key={`${g.name}-${i}`} className="border-b border-line align-top last:border-0">
-              <td className="px-3 py-2 text-[12px] font-medium break-words text-fg">{g.name}</td>
+              <td data-label="" className="px-3 py-2 text-[12px] font-medium break-words text-fg">
+                {g.name}
+              </td>
               <td className="px-3 py-2 text-dim">{g.role || <span className="text-faint">Named by the deployed agent</span>}</td>
               <td className="px-3 py-2 text-dim">{g.when || <span className="text-faint">Not stated</span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }
 

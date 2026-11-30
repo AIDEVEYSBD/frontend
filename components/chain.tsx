@@ -45,7 +45,7 @@ export function RunChainView({ reading, ledger = true }: { reading: RunVerificat
         {r.anchor && <DigestChip digest={r.anchor} label="Last hash verified" />}
         <span className="grow" />
         {ledger && (
-          <Link href={r.agent ? `/ledger?agent=${encodeURIComponent(r.agent)}` : "/ledger"} className="focusable rounded-sm text-[11px] text-faint hover:underline">
+          <Link href={r.agent ? `/ledger?agent=${encodeURIComponent(r.agent)}` : "/ledger"} className="focusable rounded-sm text-[11px] text-faint hover:underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
             Ledger
           </Link>
         )}
@@ -83,9 +83,11 @@ const runHref = (run: string) => `/runs?id=${encodeURIComponent(run)}`;
 
 /** A run by id: a plain click opens its card over the page. */
 const RunLink = ({ run }: { run: string }) => (
-  <DrillLink href={runHref(run)} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-    {run}
-  </DrillLink>
+  <span title={run}>
+    <DrillLink href={runHref(run)} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline xl:whitespace-nowrap">
+      {run}
+    </DrillLink>
+  </span>
 );
 
 /** One row of the walk, drawn in a modal: what the walk read, where it broke, and the run's own chain read again now. */
@@ -111,7 +113,17 @@ function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] })
         <dt className="text-faint">Entries</dt>
         <dd className="tnum text-fg">{row.entries}</dd>
         <dt className="text-faint">Last hash</dt>
-        <dd>{row.anchor ? <DigestChip digest={row.anchor} label={`Last hash of ${row.run}`} /> : "—"}</dd>
+        {/* The whole hash, readable on a phone where a hover title is not; the chip beside it copies it. */}
+        <dd className="flex min-w-0 items-start gap-2">
+          {row.anchor ? (
+            <>
+              <span className="min-w-0 font-mono text-[11px] leading-[1.5] break-all text-fg">{row.anchor}</span>
+              <span className="shrink-0"><DigestChip digest={row.anchor} label={`Last hash of ${row.run}`} text="Copy" /></span>
+            </>
+          ) : (
+            "—"
+          )}
+        </dd>
         <dt className="text-faint">Created</dt>
         <dd className="text-fg">{whenText(row.at) || "—"}</dd>
       </dl>
@@ -142,16 +154,18 @@ export function LedgerWalk({ ledger }: { ledger: LedgerVerification }) {
       size: "md",
     });
   return (
-    <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line">
+    // Below 640px each run is a card of "label: value" lines (app/globals.css af-stack), its run id given the card's width;
+    // up to 1280px the run id wraps (whole on hover) so every column fits without a sideways scroll.
+    <div className="af-list af-list-tall af-stack overflow-x-auto rounded-md border border-line">
       {drill.element}
-      <table className="w-full min-w-[860px] border-collapse text-[11.5px]">
+      <table className="w-full border-collapse text-[11.5px] sm:min-w-[680px] xl:min-w-[860px]">
         <thead>
           <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
-            <th className="px-3 py-1.5 font-medium">#</th>
+            <th className="px-3 py-1.5 text-right font-medium">#</th>
             <th className="px-3 py-1.5 font-medium">Run</th>
             <th className="px-3 py-1.5 font-medium">State</th>
             <th className="px-3 py-1.5 font-medium">Reading</th>
-            <th className="px-3 py-1.5 font-medium">Entries</th>
+            <th className="px-3 py-1.5 text-right font-medium">Entries</th>
             <th className="px-3 py-1.5 font-medium">Last hash</th>
             <th className="px-3 py-1.5 font-medium">Created</th>
           </tr>
@@ -174,21 +188,21 @@ export function LedgerWalk({ ledger }: { ledger: LedgerVerification }) {
               }}
               className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
             >
-              <td className="tnum px-3 py-1.5 text-dim">{r.seq}</td>
-              <td className="px-3 py-1.5">
+              <td data-label="#" className="tnum px-3 py-1.5 text-right text-dim">{r.seq}</td>
+              <td data-label="" className="px-3 py-1.5">
                 <span className="block text-fg">{r.agent}</span>
                 <RunLink run={r.run} />
               </td>
-              <td className="px-3 py-1.5 text-dim">{r.state}</td>
-              <td className="px-3 py-1.5">
+              <td data-label="State" className="px-3 py-1.5 text-dim">{r.state}</td>
+              <td data-label="Reading" className="px-3 py-1.5">
                 <ChainStatus chain={r.chain} />
                 {r.broken_at !== null && <span className="block text-[10.5px] text-err">at entry {r.broken_at}</span>}
               </td>
-              <td className="tnum px-3 py-1.5 text-dim">{r.entries}</td>
-              <td className="px-3 py-1.5">
+              <td data-label="Entries" className="tnum px-3 py-1.5 text-right text-dim">{r.entries}</td>
+              <td data-label="Last hash" className="px-3 py-1.5">
                 <DigestChip digest={r.anchor} label={`Last hash of ${r.run}`} />
               </td>
-              <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(r.at)}</td>
+              <td data-label="Created" className="px-3 py-1.5 text-faint xl:whitespace-nowrap">{whenText(r.at)}</td>
             </tr>
           ))}
         </tbody>
@@ -243,8 +257,8 @@ function AuditTrail({ ledger }: { ledger: LedgerVerification }) {
 export function RetentionPanel({ view }: { view: RetentionView }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line">
-        <table className="w-full min-w-[720px] border-collapse text-[11.5px]">
+      <div className="af-list af-list-tall af-stack overflow-x-auto rounded-md border border-line">
+        <table className="w-full border-collapse text-[11.5px] sm:min-w-[600px]">
           <thead>
             <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
               <th className="px-3 py-1.5 font-medium">Class</th>
@@ -255,9 +269,9 @@ export function RetentionPanel({ view }: { view: RetentionView }) {
           <tbody>
             {view.classes.map((c) => (
               <tr key={c.class} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5 text-fg">{c.label}</td>
-                <td className="px-3 py-1.5 text-dim">{c.holds}</td>
-                <td className="px-3 py-1.5 text-dim">{c.days !== null ? `${c.days} days` : c.kept_because}</td>
+                <td data-label="" className="px-3 py-1.5 font-medium text-fg sm:font-normal">{c.label}</td>
+                <td data-label="What it holds" className="px-3 py-1.5 text-dim">{c.holds}</td>
+                <td data-label="Kept" className="px-3 py-1.5 text-dim">{c.days !== null ? `${c.days} days` : c.kept_because}</td>
               </tr>
             ))}
           </tbody>
@@ -268,15 +282,15 @@ export function RetentionPanel({ view }: { view: RetentionView }) {
           The last sweep ({whenText(view.last_sweep_at)}) failed: {view.last_sweep_error}
         </p>
       ) : view.last_sweep_at ? (
-        <p className="text-[11px] leading-[1.5] text-faint">
-          Last swept {whenText(view.last_sweep_at)} by the {view.last_sweep_by}: {view.last_sweep.map((s) => s.said).join("; ")}.
+        <p className="text-[11px] leading-[1.5] text-faint" title={`By the ${view.last_sweep_by}: ${view.last_sweep.map((s) => s.said).join("; ")}.`}>
+          Last swept {whenText(view.last_sweep_at)}.
         </p>
       ) : (
         <p className="text-[11px] leading-[1.5] text-faint">No sweep is on record.</p>
       )}
       {view.tombstones.length > 0 ? (
-        <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line">
-          <table className="w-full min-w-[720px] border-collapse text-[11.5px]">
+        <div className="af-list af-list-tall af-stack overflow-x-auto rounded-md border border-line">
+          <table className="w-full border-collapse text-[11.5px] sm:min-w-[720px]">
             <thead>
               <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
                 <th className="px-3 py-1.5 font-medium">Record</th>
@@ -288,15 +302,15 @@ export function RetentionPanel({ view }: { view: RetentionView }) {
             <tbody>
               {view.tombstones.map((t) => (
                 <tr key={t.id} className="border-b border-line align-top last:border-0">
-                  <td className="px-3 py-1.5">
+                  <td data-label="" className="px-3 py-1.5">
                     <Mono className="text-[10.5px] text-dim">{t.record}</Mono>
                     {typeof t.detail.name === "string" && <span className="block text-[10.5px] text-faint">{t.detail.name}</span>}
                   </td>
-                  <td className="px-3 py-1.5 text-dim">{view.classes.find((c) => c.class === t.class)?.label ?? t.class}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-faint">
+                  <td data-label="Class" className="px-3 py-1.5 text-dim">{view.classes.find((c) => c.class === t.class)?.label ?? t.class}</td>
+                  <td data-label="Removed" className="px-3 py-1.5 whitespace-nowrap text-faint">
                     {whenText(t.deleted_at)} by the {t.by}
                   </td>
-                  <td className="px-3 py-1.5">
+                  <td data-label="Digest" className="px-3 py-1.5">
                     <DigestChip digest={t.digest} label="Digest of what was removed" />
                   </td>
                 </tr>
@@ -375,7 +389,7 @@ function LedgerPage() {
           {head.line}
         </Banner>
       )}
-      <Section title="Runs" action={<Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={walk}>Check again</Button>}>
+      <Section title="Runs" hue="ledger" action={<Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={walk}>Check again</Button>}>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
             <Pick value={agent} onChange={setAgent} options={[{ value: "", label: "The whole estate" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />

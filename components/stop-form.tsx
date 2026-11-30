@@ -286,16 +286,16 @@ export function StopForm({
   const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : "Stopped";
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-4" onClick={busy ? undefined : onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-2 sm:p-4" onClick={busy ? undefined : onClose}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby="af-stop-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-[640px] flex-col overflow-hidden rounded-xl border border-line bg-surface elev-3 af-pop"
+        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-xl border border-line bg-surface elev-3 af-pop sm:max-h-[88vh]"
       >
-        <div className="flex shrink-0 flex-col gap-2 border-b border-line px-5 py-3.5">
+        <div className="flex shrink-0 flex-col gap-2 border-b border-line px-4 py-3.5 sm:px-5">
           <h3 id="af-stop-title" className="text-[16px] font-semibold tracking-tight">
             {step === "done" ? doneTitle : "Stop, pause or resume"}
           </h3>
@@ -309,7 +309,7 @@ export function StopForm({
           </ol>
         </div>
 
-        <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-5 py-4">
+        <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5">
           {step === "what" && (
             <>
               <div role="radiogroup" aria-label="What to do" className="grid gap-2 sm:grid-cols-2">
@@ -497,7 +497,7 @@ export function StopForm({
                       {reached.map((id) => (
                         <li key={id} className="flex items-center gap-2 border-b border-line px-3 py-1.5 last:border-b-0">
                           <span className="size-1.5 shrink-0 rounded-[2px] bg-err" />
-                          <Link href={runHref(id)} className="focusable min-w-0 truncate rounded-sm font-mono text-[11.5px] text-fg hover:underline">
+                          <Link href={runHref(id)} className="focusable min-w-0 rounded-sm font-mono text-[11.5px] break-all text-fg hover:underline">
                             {id}
                           </Link>
                         </li>
@@ -539,7 +539,7 @@ export function StopForm({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
           {step === "what" && (
             <>
               <Button variant="solid" tone="err" size="sm" onClick={onClose}>
@@ -578,7 +578,8 @@ export function StopForm({
 /** The runs a stop will reach: agent, when it started, who started it when the ledger says. */
 function RunList({ rows }: { rows: Row[] }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line">
+    // Below 640px each run is a card of label: value lines, so the run's ID is never cut.
+    <div className="af-scroll-x af-stack rounded-md border border-line">
       <table className="w-full min-w-[480px] border-collapse text-[12px]">
         <thead>
           <tr className="border-b border-line bg-raise/55 text-left text-[10.5px] text-faint">
@@ -591,18 +592,18 @@ function RunList({ rows }: { rows: Row[] }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="border-b border-line align-top last:border-b-0">
-              <td className="px-3 py-1.5">
+              <td className="px-3 py-1.5" data-label="Agent">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium text-fg">{r.agent || r.system}</span>
                   {r.shadow && <Tag>shadow</Tag>}
                   {r.state === "suspended" && <Tag tone="warn">at a gate</Tag>}
                 </span>
               </td>
-              <td className="max-w-[200px] px-3 py-1.5">
-                <Mono className="block truncate text-[11px]">{r.id}</Mono>
+              <td className="px-3 py-1.5 sm:max-w-[200px]" data-label="Run">
+                <Mono className="block text-[11px] break-words">{r.id}</Mono>
               </td>
-              <td className="tnum px-3 py-1.5 whitespace-nowrap text-dim">{clock(r.started) || "not taken up yet"}</td>
-              <td className="px-3 py-1.5 text-dim">{r.owner?.name || r.owner?.email || (r.source ? `via ${r.source}` : "")}</td>
+              <td className="tnum px-3 py-1.5 whitespace-nowrap text-dim" data-label="Started">{clock(r.started) || "not taken up yet"}</td>
+              <td className="px-3 py-1.5 text-dim" data-label="By">{r.owner?.name || r.owner?.email || (r.source ? `via ${r.source}` : "")}</td>
             </tr>
           ))}
         </tbody>

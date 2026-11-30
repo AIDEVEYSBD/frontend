@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Mono, Tag } from "./ui";
+import { Button, Mono, TableScroll, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input } from "./forms";
 import { Pick } from "./select";
@@ -32,10 +32,15 @@ import { whenText } from "@/lib/lifecycle";
  * is read on request, never polled. The doors are lib/api/assurance.ts.
  */
 
+/**
+ * A pack's table. It scrolls inside its card, never the page; below 1024px each row is a card of "label: value" lines
+ * (TableScroll labels the cells from `head`), as the rows are long text an assessor reads whole, so the minimum width
+ * holds only from 1024px up.
+ */
 function Rows({ head, children, min = 720 }: { head: string[]; children: React.ReactNode; min?: number }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line">
-      <table className="w-full border-collapse text-[11.5px]" style={{ minWidth: min }}>
+    <TableScroll stack="md" className="af-list rounded-md border border-line">
+      <table className="w-full border-collapse text-[11.5px] lg:min-w-(--rows-min)" style={{ "--rows-min": `${min}px` } as React.CSSProperties}>
         <thead>
           <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
             {head.map((h) => (
@@ -47,13 +52,13 @@ function Rows({ head, children, min = 720 }: { head: string[]; children: React.R
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }
 
 /** A run, by id: a plain click opens its card over the page. With `entry`, its page opens on that journal entry, marked. */
 const Run = ({ run, entry }: { run: string; entry?: string }) => (
-  <span title={entry ? `The run, at entry ${entry}` : undefined}>
+  <span title={entry ? `${run}, at entry ${entry}` : run}>
     <DrillLink href={`/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
       {run}
     </DrillLink>
@@ -123,11 +128,13 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
             {p.firings.map((f) => (
               <tr key={`${f.entry}:${f.key}`} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(f.at)}</td>
-                <td className="px-3 py-1.5">
+                <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg">{f.agent}</span>
                   <Run run={f.run} entry={f.entry} />
                 </td>
-                <td className="px-3 py-1.5">{f.control_ids.length ? f.control_ids.map((c) => <ControlRef key={c} control={c} />) : <ControlMark control={f.key} />}</td>
+                <td className="px-3 py-1.5">
+                  <span className="flex flex-wrap gap-1">{f.control_ids.length ? f.control_ids.map((c) => <ControlRef key={c} control={c} />) : <ControlMark control={f.key} />}</span>
+                </td>
                 <td className="px-3 py-1.5 text-fg">
                   {f.title}
                   <span className="block font-mono text-[10px] text-ghost">
@@ -135,7 +142,7 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
                     {f.node ? ` · ${f.node}` : ""}
                   </span>
                 </td>
-                <td className="max-w-[420px] px-3 py-1.5 leading-[1.5] break-words text-dim">{f.detail}</td>
+                <td className="px-3 lg:max-w-[420px] py-1.5 leading-[1.5] break-words text-dim">{f.detail}</td>
               </tr>
             ))}
           </Rows>
@@ -149,11 +156,11 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
           <Rows head={["Run", "Decision", "Controls", "Record"]}>
             {p.decisions.map((d) => (
               <tr key={d.digest || `${d.run}:${d.gate}`} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5">
+                <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg">{d.agent}</span>
                   <Run run={d.run} entry={d.entry || d.gate} />
                 </td>
-                <td className="max-w-[420px] px-3 py-1.5 leading-[1.5] text-dim">{decisionLine(d)}</td>
+                <td className="px-3 lg:max-w-[420px] py-1.5 leading-[1.5] text-dim">{decisionLine(d)}</td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap gap-1">{d.control_ids.length ? d.control_ids.map((c) => <ControlRef key={c} control={c} />) : d.controls.map((c) => <Tag key={c}>{c}</Tag>)}</span>
                 </td>
@@ -279,12 +286,12 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
           <Rows head={["Run", "State", "Chain", "Last hash", "Started"]}>
             {p.runs.map((r) => (
               <tr key={r.id} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5">
+                <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg">{r.agent}</span>
                   <Run run={r.id} />
                 </td>
                 <td className="px-3 py-1.5 text-dim">{r.state}</td>
-                <td className="max-w-[360px] px-3 py-1.5">
+                <td className="px-3 py-1.5 lg:max-w-[360px]">
                   <ChainStatus chain={r.chain} />
                   {r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
                 </td>

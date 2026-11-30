@@ -15,8 +15,8 @@
  *   one of PAGES           a console page      its name and what it is for (lib/assistant.ts)
  * Anything else is not a link the service makes, and the card says so.
  *
- * A card's actions (actionsFor) go through the same writers the pages use, as
- * the signed-in person: the model never acts, a person clicks.
+ * A card's actions go through the same writers the pages use, as the
+ * signed-in person: the model never acts, a person clicks.
  *
  * A failed read is kept as the reader's own sentence (the service's reason
  * with the status), never turned into an empty card. A value the record does
@@ -31,7 +31,6 @@ import { getApplication, type Application } from "./api/l4";
 import { answerGate, fleet, getFleet, listGates, type AnswerResult, type Gate, type PauseInfo } from "./api/l5";
 import { killRefusalOf, killRun } from "./api/l7";
 import { dependentsText } from "./run-tree";
-import type { Permission } from "./permissions";
 import { PAGES as PAGE_INFO } from "./assistant";
 
 /* ═══════════════════ the href ═══════════════════ */
@@ -42,7 +41,7 @@ export interface CardTarget {
   kind: CardKind;
   /** The record's id, decoded; "" for a list or a page. */
   id: string;
-  /** The href as it arrived: what "Open page" opens. */
+  /** The href as it arrived: what "Go to page" opens. */
   href: string;
   /** The page's path as the service names it ("/configuration?tab=models" kept whole). */
   path: string;
@@ -188,8 +187,11 @@ export type CardData =
   | { kind: "approvals"; approvals: ApprovalsCard }
   | { kind: "page"; page: { path: string; title: string; shows: string | null; suggested: string[] } };
 
-/** What a card read answers: the record, or why there is none (`notFound` when the service said it is not there, `notBuilt` for a 501). */
-export type CardLoad = { state: "ok"; data: CardData } | { state: "missing"; reason: string; notFound: boolean; notBuilt: boolean };
+/**
+ * What a card read answers: the record, or why there is none (`notFound` when the service said it is not there,
+ * `notBuilt` for a 501, `notAllowed` for a 401 or 403: asking again cannot help with any of the three).
+ */
+export type CardLoad = { state: "ok"; data: CardData } | { state: "missing"; reason: string; notFound: boolean; notBuilt: boolean; notAllowed?: boolean };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -197,7 +199,7 @@ const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 function missing(reason: string, status?: number): CardLoad {
-  return { state: "missing", reason, notFound: status === 404, notBuilt: status === 501 };
+  return { state: "missing", reason, notFound: status === 404, notBuilt: status === 501, notAllowed: status === 401 || status === 403 };
 }
 
 function statusOf(e: unknown): number | undefined {
@@ -414,6 +416,9 @@ export async function loadCard(target: CardTarget, label = ""): Promise<CardLoad
         return missing(`"${target.href}" is not a link to a record or a page of the console`);
     }
   } catch (e) {
+    // fetch() fails with a TypeError when the request never reached the service, and when a lapsed sign-in at the
+    // proxy answered with a redirect to the sign-in page, which a browser read cannot follow.
+    if (e instanceof TypeError) return missing(`the read did not reach the service (${e.message.replace(/\.$/, "")}). If your sign-in has expired, reload the page to sign in again.`);
     return missing((e as Error).message || "the read did not answer");
   }
 }
@@ -455,40 +460,6 @@ export function askAbout(data: CardData): string {
 }
 
 /* ═══════════════════ the actions ═══════════════════ */
-
-export interface CardAction {
-  id: "status" | "kill" | "approval" | "pause" | "resume" | "approve" | "refuse";
-  label: string;
-  /** What it does, in a line. */
-  what: string;
-  /** The permission the console asks for before it offers the button (the service checks again). */
-  permission: Permission | null;
-  /** Asks once more inside the card before anything is sent. */
-  confirm: boolean;
-}
-
-const ACTIONS: Partial<Record<CardKind, CardAction[]>> = {
-  finding: [
-    { id: "status", label: "Change status", what: "Sets the finding's status (open, confirmed, false positive, risk accepted, remediated), with a note kept in its history.", permission: "approve", confirm: false },
-  ],
-  run: [
-    { id: "kill", label: "Kill", what: "Stops the run and everything it set off, with a reason; offered while the run is running or waiting at a gate.", permission: "run", confirm: true },
-    { id: "approval", label: "Open its approval", what: "For a run waiting at a gate, opens the gate's card in the chat.", permission: null, confirm: false },
-  ],
-  agent: [
-    { id: "pause", label: "Pause", what: "A saved agent: starts no new run of it and stops its runs in flight, with a reason.", permission: "run", confirm: true },
-    { id: "resume", label: "Resume", what: "A paused saved agent: its runs start again, with a reason.", permission: "run", confirm: false },
-  ],
-  approvals: [
-    { id: "approve", label: "Approve", what: "Answers a waiting yes-or-no gate yes, with an optional reason; the run goes on.", permission: "approve", confirm: false },
-    { id: "refuse", label: "Refuse", what: "Answers a waiting yes-or-no gate no, with an optional reason; the run closes at the gate.", permission: "approve", confirm: true },
-  ],
-};
-
-/** What a card of this kind lets a person do, for the thread to mention. Empty for a kind with no action. */
-export function actionsFor(kind: CardKind): CardAction[] {
-  return ACTIONS[kind] ?? [];
-}
 
 /** What an action answered: done, with the time the console heard it, or the service's sentence. */
 export type ActionOutcome = { ok: true; at: Date; detail: string } | { ok: false; reason: string };

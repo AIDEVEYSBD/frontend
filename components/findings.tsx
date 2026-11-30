@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Tag } from "./ui";
+import { Button, TableScroll, Tag } from "./ui";
 import { Banner, EmptyState } from "./overlays";
 import { Field, Textarea } from "./forms";
 import { Pick } from "./select";
@@ -25,11 +25,11 @@ import {
   count,
   countBySeverity,
   findingStatusMeta,
-  shortWhen,
   workloadName,
 } from "./finding-marks";
 import { listAgents } from "@/lib/api/l2";
 import { WORKLOADS, ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
+import { stamp } from "@/lib/when";
 
 /**
  * Findings (features 11.1, 11.2, 11.3): what the four security workloads
@@ -66,9 +66,10 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 
 const findingHref = (id: string) => `/findings?id=${encodeURIComponent(id)}`;
 
-function Filter({ label, width = "w-44", children }: { label: string; width?: string; children: ReactNode }) {
+/** A labelled filter. On a phone the filters sit two to a row (`wide` takes a whole row); from 640px up each has its `width`. */
+function Filter({ label, width = "sm:w-44", wide = false, children }: { label: string; width?: string; wide?: boolean; children: ReactNode }) {
   return (
-    <span className={`flex ${width} max-w-full flex-col gap-1`}>
+    <span className={`flex w-full min-w-0 flex-col gap-1 ${width} ${wide ? "col-span-2" : ""}`}>
       <span className="text-[11px] font-medium text-faint">{label}</span>
       {children}
     </span>
@@ -153,7 +154,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
   const history = Array.isArray(f.history) ? f.history : [];
   const confidence = confidenceText(f.confidence);
   return (
-    <div className="grid grid-cols-1 gap-x-6 gap-y-5 p-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-6 gap-y-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <SeverityTag severity={f.severity} />
@@ -188,9 +189,9 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           <dt className="text-[11.5px] text-faint">Workload</dt>
           <dd className="text-[12px] text-fg">{workloadName(f.workload)}</dd>
           <dt className="text-[11.5px] text-faint">Agent</dt>
-          <dd className="font-mono text-[11px] break-all text-fg">{f.agent}</dd>
+          <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg">{f.agent}</dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
-          <dd className="flex min-w-0 items-center break-all">
+          <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
             <RunLink run={f.run} />
           </dd>
           {f.owner?.name && (
@@ -204,13 +205,13 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           )}
           <dt className="text-[11.5px] text-faint">Reported</dt>
           <dd className="tnum text-[12px] text-fg" title={f.created_at}>
-            {shortWhen(f.created_at)}
+            {stamp(f.created_at)}
           </dd>
           {f.updated_at && (
             <>
               <dt className="text-[11.5px] text-faint">Updated</dt>
               <dd className="tnum text-[12px] text-fg" title={f.updated_at}>
-                {shortWhen(f.updated_at)}
+                {stamp(f.updated_at)}
               </dd>
             </>
           )}
@@ -228,7 +229,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
                       <span className="min-w-0 text-[12px] font-medium break-words text-fg underline decoration-line-strong underline-offset-2">{e.label || `Entry ${e.entry}`}</span>
                       {e.kind && <Tag>{e.kind}</Tag>}
                     </span>
-                    <span className="font-mono text-[10.5px] break-all text-faint">
+                    <span className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">
                       run {e.run} · entry {e.entry}
                     </span>
                   </DrillLink>
@@ -259,7 +260,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
                   <span className="text-[11px] text-faint">
                     {h.by ? `${h.by} · ` : ""}
                     <span className="tnum" title={h.at}>
-                      {shortWhen(h.at)}
+                      {stamp(h.at)}
                     </span>
                   </span>
                   {h.note && <span className="text-[12px] leading-[1.5] break-words text-mist">{h.note}</span>}
@@ -290,7 +291,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
       href={href}
       onClose={onClose}
       subtitle={
-        <span className="font-mono text-[10.5px] break-all">
+        <span className="font-mono text-[10.5px] [overflow-wrap:anywhere]">
           {id}
           {shown ? ` · ${shown.agent}` : ""}
         </span>
@@ -323,12 +324,15 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
 
 function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: string | null; onOpen: (id: string) => void }) {
   return (
-    <div className="af-list af-list-tall overflow-x-auto">
-      <table className="w-full min-w-[920px] border-collapse text-[11.5px]">
+    // Below 1024px each row is a card: the title on top, then a line per column. The list then scrolls with the page.
+    // From 1024px to 1440px, beside the sidebar, the Agent and Run columns step out (the agent mostly repeats the
+    // workload) and the run sits under the finding's title, so every column is on screen with no sideways scroll.
+    <TableScroll stack="md" className="af-list af-list-tall max-lg:max-h-none!">
+      <table className="w-full border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line bg-raise/55 text-left text-[10.5px] text-faint">
             {HEAD.map((h, i) => (
-              <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"}`}>
+              <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"} ${h === "Agent" || h === "Run" ? "max-[1440px]:hidden" : ""}`}>
                 {h}
               </th>
             ))}
@@ -340,7 +344,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
               <td className="px-4 py-2">
                 <SeverityTag severity={f.severity} />
               </td>
-              <td className="max-w-[420px] px-3 py-2">
+              <td data-label="" className="max-w-[420px] min-w-[240px] px-3 py-2 max-lg:order-first max-lg:max-w-none max-lg:min-w-0">
                 {/* Keeps its href for a new tab; a plain click opens the finding over the list. */}
                 <Link
                   href={findingHref(f.id)}
@@ -356,24 +360,29 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                 >
                   {f.title || f.id}
                 </Link>
-                <div className="font-mono text-[10.5px] break-all text-faint">{f.id}</div>
+                <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
+                {f.run && (
+                  <div className="mt-0.5 hidden text-[10.5px] lg:max-[1440px]:block">
+                    <RunLink run={f.run} />
+                  </div>
+                )}
               </td>
               <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>
               <td className="px-3 py-2">
                 <FindingStatusMark status={f.status} />
               </td>
-              <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim">{f.agent}</td>
-              <td className="px-3 py-2 whitespace-nowrap">
+              <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden">{f.agent}</td>
+              <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
                 <RunLink run={f.run} />
               </td>
               <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
-                {shortWhen(f.created_at)}
+                {stamp(f.created_at)}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }
 
@@ -462,10 +471,11 @@ function FindingsPage() {
       </GroupHeader>
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3 elev-1">
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <span className="flex flex-col gap-1">
+        {/* On a phone: Whose and Search take a row each, the four picks two to a row. */}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:flex sm:flex-wrap sm:items-end sm:gap-x-4">
+          <span className="col-span-2 flex flex-col gap-1">
             <span className="text-[11px] font-medium text-faint">Whose</span>
-            <span className="flex h-8 items-center rounded-md border border-line bg-canvas p-0.5" role="radiogroup" aria-label="Whose findings">
+            <span className="flex h-10 items-center rounded-md border border-line bg-canvas p-0.5 sm:h-8" role="radiogroup" aria-label="Whose findings">
               {SCOPES.map((s) => (
                 <button
                   key={s.id}
@@ -476,7 +486,7 @@ function FindingsPage() {
                   disabled={s.off}
                   title={s.title}
                   onClick={() => filter({ scope: s.id === "all" ? null : s.id })}
-                  className={`focusable h-full rounded-[5px] px-2.5 text-[11.5px] font-medium whitespace-nowrap ${s.off ? "cursor-not-allowed text-ghost" : scope === s.id ? "cursor-pointer bg-surface text-fg elev-1" : "cursor-pointer text-faint hover:text-fg"}`}
+                  className={`focusable h-full flex-1 rounded-[5px] px-2.5 text-[11.5px] sm:flex-none font-medium whitespace-nowrap ${s.off ? "cursor-not-allowed text-ghost" : scope === s.id ? "cursor-pointer bg-surface text-fg elev-1" : "cursor-pointer text-faint hover:text-fg"}`}
                 >
                   {s.label}
                   {s.off && <span className="ml-1 text-[10px] font-normal">not built</span>}
@@ -484,13 +494,13 @@ function FindingsPage() {
               ))}
             </span>
           </span>
-          <Filter label="Workload" width="w-44">
+          <Filter label="Workload" width="sm:w-44">
             <Pick value={workload} onChange={(v) => filter({ workload: v || null })} aria-label="Workload" options={[{ value: "", label: "Every workload" }, ...WORKLOADS.map((w) => ({ value: w.id as string, label: w.name }))]} />
           </Filter>
-          <Filter label="Severity" width="w-36">
+          <Filter label="Severity" width="sm:w-36">
             <Pick value={severity} onChange={(v) => filter({ severity: v || null })} aria-label="Severity" options={[{ value: "", label: "Every severity" }, ...SEVERITIES.map((s) => ({ value: s as string, label: SEVERITY_META[s].label }))]} />
           </Filter>
-          <Filter label="Status" width="w-36">
+          <Filter label="Status" width="sm:w-36">
             <Pick
               value={status}
               onChange={(v) => filter({ status: v || null })}
@@ -498,12 +508,12 @@ function FindingsPage() {
               options={[{ value: "", label: "Every status" }, ...FINDING_STATUSES.map((s) => ({ value: s as string, label: FINDING_STATUS_META[s].label })), ...(status && !FINDING_STATUSES.includes(status as FindingStatus) ? [{ value: status, label: findingStatusMeta(status).label }] : [])]}
             />
           </Filter>
-          <Filter label="Agent" width="w-44">
+          <Filter label="Agent" width="sm:w-44">
             <Pick value={agent} onChange={(v) => filter({ agent: v || null })} aria-label="Agent" options={[{ value: "", label: "Every agent" }, ...agentOptions.map((a) => ({ value: a, label: a }))]} />
             {agentsError && <span className="text-[10.5px] leading-[1.4] text-err" title={agentsError}>The agents could not be read.</span>}
           </Filter>
-          <Filter label="Search" width="w-52">
-            <span className="flex h-8 items-center">
+          <Filter label="Search" width="sm:w-52" wide>
+            <span className="flex h-9 items-center sm:h-8">
               <SearchBox value={q} onChange={setQ} placeholder="Title, id, run or agent" width="w-full" />
             </span>
           </Filter>
@@ -533,8 +543,9 @@ function FindingsPage() {
       )}
 
       {answer?.state === "ok" && (
-        <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-5" aria-label="Findings by severity">
-          {SEVERITIES.map((s) => {
+        // Three over two on a phone (six tracks: the first three take two each, the last two three each), five in a row from 640px.
+        <div className="grid grid-cols-6 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-5" aria-label="Findings by severity">
+          {SEVERITIES.map((s, i) => {
             const on = severity === s;
             return (
               <button
@@ -543,7 +554,7 @@ function FindingsPage() {
                 aria-pressed={on}
                 title={on ? "Show every severity" : `Show only ${SEVERITY_META[s].label.toLowerCase()}`}
                 onClick={() => filter({ severity: on ? null : s })}
-                className={`focusable -mr-px -mb-px flex cursor-pointer flex-col items-start gap-1.5 border-r border-b border-line px-3 py-2.5 text-left hover:bg-raise/50 ${on ? "bg-raise/80" : ""}`}
+                className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col items-start gap-1.5 border-r border-b border-line px-3 py-2.5 text-left hover:bg-raise/50 sm:col-span-1 ${i < 3 ? "col-span-2" : "col-span-3"} ${on ? "bg-raise/80" : ""}`}
               >
                 <SeverityTag severity={s} />
                 <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{count(counts[s])}</span>
@@ -636,12 +647,15 @@ export function FindingsDrill({ href }: { href: string }) {
         <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title="No finding matches" />}</div>
       )}
       {shown.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-[11.5px]">
+        // Below 1024px each finding is a card of "label: value" lines. From 1024px, in the modal's width, the Agent and
+        // Run columns step out (the agent mostly repeats the workload) and the run sits under the finding's title, so
+        // every column is in the modal with no sideways scroll.
+        <TableScroll stack="md">
+          <table className="w-full border-collapse text-[11.5px]">
             <thead className="sticky top-0 z-10 bg-surface">
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 {["Severity", "Finding", ...(workload ? [] : ["Workload"]), "Status", "Agent", "Run", "Reported"].map((h, i) => (
-                  <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"}`}>
+                  <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"} ${h === "Agent" || h === "Run" ? "lg:hidden" : ""}`}>
                     {h}
                   </th>
                 ))}
@@ -653,7 +667,7 @@ export function FindingsDrill({ href }: { href: string }) {
                   <td className="px-4 py-2">
                     <SeverityTag severity={f.severity} />
                   </td>
-                  <td className="max-w-[360px] px-3 py-2">
+                  <td data-label="" className="max-w-[360px] min-w-[220px] px-3 py-2 max-lg:order-first max-lg:max-w-none max-lg:min-w-0">
                     <Link
                       href={findingHref(f.id)}
                       prefetch={false}
@@ -668,24 +682,29 @@ export function FindingsDrill({ href }: { href: string }) {
                     >
                       {f.title || f.id}
                     </Link>
-                    <div className="font-mono text-[10.5px] break-all text-faint">{f.id}</div>
+                    <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
+                    {f.run && (
+                      <div className="mt-0.5 hidden text-[10.5px] lg:block">
+                        <RunLink run={f.run} />
+                      </div>
+                    )}
                   </td>
                   {!workload && <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>}
                   <td className="px-3 py-2">
                     <FindingStatusMark status={f.status} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim">{f.agent}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim lg:hidden">{f.agent}</td>
+                  <td className="px-3 py-2 whitespace-nowrap lg:hidden">
                     <RunLink run={f.run} />
                   </td>
                   <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
-                    {shortWhen(f.created_at)}
+                    {stamp(f.created_at)}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {answer?.state === "ok" && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-[11px] text-faint">

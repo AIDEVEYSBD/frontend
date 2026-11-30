@@ -218,10 +218,10 @@ function DeploymentRow({ d }: { d: Deployment }) {
         </span>
       )}
       <Mono className="w-full text-[9.5px] text-ghost">
-        {d.id}
-        {d.decision ? ` · decision ${d.decision}` : ""}
-        {d.eval_run ? ` · eval ${d.eval_run}` : ""}
-        {d.review ? ` · review ${d.review}` : ""}
+        <span className="whitespace-nowrap">{d.id}</span>
+        {d.decision ? <>{" · "}<span className="whitespace-nowrap">decision {d.decision}</span></> : null}
+        {d.eval_run ? <>{" · "}<span className="whitespace-nowrap">eval {d.eval_run}</span></> : null}
+        {d.review ? <>{" · "}<span className="whitespace-nowrap">review {d.review}</span></> : null}
       </Mono>
     </li>
   );
@@ -716,7 +716,7 @@ function AgentLifecycle({ agent, digest }: { agent: string; digest: string | nul
         {versionOptions.length > 1 && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] text-faint">Drawn for</span>
-            <div className="w-80">
+            <div className="w-full sm:w-80">
               <Pick
                 value={spineDigest}
                 onChange={(d) => router.push(`/lifecycle?agent=${encodeURIComponent(agent)}${d ? `&digest=${encodeURIComponent(d)}` : ""}`, { scroll: false })}
@@ -846,7 +846,7 @@ function IndexPeek({ a }: { a: AgentSummary }) {
   return (
     <div className="flex flex-col gap-3 p-4">
       {a.description && <p className="max-w-[100ch] text-[12.5px] leading-[1.6] text-dim">{a.description}</p>}
-      <div className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3">
         <div className={cell}>
           <span className="text-[10.5px] text-faint">Production runs</span>
           <span className="flex flex-wrap items-center gap-2 text-[12.5px] text-fg">
@@ -864,7 +864,7 @@ function IndexPeek({ a }: { a: AgentSummary }) {
         <div className={cell}>
           <span className="text-[10.5px] text-faint">State</span>
           <span className="flex flex-wrap items-center gap-2">
-            {retired ? <Status tone="neutral">Retired</Status> : deployedV !== null ? <Status tone="ok">Deployed</Status> : <Status tone="queue">Not deployed</Status>}
+            {retired ? <Status tone="neutral">Retired</Status> : deployedV !== null ? <Status tone="ok">Deployed</Status> : <Status tone="neutral">Not deployed</Status>}
             {!retired && <Tag>{a.autonomy ? `declares ${a.autonomy}` : "declares no tier"}</Tag>}
           </span>
         </div>
@@ -900,7 +900,7 @@ export function LifecycleIndexView({ agents }: { agents: AgentSummary[] }) {
               ) : deployedV !== null ? (
                 <Status tone="ok">Production runs version {deployedV}</Status>
               ) : (
-                <Status tone="queue">Not deployed</Status>
+                <Status tone="neutral">Not deployed</Status>
               )}
               {!retired && a.version !== null && a.version !== undefined && deployedV !== null && a.version !== deployedV && <Tag tone="warn">draft version {a.version}</Tag>}
               {!retired && <Tag>{a.autonomy ? `declares ${a.autonomy}` : "declares no tier"}</Tag>}

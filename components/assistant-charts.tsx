@@ -226,7 +226,7 @@ export function AssistantChart({ spec }: { spec: ChartSpec }) {
             <div key={i} className="flex flex-col gap-0.5 bg-surface px-3 py-2">
               <span className="tnum text-[18px] leading-none font-semibold tracking-[-0.02em]">{String(k.value)}</span>
               <span className="text-[10.5px] text-faint">{k.label}</span>
-              {k.sub && <span className="truncate text-[9.5px] text-ghost">{k.sub}</span>}
+              {k.sub && <span className="text-[10px] leading-[1.35] break-words text-dim">{k.sub}</span>}
             </div>
           ))}
         </div>
@@ -368,11 +368,17 @@ export function BlockChart({
               </text>
             ) : null,
           )}
+          {/* Only the first series is filled, from its colour at the line to nothing at the base: two fills would mix. */}
+          <defs>
+            <linearGradient id={`fill${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={colours[0]} stopOpacity={0.28} />
+              <stop offset="1" stopColor={colours[0]} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
           {runs.map((rs, k) => (
             <g key={k}>
-              {rs.filter((r) => r.length > 1).map((r, j) => (
-                <path key={`a${j}`} d={area(r)} fill={colours[k]} fillOpacity={series.length > 1 ? 0.08 : 0.12} />
-              ))}
+              {k === 0 &&
+                rs.filter((r) => r.length > 1).map((r, j) => <path key={`a${j}`} d={area(r)} fill={`url(#fill${uid})`} />)}
               {rs.filter((r) => r.length > 1).map((r, j) => (
                 <path key={`l${j}`} d={line(r)} fill="none" stroke={colours[k]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               ))}
@@ -411,7 +417,7 @@ export function BlockChart({
               <span key={k} className="flex items-center gap-1.5 text-dim">
                 <span className="h-0.5 w-2.5 shrink-0 rounded-full" style={{ background: colours[k] }} />
                 <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                <span className={`tnum font-semibold ${s.values[at] === null ? "font-normal text-ghost italic" : "text-fg"}`}>{s.values[at] === null ? "none" : fmt(s.values[at] as number)}</span>
+                <span className={`tnum font-semibold ${s.values[at] === null ? "font-normal text-dim italic" : "text-fg"}`}>{s.values[at] === null ? "none" : fmt(s.values[at] as number)}</span>
               </span>
             ))}
           </div>
@@ -431,18 +437,15 @@ export function BlockChart({
 
   return (
     <div className="flex flex-col gap-1.5">
-      {series.length > 1 ? (
-        <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[10.5px] text-dim">
-          {series.map((s, k) => (
-            <span key={k} className="flex items-center gap-1.5">
-              <span className="h-[3px] w-3.5 rounded-full" style={{ background: colours[k] }} />
-              {s.label}
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className="text-[10.5px] font-medium text-dim">{series[0]?.label}</span>
-      )}
+      {/* Every series is named beside its colour, one series as much as two. */}
+      <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[10.5px] text-dim">
+        {series.map((s, k) => (
+          <span key={k} className="flex items-center gap-1.5">
+            <span className="h-[3px] w-3.5 shrink-0 rounded-full" style={{ background: colours[k] }} />
+            {s.label}
+          </span>
+        ))}
+      </span>
       <div ref={box} tabIndex={0} onKeyDown={key} onBlur={() => setAt(null)} className="focusable relative min-w-0" style={{ minHeight: height }}>
         {body}
       </div>

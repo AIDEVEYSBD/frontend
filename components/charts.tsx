@@ -265,9 +265,9 @@ export function RankBar({
           key={d.label}
           onClick={onPick ? () => onPick(d.label) : undefined}
           role={onPick ? "button" : undefined}
-          className={`grid grid-cols-[minmax(96px,1fr)_2fr_auto] items-center gap-3 border-b border-line py-2 last:border-0 ${onPick ? "focusable -mx-1 cursor-pointer rounded-sm px-1 hover:bg-raise/60" : ""}`}
+          className={`grid grid-cols-[minmax(96px,1fr)_minmax(0,1.4fr)_auto] items-center gap-3 border-b border-line py-2 last:border-0 ${onPick ? "focusable -mx-1 cursor-pointer rounded-sm px-1 hover:bg-raise/60" : ""}`}
         >
-          <span className="truncate text-[12px] text-mist">{d.label}</span>
+          <span className="truncate text-[12px] text-mist" title={d.label}>{d.label}</span>
           <span className="flex h-3.5 items-center">
             <span
               className="h-full rounded-[2px]"
@@ -409,9 +409,9 @@ export function Donut({
 
       <div className="flex min-w-0 flex-col gap-1.5">
         {data.map((d) => (
-          <div key={d.label} onClick={onPick ? () => onPick(d.label) : undefined} role={onPick ? "button" : undefined} className={`flex items-center gap-2 ${onPick ? "focusable -mx-1 cursor-pointer rounded-sm px-1 hover:bg-raise/60" : ""}`}>
+          <div key={d.label} onClick={onPick ? () => onPick(d.label) : undefined} role={onPick ? "button" : undefined} className={`flex items-center gap-2 ${onPick ? "focusable -mx-1 cursor-pointer rounded-sm px-1 hover:bg-raise/60 max-sm:min-h-8" : ""}`}>
             <span className="size-2 shrink-0 rounded-[2px]" style={{ background: d.color }} />
-            <span className="grow truncate text-[12px] text-mist">{d.label}</span>
+            <span className="grow truncate text-[12px] text-mist" title={d.label}>{d.label}</span>
             <span className="tnum font-mono text-[11px] text-dim">
               {Math.round((d.value / total) * 100)}%
             </span>

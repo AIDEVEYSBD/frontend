@@ -5,7 +5,8 @@ import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink } from "./drill";
-import { AttentionLinks } from "./attention";
+import { AttentionLinks, budgetFigures } from "./attention";
+import { stamp as whenStamp } from "@/lib/when";
 import { agentHref } from "@/lib/agent-link";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
@@ -33,7 +34,7 @@ import {
   type RunMeasure,
   type ToolMeasure,
 } from "./overview-data";
-import { Card, CardFigure, Facts, FigureTile, FootNote, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
+import { Card, CardFigure, Facts, FigureBand, FigureTile, FootNote, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 
 /**
  * Overview: what the estate is doing and what needs a person, on one screen.
@@ -121,10 +122,11 @@ function personDrill(f: EstateFigures, win: Win) {
   };
 }
 
-const dateTime = (iso: string | null | undefined) => {
-  const t = iso ? Date.parse(iso) : NaN;
-  return Number.isNaN(t) ? "" : new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-};
+/** The console's one date format (lib/when.ts): "23 Nov 2026, 11:02 UTC". */
+const dateTime = (iso: string | null | undefined) => whenStamp(iso);
+/** What tells one waiting item from another of the same kind: its figures (a budget row) and its run's own suffix. */
+const needSubject = (n: { run: string; item?: Parameters<typeof budgetFigures>[0] | null }) =>
+  [n.item ? budgetFigures(n.item) : "", n.run ? `run …${n.run.split("-").pop()}` : ""].filter(Boolean).join(" · ");
 const LINK = "focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg";
 
 /** An open item of the attention queue, as the queue holds it: what it is, who and which run, how long, and what clears it. */
@@ -136,7 +138,8 @@ function NeedDetail({ need }: { need: Need }) {
       <Facts
         rows={[
           ["Kind", <Status key="k" tone={need.tone}>{need.kind}</Status>],
-          ["What happened", a.detail],
+          // A budget row says its figures; the platform's sentence (amounts as 1e-06) is the title.
+          ["What happened", budgetFigures(a) ? <span key="w" className="tnum" title={a.detail || undefined}>{budgetFigures(a)}</span> : a.detail ? <span key="w" className="line-clamp-2" title={a.detail}>{a.detail}</span> : ""],
           ["Agent", a.agent ? <DrillLink key="a" href={agentHref(a.agent)} className={LINK}>{a.agent}</DrillLink> : ""],
           ["Run", a.run ? <DrillLink key="r" href={`/runs?id=${encodeURIComponent(a.run)}`} className={`${LINK} font-mono text-[11px] break-all`}>{a.run}</DrillLink> : ""],
           ["Open for", need.age === null ? "age unknown" : `${fmtAge(need.age)}${a.since ? ` · since ${dateTime(a.since)}` : ""}`],
@@ -265,8 +268,7 @@ function Overview() {
       )}
 
       {/* ── figures ── */}
-      <div className="@container">
-        <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface elev-1 @min-[460px]:grid-cols-3 @min-[760px]:grid-cols-5">
+      <FigureBand>
           <FigureTile
             label="Runs"
             chip={chip}
@@ -312,8 +314,7 @@ function Overview() {
             sub={sub(!f?.spend.calls ? "no model call in this window" : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
             drill={f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> }}
           />
-        </div>
-      </div>
+      </FigureBand>
 
       {/* ── rankings, then latency, failures and what needs a person: three across, two across on a narrow window, one on a phone ── */}
       <div className="@container">
@@ -463,15 +464,20 @@ function Overview() {
             ) : (
               <ul className="flex flex-col px-4 py-1">
                 {needs.slice(0, 5).map((n) => {
-                  const face = "focusable -mx-2 grid h-9 grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 hover:bg-raise/50";
+                  const face = "focusable -mx-2 grid min-h-9 grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 py-1 hover:bg-raise/50";
+                  // Items of one kind share their sentence: a second line says what tells each apart (its figures, its run).
+                  const subject = needSubject(n);
                   const inner = (
                     <>
-                      <span className="min-w-0 overflow-hidden">
+                      <span className="min-w-0 overflow-hidden" title={n.kind}>
                         <Status tone={n.tone}>{n.kind}</Status>
                       </span>
-                      <span className="truncate text-[12px] text-mist" title={`${n.title}${n.agent ? ` · ${n.agent}` : ""}`}>
-                        {n.title}
-                        {n.agent && <span className="text-faint"> · {n.agent}</span>}
+                      <span className="flex min-w-0 flex-col" title={`${n.title}${n.agent ? ` · ${n.agent}` : ""}${n.run ? ` · ${n.run}` : ""}`}>
+                        <span className="truncate text-[12px] text-mist">
+                          {n.title}
+                          {n.agent && <span className="text-faint"> · {n.agent}</span>}
+                        </span>
+                        {subject && <span className="tnum truncate font-mono text-[10.5px] text-faint">{subject}</span>}
                       </span>
                       <span className="tnum text-right font-mono text-[11px] text-dim">{n.age === null ? "age unknown" : fmtAge(n.age)}</span>
                     </>

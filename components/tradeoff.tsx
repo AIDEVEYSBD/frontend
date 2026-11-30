@@ -1,5 +1,7 @@
 "use client";
 
+import { CAT } from "./charts";
+
 /**
  * The optimizing triangle, as a reusable glyph.
  *
@@ -9,6 +11,15 @@
  * centre means no evidence on that axis. Used by the control pane (per
  * model, over the estate) and by evals (per model, over one benchmark).
  */
+
+/**
+ * One colour per model, the same in every chart that draws it on a page (the model mix's bar and dots, the triangles
+ * and their bars): the models, in id order, take the categorical colours in turn. Pass every model the page draws.
+ */
+export function modelColours(ids: Iterable<string>): Map<string, string> {
+  const sorted = [...new Set(ids)].sort();
+  return new Map(sorted.map((id, i) => [id, CAT[i % CAT.length]]));
+}
 
 export interface TradeoffScore {
   cost: number | null;

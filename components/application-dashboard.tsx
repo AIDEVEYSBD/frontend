@@ -259,14 +259,14 @@ export function ApplicationDashboard({ id }: { id: string }) {
     <div className="min-h-full" data-hue="blue">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
         <header className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-col gap-1.5">
-            <span className="flex items-center gap-2 text-[11px] text-faint">
-              <Link href="/applications" className="focusable hover:text-fg">Applications</Link>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="flex min-w-0 items-center gap-2 text-[11px] text-faint">
+              <Link href="/applications" className="focusable hover:text-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Applications</Link>
               <span>/</span>
               <Mono className="text-[10.5px]">{app.id}</Mono>
             </span>
             <span className="flex flex-wrap items-center gap-3">
-              <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-fg">{app.name}</h1>
+              <h1 className="text-[21px] font-semibold tracking-[-0.02em] break-words text-fg sm:text-[22px]">{app.name}</h1>
               <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
               <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
               {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
@@ -294,13 +294,13 @@ export function ApplicationDashboard({ id }: { id: string }) {
               </p>
             )}
           </div>
-          <span className="grow" />
-          <div className="flex flex-col items-end gap-1">
+          <span className="grow max-sm:hidden" />
+          <div className="flex flex-col items-end gap-1 max-sm:items-start">
             <span className="text-[10.5px] text-faint">Window</span>
             <WindowPick value={win} onChange={setWin} />
           </div>
           {!removed && (
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               {app.class === "chatbot" && (
                 <Button variant="solid" tone="ink" href={`/chat?app=${encodeURIComponent(app.id)}`}>
                   Chat with it
@@ -335,18 +335,29 @@ export function ApplicationDashboard({ id }: { id: string }) {
               aria-pressed={drill?.kind === "kpi" && drill.which === t.id}
               className={`focusable -mr-px -mb-px flex cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${drill?.kind === "kpi" && drill.which === t.id ? "bg-raise/80" : "hover:bg-raise/50"}`}
             >
-              <span className="truncate text-[10.5px] text-faint">{t.label}</span>
-              <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]" style={t.tone && t.id !== "cost" ? { color: `var(--color-${t.tone})` } : undefined}>{t.value}</span>
-              <span className={`truncate text-[10px] ${t.id === "cost" && t.tone ? "text-warn" : "text-ghost"}`}>{t.sub}</span>
+              {/* The figure stays plain; a tone is a dot beside the label. */}
+              <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint">
+                {t.tone && t.id !== "cost" && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--color-${t.tone})` }} />}
+                <span className="truncate">{t.label}</span>
+              </span>
+              <span
+                className={`tnum flex h-[22px] items-center leading-none font-semibold tracking-[-0.02em] text-fg ${/^[\d$<…]/.test(t.value) ? "text-[22px]" : "truncate text-[15px]"}`}
+                title={t.value}
+              >
+                {t.value}
+              </span>
+              <span className={`line-clamp-2 text-[10px] leading-[1.35] break-words ${t.id === "cost" && t.tone ? "text-warn" : "text-ghost"}`} title={t.sub}>
+                {t.sub}
+              </span>
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.3fr_1fr]">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-[1.3fr_1fr]">
           {/* ── screened by control ── */}
           <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-            <div className="flex w-full items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
-              <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Screened hits by control</span>
+            <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
+              <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Screened hits by control</span>
               <span className="text-[11px] leading-[1.55] text-faint">screener matches on prompts and replies · click a control</span>
             </div>
             <div className="p-4">
@@ -378,8 +389,8 @@ export function ApplicationDashboard({ id }: { id: string }) {
 
           {/* ── model mix ── */}
           <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-            <div className="flex w-full items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
-              <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Model mix</span>
+            <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
+              <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Model mix</span>
               <span className="text-[11px] leading-[1.55] text-faint">calls by model, with their cost</span>
             </div>
             <div className="flex flex-col gap-3 p-4">
@@ -390,10 +401,10 @@ export function ApplicationDashboard({ id }: { id: string }) {
                   <Donut data={models.map((m, i) => ({ label: m.model, value: m.completions, color: CAT[i % CAT.length] }))} size={120} onPick={(label) => setDrill({ kind: "model", model: label })} />
                   <div className="flex flex-col border-t border-line pt-2">
                     {models.map((m, i) => (
-                      <button key={m.model} type="button" onClick={() => setDrill({ kind: "model", model: m.model })} className="focusable flex items-center gap-2 rounded-sm px-1 py-1 text-left hover:bg-raise/60">
+                      <button key={m.model} type="button" onClick={() => setDrill({ kind: "model", model: m.model })} className="focusable flex items-center gap-2 rounded-sm px-1 py-1 text-left hover:bg-raise/60 max-sm:min-h-8">
                         <span className="size-2 shrink-0 rounded-[2px]" style={{ background: CAT[i % CAT.length] }} />
-                        <Mono className="grow truncate text-[11px] text-mist">{m.model}</Mono>
-                        <span className="tnum text-[10.5px] text-faint">
+                        <span className="min-w-0 grow truncate" title={m.model}><Mono className="text-[11px] text-mist">{m.model}</Mono></span>
+                        <span className="tnum shrink-0 text-right text-[10.5px] text-faint">
                           {m.completions} · {tokens(m.tokens.in + m.tokens.out)} tokens · {costLine(m.cost, m.unpriced)}
                         </span>
                       </button>
@@ -410,8 +421,8 @@ export function ApplicationDashboard({ id }: { id: string }) {
 
         {/* ── conversations ── */}
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-          <div className="flex w-full items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
-            <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Conversations</span>
+          <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
+            <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Conversations</span>
             <span className="text-[11px] leading-[1.55] text-faint">
               {convs ? `${convs.length} last active within ${win} · open one to replay it, masked` : "reading…"}
             </span>
@@ -447,8 +458,8 @@ export function ApplicationDashboard({ id }: { id: string }) {
           <div className="flex flex-col gap-3 p-4">
             {open.turns.length === 0 && <p className="text-[11.5px] text-faint">No call is on the record for this conversation.</p>}
             {open.turns.map((t, i) => (
-              <div key={`${t.completion}-${t.role}-${i}`} className={`flex gap-3 ${t.role === "assistant" ? "rounded-md border border-line bg-raise/40 p-3" : ""}`}>
-                <span className={`w-20 shrink-0 pt-0.5 text-[10.5px] font-medium ${ROLE_TONE[t.role]}`}>{ROLE_LABEL[t.role]}</span>
+              <div key={`${t.completion}-${t.role}-${i}`} className={`flex gap-1 sm:gap-3 max-sm:flex-col ${t.role === "assistant" ? "rounded-md border border-line bg-raise/40 p-3" : ""}`}>
+                <span className={`shrink-0 pt-0.5 text-[10.5px] font-medium sm:w-20 ${ROLE_TONE[t.role]}`}>{ROLE_LABEL[t.role]}</span>
                 <div className="flex min-w-0 grow flex-col gap-1">
                   <span className="flex flex-wrap items-center gap-2 text-[10.5px] text-faint">
                     <span>{when(t.at)}</span>
@@ -479,7 +490,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
           subtitle="Its key is revoked at once; its records stay."
           onClose={() => !busy && setRemoving(false)}
         >
-          <div className="flex justify-end gap-2 p-4">
+          <div className="flex flex-wrap justify-end gap-2 p-4">
             <Button variant="solid" tone="err" size="sm" disabled={busy} onClick={() => setRemoving(false)}>
               Keep it
             </Button>
@@ -502,10 +513,10 @@ export function ApplicationDashboard({ id }: { id: string }) {
 
 function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { rows: ConversationRow[]; loaded: boolean; failed?: string; opening: string; onOpen: (id: string) => void }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="af-scroll-x">
       <DrillTable
         columns={[
-          { label: "Conversation", cell: (c) => <span className="flex flex-col"><Mono className="text-[11px] text-fg">{c.id}</Mono><span className="text-[10px] text-ghost">{opening === c.id ? "opening…" : c.kept ? "a person's chat" : "named by the application"}</span></span> },
+          { label: "Conversation", cell: (c) => <span className="flex flex-col"><span title={c.id}><Mono className="text-[11px] break-all text-fg">{c.id}</Mono></span><span className="text-[10px] text-ghost">{opening === c.id ? "opening…" : c.kept ? "a person's chat" : "named by the application"}</span></span> },
           { label: "Principal", cell: (c) => <span className="text-dim">{c.principal || <span className="text-ghost">none named</span>}</span> },
           { label: "Started", cell: (c) => <span className="whitespace-nowrap text-dim">{when(c.started)}</span> },
           { label: "Last", cell: (c) => <span className="whitespace-nowrap text-dim">{when(c.last)}</span> },
@@ -518,6 +529,7 @@ function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { row
         rows={rows}
         keyOf={(c) => c.id}
         onRow={(c) => onOpen(c.id)}
+        stack="md"
         empty={failed ? `The conversations could not be read: ${failed}` : loaded ? "No conversation was active in this window." : "Reading…"}
       />
     </div>

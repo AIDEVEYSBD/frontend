@@ -2,7 +2,7 @@
 import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
 
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DrillLink, DrillModal } from "./drill";
 import { DriftBody } from "./drift";
@@ -136,7 +136,7 @@ function DependenciesInner() {
                   role="radio"
                   aria-checked={win === w}
                   onClick={() => setWin(w)}
-                  className={`focusable rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] transition-colors ${win === w ? "bg-ink text-on-ink" : "bg-surface text-faint hover:text-fg"}`}
+                  className={`focusable rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] transition-colors max-sm:min-h-8 max-sm:px-2.5 max-sm:text-[11px] ${win === w ? "bg-ink text-on-ink" : "bg-surface text-faint hover:text-fg"}`}
                 >
                   {w}
                 </button>
@@ -191,13 +191,15 @@ function Legend() {
   );
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-faint">
-      <span className="flex items-center gap-1.5">{line(undefined, STROKE.line)} declared and seen</span>
-      <span className="flex items-center gap-1.5">{line("4 4", STROKE.line)} declared, not seen in the window</span>
-      <span className="flex items-center gap-1.5">{line(undefined, STROKE.warn)} seen, not declared by any spec</span>
-      <span className="flex items-center gap-1.5">{line(undefined, STROKE.err)} calls through it failed or were refused</span>
-      <span className="flex items-center gap-1.5">
-        <span className="size-2 rounded-[2px] bg-ok" /> healthy <span className="ml-1 size-2 rounded-[2px] bg-warn" /> degraded, paused, pending
-        <span className="ml-1 size-2 rounded-[2px] bg-err" /> failing, blocked, changed <span className="ml-1 size-2 rounded-[2px] bg-line-strong" /> idle
+      <span className="flex items-center gap-1.5 max-sm:hidden">{line(undefined, STROKE.line)} declared and seen</span>
+      <span className="flex items-center gap-1.5 max-sm:hidden">{line("4 4", STROKE.line)} declared, not seen in the window</span>
+      <span className="flex items-center gap-1.5 max-sm:hidden">{line(undefined, STROKE.warn)} seen, not declared by any spec</span>
+      <span className="flex items-center gap-1.5 max-sm:hidden">{line(undefined, STROKE.err)} calls through it failed or were refused</span>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-[2px] bg-ok" /> healthy</span>
+        <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-[2px] bg-warn" /> degraded, paused, pending</span>
+        <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-[2px] bg-err" /> failing, blocked, changed</span>
+        <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-[2px] bg-line-strong" /> idle</span>
       </span>
     </div>
   );
@@ -289,8 +291,8 @@ export function MapView({ map, picked, lit, onPick, quiet = false }: { map: DepM
 
   return (
     <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line bg-surface">
-      <div ref={host} className="relative grid min-w-[880px] grid-cols-4 gap-x-16 px-10 py-4">
-        <svg className="pointer-events-none absolute inset-0 z-0" width={geom.w} height={geom.h} viewBox={`0 0 ${Math.max(1, geom.w)} ${Math.max(1, geom.h)}`} aria-hidden>
+      <div ref={host} className="relative grid grid-cols-1 gap-y-5 px-4 py-4 sm:min-w-[960px] sm:grid-cols-4 sm:gap-x-16 sm:gap-y-0 sm:px-10">
+        <svg className="pointer-events-none absolute inset-0 z-0 max-sm:hidden" width={geom.w} height={geom.h} viewBox={`0 0 ${Math.max(1, geom.w)} ${Math.max(1, geom.h)}`} aria-hidden>
           {paths.map((p) =>
             p ? <path key={p.key} d={p.d} fill="none" stroke={STROKE[p.look.tone]} strokeWidth={p.width} strokeDasharray={p.look.dash} strokeLinecap="round" opacity={p.opacity} /> : null,
           )}
@@ -317,6 +319,17 @@ export function MapView({ map, picked, lit, onPick, quiet = false }: { map: DepM
   );
 }
 
+/** A node's name with a line break allowed only after a "-", "." or "_", so a long id wraps at its parts and never mid-token. */
+function breakAtSeparators(text: string): ReactNode {
+  const parts = text.split(/(?<=[-._])/);
+  return parts.length < 2 ? text : parts.map((p, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {p}
+    </Fragment>
+  ));
+}
+
 function NodePill({ node: n, picked, lit, dim, onPick }: { node: DepNode; picked: boolean; lit: boolean; dim: boolean; onPick: () => void }) {
   const h = healthOf(n.health);
   const { title, subtitle } = nodeTitle(n);
@@ -331,12 +344,12 @@ function NodePill({ node: n, picked, lit, dim, onPick }: { node: DepNode; picked
         picked ? "border-ink shadow-[var(--shadow-2)]" : lit ? "border-err-line" : "border-line hover:border-line-strong"
       } ${lit && !picked ? "ring-2 ring-err/30" : ""} ${dim ? "opacity-35" : "opacity-100"}`}
     >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`size-2 shrink-0 rounded-[2px] ${DOT[h.tone]}`} />
-        <span className="min-w-0 truncate text-[12px] font-medium text-fg">{title}</span>
+      <span className="flex min-w-0 items-start gap-1.5">
+        <span className={`mt-[5px] size-2 shrink-0 rounded-[2px] ${DOT[h.tone]}`} />
+        <span className="min-w-0 text-[12px] leading-[18px] font-medium break-words text-fg">{breakAtSeparators(title)}</span>
         <span className="grow" />
         {n.count > 0 && (
-          <span className={`tnum shrink-0 font-mono text-[10px] ${n.failures ? "text-err" : "text-faint"}`}>
+          <span className={`tnum shrink-0 font-mono text-[10px] leading-[18px] ${n.failures ? "text-err" : "text-faint"}`}>
             {n.count}
             {n.failures ? `/${n.failures}✕` : ""}
           </span>
@@ -361,9 +374,9 @@ function EdgeRows({ title, rows, byId, onPick, empty }: { title: string; rows: {
         const look = edgeLook(e);
         return (
           <span key={`${e.from}>${e.to}:${e.kind}`} className="flex flex-col gap-0.5 border-t border-line/60 px-4 py-1.5">
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="shrink-0 text-[10.5px] text-faint">{EDGE_KIND_TEXT[e.kind]}</span>
-              <button type="button" onClick={() => onPick(other)} className="focusable min-w-0 cursor-pointer truncate rounded-sm text-[12px] font-medium text-fg hover:underline">
+              <button type="button" onClick={() => onPick(other)} className="focusable min-w-0 cursor-pointer rounded-sm text-left text-[12px] font-medium break-words text-fg hover:underline max-sm:min-h-8">
                 {n ? nodeTitle(n).title : other}
               </button>
               {n && <span className="shrink-0 text-[10px] text-ghost">{KIND_ONE[n.kind]}</span>}
@@ -382,7 +395,7 @@ function EdgeRows({ title, rows, byId, onPick, empty }: { title: string; rows: {
 
 /** A link with the looks of a small solid neutral Button: for a drill-down that keeps its href (open in a new tab). */
 const LINK_BUTTON =
-  "focusable inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95";
+  "focusable inline-flex h-7 max-sm:h-8 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95";
 
 /** A node's kind and name, as a modal's title. */
 function NodeHeading({ node, id }: { node: DepNode | null; id: string }) {
@@ -438,7 +451,7 @@ function NodeDetail({
           </span>
           <span className="text-ghost">{node.declared && node.observed ? "declared and seen" : node.declared ? "declared only" : "seen only"}</span>
         </span>
-        <span className="tnum font-mono truncate text-[10px] text-ghost">{node.id}</span>
+        <span className="tnum font-mono text-[10px] break-all text-ghost">{node.id}</span>
         {agent && (
           <span className="flex flex-wrap gap-1.5 pt-1">
             <DrillLink href={`/drift?agent=${encodeURIComponent(agent)}`} title={`Drift · ${agent}`} size="xl" modal={() => <DriftBody agent={agent} />} className={LINK_BUTTON}>
@@ -595,7 +608,7 @@ export function BlastView({ blast: b, byId, onPick }: { blast: BlastRadius; byId
       {b.agents.length === 0 && <span className="px-4 pb-2 text-[11px] text-ghost">No agent depends on it.</span>}
       {b.agents.map((a) => (
         <span key={a.id} className="flex flex-col gap-0.5 border-t border-line/60 px-4 py-1.5">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => onPick(a.id)} className="focusable cursor-pointer rounded-sm text-[12px] font-medium text-fg hover:underline">
               {a.agent}
             </button>
@@ -608,8 +621,8 @@ export function BlastView({ blast: b, byId, onPick }: { blast: BlastRadius; byId
       {b.runs_in_flight.length === 0 && <span className="px-4 pb-2 text-[11px] text-ghost">None in flight.</span>}
       {b.runs_in_flight.map((r) => (
         <span key={r.run} className="flex flex-col gap-0.5 border-t border-line/60 px-4 py-1.5">
-          <span className="flex min-w-0 items-center gap-2">
-            <DrillLink href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[11px] text-fg hover:underline">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <DrillLink href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 rounded-sm font-mono text-[11px] break-all text-fg hover:underline">
               {r.run}
             </DrillLink>
             <Status tone="run">{r.state}</Status>

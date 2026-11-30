@@ -12,8 +12,7 @@ import { PeerDrill } from "./breakers";
 import { Banner } from "./overlays";
 import { useDismiss } from "./dismiss";
 import { Sparkline } from "./data";
-import { CAT } from "./charts";
-import { TriangleGlyph, bestOf, logScore } from "./tradeoff";
+import { TriangleGlyph, bestOf, logScore, modelColours } from "./tradeoff";
 import { Icon } from "./builder/icons";
 import { SpanDetail, Waterfall, useTrace, type Span } from "./waterfall";
 import { explainControl } from "@/lib/guardrails";
@@ -44,6 +43,7 @@ import { RunSourceTag } from "./run-source";
 import { JobsList } from "./jobs";
 import { runSourceOf } from "@/lib/api/l6";
 import { AttentionPanel } from "./attention";
+import { shortReason } from "./overview-parts";
 import { FleetBar, FleetPanel, LockdownBanner, LockdownSwitch, liveTotal, useAgentList, useFleet, useLockdown } from "./operate";
 import { VersionHistory } from "./versions";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
@@ -563,6 +563,9 @@ export function Control() {
   // A card on its own window gets its own cut of the same ledger.
   const cut = useCallback((card: string): ControlData | null => (estate && cardWin[card] ? rewindow(estate, now, cardWin[card]!) : data), [estate, now, cardWin, data]);
   const wf = (card: string): Win => cardWin[card] ?? win;
+  // Each model's one colour on this page, from every model the estate read names, so a card on another window and a
+  // drill-down draw a model in the same colour as the model mix and the triangles.
+  const modelColour = useMemo(() => modelColours([...(estate?.models ?? []).map((m) => m.model), ...(estate?.runs ?? []).flatMap((r) => r.byModel.map((b) => b.model))]), [estate]);
   const tile = (card: string, w?: Win) => (w ? setCardWin((c) => ({ ...c, [card]: w })) : setCardWin((c) => ({ ...c, [card]: nextWin(wf(card)) })));
 
   const open = useCallback((d: Drill) => {
@@ -691,10 +694,10 @@ export function Control() {
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
       {/* ── Header ── */}
       <div className="flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-3">
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-fg">Control</h1>
-            <span className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-fg sm:text-[22px]">Control</h1>
+            <span className="flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1">
               {locked ? (
                 <span className="relative flex size-2">
                   <span className="absolute inline-flex size-2 animate-ping rounded-full bg-err opacity-60" />
@@ -708,7 +711,7 @@ export function Control() {
               ) : (
                 <span className={`size-2 rounded-full ${off ? "bg-faint" : "bg-ok"}`} />
               )}
-              <span className={`text-[11.5px] font-medium ${locked ? "text-err" : "text-dim"}`}>{statusLine}</span>
+              <span className={`min-w-0 text-[11.5px] font-medium break-words ${locked ? "text-err" : "text-dim"}`}>{statusLine}</span>
             </span>
           </div>
           <p className="max-w-[64ch] text-[12.5px] leading-[1.55] text-dim">
@@ -716,18 +719,23 @@ export function Control() {
           </p>
         </div>
         <span className="grow" />
-        <span className="flex flex-col items-end gap-1">
-          <span className="text-[10px] text-faint">Page window · click a tile&rsquo;s window to override it</span>
-          <WindowPick value={win} onChange={setWin} />
-        </span>
-        <LogExport />
-        <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
-        {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
-          <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
-            <span className="size-1.5 rounded-[2px] bg-on-solid" />
-            Kill all runs
-          </Button>
-        )}
+        {/* The toolbar wraps as one block: beside the title when it fits, under it when not; on a phone the window sits above the actions. */}
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <span className="flex flex-col items-start gap-1 max-sm:basis-full">
+            <span className="text-[10px] text-faint">Page window · click a tile&rsquo;s window to override it</span>
+            <WindowPick value={win} onChange={setWin} />
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            <LogExport />
+            <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
+            {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
+              <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
+                <span className="size-1.5 rounded-[2px] bg-on-solid" />
+                Kill all runs
+              </Button>
+            )}
+          </span>
+        </div>
       </div>
 
       {estateAnswer && estateAnswer.state === "pending" && (
@@ -784,7 +792,7 @@ export function Control() {
           win={wf("time")} onWin={() => tile("time")} spark={cut("time")?.days.map((d) => d.avgMs ?? 0)} active={drill?.kind === "kpi" && drill.which === "time"}
           onOpen={() => open({ kind: "kpi", which: "time" })} />
         <Kpi off={off} label="Guardrail denials" value={cut("denials")?.totals ? String(cut("denials")!.totals.denials7d) : "…"} sub="click for the rule that fired"
-          win={wf("denials")} onWin={() => tile("denials")} tone={cut("denials")?.totals.denials7d ? "warn" : undefined} spark={cut("denials")?.days.map((d) => d.denials)}
+          win={wf("denials")} onWin={() => tile("denials")} tone={cut("denials")?.totals.denials7d ? "err" : undefined} spark={cut("denials")?.days.map((d) => d.denials)}
           active={drill?.kind === "kpi" && drill.which === "denials"} onOpen={() => open({ kind: "kpi", which: "denials" })} />
         <Kpi off={off} label="Kills" value={cut("kills")?.totals ? String(cut("kills")!.totals.kills7d) : "…"} sub="operator decisions"
           win={wf("kills")} onWin={() => tile("kills")} tone={cut("kills")?.totals.kills7d ? "err" : undefined} spark={cut("kills")?.days.map((d) => d.kills)}
@@ -812,7 +820,7 @@ export function Control() {
         <div className="af-list overflow-x-auto">
           <div className="min-w-[720px]">
             <div data-sticky className="grid grid-cols-[minmax(140px,1fr)_repeat(6,minmax(64px,80px))] items-center gap-1 border-b border-line px-4 py-1.5">
-              <span className="text-[10.5px] font-semibold text-dim">Agent</span>
+              <span className="self-stretch text-[10.5px] font-semibold text-dim max-md:sticky max-md:left-0 max-md:z-[1] max-md:-ml-4 max-md:flex max-md:items-center max-md:bg-surface max-md:pl-4 max-md:shadow-[inset_-1px_0_0_var(--color-line)]">Agent</span>
               {STAGE_NAMES.map((st) => (
                 <span key={st} className="flex flex-col items-center gap-0.5 text-center">
                   <Label>{STAGE_LABEL[st]}</Label>
@@ -829,10 +837,13 @@ export function Control() {
                   key={a.id}
                   className={`grid w-full grid-cols-[minmax(140px,1fr)_repeat(6,minmax(64px,80px))] items-center gap-1 border-b border-line px-4 py-1.5 last:border-b-0 hover:bg-raise/30 ${retired ? "opacity-70" : ""}`}
                 >
-                  <Button size="sm" variant="solid" tone="neutral" className="max-w-full justify-self-start" onClick={() => open({ kind: "agent", id: a.id })}>
-                    <span className="min-w-0 truncate">{a.name}</span>
-                    {retired && <span className="ml-1 text-[10px] text-faint">retired</span>}
-                  </Button>
+                  {/* Below 768px the stages scroll sideways under the agent's name, which stays at the left edge. */}
+                  <span className="flex min-w-0 self-stretch items-center max-md:sticky max-md:left-0 max-md:z-[1] max-md:-ml-4 max-md:bg-surface max-md:pr-1 max-md:pl-4 max-md:shadow-[inset_-1px_0_0_var(--color-line)]">
+                    <Button size="sm" variant="solid" tone="neutral" className="max-w-full" title={a.name} onClick={() => open({ kind: "agent", id: a.id })}>
+                      <span className="min-w-0 truncate">{a.name}</span>
+                      {retired && <span className="ml-1 text-[10px] text-faint">retired</span>}
+                    </Button>
+                  </span>
                   {STAGE_NAMES.map((name, i) => {
                     const st = stages.find((x) => x.stage === name);
                     const on = Boolean(st?.lit);
@@ -858,7 +869,7 @@ export function Control() {
                         onMouseLeave={() => setStageHint(null)}
                         onFocus={() => setStageHint(`${a.name} · ${hint}`)}
                         onBlur={() => setStageHint(null)}
-                        className="focusable flex cursor-pointer items-center justify-center rounded-sm py-1.5 transition-colors hover:bg-raise/70"
+                        className="focusable flex cursor-pointer items-center justify-center rounded-sm py-1.5 transition-colors hover:bg-raise/70 max-sm:min-h-8"
                       >
                         <span className={`h-px w-4 ${i === 0 ? "opacity-0" : on && prev ? "bg-ok/60" : "bg-line"}`} />
                         <span className={`size-2.5 shrink-0 rounded-[3px] border transition-transform ${deployAsk === a.id && name === "deployed" ? "animate-pulse border-run bg-run" : dot}`} />
@@ -889,7 +900,7 @@ export function Control() {
       </section>
       </>)}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* ── The fleet controls without the estate read: every agent, its hold, its runs in flight ── */}
         {!data && (
           <FleetPanel
@@ -917,6 +928,7 @@ export function Control() {
             meta={selected.size ? "pause, resume, drain or kill the agents ticked" : "click a row; tick rows for a fleet action"}
             right={
               selected.size > 0 ? (
+                <span className="flex max-w-full [&>span]:flex-wrap [&>span]:justify-end [&>span]:gap-y-1.5">
                 <FleetBar
                   agents={[...selected]}
                   names={(id) => data?.agents.find((a) => a.id === id)?.name ?? id}
@@ -930,12 +942,14 @@ export function Control() {
                     reloadFleet();
                   }}
                 />
+                </span>
               ) : undefined
             }
           />
-          <div className="max-h-[560px] overflow-auto">
-            <div className="min-w-[860px]">
-              <div className="sticky top-0 z-10 grid grid-cols-[28px_minmax(170px,1.4fr)_96px_120px_130px_86px_86px_72px] items-center gap-3 border-b border-line bg-surface px-4 py-2">
+          {/* Below 1024px the table scrolls sideways inside this box, with the agent's name held at the left edge. */}
+          <div className="max-h-[560px] overflow-auto overscroll-x-contain">
+            <div className="min-w-[726px]">
+              <div className="sticky top-0 z-10 grid grid-cols-[28px_minmax(120px,1.4fr)_84px_96px_128px_56px_72px_48px] items-center gap-2.5 border-b border-line bg-surface px-3 py-2">
                 <Checkbox
                   aria-label="Select every agent"
                   checked={Boolean(data?.agents.length) && selected.size === data?.agents.length}
@@ -943,7 +957,14 @@ export function Control() {
                   onChange={(on) => setSelected(on ? new Set((data?.agents ?? []).map((a) => a.id)) : new Set())}
                 />
                 {["Agent", "Status", "Benchmark", "Health · last 14", "Avg time", `Spend · ${win}`, ""].map((h, i) => (
-                  <span key={i} className={`text-[11px] font-semibold text-dim ${i === 4 || i === 5 ? "text-right" : ""}`}>{h}</span>
+                  <span
+                    key={i}
+                    className={`text-[11px] font-semibold whitespace-nowrap text-dim ${i === 4 || i === 5 ? "text-right" : ""} ${
+                      i === 0 ? "max-lg:sticky max-lg:left-0 max-lg:z-[1] max-lg:-mx-1.5 max-lg:self-stretch max-lg:bg-surface max-lg:px-1.5 max-lg:py-0.5 max-lg:shadow-[inset_-1px_0_0_var(--color-line)]" : ""
+                    }`}
+                  >
+                    {h}
+                  </span>
                 ))}
               </div>
 
@@ -954,7 +975,7 @@ export function Control() {
                   tabIndex={0}
                   onClick={() => open({ kind: "agent", id: a.id })}
                   onKeyDown={(e) => e.key === "Enter" && open({ kind: "agent", id: a.id })}
-                  className={`focusable grid cursor-pointer grid-cols-[28px_minmax(170px,1.4fr)_96px_120px_130px_86px_86px_72px] items-center gap-3 border-b border-line px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-raise/50 ${
+                  className={`group focusable grid cursor-pointer grid-cols-[28px_minmax(120px,1.4fr)_84px_96px_128px_56px_72px_48px] items-center gap-2.5 border-b border-line px-3 py-3 text-left transition-colors last:border-b-0 hover:bg-raise/50 ${
                     drill?.kind === "agent" && drill.id === a.id ? "bg-raise/70" : selected.has(a.id) ? "bg-raise/40" : ""
                   }`}
                 >
@@ -972,8 +993,19 @@ export function Control() {
                       }
                     />
                   </span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-[13px] font-semibold text-fg">{a.name}</span>
+                  {/* Held at the left edge while the row scrolls below 1024px; a solid fill of the row's own shade so nothing shows through. */}
+                  <span
+                    className={`flex min-w-0 flex-col gap-0.5 max-lg:sticky max-lg:left-0 max-lg:z-[1] max-lg:-mx-1.5 max-lg:self-stretch max-lg:justify-center max-lg:px-1.5 max-lg:shadow-[inset_-1px_0_0_var(--color-line)] ${
+                      drill?.kind === "agent" && drill.id === a.id
+                        ? "max-lg:bg-[color-mix(in_srgb,var(--color-raise)_70%,var(--color-surface))]"
+                        : selected.has(a.id)
+                          ? "max-lg:bg-[color-mix(in_srgb,var(--color-raise)_40%,var(--color-surface))]"
+                          : "max-lg:bg-surface max-lg:group-hover:bg-[color-mix(in_srgb,var(--color-raise)_50%,var(--color-surface))]"
+                    }`}
+                    title={`${a.name} · ${a.id}`}
+                  >
+                    {/* The name wraps whole (the hash at its end tells same-named agents apart); the id line stays one line, id first. */}
+                    <span className="text-[13px] leading-snug font-semibold break-words text-fg">{a.name}</span>
                     <span className="truncate font-mono text-[10px] text-faint">
                       {a.id} · {a.nodes} node{a.nodes === 1 ? "" : "s"} · {a.runs7d} run{a.runs7d === 1 ? "" : "s"} · {win}
                     </span>
@@ -1045,8 +1077,11 @@ export function Control() {
                         onMouseLeave={() => setTickHint(null)}
                         onFocus={() => setTickHint(`${a.name} · run ${tk.state} · ${ago(tk.at)}`)}
                         onBlur={() => setTickHint(null)}
-                        className={`focusable h-3.5 w-[6px] cursor-pointer rounded-[1.5px] transition-transform hover:scale-y-125 ${DOT_BG[tk.state] ?? "bg-line-strong"}`}
-                      />
+                        className="group/tick focusable flex h-3.5 w-[6px] cursor-pointer items-center max-sm:h-8"
+                      >
+                        {/* The tick is drawn 14px high; on a phone the button around it is a 32px touch target. */}
+                        <span className={`block h-3.5 w-full rounded-[1.5px] transition-transform group-hover/tick:scale-y-125 ${DOT_BG[tk.state] ?? "bg-line-strong"}`} />
+                      </button>
                     ))}
                   </span>
 
@@ -1131,8 +1166,8 @@ export function Control() {
         </section>
         </>)}
 
-        {/* ── Right rail: what needs a person, and what is running ── */}
-        <div className="flex flex-col gap-4">
+        {/* ── Right rail: what needs a person, and what is running. Two columns between 768 and 1280, one beside the estate above. ── */}
+        <div className="grid grid-cols-1 content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
           {data && (<>
           {/* Live now */}
           <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
@@ -1261,7 +1296,7 @@ export function Control() {
             <PanelHead title="Guardrails" meta={`policy in action, ${win}`} />
             <div className={off ? "hidden" : "grid grid-cols-3 divide-x divide-line"}>
               {[
-                { label: "Denials", value: t?.denials7d ?? 0, tone: t?.denials7d ? "text-warn" : "text-fg", drill: "denials" as const },
+                { label: "Denials", value: t?.denials7d ?? 0, tone: t?.denials7d ? "text-err" : "text-fg", drill: "denials" as const },
                 { label: "Kills", value: t?.kills7d ?? 0, tone: t?.kills7d ? "text-err" : "text-fg", drill: "kills" as const },
                 { label: "Gates answered", value: t?.gatesAnswered ?? 0, tone: "text-fg", drill: "gates" as const },
               ].map((g) => (
@@ -1309,7 +1344,7 @@ export function Control() {
 
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead title="Model mix" meta={`${wf("mix")} — click a model`} right={<WindowPick value={wf("mix")} onChange={(w) => tile("mix", w)} inherited={!cardWin.mix} />} />
-          <ModelMix off={off} models={cut("mix")?.models ?? []} onPick={(id) => open({ kind: "model", id })} selected={drill?.kind === "model" ? drill.id : null} />
+          <ModelMix off={off} models={cut("mix")?.models ?? []} colours={modelColour} onPick={(id) => open({ kind: "model", id })} selected={drill?.kind === "model" ? drill.id : null} />
         </section>
 
         {/* The intake: what external systems have posted, and who is draining it */}
@@ -1334,6 +1369,7 @@ export function Control() {
             models={data?.models ?? []}
             runs={data?.runs ?? []}
             agents={data?.agents ?? []}
+            colours={modelColour}
             selected={drill?.kind === "model" ? drill.id : null}
             onPick={(id) => open({ kind: "model", id })}
           />
@@ -1452,8 +1488,9 @@ export function Control() {
                     >
                       <span className="flex flex-col gap-1 pt-0.5">
                         {data.posture.ungated.slice(0, 4).map((u, i) => (
-                          <Button key={i} size="sm" variant="quiet" className="max-w-full self-start font-mono" onClick={() => open({ kind: "agent", id: u.agent })}>
-                            <span className="min-w-0 truncate">
+                          // The whole chip wraps (tool name and risk are never cut), each part kept whole at the " · " joins.
+                          <Button key={i} size="sm" variant="quiet" className="h-auto! max-w-full justify-start! self-start py-1 text-left font-mono whitespace-normal! max-sm:h-auto!" title={`${u.agent} · ${u.node} · ${u.tool} · ${u.risk}${u.conditional ? " · gated under a condition" : ""}`} onClick={() => open({ kind: "agent", id: u.agent })}>
+                            <span className="min-w-0 leading-[1.45] break-words">
                               {u.agent} · {u.node} · {u.tool} · {u.risk}
                               {u.conditional ? " · gated under a condition" : ""}
                             </span>
@@ -1525,6 +1562,7 @@ export function Control() {
           stack={stack}
           level={0}
           data={data}
+          colours={modelColour}
           onCloseFrom={closeFrom}
           onOpen={open}
           onKill={askKill}
@@ -1762,7 +1800,7 @@ function LogExport() {
         Export logs
       </Button>
       {open && (
-        <div className="absolute top-full right-0 z-40 mt-1.5 flex w-72 flex-col overflow-hidden rounded-md border border-line bg-surface elev-3 af-pop">
+        <div className="absolute top-full right-0 z-40 mt-1.5 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-md border border-line bg-surface elev-3 af-pop max-sm:right-auto max-sm:left-0">
           <a
             href="/api/logs"
             download
@@ -1827,17 +1865,18 @@ function StoppingBadge({ kill }: { kill: KillInfo }) {
 
 function PanelHead({ title, meta, right, pulse }: { title: string; meta?: string; right?: React.ReactNode; pulse?: boolean }) {
   return (
-    <div data-hue={hueFor(title)} className="flex h-9 shrink-0 items-center gap-2 border-b border-line bg-raise/55 px-3">
-      <span className="text-[12px] font-semibold">{title}</span>
-      {pulse && (
-        <span className="relative flex size-2">
-          <span className="absolute inline-flex size-2 animate-ping rounded-full bg-run opacity-60" />
-          <span className="relative inline-flex size-2 rounded-full bg-run" />
-        </span>
-      )}
-      {meta && <span className="truncate text-[11px] text-faint">{meta}</span>}
-      <span className="grow" />
-      {right}
+    <div data-hue={hueFor(title)} className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-raise/55 px-3 py-1">
+      <span className="flex min-w-0 flex-[1_1_8rem] items-center gap-2">
+        <span className="shrink-0 text-[12px] font-semibold whitespace-nowrap">{title}</span>
+        {pulse && (
+          <span className="relative flex size-2 shrink-0">
+            <span className="absolute inline-flex size-2 animate-ping rounded-full bg-run opacity-60" />
+            <span className="relative inline-flex size-2 rounded-full bg-run" />
+          </span>
+        )}
+        {meta && <span className="min-w-0 truncate text-[11px] text-faint" title={meta}>{meta}</span>}
+      </span>
+      {right && <span className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 whitespace-nowrap">{right}</span>}
     </div>
   );
 }
@@ -1895,7 +1934,7 @@ function Kpi({
               e.stopPropagation();
               onWin?.();
             }}
-            className="focusable rounded-[3px] border border-line bg-canvas px-1 font-mono text-[9px] leading-[14px] text-dim hover:border-line-strong hover:text-fg"
+            className="focusable relative rounded-[3px] border border-line bg-canvas px-1 font-mono text-[9px] leading-[14px] text-dim before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] hover:border-line-strong hover:text-fg sm:before:hidden"
           >
             {win}
           </button>
@@ -1916,7 +1955,7 @@ function Kpi({
           <Sparkline points={spark} tone={tone ?? "run"} width={52} height={16} area={false} />
         )}
       </span>
-      <span className="truncate text-[10px] text-ghost">{off ? "\u00a0" : sub}</span>
+      <span className="truncate text-[10px] text-ghost" title={off ? undefined : sub}>{off ? "\u00a0" : sub}</span>
     </div>
   );
 }
@@ -1995,6 +2034,7 @@ function ActivityChart({
 
 function ModelMix({
   models,
+  colours,
   selected,
   onPick,
   off = false,
@@ -2002,6 +2042,8 @@ function ModelMix({
   /** The estate was not read: the panel says what it holds, and shows no figure. */
   off?: boolean;
   models: ModelRow[];
+  /** Each model's one colour on the page (`modelColours`), shared with the triangles. */
+  colours: Map<string, string>;
   selected: string | null;
   onPick: (id: string) => void;
 }) {
@@ -2016,8 +2058,7 @@ function ModelMix({
           <span
             key={m.model}
             title={`${m.model} · ${fmtTokens(m.tokens)} tokens`}
-            className="bg-run"
-            style={{ width: `${Math.max(1.5, (m.tokens / total) * 100)}%` }}
+            style={{ width: `${Math.max(1.5, (m.tokens / total) * 100)}%`, background: colours.get(m.model) ?? "var(--t-fg-4)" }}
           />
         ))}
       </div>
@@ -2035,7 +2076,7 @@ function ModelMix({
               selected === m.model ? "bg-raise/80" : "hover:bg-raise/50"
             }`}
           >
-            <span className="size-1.5 shrink-0 rounded-[2px] bg-run" />
+            <span className="size-2 shrink-0 rounded-[2px]" style={{ background: colours.get(m.model) ?? "var(--t-fg-4)" }} />
             <span className="min-w-0 grow truncate font-mono text-[11px] text-fg">{m.model}</span>
             <span className="tnum shrink-0 text-[10.5px] text-dim">{fmtTokens(m.tokens)}</span>
             <span className={`tnum min-w-14 shrink-0 text-right text-[10.5px] ${m.unpricedCalls ? "text-warn" : "text-mist"}`}>{partialCost(m.cost, m.unpricedCalls)}</span>
@@ -2066,6 +2107,7 @@ function Drawer({
   stack,
   level,
   data,
+  colours,
   onCloseFrom,
   onOpen,
   onKill,
@@ -2075,6 +2117,8 @@ function Drawer({
   stack: Drill[];
   level: number;
   data: ControlData;
+  /** Each model's one colour on the page (`modelColours`). */
+  colours: Map<string, string>;
   /** Shut this level and every level above it. */
   onCloseFrom: (level: number) => void;
   onOpen: (d: Drill) => void;
@@ -2090,7 +2134,7 @@ function Drawer({
   // Why the trace was not read, in the platform's words: a failed read is never "no journal".
   const traceFailure = !traceAnswer ? "" : traceAnswer.state === "pending" ? `not built: ${traceAnswer.door.method} ${traceAnswer.door.path}` : traceAnswer.state === "error" ? traceAnswer.message : "";
   const refusals = useRefusals(drill.kind === "kpi" && drill.which === "denials", data.window);
-  const { title, body } = renderDrill(drill, data, onOpen, onKill, killing, trace, traceState, refusals, onAnswer, traceFailure);
+  const { title, body } = renderDrill(drill, data, onOpen, onKill, killing, trace, traceState, refusals, onAnswer, traceFailure, colours);
   return (
     <DrillModal title={title} href={drillHref(drill, data)} size="md" onClose={() => onCloseFrom(level)}>
       {body}
@@ -2100,6 +2144,7 @@ function Drawer({
           stack={stack}
           level={level + 1}
           data={data}
+          colours={colours}
           onCloseFrom={onCloseFrom}
           onOpen={onOpen}
           onKill={onKill}
@@ -2266,7 +2311,9 @@ function renderDrill(
   refusals: { rows: Refusal[]; total: number; error: string } | null,
   onAnswer: (runId: string) => void,
   traceFailure = "",
+  colours: Map<string, string> = new Map(),
 ): { title: string; body: React.ReactNode } {
+  const dot = (model: string) => <span className="size-2 shrink-0 rounded-[2px]" style={{ background: colours.get(model) ?? "var(--t-fg-4)" }} />;
   // The drills stand behind production's figures: a canary's shadow runs are in none of them.
   const runs = productionRuns(data.runs);
 
@@ -2345,13 +2392,13 @@ function renderDrill(
           <Fact k="Tokens" v={`${fmtTokens(r.tokens.in)} in · ${fmtTokens(r.tokens.out)} out`} />
           <Fact k="Calls" v={`${r.modelCalls} model · ${r.toolCalls} tool`} />
           {r.artifacts > 0 && <Fact k="Artifacts" v={String(r.artifacts)} />}
-          {r.denials > 0 && <Fact k="Guardrail denials" v={String(r.denials)} tone="text-warn" />}
+          {r.denials > 0 && <Fact k="Guardrail denials" v={String(r.denials)} tone="text-err" />}
           {r.byModel.length > 0 && (
             <div className="border-b border-line px-4 py-2.5">
               <span className="text-[11px] font-semibold text-dim">By model</span>
               {r.byModel.map((b) => (
                 <div key={b.model} className="mt-1.5 flex items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-[2px] bg-run" />
+                  {dot(b.model)}
                   <span className="min-w-0 grow truncate font-mono text-[10.5px] text-mist">{b.model}</span>
                   <span className="tnum text-[10.5px] text-dim">{fmtTokens(b.in + b.out)}</span>
                   <span className={`tnum min-w-14 text-right text-[10.5px] ${b.unpricedCalls ? "text-warn" : "text-mist"}`}>{partialCost(b.cost, b.unpricedCalls)}</span>
@@ -2417,7 +2464,7 @@ function renderDrill(
           <Fact
             k="Status"
             v={
-              a.active > 0 ? <Status tone="run">{a.active} live</Status> : a.deployed_at ? <Status tone="ok">Deployed {ago(a.deployed_at)}</Status> : <Status tone="queue">Saved, not deployed</Status>
+              a.active > 0 ? <Status tone="run">{a.active} live</Status> : a.deployed_at ? <Status tone="ok">Deployed {ago(a.deployed_at)}</Status> : <Status tone="neutral">Saved, not deployed</Status>
             }
           />
           <Fact
@@ -2458,7 +2505,7 @@ function renderDrill(
               <span className="text-[11px] font-semibold text-dim">Models this agent used</span>
               {[...costByModel.entries()].map(([m, agg]) => (
                 <div key={m} className="mt-1.5 flex items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-[2px] bg-run" />
+                  {dot(m)}
                   <span className="min-w-0 grow truncate font-mono text-[10.5px] text-mist">{m}</span>
                   <span className="tnum text-[10.5px] text-dim">{fmtTokens(agg.tokens)}</span>
                   <span className={`tnum min-w-14 text-right text-[10.5px] ${agg.unpriced ? "text-warn" : "text-mist"}`}>{partialCost(agg.cost, agg.unpriced)}</span>
@@ -2500,7 +2547,7 @@ function renderDrill(
         <div className="flex flex-col">
           <Fact k="Runs" v={String(d?.runs ?? 0)} />
           <Fact k="Cost" v={d ? partialCost(d.cost, d.unpricedCalls) : "—"} tone={d?.unpricedCalls ? "text-warn" : undefined} />
-          {(d?.denials ?? 0) > 0 && <Fact k="Denials" v={String(d!.denials)} tone="text-warn" />}
+          {(d?.denials ?? 0) > 0 && <Fact k="Denials" v={String(d!.denials)} tone="text-err" />}
           {(d?.kills ?? 0) > 0 && <Fact k="Kills" v={String(d!.kills)} tone="text-err" />}
           <Fact k="Avg time" v={fmtMs(d?.avgMs ?? null)} />
           <RunList runs={dayRuns} onOpen={onOpen} empty="A quiet day — no runs recorded." />
@@ -2605,7 +2652,7 @@ function renderDrill(
               <span className="text-[11px] font-semibold text-dim">By model</span>
               {data.models.map((m) => (
                 <div key={m.model} className="mt-1.5 flex items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-[2px] bg-run" />
+                  {dot(m.model)}
                   <span className="min-w-0 grow truncate font-mono text-[10.5px] text-mist">{m.model}</span>
                   {m.unpricedCalls > 0 && <span className="text-[10px] text-warn">{unpricedLine(m.unpricedCalls)}</span>}
                   <span className="tnum w-14 text-right text-[10.5px] text-mist">{m.cost === null && m.unpricedCalls ? "no price set" : fmtCost(m.cost)}</span>
@@ -2786,6 +2833,7 @@ function TradeoffTriangle({
   models,
   runs,
   agents,
+  colours,
   selected,
   onPick,
   off = false,
@@ -2795,6 +2843,8 @@ function TradeoffTriangle({
   off?: boolean;
   /** Why no agent has a benchmark, in the platform's words (`not_built.evals`); "" when it names none. */
   evalsWhy?: string;
+  /** Each model's one colour on the page (`modelColours`), shared with the model mix. */
+  colours: Map<string, string>;
   models: ModelRow[];
   runs: RunRow[];
   agents: AgentRow[];
@@ -2806,7 +2856,7 @@ function TradeoffTriangle({
   // Accuracy needs a benchmark: with none in the answer for any agent, the platform's own reason is said (`evalsWhy`), never one written here.
   const evalsBuilt = agents.some((a) => a.evals !== null);
   const noEvals = evalsBuilt ? "no evals" : evalsWhy ? "not built" : "not in the answer";
-  const colorOf = new Map(corners.map((c, i) => [c.model, CAT[i % CAT.length]]));
+  const colorOf = colours;
   const ranked = [...corners].sort((a, b) => b.overall - a.overall || b.known - a.known);
   const short = (id: string) => id.split("/").pop() ?? id;
 
@@ -2890,7 +2940,7 @@ function TradeoffTriangle({
 
           <div className="flex flex-col">
             {ranked.map((c, i) => {
-              const color = colorOf.get(c.model)!;
+              const color = colorOf.get(c.model) ?? "var(--t-fg-4)";
               const badges = [
                 c.model === balanced && corners.length > 1 ? { t: "best balance", tone: "ok" as const } : null,
                 c.model === cheapest ? { t: "cheapest", tone: "neutral" as const } : null,
@@ -2916,14 +2966,16 @@ function TradeoffTriangle({
                   <TriangleGlyph score={c.score} color={color} size={96} />
 
                   <span className="flex min-w-0 flex-col gap-1.5">
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="tnum shrink-0 font-mono text-[10px] text-ghost">#{i + 1}</span>
-                      <span className="min-w-0 truncate font-mono text-[11.5px] font-medium text-fg" title={c.model}>
+                      <span className="min-w-0 font-mono text-[11.5px] font-medium break-all text-fg" title={c.model}>
                         {short(c.model)}
                       </span>
                       <span className="grow" />
                       {badges.map((b) => (
-                        <Tag key={b.t} tone={b.tone}>{b.t}</Tag>
+                        <span key={b.t} className="shrink-0 whitespace-nowrap">
+                          <Tag tone={b.tone}>{b.t}</Tag>
+                        </span>
                       ))}
                     </span>
 
@@ -2968,7 +3020,12 @@ type QueueData = QueueSummary;
 function QueuePanel({ queue, error, now }: { queue: QueueData | null; error: string; now: number }) {
   // Where outside systems post: the platform's own address (the session's machineOrigin), never the console's.
   const machine = useMachineOrigin();
-  if (!queue) return <p className="px-3 py-4 text-[12px] text-faint">{error ? `The trigger queue could not be read: ${error}` : "Reading the trigger queue…"}</p>;
+  if (!queue)
+    return (
+      <p className="px-3 py-4 text-[12px] text-faint" title={error ? `The trigger queue could not be read: ${error}` : undefined}>
+        {error ? (/^not built/i.test(error.trim()) ? "Not built." : `Not read: ${shortReason(error)}.`) : "Reading the trigger queue…"}
+      </p>
+    );
   const rows = Object.entries(queue.agents);
   const age = (iso: string | null | undefined) => {
     if (!iso) return "";

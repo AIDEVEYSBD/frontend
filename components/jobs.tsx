@@ -102,11 +102,13 @@ export function JobsListView({ jobs, onOpen }: { jobs: JobView[]; onOpen?: (job:
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-fg">{j.agent}</span>
               {j.run_id ? (
-                <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
-                  {j.job.slice(0, 8)}
-                </DrillLink>
+                <span title={j.job}>
+                  <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+                    {j.job.slice(0, 8)}
+                  </DrillLink>
+                </span>
               ) : (
-                <span className="font-mono text-ghost">{j.job.slice(0, 8)}</span>
+                <span className="font-mono text-ghost" title={j.job}>{j.job.slice(0, 8)}</span>
               )}
               <Status tone={TONE[meta.tone] ?? "neutral"}>{meta.label}</Status>
               {j.shadow && <Tag tone="queue">shadow</Tag>}
@@ -158,7 +160,7 @@ export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2 pb-1.5">
         <span className="text-[10px] text-faint">jobs{list ? ` · ${list.count} shown` : ""}</span>
         <span className="grow" />
-        <span className="flex items-center gap-0.5">
+        <span className="flex flex-wrap items-center gap-1">
           {["", ...JOB_STATUSES].map((s) => (
             <button
               key={s || "all"}
@@ -166,7 +168,7 @@ export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs
               onClick={() => setStatus(s)}
               aria-pressed={status === s}
               title={s ? JOB_STATUS_META[s as keyof typeof JOB_STATUS_META]?.means : "every status"}
-              className={`focusable cursor-pointer rounded-sm px-1.5 py-0.5 text-[10.5px] transition-colors ${status === s ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+              className={`focusable cursor-pointer rounded-sm border px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors max-sm:min-h-8 max-sm:px-2.5 ${status === s ? "border-transparent bg-ink text-on-ink" : "border-line bg-surface text-dim hover:bg-raise hover:text-fg"}`}
             >
               {s ? (JOB_STATUS_META[s as keyof typeof JOB_STATUS_META]?.label ?? s) : "all"}
             </button>

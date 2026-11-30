@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { PAGE_GROUPS, type PageGroup, type PageGroupId } from "@/lib/page-groups";
 
 /**
@@ -36,15 +36,31 @@ export function GroupHeader({
   children?: ReactNode;
 }) {
   const g: PageGroup = PAGE_GROUPS[group];
+  const strip = useRef<HTMLElement>(null);
+  // On a narrow screen the tabs scroll sideways in one row: bring the open one into view, by the strip's own
+  // scroll only (scrollIntoView would move the page too).
+  useEffect(() => {
+    const nav = strip.current;
+    const on = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!nav || !on) return;
+    const left = on.offsetLeft - nav.offsetLeft;
+    if (left < nav.scrollLeft || left + on.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, left - 16);
+  }, [tab]);
   return (
     <header className="flex flex-col gap-3" data-page-group={group}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-fg">{title ?? g.title}</h1>
+        <h1 className="min-w-0 text-[20px] font-semibold tracking-[-0.02em] break-words text-fg sm:text-[22px]">{title ?? g.title}</h1>
         {meta}
         <span className="grow" />
-        {actions && <span className="flex flex-wrap items-center gap-2">{actions}</span>}
+        {actions && <span className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</span>}
       </div>
-      <nav aria-label={`${g.title} sections`} className="flex flex-wrap gap-x-1 border-b border-line">
+      {/* One row that scrolls sideways when the tabs outgrow it. The rule under the row is an inset shadow, not a
+          border: a scrolling strip would clip the active tab's underline where it overlapped a border. */}
+      <nav
+        ref={strip}
+        aria-label={`${g.title} sections`}
+        className="af-no-scrollbar flex flex-nowrap gap-x-1 overflow-x-auto overflow-y-hidden overscroll-x-contain shadow-[inset_0_-1px_0_var(--color-line)]"
+      >
         {g.tabs.map((t) => {
           const on = t.id === tab;
           const href = subject && t.param ? `${t.href}?${t.param}=${encodeURIComponent(subject)}` : t.href;
@@ -53,7 +69,7 @@ export function GroupHeader({
               key={t.id}
               href={href}
               aria-current={on ? "page" : undefined}
-              className={`focusable -mb-px border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${
+              className={`focusable shrink-0 border-b-2 px-3 py-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
                 on ? "border-brand text-fg" : "border-transparent text-dim hover:border-line-strong hover:text-fg"
               }`}
             >

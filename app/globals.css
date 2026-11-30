@@ -762,6 +762,274 @@ header nav a[aria-current="page"] {
 }
 /* ── ABB brand end ── */
 
+/* ── responsive shared pieces start (components/ui.tsx TableScroll, components/drill.tsx DrillTable,
+   components/page-tabs.tsx). Opt-in classes for any table:
+     .af-scroll-x      on the wrapper: the table scrolls sideways inside it, never the page.
+     .af-sticky-first  on the wrapper: the first column stays in view while the rest scrolls.
+     .af-stack         on the <table> or its wrapper: below 640px each row becomes a card of "label: value" lines.
+     .af-stack-md      on the <table> or its wrapper: the same below 1024px.
+   Stacked rows take each label from the cell's data-label (TableScroll fills it from the header row; a cell
+   with no label, or an empty one, spans the card). ── */
+.af-scroll-x {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+/* :where() keeps these below the stacked-row rules, so a table that is both drops the sticky cell when it stacks. */
+:where(.af-sticky-first) :is(th, td):first-child:where(:not([colspan])) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  box-shadow: inset -1px 0 0 var(--color-line);
+}
+:where(.af-sticky-first) thead th:first-child {
+  z-index: 3;
+}
+/* A row that tints on hover tints its held first cell too (that cell is painted solid so scrolled cells pass under it).
+   Same weight as the rule above and after it; the stacked-row rules below still outrank it. */
+:where(.af-sticky-first tr[class*="hover:bg-"]:hover) > :is(th, td):first-child {
+  background: color-mix(in srgb, var(--color-raise) 45%, var(--color-surface));
+}
+/* The navigation drawer below 1024px slides in from the edge it belongs to. */
+@keyframes af-drawer-in {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
+.af-drawer-in {
+  animation: af-drawer-in 180ms var(--ease-out) both;
+}
+/* A row of tabs, or any strip, that scrolls sideways on a narrow screen with no scrollbar drawn. */
+.af-no-scrollbar {
+  scrollbar-width: none;
+}
+.af-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+/* Inside a strip that clips, the focus ring is drawn inside the item so it is never cut off. */
+.af-no-scrollbar .focusable:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 639.98px) {
+  :is(table.af-stack, .af-stack table) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  :is(table.af-stack, .af-stack table) > thead {
+    display: none;
+  }
+  :is(table.af-stack, .af-stack table) > tbody {
+    display: block;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 16px;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr > td {
+    /* A table of one row: the label is one cell, and everything the cell held is wrapped in the other, flowing as before. */
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    position: static;
+    box-shadow: none;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr > td::before {
+    content: attr(data-label);
+    display: table-cell;
+    width: 34%;
+    padding-right: 12px;
+    vertical-align: baseline;
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 500;
+    font-style: normal;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-faint);
+  }
+  /* The held first cell's solid paint is dropped once it is a card line, so a tinted or hovered row shows through. */
+  :where(.af-sticky-first) :is(table.af-stack, .af-stack table) > tbody > tr > td:first-child {
+    background: transparent;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr > td:is(:not([data-label]), [data-label=""], [colspan]) {
+    display: block;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr > td:is(:not([data-label]), [data-label=""], [colspan])::before {
+    content: none;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr > td[colspan][class~="text-center"] {
+    text-align: center;
+  }
+  :is(table.af-stack, .af-stack table) > tbody > tr > td:is(:empty, [hidden], [class~="hidden"], [class~="max-sm:hidden"]) {
+    display: none;
+  }
+}
+@media (max-width: 1023.98px) {
+  :is(table.af-stack-md, .af-stack-md table) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > thead {
+    display: none;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody {
+    display: block;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 16px;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td {
+    /* A table of one row: the label is one cell, and everything the cell held is wrapped in the other, flowing as before. */
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    position: static;
+    box-shadow: none;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td::before {
+    content: attr(data-label);
+    display: table-cell;
+    width: 34%;
+    padding-right: 12px;
+    vertical-align: baseline;
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 500;
+    font-style: normal;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-faint);
+  }
+  /* The held first cell's solid paint is dropped once it is a card line, so a tinted or hovered row shows through. */
+  /* From 640px a stacked row is wide: the label column stops at 10rem (a fixed length; min() with a percentage is
+     ignored on a table cell, which then splits 50/50). */
+  @media (min-width: 640px) {
+    :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td::before {
+      width: 10rem;
+    }
+  }
+  :where(.af-sticky-first) :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td:first-child {
+    background: transparent;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td:is(:not([data-label]), [data-label=""], [colspan]) {
+    display: block;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td:is(:not([data-label]), [data-label=""], [colspan])::before {
+    content: none;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td[colspan][class~="text-center"] {
+    text-align: center;
+  }
+  :is(table.af-stack-md, .af-stack-md table) > tbody > tr > td:is(:empty, [hidden], [class~="hidden"], [class~="max-sm:hidden"], [class~="max-md:hidden"], [class~="max-lg:hidden"]) {
+    display: none;
+  }
+}
+/* .af-stack-fit on a table's wrapper: the table stacks when the WRAPPER is narrower than 900px, not only when the window
+   is narrower than 1024px. Beside the 232px sidebar (1024px to about 1280px), or beside the docked assistant, the column
+   is narrower than a 1024px window would suggest, and a wide table would otherwise scroll sideways under its card.
+   The wrapper becomes a size container (its width must come from its parent, as a block in a column's does), and the
+   rules are af-stack-md's, keyed on the container, for the table that is the wrapper's own child. Use it with
+   af-stack-md on the table (or TableScroll stack="md"), so each cell has its data-label. ── */
+.af-stack-fit {
+  container-type: inline-size;
+}
+@container (max-width: 899.98px) {
+  .af-stack-fit > table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .af-stack-fit > table > thead {
+    display: none;
+  }
+  .af-stack-fit > table > tbody {
+    display: block;
+  }
+  .af-stack-fit > table > tbody > tr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 16px;
+  }
+  .af-stack-fit > table > tbody > tr > td {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    position: static;
+    box-shadow: none;
+  }
+  .af-stack-fit > table > tbody > tr > td::before {
+    content: attr(data-label);
+    display: table-cell;
+    width: 34%;
+    padding-right: 12px;
+    vertical-align: baseline;
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 500;
+    font-style: normal;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-faint);
+  }
+  .af-stack-fit > table > tbody > tr > td:is(:not([data-label]), [data-label=""], [colspan]) {
+    display: block;
+  }
+  .af-stack-fit > table > tbody > tr > td:is(:not([data-label]), [data-label=""], [colspan])::before {
+    content: none;
+  }
+  .af-stack-fit > table > tbody > tr > td[colspan][class~="text-center"] {
+    text-align: center;
+  }
+  .af-stack-fit > table > tbody > tr > td:is(:empty, [hidden], [class~="hidden"], [class~="max-sm:hidden"], [class~="max-md:hidden"], [class~="max-lg:hidden"]) {
+    display: none;
+  }
+}
+/* A wide stacked card keeps its labels to 10rem, as af-stack-md's do from 640px. */
+@container (min-width: 640px) and (max-width: 899.98px) {
+  .af-stack-fit > table > tbody > tr > td:not([data-label=""])::before {
+    width: 10rem;
+  }
+}
+/* The 16px side gutter on a phone: every page's container (a centred column with px-5 or px-6) narrows to it. */
+@media (max-width: 639.98px) {
+  main [class~="mx-auto"]:is([class~="px-5"], [class~="px-6"]) {
+    padding-inline: 16px;
+  }
+  /* A grid with columns only from a breakpoint up (md:grid-cols-2) is one implicit column on a phone, as wide as its
+     widest unbreakable child, which pushed whole card stacks past the screen. Its one column is the screen's width
+     instead. A grid that names its own phone columns (grid-cols-*, max-*:grid-cols-*), flows by column, or sizes
+     by container query (@…) is left alone: a base grid-cols-* class is the way out. */
+  main .grid:not([class^="grid-cols-"], [class*=" grid-cols-"], [class*="max-sm:grid-cols-"], [class*="max-md:grid-cols-"], [class*="max-lg:grid-cols-"], [class*="max-xl:grid-cols-"], [class*="grid-flow-col"], [class*="@"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ── responsive shared pieces end ── */
+
 /* ── answer blocks start (the chatbot's tokens and classes, --ask-* and .ask-*: components/answer-blocks.tsx,
    components/assistant-charts.tsx, and the assistant's drawer, full page and in-chat cards use them; delete this
    block and those parts go plain) ──
@@ -982,14 +1250,35 @@ header nav a[aria-current="page"] {
   border-radius: 999px;
   background: var(--ask-tone);
 }
+/* The same chip for a fact that carries no meaning (a workload, a count): slate, without the dot. */
+.ask-chip[data-plain] {
+  padding: 1px 8px;
+}
+.ask-chip[data-plain]::before {
+  display: none;
+}
 
-/* An id: monospace on a quiet chip. */
+/* A card opened again from the answer: brought into view and ringed for a moment. */
+@keyframes ask-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ask-blue) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+[data-flash] > article {
+  animation: ask-flash 1.1s ease-out;
+}
+
+/* An id: monospace on a quiet chip. It is never cut: it wraps whole between its pieces (IdText in
+   components/answer-blocks.tsx, never inside a date), so it sets its own white-space against a nowrap parent. */
 .ask-id {
   display: inline-block;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: normal;
   vertical-align: bottom;
   border-radius: var(--radius-sm);
   padding: 0 5px;
@@ -1051,7 +1340,7 @@ button.ask-tile:hover {
 }
 
 /* The drawer's Close stays a solid red in dark too (the console's dark error colour is a salmon that reads as off). */
-[data-assistant="panel"] header .bg-err {
+[data-assistant="panel"] > header .bg-err {
   background: #d6302b;
   color: #fff;
 }
@@ -1078,6 +1367,26 @@ button.ask-tile:hover {
 }
 .ask-table tbody tr[data-opens]:hover,
 .ask-rows > li[data-opens]:hover {
+  background: color-mix(in oklab, var(--ask-blue) var(--ask-tint), var(--ask-surface));
+}
+/* A table wider than its block scrolls inside it with its first column (the record's id) kept in view: opaque, in the
+   row's own fill, so the scrolled cells pass beneath it. */
+.ask-sticky-first .ask-table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--ask-surface);
+  border-right: 1px solid var(--ask-line);
+}
+.ask-sticky-first .ask-table thead th:first-child {
+  top: 0;
+  z-index: 3;
+  background: color-mix(in oklab, var(--ask-slate) var(--ask-tint), var(--ask-surface));
+}
+.ask-sticky-first .ask-table tbody tr:nth-child(even) > td:first-child {
+  background: color-mix(in oklab, var(--ask-slate) 3.5%, var(--ask-surface));
+}
+.ask-sticky-first .ask-table tbody tr[data-opens]:hover > td:first-child {
   background: color-mix(in oklab, var(--ask-blue) var(--ask-tint), var(--ask-surface));
 }
 .ask-chevron {
@@ -1118,8 +1427,8 @@ button:hover > .ask-chevron {
 }
 /* ── ask dock start (components/assistant.tsx, Role B): while the assistant is docked on the right, the root element
    carries data-ask-dock="1" and the console's main column (the <main> in components/chrome.tsx) makes room for the
-   420px dock, so nothing is covered. Below 1024px the dock is the floating drawer and nothing moves. ── */
-@media (min-width: 1024px) {
+   420px dock, so nothing is covered. Below 1280px the dock is the floating drawer and nothing moves. ── */
+@media (min-width: 1280px) {
   html[data-ask-dock="1"] main:not(main main) {
     margin-right: 420px;
   }

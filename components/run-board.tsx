@@ -434,7 +434,7 @@ export function RunBoard({
         <span className="min-w-0 truncate">{chapter}</span>
         <span className="grow" />
         {cinematic && !playing && onRestart && (
-          <button type="button" onClick={onRestart} className="focusable pointer-events-auto flex items-center gap-1.5 rounded-sm border border-line bg-raise px-2 py-0.5 text-[10.5px] tracking-[.06em] text-dim uppercase transition-colors hover:border-line-strong hover:text-fg">
+          <button type="button" onClick={onRestart} className="focusable pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-sm border border-line bg-raise px-2 py-0.5 text-[10.5px] tracking-[.06em] whitespace-nowrap text-dim uppercase transition-colors hover:border-line-strong hover:text-fg max-sm:min-h-8">
             <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M6 4.5v15l13-7.5z" /></svg>
             play from start
           </button>
@@ -930,7 +930,7 @@ export function useRunView(): [RunView, (v: RunView) => void, boolean, (f: boole
 }
 
 export function ViewSwitch({ view, setView, fold, setFold }: { view: RunView; setView: (v: RunView) => void; fold: boolean; setFold: (f: boolean) => void }) {
-  const seg = (on: boolean) => `focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors duration-100 ${on ? "bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "font-medium text-faint hover:text-dim"}`;
+  const seg = (on: boolean) => `focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors duration-100 max-sm:min-h-8 ${on ? "bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "font-medium text-faint hover:text-dim"}`;
   return (
     <span className="flex items-center gap-2">
       <span role="radiogroup" aria-label="View" className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px">

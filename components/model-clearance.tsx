@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorText } from "@/lib/api/client";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
-import { Button, Mono } from "./ui";
+import { Button, Mono, TableScroll } from "./ui";
 import { Checkbox } from "./forms";
 import { Pick } from "./select";
 import { announceConfig, useConfigChanges } from "./providers";
@@ -122,7 +122,7 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
         </span>
       </div>
       {said && <p className={`border-b border-line px-4 py-2 text-[11.5px] leading-[1.5] ${said.tone === "ok" ? "text-ok" : said.tone === "warn" ? "text-warn" : "text-err"}`} role={said.tone === "err" ? "alert" : undefined}>{said.tone === "err" ? <><span className="font-medium">Not saved.</span> {said.text}</> : said.text}</p>}
-      <div className="overflow-x-auto">
+      <TableScroll stack stickyFirst>
         <table className="w-full min-w-[760px] border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -136,7 +136,7 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
               const others = draft.filter((o) => o.id !== m.id && !m.fallbacks.includes(o.id));
               return (
                 <tr key={m.id} className="border-b border-line align-top last:border-0">
-                  <td className="px-4 py-2">
+                  <td data-label="" className="px-4 py-2">
                     <span className="block text-[12px] text-fg">{m.label}</span>
                     <Mono className="text-[10px] text-faint">{m.id}</Mono>
                   </td>
@@ -187,7 +187,7 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </div>
   );
 }

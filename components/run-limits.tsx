@@ -487,7 +487,7 @@ function BudgetPauses({ pauses, hold, stoppedText }: { pauses: BudgetPause[]; ho
 export function RunStrip({ title, summary, mark, open, onToggle, children }: { title: string; summary: ReactNode; mark?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="shrink-0 border-t border-line bg-surface">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="focusable flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-1.5 text-left hover:bg-raise/40">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="focusable flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-1.5 text-left hover:bg-raise/40 max-sm:min-h-10 max-sm:py-2">
         <span className="grid size-3.5 shrink-0 place-items-center text-dim transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }} aria-hidden>
           <svg viewBox="0 0 16 16" width="9" height="9" fill="none">
             <path d="M5.5 3.5 10.5 8l-5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -526,7 +526,8 @@ export function BoundsView({ spec, steps, stopped, visits }: { spec: Rec | null;
   const unknown = "not known: no spec";
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="overflow-x-auto">
+      {/* Below 640 each step is a card of label: value lines (af-stack); above, the table. */}
+      <div className="af-stack overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse">
           <thead>
             <tr className="border-b border-line">
@@ -542,14 +543,14 @@ export function BoundsView({ spec, steps, stopped, visits }: { spec: Rec | null;
               const nodeCap = num(obj(arr(spec?.nodes).find((n) => obj(n).id === s.id)).max_visits);
               return (
                 <tr key={s.id} className={`border-b border-line/70 last:border-b-0 ${hit ? "bg-err-bg/60" : ""}`}>
-                  <td className={TD}>
+                  <td className={TD} data-label="">
                     <span className="block font-medium text-fg">{s.label}</span>
                     <span className="font-mono text-[10px] whitespace-nowrap text-ghost">
                       {s.id}
                       {s.harness ? ` · ${s.harness}` : ""}
                     </span>
                   </td>
-                  <td className={`${TD} text-dim`}>
+                  <td className={`${TD} text-dim`} data-label="Step limit">
                     {s.maxSteps !== null ? (
                       <>
                         <span className="tnum text-fg">{s.maxSteps}</span> model call{s.maxSteps === 1 ? "" : "s"}
@@ -574,7 +575,7 @@ export function BoundsView({ spec, steps, stopped, visits }: { spec: Rec | null;
                     )}
                     {nodeCap !== null && <span className="block text-[10px] text-faint">re-entry cap {nodeCap}</span>}
                   </td>
-                  <td className={`${TD} text-dim`}>
+                  <td className={`${TD} text-dim`} data-label="Used">
                     {s.entered === 0 ? (
                       <span className="text-faint">not reached</span>
                     ) : s.maxSteps !== null ? (
@@ -597,7 +598,7 @@ export function BoundsView({ spec, steps, stopped, visits }: { spec: Rec | null;
                       </span>
                     )}
                   </td>
-                  <td className={`${TD} text-dim`}>
+                  <td className={`${TD} text-dim`} data-label="Stop condition">
                     {s.stopWhen ? (
                       <>
                         <code className="font-mono text-[11px] break-words text-fg">{s.stopWhen}</code>

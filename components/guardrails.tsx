@@ -51,11 +51,19 @@ function figure<T extends object>(row: T, key: keyof T & string): string {
 type View = "register" | "framework" | "watch";
 const VIEW_LABEL: Record<View, string> = { register: "The control catalogue", framework: "Data security guardrails", watch: "Injection and exfiltration watch" };
 
-const FAMILY_COLOR: Record<string, string> = {
+/** Each platform family's colour: the Catalogue and Compliance tabs draw a family the same. */
+export const FAMILY_COLOR: Record<string, string> = {
   AC: "var(--t-c1)", DP: "var(--t-c2)", HO: "var(--t-c8)", IN: "var(--t-c5)", RS: "var(--t-c7)", AU: "var(--t-c3)", ID: "var(--t-c9)",
 };
 const RESP_COLOR = { platform: "var(--t-ok)", shared: "var(--t-warn)", client: "var(--t-line-strong)" } as const;
 const RESP_LABEL = { platform: "Platform", shared: "Shared", client: "Deployment" } as const;
+
+/** Columns for a family's cards by how many it holds, so no card is left alone on a row: 4 → 2+2 or 4 across, 5 → 3+2; at two across an odd last card spans the row (on the card). */
+function cardCols(n: number): string {
+  if (n <= 2) return "md:grid-cols-2";
+  if (n === 4 || n === 7 || n === 8) return "md:grid-cols-2 xl:grid-cols-4";
+  return "md:grid-cols-2 xl:grid-cols-3";
+}
 
 export function Guardrails() {
   /** Whether this deployment enforces each control now, and its firings (GET /api/controls): the only source of either once it answers. */
@@ -152,7 +160,6 @@ export function Guardrails() {
   const partial = (n: number, unknown: number) => `${n}${unknown ? ` + ${unknown} not counted` : ""}`;
   const familyTotal = CONTROLS.reduce((a, c) => a + firedFor(c), 0);
   const enforcedCount = status?.state === "ok" ? [...status.byId.values()].filter((x) => x.state === "enforced" && CONTROLS.some((c) => c.id === x.id)).length : 0;
-  const totalFired = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
   // Firings not read (the address is not built, or the read failed): the register is shown as the catalogue it is,
   // and every figure read from the record is left out, never drawn as a zero.
   const noRecord = failed;
@@ -186,14 +193,15 @@ export function Guardrails() {
         group="controls"
         tab="catalogue"
         actions={
-          <span className="flex flex-wrap items-center rounded-md border border-line bg-canvas p-0.5" role="group" aria-label="Catalogue view">
+          // On a phone the three views wrap to as many rows as they need, each a whole button: nothing scrolls out of view.
+          <span className="flex max-w-full flex-wrap items-center rounded-md border border-line bg-canvas p-0.5" role="group" aria-label="Catalogue view">
             {(["register", "framework", "watch"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => { setView(v); setOpen(null); }}
-                className={`focusable rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-colors ${view === v ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
+                className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${view === v ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
               >
                 {VIEW_LABEL[v]}
                 {v === "watch" && data?.events?.length ? <span className="tnum ml-1.5 font-mono text-[10px] text-faint">{data.events.length}</span> : null}
@@ -216,20 +224,20 @@ export function Guardrails() {
       {view === "register" && (
         <>
           {/* ── posture band ── */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <section className={`grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line elev-1 ${bare && !noRecord ? "" : "sm:grid-cols-3"}`}>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <section className={`grid grid-cols-2 gap-px self-start overflow-hidden rounded-lg border border-line bg-line elev-1 ${bare && !noRecord ? "" : "sm:grid-cols-3"}`}>
               {[
                 { label: "Controls", value: String(CONTROLS.length), sub: fromControls ? `${enforcedCount} enforced on this deployment now` : `${FAMILIES.length} families` },
                 { label: "Standards cited", value: served ? String(cited.length) : "—", sub: served ? "sources, not examiners" : "not read" },
                 { label: "Workflows on record", value: noRecord ? "" : data ? figure(data.posture, "agents") : "—", sub: data && data.posture.agents === null && notBuilt(unbuilt, "agents") ? "not built" : "deployed" },
                 { label: "Tools in definitions", value: noRecord ? "" : data ? figure(data.posture, "tools") : "—", sub: data && !noRecord ? (data.posture.tools === null ? (notBuilt(unbuilt, "tools") ? "not built" : "") : data.posture.sinks === null ? "act outside: —" : `${data.posture.sinks} act outside`) : "" },
                 { label: "Runs on record", value: noRecord ? "" : data ? figure(data, "runs") : "—", sub: data && data.runs === null && notBuilt(unbuilt, "runs") ? "not built" : "the evidence base" },
-                { label: "Control firings", value: noRecord ? "" : data ? String(totalFired) : "—", sub: "refusals, marks, gates" },
+                { label: "Control firings", value: noRecord ? "" : data ? familyTotal.toLocaleString("en-GB") : "—", sub: CONTROLS.some(firedUnknown) ? `counted per control · ${CONTROLS.filter(firedUnknown).length} not counted` : "counted per control" },
               ].slice(0, bare && !noRecord ? 2 : 6).map((k) => (
-                <div key={k.label} className="flex flex-col justify-center gap-0.5 bg-surface px-4 py-3">
+                <div key={k.label} className="flex flex-col justify-center gap-0.5 bg-surface px-4 py-3 max-sm:justify-start">
                   {k.value ? <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]">{k.value}</span> : <span className="flex h-[22px] items-center text-[12px] text-faint">Not read</span>}
                   <span className="text-[11px] text-faint">{k.label}</span>
-                  {k.sub && <span className="truncate text-[9.5px] text-ghost">{k.sub}</span>}
+                  {k.sub && <span className="truncate text-[9.5px] text-ghost max-sm:whitespace-normal">{k.sub}</span>}
                 </div>
               ))}
             </section>
@@ -266,13 +274,13 @@ export function Guardrails() {
 
           {/* ── provenance ── */}
           <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-            <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line px-4 py-3">
               <span className="text-[13px] font-semibold tracking-[-0.005em]">Where these controls come from</span>
               <span className="text-[11.5px] text-faint">pick one to filter</span>
               <span className="grow" />
-              {std && <button type="button" onClick={() => setStd("")} className="focusable text-[11px] text-faint hover:text-fg">clear</button>}
+              {std && <button type="button" onClick={() => setStd("")} className="focusable rounded-sm px-1.5 py-0.5 text-[11px] text-faint hover:text-fg max-sm:py-1.5">clear</button>}
             </div>
-            <div className="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] md:grid-cols-5">
               {mapWhy && <p className="col-span-full bg-surface px-4 py-3 text-[11.5px] leading-[1.55] text-faint">{mapWhy}</p>}
               {cited.map((s) => {
                 // Controls the catalogue cites an entry of this standard for, as the service serves them.
@@ -292,13 +300,13 @@ export function Guardrails() {
           {/* ── group by: the platform's families, or a framework's domains ── */}
           <div className="flex flex-wrap items-center gap-2 px-1">
             <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Group by</span>
-            <span className="flex items-center rounded-md border border-line bg-canvas p-0.5">
+            <span className="flex max-w-full flex-wrap items-center rounded-md border border-line bg-canvas p-0.5">
               {[{ id: "family", short: "Platform family" }, ...placed].map((g) => (
                 <button
                   key={g.id}
                   type="button"
                   onClick={() => { setGroupBy(g.id); setOpen(null); }}
-                  className={`focusable rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-colors ${groupBy === g.id ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
+                  className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${groupBy === g.id ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
                 >
                   {g.short}
                 </button>
@@ -316,26 +324,26 @@ export function Guardrails() {
             const unknownHere = rows.filter(firedUnknown).length;
             return (
               <section key={f.id} className="flex flex-col gap-3">
-                <button type="button" onClick={() => toggleFold(f.id)} aria-expanded={!isFolded} className="focusable flex w-full items-baseline gap-3 rounded-md px-1 py-1 text-left hover:bg-raise/40">
+                <button type="button" onClick={() => toggleFold(f.id)} aria-expanded={!isFolded} className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md px-1 py-1 text-left hover:bg-raise/40">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 self-center text-faint transition-transform ${isFolded ? "-rotate-90" : ""}`}>
                     <path d="M6 9l6 6 6-6" />
                   </svg>
                   <span className="h-[3px] w-6 shrink-0 self-center rounded-full" style={{ background: f.color }} />
                   <span className="text-[14px] font-semibold tracking-[-0.005em]">{f.name}</span>
-                  <span className="text-[11.5px] text-faint">{f.purpose}</span>
-                  <span className="tnum ml-auto shrink-0 text-[11px] text-faint">
+                  <span className="text-[11.5px] text-faint max-sm:order-last max-sm:basis-full max-sm:pl-[61px]">{f.purpose}</span>
+                  <span className="tnum ml-auto min-w-0 text-right text-[11px] text-faint">
                     {rows.length} control{rows.length === 1 ? "" : "s"}{firedHere || unknownHere ? ` · ${partial(firedHere, unknownHere)} fired` : ""}{isFolded ? " · show" : ""}
                   </span>
                 </button>
                 {!isFolded && (
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className={`grid grid-cols-1 gap-3 ${cardCols(rows.length)}`}>
                   {rows.map((c) => {
                     const n = fired(c);
                     const f = firedText(c);
                     const enf = enforcementOf(status, c.id);
                     const isOpen = open === c.id;
                     return (
-                      <article key={c.id} id={`control-${c.id}`} className={`flex flex-col rounded-lg border bg-surface transition-[border-color,box-shadow] elev-1 ${isOpen ? "border-line-strong" : "border-line hover:border-line-strong"}`}>
+                      <article key={c.id} id={`control-${c.id}`} className={`flex flex-col rounded-lg border bg-surface md:max-xl:last:odd:col-span-2 transition-[border-color,box-shadow] elev-1 ${isOpen ? "border-line-strong" : "border-line hover:border-line-strong"}`}>
                         <button type="button" onClick={() => setOpen(c.id)} aria-haspopup="dialog" className="focusable flex grow flex-col gap-2 p-4 text-left">
                           <span className="flex items-center gap-2">
                             <Mono className="text-[10.5px] text-faint">{c.id}</Mono>
@@ -378,7 +386,7 @@ export function Guardrails() {
               <span className="text-[13px] font-semibold tracking-[-0.005em]">Retained by the deploying organisation</span>
               <span className="max-w-[92ch] text-[11.5px] leading-[1.5] text-faint">Controls the platform cannot implement from inside.</span>
             </div>
-            <div className="grid gap-px bg-line md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
               {CLIENT_RESPONSIBILITIES.map((r) => (
                 <div key={r.title} className="flex flex-col gap-1 bg-surface px-4 py-3" title={r.body}>
                   <span className="flex flex-wrap items-baseline gap-2">
@@ -395,7 +403,7 @@ export function Guardrails() {
       {view === "framework" && (
         <>
           {/* ── posture band ── */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
             <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 elev-1">
               <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Who implements what</span>
               <span className="text-[12px] leading-[1.55] text-dim">
@@ -411,10 +419,10 @@ export function Guardrails() {
                 { label: "Shared", value: String(resp[1].value), sub: "platform plus deployment" },
                 { label: "Register controls", value: String(new Set(GUARDRAILS.flatMap((g) => g.implementedBy)).size), sub: "implementing them" },
               ].map((k) => (
-                <div key={k.label} className="flex flex-col justify-center gap-0.5 bg-surface px-4 py-3">
+                <div key={k.label} className="flex flex-col justify-center gap-0.5 bg-surface px-4 py-3 max-sm:justify-start">
                   <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]">{k.value}</span>
                   <span className="text-[11px] text-faint">{k.label}</span>
-                  <span className="truncate text-[9.5px] text-ghost">{k.sub}</span>
+                  <span className="truncate text-[9.5px] text-ghost max-sm:whitespace-normal">{k.sub}</span>
                 </div>
               ))}
             </section>
@@ -425,9 +433,9 @@ export function Guardrails() {
           </p>
 
           <div className="flex flex-wrap items-center gap-1">
-            <button type="button" onClick={() => setDomain("")} className={`focusable rounded-sm px-2 py-1 text-[11px] ${domain === "" ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}>every domain</button>
+            <button type="button" onClick={() => setDomain("")} className={`focusable rounded-sm px-2 py-1 text-[11px] max-sm:py-2 ${domain === "" ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}>every domain</button>
             {DOMAINS.map((d) => (
-              <button key={d} type="button" onClick={() => setDomain(domain === d ? "" : d)} className={`focusable rounded-sm px-2 py-1 text-[11px] ${domain === d ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}>{d}</button>
+              <button key={d} type="button" onClick={() => setDomain(domain === d ? "" : d)} className={`focusable rounded-sm px-2 py-1 text-[11px] max-sm:py-2 ${domain === d ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}>{d}</button>
             ))}
           </div>
 
@@ -512,7 +520,7 @@ export function Guardrails() {
             </span>
           }
         >
-          <div className="grid gap-px bg-line md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
             <Cell k="Domain" v={openGuardrail.domain} />
             <Cell k="Risk addressed" v={openGuardrail.risk} />
             <Cell k="Accountable owner" v={openGuardrail.owner} />
@@ -545,7 +553,7 @@ export function Guardrails() {
               />
             )}
             {openGuardrail.sources.length > 0 && (
-              <Cell k="Source" v={<span className="flex flex-col gap-0.5">{openGuardrail.sources.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="focusable truncate underline">{u}</a>)}</span>} />
+              <Cell k="Source" v={<span className="flex flex-col gap-0.5">{openGuardrail.sources.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" title={u} className="focusable truncate underline">{u}</a>)}</span>} />
             )}
           </div>
         </DrillModal>
@@ -566,13 +574,13 @@ export function Guardrails() {
         {noRecord && <p className="px-4 py-3 text-[11.5px] text-faint">Not read.</p>}
         {!noRecord && data?.recent.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No control has fired on this deployment yet.</p>}
         {(data?.recent ?? []).slice(0, 10).map((e, i) => (
-          <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
+          <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40 sm:flex-nowrap">
             <Status tone={e.control === "taint" ? "warn" : e.control === "gate" ? "run" : "err"}>{e.control}</Status>
-            <span className="flex min-w-0 grow flex-col">
-              <span className="truncate text-[11.5px] text-fg">{e.title}</span>
-              <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
+            <span className="flex min-w-0 grow basis-[60%] flex-col sm:basis-auto">
+              <span className="truncate text-[11.5px] text-fg" title={e.title}>{e.title}</span>
+              <span className="truncate text-[10.5px] text-faint" title={e.detail}>{e.detail}</span>
             </span>
-            <span className="shrink-0 text-[10.5px] text-ghost">{e.agent}{e.node ? ` · ${e.node}` : ""}</span>
+            <span className="text-[10.5px] break-all text-ghost max-sm:basis-full sm:shrink-0 sm:break-normal">{e.agent}{e.node ? ` · ${e.node}` : ""}</span>
           </DrillLink>
         ))}
       </section>}

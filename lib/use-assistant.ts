@@ -62,9 +62,14 @@ export interface AssistantChat {
   retry: () => void;
   /** Start a new conversation (the service keeps the record of this one). */
   reset: () => void;
-  /** Draw a card for `href` under the answer at `turnIndex`; opening the same href again keeps the one card. */
+  /**
+   * Draw a card for `href` under the answer at `turnIndex`. Opening the same href again keeps the one card: it takes
+   * the new label (a gate's run, a use case) and is brought into view (`focus`).
+   */
   openCard: (turnIndex: number, href: string, label?: string) => void;
   closeCard: (turnIndex: number, href: string) => void;
+  /** The card last opened again, for the thread to bring into view: its turn, its href and a count that changes each time. */
+  focus: { turn: number; href: string; n: number } | null;
 }
 
 /** What each read or layout step is called in the working row. */
@@ -108,7 +113,7 @@ const STORE = "saros.ask.v1";
  * 401 it made itself. fetch() cannot follow the 302 to another site (Safari says "Load failed"); asked with
  * `redirect: "manual"`, it returns an opaque redirect instead, which is read here as signed out.
  */
-const SIGNED_OUT = "Your sign-in to this console has expired. Reload the page to sign in again; this conversation is kept.";
+export const SIGNED_OUT = "Your sign-in to this console has expired. Reload the page to sign in again; this conversation is kept.";
 const signedOut = (r: Response) => r.type === "opaqueredirect" || (r.status === 401 && r.headers.get("x-goog-iap-generated-response") === "true");
 const KEEP = 30;
 
@@ -116,35 +121,71 @@ interface State {
   turns: Turn[];
   busy: boolean;
   availability: Availability;
+  focus: { turn: number; href: string; n: number } | null;
 }
 
 const CHECKING: Availability = { checked: false, available: false, model: null, reason: null, reads: [] };
-const SERVER: State = { turns: [], busy: false, availability: CHECKING };
+const SERVER: State = { turns: [], busy: false, availability: CHECKING, focus: null };
+const INTERRUPTED = "This answer was interrupted when the page reloaded.";
 
 let state: State = SERVER;
 let loaded = false;
 let controller: AbortController | null = null;
 let checking: Promise<void> | null = null;
+let lastCheck = 0;
+/** The page is being left (a reload, another site): a fetch that fails now failed because of it. */
+let leaving = false;
 const listeners = new Set<() => void>();
 
+function save(turns: Turn[]): void {
+  try {
+    sessionStorage.setItem(STORE, JSON.stringify(turns.slice(-KEEP)));
+  } catch {
+    /* kept for this page only */
+  }
+}
+
+/**
+ * Change the store and tell its readers. The turns are written to sessionStorage with it, except for the frames of an
+ * answer still streaming (`persist` false), which are written once when it ends, or when the page is left.
+ */
 function set(next: Partial<State>, persist = true): void {
   state = { ...state, ...next };
-  if (persist && "turns" in next) {
-    try {
-      sessionStorage.setItem(STORE, JSON.stringify(state.turns.slice(-KEEP)));
-    } catch {
-      /* kept for this page only */
-    }
-  }
+  if (persist && "turns" in next) save(state.turns);
   listeners.forEach((l) => l());
 }
 
-function patchLast(fn: (t: Turn) => Turn): void {
+function patchLast(fn: (t: Turn) => Turn, persist = true): void {
   const turns = state.turns.slice();
   const i = turns.length - 1;
   if (i < 0 || turns[i].role !== "assistant") return;
   turns[i] = fn(turns[i]);
-  set({ turns });
+  set({ turns }, persist);
+}
+
+/** Leaving while an answer streams: what has arrived is kept, marked as interrupted, so it can be asked again. */
+function onLeave(): void {
+  leaving = true;
+  if (!state.busy) return;
+  const turns = state.turns.slice();
+  const last = turns[turns.length - 1];
+  if (last && last.role === "assistant" && !last.error) turns[turns.length - 1] = { ...last, error: INTERRUPTED };
+  save(turns);
+}
+
+if (typeof window !== "undefined") {
+  // A reload cancels the reply's fetch before "pagehide" in some browsers: "beforeunload" comes first. Should the page
+  // stay after all (another handler kept it), the flag drops again a moment later.
+  window.addEventListener("beforeunload", () => {
+    leaving = true;
+    setTimeout(() => {
+      leaving = false;
+    }, 3000);
+  });
+  window.addEventListener("pagehide", onLeave);
+  window.addEventListener("pageshow", () => {
+    leaving = false;
+  });
 }
 
 /** The saved conversation, read once per tab. A last answer left blank (the tab reloaded while it streamed) says so, so it can be asked again. */
@@ -156,20 +197,40 @@ function load(): void {
     const saved = sessionStorage.getItem(STORE);
     const parsed: unknown = saved ? JSON.parse(saved) : [];
     if (Array.isArray(parsed)) {
-      turns = parsed.filter((t): t is Turn => Boolean(t) && typeof t === "object" && (t.role === "user" || t.role === "assistant") && typeof t.content === "string");
+      // What an earlier release stored is read field by field, so nothing it left can break the thread.
+      turns = parsed
+        .filter((t): t is Turn => Boolean(t) && typeof t === "object" && (t.role === "user" || t.role === "assistant") && typeof t.content === "string")
+        .map((t) => {
+          const out: Turn = { role: t.role, content: t.content };
+          if (Array.isArray(t.tools)) out.tools = t.tools.filter((x): x is string => typeof x === "string");
+          if (typeof t.error === "string") out.error = t.error;
+          if (Array.isArray(t.cards)) out.cards = t.cards.filter((c): c is TurnCard => Boolean(c) && typeof c.href === "string" && (c.label === undefined || typeof c.label === "string"));
+          const a = t.answer ? answerOf(t.answer) : null;
+          // answerOf reads the wire's names; what the console itself kept with the answer is carried over as it was.
+          if (a) {
+            const kept = t.answer as Partial<Answer>;
+            out.answer = {
+              ...a,
+              refused: Array.isArray(kept.refused) ? kept.refused.filter((r) => Boolean(r) && typeof r.block === "string" && typeof r.reason === "string") : a.refused,
+              replyFormat: typeof kept.replyFormat === "string" ? kept.replyFormat : a.replyFormat,
+            };
+          }
+          return out;
+        });
     }
   } catch {
     /* a fresh conversation */
   }
   const last = turns[turns.length - 1];
   if (last && last.role === "assistant" && !last.content && !last.answer && !last.error) {
-    turns = [...turns.slice(0, -1), { ...last, error: "This answer was interrupted when the page reloaded." }];
+    turns = [...turns.slice(0, -1), { ...last, error: INTERRUPTED }];
   }
   state = { ...state, turns };
 }
 
 function check(): void {
   if (checking || (state.availability.checked && state.availability.available)) return;
+  lastCheck = Date.now();
   checking = fetch("/api/assistant", { cache: "no-store", redirect: "manual" })
     .then(async (r) => {
       if (signedOut(r)) throw new Error(SIGNED_OUT);
@@ -278,12 +339,12 @@ async function send(base: Turn[], text: string, page: { path: string; title: str
           continue;
         }
         frames++;
-        if (ev.tool) patchLast((t) => ({ ...t, tools: [...(t.tools ?? []), ev.tool!] }));
-        if (ev.delta) patchLast((t) => ({ ...t, content: t.content + ev.delta }));
+        if (ev.tool) patchLast((t) => ({ ...t, tools: [...(t.tools ?? []), ev.tool!] }), false);
+        if (ev.delta) patchLast((t) => ({ ...t, content: t.content + ev.delta }), false);
         if (ev.answer) {
           const a = answerOf(ev.answer);
           // Null for a text reply (nothing that looks like blocks): the words already arrived as deltas.
-          if (a) patchLast((t) => ({ ...t, answer: a }));
+          if (a) patchLast((t) => ({ ...t, answer: a }), false);
         }
         if (ev.error) patchLast((t) => ({ ...t, error: ev.error }));
       }
@@ -299,16 +360,18 @@ async function send(base: Turn[], text: string, page: { path: string; title: str
     if (err.name !== "AbortError" && live()) {
       const secs = Math.round((Date.now() - asked) / 1000);
       // A TypeError from fetch or the reader is the connection itself failing ("Load failed", "network error").
-      const message =
-        err instanceof TypeError
-          ? `The connection to the service was lost ${frames ? "while the answer was being made" : "before the service replied"}${secs >= 1 ? `, ${secs} s after asking` : ""}. The browser said: ${err.message}.`
+      const message = leaving
+        ? INTERRUPTED
+        : err instanceof TypeError
+          ? `The connection to the service was lost ${frames ? "while the answer was being made" : "before the service replied"}${secs >= 1 ? `, ${secs} s after asking` : ""}. The browser said: ${err.message.replace(/\.$/, "")}.`
           : err.message || "The request did not reach the server.";
       patchLast((t) => ({ ...t, error: message }));
     }
   } finally {
     if (live()) {
       controller = null;
-      set({ busy: false }, false);
+      // The answer's frames were kept in memory as they came; written once, now that it has ended.
+      set({ busy: false, turns: state.turns });
     }
   }
 }
@@ -327,8 +390,19 @@ export function useAssistant(): AssistantChat {
   const pathname = usePathname() || "/";
   const title = pageFor(pathname).info.title;
 
+  // Asked once; asked again when the window comes back or the network does, while the assistant cannot answer (a
+  // passing failure would otherwise leave it shut for the life of the tab). At most every 20 s.
   useEffect(() => {
     check();
+    const again = () => {
+      if (!state.availability.available && Date.now() - lastCheck > 20_000) check();
+    };
+    window.addEventListener("focus", again);
+    window.addEventListener("online", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      window.removeEventListener("online", again);
+    };
   }, []);
 
   const cannot = cannotOf(s.availability);
@@ -358,12 +432,20 @@ export function useAssistant(): AssistantChat {
   const reset = useCallback(() => {
     controller?.abort();
     controller = null;
-    set({ turns: [], busy: false });
+    set({ turns: [], busy: false, focus: null });
   }, []);
 
   const openCard = useCallback((turnIndex: number, href: string, label?: string) => {
     if (typeof href !== "string" || !href) return;
-    withCards(turnIndex, (cards) => (cards.some((c) => c.href === href) ? cards : [...cards, label ? { href, label } : { href }]));
+    const t = state.turns[turnIndex];
+    const there = t?.cards?.find((c) => c.href === href);
+    if (!there) {
+      withCards(turnIndex, (cards) => [...cards, label ? { href, label } : { href }]);
+      return;
+    }
+    // Already open: it shows what was clicked now (a gate's run, a use case) and comes into view.
+    if (label && label !== there.label) withCards(turnIndex, (cards) => cards.map((c) => (c.href === href ? { href, label } : c)));
+    set({ focus: { turn: turnIndex, href, n: (state.focus?.n ?? 0) + 1 } }, false);
   }, []);
 
   const closeCard = useCallback((turnIndex: number, href: string) => {
@@ -371,7 +453,7 @@ export function useAssistant(): AssistantChat {
   }, []);
 
   return useMemo(
-    () => ({ turns: s.turns, busy: s.busy, availability: s.availability, cannot, ask, retry, reset, openCard, closeCard }),
+    () => ({ turns: s.turns, busy: s.busy, availability: s.availability, cannot, ask, retry, reset, openCard, closeCard, focus: s.focus }),
     [s, cannot, ask, retry, reset, openCard, closeCard],
   );
 }

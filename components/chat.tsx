@@ -92,7 +92,8 @@ function ChatBody() {
               <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Chatbots</span>
               <span className="tnum text-[11px] text-faint">{chatbots.length}</span>
             </div>
-            <div className="flex max-h-[240px] flex-col overflow-y-auto xl:max-h-[560px]">
+            {/* Two columns while the list sits above the conversation (768 to 1279), one beside it. */}
+            <div className="grid max-h-[240px] grid-cols-1 overflow-y-auto md:max-h-[300px] md:grid-cols-2 xl:max-h-[560px] xl:grid-cols-1">
               {chatbots.map((a) => {
                 const on = a.id === selected.id;
                 const model = a.policy.models[0] ?? "";
@@ -102,15 +103,16 @@ function ChatBody() {
                     type="button"
                     aria-current={on || undefined}
                     onClick={() => pick(a.id)}
-                    className={`focusable flex cursor-pointer flex-col gap-0.5 border-b border-line px-4 py-2.5 text-left last:border-0 ${on ? "bg-raise/80" : "hover:bg-raise/50"}`}
+                    className={`focusable flex min-w-0 cursor-pointer flex-col gap-0.5 border-b border-line px-4 py-2.5 text-left last:border-b-0 md:max-xl:odd:border-r md:max-xl:[&:nth-last-child(2):nth-child(odd)]:border-b-0 ${on ? "bg-raise/80" : "hover:bg-raise/50"}`}
                   >
-                    <span className="flex items-center gap-2">
-                      <span className="min-w-0 truncate text-[12px] font-medium text-fg">{a.name}</span>
+                    {/* Names, IDs and owners wrap whole rather than being cut. */}
+                    <span className="flex items-start gap-2">
+                      <span className="min-w-0 text-[12px] font-medium break-words text-fg">{a.name}</span>
                       <span className="grow" />
-                      {a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}
+                      <span className="flex shrink-0 pt-px">{a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}</span>
                     </span>
-                    <span className="truncate font-mono text-[10.5px] text-faint">{a.id}</span>
-                    <span className="truncate text-[10.5px] text-faint">
+                    <span title={a.id} className="font-mono text-[10.5px] break-all text-faint">{a.id}</span>
+                    <span className="text-[10.5px] break-words text-faint">
                       {model} · {a.policy.data_class}
                       {a.owner ? ` · ${a.owner}` : ""}
                     </span>

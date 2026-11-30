@@ -171,25 +171,25 @@ export function FetchModal({
   const settled = phase === "table";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-3 sm:p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-2 sm:p-6" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Fetching ${sourceName}`}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(90vh,900px)] w-[min(1120px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop"
+        className="flex h-[calc(100dvh-1rem)] w-[min(1120px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop sm:h-[min(90vh,900px)]"
       >
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-          {doc ? <BrandMark name={doc.publisher} size={22} /> : <span className="size-[22px] rounded-md bg-raise" />}
+        <header className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
+          {doc ? <BrandMark name={doc.publisher} size={22} /> : <span className="size-[22px] shrink-0 rounded-md bg-raise" />}
           <span className="flex min-w-0 grow flex-col">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-[14px] font-semibold tracking-[-0.005em]">{doc?.title ?? sourceName}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="min-w-0 text-[14px] font-semibold tracking-[-0.005em] break-words">{doc?.title ?? sourceName}</span>
               {phase === "fetching" && <Status tone="run">fetching · {elapsed}s</Status>}
               {(phase === "raw" || phase === "morph") && <Status tone="run">reading the record</Status>}
               {settled && doc && <Status tone={doc.status === "staged" ? "warn" : staged?.unchanged ? "neutral" : "ok"}>{doc.status === "staged" ? "staged · awaiting a person" : doc.status}</Status>}
               {phase === "failed" && <Status tone="err">failed</Status>}
             </span>
-            <span className="truncate text-[11px] text-faint">
+            <span className="text-[11px] break-words text-faint">
               {phase === "fetching"
                 ? ""
                 : doc
@@ -197,7 +197,7 @@ export function FetchModal({
                   : ""}
             </span>
           </span>
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>Close</Button>
+          <Button size="sm" variant="solid" tone="err" className="shrink-0" onClick={onClose}>Close</Button>
         </header>
 
         {phase === "failed" && (<p className="px-4 py-4 text-[12px] text-err">{error}</p>)}
@@ -251,7 +251,7 @@ export function FetchModal({
               </div>
 
               {/* what was left out, and where it came from */}
-              <div className="grid shrink-0 gap-px border-b border-line bg-line md:grid-cols-2">
+              <div className="grid shrink-0 grid-cols-1 gap-px border-b border-line bg-line md:grid-cols-2">
                 <div className="flex flex-col gap-1 bg-surface px-4 py-3">
                   <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Removed before staging</span>
                   {c ? (
@@ -270,7 +270,7 @@ export function FetchModal({
                   <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Fetched from</span>
                   <span className="flex max-h-[4.8em] flex-col overflow-y-auto text-[10.5px] leading-[1.6]">
                     {(doc.pages?.length ? doc.pages : [doc.url]).map((u) => (
-                      <SafeLink key={u} href={u} className="focusable truncate font-mono text-faint underline decoration-line hover:text-fg">{u}</SafeLink>
+                      <SafeLink key={u} href={u} className="focusable font-mono text-faint underline decoration-line hover:text-fg [overflow-wrap:anywhere]">{u}</SafeLink>
                     ))}
                   </span>
                 </div>
@@ -330,7 +330,7 @@ export function FetchModal({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Reason: authoritative, current, and within our licence."
-                  className="focusable h-8 min-w-[220px] grow rounded-md border border-line bg-canvas px-3 text-[12px] text-fg placeholder:text-ghost"
+                  className="focusable h-8 min-w-0 grow basis-[220px] rounded-md border border-line bg-canvas px-3 text-[12px] text-fg placeholder:text-ghost"
                 />
                 <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === "admit"} disabled={Boolean(busy)} onClick={() => decide(true)}>Admit and index</Button>
                 <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === "refuse"} disabled={Boolean(busy)} onClick={() => decide(false)}>Refuse</Button>

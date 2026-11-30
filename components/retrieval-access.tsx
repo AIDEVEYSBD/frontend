@@ -2,7 +2,7 @@
 
 import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { DrillLink } from "./drill";
 import { Switch } from "./forms";
 import { Pick } from "./select";
@@ -160,7 +160,8 @@ function RetrievalAccessPage() {
         {answer?.state === "error" && <Failure what="Retrieval access could not be read" message={answer.message} />}
         {connected && stores.length === 0 && <EmptyState title="No stores" />}
         {stores.length > 0 && (
-          <div className="-m-4 overflow-x-auto">
+          <div className="-m-4">
+            <TableScroll stack>
             <table className="w-full min-w-[720px] border-collapse text-left text-[12px] xl:min-w-[900px]">
               <thead>
                 <tr className="border-b border-line">
@@ -187,16 +188,16 @@ function RetrievalAccessPage() {
                   );
                   return (
                     <tr key={s.id} className="border-b border-line align-top last:border-0">
-                      <td className="max-w-[320px] py-2.5 pr-3 pl-4">
+                      <td data-label="" className="max-sm:max-w-none max-w-[320px] py-2.5 pr-3 pl-4">
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-[12.5px] font-medium text-fg">{s.name || s.id}</span>
-                          {s.name && <span className="truncate font-mono text-[10.5px] text-faint">{s.id}</span>}
+                          <span className="text-[12.5px] font-medium break-words text-fg">{s.name || s.id}</span>
+                          {s.name && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{s.id}</span>}
                           <span className={actInline}>{action}</span>
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-dim">{s.kind}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{s.data_class ? <Tag>{s.data_class}</Tag> : <span className="text-[11px] text-ghost">not set</span>}</td>
-                      <td className="max-w-[420px] px-3 py-2.5">
+                      <td className="max-sm:max-w-none max-w-[420px] px-3 py-2.5">
                         <span className="flex flex-col gap-0.5">
                           {isOff ? <Status tone="err">Off for every agent</Status> : <Status tone="ok">On</Status>}
                           {isOff && (
@@ -214,6 +215,7 @@ function RetrievalAccessPage() {
                 })}
               </tbody>
             </table>
+            </TableScroll>
           </div>
         )}
       </Section>
@@ -246,8 +248,9 @@ function RetrievalAccessPage() {
         {connected && data.grants.length > 0 && groups.length === 0 && <p className="text-[12px] text-faint">{revokedOnly && !agentF && !storeF ? "Nothing is revoked at the moment." : "No agent and store match these filters."}</p>}
 
         {groups.length > 0 && (
-          <div className="-mx-4 -mb-4 overflow-x-auto border-t border-line">
-            <table className="w-full min-w-[740px] border-collapse text-left text-[12px] xl:min-w-[980px]">
+          <div className="-mx-4 -mb-4 border-t border-line">
+            <TableScroll stack>
+            <table className="w-full min-w-[700px] border-collapse text-left text-[12px] xl:min-w-[980px]">
               <thead>
                 <tr className="border-b border-line">
                   <th className={`${th} pl-4`}>Store</th>
@@ -281,16 +284,16 @@ function RetrievalAccessPage() {
                   return (
                     <Fragment key={grp.agent}>
                       <tr className="border-b border-line bg-raise/40">
-                        <td colSpan={RETRIEVAL_RIGHTS.length + 2} className="py-2 pr-3 pl-4">
+                        <td colSpan={RETRIEVAL_RIGHTS.length + 2} className="py-2 pr-3 pl-4 max-sm:!text-left">
                           <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                             <span className="grid size-6 shrink-0 place-items-center rounded-md text-[10px] font-semibold text-on-solid" style={{ background: "var(--t-c2)" }} aria-hidden>
                               A
                             </span>
                             <span className="flex min-w-0 flex-col">
-                              <DrillLink href={`/agent?id=${encodeURIComponent(grp.agent)}`} className="focusable w-fit max-w-full truncate rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
+                              <DrillLink href={`/agent?id=${encodeURIComponent(grp.agent)}`} className="focusable w-fit max-w-full rounded-sm text-[12.5px] font-semibold break-words text-fg hover:underline max-sm:py-[7px]">
                                 {names.agent(grp.agent)}
                               </DrillLink>
-                              {names.agent(grp.agent) !== grp.agent && <span className="truncate font-mono text-[10.5px] text-faint">{grp.agent}</span>}
+                              {names.agent(grp.agent) !== grp.agent && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{grp.agent}</span>}
                             </span>
                             <span className="text-[11px] text-faint">
                               {grp.all.length === 1 ? "1 store" : `${grp.all.length.toLocaleString("en-GB")} stores`}
@@ -313,6 +316,7 @@ function RetrievalAccessPage() {
                 })}
               </tbody>
             </table>
+            </TableScroll>
           </div>
         )}
       </Section>
@@ -322,7 +326,8 @@ function RetrievalAccessPage() {
         {!connected && <p className="text-[12px] text-faint">{unread}</p>}
         {connected && history.length === 0 && <p className="text-[12px] text-faint">Nothing revoked, restored or switched off yet.</p>}
         {history.length > 0 && (
-          <div className="-m-4 overflow-x-auto">
+          <div className="-m-4">
+            <TableScroll stack>
             <table className="w-full min-w-[1080px] border-collapse text-left text-[12px]">
               <thead>
                 <tr className="border-b border-line">
@@ -347,10 +352,10 @@ function RetrievalAccessPage() {
                           <span className="text-[10.5px] text-faint">{agoText(e.at, now)}</span>
                         </span>
                       </td>
-                      <td className="max-w-[200px] px-3 py-2.5">
+                      <td className="max-sm:max-w-none max-w-[200px] px-3 py-2.5">
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium text-fg">{ownerName(e.who) || "not recorded"}</span>
-                          {(e.who?.email || e.who?.team) && <span className="truncate text-[10.5px] text-faint">{[e.who.email, e.who.team].filter(Boolean).join(" · ")}</span>}
+                          <span className="font-medium break-words text-fg">{ownerName(e.who) || "not recorded"}</span>
+                          {(e.who?.email || e.who?.team) && <span className="text-[10.5px] text-faint [overflow-wrap:anywhere]">{[e.who.email, e.who.team].filter(Boolean).join(" · ")}</span>}
                         </span>
                       </td>
                       <td className="px-3 py-2.5">
@@ -359,23 +364,24 @@ function RetrievalAccessPage() {
                           {!onStore && <span className="text-[11px] text-dim">{rights.length ? rights.join(", ") : "every right"}</span>}
                         </span>
                       </td>
-                      <td className="max-w-[220px] px-3 py-2.5">
+                      <td className="max-sm:max-w-none max-w-[220px] px-3 py-2.5">
                         {e.agent ? (
                           <span className="flex min-w-0 flex-col">
-                            <span className="truncate text-fg">{names.agent(e.agent)}</span>
-                            {names.agent(e.agent) !== e.agent && <span className="truncate font-mono text-[10.5px] text-faint">{e.agent}</span>}
+                            <span className="break-words text-fg">{names.agent(e.agent)}</span>
+                            {names.agent(e.agent) !== e.agent && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{e.agent}</span>}
                           </span>
                         ) : (
                           <span className="text-faint">{onStore ? "every agent" : "not recorded"}</span>
                         )}
                       </td>
-                      <td className="max-w-[220px] px-3 py-2.5">{e.store ? <span className="block truncate text-fg">{names.store(e.store)}</span> : <span className="text-faint">{onStore ? "not recorded" : "every store it holds"}</span>}</td>
-                      <td className="max-w-[360px] min-w-[260px] py-2.5 pr-4 pl-3 leading-[1.45] break-words text-dim">{e.reason || <span className="text-faint">none recorded</span>}</td>
+                      <td className="max-sm:max-w-none max-w-[220px] px-3 py-2.5">{e.store ? <span className="block break-words text-fg">{names.store(e.store)}</span> : <span className="text-faint">{onStore ? "not recorded" : "every store it holds"}</span>}</td>
+                      <td className="max-sm:max-w-none max-w-[360px] min-w-[260px] py-2.5 pr-4 pl-3 leading-[1.45] break-words text-dim max-sm:min-w-0">{e.reason || <span className="text-faint">none recorded</span>}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            </TableScroll>
             {history.length > historyShown && (
               <div className="border-t border-line px-4 py-3">
                 <Button size="sm" variant="solid" tone="neutral" onClick={() => setHistoryShown((n) => n + HISTORY_PAGE)}>
@@ -412,9 +418,9 @@ function GrantRow({ grant: g, store, storeName, now, onAct }: { grant: Retrieval
   );
   return (
     <tr className="border-b border-line align-top last:border-0">
-      <td className="max-w-[300px] py-2.5 pr-3 pl-4">
-        <span className="flex min-w-0 flex-col gap-0.5 pl-9">
-          <span className="truncate text-[12.5px] font-medium text-fg">{storeName}</span>
+      <td data-label="" className="max-sm:max-w-none max-w-[300px] py-2.5 pr-3 pl-4">
+        <span className="flex min-w-0 flex-col gap-0.5 pl-9 max-sm:pl-0">
+          <span className="text-[12.5px] font-medium break-words text-fg">{storeName}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             {store?.kind && <span className="text-[10.5px] text-faint">{store.kind}</span>}
             {!store && <Mono className="text-[10.5px]">{g.store}</Mono>}
@@ -424,11 +430,11 @@ function GrantRow({ grant: g, store, storeName, now, onAct }: { grant: Retrieval
         </span>
       </td>
       {RETRIEVAL_RIGHTS.map((r) => (
-        <td key={r} className="px-3 py-2.5 whitespace-nowrap">
+        <td key={r} data-label={r.charAt(0).toUpperCase() + r.slice(1)} className="px-3 py-2.5 whitespace-nowrap">
           <RightCell grant={g} right={r} />
         </td>
       ))}
-      <td className="max-w-[360px] px-3 py-2.5">
+      <td className="max-sm:max-w-none max-w-[360px] px-3 py-2.5">
         {revoked.length > 0 ? (
           <span className="flex flex-col gap-0.5">
             <ByLine verb={`${revoked.join(", ")} revoked`} by={ownerName(g.revoked_by)} at={g.revoked_at} now={now} />

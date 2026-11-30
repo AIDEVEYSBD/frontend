@@ -37,11 +37,11 @@ const WHY_TONE: Record<string, "err" | "warn"> = { calls: "warn", failures: "err
 function RunLink({ run }: { run: string }) {
   if (!run) return <span className="text-ghost">—</span>;
   return looksLikeRecordId(run) ? (
-    <DrillLink href={`/runs?id=${encodeURIComponent(run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+    <DrillLink href={`/runs?id=${encodeURIComponent(run)}`} className="focusable min-w-0 rounded-sm font-mono text-[10.5px] [overflow-wrap:anywhere] text-dim hover:underline">
       {run}
     </DrillLink>
   ) : (
-    <Mono className="min-w-0 truncate text-[10.5px] text-faint">{run}</Mono>
+    <Mono className="min-w-0 text-[10.5px] [overflow-wrap:anywhere] text-faint">{run}</Mono>
   );
 }
 
@@ -56,12 +56,12 @@ function TargetTag({ name }: { name: string }) {
           title={`Peer ${t.label}`}
           size="lg"
           modal={() => <PeerDrill id={t.label} />}
-          className="focusable min-w-0 truncate rounded-sm font-mono text-[12px] font-semibold text-fg hover:underline"
+          className="focusable min-w-0 rounded-sm font-mono text-[12px] font-semibold [overflow-wrap:anywhere] text-fg hover:underline"
         >
           {t.label}
         </DrillLink>
       ) : (
-        <Mono className="min-w-0 truncate text-[12px] font-semibold text-fg">{t.label}</Mono>
+        <Mono className="min-w-0 text-[12px] font-semibold [overflow-wrap:anywhere] text-fg">{t.label}</Mono>
       )}
     </span>
   );
@@ -169,25 +169,27 @@ export function OpenBreakerRow({ breaker: b, now, onClosed, onRefresh }: { break
 export function OpeningsTable({ openings, now }: { openings: (BreakerOpening & Partial<BreakerOpeningMore>)[]; now: number }) {
   if (!openings.length) return <p className="px-4 py-3 text-[11.5px] text-faint">No breaker has opened on this estate.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse text-[11.5px]">
+    // Below 640px each opening is a card of label: value lines. Above, fixed column shares: a long tool name or run ID wraps whole inside its cell.
+    <div className="af-scroll-x af-stack">
+      <table className="w-full table-fixed border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line text-left text-[10.5px] text-faint">
-            <th className="px-4 py-2 font-medium">Breaker</th>
-            <th className="px-3 py-2 font-medium">Why</th>
-            <th className="px-3 py-2 font-medium">Opened</th>
-            <th className="px-3 py-2 font-medium">Ended</th>
-            <th className="px-3 py-2 font-medium">Seen on</th>
+            <th className="w-[26%] px-4 py-2 font-medium">Breaker</th>
+            <th className="w-[22%] px-3 py-2 font-medium">Why</th>
+            <th className="w-[15%] px-3 py-2 font-medium">Opened</th>
+            <th className="w-[17%] px-3 py-2 font-medium">Ended</th>
+            <th className="w-[20%] px-3 py-2 font-medium">Seen on</th>
           </tr>
         </thead>
         <tbody>
           {openings.map((o) => (
             <tr key={`${o.name}@${o.opened_at}`} className="border-b border-line align-top last:border-0">
-              <td className="px-4 py-2">
+              <td className="px-4 py-2 [overflow-wrap:anywhere]" data-label="">
                 <TargetTag name={o.name} />
               </td>
               <td
-                className="min-w-[200px] px-3 py-2"
+                data-label="Why"
+                className="px-3 py-2"
                 title={`Judged by: ${o.calls ? `${o.calls} calls in ${spanText(o.window_s)}` : "calls off"}; ${o.failures ? `${o.failures} failures in a row` : "failures off"}; open ${spanText(o.cooldown_s)}`}
               >
                 <span className="flex flex-col gap-0.5">
@@ -195,9 +197,9 @@ export function OpeningsTable({ openings, now }: { openings: (BreakerOpening & P
                   <span className="text-[10.5px] text-faint">{openingLine(o)}</span>
                 </span>
               </td>
-              <td className="tnum px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim">{o.opened_at.replace("T", " ").replace(/Z$/, " UTC")}</td>
-              <td className="px-3 py-2">{o.open ? <Status tone="err">{closesText(o.until, now)}</Status> : <span className="text-[11px] text-faint">{endedText(o, now)}</span>}</td>
-              <td className="px-3 py-2">
+              <td data-label="Opened" className="tnum px-3 py-2 font-mono text-[10.5px] text-dim">{o.opened_at.replace("T", " ").replace(/Z$/, " UTC")}</td>
+              <td data-label="Ended" className="px-3 py-2 [&>span]:items-baseline [&>span]:whitespace-normal">{o.open ? <Status tone="err">{closesText(o.until, now)}</Status> : <span className="text-[11px] text-faint">{endedText(o, now)}</span>}</td>
+              <td data-label="Seen on" className="px-3 py-2 [overflow-wrap:anywhere]">
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <RunLink run={o.run} />
                   <span className="text-[10.5px] text-faint">

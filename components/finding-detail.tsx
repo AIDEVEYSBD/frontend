@@ -154,7 +154,7 @@ function Sast({ d }: { d: Bag }) {
             items={path.map((s, i) => (
               <span key={i} className="flex flex-col gap-0.5">
                 {text(s.file) && (
-                  <span className="font-mono text-[10.5px] break-all text-dim">
+                  <span className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-dim">
                     {text(s.file)}
                     {num(s.line) !== null ? `:${num(s.line)}` : ""}
                   </span>
@@ -319,7 +319,7 @@ function ThreatHunt({ d }: { d: Bag }) {
         <Block title="Indicators">
           <ul className="flex flex-wrap gap-1.5">
             {indicators.map((x, i) => (
-              <li key={`${x}-${i}`} className="max-w-full rounded-sm border border-line bg-raise px-1.5 py-0.5 font-mono text-[10.5px] break-all text-dim">
+              <li key={`${x}-${i}`} className="max-w-full rounded-sm border border-line bg-raise px-1.5 py-0.5 font-mono text-[10.5px] [overflow-wrap:anywhere] text-dim">
                 {x}
               </li>
             ))}

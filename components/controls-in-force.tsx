@@ -204,7 +204,7 @@ function Block({ title, where, meta, children }: { title: string; where?: { href
         <span className="grow" />
         {/* A record (the agent) opens over the page; any other place is a plain link, its label naming the page. */}
         {where && (
-          <DrillLink href={where.href} className="focusable rounded-sm text-[11px] font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+          <DrillLink href={where.href} className="focusable relative rounded-sm text-[11px] font-medium text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-2 max-sm:before:content-['']">
             {where.label}
           </DrillLink>
         )}
@@ -266,13 +266,15 @@ function TargetLines({ target, agent, tier }: { target: TargetKind; agent: strin
         )}
         {estate &&
           (rows(estate).length ? (
-            <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+            // Label left, value right and tabular, as the Policy page lays the same rules out.
+            <dl className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
               {rows(estate).map(([k, v]) => (
-                <span key={k} className="min-w-0">
-                  <span className="text-faint">{target.labels[k] ?? k}</span> <span className="font-mono text-[10.5px] break-words text-fg">{shown(v)}</span>
-                </span>
+                <div key={k} className="contents">
+                  <dt className="break-words text-faint">{target.labels[k] ?? k}</dt>
+                  <dd className="tnum text-right font-mono text-[10.5px] break-words text-fg">{shown(v)}</dd>
+                </div>
               ))}
-            </span>
+            </dl>
           ) : (
             <span className="text-faint">{target.kind === "autonomy_tiers" && tier ? `${tier} requires no controls` : "nothing set"}</span>
           ))}
@@ -303,12 +305,12 @@ function FiredOn({ control, agent, n, record }: { control: string; agent: string
         {n.toLocaleString("en-GB")} firing{n === 1 ? "" : "s"} on record; {latest.length ? `the latest ${latest.length} below` : "none among the latest the record lists"}.
       </p>
       {latest.map((e, i) => (
-        <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40">
-          <span className="flex min-w-0 grow flex-col">
-            <span className="truncate text-[11.5px] text-fg">{e.title}</span>
-            <span className="truncate text-[10.5px] text-faint">{e.detail}</span>
+        <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40 sm:flex-nowrap">
+          <span className="flex min-w-0 grow flex-col max-sm:basis-full">
+            <span className="truncate text-[11.5px] text-fg" title={e.title}>{e.title}</span>
+            <span className="truncate text-[10.5px] text-faint" title={e.detail}>{e.detail}</span>
           </span>
-          <span className="shrink-0 font-mono text-[10.5px] text-ghost">
+          <span className="font-mono text-[10.5px] whitespace-nowrap text-ghost sm:shrink-0">
             {e.run}
             {e.node ? ` · ${e.node}` : ""}
           </span>
@@ -359,10 +361,10 @@ export function ControlsInForce({ agent }: { agent: string }) {
         <span className="text-[11px] text-faint">what governs {g?.name || agent}</span>
         <span className="grow" />
         <span className="flex flex-wrap items-center gap-2">
-          {tier && <Tag>{tier.tier}</Tag>}
+          {tier?.tier && <Tag>{tier.tier}</Tag>}
           {pause && <Tag tone="warn">{pause.mode === "drain" ? "draining" : "paused"}</Tag>}
           {lockdown?.on && <Tag tone="err">estate locked down</Tag>}
-          {agent && <Mono className="text-[10.5px] text-faint">{agent}</Mono>}
+          {agent && <Mono className="text-[10.5px] break-all text-faint">{agent}</Mono>}
         </span>
       </div>
 
@@ -461,7 +463,7 @@ export function ControlsInForce({ agent }: { agent: string }) {
               )}
               <p className="text-[10.5px] leading-[1.5] text-ghost">
                 {g?.autonomy ? `Declared in the spec: metadata.autonomy ${g.autonomy}.` : "None declared in the spec; reads as L0."}{" "}
-                <DrillLink href={agentHref(agent)} className="focusable rounded-sm text-dim underline">
+                <DrillLink href={agentHref(agent)} className="focusable relative rounded-sm text-dim underline max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-2.5 max-sm:before:content-['']">
                   Open the agent
                 </DrillLink>
               </p>
@@ -597,7 +599,7 @@ export function ControlsInForce({ agent }: { agent: string }) {
                           subtitle={resolveControl(d.control)?.title}
                           size="lg"
                           modal={() => <FiredOn control={d.control} agent={agent} n={n} record={fired.data} />}
-                          className="focusable tnum rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline"
+                          className="focusable tnum relative rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-2 max-sm:before:content-['']"
                         >
                           fired {n.toLocaleString("en-GB")}
                         </DrillLink>
@@ -630,7 +632,7 @@ export function ControlsInForce({ agent }: { agent: string }) {
                       subtitle={resolveControl(k)?.title ?? "Not in the register"}
                       size="lg"
                       modal={() => <FiredOn control={k} agent={agent} n={firings.get(k) ?? 0} record={fired.data} />}
-                      className="focusable tnum rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline"
+                      className="focusable tnum relative rounded-sm text-[11px] font-medium whitespace-nowrap text-fg underline max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-2 max-sm:before:content-['']"
                     >
                       fired {(firings.get(k) ?? 0).toLocaleString("en-GB")}
                     </DrillLink>

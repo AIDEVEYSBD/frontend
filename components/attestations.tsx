@@ -43,10 +43,11 @@ const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.c
 export function StandingsTable({ rows, selected, onOpen }: { rows: Standing[]; selected?: string | null; onOpen?: (agent: string) => void }) {
   if (!rows.length) return <p className="text-[12px] text-faint">No agent is deployed.</p>;
   return (
-    <div className="af-list af-list-tall overflow-x-auto rounded-md border border-line">
-      <table className="w-full min-w-[760px] border-collapse text-[11.5px]">
+    // Below 640px each agent is a card of "label: value" lines (app/globals.css af-stack); wider, the agent column stays in view while the rest scrolls.
+    <div className="af-list af-list-tall af-stack af-sticky-first overflow-x-auto rounded-md border border-line">
+      <table className="w-full border-collapse text-[11.5px] sm:min-w-[680px]">
         <thead>
-          <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
+          <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] whitespace-nowrap text-faint">
             <th className="px-3 py-1.5 font-medium">Agent</th>
             <th className="px-3 py-1.5 font-medium">Standing</th>
             <th className="px-3 py-1.5 font-medium">Owner</th>
@@ -59,7 +60,7 @@ export function StandingsTable({ rows, selected, onOpen }: { rows: Standing[]; s
             const s = standingState(r);
             return (
               <tr key={r.agent} className={`border-b border-line align-top last:border-0 ${selected === r.agent ? "bg-raise/50" : ""}`}>
-                <td className="px-3 py-1.5">
+                <td data-label="" className="px-3 py-1.5">
                   <Link
                     href={standingHref(r.agent)}
                     prefetch={onOpen ? false : undefined}
@@ -72,14 +73,14 @@ export function StandingsTable({ rows, selected, onOpen }: { rows: Standing[]; s
                   >
                     {r.agent}
                   </Link>
-                  {r.deployed && <span className="block text-[10.5px] text-faint">production runs version {r.deployed.version ?? "?"}</span>}
+                  {r.deployed && <span className="block text-[10.5px] text-faint">production runs version&nbsp;{r.deployed.version ?? "?"}</span>}
                 </td>
-                <td className="px-3 py-1.5">
+                <td data-label="Standing" className="px-3 py-1.5">
                   <Status tone={s.tone}>{s.label}</Status>
                 </td>
-                <td className="px-3 py-1.5 text-dim">{r.owner.owner || "none on record"}</td>
-                <td className="px-3 py-1.5 text-dim">{r.last ? <LastAttested a={r.last} /> : "never"}</td>
-                <td className="px-3 py-1.5 whitespace-nowrap text-faint">
+                <td data-label="Owner" className="px-3 py-1.5 text-dim">{r.owner.owner || "none on record"}</td>
+                <td data-label="Last attested" className="px-3 py-1.5 text-dim">{r.last ? <LastAttested a={r.last} /> : "never"}</td>
+                <td data-label="Due" className="px-3 py-1.5 text-faint xl:whitespace-nowrap">
                   {whenText(r.due_at) || "not yet"} · every {r.period_days} d
                 </td>
               </tr>

@@ -14,7 +14,7 @@ import { usePageFacts } from "./assistant";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
 import { OutcomesBody } from "./outcomes";
 import { fmtAge, fmtCount, fmtMoney, leaders, plural, spendText, unpricedWords, useFigures, useWaiting, windowWords, type EstateFigures, type RankRow } from "./overview-data";
-import { Card, CardFigure, DrillSection, Facts, FigureTile, FootNote, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
+import { Card, CardFigure, DrillSection, Facts, FigureBand, FigureTile, FootNote, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 import { rankControls, rankRefusals, resultTotals, spendByAgent, spendByModel, windowDays } from "./dashboards-data";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { BoardNote, BoardSwitch, CloudFindingsCard, ValueBars } from "./dashboards-parts";
@@ -171,17 +171,8 @@ function modelDrill(f: EstateFigures, win: Win) {
   };
 }
 
-/** The figures of a board: two across on a phone, three, then five. */
-function FigureBand({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="@container">
-      <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface elev-1 @min-[460px]:grid-cols-3 @min-[760px]:grid-cols-5">{children}</div>
-    </div>
-  );
-}
-
 /** The cards of a board: one across, two, then four on a wide window. */
-function CardGrid({ children }: { children: React.ReactNode }) {
+function CardGrid({ children }: { children: ReactNode }) {
   return (
     <div className="@container">
       <div className="grid grid-cols-1 gap-5 @min-[640px]:grid-cols-2 @min-[1360px]:grid-cols-4">{children}</div>
@@ -757,7 +748,7 @@ function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
   type Row = FindingsSummary["workloads"][number];
   // No scroll box of its own: the modal's body scrolls both ways, so the header row stays pinned.
   return (
-    <div className="min-w-[860px]">
+    <div className="sm:min-w-[860px]">
       <DrillTable<Row>
         columns={[
           { label: "Workload", cell: (w) => <span className="text-fg">{workloadName(String(w.workload))}</span> },
@@ -768,7 +759,7 @@ function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
               w.last_run ? (
                 <span className="flex flex-col">
                   <DrillLink href={`/runs?id=${encodeURIComponent(w.last_run.id)}`} className={`${LINK} font-mono text-[10.5px] break-all`}>
-                    {w.last_run.id}
+                    <span title={w.last_run.id}>{w.last_run.id}</span>
                   </DrillLink>
                   <span className="text-[10px] text-faint">
                     {RUN_STATE[w.last_run.state]?.label ?? w.last_run.state} · {dateTime(w.last_run.at)}
@@ -785,6 +776,8 @@ function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
         rows={rows}
         keyOf={(w) => String(w.workload)}
         empty="The summary holds no workload."
+        stack
+        stickyFirst
       />
     </div>
   );

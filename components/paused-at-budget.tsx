@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Button, Meter, Status } from "./ui";
+import { Button, Meter, Status, TableScroll } from "./ui";
 import { DrillLink } from "./drill";
 import { Section } from "./section";
 import { Field, Input } from "./forms";
@@ -10,6 +10,7 @@ import { holdAgent, waited } from "./budget-holds-parts";
 import { ReasonDialog } from "./retrieval-access-parts";
 import { ask, type Answer, type BudgetHold, type BudgetHoldDecision, type BudgetHoldList, type Door } from "@/lib/api/pending";
 import { useSession } from "@/lib/use-session";
+import { stamp } from "@/lib/when";
 
 /**
  * Paused at budget, on the Approvals page: the runs that reached a budget
@@ -38,11 +39,12 @@ export function holdsOf(answer: Answer<BudgetHoldList> | null): Hold[] {
 }
 
 const at = (iso: string | undefined): number => (iso ? Date.parse(iso) || 0 : 0);
-function when(iso: string | undefined): string {
-  const t = at(iso);
-  return t ? new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-}
+const when = (iso: string | undefined): string => stamp(iso);
+/** A run ID kept whole: it wraps only after its own hyphens, never inside a group. */
+const wholeId = (id: string): ReactNode => id.split("-").map((part, i, all) => (i < all.length - 1 ? <span key={i}>{part}-<wbr /></span> : <span key={i}>{part}</span>));
 const dollars = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 1 ? 6 : 2 });
+/** Dollars to the millionth the service records (`$0.000072`), never in scientific notation: the console's budget amounts. */
+export const budgetDollars = dollars;
 /** Spent against the budget, to the millionth of a dollar the service records: `$0.000109 of $0.000001 spent, $0.000108 over`. */
 const usedLine = (h: Pick<BudgetHold, "used" | "limit">) => `${dollars(h.used)} of ${dollars(h.limit)} spent${h.used > h.limit ? `, ${dollars(h.used - h.limit)} over` : ""}`;
 
@@ -59,9 +61,9 @@ const period = (h: Hold) => h.scope === "deployment" || h.scope === "use_case";
 function RunCell({ hold: h }: { hold: Hold }) {
   return (
     <span className="flex flex-col gap-0.5">
-      <span className="truncate text-[12.5px] font-medium text-fg">{holdAgent(h)}</span>
-      <DrillLink href={`/runs?id=${encodeURIComponent(h.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-        {h.run}
+      <span className="text-[12.5px] font-medium break-words text-fg">{holdAgent(h)}</span>
+      <DrillLink href={`/runs?id=${encodeURIComponent(h.run)}`} className="focusable w-fit max-w-full rounded-sm font-mono text-[10.5px] break-normal text-dim hover:underline">
+        {wholeId(h.run)}
       </DrillLink>
     </span>
   );
@@ -71,8 +73,8 @@ function Person({ who, none }: { who: BudgetHold["owner"]; none: string }) {
   if (!who) return <span className="text-faint">{none}</span>;
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate text-fg">{who.name || who.email || who.sub}</span>
-      {(who.team || (who.name && who.email)) && <span className="truncate text-[10.5px] text-faint">{who.team || who.email}</span>}
+      <span className="break-words text-fg">{who.name || who.email || who.sub}</span>
+      {(who.team || (who.name && who.email)) && <span className="text-[10.5px] break-words text-faint">{who.team || who.email}</span>}
     </span>
   );
 }
@@ -82,8 +84,10 @@ function Reached({ hold: h, meter }: { hold: Hold; meter: boolean }) {
     <span className="flex flex-col gap-1">
       <span className="font-medium text-fg">{budgetName(h)[0].toUpperCase() + budgetName(h).slice(1)}</span>
       {meter && <Meter value={h.limit > 0 ? h.used / h.limit : 1} tone="warn" />}
-      <span className="tnum text-[11.5px] leading-[1.45] text-dim">{usedLine(h)}</span>
-      {h.paused_because && <span className="text-[11px] leading-[1.45] text-faint">{h.paused_because}</span>}
+      {/* The service's own sentence repeats this line (and writes small amounts as 1e-06): it is kept in the title. */}
+      <span className="tnum text-[11.5px] leading-[1.45] text-dim" title={h.paused_because || undefined}>
+        {usedLine(h)}
+      </span>
     </span>
   );
 }
@@ -144,15 +148,16 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
       {(waiting.length > 0 || decided.length > 0) && (
         <div className={`flex flex-col ${notice || waiting.length === 0 ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
           {waiting.length > 0 && (
-            <div className="af-list overflow-x-auto">
-              <table className="w-full min-w-[900px] border-collapse text-[12px]">
+            // Below 1024px each hold is a card (agent, run and the decision on top), and the list scrolls with the page.
+            // Above, the decision sits under the run, so the table fits the column beside the sidebar with no sideways scroll.
+            <TableScroll stack="md" className="af-list max-lg:max-h-none!">
+              <table className="w-full border-collapse text-[12px]">
                 <thead>
                   <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                    <th className={`${th} pl-4`}>Agent and run</th>
+                    <th className={`${th} pl-4`}>Agent, run and decision</th>
                     <th className={th}>Started by</th>
                     <th className={th}>Budget reached</th>
-                    <th className={th}>Waiting</th>
-                    <th className={`${th} pr-4 text-right`}>Decision</th>
+                    <th className={`${th} pr-4`}>Waiting</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -161,21 +166,9 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
                     const why = own ? "You started this run, so another person decides its hold." : undefined;
                     return (
                       <tr key={h.id} className="border-b border-line align-top last:border-b-0">
-                        <td className="max-w-[260px] py-2.5 pr-3 pl-4">
+                        <td data-label="" className="max-w-[280px] min-w-[190px] py-2.5 pr-3 pl-4 max-lg:max-w-none max-lg:min-w-0">
                           <RunCell hold={h} />
-                        </td>
-                        <td className="max-w-[180px] px-3 py-2.5">
-                          <Person who={h.owner} none="not recorded" />
-                        </td>
-                        <td className="w-[340px] max-w-[380px] px-3 py-2.5">
-                          <Reached hold={h} meter />
-                        </td>
-                        <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={when(h.paused_at)}>
-                          {at(h.paused_at) ? waited(now - at(h.paused_at)) : "unknown"}
-                          <span className="block text-[10.5px] text-faint">until someone decides</span>
-                        </td>
-                        <td className="py-2.5 pr-4 pl-3 text-right">
-                          <span className="inline-flex flex-wrap justify-end gap-1.5">
+                          <span className="mt-2 flex flex-wrap gap-1.5">
                             <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={own} title={why} onClick={() => setDeciding({ hold: h, decision: "continue" })}>
                               Continue
                             </Button>
@@ -184,12 +177,22 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
                             </Button>
                           </span>
                         </td>
+                        <td className="max-w-[180px] px-3 py-2.5 max-lg:max-w-none">
+                          <Person who={h.owner} none="not recorded" />
+                        </td>
+                        <td className="min-w-[220px] px-3 py-2.5 max-lg:min-w-0">
+                          <Reached hold={h} meter />
+                        </td>
+                        <td className="tnum py-2.5 pr-4 pl-3 text-dim" title={when(h.paused_at)}>
+                          <span className="whitespace-nowrap">{at(h.paused_at) ? waited(now - at(h.paused_at)) : "unknown"}</span>
+                          <span className="block text-[10.5px] text-faint">until someone decides</span>
+                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
 
           {decided.length > 0 && (
@@ -198,26 +201,24 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
                 <span className="text-[12px] font-semibold text-fg">Decided</span>
                 <span className="tnum text-[11px] text-faint">{decided.length.toLocaleString("en-GB")}</span>
               </div>
-              <div className="af-list overflow-x-auto">
-                <table className="w-full min-w-[980px] border-collapse text-[12px]">
+              <TableScroll stack="md" className="af-list max-lg:max-h-none!">
+                <table className="w-full border-collapse text-[12px]">
                   <thead>
                     <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                      <th className={`${th} pl-4`}>Decided</th>
-                      <th className={th}>Agent and run</th>
+                      <th className={`${th} pl-4`}>Agent and run</th>
                       <th className={th}>Budget reached</th>
                       <th className={th}>Outcome</th>
-                      <th className={th}>By</th>
+                      <th className={th}>Decided by, when</th>
                       <th className={`${th} pr-4`}>Reason</th>
                     </tr>
                   </thead>
                   <tbody>
                     {decided.map((h) => (
                       <tr key={h.id} className="border-b border-line align-top last:border-b-0">
-                        <td className="tnum py-2.5 pr-3 pl-4 whitespace-nowrap text-dim">{when(h.decided_at) || "time not recorded"}</td>
-                        <td className="max-w-[240px] px-3 py-2.5">
+                        <td data-label="" className="max-w-[240px] min-w-[170px] py-2.5 pr-3 pl-4 max-lg:max-w-none max-lg:min-w-0">
                           <RunCell hold={h} />
                         </td>
-                        <td className="max-w-[300px] px-3 py-2.5">
+                        <td className="max-w-[260px] min-w-[150px] px-3 py-2.5 max-lg:max-w-none max-lg:min-w-0">
                           <Reached hold={h} meter={false} />
                         </td>
                         <td className="px-3 py-2.5">
@@ -230,15 +231,24 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
                             )}
                           </span>
                         </td>
-                        <td className="max-w-[180px] px-3 py-2.5">
+                        <td className="max-w-[190px] px-3 py-2.5 max-lg:max-w-none">
                           <Person who={h.decided_by} none="not recorded" />
+                          <span className="tnum mt-0.5 block text-[10.5px] whitespace-nowrap text-faint">{when(h.decided_at) || "time not recorded"}</span>
                         </td>
-                        <td className="max-w-[360px] min-w-[220px] py-2.5 pr-4 pl-3 leading-[1.45] break-words text-dim">{h.reason || <span className="text-faint">none recorded</span>}</td>
+                        <td className="max-w-[320px] min-w-[160px] py-2.5 pr-4 pl-3 leading-[1.45] text-dim max-lg:max-w-none max-lg:min-w-0">
+                          {h.reason ? (
+                            <span className="line-clamp-2 break-words" title={h.reason}>
+                              {h.reason}
+                            </span>
+                          ) : (
+                            <span className="text-faint">none recorded</span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </>
           )}
         </div>

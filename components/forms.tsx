@@ -301,7 +301,7 @@ export function Checkbox({
         aria-label={label ? undefined : ariaLabel}
         disabled={disabled}
         onClick={flip}
-        className={`focusable grid size-4 shrink-0 cursor-pointer place-items-center rounded-xs border transition-all duration-100 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`focusable relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-xs border transition-all max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] duration-100 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
           on || mixed ? "border-ink bg-ink text-on-ink" : "border-line-strong bg-field"
         }`}
       >
@@ -383,7 +383,7 @@ export function Radio({
               disabled={off}
               tabIndex={on || (!enabled.some((x) => x.value === current) && enabled[0]?.value === o.value) ? 0 : -1}
               onClick={() => pick(o.value)}
-              className={`focusable grid size-4 shrink-0 cursor-pointer place-items-center rounded-full border transition-all duration-100 disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`focusable relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-full border transition-all max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] duration-100 disabled:cursor-not-allowed disabled:opacity-40 ${
                 on ? "border-ink" : "border-line-strong bg-field"
               }`}
             >
@@ -428,7 +428,7 @@ export function Switch({
         aria-label={label ?? "Toggle"}
         disabled={disabled}
         onClick={flip}
-        className={`focusable relative h-5 w-9 shrink-0 cursor-pointer rounded-sm border transition-colors duration-150 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`focusable relative h-5 w-9 shrink-0 cursor-pointer rounded-sm border transition-colors max-sm:before:absolute max-sm:before:-inset-x-1 max-sm:before:-inset-y-1.5 max-sm:before:content-[''] duration-150 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
           on ? "border-ink bg-ink" : "border-line-strong bg-raise"
         }`}
       >
@@ -465,7 +465,7 @@ export function Segmented({
           role="radio"
           aria-checked={value === o}
           onClick={() => setValue(o)}
-          className={`focusable cursor-pointer rounded-sm px-2.5 py-1 text-[12.5px] transition-colors duration-100 ${
+          className={`focusable cursor-pointer rounded-sm px-2.5 py-1 text-[12.5px] transition-colors duration-100 max-sm:min-h-8 ${
             value === o
               ? "bg-surface font-medium text-fg shadow-[var(--shadow-1)]"
               : "text-faint hover:text-dim"

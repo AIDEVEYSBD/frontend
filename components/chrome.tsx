@@ -409,6 +409,76 @@ export function Chrome({ children }: { children: React.ReactNode }) {
   const [denied, setDenied] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  /**
+   * A page that scrolls keeps room at its end for the assistant's launcher (52px at 24px from the corner), so its last
+   * line scrolls clear of it. A canvas page that fills <main> exactly has no end to scroll to and gets none.
+   */
+  const [roomy, setRoomy] = useState(false);
+  const openPage = isOpenPage(pathname);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const check = () => {
+      const pad = parseFloat(getComputedStyle(main).paddingBottom) || 0;
+      setRoomy(main.scrollHeight - pad > main.clientHeight + 1);
+    };
+    const sizes = new ResizeObserver(check);
+    const watchChildren = () => {
+      sizes.disconnect();
+      sizes.observe(main);
+      for (const child of Array.from(main.children)) sizes.observe(child);
+      check();
+    };
+    watchChildren();
+    const kids = new MutationObserver(watchChildren);
+    kids.observe(main, { childList: true });
+    return () => {
+      sizes.disconnect();
+      kids.disconnect();
+    };
+    // <main> is not drawn on an open page (sign-in): watched again once it is.
+  }, [openPage]);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+
+  // The drawer below 1024px: Escape closes it, focus moves into it and back to the menu button, and Tab stays inside.
+  useEffect(() => {
+    if (!drawer) return;
+    const panel = drawerRef.current;
+    panel?.querySelector<HTMLElement>("[data-drawer-close]")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDrawer(false);
+        return;
+      }
+      if (e.key !== "Tab" || !panel) return;
+      const f = Array.from(panel.querySelectorAll<HTMLElement>("a[href], button:not([disabled])"));
+      if (!f.length) return;
+      const first = f[0]!;
+      const last = f[f.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const menu = menuRef.current;
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (menu?.isConnected) menu.focus({ preventScroll: true });
+    };
+  }, [drawer]);
+
+  // A page change by any route (a link in the page, the back button) shuts the drawer.
+  const [drawerPath, setDrawerPath] = useState(pathname);
+  if (drawerPath !== pathname) {
+    setDrawerPath(pathname);
+    if (drawer) setDrawer(false);
+  }
 
   // Appearance is a server-side setting; apply it once the page is up.
   useEffect(() => {
@@ -492,30 +562,37 @@ export function Chrome({ children }: { children: React.ReactNode }) {
         : CURRENT_USER.role;
   const me: Who = { name: who.name, initials: who.initials, email: who.email, role: roleLabel, sso: who.sso && session?.canSignOut !== false, signOut };
   return (
-    <div className="flex h-screen bg-canvas">
+    <div className="flex h-dvh bg-canvas">
       <Material />
       <Sidebar groups={groups} auto={auto} onAuto={setAuto} who={me} />
 
       <div className="flex min-w-0 grow flex-col">
         {/* The sidebar holds everything a wide screen needs. Below its width the navigation is a drawer, opened from this bar. */}
-        <header className="relative z-20 flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:hidden">
+        <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:hidden">
           <button
+            ref={menuRef}
             type="button"
             aria-label="Open the navigation"
             aria-expanded={drawer}
+            aria-haspopup="dialog"
             onClick={() => setDrawer(true)}
-            className="focusable grid size-7 shrink-0 cursor-pointer place-items-center rounded-md bg-raise text-fg"
+            className="focusable grid size-9 shrink-0 cursor-pointer place-items-center rounded-md bg-ink text-on-ink transition-[filter] duration-100 hover:brightness-[1.15] active:brightness-95"
           >
-            <NavIcon name="menu" size={15} />
+            <NavIcon name="menu" size={17} />
           </button>
-          <Link href="/" aria-label="Saros, home" className="focusable flex shrink-0"><ABBWordmark height={13} /></Link>
-          <span className="truncate text-[13px] font-semibold text-fg">{hereGroup && hereGroup.items.length === 1 ? here?.group : here?.label}</span>
+          <Link href="/" aria-label="Saros, home" className="focusable flex h-9 shrink-0 items-center"><ABBWordmark height={13} /></Link>
+          {(hereGroup && hereGroup.items.length === 1 ? here?.group : here?.label) && (
+            <>
+              <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
+              <span className="min-w-0 truncate text-[13.5px] font-semibold text-fg">{hereGroup && hereGroup.items.length === 1 ? here?.group : here?.label}</span>
+            </>
+          )}
         </header>
         <Assistant />
 
         {/* The app never scrolls the document — pages scroll inside main.
             A canvas page fills it exactly; a prose page scrolls within it. */}
-        <main ref={mainRef} className="min-h-0 grow overflow-y-auto overscroll-contain">
+        <main ref={mainRef} className={`min-h-0 grow overflow-y-auto overscroll-contain ${roomy ? "pb-24 sm:pb-20" : ""}`}>
           {noRole ? <NoRole roles={who.appRoles} /> : barred?.needs ? <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} /> : children}
         </main>
         {/* After <main>: a click that changes only the query keeps the page where it is (components/scroll.tsx). */}
@@ -524,12 +601,12 @@ export function Chrome({ children }: { children: React.ReactNode }) {
 
       {drawer && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <button type="button" aria-label="Close the navigation" onClick={() => setDrawer(false)} className="absolute inset-0 cursor-default bg-black/45" />
-          <div role="dialog" aria-modal="true" aria-label="Navigation" className={`relative flex h-full w-[248px] max-w-[85vw] flex-col elev-3 ${SIDE}`} data-sidebar="drawer">
+          <div aria-hidden onClick={() => setDrawer(false)} className="absolute inset-0 bg-black/45" style={{ animation: "af-fade-in 160ms var(--ease-out) both" }} />
+          <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Navigation" className={`af-drawer-in relative flex h-full w-[280px] max-w-[86vw] flex-col elev-3 ${SIDE}`} data-sidebar="drawer">
             <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 pr-2.5 pl-4">
               <BrandLockup onDark />
-              <button type="button" aria-label="Close the navigation" onClick={() => setDrawer(false)} className={`${SIDE_FOCUS} grid size-7 shrink-0 cursor-pointer place-items-center rounded-md bg-white/10 text-white hover:bg-white/15`}>
-                <NavIcon name="x" size={14} />
+              <button type="button" data-drawer-close aria-label="Close the navigation" onClick={() => setDrawer(false)} className={`${SIDE_FOCUS} grid size-9 shrink-0 cursor-pointer place-items-center rounded-md bg-[#3a3835] text-white transition-colors duration-100 hover:bg-[#4a4844]`}>
+                <NavIcon name="x" size={15} />
               </button>
             </div>
             <NavGroups groups={groups} auto={auto} onAuto={setAuto} onNavigate={() => setDrawer(false)} />
@@ -541,7 +618,7 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       )}
 
       {denied && (
-        <div role="alert" className="fixed bottom-5 left-1/2 z-50 flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-md border border-err/50 bg-surface px-3 py-2 text-[12px] text-err elev-3">
+        <div role="alert" className="fixed bottom-5 left-1/2 z-50 flex w-max max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2 rounded-md border border-err/50 bg-surface px-3 py-2 text-[12px] text-err elev-3">
           <span className="size-1.5 shrink-0 rounded-full bg-err" />
           {denied}
         </div>

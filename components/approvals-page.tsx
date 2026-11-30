@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Banner, EmptyState } from "./overlays";
 import { Checkbox } from "./forms";
 import { Pick } from "./select";
@@ -18,6 +18,7 @@ import { signedDecisionOf, type SignedDecision } from "@/lib/api/l9";
 import { batchable, countdown, escalationPath, gateAccess, gateDeadlineLine, type Who } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
 import { soon } from "@/lib/soon";
+import { stamp } from "@/lib/when";
 import type { BudgetHoldList } from "@/lib/api/pending";
 
 /**
@@ -51,10 +52,8 @@ function span(ms: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-function when(iso: string): string {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+/** The console's one date format (lib/when.ts): "23 Nov 2026, 11:02 UTC". */
+const when = (iso: string): string => stamp(iso);
 
 /** Overdue first, then the nearest deadline, then the longest wait; the run id keeps the order total. */
 function byUrgency(now: number) {
@@ -229,11 +228,11 @@ export function ApprovalsView() {
         >
           <Chips items={views} onToggle={(v) => setView(v === view ? "all" : (v as View))} />
           {agents.length > 1 && (
-            <span className="w-52">
+            <span className="w-full sm:w-52">
               <Pick aria-label="Agent" value={agent} onChange={setAgent} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a, label: a }))]} />
             </span>
           )}
-          <SearchBox value={q} onChange={setQ} placeholder="Agent, run, what is asked, role" width="w-[260px]" />
+          <SearchBox value={q} onChange={setQ} placeholder="Agent, run, what is asked, role" width="w-full sm:w-[260px]" />
         </FilterBar>
 
         {gates === null && !error && <p className="text-[12px] text-faint">Reading the inbox…</p>}
@@ -241,7 +240,9 @@ export function ApprovalsView() {
         {gates && all.length > 0 && shown.length === 0 && <p className="text-[12px] text-faint">No waiting gate matches these filters.</p>}
 
         {shown.length > 0 && (
-          <div className="-mx-4 -mb-4 af-list overflow-x-auto border-t border-line">
+          // Below 640px each gate is a card (agent and run on top), and the list scrolls with the page. It bleeds to the
+          // section's edges, so the wrapper's own max-width (100%) is lifted.
+          <TableScroll stack className="-mx-4 -mb-4 af-list max-w-none! border-t border-line max-sm:max-h-none!">
             <table className="w-full min-w-[980px] border-collapse text-[12px]">
               <thead>
                 <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -261,8 +262,13 @@ export function ApprovalsView() {
                   const since = Date.parse(g.waiting_since);
                   const path = escalationPath(g);
                   return (
-                    <tr key={g.run} onClick={() => setAnswering([g])} className={`cursor-pointer border-b border-line align-top transition-colors last:border-b-0 hover:bg-raise/40 ${picked.has(g.run) ? "bg-raise/40" : ""}`}>
-                      <td className="py-2.5 pr-0 pl-4" onClick={(e) => e.stopPropagation()}>
+                    // Stacked on a phone, the row wraps so the tick box and the answer button share the last line.
+                    <tr
+                      key={g.run}
+                      onClick={() => setAnswering([g])}
+                      className={`cursor-pointer border-b border-line align-top transition-colors last:border-b-0 hover:bg-raise/40 max-sm:flex-row! max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3! ${picked.has(g.run) ? "bg-raise/40" : ""}`}
+                    >
+                      <td data-label="" className="py-2.5 pr-0 pl-4 max-sm:order-last max-sm:flex! max-sm:min-h-8 max-sm:w-auto! max-sm:items-center" onClick={(e) => e.stopPropagation()}>
                         <Checkbox
                           aria-label={`Tick ${g.agent} · ${g.node}`}
                           checked={picked.has(g.run)}
@@ -276,18 +282,18 @@ export function ApprovalsView() {
                           }
                         />
                       </td>
-                      <td className="max-w-[240px] px-3 py-2.5">
+                      <td data-label="" className="max-w-[240px] min-w-[200px] px-3 py-2.5 max-sm:order-first max-sm:max-w-none max-sm:min-w-0">
                         <span className="flex flex-col gap-0.5">
-                          <span className="truncate text-[12.5px] font-medium text-fg">{g.agent}</span>
+                          <span className="text-[12.5px] font-medium break-words text-fg">{g.agent}</span>
                           {/* The run's card opens over the page; the row (which opens the answer) does not hear the click. */}
                           <span className="flex min-w-0" onClick={(e) => e.stopPropagation()}>
-                            <DrillLink href={`/runs?id=${encodeURIComponent(g.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                            <DrillLink href={`/runs?id=${encodeURIComponent(g.run)}`} className="focusable w-fit max-w-full rounded-sm font-mono text-[10.5px] break-all text-dim hover:underline">
                               {g.run}
                             </DrillLink>
                           </span>
                         </span>
                       </td>
-                      <td className="max-w-[340px] px-3 py-2.5">
+                      <td className="max-w-[340px] px-3 py-2.5 max-sm:max-w-none">
                         <span className="flex flex-col gap-1">
                           <span className="line-clamp-2 leading-[1.45] text-fg">{g.asks || `Paused at ${g.node}`}</span>
                           <span className="flex flex-wrap items-center gap-1.5">
@@ -301,20 +307,20 @@ export function ApprovalsView() {
                           </span>
                         </span>
                       </td>
-                      <td className="max-w-[240px] px-3 py-2.5">
+                      <td className="max-w-[240px] px-3 py-2.5 max-sm:max-w-none">
                         <span className="flex flex-col gap-1">
                           <span className="flex flex-wrap gap-1">{g.approvers.length ? g.approvers.map((r) => <Tag key={r}>{r}</Tag>) : <span className="text-dim">Anyone with the approve permission</span>}</span>
                           <span className="text-[10.5px] leading-[1.4] text-faint">Never the run&rsquo;s starter or its version&rsquo;s author.</span>
                           {who && !access.ok && <span className="text-[11px] leading-[1.4] text-warn">{access.reason.startsWith("You ") ? access.reason : `Not yours to answer: it needs ${g.approvers.join(" or ")}.`}</span>}
                         </span>
                       </td>
-                      <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={g.waiting_since ? new Date(g.waiting_since).toLocaleString() : undefined}>
+                      <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={g.waiting_since ? stamp(g.waiting_since) : undefined}>
                         {Number.isNaN(since) ? "unknown" : span(now - since)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <Deadline deadline={g.deadline} now={now} />
                       </td>
-                      <td className="max-w-[230px] px-3 py-2.5">
+                      <td className="max-w-[230px] px-3 py-2.5 max-sm:max-w-none">
                         <span className="flex flex-col gap-0.5 text-[11.5px] leading-[1.45] text-dim">
                           <span>{gateDeadlineLine(g.deadline, when)}</span>
                           {g.escalations > 0 && (
@@ -324,7 +330,7 @@ export function ApprovalsView() {
                           )}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td data-label="" className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap max-sm:order-last max-sm:w-auto!" onClick={(e) => e.stopPropagation()}>
                         {who && !access.ok ? (
                           <Button size="sm" variant="solid" tone="neutral" onClick={() => setAnswering([g])}>
                             Open
@@ -340,7 +346,7 @@ export function ApprovalsView() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Section>
 
@@ -356,7 +362,7 @@ export function ApprovalsView() {
         {answeredNow?.error && <Failure what="The answered gates could not be read" message={answeredNow.error} />}
         {answeredNow && !answeredNow.error && answeredNow.decisions.length === 0 && <p className="text-[12px] text-faint">No gate was answered in this window.</p>}
         {answeredNow && answeredNow.decisions.length > 0 && (
-          <div className="-m-4 af-list overflow-x-auto">
+          <TableScroll stack className="-m-4 af-list max-w-none! max-sm:max-h-none!">
             <table className="w-full min-w-[900px] border-collapse text-[12px]">
               <thead>
                 <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -375,10 +381,10 @@ export function ApprovalsView() {
                   return (
                     <tr key={`${d.run}:${d.gate}:${d.at}`} className="border-b border-line align-top last:border-b-0">
                       <td className="tnum py-2.5 pr-3 pl-4 whitespace-nowrap text-dim">{when(d.at) || "time not recorded"}</td>
-                      <td className="max-w-[240px] px-3 py-2.5">
+                      <td data-label="" className="max-w-[240px] min-w-[200px] px-3 py-2.5 max-sm:order-first max-sm:max-w-none max-sm:min-w-0">
                         <span className="flex flex-col gap-0.5">
-                          <span className="truncate font-medium text-fg">{d.agent}</span>
-                          <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable w-fit max-w-full truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                          <span className="font-medium break-words text-fg">{d.agent}</span>
+                          <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable w-fit max-w-full rounded-sm font-mono text-[10.5px] break-all text-dim hover:underline">
                             {d.run}
                           </DrillLink>
                         </span>
@@ -389,15 +395,15 @@ export function ApprovalsView() {
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <Status tone={o.tone}>{o.label}</Status>
                       </td>
-                      <td className="max-w-[200px] px-3 py-2.5 break-words text-fg">{d.by || "not recorded"}</td>
+                      <td className="max-w-[200px] px-3 py-2.5 break-words text-fg max-sm:max-w-none">{d.by || "not recorded"}</td>
                       <td className="px-3 py-2.5 text-dim">{VIA[d.via] ?? d.via ?? ""}</td>
-                      <td className="max-w-[360px] py-2.5 pr-4 pl-3 leading-[1.45] text-dim">{d.note}</td>
+                      <td className="max-w-[360px] py-2.5 pr-4 pl-3 leading-[1.45] text-dim max-sm:max-w-none">{d.note}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Section>
 

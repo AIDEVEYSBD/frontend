@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, Tag, TableScroll } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
 import { Pick } from "./select";
 import { Dialog } from "./overlays";
@@ -279,8 +279,8 @@ export function ApiKeys() {
       {!list && !listError && <p className="px-4 py-3 text-[11.5px] text-faint">Reading the keys…</p>}
       {list && keys.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No key has been minted.</p>}
       {keys.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left text-[12px]">
+        <TableScroll stack="md" stickyFirst>
+          <table className="w-full min-w-[620px] border-collapse text-left text-[12px]">
             <thead>
               <tr className="border-b border-line text-[10.5px] text-faint">
                 <th className="py-2 pr-3 pl-4 font-medium">Name</th>
@@ -295,10 +295,10 @@ export function ApiKeys() {
             <tbody>
               {keys.map((k) => (
                 <tr key={k.id} className="border-b border-line align-middle last:border-0">
-                  <td className="py-2 pr-3 pl-4">
+                  <td data-label="" className="py-2 pr-3 pl-4">
                     <span className="flex flex-col">
-                      <span className={k.revoked_at ? "text-dim" : "text-fg"}>{k.name}</span>
-                      <Mono className="text-[10.5px] text-faint">
+                      <span className={`break-words ${k.revoked_at ? "text-dim" : "text-fg"}`}>{k.name}</span>
+                      <Mono className="text-[10.5px] whitespace-nowrap text-faint">
                         {k.prefix}… · {k.id}
                       </Mono>
                     </span>
@@ -324,7 +324,7 @@ export function ApiKeys() {
                       <Status tone="ok">active</Status>
                     )}
                   </td>
-                  <td className="py-2 pr-4 pl-3 text-right">
+                  <td data-label="" className="py-2 pr-4 pl-3 text-right">
                     {!k.revoked_at && !expired(k) && (
                       <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setRevoking(k)}>
                         Revoke
@@ -335,7 +335,7 @@ export function ApiKeys() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
 
       {revoking && (

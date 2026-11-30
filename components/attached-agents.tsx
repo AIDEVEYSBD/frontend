@@ -6,7 +6,7 @@ import { Failure } from "./pending";
 import { useEffect, useMemo, useState } from "react";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { machineAddress, machineLine } from "@/lib/site";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
 import { Code, CopyButton } from "./code";
 import { ConfirmModal, DrillModal } from "./drill";
@@ -179,7 +179,7 @@ function Seg<T extends string>({ value, onChange, options }: { value: T; onChang
           role="radio"
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`focusable cursor-pointer rounded-sm px-2.5 py-1 text-[12px] whitespace-nowrap transition-colors duration-100 ${
+          className={`focusable cursor-pointer rounded-sm px-2.5 py-1 text-[12px] whitespace-nowrap transition-colors duration-100 max-sm:py-[7px] ${
             value === o.id ? "bg-surface font-medium text-fg shadow-[var(--shadow-1)]" : "text-faint hover:text-dim"
           }`}
         >
@@ -685,7 +685,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
       )}
 
       {/* ── the registry: it fits its panel at 1280 px and up, long text wrapping and each row's actions stacking ── */}
-      <div className={`af-list overflow-x-auto ${code ? "border-t border-line" : ""}`}>
+      <TableScroll stack stickyFirst className={`af-list ${code ? "border-t border-line" : ""}`}>
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left align-bottom text-[10.5px] text-faint">
@@ -699,7 +699,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               <th className="px-2 py-2 text-right font-medium">Denials</th>
               <th className="px-2 py-2 text-right font-medium">Gates</th>
               <th className="px-2 py-2 text-right font-medium">p50</th>
-              <th className="py-2 pr-4 pl-2" />
+              <th className="py-2 pr-4 pl-2 sm:right-0 sm:z-[3] sm:shadow-[inset_1px_0_0_var(--color-line)]"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -708,14 +708,14 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               const lang = LANGUAGES.find((l) => l.id === a.language)?.label;
               return (
                 <tr key={a.id} className="border-b border-line last:border-0">
-                  <td className="py-2.5 pr-2 pl-4 align-top">
-                    <span className="flex max-w-[200px] min-w-[104px] flex-col">
+                  <td data-label="" className="py-2.5 pr-2 pl-4 align-top">
+                    <span className="flex max-w-[200px] min-w-[104px] flex-col max-sm:max-w-none">
                       <span className="text-[12px] break-words text-fg">{a.name}</span>
-                      <span className="font-mono text-[10px] break-all text-faint">{a.id}</span>
+                      <span className="font-mono text-[10px] break-all text-faint" title={a.id}>{a.id}</span>
                       <span className="font-mono text-[10px] text-faint">key {a.key_prefix}…</span>
                     </span>
                   </td>
-                  <td className="px-2 py-2.5 align-top">
+                  <td className="max-w-[160px] px-2 py-2.5 align-top max-sm:max-w-none">
                     <span className="flex flex-col gap-1">
                       <span className="flex flex-wrap items-center gap-1.5">
                         {a.mode === "sdk" ? <Tag tone="run" solid>SDK</Tag> : <Tag tone="queue" solid>Gateway</Tag>}
@@ -743,7 +743,8 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                   <td className="tnum px-2 py-2.5 text-right align-top">{a.denials30d ? <span className="text-warn">{a.denials30d}</span> : <span className="text-ghost">0</span>}</td>
                   <td className="tnum px-2 py-2.5 text-right align-top">{a.gates30d === null ? <span className="text-ghost">—</span> : a.gates30d}</td>
                   <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap text-faint">{a.p50ms === null ? <span className="text-ghost">—</span> : a.p50ms >= 1000 ? `${(a.p50ms / 1000).toFixed(1)} s` : `${a.p50ms} ms`}</td>
-                  <td className="py-2.5 pr-4 pl-2 text-right align-top">
+                  {/* Held at the right edge while the row scrolls under it, painted solid; the buttons stack so it stays narrow. */}
+                  <td className="py-2.5 pr-4 pl-2 text-right align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)]">
                     {confirming === a.id && (
                       <ConfirmModal
                         title={`Detach ${a.id}?`}
@@ -759,7 +760,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                         {detachError?.id === a.id && <span className="text-left text-[11.5px] leading-[1.45] text-err">Not detached, and the key is not revoked: {detachError.message}</span>}
                       </ConfirmModal>
                     )}
-                    <span className="ml-auto grid w-max grid-cols-2 gap-1.5 [&>*]:justify-center">
+                    <span className="ml-auto grid w-max grid-cols-1 gap-1.5 2xl:grid-cols-2 max-sm:ml-0 max-sm:flex max-sm:flex-wrap max-sm:pt-1 [&>*]:justify-center">
                       {awaiting(a) && (
                         <Button
                           size="sm"
@@ -799,7 +800,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {/* The policy editor opens over the panel; a refusal is said inside it. */}
       {policyAgent && (
         <DrillModal
@@ -843,18 +844,6 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                   />
                 </span>
               </label>
-              <Button
-                size="sm"
-                variant="solid"
-                tone="ink"
-                permission="configure"
-                loading={saving}
-                disabled={Boolean(effectiveProblem(effective))}
-                onClick={() => savePolicy(policyAgent)}
-              >
-                {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length ? "Propose for review" : "Save"}
-              </Button>
-              <Button size="sm" variant="solid" tone="err" onClick={() => setEditing("")}>Cancel</Button>
             </div>
             <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} control={control} catalogueError={catalogueError} />
             <ScreeningProfile agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
@@ -869,7 +858,6 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                 {proposedLine(proposed)}
               </ChangeLink>
             )}
-            {policyError && <span className="text-[11px] text-err">{policyError}</span>}
             <div className="grid gap-px overflow-hidden rounded-sm border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
               {servers.map(([server, label]) => (
                 <div key={server} className="flex flex-col bg-surface">
@@ -896,6 +884,23 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               ) : (
                 registry.length === 0 && <span className="bg-surface px-3 py-2 text-[11px] text-faint">No tool is on offer yet.</span>
               )}
+            </div>
+            {/* Save submits the whole draft, the grants below included: it stays in reach at the foot of the modal while they scroll. */}
+            <div className="sticky bottom-0 z-[1] -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
+              {/* A refused save says why here, beside the button that was pressed. */}
+              {policyError && <span className="mr-auto min-w-0 basis-full text-[11px] text-err sm:basis-auto">{policyError}</span>}
+              <Button
+                size="sm"
+                variant="solid"
+                tone="ink"
+                permission="configure"
+                loading={saving}
+                disabled={Boolean(effectiveProblem(effective))}
+                onClick={() => savePolicy(policyAgent)}
+              >
+                {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length ? "Propose for review" : "Save"}
+              </Button>
+              <Button size="sm" variant="solid" tone="err" onClick={() => setEditing("")}>Cancel</Button>
             </div>
           </div>
         </DrillModal>

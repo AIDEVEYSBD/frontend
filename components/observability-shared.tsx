@@ -497,11 +497,13 @@ export function Tiles({ tiles }: { tiles: Tile[] }) {
         {tiles.map((t) => {
           const body = (
             <>
-              <span className="truncate text-[10.5px] text-faint">{t.label}</span>
-              <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]" style={t.tone ? { color: `var(--color-${t.tone})` } : undefined}>
-                {t.value}
+              {/* The figure stays plain; a tone is a dot beside the label. */}
+              <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint">
+                {t.tone && <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${t.tone === "err" ? "bg-err" : t.tone === "warn" ? "bg-warn" : "bg-ok"}`} />}
+                <span className="truncate">{t.label}</span>
               </span>
-              <span className="truncate text-[10px] text-ghost">{t.sub}</span>
+              <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{t.value}</span>
+              <span className="line-clamp-2 text-[10px] leading-[1.35] break-words text-ghost" title={t.sub}>{t.sub}</span>
             </>
           );
           const frame = "-mr-px -mb-px flex min-w-0 flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left";

@@ -1,7 +1,7 @@
 "use client";
 import { Failure } from "./pending";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Status } from "./ui";
 import { Markdown } from "./markdown";
 import { AssistantChart, ChartDrawing, ChartRefused, parseChart } from "./assistant-charts";
@@ -221,10 +221,10 @@ export function AskCorpus({
             if (e.key === "Enter") (e.shiftKey ? search : ask)();
           }}
           placeholder="Ask a question the admitted sources can answer"
-          className="focusable h-9 min-w-0 grow rounded-md border border-line bg-canvas px-3 text-[12.5px] text-fg placeholder:text-ghost"
+          className="focusable h-9 min-w-0 grow rounded-md border border-line bg-canvas px-3 text-[12.5px] text-fg placeholder:text-ghost max-sm:basis-full"
         />
-        <Button size="md" variant="solid" tone="ink" loading={busy && mode === "answer"} disabled={busy} onClick={ask}>Answer</Button>
-        <Button size="md" variant="solid" loading={busy && mode === "search"} disabled={busy} onClick={search}>Search</Button>
+        <Button size="md" variant="solid" tone="ink" loading={busy && mode === "answer"} disabled={busy} onClick={ask} className="max-sm:flex-1">Answer</Button>
+        <Button size="md" variant="solid" loading={busy && mode === "search"} disabled={busy} onClick={search} className="max-sm:flex-1">Search</Button>
         <span className="basis-full text-[10.5px] text-ghost">
           Searching the <span className="font-mono text-faint">{namespace}</span> corpus
         </span>
@@ -359,10 +359,10 @@ export function AskCorpus({
             { k: "Reranked", v: stages.stages.reranked, s: stages.rerankModel ? `model · ${stages.rerankModel.split("/").pop()}` : "fused order stands" },
             { k: "Adjacent", v: stages.stages.adjacent, s: `${stages.timings.total_ms} ms in all` },
           ].map((x) => (
-            <div key={x.k} className="flex flex-col bg-surface px-3 py-2">
+            <div key={x.k} className="flex min-w-0 flex-col bg-surface px-3 py-2 max-sm:last:col-span-2">
               <span className="tnum text-[17px] leading-none font-semibold">{x.v}</span>
               <span className="text-[10.5px] text-faint">{x.k}</span>
-              <span className="truncate text-[9.5px] text-ghost">{x.s}</span>
+              <span className="truncate text-[9.5px] text-ghost" title={x.s}>{x.s}</span>
             </div>
           ))}
         </div>
@@ -386,8 +386,8 @@ export function AskCorpus({
                   {h.relevance.toFixed(2)}
                 </span>
               )}
-              <span className="min-w-0 truncate text-[12.5px] font-medium text-fg">{h.source}</span>
-              {h.heading && <span className="min-w-0 truncate text-[11px] text-faint">· {h.heading}</span>}
+              <span className="min-w-0 text-[12.5px] font-medium break-words text-fg">{h.source}</span>
+              {h.heading && <span className="min-w-0 truncate text-[11px] text-faint" title={h.heading}>· {h.heading}</span>}
               <span className="grow" />
               {"denseRank" in h && (
                 <span className="tnum shrink-0 text-[9.5px] text-ghost">
@@ -395,8 +395,8 @@ export function AskCorpus({
                   {h.lexicalRank ? ` · words #${h.lexicalRank}` : ""}
                 </span>
               )}
-              <button type="button" onClick={() => onLocate(h.documentId, h.body)} className="focusable shrink-0 text-[10.5px] text-faint underline hover:text-fg">open at passage</button>
-              <SafeLink href={h.url} className="focusable shrink-0 text-[10.5px] text-faint underline">source</SafeLink>
+              <button type="button" onClick={() => onLocate(h.documentId, h.body)} className="focusable shrink-0 text-[10.5px] text-faint underline hover:text-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">open at passage</button>
+              <SafeLink href={h.url} className="focusable shrink-0 text-[10.5px] text-faint underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">source</SafeLink>
             </span>
             {"meta" in h && h.meta?.refs && Object.keys(h.meta.refs).length > 0 && (
               <span className="flex flex-wrap gap-1">
@@ -425,6 +425,17 @@ function Cite({ c, onLocate }: { c: Citation; onLocate: (documentId: string, bod
   const hide = useCallback(() => {
     timer.current = setTimeout(() => setOpen(false), 120);
   }, []);
+  // The card stays beside its marker, nudged sideways so it never passes a screen edge (a marker near the edge of a phone).
+  const card = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!open || !el) return;
+    el.style.marginLeft = "0px";
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    const nudge = r.left < pad ? pad - r.left : r.right > window.innerWidth - pad ? window.innerWidth - pad - r.right : 0;
+    el.style.marginLeft = `${nudge}px`;
+  }, [open]);
   return (
     <span className="relative inline-block" onMouseEnter={show} onMouseLeave={hide}>
       <button
@@ -439,6 +450,7 @@ function Cite({ c, onLocate }: { c: Citation; onLocate: (documentId: string, bod
       </button>
       {open && (
         <span
+          ref={card}
           role="tooltip"
           className="absolute bottom-full left-1/2 z-30 mb-1.5 flex w-[min(380px,80vw)] -translate-x-1/2 flex-col gap-1 rounded-md border border-line bg-surface p-3 text-left elev-3 af-pop"
           onMouseEnter={show}

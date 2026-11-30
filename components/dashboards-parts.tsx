@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BarSpark } from "./data";
-import { Button, Status, Tag } from "./ui";
+import { Button, Status, TableScroll, Tag } from "./ui";
 import { NavIcon } from "./nav-icons";
 import { useDoor, AnswerFailure } from "./pending";
-import { Card, FootNote, Nothing, ReadError } from "./overview-parts";
+import { Card, FootNote, Nothing, ReadError, shortReason } from "./overview-parts";
 import { fmtAge, fmtCount } from "./overview-data";
+import { stamp } from "@/lib/when";
 import { SEVERITIES, type CloudFinding, type CloudFindingList, type Severity } from "@/lib/api/pending";
 
 /**
@@ -21,7 +22,7 @@ import { SEVERITIES, type CloudFinding, type CloudFindingList, type Severity } f
 /** One board at a time: a segmented control, every segment a solid fill. */
 export function BoardSwitch<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-line-strong bg-raise p-0.5" role="radiogroup" aria-label="Board">
+    <span className="af-no-scrollbar inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md border border-line-strong bg-raise p-0.5" role="radiogroup" aria-label="Board">
       {options.map((o) => (
         <button
           key={o.id}
@@ -29,7 +30,7 @@ export function BoardSwitch<T extends string>({ value, onChange, options }: { va
           role="radio"
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`focusable h-8 cursor-pointer rounded-[5px] px-3.5 text-[12.5px] font-medium whitespace-nowrap transition-colors ${
+          className={`focusable h-8 shrink-0 cursor-pointer rounded-[5px] px-3.5 text-[12.5px] font-medium whitespace-nowrap transition-colors max-sm:px-3 ${
             value === o.id ? "bg-ink text-on-ink" : "bg-surface text-dim hover:bg-canvas hover:text-fg"
           }`}
         >
@@ -102,11 +103,8 @@ const FINDINGS_SHOWN = 8;
 
 const rank = <T,>(list: readonly T[], v: T): number => (list.indexOf(v) < 0 ? list.length : list.indexOf(v));
 
-/** A date as the boards write one: `16 Nov 2026, 04:22`. */
-function whenText(iso: string): string {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+/** A date as the console writes one (lib/when.ts): `16 Nov 2026, 04:22 UTC`. */
+const whenText = (iso: string): string => stamp(iso);
 
 /**
  * The findings the cloud provider's security centre holds for this
@@ -167,12 +165,12 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
           <AnswerFailure answer={answer} />
         </div>
       ) : answer.state === "error" ? (
-        <ReadError>The cloud security findings could not be read: {answer.message}</ReadError>
+        <ReadError full={`The cloud security findings could not be read: ${answer.message}`}>Not read: {shortReason(answer.message)}.</ReadError>
       ) : findings.length === 0 ? (
         <Nothing>No cloud security findings.</Nothing>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-[12px]">
+        <TableScroll stack="md">
+          <table className="w-full min-w-[720px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 <th className="py-2 pr-3 pl-4 font-medium">Severity</th>
@@ -193,13 +191,13 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
                     <td className="py-2.5 pr-3 pl-4 whitespace-nowrap">
                       <Tag tone={SEVERITY_TONE[f.severity] ?? "neutral"}>{f.severity}</Tag>
                     </td>
-                    <td className="max-w-[420px] px-3 py-2.5">
+                    <td className="px-3 py-2.5 lg:max-w-[420px]">
                       <span className="flex flex-col gap-0.5">
                         <span className="leading-[1.45] break-words text-fg">{f.title}</span>
                         {f.category && <span className="text-[10.5px] text-faint">{f.category}</span>}
                       </span>
                     </td>
-                    <td className="max-w-[340px] px-3 py-2.5">
+                    <td className="px-3 py-2.5 lg:max-w-[340px]">
                       <span className="flex flex-col gap-0.5">
                         <span className="font-mono text-[11px] leading-[1.45] break-all text-dim">{f.resource}</span>
                         {f.resource_type && <span className="text-[10.5px] text-faint">{f.resource_type}</span>}
@@ -211,7 +209,7 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <Status tone={st.tone}>{st.label}</Status>
                     </td>
-                    <td className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap">
+                    <td data-label="" className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap">
                       {link && (
                         <a href={link} target="_blank" rel="noopener noreferrer" className="focusable inline-flex items-center gap-1 rounded-sm text-[11.5px] font-medium text-fg hover:underline">
                           Open finding
@@ -224,7 +222,7 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </Card>
   );

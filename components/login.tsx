@@ -18,8 +18,8 @@ const REASONS: Record<string, { title: string; body: string }> = {
 export function NoAccess({ reason }: { reason: string }) {
   const r = REASONS[reason] ?? { title: "Saros is currently unavailable", body: "Sign in again to start a new authorization request." };
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-6">
-      <div className="flex w-[min(480px,100%)] flex-col gap-4 rounded-lg border border-line bg-surface p-7 elev-2">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 sm:px-6">
+      <div className="flex w-[min(480px,100%)] flex-col gap-4 rounded-lg border border-line bg-surface p-5 sm:p-7 elev-2">
         <BrandLockup />
         <span className="text-[18px] leading-tight font-semibold tracking-[-0.01em]">{r.title}</span>
         <p className="text-[12.5px] leading-[1.6] text-faint">{r.body}</p>

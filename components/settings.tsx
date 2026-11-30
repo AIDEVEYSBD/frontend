@@ -303,7 +303,8 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
         </p>
       )}
       {Object.entries(listErrors).map(([endpoint, why]) => (
-        <p key={endpoint} className="border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] text-err" role="alert">
+        // One line: the Providers panel holds the endpoint's answer; the whole of it is the title here.
+        <p key={endpoint} className="line-clamp-1 border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] break-words text-err" role="alert" title={why}>
           <span className="font-medium">The models of {providerLabel(endpoint)?.label ?? endpoint} could not be listed.</span> {why}
         </p>
       ))}
@@ -411,7 +412,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                             ),
                           })
                         }
-                        className="focusable h-7 w-[88px] rounded-md border border-line-strong bg-field px-1.5 font-mono text-[11px] text-fg placeholder:text-ghost"
+                        className="focusable h-7 w-[88px] rounded-md border border-line-strong bg-field px-1.5 font-mono text-[11px] text-fg placeholder:text-ghost max-sm:h-8"
                       />
                     </label>
                   ))}
@@ -589,7 +590,7 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
             <Status tone={k.set ? "ok" : "err"}>{k.set ? "Set" : "Missing"}</Status>
             <div className="flex min-w-0 grow flex-col">
               <code className="font-mono text-[12px] font-semibold text-fg">{k.name}</code>
-              <span className="truncate text-[10.5px] text-faint">
+              <span className="text-[10.5px] leading-[1.45] break-words text-faint">
                 {[
                   k.label,
                   k.label.startsWith("from $") ? "supplied by the environment: manage it there" : "",

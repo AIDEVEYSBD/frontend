@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { errorText } from "@/lib/api/client";
 import { PageHeader } from "./section";
 import { Skeleton } from "./loaders";
-import { Button, Mono, Status, type Tone } from "./ui";
+import { Button, Mono, Status, TableScroll, type Tone } from "./ui";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
 import { Card, ErrorLine, count, runHref } from "./observability-shared";
 import { DrillLink, useDrill } from "./drill";
@@ -297,12 +297,12 @@ function Explore() {
             {rows.length === 0 ? (
               <p className="px-4 py-6 text-[12px] text-faint">{first.total === 0 ? "Nothing recorded matches these filters." : "Reading…"}</p>
             ) : (
-              <div className="af-list af-list-tall overflow-x-auto">
-                <table className="w-full min-w-[920px] border-collapse text-[11.5px]">
+              <TableScroll stack stickyFirst className="af-list af-list-tall">
+                <table className="w-full min-w-[740px] border-collapse text-[11.5px]">
                   <thead>
                     <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                      {["When", "Kind", "Agent · run", "Step", "What", "Control", "Outcome", "Who"].map((c, i) => (
-                        <th key={c} className={`py-2 font-medium ${i === 0 ? "px-4" : "px-3"}`}>
+                      {["When", "Kind", "Outcome", "Agent · run", "Step", "What", "Control", "Who"].map((c, i) => (
+                        <th key={c} className={`py-2 font-medium ${i === 0 ? "px-4" : "px-2"}`}>
                           {c}
                         </th>
                       ))}
@@ -314,7 +314,7 @@ function Explore() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             )}
             <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-2.5">
               <span className="text-[11px] text-faint">
@@ -412,36 +412,39 @@ function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
       onKeyDown={(ev) => ev.key === "Enter" && ev.target === ev.currentTarget && onOpen(e)}
       className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
     >
-      <td className="px-4 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim">{when(e.at)}</td>
-      <td className="px-3 py-2 whitespace-nowrap">
+      {/* Date and time may sit on two lines where the table is tight; each stays whole. */}
+      <td className="px-4 py-2">
+        <span className="font-mono text-[10.5px] text-dim">{when(e.at)}</span>
+      </td>
+      <td className="px-2 py-2 whitespace-nowrap">
         <Status tone={KIND_TONE[e.kind] ?? "neutral"}>{KIND_WORD[e.kind] ?? e.kind}</Status>
       </td>
-      <td className="max-w-[220px] px-3 py-2">
+      <td className="px-2 py-2 whitespace-nowrap">{e.outcome ? <Status tone={OUTCOME_TONE[e.outcome] ?? "neutral"}>{OUTCOME_WORD[e.outcome] ?? e.outcome}</Status> : null}</td>
+      <td className="max-w-[220px] px-2 py-2 max-sm:max-w-none">
         {e.run ? (
           <DrillLink href={runHref(e.run, e.id)} title={entryModal(e).title} subtitle={entryModal(e).subtitle} size="lg" modal={() => <EntryDetail e={e} />} className="focusable flex min-w-0 flex-col rounded-sm hover:underline">
-            <span className="truncate text-fg">{e.agent || "a draft"}</span>
-            <Mono className="truncate text-[10px] text-faint">{e.id}</Mono>
+            <span className="text-fg max-sm:break-words sm:truncate" title={e.agent || undefined}>{e.agent || "a draft"}</span>
+            <span className="font-mono text-[10px] text-faint max-sm:break-words sm:truncate" title={e.id}>{e.id}</span>
           </DrillLink>
         ) : (
-          <span className="text-faint">the audit trail</span>
+          <span className="whitespace-nowrap text-faint">the audit trail</span>
         )}
       </td>
-      <td className="px-3 py-2">
-        <Mono className="text-[10.5px] text-dim">{e.node}</Mono>
-      </td>
-      <td className="max-w-[420px] px-3 py-2">
+      <td className="px-2 py-2">{e.node ? <Mono className="text-[10.5px] text-dim">{e.node}</Mono> : null}</td>
+      <td className="max-w-[28ch] px-2 py-2 max-sm:max-w-none xl:max-w-[420px]">
         <span className="line-clamp-2 text-mist" title={what}>
           {what}
         </span>
         {figures && <span className="text-[10.5px] text-faint">{figures}</span>}
         {e.tainted && <span className="ml-1 text-[10.5px] text-warn">derived from untrusted content</span>}
       </td>
-      <td className="px-3 py-2">{e.control ? <Mono className="text-[10.5px] text-dim">{e.control}</Mono> : null}</td>
-      <td className="px-3 py-2 whitespace-nowrap">{e.outcome ? <Status tone={OUTCOME_TONE[e.outcome] ?? "neutral"}>{OUTCOME_WORD[e.outcome] ?? e.outcome}</Status> : null}</td>
-      <td className="max-w-[180px] px-3 py-2">
-        <span className="block truncate text-dim" title={e.actor && e.starter && e.actor !== e.starter ? `${e.actor}, on a run ${e.starter} started` : who}>
-          {who}
-        </span>
+      <td className="px-2 py-2">{e.control ? <Mono className="text-[10.5px] text-dim">{e.control}</Mono> : null}</td>
+      <td className="max-w-[180px] px-2 py-2 max-sm:max-w-none">
+        {who ? (
+          <span className="block text-dim max-sm:break-words sm:truncate" title={e.actor && e.starter && e.actor !== e.starter ? `${e.actor}, on a run ${e.starter} started` : who}>
+            {who}
+          </span>
+        ) : null}
       </td>
     </tr>
   );

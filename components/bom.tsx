@@ -1,7 +1,7 @@
 "use client";
 import { Failure } from "./pending";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mono, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
@@ -15,7 +15,8 @@ import { api, errorText } from "@/lib/api/client";
 import { listAgents, type AgentSummary } from "@/lib/api/l2";
 import { bomOf, type AiBom, type BomServer } from "@/lib/api/l9";
 import { DATA_CLASS_TONE, chosenLine, classLines, impactLine, modelLine } from "@/lib/bom";
-import { whenText } from "@/lib/lifecycle";
+// The console's one date format: "23 Nov 2026, 11:02 UTC".
+import { stamp as whenText } from "@/lib/when";
 import type { VersionView } from "@/lib/versions";
 
 /**
@@ -62,17 +63,17 @@ function ClassTag({ value, none }: { value: string; none: string }) {
 function ServerRow({ s }: { s: BomServer }) {
   return (
     <tr className="border-b border-line align-top last:border-0">
-      <td className="px-3 py-1.5">
+      <td data-label="" className="px-3 py-1.5">
         <span className="block text-fg">{s.label || s.id}</span>
-        <Mono className="text-[10px] text-ghost">{s.id}</Mono>
+        <Mono className="text-[10px] whitespace-nowrap text-ghost">{s.id}</Mono>
       </td>
-      <td className="px-3 py-1.5 text-dim">{s.server_info ? `${s.server_info.name} ${s.server_info.version}` : s.version || "not discovered"}</td>
-      <td className="px-3 py-1.5">
+      <td data-label="serverInfo" className="px-3 py-1.5 text-dim">{s.server_info ? `${s.server_info.name} ${s.server_info.version}` : s.version || "not discovered"}</td>
+      <td data-label="Status" className="px-3 py-1.5">
         <Status tone={s.status === "approved" || s.builtin ? "ok" : "warn"}>{s.status || "unknown"}</Status>
       </td>
-      <td className="px-3 py-1.5 text-dim">{s.transport}</td>
-      <td className="px-3 py-1.5">{s.tool_list_digest ? <DigestChip digest={s.tool_list_digest} label="Pinned tool-list digest" /> : <span className="text-[11px] text-ghost">{s.builtin ? "built in" : "none"}</span>}</td>
-      <td className="px-3 py-1.5 font-mono text-[10.5px] text-faint">{s.tools.join(", ")}</td>
+      <td data-label="Transport" className="px-3 py-1.5 text-dim">{s.transport}</td>
+      <td data-label="Tool list" className="px-3 py-1.5">{s.tool_list_digest ? <DigestChip digest={s.tool_list_digest} label="Pinned tool-list digest" /> : <span className="text-[11px] text-ghost">{s.builtin ? "built in" : "none"}</span>}</td>
+      <td data-label="Tools" className="px-3 py-1.5 font-mono text-[10.5px] text-faint">{s.tools.join(", ")}</td>
     </tr>
   );
 }
@@ -88,7 +89,7 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
         {b.autonomy && <Tag>{b.autonomy}</Tag>}
         <span>version {b.version ?? "?"}</span>
         <DigestChip digest={b.digest} label="Spec digest" />
-        {b.deployed ? <Status tone="ok">production runs it</Status> : <Status tone="queue">{b.production ? `production runs version ${String(b.production.version ?? "?")}` : "not deployed"}</Status>}
+        {b.deployed ? <Status tone="ok">production runs it</Status> : <Status tone={b.production ? "queue" : "neutral"}>{b.production ? `production runs version ${String(b.production.version ?? "?")}` : "not deployed"}</Status>}
         <span>owner {b.owner || "none on record"}</span>
         <span className="text-faint">
           {b.runtime.package} {b.runtime.version} · saved by {b.saved_by || "unknown"} {whenText(b.saved_at)}
@@ -104,7 +105,8 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
       />
 
       <Section title="Models" hue="model" meta="deployment and route">
-        <ul className="flex flex-col gap-1">
+        {b.models.length === 0 && <p className="text-[12px] text-faint">No models.</p>}
+        <ul className="flex flex-col gap-1 empty:hidden">
           {b.models.map((m, i) => (
             <li key={`${m.model}-${i}`} className="flex flex-wrap items-center gap-2 text-[11.5px]">
               <Mono className="text-[11px] text-fg">{m.model || "the deployment's default"}</Mono>
@@ -120,7 +122,7 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
       <Section title="Tools and data classes" hue="tool" meta={unclassed ? `${unclassed} declare no class` : "what each returns, and what each sink takes"}>
         {b.tools.length ? (
           <div className="overflow-x-auto rounded-md border border-line">
-            <table className="w-full min-w-[820px] border-collapse text-[11.5px]">
+            <table className="af-stack w-full min-w-[680px] border-collapse text-[11.5px]">
               <thead>
                 <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
                   <th className="px-3 py-1.5 font-medium">Tool</th>
@@ -135,7 +137,7 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
                   const c = classLines(t);
                   return (
                     <tr key={t.name} className="border-b border-line align-top last:border-0">
-                      <td className="px-3 py-1.5">
+                      <td data-label="" className="px-3 py-1.5">
                         <Mono className="text-[11px] text-mist">{t.name}</Mono>
                         <span className="block text-[10.5px] text-faint">
                           {t.server}
@@ -144,13 +146,14 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
                           {t.impact.length ? ` · ${impactLine(t)}` : ""}
                         </span>
                       </td>
-                      <td className="px-3 py-1.5 text-dim">{t.risk}</td>
-                      <td className="px-3 py-1.5">
+                      <td data-label="Risk" className="px-3 py-1.5 text-dim">{t.risk}</td>
+                      <td data-label="Returns" className="px-3 py-1.5">
                         <ClassTag value={t.data_class} none="undeclared" />
                       </td>
-                      <td className="px-3 py-1.5">{t.sink ? <ClassTag value={t.max_data_class} none={c.takes} /> : <span className="text-[11px] text-ghost">not a sink</span>}</td>
-                      <td className="px-3 py-1.5">
+                      <td data-label="Takes up to" className="px-3 py-1.5">{t.sink ? <ClassTag value={t.max_data_class} none={c.takes} /> : <span className="text-[11px] text-ghost">not a sink</span>}</td>
+                      <td data-label="Knowledge stores it names" className="px-3 py-1.5">
                         <span className="flex flex-col gap-0.5">
+                          {t.sources.length === 0 && <span className="text-[11px] text-ghost">none</span>}
                           {t.sources.map((s) => (
                             <span key={s.name} className="flex items-center gap-1.5 text-[11px] text-dim">
                               {s.name} <ClassTag value={s.data_class} none="undeclared" />
@@ -172,7 +175,7 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
       <Section title="Servers" hue="mcp" meta="names, versions and pinned tool lists">
         {b.servers.length ? (
           <div className="overflow-x-auto rounded-md border border-line">
-            <table className="w-full min-w-[820px] border-collapse text-[11.5px]">
+            <table className="af-stack w-full min-w-[680px] border-collapse text-[11.5px]">
               <thead>
                 <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
                   <th className="px-3 py-1.5 font-medium">Server</th>
@@ -197,10 +200,10 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
 
       <Section title="Peers" hue="mcp" meta="the A2A peers its runs handed tasks to">
         {b.peers.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-[11.5px]">
+          <div className="overflow-x-auto rounded-md border border-line">
+            <table className="af-stack w-full min-w-[640px] border-collapse text-[11.5px]">
               <thead>
-                <tr className="border-b border-line text-left text-[10.5px] text-faint">
+                <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
                   <th className="px-3 py-1.5 font-medium">Peer</th>
                   <th className="px-3 py-1.5 font-medium">Registration</th>
                   <th className="px-3 py-1.5 font-medium">Pinned card</th>
@@ -213,20 +216,44 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
                   const used = extra?.peerCalls[p.id];
                   return (
                     <tr key={p.id} className="border-b border-line align-top last:border-0">
-                      <td className="px-3 py-1.5">
+                      <td data-label="" className="min-w-[140px] px-3 py-1.5">
                         <span className="block text-fg">{p.name || p.id}</span>
-                        <Mono className="text-[10px] text-ghost">{p.id}</Mono>
+                        <Mono className="text-[10px] whitespace-nowrap text-ghost">{p.id}</Mono>
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td data-label="Registration" className="px-3 py-1.5">
                         <Status tone={p.status === "approved" ? "ok" : p.registered ? "warn" : "err"}>{p.registered ? p.status || "unknown" : "not registered: every call is refused"}</Status>
-                        {p.url && <Mono className="block truncate text-[10px] text-faint">{p.url}</Mono>}
+                        {p.url && (
+                          <span title={p.url} className="block">
+                            <Mono className="text-[10px] break-words text-faint">
+                              {p.url.split("/").map((part, i) => (
+                                <Fragment key={i}>
+                                  {i > 0 && (
+                                    <>
+                                      /<wbr />
+                                    </>
+                                  )}
+                                  {part}
+                                </Fragment>
+                              ))}
+                            </Mono>
+                          </span>
+                        )}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td data-label="Pinned card" className="px-3 py-1.5">
                         {p.card ? <span className="text-dim">{[p.card.name, p.card.version].filter(Boolean).join(" ") || "unnamed"}</span> : <span className="text-[11px] text-ghost">none pinned</span>}
                         {p.card_digest && <DigestChip digest={p.card_digest} label="Pinned card digest" />}
                       </td>
-                      <td className="px-3 py-1.5"><ClassTag value={p.effective_max_data_class} none="not set" /></td>
-                      <td className="tnum px-3 py-1.5 text-dim">{used ? `${used.calls}, last ${whenText(used.last_at)}` : "not counted"}</td>
+                      <td data-label="Most sensitive data it may be sent" className="px-3 py-1.5"><ClassTag value={p.effective_max_data_class} none="not set" /></td>
+                      {/* One span around the cell's words: a stacked cell (display: table) drops the spaces between sibling elements. */}
+                      <td data-label="Calls" className="tnum px-3 py-1.5 text-dim">
+                        {used ? (
+                          <span>
+                            {used.calls}, last <span className="whitespace-nowrap">{whenText(used.last_at) || "time not recorded"}</span>
+                          </span>
+                        ) : (
+                          "not counted"
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

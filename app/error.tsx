@@ -11,9 +11,9 @@ import { Button } from "@/components/ui";
  */
 export default function PageFailed({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return (
-    <div role="alert" data-page-failed="" className="flex flex-col items-start gap-3 px-8 py-10">
+    <div role="alert" data-page-failed="" className="flex min-w-0 flex-col items-start gap-3 px-4 py-7 sm:px-5">
       <span className="text-[15px] font-semibold text-fg">This page could not be drawn</span>
-      <span className="max-w-[90ch] text-[12.5px] leading-[1.55] text-err">
+      <span className="max-w-[90ch] min-w-0 text-[12.5px] leading-[1.55] [overflow-wrap:anywhere] text-err">
         {error.message || "No reason was given."}
         {error.digest ? ` (server log reference ${error.digest})` : ""}
       </span>

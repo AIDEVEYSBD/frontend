@@ -255,8 +255,8 @@ export function CanaryReport({ canary }: { canary: CanaryView }) {
         <Mono className="text-[10.5px] text-dim">{shortDigest(canary.digest)}</Mono>
         <span className="grow" />
         <Mono className="text-[10px] text-ghost">
-          {canary.id}
-          {canary.deployment ? ` · deployment ${canary.deployment}` : ""}
+          <span className="whitespace-nowrap">{canary.id}</span>
+          {canary.deployment ? <>{" · "}<span className="whitespace-nowrap">deployment {canary.deployment}</span></> : null}
         </Mono>
       </div>
       <p className="text-[12px] leading-[1.55] text-dim">{canaryHeadline(canary)}</p>
@@ -295,7 +295,7 @@ export function CanaryReport({ canary }: { canary: CanaryView }) {
       {waiting && <p className="text-[11.5px] text-faint">{waiting}.</p>}
       {canary.conditions.length > 0 && (
         <details>
-          <summary className="focusable cursor-pointer text-[11px] text-faint">The deploy conditions as read when it was configured</summary>
+          <summary className="focusable cursor-pointer text-[11px] text-faint max-sm:-my-2.5 max-sm:py-2.5">The deploy conditions as read when it was configured</summary>
           <div className="mt-2">
             <CanaryConditions conditions={canary.conditions} />
           </div>
@@ -416,7 +416,7 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
         <div className="flex flex-col gap-3 rounded-md border border-line bg-canvas/60 p-3">
           <CanaryReport canary={canary} />
           {canary.active && (
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] text-faint">Runs already started finish.</span>
               <span className="grow" />
               <Button size="sm" variant="solid" tone="neutral" onClick={() => void load()}>
@@ -443,9 +443,9 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
           <span className="text-[12px] text-dim">One canary per agent: starting one ends the one standing.</span>
           <span className="grow" />
           {production === null ? (
-            <span className="text-[12px] text-faint">Nothing is deployed to production yet.</span>
+            <span className="text-[12px] text-faint max-sm:basis-full">Nothing is deployed to production yet.</span>
           ) : !choices.length ? (
-            <span className="text-[12px] text-faint">No saved version other than the one production runs.</span>
+            <span className="text-[12px] text-faint max-sm:basis-full">No saved version other than the one production runs.</span>
           ) : (
             <Button
               size="sm"

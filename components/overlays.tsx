@@ -50,18 +50,18 @@ export function Banner({
   const door = notBuiltDoorOf(typeof children === "string" ? children : title);
   if (door) return <NotConnected door={door} compact>{title && !notBuiltDoorOf(title) ? notBuiltLine(title) : undefined}</NotConnected>;
   return (
-    <div className="relative flex gap-3 overflow-hidden rounded-lg border border-line bg-surface p-3.5 pl-4 elev-1">
+    <div className="relative flex flex-wrap gap-3 overflow-hidden rounded-lg border border-line bg-surface p-3.5 pl-4 elev-1 sm:flex-nowrap">
       <span className={`absolute inset-y-0 left-0 w-[3px] ${RULE[tone]}`} />
       <span className={`mt-px shrink-0 ${ICON_TONE[tone]}`}>
         <BannerGlyph tone={tone} />
       </span>
-      <div className="flex min-w-0 grow flex-col gap-1">
-        <span className="text-[13px] font-medium text-fg">{title}</span>
+      <div className="flex min-w-0 flex-1 basis-[12rem] flex-col gap-1">
+        <span className="text-[13px] font-medium break-words text-fg">{title}</span>
         {children && (
-          <span className="text-[12.5px] leading-[1.55] text-dim">{children}</span>
+          <span className="text-[12.5px] leading-[1.55] break-words text-dim">{children}</span>
         )}
       </div>
-      {action && <div className="shrink-0 self-center">{action}</div>}
+      {action && <div className="max-w-full shrink-0 self-center max-sm:ml-[27px]">{action}</div>}
     </div>
   );
 }
@@ -303,15 +303,15 @@ export function Dialog({
       role="dialog"
       aria-modal={modal || undefined}
       aria-labelledby="af-dialog-title"
-      className={`w-full max-w-[420px] rounded-xl border border-line bg-surface elev-3 ${modal ? "af-pop" : ""}`}
+      className={`flex w-full max-w-[420px] flex-col rounded-xl border border-line bg-surface elev-3 ${modal ? "max-h-[calc(100dvh-1.5rem)] af-pop" : ""}`}
     >
-      <div className="flex flex-col gap-1.5 p-5 pb-4">
+      <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain p-5 pb-4">
         <h3 id="af-dialog-title" className="text-[16px] font-semibold tracking-tight">
           {title}
         </h3>
         {children && <p className="text-[13px] leading-[1.55] text-dim">{children}</p>}
       </div>
-      <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
         <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={loading}>
           {cancel}
         </Button>
@@ -326,7 +326,7 @@ export function Dialog({
 
   if (!modal) return body;
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-3 sm:p-4">
       {body}
     </div>
   );
@@ -365,7 +365,7 @@ export function EmptyState({
 
 export function Breadcrumb({ path }: { path: string[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[12.5px]">
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
       {path.map((p, i) => (
         <span key={p} className="flex items-center gap-1.5">
           {i > 0 && <span className="text-ghost">/</span>}
@@ -396,7 +396,7 @@ export function Pagination({
   const start = Math.max(1, Math.min(page - 1, pages - 2));
   const shown = Array.from({ length: Math.min(3, pages) }, (_, i) => start + i);
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <Mono className="text-[11.5px] text-faint">
         {from}–{to} of {total}
       </Mono>
@@ -410,7 +410,7 @@ export function Pagination({
             type="button"
             aria-current={n === page ? "page" : undefined}
             onClick={() => onPage?.(n)}
-            className={`focusable size-7 cursor-pointer rounded-sm text-[12px] transition-colors duration-100 ${
+            className={`focusable size-7 cursor-pointer rounded-sm text-[12px] transition-colors duration-100 max-sm:size-8 ${
               n === page ? "bg-ink font-medium text-on-ink" : "bg-raise text-fg hover:brightness-[1.08]"
             }`}
           >

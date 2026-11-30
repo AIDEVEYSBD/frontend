@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { hueFor } from "@/lib/hue";
+import { stamp } from "@/lib/when";
 import { agentHref } from "@/lib/agent-link";
 import type { RunRow } from "@/lib/api/client";
 import { BarSpark } from "./data";
@@ -33,7 +34,7 @@ export interface DrillSpec {
 /** A modal's facts, label and value, two columns. A value the record does not hold is "—". */
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-4 text-[12px] leading-[1.5]">
+    <dl className="grid grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-4 text-[12px] leading-[1.5] sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
       {rows.map(([k, v]) => (
         <Fragment key={k}>
           <dt className="text-faint">{k}</dt>
@@ -58,10 +59,8 @@ const LINK = "focusable rounded-sm text-fg underline decoration-line-strong unde
 const RUN_LINK = `${LINK} font-mono text-[11px]`;
 /** How many runs a list draws before it says the rest are on the Runs page. */
 const RUNS_SHOWN = 200;
-const shortWhen = (iso: string | null | undefined) => {
-  const t = iso ? Date.parse(iso) : NaN;
-  return Number.isNaN(t) ? "—" : new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-};
+/** The console's one date format (lib/when.ts); unknown is "—". */
+const shortWhen = (iso: string | null | undefined) => stamp(iso) || "—";
 /** The ledger's count of a run's calls on a model with no price set. */
 const unpricedOf = (r: RunRow): number => {
   const v = (r as unknown as { unpriced?: unknown }).unpriced;
@@ -95,10 +94,10 @@ export function RunsDrill({ since, states, names = {}, none }: { since: string |
             label: "Run",
             cell: (r) => (
               <DrillLink href={`/runs?id=${encodeURIComponent(r.id)}`} className={RUN_LINK}>
-                {r.id}
+                <span title={r.id}>{r.id}</span>
               </DrillLink>
             ),
-            className: "min-w-[15rem] max-w-[22rem] break-all",
+            className: "min-w-[11.5rem] max-w-[22rem] break-all lg:min-w-[15rem]",
           },
           { label: "Agent", cell: (r) => <span className="text-dim">{names[r.agent] ?? (r.agent || "—")}</span> },
           { label: "State", cell: (r) => <Status tone={RUN_STATE[r.state]?.tone ?? "neutral"}>{RUN_STATE[r.state]?.label ?? r.state}</Status> },
@@ -109,6 +108,8 @@ export function RunsDrill({ since, states, names = {}, none }: { since: string |
         rows={shown}
         keyOf={(r) => r.id}
         empty={none}
+        stack
+        stickyFirst
       />
       {rows.length > shown.length && (
         <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
@@ -194,11 +195,21 @@ export function Card({
 }) {
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label={title}>
-      <div data-hue={hueFor((hue ?? title).toLowerCase())} className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-raise/55 px-4">
-        <h2 className="text-[12.5px] font-semibold whitespace-nowrap text-fg">{title}</h2>
-        {meta && <span className="min-w-0 truncate text-[11px] text-faint">{meta}</span>}
-        <span className="grow" />
-        {action}
+      {/* On a phone a long title, its count and its button wrap to a second line instead of pushing the button off the card or cutting the count; from 640px it is one line. */}
+      <div data-hue={hueFor((hue ?? title).toLowerCase())} className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-raise/55 px-4 py-2 sm:h-11 sm:flex-nowrap sm:py-0">
+        {/* From 640px the title keeps its width and the line beside it gives way (cut, the whole of it in a title), so the two never overlap. */}
+        <h2 className="min-w-0 text-[12.5px] font-semibold break-words text-fg sm:shrink-0 sm:whitespace-nowrap">{title}</h2>
+        {meta && (
+          <span className="min-w-0 text-[11px] text-faint sm:truncate" title={typeof meta === "string" ? meta : undefined}>
+            {meta}
+          </span>
+        )}
+        {action && (
+          <>
+            <span className="grow" />
+            {action}
+          </>
+        )}
       </div>
       <div className="flex min-h-0 grow flex-col">{children}</div>
       {footer && <div className="flex min-h-11 shrink-0 items-center gap-2 border-t border-line px-4 py-2">{footer}</div>}
@@ -212,17 +223,37 @@ export function Nothing({ children }: { children: ReactNode }) {
 }
 
 /** A read that failed, said plainly in the card it belongs to. */
-export function ReadError({ children }: { children: ReactNode }) {
+export function ReadError({ children, full }: { children: ReactNode; full?: string }) {
   return (
-    <p role="alert" className="px-4 py-5 text-[12px] leading-[1.55] text-err">
+    <p role="alert" className="px-4 py-5 text-[12px] leading-[1.55] text-err" title={full || undefined}>
       {children}
     </p>
   );
 }
 
+/**
+ * A platform error in one short clause, for a one-line error state: the reason after its "cannot be read:" lead-in,
+ * before ", so …", with asides in brackets taken out and the HTTP status kept. `the findings cannot be read: no Google
+ * Cloud project is set (GCP_PROJECT), so there is … (503 from GET /api/security/findings)` → `no Google Cloud project is
+ * set (503)`. The full message belongs in a title.
+ */
+export function shortReason(message: string): string {
+  const code = /\b([45]\d\d)\b/.exec(message)?.[1];
+  let t = message.replace(/\s*\([^()]*\)/g, "").trim();
+  t = t.replace(/^[^:]{0,90}\b(?:cannot|could not|can't|did not|was not|is not)\b[^:]*:\s*/i, "");
+  t = (t.split(/,\s*so\s|;\s|(?<=[.!?])\s/)[0] ?? "").replace(/[\s.,;:]+$/, "");
+  if (t.length > 90) t = `${t.slice(0, 87).replace(/\s+\S*$/, "")}…`;
+  if (!t) t = "no reason given";
+  return code && !t.includes(code) ? `${t} (${code})` : t;
+}
+
 /** A footer's caption: what the card counted. */
 export function FootNote({ children }: { children: ReactNode }) {
-  return <span className="min-w-0 grow truncate text-[11px] text-faint">{children}</span>;
+  return (
+    <span className="min-w-0 grow truncate text-[11px] text-faint" title={typeof children === "string" ? children : undefined}>
+      {children}
+    </span>
+  );
 }
 
 /* ═══════════════════ measure switch ═══════════════════ */
@@ -237,7 +268,7 @@ export function MeasureSwitch<T extends string>({ value, onChange, options, labe
           role="radio"
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`focusable cursor-pointer rounded-[3px] px-2 py-0.5 text-[11px] font-medium transition-colors ${value === o.id ? "bg-ink text-on-ink" : "text-faint hover:text-fg"}`}
+          className={`focusable cursor-pointer rounded-[3px] px-2 py-0.5 text-[11px] font-medium transition-colors max-sm:min-h-8 max-sm:px-3 ${value === o.id ? "bg-ink text-on-ink" : "text-faint hover:text-fg"}`}
         >
           {o.label}
         </button>
@@ -269,14 +300,20 @@ export function RankList({
   const lead = rows[0]?.value ?? 0;
   const modal = useDrill();
   return (
-    <ol className="grid grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1fr)_auto] gap-x-3 px-4 py-1">
+    // Below 1024px the bar is a fixed 4.5rem, so the name keeps the width; a name runs to two lines rather than being cut.
+    <ol className="grid grid-cols-[auto_minmax(0,1fr)_4.5rem_auto] gap-x-3 px-4 py-1 lg:grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
       {modal.element}
       {rows.map((r, i) => {
         const spec = drill?.(r) ?? null;
-        const face = `focusable truncate rounded-sm text-left text-mist hover:text-fg hover:underline ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`;
-        const name = <span title={r.label}>{r.label}</span>;
+        // At least 36px tall (a touch target on a phone); the name inside runs to two lines rather than being cut.
+        const face = `focusable flex min-h-9 items-center self-stretch rounded-sm py-1 text-left leading-snug break-words text-mist hover:text-fg hover:underline ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`;
+        const name = (
+          <span className="line-clamp-2 min-w-0" title={r.label}>
+            {r.label}
+          </span>
+        );
         return (
-        <li key={r.key} className="col-span-4 grid h-9 grid-cols-subgrid items-center border-b border-line last:border-0">
+        <li key={r.key} className="col-span-4 grid min-h-9 grid-cols-subgrid items-center border-b border-line last:border-0">
           <span className="tnum w-3 font-mono text-[10.5px] text-faint">{i + 1}</span>
           {r.href && spec ? (
             <DrillLink href={r.href} className={face} title={spec.title} subtitle={spec.subtitle} size={spec.size ?? "md"} goTo={spec.goTo} modal={spec.body}>
@@ -295,7 +332,7 @@ export function RankList({
               {name}
             </button>
           ) : (
-            <span title={r.label} className={`truncate text-mist ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`}>
+            <span title={r.label} className={`line-clamp-2 py-1.5 leading-snug break-words text-mist ${r.code ? "font-mono text-[11px]" : "text-[12px]"}`}>
               {r.label}
             </span>
           )}
@@ -347,7 +384,9 @@ export function FigureTile({
   const inner = (
     <>
       <span className="flex items-center gap-1.5">
-        <span className="truncate text-[11px] text-faint">{label}</span>
+        <span className="truncate text-[11px] text-faint" title={label}>
+          {label}
+        </span>
         {chip && <span className="rounded-[3px] border border-line bg-canvas px-1 font-mono text-[9px] leading-[14px] text-dim">{chip}</span>}
       </span>
       {off && value === null ? (
@@ -357,7 +396,9 @@ export function FigureTile({
           {value ?? "—"}
         </span>
       )}
-      <span className="truncate text-[10.5px] text-ghost">{off && value === null ? "\u00a0" : sub}</span>
+      <span className="truncate text-[10.5px] text-ghost" title={off && value === null ? undefined : sub}>
+        {off && value === null ? "\u00a0" : sub}
+      </span>
     </>
   );
   return drill ? (
@@ -368,6 +409,18 @@ export function FigureTile({
     <DrillLink href={href} className={face}>
       {inner}
     </DrillLink>
+  );
+}
+
+/**
+ * The band of figure tiles. Tiles wrap two to a row on a phone, three on a mid-width window and five across
+ * above that, and the tiles of a short last row grow to fill it, so no row ends on an empty cell.
+ */
+export function FigureBand({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="flex flex-wrap overflow-hidden rounded-lg border border-line bg-surface elev-1 [&>*]:grow [&>*]:basis-1/2 @min-[460px]:[&>*]:basis-1/3 @min-[760px]:[&>*]:basis-1/5">{children}</div>
+    </div>
   );
 }
 

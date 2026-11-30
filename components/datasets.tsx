@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Mono, Tag } from "./ui";
+import { Button, Mono, TableScroll, Tag } from "./ui";
 import { DrillLink } from "./drill";
 import { Banner, Dialog, EmptyState } from "./overlays";
 import { GroupHeader } from "./page-tabs";
@@ -179,7 +179,7 @@ function DatasetsPage() {
             {answer === null ? "reading…" : connected ? (filters ? `${shown.length} of ${all.length}` : all.length.toLocaleString("en-GB")) : ""}
           </span>
         </div>
-        <div className="af-list af-list-tall overflow-x-auto">
+        <TableScroll stack className="af-list af-list-tall">
           <table className="w-full min-w-[1040px] border-collapse text-left">
             <thead>
               <tr className="border-b border-line">
@@ -193,16 +193,16 @@ function DatasetsPage() {
             <tbody>
               {shown.map((d) => (
                 <tr key={d.id} onClick={() => open(d.id)} className={`cursor-pointer border-b border-line align-top transition-colors last:border-0 hover:bg-raise/50 ${selected === d.id ? "bg-raise/50" : ""}`}>
-                  <td className="max-w-[340px] px-4 py-2.5">
+                  <td data-label="" className="max-sm:max-w-none max-w-[340px] px-4 py-2.5">
                     <span className="flex items-start gap-2.5">
                       <span className="mt-0.5">
                         <KindMark kind={d.kind} />
                       </span>
                       <span className="flex min-w-0 flex-col">
-                        <button type="button" onClick={(e) => { e.stopPropagation(); open(d.id); }} className="focusable w-fit max-w-full cursor-pointer truncate rounded-sm text-left text-[12.5px] font-medium text-fg hover:underline">
+                        <button type="button" onClick={(e) => { e.stopPropagation(); open(d.id); }} className="focusable w-fit max-w-full cursor-pointer rounded-sm text-left text-[12.5px] font-medium break-words text-fg hover:underline">
                           {d.name}
                         </button>
-                        <span className="truncate font-mono text-[10.5px] text-faint">{d.id}</span>
+                        <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{d.id}</span>
                       </span>
                     </span>
                   </td>
@@ -213,23 +213,23 @@ function DatasetsPage() {
                   <td className="px-3 py-2 whitespace-nowrap">
                     <Tag>{d.data_class}</Tag>
                   </td>
-                  <td className="max-w-[260px] px-3 py-2.5">
+                  <td className="max-sm:max-w-none max-w-[260px] px-3 py-2.5">
                     <span className="flex flex-col gap-0.5">
                       <DatasetStatus status={d.status} />
                       {d.status === "failed" && <span className="text-[11px] leading-[1.45] text-err">{d.error || "The record gives no reason."}</span>}
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                    <span className="flex flex-col items-end">
+                    <span className="flex flex-col items-end max-sm:flex-row max-sm:items-baseline max-sm:gap-2">
                       <span className="tnum text-[11.5px] text-fg">{sizeText(d.size_bytes) || <span className="text-ghost">unknown</span>}</span>
                       {d.files !== undefined && <span className="tnum text-[10.5px] text-faint">{filesText(d.files)}</span>}
                     </span>
                   </td>
-                  <td className="max-w-[180px] px-3 py-2.5">
+                  <td className="max-sm:max-w-none max-w-[180px] px-3 py-2.5">
                     {d.owner ? (
                       <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-[11.5px] text-fg">{d.owner.name}</span>
-                        {d.owner.team && <span className="truncate text-[10.5px] text-faint">{d.owner.team}</span>}
+                        <span className="truncate text-[11.5px] text-fg" title={d.owner.name}>{d.owner.name}</span>
+                        {d.owner.team && <span className="truncate text-[10.5px] text-faint" title={d.owner.team}>{d.owner.team}</span>}
                       </span>
                     ) : null}
                   </td>
@@ -241,7 +241,7 @@ function DatasetsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         {answer === null && <p className="px-4 py-4 text-[12px] text-faint">Reading the datasets…</p>}
         {pending && (
           <div className="p-4">
@@ -447,6 +447,7 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
               {used === undefined && answer !== null && <p className="px-4 py-3 text-[12px] text-faint">Not recorded.</p>}
               {used && used.length === 0 && <p className="px-4 py-3 text-[12px] text-faint">No run has read it yet.</p>}
               {used && used.length > 0 && (
+                <TableScroll stack>
                 <table className="w-full border-collapse text-[11.5px]">
                   <thead>
                     <tr className="border-b border-line text-left text-[10.5px] text-faint">
@@ -458,8 +459,8 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
                   <tbody>
                     {used.map((u) => (
                       <tr key={`${u.run}-${u.at}`} className="border-b border-line last:border-0">
-                        <td className="px-4 py-2">
-                          <DrillLink href={`/runs?id=${encodeURIComponent(u.run)}`} className="focusable rounded-sm font-mono text-[11px] text-fg hover:underline">
+                        <td data-label="" className="px-4 py-2">
+                          <DrillLink href={`/runs?id=${encodeURIComponent(u.run)}`} className="focusable rounded-sm font-mono text-[11px] whitespace-nowrap text-fg hover:underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
                             {u.run}
                           </DrillLink>
                         </td>
@@ -471,6 +472,7 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
                     ))}
                   </tbody>
                 </table>
+                </TableScroll>
               )}
             </div>
           </div>

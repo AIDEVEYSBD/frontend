@@ -100,7 +100,7 @@ function DiffTable({ diff }: { diff: PolicyDiff }) {
   if (!diff.changes.length) return <p className="text-[11.5px] text-faint">Nothing moves.</p>;
   return (
     <div className="af-list overflow-x-auto rounded-md border border-line">
-      <table className="w-full min-w-[420px] border-collapse text-[11.5px]">
+      <table className="af-stack w-full min-w-[420px] border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
             <th className="px-3 py-1.5 font-medium">Rule</th>
@@ -113,9 +113,9 @@ function DiffTable({ diff }: { diff: PolicyDiff }) {
             const cells = diffCells(c);
             return (
               <tr key={c.field} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5 text-fg">{c.label}</td>
-                <td className="max-w-[320px] px-3 py-1.5 font-mono text-[10.5px] break-words text-dim">{cells.from}</td>
-                <td className="max-w-[320px] px-3 py-1.5 font-mono text-[10.5px] break-words text-fg">{cells.to}</td>
+                <td data-label="" className="px-3 py-1.5 text-fg max-sm:font-medium">{c.label}</td>
+                <td data-label="Now" className="max-w-[320px] px-3 py-1.5 font-mono text-[10.5px] break-words text-dim max-sm:max-w-none">{cells.from}</td>
+                <td data-label="Proposed" className="max-w-[320px] px-3 py-1.5 font-mono text-[10.5px] break-words text-fg max-sm:max-w-none">{cells.to}</td>
               </tr>
             );
           })}
@@ -160,7 +160,7 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
         <ChangeStatus state={c.state} />
         {c.emergency && <Tag tone="err">emergency</Tag>}
         <span className="grow" />
-        <Mono className="text-[10.5px] text-faint">
+        <Mono className="text-[10.5px] break-all text-faint">
           {c.id}
           {auditLine(c.audit_id)}
         </Mono>
@@ -357,7 +357,7 @@ export function ChangesListView({ list, selected, onSelect, onTarget, filtered =
                     e.stopPropagation();
                     onTarget(c);
                   }}
-                  className="focusable cursor-pointer rounded-sm text-[12.5px] font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+                  className="focusable relative cursor-pointer rounded-sm text-[12.5px] font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-[7px] max-sm:before:content-['']"
                 >
                   {targetLine(c.target)}
                 </button>
@@ -367,11 +367,12 @@ export function ChangesListView({ list, selected, onSelect, onTarget, filtered =
               <ChangeStatus state={c.state} />
               {c.emergency && <Tag tone="err">emergency</Tag>}
               <span className="grow" />
-              <span className="text-[10.5px] text-faint">{whenText(c.proposed_at)}</span>
+              <span className="tnum text-[10.5px] whitespace-nowrap text-faint">{whenText(c.proposed_at)}</span>
             </span>
-            <span className="truncate text-[11px] text-dim">{changeSummary(c)}</span>
-            <span className="truncate text-[10.5px] text-faint">
-              {c.proposed_by} · <Mono className="text-[10px]">{c.id}</Mono>
+            <span className="truncate text-[11px] text-dim" title={changeSummary(c)}>{changeSummary(c)}</span>
+            <span className="flex flex-wrap gap-x-1 text-[10.5px] text-faint">
+              <span className="min-w-0 truncate">{c.proposed_by} ·</span>
+              <Mono className="text-[10px] whitespace-nowrap">{c.id}</Mono>
             </span>
           </div>
         </li>
@@ -446,7 +447,7 @@ function OpenChangeLink({ change: c, onMoved }: { change: PolicyChange; onMoved:
 export function ProposalNote({ reason, onReason, effective, onEffective, disabled }: { reason: string; onReason: (v: string) => void; effective: string; onEffective: (v: string) => void; disabled?: boolean }) {
   const late = effectiveProblem(effective);
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
       <Field label="Why" hint="the reviewer reads this; it stays on the change">
         <Textarea rows={2} value={reason} onChange={onReason} disabled={disabled} placeholder="What changed, and why now" />
       </Field>
@@ -554,7 +555,7 @@ function ProposalFields({ target, id, current, inherits, onProposed }: { target:
   return (
     <div className="flex flex-col gap-3">
       {!editable && <p className="text-[11.5px] text-warn">Proposing needs the configure permission.</p>}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {fields.map((f) => (
           <FieldEditor
             key={f.name}
@@ -619,7 +620,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
   if (!target) return null;
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Field label="Target">
           <Pick value={kind} onChange={onKind} options={targets.map((t) => ({ value: t.kind, label: targetLabel(t.kind) }))} />
         </Field>
@@ -655,8 +656,8 @@ export function SimulationView({ result }: { result: SimulationResult }) {
         {r.target.kind === "spec" ? `${r.target.id}'s policy` : targetLine(r.target)} · {whenText(r.window.from)} to {whenText(r.window.to)} · nothing was executed
       </p>
       {r.changed.length > 0 && (
-        <div className="af-list overflow-x-auto rounded-md border border-line">
-          <table className="w-full min-w-[860px] border-collapse text-[11.5px]">
+        <div className="af-list af-sticky-first overflow-x-auto rounded-md border border-line">
+          <table className="af-stack w-full min-w-[860px] border-collapse text-[11.5px]">
             <thead>
               <tr className="border-b border-line bg-raise/40 text-left text-[10.5px] text-faint">
                 <th className="px-3 py-1.5 font-medium">Run</th>
@@ -670,25 +671,25 @@ export function SimulationView({ result }: { result: SimulationResult }) {
             <tbody>
               {r.changed.map((c) => (
                 <tr key={`${c.run}:${c.entry}`} className="border-b border-line align-top last:border-0">
-                  <td className="px-3 py-1.5">
-                    <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
+                  <td data-label="Run" className="px-3 py-1.5 max-sm:!bg-transparent">
+                    <DrillLink href={`/runs?id=${encodeURIComponent(c.run)}`} className="focusable rounded-sm font-mono text-[10.5px] whitespace-nowrap text-dim hover:underline">
                       {c.run}
                     </DrillLink>
                     <span className="block font-mono text-[10px] text-ghost">
                       {c.node} · {c.entry}
                     </span>
                   </td>
-                  <td className="px-3 py-1.5 font-mono text-[10.5px] text-mist">{c.tool}</td>
-                  <td className="px-3 py-1.5">
+                  <td data-label="Tool" className="px-3 py-1.5 font-mono text-[10.5px] text-mist">{c.tool}</td>
+                  <td data-label="Was" className="px-3 py-1.5">
                     <Status tone={RULING_META[c.was].tone}>{RULING_META[c.was].label}</Status>
                   </td>
-                  <td className="px-3 py-1.5">
+                  <td data-label="Would be" className="px-3 py-1.5">
                     <Status tone={RULING_META[c.would_be].tone}>{RULING_META[c.would_be].label}</Status>
                   </td>
-                  <td className="px-3 py-1.5">
+                  <td data-label="Control" className="px-3 py-1.5">
                     <ControlMark control={c.control} />
                   </td>
-                  <td className="max-w-[360px] px-3 py-1.5 leading-[1.5] text-dim">
+                  <td data-label="Why" className="max-w-[360px] px-3 py-1.5 leading-[1.5] text-dim max-sm:max-w-none">
                     {c.reason}
                     {c.redacted_args && <span className="block text-[10.5px] text-faint">Ruled on the redacted record: {c.redacted_args.join(", ")}.</span>}
                   </td>
@@ -762,7 +763,7 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
   const error = shown?.error || (policy?.key === key ? policy.error : "");
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Field label="What is proposed for">
           <Pick value={subject} onChange={() => undefined} options={[{ value: "agent", label: "A saved agent's policy" }]} />
         </Field>
@@ -774,7 +775,7 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
         </Field>
       </div>
       {span === "period" && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Field label="From">
             <Input type="datetime-local" value={from} onChange={setFrom} />
           </Field>
@@ -798,38 +799,58 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
   );
 }
 
+/**
+ * An agent's own rules in a few words: each list it holds as its count (`tools granted 1 · gate rules 1`), then how many
+ * other settings it has of its own (`5 more set`). The rules in full are the line's title.
+ */
+function rulesSummary(t: Pick<TargetKind, "labels">, rules: Record<string, unknown>): string {
+  const set = Object.entries(rules).filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && v.length === 0));
+  if (!set.length) return "nothing of its own";
+  const lists = set.filter(([, v]) => Array.isArray(v)).map(([k, v]) => `${t.labels[k] ?? k.replace(/_/g, " ")} ${(v as unknown[]).length}`);
+  const rest = set.length - lists.length;
+  return [...lists, rest ? `${rest} ${lists.length ? "more " : ""}set` : ""].filter(Boolean).join(" · ");
+}
+
+const capital = (text: string) => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : text);
+
 /** One estate target's rules as they stand. Presentational. */
 export function TargetRules({ target, onPropose }: { target: TargetKind; onPropose?: (kind: string) => void }) {
   const rows = Object.entries(target.current ?? {}).filter(([k]) => target.fields.includes(k));
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px] font-semibold text-fg">{targetLabel(target.kind)}</span>
-        {target.replaces && <span className="text-[10.5px] text-faint">replaces {target.replaces}</span>}
-        <span className="grow" />
+    <div className="flex h-full flex-col gap-1.5 rounded-md border border-line px-3 py-2">
+      <span className="flex items-start gap-2">
+        <span className="flex min-w-0 grow flex-col gap-0.5">
+          {/* Which API it stands in for is the title, not a line on the card. */}
+          <span className="text-[12px] font-semibold text-fg" title={target.replaces ? `Replaces ${target.replaces}` : undefined}>
+            {capital(targetLabel(target.kind))}
+          </span>
+        </span>
         {onPropose && (
-          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onPropose(target.kind)}>
-            Propose
-          </Button>
+          <span className="shrink-0">
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onPropose(target.kind)}>
+              Propose
+            </Button>
+          </span>
         )}
       </span>
       {Object.keys(target.by_id).length > 0 && (
-        <div className="af-list flex flex-col">
+        <div className="flex max-h-52 flex-col gap-1 overflow-y-auto overscroll-contain">
+          {/* Each agent's own rules in one short line (how many of each); the rules in full are on hover. The list scrolls in its card, so the card beside it does not stretch. */}
           {Object.entries(target.by_id).map(([id, rules]) => (
-            <p key={id} className="text-[11px] leading-[1.5] text-dim">
-              <Mono className="text-[10.5px] text-fg">{id}</Mono>: {byIdLine(target, rules)}
+            <p key={id} className="line-clamp-2 shrink-0 text-[11px] leading-[1.5] break-words text-dim" title={`${id}: ${byIdLine(target, rules)}`}>
+              <Mono className="text-[10.5px] text-fg">{id}</Mono> · {rulesSummary(target, rules)}
             </p>
           ))}
         </div>
       )}
       {target.current ? (
-        <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
+        <dl className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
           {rows.map(([k, v]) => (
             <div key={k} className="contents">
-              <dt className="truncate text-dim" title={k}>
+              <dt className="break-words text-dim" title={target.labels[k] ?? k}>
                 {target.labels[k] ?? k}
               </dt>
-              <dd className="truncate font-mono text-[10.5px] text-fg" title={JSON.stringify(v)}>
+              <dd className="tnum truncate text-right font-mono text-[10.5px] text-fg" title={JSON.stringify(v)}>
                 {v === null ? "unset" : typeof v === "string" ? v || "none" : JSON.stringify(v)}
               </dd>
             </div>
@@ -880,23 +901,24 @@ function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targ
         <TargetRules target={kind} onPropose={onPropose} />
       ) : (
         <div className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-semibold text-fg">{targetLine(target)}</span>
-            <span className="grow" />
-            <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onPropose(kind.kind)}>
-              Propose
-            </Button>
+          <span className="flex items-start gap-2">
+            <span className="min-w-0 grow text-[12px] font-semibold break-words text-fg">{targetLine(target)}</span>
+            <span className="shrink-0">
+              <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onPropose(kind.kind)}>
+                Propose
+              </Button>
+            </span>
           </span>
           {error && <Failure inline what="Its rules could not be read" message={error} />}
           {!error && !own && <p className="text-[11px] text-faint">Reading its rules…</p>}
           {own && (
-            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
+            <dl className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
               {kind.fields.map((k) => (
                 <div key={k} className="contents">
-                  <dt className="truncate text-dim" title={k}>
+                  <dt className="break-words text-dim" title={kind.labels[k] ?? k}>
                     {kind.labels[k] ?? k}
                   </dt>
-                  <dd className="truncate font-mono text-[10.5px] text-fg" title={JSON.stringify(own.rules[k] ?? null)}>
+                  <dd className="tnum truncate text-right font-mono text-[10.5px] text-fg" title={JSON.stringify(own.rules[k] ?? null)}>
                     {own.rules[k] === null || own.rules[k] === undefined ? (own.inherits && k in own.inherits ? `inherits ${value(own.inherits[k])}` : "unset") : value(own.rules[k])}
                   </dd>
                 </div>
@@ -1028,13 +1050,13 @@ function PolicyPage() {
           </Button>
         }
       >
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-56">
+        <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+          <div className="min-w-0 sm:w-56">
             <Field label="State">
               <Pick value={state} onChange={setState} options={STATE_OPTIONS} />
             </Field>
           </div>
-          <div className="w-56">
+          <div className="min-w-0 sm:w-56">
             <Field label="Target">
               <Pick value={target} onChange={setTarget} options={[{ value: "", label: "Every target" }, ...Object.entries(TARGET_LABEL).map(([value, label]) => ({ value, label }))]} />
             </Field>
@@ -1055,9 +1077,12 @@ function PolicyPage() {
 
       <Section title="The rules now" hue="guardrail">
         {targets ? (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {/* An odd last card spans both columns rather than standing alone. */}
             {targets.targets.map((t) => (
-              <TargetRules key={t.kind} target={t} onPropose={(k) => startProposal(k)} />
+              <div key={t.kind} className="min-w-0 md:max-xl:last:odd:col-span-2">
+                <TargetRules target={t} onPropose={(k) => startProposal(k)} />
+              </div>
             ))}
           </div>
         ) : error ? (

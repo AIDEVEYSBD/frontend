@@ -192,7 +192,7 @@ export function TemplateDetailView({ template }: { template: TemplateDocument })
             <tbody>
               {fields.map((f) => (
                 <tr key={f.name} className="border-b border-line last:border-b-0">
-                  <td className="px-3 py-1.5 font-mono text-fg">{`\${param:${f.name}}`}</td>
+                  <td className="px-3 py-1.5 font-mono break-all text-fg">{`\${param:${f.name}}`}</td>
                   <td className="px-3 py-1.5 text-dim">{f.required ? <span className="text-warn">must give a value</span> : `may leave it: "${f.default}"`}</td>
                 </tr>
               ))}
@@ -206,7 +206,7 @@ export function TemplateDetailView({ template }: { template: TemplateDocument })
         </p>
       )}
       <details>
-        <summary className="focusable cursor-pointer text-[11px] text-faint">The document, as saved</summary>
+        <summary className="focusable cursor-pointer text-[11px] text-faint max-sm:-my-2.5 max-sm:py-2.5">The document, as saved</summary>
         <pre className="mt-1 max-h-72 overflow-auto rounded-sm border border-line bg-canvas px-2 py-1.5 font-mono text-[10px] leading-[1.5] whitespace-pre-wrap text-faint">{JSON.stringify(template.spec, null, 2)}</pre>
       </details>
     </div>
@@ -482,7 +482,7 @@ function TemplatesPage() {
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7" data-hue="blue">
       <header className="flex flex-col gap-1.5">
-        <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Templates</h1>
+        <h1 className="text-[21px] font-semibold tracking-[-0.02em] sm:text-[24px]">Templates</h1>
         <p className="max-w-[760px] text-[13.5px] leading-relaxed text-dim">Certified agent documents; agents cut from them keep their lineage.</p>
       </header>
       {error && (
@@ -499,7 +499,7 @@ function TemplatesPage() {
               type="button"
               onClick={() => setState(f.value)}
               aria-pressed={state === f.value}
-              className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${state === f.value ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+              className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors max-sm:px-2.5 max-sm:py-2 ${state === f.value ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
             >
               {f.label}
             </button>

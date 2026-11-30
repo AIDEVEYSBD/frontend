@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button, Meter, Status, Tag } from "./ui";
+import { Button, Meter, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
 import { Field, Input } from "./forms";
 import { GroupHeader } from "./page-tabs";
@@ -422,7 +422,7 @@ export function Knowledge() {
         )}
 
         {/* ── three states ── */}
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <section className="flex flex-col rounded-lg border border-line bg-surface p-4 elev-1">
             <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">In the register</span>
             {off ? offFigure : <span className="tnum mt-1 text-[30px] leading-none font-semibold tracking-[-0.025em]">{ready ? count(sources.length) : "—"}</span>}
@@ -461,7 +461,7 @@ export function Knowledge() {
             </div>
           </section>
 
-          <section className="flex flex-col rounded-lg border border-line bg-surface p-4 elev-1">
+          <section className="flex flex-col rounded-lg border border-line bg-surface p-4 elev-1 md:col-span-2 xl:col-span-1">
             <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Indexed</span>
             {off ? offFigure : <span className="tnum mt-1 text-[30px] leading-none font-semibold tracking-[-0.025em]">{ready && totals ? count(totals.chunks) : "—"}</span>}
             <span className="mt-1 text-[11.5px] text-faint">
@@ -521,13 +521,13 @@ export function Knowledge() {
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search"
                 aria-label="Search the register"
-                className="focusable h-7 w-40 rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost"
+                className="focusable h-7 w-40 rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost max-sm:h-8"
               />
             )}
           </div>
           {sources.length > 0 && <FamilyChips rows={sources} value={family} onChange={setFamily} />}
           {sources.length > 0 && (
-            <div className="max-h-[520px] overflow-x-auto overflow-y-auto">
+            <TableScroll stack className="max-h-[520px] overflow-y-auto">
               <table className="w-full min-w-[920px] border-collapse text-left">
                 <thead className="sticky top-0 z-10 bg-surface">
                   <tr className="border-b border-line text-[10.5px] text-faint">
@@ -543,14 +543,14 @@ export function Knowledge() {
                 <tbody>
                   {groups.map((g) => (
                     <Fragment key={g.publisher}>
-                      <tr className="border-b border-line bg-raise/40">
+                      <tr className="border-b border-line bg-raise/40 max-sm:!p-0">
                         <td colSpan={columns} className="p-0">
                           <button type="button" onClick={() => toggleFold(g.publisher)} aria-expanded={!folded.has(g.publisher)} className="focusable flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left hover:bg-raise/70">
                             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 text-faint transition-transform ${folded.has(g.publisher) ? "-rotate-90" : ""}`}>
                               <path d="M6 9l6 6 6-6" />
                             </svg>
                             <BrandMark name={g.publisher} size={18} />
-                            <span className="text-[12.5px] font-semibold text-fg">{g.publisher || "No publisher named"}</span>
+                            <span className="min-w-0 text-[12.5px] font-semibold break-words text-fg">{g.publisher || "No publisher named"}</span>
                             <span className="text-[11px] text-faint">{g.rows.length} source{g.rows.length === 1 ? "" : "s"}</span>
                             <span className="grow" />
                             <span className="tnum text-[10.5px] text-faint">{g.indexed} indexed{g.staged ? ` · ${g.staged} waiting` : ""}</span>
@@ -561,22 +561,22 @@ export function Knowledge() {
                       {!folded.has(g.publisher) &&
                         g.rows.map((s) => (
                           <tr key={s.id} onClick={() => setOpenSource(s.id)} className="cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-raise/50">
-                            <td className="max-w-[380px] px-4 py-2.5">
+                            <td data-label="" className="max-sm:max-w-none max-w-[380px] px-4 py-2.5">
                               <span className="flex items-center gap-2.5">
                                 <span className="h-7 w-[3px] shrink-0 rounded-full" style={{ background: familyColor(s.family) }} />
                                 <BrandMark name={s.publisher} size={18} />
                                 <span className="flex min-w-0 flex-col">
-                                  <button type="button" onClick={(e) => { e.stopPropagation(); setOpenSource(s.id); }} className="focusable w-fit max-w-full cursor-pointer truncate rounded-sm text-left text-[12.5px] font-medium text-fg hover:underline">
+                                  <button type="button" onClick={(e) => { e.stopPropagation(); setOpenSource(s.id); }} className="focusable w-fit max-w-full cursor-pointer rounded-sm text-left text-[12.5px] font-medium break-words text-fg hover:underline">
                                     {s.name}
                                   </button>
-                                  <span className="truncate text-[10.5px] text-faint">{s.publisher}</span>
+                                  <span className="text-[10.5px] break-words text-faint">{s.publisher}</span>
                                 </span>
                               </span>
                             </td>
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               {s.kind === "upload" ? <span title="A document uploaded by a person on this deployment"><Status tone="neutral">own document</Status></span> : <span title={LICENCE_NOTE[s.licence]}><Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{s.licence}</Status></span>}
                             </td>
-                            <td className="max-w-[300px] px-3 py-2.5 text-[11px] leading-[1.45] text-faint">{s.use_for}</td>
+                            <td className="max-sm:max-w-none max-w-[300px] px-3 py-2.5 text-[11px] leading-[1.45] text-faint">{s.use_for}</td>
                             {classed && (
                               <td className="px-3 py-2.5 whitespace-nowrap">
                                 <span className="flex flex-col items-start gap-0.5">
@@ -598,7 +598,7 @@ export function Knowledge() {
                               )}
                             </td>
                             <td className="px-3 py-2.5 whitespace-nowrap text-[11px] text-faint">{s.cadence}</td>
-                            <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <td data-label="" className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                               {s.licence === "licensed" ? (
                                 <Tag>cited only</Tag>
                               ) : canFetch(s) ? (
@@ -613,7 +613,7 @@ export function Knowledge() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
           {sources.length > 0 && shown.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">No source in the register matches.</p>}
           {off && sources.length === 0 && (
@@ -679,7 +679,7 @@ export function Knowledge() {
             {offerIsOpen && (
               <div id="knowledge-offer" className="flex flex-col">
                 {offered.length > 0 && (
-                  <div className="flex items-start gap-2 border-b border-line pr-3">
+                  <div className="flex flex-col-reverse border-b border-line sm:flex-row sm:items-start sm:gap-2 sm:pr-3">
                     <span className="min-w-0 grow">
                       <FamilyChips rows={offered} value={offerFamily} onChange={setOfferFamily} bare />
                     </span>
@@ -688,12 +688,12 @@ export function Knowledge() {
                       onChange={(e) => setOfferQ(e.target.value)}
                       placeholder="Search"
                       aria-label="Search the public sources"
-                      className="focusable mt-2 h-7 w-32 shrink-0 rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost sm:w-40"
+                      className="focusable mx-3 mt-2 h-8 shrink-0 rounded-sm border border-line bg-canvas px-2 text-[11.5px] text-fg placeholder:text-ghost sm:mx-0 sm:h-7 sm:w-40"
                     />
                   </div>
                 )}
                 {offered.length > 0 && (
-                  <div className="max-h-[440px] overflow-x-auto overflow-y-auto">
+                  <TableScroll stack className="max-h-[440px] overflow-y-auto">
                     <table className="w-full min-w-[860px] border-collapse text-left">
                       <thead className="sticky top-0 z-10 bg-surface">
                         <tr className="border-b border-line text-[10.5px] text-faint">
@@ -707,13 +707,13 @@ export function Knowledge() {
                       <tbody>
                         {offerShown.map((s) => (
                           <tr key={s.id} className="border-b border-line last:border-0">
-                            <td className="max-w-[400px] px-4 py-2">
+                            <td data-label="" className="max-sm:max-w-none max-w-[400px] px-4 py-2">
                               <span className="flex items-center gap-2.5">
                                 <span className="h-7 w-[3px] shrink-0 rounded-full" style={{ background: familyColor(s.family) }} />
                                 <BrandMark name={s.publisher} size={18} />
                                 <span className="flex min-w-0 flex-col">
-                                  <span className="truncate text-[12.5px] font-medium text-fg">{s.name}</span>
-                                  <span className="truncate text-[10.5px] text-faint">
+                                  <span className="text-[12.5px] font-medium break-words text-fg">{s.name}</span>
+                                  <span className="text-[10.5px] break-words text-faint">
                                     {s.publisher}
                                     {familyName(s.family) ? ` · ${familyName(s.family)}` : ""}
                                   </span>
@@ -723,12 +723,12 @@ export function Knowledge() {
                             <td className="px-3 py-2 whitespace-nowrap">
                               {s.kind === "upload" ? <span title="A document uploaded by a person on this deployment"><Status tone="neutral">own document</Status></span> : <span title={LICENCE_NOTE[s.licence]}><Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{s.licence}</Status></span>}
                             </td>
-                            <td className="max-w-[320px] px-3 py-2 text-[11px] leading-[1.45] text-faint">
+                            <td className="max-sm:max-w-none max-w-[320px] px-3 py-2 text-[11px] leading-[1.45] text-faint">
                               {s.use_for}
                               {Number(s.chunks) > 0 && <span className="block text-warn">{s.chunks} chunks held, left out of retrieval</span>}
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap text-[11px] text-faint">{s.cadence}</td>
-                            <td className="sticky right-0 bg-surface px-3 py-2 text-right whitespace-nowrap">
+                            <td data-label="" className="sticky right-0 bg-surface px-3 py-2 text-right whitespace-nowrap">
                               <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!ready || (busyId !== null && busyId !== s.id)} loading={busyId === s.id} onClick={() => setEnabled(s, true)}>
                                 Add
                               </Button>
@@ -737,7 +737,7 @@ export function Knowledge() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableScroll>
                 )}
                 {offered.length > 0 && offerShown.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">No public source matches.</p>}
                 {offered.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">{ready ? "Every public source is already in this corpus." : off ? "Not read." : "The public sources were not read."}</p>}
@@ -797,14 +797,16 @@ export function Knowledge() {
           {!off && data && !ready && <p className="px-4 py-3 text-[11.5px] text-faint">The store is not reachable.</p>}
           {ready && (data?.admissions ?? []).length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">Nothing admitted or refused yet.</p>}
           {(data?.admissions ?? []).map((a, i) => (
-            <div key={i} className="flex items-baseline gap-3 border-b border-line px-4 py-2 last:border-0">
+            <div key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0">
               <Status tone={a.admitted ? "ok" : "err"}>{a.admitted ? "admitted" : "refused"}</Status>
-              <span className="flex min-w-0 grow flex-col">
-                <span className="truncate text-[12px] text-fg">{a.title || a.document_id}</span>
-                {a.note && <span className="truncate text-[10.5px] text-faint">{a.note}</span>}
+              <span className="flex min-w-0 grow basis-[220px] flex-col">
+                <span className="text-[12px] break-words text-fg">{a.title || a.document_id}</span>
+                {a.note && <span className="truncate text-[10.5px] text-faint" title={a.note}>{a.note}</span>}
               </span>
-              <span className="shrink-0 text-[10.5px] text-faint">{a.by_whom}</span>
-              <span className="shrink-0 text-[10.5px] text-ghost">{ago(a.at)}</span>
+              <span className="flex shrink-0 gap-3">
+                <span className="text-[10.5px] text-faint">{a.by_whom}</span>
+                <span className="text-[10.5px] text-ghost">{ago(a.at)}</span>
+              </span>
             </div>
           ))}
         </section>
@@ -920,8 +922,8 @@ export function Knowledge() {
 function Row({ k, v, mono, faint }: { k: string; v: string; mono?: boolean; faint?: boolean }) {
   return (
     <span className="flex items-baseline justify-between gap-3">
-      <span className="text-faint">{k}</span>
-      <span className={`tnum truncate ${faint ? "text-faint" : "text-fg"} ${mono ? "font-mono text-[11px]" : ""}`}>{v}</span>
+      <span className="shrink-0 text-faint">{k}</span>
+      <span title={v} className={`tnum min-w-0 truncate ${faint ? "text-faint" : "text-fg"} ${mono ? "font-mono text-[11px]" : ""}`}>{v}</span>
     </span>
   );
 }
@@ -997,7 +999,7 @@ function FamilyChip({ active, color, label, onClick }: { active: boolean; color:
     <button
       type="button"
       onClick={onClick}
-      className={`focusable flex items-center gap-1.5 rounded-sm px-2 py-1 text-[11px] transition-colors ${active ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}
+      className={`focusable flex items-center gap-1.5 rounded-sm px-2 py-1 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${active ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}
     >
       <span className="size-1.5 rounded-[2px]" style={{ background: color }} />
       {label}
@@ -1139,20 +1141,20 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
   const refs = doc ? Object.entries(doc.references).filter(([, v]) => v.distinct > 0) : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-3 sm:p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-2 sm:p-6" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={doc ? `Fetched document ${doc.title}` : "Fetched document"}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(92vh,980px)] w-[min(1180px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop"
+        className="flex h-[calc(100dvh-1rem)] w-[min(1180px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop sm:h-[min(92vh,980px)]"
       >
         {/* header */}
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+        <header className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
           {doc && <BrandMark name={doc.publisher} size={22} />}
           <span className="flex min-w-0 grow flex-col">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-[14px] font-semibold tracking-[-0.005em]">{doc?.title ?? (failed ? "Document" : "Reading the document…")}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="min-w-0 text-[14px] font-semibold tracking-[-0.005em] break-words">{doc?.title ?? (failed ? "Document" : "Reading the document…")}</span>
               {doc && (
                 <Status tone={staged ? "warn" : doc.status === "admitted" ? "ok" : doc.status === "rejected" ? "err" : "neutral"}>
                   {staged ? "staged · awaiting a person" : doc.status}
@@ -1165,14 +1167,14 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                 <span>·</span>
                 <span>{doc.publisher}</span>
                 <span>·</span>
-                <SafeLink href={doc.url.split(/\s+/)[0]} className="focusable truncate underline">
+                <SafeLink href={doc.url.split(/\s+/)[0]} className="focusable min-w-0 underline [overflow-wrap:anywhere]">
                   {doc.url.split(/\s+/)[0]}
                 </SafeLink>
                 {doc.parts > 1 && <span>· {doc.parts} parts</span>}
               </span>
             )}
           </span>
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>Close</Button>
+          <Button size="sm" variant="solid" tone="err" className="shrink-0" onClick={onClose}>Close</Button>
         </header>
 
         {failed && (<p className="px-4 py-4 text-[12px] text-err">{failed}</p>)}
@@ -1318,12 +1320,12 @@ function Frame({ title, subtitle, mark, width = "w-[min(640px,100%)]", locked = 
     return () => window.removeEventListener("keydown", onKey);
   }, [locked, onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-3 sm:p-6" onClick={locked ? undefined : onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} className={`flex max-h-[88vh] ${width} flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-2 sm:p-6" onClick={locked ? undefined : onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} className={`flex max-h-[calc(100dvh-1rem)] sm:max-h-[88vh] ${width} flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop`}>
         <header className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
           {mark}
           <span className="flex min-w-0 grow flex-col">
-            <span className="truncate text-[14px] font-semibold tracking-[-0.005em]">{title}</span>
+            <span className="text-[14px] font-semibold tracking-[-0.005em] break-words">{title}</span>
             {subtitle && <span className="text-[11.5px] leading-[1.5] text-faint">{subtitle}</span>}
           </span>
           <span className="shrink-0">
@@ -1491,7 +1493,7 @@ function SourceDialog({
             <dd className="flex min-w-0 flex-col gap-0.5">
               {urls.length === 0 && <span className="text-ghost">no address</span>}
               {urls.slice(0, 3).map((u) => (
-                <SafeLink key={u} href={u} className="focusable truncate rounded-sm font-mono text-[11px] text-dim underline decoration-line hover:text-fg">
+                <SafeLink key={u} href={u} className="focusable rounded-sm font-mono text-[11px] text-dim underline decoration-line hover:text-fg [overflow-wrap:anywhere]">
                   {u}
                 </SafeLink>
               ))}
@@ -1605,7 +1607,7 @@ function AddSourceDialog({ namespace, namespaces, onClose, onDone }: { namespace
         <Field label="Address" hint="Several addresses, separated by spaces, are fetched as one document." error={badAddress ? "Each address must start with https://" : undefined}>
           <Input value={url} onChange={setUrl} disabled={off} type="url" mono autoComplete="off" />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Publisher" hint="Who issues it.">
             <Input value={publisher} onChange={setPublisher} disabled={off} autoComplete="off" />
           </Field>
@@ -1619,7 +1621,7 @@ function AddSourceDialog({ namespace, namespaces, onClose, onDone }: { namespace
             />
           </Field>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Corpus" hint="The namespace it joins.">
             <Pick<string> size="md" value={into} disabled={off} onChange={setInto} options={corpora.map((n) => ({ value: n, label: n }))} />
           </Field>
@@ -1905,7 +1907,7 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
                 </Button>
               </span>
             </div>
-            <div className="grid gap-x-6 gap-y-1 text-[11.5px] sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[11.5px] sm:grid-cols-2">
               <Row k="Location" v={c.location} mono />
               <Row k="Data class" v={`${c.data_class}${c.entitled.length ? ` · entitled: ${c.entitled.join(", ")}` : " · no names entitled"}`} />
               <Row k="Takes" v={`${c.file_types.join(" ")} · at most ${bytesText(c.max_bytes)}`} />
@@ -1989,7 +1991,7 @@ function ConnectorObjects({ id, refresh, onDocument }: { id: string; refresh: un
   if (!data) return <p className="text-[11.5px] text-faint">Reading the objects…</p>;
   if (data.objects.length === 0) return <p className="text-[11.5px] text-faint">No object seen yet.</p>;
   return (
-    <div className="max-h-[420px] overflow-auto rounded-md border border-line">
+    <TableScroll stack className="max-h-[420px] overflow-y-auto rounded-md border border-line">
       <table className="w-full min-w-[860px] border-collapse text-left">
         <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-line text-[10.5px] text-faint">
@@ -2004,14 +2006,14 @@ function ConnectorObjects({ id, refresh, onDocument }: { id: string; refresh: un
         <tbody>
           {data.objects.map((o) => (
             <tr key={o.name} className="border-b border-line align-top last:border-0">
-              <td className="max-w-[300px] px-3 py-2">
-                <span className="block truncate font-mono text-[11px] text-fg" title={o.address}>{o.name}</span>
+              <td data-label="" className="max-sm:max-w-none max-w-[300px] px-3 py-2">
+                <span className="block font-mono text-[11px] text-fg [overflow-wrap:anywhere]" title={o.address}>{o.name}</span>
                 <span className="text-[10px] text-ghost">changed {ago(o.changed_at)}</span>
               </td>
               <td className="px-3 py-2 whitespace-nowrap"><Status tone={OBJECT_TONE[o.state]}>{o.state}</Status></td>
               <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-faint">{o.generation}</td>
               <td className="tnum px-3 py-2 text-[11px] whitespace-nowrap text-faint">{bytesText(o.size)}</td>
-              <td className="max-w-[380px] px-3 py-2 text-[11px] leading-[1.45]">
+              <td className="max-sm:max-w-none max-w-[380px] px-3 py-2 text-[11px] leading-[1.45]">
                 {o.reason && <span className={`block ${o.state === "failed" ? "text-err" : o.state === "refused" ? "text-warn" : "text-faint"}`}>{o.reason}</span>}
                 {o.provenance && (
                   <span className="block text-faint">
@@ -2020,7 +2022,7 @@ function ConnectorObjects({ id, refresh, onDocument }: { id: string; refresh: un
                   </span>
                 )}
               </td>
-              <td className="px-3 py-2 text-right whitespace-nowrap">
+              <td data-label="" className="px-3 py-2 text-right whitespace-nowrap">
                 {o.document_id && (
                   <Button size="sm" variant="solid" tone="neutral" onClick={() => onDocument(o.document_id!)}>
                     Open
@@ -2032,7 +2034,7 @@ function ConnectorObjects({ id, refresh, onDocument }: { id: string; refresh: un
         </tbody>
       </table>
       {data.total > data.shown && <p className="border-t border-line px-3 py-2 text-[11px] text-faint">{data.shown} of {count(data.total)} objects shown, failures first.</p>}
-    </div>
+    </TableScroll>
   );
 }
 
@@ -2100,7 +2102,7 @@ function ConnectorDialog({ connector, namespace, accepts, onClose, onDone }: { c
         <Field label="Name">
           <Input value={name} onChange={setName} disabled={busy} autoComplete="off" />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Bucket" hint="The Cloud Storage bucket's name, without gs://.">
             <Input value={bucket} onChange={setBucket} disabled={busy} mono autoComplete="off" />
           </Field>

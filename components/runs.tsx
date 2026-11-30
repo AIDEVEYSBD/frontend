@@ -235,7 +235,7 @@ function RunFileLink({ f }: { f: RunFile }) {
 /** Every file of the run as one zip (`GET /api/runs/{id}/artefacts.zip`), a plain link; "not built" while the platform lists the address as not built. */
 function DownloadAll({ runId, count, className = "" }: { runId: string; count: number; className?: string }) {
   const { off, why } = useDoorOff("GET", "/api/runs/{id}/artefacts.zip");
-  const look = `focusable inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg ${className}`;
+  const look = `focusable inline-flex h-7 shrink-0 items-center max-sm:h-8 gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg ${className}`;
   if (off)
     return (
       <span aria-disabled="true" title={why} className={`${look} cursor-not-allowed opacity-50`}>
@@ -470,7 +470,7 @@ function RunHistory() {
                       disabled={Boolean(o.off)}
                       title={o.off}
                       onClick={() => setScope(o.id)}
-                      className={`focusable rounded-sm px-2 py-0.5 text-[11px] transition-colors duration-100 ${o.off ? "cursor-not-allowed font-medium text-ghost" : on ? "cursor-pointer bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "cursor-pointer font-medium text-faint hover:text-dim"}`}
+                      className={`focusable rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors duration-100 max-sm:min-h-8 ${o.off ? "cursor-not-allowed font-medium text-ghost" : on ? "cursor-pointer bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "cursor-pointer font-medium text-faint hover:text-dim"}`}
                     >
                       {o.label}
                       {o.off && <span className="ml-1 text-[10px] font-normal">not built</span>}
@@ -479,14 +479,14 @@ function RunHistory() {
                 })}
               </div>
             )}
-            {/* Filter by outcome — the list grows without bound. */}
-            <div className="flex items-center gap-1">
+            {/* Filter by outcome — the list grows without bound. On a phone the buttons wrap to a second row, so every one shows. */}
+            <div className="flex flex-wrap items-center gap-1">
               {["", "done", "failed", "suspended", "killed"].map((s) => (
                 <button
                   key={s || "all"}
                   onClick={() => setStateFilter(s)}
                   aria-pressed={stateFilter === s}
-                  className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${
+                  className={`focusable shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${
                     stateFilter === s
                       ? "bg-raise font-semibold text-fg"
                       : "font-medium text-faint hover:text-dim"
@@ -501,7 +501,7 @@ function RunHistory() {
                   onClick={() => setHideShadows((h) => !h)}
                   aria-pressed={hideShadows}
                   title="A shadow run is a canary's mirror of a production run: its calls at or above write and calls that act outside were recorded as would-call, not made."
-                  className={`focusable ml-2 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${hideShadows ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+                  className={`focusable ml-2 shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${hideShadows ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
                 >
                   {hideShadows ? `Show shadow runs (${shadows})` : `Hide shadow runs (${shadows})`}
                 </button>
@@ -531,18 +531,19 @@ function RunHistory() {
                 <button
                   key={r.id}
                   onClick={() => runCard.open((close) => <RecordModal href={`/runs?id=${encodeURIComponent(r.id)}`} onClose={close} />)}
-                  className={`focusable flex cursor-pointer items-center gap-4 px-4 py-2.5 text-left transition-colors hover:bg-raise/60 ${
+                  className={`focusable flex cursor-pointer items-center gap-4 px-4 py-2.5 text-left transition-colors hover:bg-raise/60 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1.5 ${
                     i > 0 ? "border-t border-line" : ""
                   }`}
                 >
-                  <div className="flex min-w-0 grow flex-col">
+                  <div className="flex min-w-0 grow flex-col max-sm:basis-full">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system || r.id}</span>
                       <RunSourceTag run={r} />
                       <RunMarkers run={r} />
                     </span>
-                    <Mono className={`truncate text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
-                      {r.id} · {ago(r.at)} · {(r.ms / 1000).toFixed(1)}s
+                    {/* The id is never cut: on a narrow screen it wraps whole, and the time and length follow it. */}
+                    <Mono className={`text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
+                      <span className="inline-block max-w-full [overflow-wrap:anywhere]" title={r.id}>{r.id}</span> <span className="whitespace-nowrap">· {ago(r.at)} · {(r.ms / 1000).toFixed(1)}s</span>
                       {r.waiting_on ? ` · waiting on ${r.waiting_on}` : ""}
                     </Mono>
                     {r.stuck && r.stuck_reason && <span className="text-[11px] leading-[1.45] text-warn">{r.stuck_reason}</span>}
@@ -1902,8 +1903,9 @@ function Scrubber({
   const latest = [...ticks].reverse().find((e) => e.t <= t);
 
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-t border-line bg-raise/60 px-4 py-3">
-      <div className="flex items-center gap-3">
+    <div className="flex shrink-0 flex-col gap-2 border-t border-line bg-raise/60 px-4 py-3 max-sm:gap-1.5 max-sm:py-2">
+      {/* On a phone the track takes a row of its own under the buttons, so it stays wide enough to drag. */}
+      <div className="flex items-center gap-3 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1">
         <IconButton
           size="sm"
           label={playing ? "Pause" : "Play"}
@@ -1942,7 +1944,7 @@ function Scrubber({
         </Mono>
 
         {/* Scrubber: node bands underneath, event ticks on top. */}
-        <div className="relative flex h-8 grow items-center">
+        <div className="relative flex h-8 grow items-center max-sm:order-last max-sm:basis-full">
           <div className="absolute inset-x-0 top-1.5 flex h-2 overflow-hidden rounded-[2px]">
             {segments.map((s, i) => (
               <span
@@ -1998,12 +2000,12 @@ function Scrubber({
           ))}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto">
           {[1, 8, 32].map((s) => (
             <button
               key={s}
               onClick={() => setSpeed(s)}
-              className={`focusable cursor-pointer rounded-sm px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
+              className={`focusable cursor-pointer rounded-sm px-1.5 py-0.5 font-mono text-[10.5px] transition-colors max-sm:min-h-8 max-sm:min-w-8 ${
                 speed === s ? "bg-raise font-medium text-fg" : "text-faint hover:text-dim"
               }`}
             >
@@ -2014,15 +2016,16 @@ function Scrubber({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <span className="min-w-0 max-w-[48ch] truncate text-[11px] text-faint">
+        <span className="min-w-0 max-w-[48ch] truncate text-[11px] text-faint max-sm:basis-full">
           {here ? here.label : "start"}
           {latest && <span className="text-ghost"> · </span>}
           {latest?.title}
         </span>
-        <span className="flex items-center gap-1.5 text-[10.5px] text-faint">
+        {/* Keyboard hints: not shown on a phone, which has no keys to press. */}
+        <span className="flex items-center gap-1.5 text-[10.5px] text-faint max-sm:hidden">
           <Kbd>space</Kbd> play
         </span>
-        <span className="flex items-center gap-1.5 text-[10.5px] text-faint">
+        <span className="flex items-center gap-1.5 text-[10.5px] text-faint max-sm:hidden">
           <Kbd>←</Kbd>
           <Kbd>→</Kbd> step node
         </span>
@@ -2182,15 +2185,18 @@ function Theater({
   }, [nodes, entries]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-hue="blue">
+    // From xl the theater is one bounded room (header, panes, strips, scrubber). Below xl
+    // it is a page that scrolls in <main>: the transcript keeps its own bounded box, the
+    // artifacts and strips follow it, and the scrubber stays at the foot of the screen.
+    <div className="flex min-h-full flex-col xl:h-full xl:min-h-0" data-hue="blue">
       {/* ── header, in the landing theater's grammar ── */}
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2.5">
-        <div className="flex items-center gap-2 text-[12px]">
-          <Link href="/runs" className="focusable rounded-sm text-faint transition-colors hover:text-fg">
+        <div className="flex min-w-0 items-center gap-2 text-[12px]">
+          <Link href="/runs" className="focusable rounded-sm text-faint transition-colors hover:text-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
             Runs
           </Link>
           <span className="text-ghost">/</span>
-          <Mono className="text-[11.5px] text-faint">{subtitle}</Mono>
+          <Mono className="text-[11.5px] [overflow-wrap:anywhere] text-faint">{subtitle}</Mono>
         </div>
         <span className="text-[13px] font-semibold tracking-[-0.01em]">{title}</span>
         <RunSourceTag run={{ source }} />
@@ -2225,7 +2231,7 @@ function Theater({
       {suspension && <GateBanner suspension={suspension} runId={runId ?? ""} agentId={agentId ?? title} onAnswered={onAnswered} />}
 
       {view === "cards" && (
-        <div className="flex min-h-0 grow flex-col">
+        <div className="flex h-[min(80dvh,820px)] min-h-[420px] min-w-0 flex-col xl:h-auto xl:min-h-0 xl:grow">
           <RunBoard nodes={nodes} edges={edges} entries={entries} allEntries={allEntries} live={live} fold={fold} plan={live && !allEntries} clockT={tNow} onRestart={onRestart} suspendedNode={suspension?.node ?? null} />
           {(artifacts.length > 0 || (error && finalState === "failed") || finalState === "killed") && (
             <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-raise/40 px-4 py-2.5">
@@ -2236,17 +2242,22 @@ function Theater({
               {artifacts.length === 0 && <span className="text-[11px] text-ghost">none written</span>}
               {artifacts.some((a) => a.deliverable) && runId && <DownloadAll runId={runId} count={artifacts.filter((a) => a.deliverable).length} />}
               <span className="grow" />
-              {error && finalState === "failed" && <Status tone="err">{error.slice(0, 120)}</Status>}
+              {/* The error wraps: on one line it would push the whole board wider than the screen. */}
+              {error && finalState === "failed" && (
+                <span className="flex min-w-0 max-w-full [&>span]:whitespace-normal">
+                  <Status tone="err">{error.slice(0, 120)}</Status>
+                </span>
+              )}
               {finalState === "killed" && <span className="flex items-center gap-2"><Status tone="err">Killed by operator</Status><ControlRef control={KILL_CONTROL} /></span>}
             </div>
           )}
         </div>
       )}
 
-      <div className={`min-h-0 grow grid-cols-1 md:grid-cols-[minmax(150px,190px)_minmax(0,1fr)] xl:grid-cols-[minmax(160px,200px)_minmax(0,1fr)_minmax(280px,340px)] ${view === "cards" ? "hidden" : "grid"}`}>
+      <div className={`grid-cols-1 xl:min-h-0 xl:grow md:grid-cols-[minmax(150px,190px)_minmax(0,1fr)] xl:grid-cols-[minmax(160px,200px)_minmax(0,1fr)_minmax(280px,340px)] ${view === "cards" ? "hidden" : "grid"}`}>
         {/* ── graph rail: the spine, filling as the run advances. Below md it
             lies down as a horizontal strip so the transcript keeps the room. ── */}
-        <aside className="flex min-h-0 min-w-0 flex-row gap-3 overflow-x-auto border-b border-line bg-raise/60 p-3 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0">
+        <aside className="af-no-scrollbar flex min-h-0 min-w-0 flex-row gap-3 overflow-x-auto border-b border-line bg-raise/60 p-3 max-md:px-4 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0">
           <span className="hidden px-1 pb-1.5 text-[11px] text-faint md:block">Workflow</span>
           {nodes.map((n, i) => {
             const s = nodeState.get(n.id) ?? "pending";
@@ -2324,7 +2335,7 @@ function Theater({
             )}
             <Mono className="shrink-0 text-[11px] text-faint">{artifacts.length === 0 && notBuilt(rowsNotBuilt, "artifacts") ? "not built" : `${artifacts.length} produced`}</Mono>
           </div>
-          <div className="flex min-h-0 grow flex-col gap-3 overflow-y-auto px-4 py-4">
+          <div className="flex flex-col gap-3 px-4 py-4 empty:hidden xl:min-h-0 xl:grow xl:overflow-y-auto">
             {steer}
             {suspension && (
               <div className="relative overflow-hidden rounded-md border border-line bg-surface px-3 py-2.5 pl-4">
@@ -2377,20 +2388,21 @@ function Theater({
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
       {(traceOf ?? runId) && (
         <RunStrip title="Authority" summary="who started it, what they held, its gates" open={strip === "authority"} onToggle={() => setStrip(strip === "authority" ? "" : "authority")}>
-          <div className="px-4 py-3">{strip === "authority" && <RunAuthorityPanel run={(traceOf ?? runId)!} />}</div>
+          <div className="px-4 py-3 xl:max-h-[30vh] xl:overflow-y-auto">{strip === "authority" && <RunAuthorityPanel run={(traceOf ?? runId)!} />}</div>
         </RunStrip>
       )}
       {/* What the run found: its findings, once the control plane keeps them. */}
       {(traceOf ?? runId) && (
         <RunStrip title="Findings" summary="recorded for this run, by severity" open={strip === "findings"} onToggle={() => setStrip(strip === "findings" ? "" : "findings")}>
-          <div className="px-4 py-3">
+          <div className="px-4 py-3 xl:max-h-[30vh] xl:overflow-y-auto">
             <RunFindings run={(traceOf ?? runId)!} />
           </div>
         </RunStrip>
       )}
       {traceOf && <TracePanel runId={traceOf} />}
       {notice}
-      {footer}
+      {/* Below xl the page scrolls: the scrubber (or the live footer) stays at the foot of the screen. */}
+      <div className="sticky bottom-0 z-20 shrink-0 bg-surface xl:static">{footer}</div>
       {refusalsOpen && <RefusalsModal entries={record} live={runLive ?? live} onClose={() => setRefusalsOpen(false)} />}
     </div>
   );
@@ -2430,7 +2442,7 @@ function TracePanel({ runId }: { runId: string }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="focusable flex w-full items-center gap-2 px-4 py-1.5 text-left hover:bg-raise/40"
+        className="focusable flex w-full items-center gap-2 px-4 py-1.5 text-left hover:bg-raise/40 max-sm:min-h-10 max-sm:py-2"
       >
         <span
           className="grid size-3.5 shrink-0 place-items-center text-dim transition-transform"
@@ -2779,8 +2791,8 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
     f.id === "all" ? entries.length : entries.filter((e) => f.kinds.includes(e.kind) && e.kind !== "tool.result").length;
 
   return (
-    <section className="relative flex min-h-0 min-w-0 flex-col border-b border-line xl:border-r xl:border-b-0">
-      <div className="flex h-9 shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-raise/60 px-4 [scrollbar-width:none]">
+    <section className="relative flex h-[min(72dvh,720px)] min-h-[360px] min-w-0 flex-col border-b border-line xl:h-auto xl:min-h-0 xl:border-r xl:border-b-0">
+      <div className="af-no-scrollbar flex h-9 shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-raise/60 px-4 max-sm:h-11">
         <span className="shrink-0 truncate text-[12px] font-semibold">{current?.title ?? "Transcript"}</span>
         {live && <Thinking height={8} />}
         <div className="grow" />
@@ -2794,7 +2806,7 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
                 key={f.id}
                 onClick={() => setFilter(f.id)}
                 aria-pressed={filter === f.id}
-                className={`focusable cursor-pointer rounded-sm px-1.5 py-0.5 text-[10.5px] whitespace-nowrap transition-colors ${
+                className={`focusable shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 text-[10.5px] whitespace-nowrap transition-colors max-sm:min-h-8 max-sm:px-2.5 ${
                   filter === f.id
                     ? "bg-surface font-semibold text-fg shadow-[var(--shadow-1)]"
                     : `font-medium ${f.id === "refused" ? "text-err" : "text-faint"} hover:text-dim`
@@ -3172,9 +3184,12 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
               {tool && <Mono className="text-[10.5px] text-mist">{tool}</Mono>}
               {risk && <Tag tone={risk === "destructive" ? "err" : risk === "risky" ? "warn" : "neutral"}>{risk}</Tag>}
               {afterCall && <Tag>after the call was recorded</Tag>}
-              <span className="grow" />
-              {lineageButton}
-              {provenanceButton}
+              {(lineageButton || provenanceButton) && (
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {lineageButton}
+                  {provenanceButton}
+                </span>
+              )}
             </span>
             {gate && e.title && <span className="text-[11.5px] font-medium text-fg">{e.title}</span>}
             {/* The rule, in full. Truncating the reason is how a refusal turns
@@ -3221,7 +3236,7 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
             {sources.length > 0 && <span className="text-[11px] leading-[1.5] text-faint">Untrusted source{sources.length === 1 ? "" : "s"}: {sources.join(", ")}</span>}
             {!!e.data?.args && (
               <details className="pt-0.5">
-                <summary className="focusable cursor-pointer text-[10.5px] text-ghost">
+                <summary className="focusable cursor-pointer text-[10.5px] text-ghost max-sm:py-2">
                   {gate ? "what it is about to send" : "what was attempted"}
                 </summary>
                 <pre className="mt-1 max-h-40 overflow-auto rounded-sm border border-line bg-canvas px-2 py-1.5 font-mono text-[10px] leading-[1.5] whitespace-pre-wrap text-faint">
@@ -3367,7 +3382,7 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
             )}
             {Object.keys(would.args).length > 0 && (
               <details className="pt-0.5">
-                <summary className="focusable cursor-pointer text-[10.5px] text-ghost">what it would have sent</summary>
+                <summary className="focusable cursor-pointer text-[10.5px] text-ghost max-sm:py-2">what it would have sent</summary>
                 <pre className="mt-1 max-h-40 overflow-auto rounded-sm border border-line bg-canvas px-2 py-1.5 font-mono text-[10px] leading-[1.5] whitespace-pre-wrap text-faint">{JSON.stringify(would.args, null, 2)}</pre>
               </details>
             )}
@@ -3382,17 +3397,17 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
   return (
     <div className="flex gap-3">
       <Mono className="w-9 shrink-0 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
-      <div className="flex min-w-0 items-baseline gap-2">
+      <div className="flex min-w-0 grow flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className={`mt-1.5 size-1.5 shrink-0 rounded-[2px] ${k.dot}`} />
         <span className={`shrink-0 text-[10.5px] font-medium ${k.text}`}>{k.label}</span>
-        <span className="text-[12.5px] text-fg">{e.title}</span>
+        <span className="max-w-full shrink-0 text-[12.5px] text-fg">{e.title}</span>
         {/* A note or an error that names a rule (a lockdown, a breaker, a screener's flag) shows it in words. */}
         {typeof e.data?.control === "string" && e.data.control && !BOOKKEEPING.test(e.data.control) && (
           <span className="shrink-0">
             <ControlMark control={e.data.control} />
           </span>
         )}
-        {e.detail && <span className="truncate text-[11.5px] text-faint">{e.detail}</span>}
+        {e.detail && <span className="min-w-[8ch] grow basis-0 truncate text-[11.5px] text-faint max-sm:basis-full max-sm:pl-3.5" title={e.detail}>{e.detail}</span>}
       </div>
       {provenanceButton && <span className="ml-auto shrink-0">{provenanceButton}</span>}
     </div>

@@ -112,17 +112,17 @@ export function DatasetDialog({
   }, [locked, onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-3 sm:p-6" onClick={locked ? undefined : onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-2 sm:p-6" onClick={locked ? undefined : onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[88vh] ${width} flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop`}
+        className={`flex max-h-[calc(100dvh-1rem)] sm:max-h-[88vh] ${width} flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop`}
       >
         <header className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
           <span className="flex min-w-0 grow flex-col">
-            <span className="truncate text-[14px] font-semibold tracking-[-0.005em]">{title}</span>
+            <span className="text-[14px] font-semibold tracking-[-0.005em] break-words">{title}</span>
             {subtitle && <span className="text-[11.5px] leading-[1.5] text-faint">{subtitle}</span>}
           </span>
           <span className="shrink-0">

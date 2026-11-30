@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Mono, Tag } from "./ui";
+import { Button, Mono, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
 import { Chips, type Chip } from "./filters";
 import { PageHeader, Section } from "./section";
@@ -11,6 +11,7 @@ import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { ask, type AccessEvent, type AccessLog, type Answer } from "@/lib/api/pending";
 import { readUsers } from "@/lib/api/l2";
 import { DrillLink, useDrill } from "./drill";
+import { stamp } from "@/lib/when";
 
 /**
  * The access log: who opened which record, and when (`GET /api/access-log`).
@@ -51,9 +52,9 @@ function recordHref(e: AccessEvent): string | null {
   }
 }
 
+/** The console's one date format (lib/when.ts), in UTC; an unreadable stamp is shown as it came. */
 function when(iso: string): string {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? iso : new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return stamp(iso) || iso;
 }
 
 const sinceOf = (w: Win): string | undefined => (w === "all" ? undefined : new Date(Date.now() - winMs(w)).toISOString());
@@ -188,7 +189,7 @@ export function AccessLogView() {
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3 elev-1">
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-          <label className="flex w-60 max-w-full flex-col gap-1">
+          <label className="flex w-full flex-col gap-1 sm:w-60">
             <span className="text-[11px] font-medium text-faint">Person</span>
             <Pick
               aria-label="Person"
@@ -250,8 +251,9 @@ export function AccessLogView() {
       </div>
 
       <Section title="Access events" hue="audit" meta={shown?.state === "ok" ? `${events.length.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")}` : undefined}>
-        <div className="-m-4 overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-[12px]">
+        <div className="-m-4">
+          <TableScroll stack stickyFirst className="af-list af-list-tall">
+          <table className="w-full min-w-[740px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 {HEADERS.map((h, i) => (
@@ -274,8 +276,8 @@ export function AccessLogView() {
                     onKeyDown={(ev) => ev.key === "Enter" && ev.target === ev.currentTarget && openEvent(e)}
                     className="focusable cursor-pointer border-b border-line align-top last:border-b-0 hover:bg-raise/40"
                   >
-                    <td className="tnum py-2.5 pr-3 pl-4 whitespace-nowrap text-dim">{when(e.at)}</td>
-                    <td className="max-w-[240px] px-3 py-2.5">
+                    <td className="tnum w-[7.5rem] py-2.5 pr-3 pl-4 text-dim max-sm:w-auto" title={e.at}>{when(e.at)}</td>
+                    <td className="max-w-[180px] px-3 py-2.5 max-sm:max-w-none">
                       <span className="flex flex-col gap-0.5">
                         <button
                           type="button"
@@ -286,22 +288,25 @@ export function AccessLogView() {
                             }
                           }}
                           title="Show only this person"
-                          className="focusable w-fit max-w-full cursor-pointer truncate rounded-sm text-left font-medium text-fg hover:underline"
+                          className="focusable w-fit max-w-full cursor-pointer rounded-sm text-left font-medium text-fg hover:underline max-sm:min-h-8 max-sm:break-words sm:truncate"
                         >
                           {e.who?.name || e.who?.email || e.who?.sub || "not recorded"}
                         </button>
-                        {(e.who?.email || e.who?.team) && <span className="truncate text-[10.5px] text-faint">{[e.who.email, e.who.team].filter(Boolean).join(" · ")}</span>}
+                        {/* Email and team each on a line of their own, so a long one never hides the other. */}
+                        {e.who?.email && e.who.email !== (e.who.name || e.who.email) && <span className="text-[10.5px] text-faint max-sm:break-words sm:truncate" title={e.who.email}>{e.who.email}</span>}
+                        {e.who?.team && <span className="text-[10.5px] text-faint max-sm:break-words sm:truncate" title={e.who.team}>{e.who.team}</span>}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-fg">{ACTION_LABEL[e.action] ?? e.action}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <Tag>{KIND_LABEL[e.kind] ?? e.kind}</Tag>
                     </td>
-                    <td className="max-w-[360px] px-3 py-2.5">
-                      <span className="flex flex-col gap-0.5">
+                    {/* The record's id wraps whole, at its hyphens, never cut: it is what the person opened. */}
+                    <td className="max-w-[360px] min-w-[200px] px-3 py-2.5 break-words max-sm:max-w-none max-sm:min-w-0">
+                      <span className="flex min-w-0 flex-col gap-0.5" title={e.label ? `${e.label} · ${e.id}` : e.id}>
                         {href ? (
                           e.kind === "run" ? (
-                            <DrillLink href={href} className="focusable w-fit max-w-full truncate rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                            <DrillLink href={href} className="focusable w-fit max-w-full rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
                               {name}
                             </DrillLink>
                           ) : (
@@ -311,22 +316,24 @@ export function AccessLogView() {
                               subtitle={accessModal(e).subtitle}
                               size="md"
                               modal={() => <AccessDetail e={e} teamUnbuilt={teamUnbuilt} />}
-                              className="focusable w-fit max-w-full truncate rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg"
+                              className="focusable w-fit max-w-full rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center"
                             >
                               {name}
                             </DrillLink>
                           )
                         ) : (
-                          <span className="truncate text-fg">{name}</span>
+                          <span className="text-fg">{name}</span>
                         )}
-                        {e.label && <Mono className="truncate text-[10.5px]">{e.id}</Mono>}
+                        {e.label && <Mono className="text-[10.5px]">{e.id}</Mono>}
                       </span>
                     </td>
-                    <td className="max-w-[220px] py-2.5 pr-4 pl-3">
+                    <td className="max-w-[220px] min-w-[130px] py-2.5 pr-4 pl-3 max-sm:max-w-none max-sm:min-w-0">
                       {e.run && e.kind !== "run" ? (
-                        <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable block truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-                          {e.run}
-                        </DrillLink>
+                        <span className="block min-w-0" title={e.run}>
+                          <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable block rounded-sm font-mono text-[10.5px] text-dim break-words hover:underline max-sm:flex max-sm:min-h-8 max-sm:items-center">
+                            {e.run}
+                          </DrillLink>
+                        </span>
                       ) : null}
                     </td>
                   </tr>
@@ -334,6 +341,7 @@ export function AccessLogView() {
               })}
             </tbody>
           </table>
+          </TableScroll>
           <div className="px-4 py-4 empty:hidden">
             {shown === null && <p className="text-[12px] text-faint">Reading the access log…</p>}
             {pending && shown?.state === "pending" && (

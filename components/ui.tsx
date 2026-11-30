@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent, ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useSession } from "@/lib/use-session";
 import type { Permission } from "@/lib/permissions";
 
@@ -117,7 +117,8 @@ export function Panel({
 /* ═══════════════════ Button ═══════════════════ */
 
 const SIZES = {
-  sm: "h-7 gap-1.5 px-2.5 text-[12px] rounded-sm",
+  // A phone gets a 32px touch target for the small size.
+  sm: "h-7 max-sm:h-8 gap-1.5 px-2.5 text-[12px] rounded-sm",
   md: "h-9 gap-2 px-3.5 text-[13px] rounded-md",
   lg: "h-11 gap-2 px-5 text-[14px] rounded-md",
 };
@@ -233,7 +234,7 @@ export function IconButton({
       className={`focusable inline-grid cursor-pointer place-items-center rounded-md border border-transparent bg-raise transition-[filter,opacity] duration-100 hover:brightness-[1.08] active:brightness-95 disabled:pointer-events-none disabled:opacity-40 ${
         tone === "neutral" ? "text-fg" : TEXT[tone]
       } ${
-        size === "sm" ? "size-7" : "size-9"
+        size === "sm" ? "size-7 max-sm:size-8" : "size-9"
       } ${className}`}
     >
       {loading ? <Spinner size={size === "sm" ? 11 : 13} /> : children}
@@ -320,8 +321,10 @@ export function Mono({
   children: ReactNode;
   className?: string;
 }) {
+  // A size the caller passes replaces the default one (two font sizes on one element resolve by stylesheet order, not by intent).
+  const sized = /(^|\s)!?text-(\[\d|xs\b|sm\b|base\b|lg\b)/.test(className);
   return (
-    <code className={`tnum font-mono text-[12px] text-dim ${className}`}>{children}</code>
+    <code className={`tnum font-mono ${sized ? "" : "text-[12px]"} text-dim ${className}`}>{children}</code>
   );
 }
 
@@ -364,5 +367,71 @@ export function Spinner({ size = 14 }: { size?: number }) {
         strokeLinecap="round"
       />
     </svg>
+  );
+}
+
+/* ═══════════════════ Tables on a narrow screen ═══════════════════ */
+
+const STACK = { sm: "af-stack", md: "af-stack-md" } as const;
+
+/**
+ * The wrapper for a wide table: it scrolls sideways inside itself, never the page.
+ *
+ *   <TableScroll stickyFirst>          the first column stays in view while the rest scrolls
+ *   <TableScroll stack>                below 640px each row becomes a card of "label: value" lines
+ *   <TableScroll stack="md">           the same below 1024px
+ *
+ * Stacked, each cell's label is its column's header text, filled in here as `data-label` (a cell that
+ * already carries its own `data-label` keeps it; give a cell `data-label=""` to span the card, as a
+ * title or an actions cell would). The classes it uses (app/globals.css) also work on their own:
+ * `af-scroll-x` and `af-sticky-first` on a wrapper, `af-stack` or `af-stack-md` on a table.
+ * `af-scroll-x` caps the wrapper at 100% of its parent: a wrapper pulled out with negative margins (-mx-4) also
+ * needs `max-w-none!`, or it stops short of the right edge by the margin.
+ */
+export function TableScroll({
+  children,
+  stack = false,
+  stickyFirst = false,
+  className = "",
+}: {
+  children: ReactNode;
+  stack?: boolean | "sm" | "md";
+  stickyFirst?: boolean;
+  className?: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const stacked = stack === false ? null : STACK[stack === true ? "sm" : stack];
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !stacked) return;
+    const label = () => {
+      for (const table of Array.from(el.querySelectorAll("table"))) {
+        const head = table.tHead?.rows[table.tHead.rows.length - 1];
+        if (!head) continue;
+        const names: string[] = [];
+        for (const th of Array.from(head.cells)) for (let i = 0; i < th.colSpan; i++) names.push((th.textContent ?? "").trim());
+        for (const body of Array.from(table.tBodies))
+          for (const row of Array.from(body.rows)) {
+            let at = 0;
+            for (const td of Array.from(row.cells)) {
+              if (!td.hasAttribute("data-label") || td.hasAttribute("data-label-auto")) {
+                td.setAttribute("data-label", td.colSpan > 1 ? "" : (names[at] ?? ""));
+                td.setAttribute("data-label-auto", "");
+              }
+              at += td.colSpan;
+            }
+          }
+      }
+    };
+    label();
+    // Rows arrive and change after the first paint: label them as they do (attributes are not watched, so this cannot loop).
+    const watch = new MutationObserver(label);
+    watch.observe(el, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [stacked]);
+  return (
+    <div ref={box} className={`af-scroll-x ${stickyFirst ? "af-sticky-first" : ""} ${stacked ?? ""} ${className}`}>
+      {children}
+    </div>
   );
 }

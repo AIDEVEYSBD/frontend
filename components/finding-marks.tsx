@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, lazy, type ReactNode } from "react";
 import { RUN_STATE, Status, Tag, type Tone } from "./ui";
 import { FINDING_STATUSES, SEVERITIES, WORKLOADS, type Acceptance, type Finding, type FindingStatus, type Severity } from "@/lib/api/pending";
+import { stamp } from "@/lib/when";
 
 /**
  * The words and tones of findings, in one place.
@@ -77,8 +78,11 @@ export function countBySeverity(findings: readonly Finding[]): Record<Severity, 
 /** A workload's name as the product says it; an id it does not know is shown as it came. */
 export const workloadName = (id: string): string => WORKLOADS.find((w) => w.id === id)?.name ?? id;
 
-/** `2026-11-17 09:12`, in UTC as recorded; the full stamp is the caller's `title`. */
-export const shortWhen = (iso: string | null | undefined): string => (iso ? iso.replace("T", " ").slice(0, 16) : "");
+/**
+ * The console's one date format (lib/when.ts), in UTC, without the zone word: `17 Nov 2026, 09:12`. Some callers write
+ * " UTC" after it themselves; a caller that does not should call `stamp` instead. The full stamp is the caller's `title`.
+ */
+export const shortWhen = (iso: string | null | undefined): string => stamp(iso, { zone: false });
 
 export const count = (n: number): string => n.toLocaleString("en-GB");
 
@@ -202,7 +206,7 @@ export function SeverityBar({ counts, href }: { counts: Partial<Record<Severity,
             </>
           );
           return href ? (
-            <FindingsDrillLink key={s} href={href(s)} title={`${SEVERITY_META[s].label} findings`} className="focusable flex items-center gap-1.5 rounded-sm hover:underline">
+            <FindingsDrillLink key={s} href={href(s)} title={`${SEVERITY_META[s].label} findings`} className="focusable flex items-center gap-1.5 rounded-sm hover:underline max-sm:min-h-8">
               {inner}
             </FindingsDrillLink>
           ) : (

@@ -86,8 +86,8 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
   return (
     <>
       {/* ── the band ── */}
-      <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-5">
-        {tiles.map((t) => {
+      <div className="grid grid-cols-6 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-5">
+        {tiles.map((t, i) => {
           const active = (t.id === "screened" || t.id === "taint_sink" || t.id === "egress") && kinds.has(t.id);
           return (
             <div
@@ -106,22 +106,26 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
                 }
               }}
               aria-pressed={active}
-              className={`focusable -mr-px -mb-px flex cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${active ? "bg-raise/80" : "hover:bg-raise/50"}`}
+              className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${i < 3 ? "max-sm:col-span-2" : "max-sm:col-span-3"} ${active ? "bg-raise/80" : "hover:bg-raise/50"}`}
             >
-              <span className="truncate text-[10.5px] text-faint">{t.label}</span>
-              <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]" style={t.tone && t.value ? { color: `var(--color-${t.tone})` } : undefined}>
+              {/* The figure stays plain; a tone is a dot beside the label. */}
+              <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint" title={t.label}>
+                {t.tone && t.value > 0 && <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${t.tone === "err" ? "bg-err" : "bg-warn"}`} />}
+                <span className="truncate">{t.label}</span>
+              </span>
+              <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">
                 {events ? t.value.toLocaleString("en-GB") : "…"}
               </span>
-              <span className="truncate text-[10px] text-ghost">{t.sub}</span>
+              <span className="line-clamp-2 text-[10px] leading-[1.35] break-words text-ghost" title={t.sub}>{t.sub}</span>
             </div>
           );
         })}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         {/* ── by control ── */}
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-          <div className="flex w-full items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
+          <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Events by control</span>
             <span className="text-[11px] leading-[1.55] text-faint">pick one to filter</span>
           </div>
@@ -165,14 +169,14 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
 
       {/* ── the list ── */}
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-        <div className="flex w-full items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
+        <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
           <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Watch</span>
           <span className="max-w-[110ch] text-[11px] leading-[1.55] text-faint">
             {events ? `${shown.length.toLocaleString("en-GB")} of ${all.length.toLocaleString("en-GB")} events · newest first · excerpts masked by credential shape` : "reading the journals…"}
           </span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] border-collapse text-[11.5px]">
+        <div className="af-scroll-x af-sticky-first">
+          <table className="af-stack w-full min-w-[920px] border-collapse text-[11.5px]">
             <thead className="sticky top-0 z-10 bg-surface">
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 <th className="px-4 py-2 font-medium">Kind</th>
@@ -186,22 +190,22 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
             <tbody>
               {shown.map((e) => (
                 <tr key={e.id} onClick={() => setOpen(e)} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/40">
-                  <td className="px-4 py-2 align-top">
+                  <td data-label="Kind" className="px-4 py-2 align-top max-sm:!bg-transparent">
                     <Status tone={e.action === "flagged" ? "warn" : KIND_TONE[e.kind]}>{WATCH_LABEL[e.kind]}</Status>
                     <span className="block text-[10px] text-ghost">{e.action}{e.tool ? ` · ${e.tool}` : ""}</span>
                   </td>
-                  <td className="px-3 py-2 align-top">{resolveControl(e.control) ? <ControlRef control={e.control} /> : <Mono className="text-[10.5px]">{e.control}</Mono>}</td>
-                  <td className="px-3 py-2 align-top">
+                  <td data-label="Control" className="px-3 py-2 align-top">{resolveControl(e.control) ? <ControlRef control={e.control} /> : <Mono className="text-[10.5px]">{e.control}</Mono>}</td>
+                  <td data-label="Application or agent" className="px-3 py-2 align-top">
                     <span className="flex flex-col">
                       <span className="text-[12px] font-medium text-fg">{e.subject.id || "(unnamed)"}</span>
                       <span className="text-[10.5px] text-faint">{e.subject.kind}{e.node ? ` · ${e.node}` : ""}</span>
                     </span>
                   </td>
-                  <td className="px-3 py-2 align-top text-dim">{e.principal || <span className="text-ghost">none</span>}</td>
-                  <td className="px-3 py-2 align-top">
+                  <td data-label="Principal" className="px-3 py-2 align-top text-dim">{e.principal || <span className="text-ghost">none</span>}</td>
+                  <td data-label="What the control saw" className="px-3 py-2 align-top">
                     <span className="line-clamp-2 max-w-[48ch] font-mono text-[10.5px] leading-[1.5] text-mist">{e.excerpt || e.detail || e.title}</span>
                   </td>
-                  <td className="tnum px-3 py-2 text-right align-top whitespace-nowrap text-faint">{ago(e.at, now)}</td>
+                  <td data-label="When" className="tnum px-3 py-2 text-right align-top whitespace-nowrap text-faint">{ago(e.at, now)}</td>
                 </tr>
               ))}
               {events && shown.length === 0 && (
@@ -221,13 +225,13 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
           href={open.run ? `/runs?id=${encodeURIComponent(open.run)}` : undefined}
           onClose={() => setOpen(null)}
           actions={
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <Tag tone={open.action === "flagged" ? "warn" : "err"}>{open.action}</Tag>
               <Button size="sm" variant="solid" tone="neutral" onClick={() => setLineage({ run: open.run, entry: open.entry })} disabled={!open.entry}>Lineage</Button>
             </span>
           }
         >
-          <div className="grid gap-px bg-line md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
             <Fact k="Control" v={resolveControl(open.control) ? <ControlRef control={open.control} size="md" /> : <Mono className="text-[11px]">{open.control}</Mono>} />
             <Fact
               k={open.subject.kind === "application" ? "Application" : "Agent"}

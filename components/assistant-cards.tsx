@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { answerDecision, askAbout, changeFindingStatus, holdAgent, killFromCard, loadCard, resolveHref, type ActionOutcome, type AgentCard, type ApprovalsCard, type CardData, type CardKind, type CardLoad, type RunCard, type UseCasesCard } from "@/lib/assistant-cards";
 import { FINDING_STATUSES, type Finding, type FindingStatus } from "@/lib/api/pending";
 import type { Application } from "@/lib/api/l4";
 import type { Gate } from "@/lib/api/l5";
 import { gateAccess } from "@/lib/gates";
+import { idParts } from "@/lib/answer-blocks";
+import { useAssistant } from "@/lib/use-assistant";
 import { followsLive } from "@/lib/steer";
 import { useSession } from "@/lib/use-session";
 import { Button } from "./ui";
@@ -18,9 +19,10 @@ import { FINDING_STATUS_META } from "./finding-marks";
  * A record or page drawn inside the conversation, where an answer's tile,
  * table row or link was clicked: the chat is never left. The card reads the
  * record through the console's readers (lib/assistant-cards.ts) and shows its
- * key facts; "Open page" is the one control that leaves for the console page,
- * and a link inside the card (a finding's run) opens in the card itself, with
- * a way back.
+ * key facts; a solid "Go to page" is the one control that leaves for the
+ * console page, and a link inside the card (a finding's run) opens in the card
+ * itself, with a way back. The same card is every page's record modal
+ * (components/drill.tsx RecordModal), with the same solid red Close.
  *
  * Colours are the chat's tokens (`--ask-*`, app/globals.css), each with a
  * fallback to the console's own, so the card reads in both themes before and
@@ -62,16 +64,19 @@ function tone(named: string | null, hue: string, base: string): { mark: string; 
 const ON_SOLID = "var(--ask-on-action, #ffffff)";
 
 /** Each kind of card has its own colour: a categorical slot, never red (red means a failure or a refusal). */
-const KIND: Record<CardKind, { label: string; colour: string; button: string; icon: ReactNode }> = {
-  finding: { label: "Finding", colour: "var(--ask-cat-6, var(--ask-magenta, var(--t-c6)))", button: "var(--ask-magenta-ink, var(--t-ab-magenta-ink, var(--t-ink)))", icon: <IconShield /> },
-  run: { label: "Run", colour: "var(--ask-cat-1, var(--ask-blue, var(--t-c1)))", button: "var(--ask-blue-ink, var(--t-ab-blue-ink, var(--t-ink)))", icon: <IconPlay /> },
-  agent: { label: "Agent", colour: "var(--ask-cat-4, var(--ask-violet, var(--t-c4)))", button: "var(--ask-violet-ink, var(--t-ab-violet-ink, var(--t-ink)))", icon: <IconBot /> },
-  application: { label: "Application", colour: "var(--ask-cat-5, var(--ask-olive, var(--t-c5)))", button: "var(--ask-olive-ink, var(--t-ab-olive-ink, var(--t-ink)))", icon: <IconApp /> },
-  use_cases: { label: "Use cases", colour: "var(--ask-cat-3, var(--ask-teal, var(--t-c3)))", button: "var(--ask-teal-ink, var(--t-ab-teal-ink, var(--t-ink)))", icon: <IconStack /> },
-  approvals: { label: "Approvals", colour: "var(--ask-cat-2, var(--ask-amber, var(--t-c2)))", button: "var(--ask-amber-ink, var(--t-ab-amber-ink, var(--t-ink)))", icon: <IconGate /> },
-  page: { label: "Console page", colour: "var(--ask-slate, var(--t-ab-slate, var(--t-fg-3)))", button: "var(--ask-slate-ink, var(--t-ab-slate-ink, var(--t-ink)))", icon: <IconPage /> },
-  unknown: { label: "Link", colour: "var(--ask-err-mark, var(--ask-red, var(--t-err)))", button: "var(--ask-red-ink, var(--t-ab-red-ink, var(--t-ink)))", icon: <IconPage /> },
+const KIND: Record<CardKind, { label: string; colour: string; icon: ReactNode }> = {
+  finding: { label: "Finding", colour: "var(--ask-cat-6, var(--ask-magenta, var(--t-c6)))", icon: <IconShield /> },
+  run: { label: "Run", colour: "var(--ask-cat-1, var(--ask-blue, var(--t-c1)))", icon: <IconPlay /> },
+  agent: { label: "Agent", colour: "var(--ask-cat-4, var(--ask-violet, var(--t-c4)))", icon: <IconBot /> },
+  application: { label: "Application", colour: "var(--ask-cat-5, var(--ask-olive, var(--t-c5)))", icon: <IconApp /> },
+  use_cases: { label: "Use cases", colour: "var(--ask-cat-3, var(--ask-teal, var(--t-c3)))", icon: <IconStack /> },
+  approvals: { label: "Approvals", colour: "var(--ask-cat-2, var(--ask-amber, var(--t-c2)))", icon: <IconGate /> },
+  page: { label: "Console page", colour: "var(--ask-slate, var(--t-ab-slate, var(--t-fg-3)))", icon: <IconPage /> },
+  unknown: { label: "Link", colour: "var(--ask-err-mark, var(--ask-red, var(--t-err)))", icon: <IconPage /> },
 };
+
+/** A card tone as the answer blocks name it (app/globals.css data-tone), so a chip here and the row it came from are one style. */
+const CHIP_TONE: Record<ToneName, string> = { critical: "red", high: "orange", medium: "amber", low: "teal", info: "slate", ok: "green", warn: "amber", err: "red", run: "blue", violet: "violet", slate: "slate" };
 
 const SEVERITY_TONE: Record<string, ToneName> = { critical: "critical", high: "high", medium: "medium", low: "low", info: "info" };
 /** The Findings page's words (components/finding-marks.tsx) in the answer blocks' tones (components/answer-blocks.tsx STATE), so a row and the card it opens agree. */
@@ -129,30 +134,40 @@ function words(s: string): string {
 
 /* ═══════════════════ pieces ═══════════════════ */
 
+/** A state or severity: the answer blocks' chip (.ask-chip), in the same tone the row that opened the card used. */
 function Chip({ t, children, title }: { t: ToneName; children: ReactNode; title?: string }) {
-  const c = TONES[t];
   return (
-    <span
-      title={title}
-      className="inline-flex items-center gap-1.5 rounded-full px-2 py-[3px] text-[11px] leading-none font-semibold whitespace-nowrap"
-      style={{ background: c.bg, color: c.ink, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${c.mark} 30%, transparent)` }}
-    >
-      <span className="size-1.5 shrink-0 rounded-full" style={{ background: c.mark }} />
+    <span title={title} className="ask-chip" data-tone={CHIP_TONE[t]}>
       {children}
     </span>
   );
 }
 
+/** A fact that carries no meaning by colour (a workload, a count): the same chip, slate, with no dot. */
 function PlainChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-line bg-raise px-2 py-[3px] text-[11px] leading-none font-medium whitespace-nowrap text-mist">
+    <span className="ask-chip" data-tone="slate" data-plain="">
       {children}
     </span>
   );
 }
 
 function None({ children = "none" }: { children?: ReactNode }) {
-  return <span className="text-ghost italic">{children}</span>;
+  return <span className="text-dim italic">{children}</span>;
+}
+
+/** An id that wraps whole between its pieces, never inside a date (lib/answer-blocks.ts idParts). */
+function Id({ id }: { id: string }) {
+  return (
+    <>
+      {idParts(id).map((p, k) => (
+        <Fragment key={k}>
+          {k > 0 && <wbr />}
+          <span className="whitespace-nowrap">{p}</span>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 function Fact({ label, children, mono = false, wide = false }: { label: string; children: ReactNode; mono?: boolean; wide?: boolean }) {
@@ -180,10 +195,15 @@ function Note({ label, t, children }: { label: string; t: ToneName; children: Re
   );
 }
 
-/** A link inside a card that opens its record in the card, not on a page. */
+/** A link inside a card that opens its record in the card, not on a page. Drawn as a link; 32 px tall on a phone. */
 function Inner({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onOpen} className="focusable cursor-pointer text-left font-mono text-[11.5px] break-all underline decoration-dotted underline-offset-2 hover:decoration-solid" style={{ color: TONES.run.ink }}>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="focusable cursor-pointer text-left font-mono text-[11.5px] underline decoration-dotted underline-offset-2 hover:decoration-solid max-sm:min-h-8 max-sm:py-1.5"
+      style={{ color: TONES.run.ink }}
+    >
       {children}
     </button>
   );
@@ -191,7 +211,11 @@ function Inner({ onOpen, children }: { onOpen: () => void; children: ReactNode }
 
 /* ═══════════════════ the card ═══════════════════ */
 
-export function InChatCard({ href, label, onClose, onSend }: { href: string; label?: string; onClose: () => void; onSend: (text: string) => void }) {
+export function InChatCard({ href, label, onClose, onSend, busy }: { href: string; label?: string; onClose: () => void; onSend: (text: string) => void; busy?: boolean }) {
+  // "Ask about this" is off while an answer is coming or the assistant cannot answer (the question would be dropped).
+  // The thread says so; drawn as a record modal on a page, the card asks the assistant's store itself.
+  const chat = useAssistant();
+  const askOff = busy ?? (chat.busy || Boolean(chat.cannot));
   /** The card's own trail: a link inside the card opens here, and Back returns. */
   const [trail, setTrail] = useState<{ href: string; label?: string }[]>([{ href, label }]);
   const at = trail[trail.length - 1];
@@ -231,6 +255,9 @@ export function InChatCard({ href, label, onClose, onSend }: { href: string; lab
     setTick((n) => n + 1);
   };
   const title = data ? titleOf(data) : at.label || target.id || kind.label;
+  // "Go to page" for anything with a console page, except a record the service said is not there or not built.
+  const gone = ready?.state === "missing" && (ready.notFound || ready.notBuilt);
+  const leaves = target.kind !== "unknown" && !gone;
 
   return (
     <article
@@ -246,12 +273,12 @@ export function InChatCard({ href, label, onClose, onSend }: { href: string; lab
           {kind.icon}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {trail.length > 1 && (
               <button
                 type="button"
                 onClick={() => setTrail((t) => t.slice(0, -1))}
-                className="focusable inline-flex cursor-pointer items-center gap-1 rounded bg-surface px-1.5 py-0.5 text-[10.5px] font-semibold text-fg hover:brightness-95"
+                className="focusable inline-flex cursor-pointer items-center gap-1 rounded bg-surface px-1.5 py-0.5 text-[10.5px] font-semibold text-fg hover:brightness-95 max-sm:min-h-8 max-sm:px-2.5"
                 aria-label="Back to the previous card"
               >
                 <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -263,21 +290,17 @@ export function InChatCard({ href, label, onClose, onSend }: { href: string; lab
             <span className="text-[10.5px] font-semibold tracking-[0.06em] uppercase" style={{ color: `color-mix(in srgb, ${kind.colour} 70%, var(--t-fg))` }}>
               {kind.label}
             </span>
-            {target.id && <span className="truncate font-mono text-[10.5px] text-dim">{target.id}</span>}
+            {target.id && (
+              <span className="min-w-0 font-mono text-[10.5px] text-dim" title={target.id}>
+                <Id id={target.id} />
+              </span>
+            )}
           </div>
-          <h3 className="mt-0.5 text-[14.5px] leading-snug font-semibold text-fg">{title}</h3>
+          <h3 className="mt-0.5 text-[14.5px] leading-snug font-semibold break-words text-fg">{title}</h3>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close this card"
-          title="Close"
-          className="focusable grid size-7 shrink-0 cursor-pointer place-items-center rounded-md bg-surface text-fg transition-[filter] hover:brightness-95"
-        >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-        </button>
+        <Button size="sm" variant="solid" tone="err" onClick={onClose} title="Close this card">
+          Close
+        </Button>
       </header>
 
       <div className="space-y-3 px-3.5 py-3" aria-busy={rereading || undefined}>
@@ -290,36 +313,38 @@ export function InChatCard({ href, label, onClose, onSend }: { href: string; lab
             {rereading && <span className="ml-auto text-[11px] font-medium opacity-80">re-reading…</span>}
           </div>
         )}
-        {!ready ? <Skeleton /> : ready.state === "missing" ? <Missing load={ready} kind={target.kind} onRetry={() => setTick((n) => n + 1)} /> : <Body data={ready.data} open={open} onSend={onSend} acted={acted} />}
+        {!ready ? <Skeleton /> : ready.state === "missing" ? <Missing load={ready} kind={target.kind} onRetry={() => setTick((n) => n + 1)} /> : <Body data={ready.data} open={open} onSend={onSend} acted={acted} askOff={askOff} />}
       </div>
 
-      <footer className="flex flex-wrap items-center gap-2 border-t px-3.5 py-2.5" style={{ borderColor: "var(--ask-line, var(--t-line))", background: "var(--ask-surface-2, var(--t-canvas))" }}>
-        {target.kind !== "unknown" && (
-          <Link
-            href={at.href}
-            className="focusable inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold whitespace-nowrap transition-[filter] hover:brightness-[1.08] active:brightness-95"
-            style={{ background: "var(--ask-action, var(--t-ab-link, var(--t-ink)))", color: "var(--ask-on-action, var(--t-ab-on-link, var(--t-on-ink)))" }}
-          >
-            Open page
-            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M6 3h7v7M13 3 4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </Link>
-        )}
-        {data && (
-          <button
-            type="button"
-            onClick={() => onSend(askAbout(data))}
-            className="focusable inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold whitespace-nowrap transition-[filter] hover:brightness-[1.08] active:brightness-95"
-            style={{ background: kind.button, color: ON_SOLID }}
-          >
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-            </svg>
-            Ask about this
-          </button>
-        )}
-      </footer>
+      {(data || leaves) && (
+        <footer className="flex flex-wrap items-center gap-2 border-t px-3.5 py-2.5" style={{ borderColor: "var(--ask-line, var(--t-line))", background: "var(--ask-surface-2, var(--t-canvas))" }}>
+          {data && (
+            <button
+              type="button"
+              disabled={askOff}
+              title={askOff ? (chat.cannot ?? "Wait for the answer that is coming") : undefined}
+              onClick={() => onSend(askAbout(data))}
+              className="focusable inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold whitespace-nowrap transition-[filter,opacity] hover:brightness-[1.08] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-45"
+              style={{ background: "var(--ask-action, var(--t-ab-link, var(--t-ink)))", color: ON_SOLID }}
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+              </svg>
+              Ask about this
+            </button>
+          )}
+          {leaves && (
+            <Button size="sm" variant="solid" tone="ink" href={at.href} className="max-sm:h-8 sm:h-8">
+              <span className="inline-flex items-center gap-1.5">
+                Go to page
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </Button>
+          )}
+        </footer>
+      )}
     </article>
   );
 }
@@ -346,7 +371,8 @@ function titleOf(d: CardData): string {
 function Skeleton() {
   const bar = (w: string) => <div className="af-pulse h-3 rounded bg-raise" style={{ width: w }} />;
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading">
+    <div className="space-y-3" aria-busy="true" role="status">
+      <span className="sr-only">Loading</span>
       <div className="flex gap-2">
         <div className="af-pulse h-5 w-16 rounded-full bg-raise" />
         <div className="af-pulse h-5 w-20 rounded-full bg-raise" />
@@ -366,14 +392,14 @@ function Skeleton() {
 }
 
 function Missing({ load, kind, onRetry }: { load: Extract<CardLoad, { state: "missing" }>; kind: CardKind; onRetry: () => void }) {
-  const head = load.notBuilt ? "Not built" : load.notFound ? "Not found" : kind === "unknown" ? "Not a console link" : "Could not be read";
+  const head = load.notBuilt ? "Not built" : load.notFound ? "Not found" : load.notAllowed ? "Not allowed" : kind === "unknown" ? "Not a console link" : "Could not be read";
   return (
     <div className="space-y-2.5" role="alert">
       <Note label={head} t={load.notBuilt ? "slate" : "err"}>
         {load.reason}
       </Note>
-      {!load.notFound && !load.notBuilt && kind !== "unknown" && (
-        <button type="button" onClick={onRetry} className="focusable inline-flex h-7 cursor-pointer items-center rounded-md bg-raise px-2.5 text-[12px] font-semibold text-fg hover:brightness-95">
+      {!load.notFound && !load.notBuilt && !load.notAllowed && kind !== "unknown" && (
+        <button type="button" onClick={onRetry} className="focusable inline-flex h-7 cursor-pointer items-center rounded-md bg-raise px-2.5 text-[12px] font-semibold text-fg hover:brightness-95 max-sm:h-8">
           Try again
         </button>
       )}
@@ -381,7 +407,7 @@ function Missing({ load, kind, onRetry }: { load: Extract<CardLoad, { state: "mi
   );
 }
 
-function Body({ data, open, onSend, acted }: { data: CardData; open: (href: string, label?: string) => void; onSend: (text: string) => void; acted: (text: string) => void }) {
+function Body({ data, open, onSend, acted, askOff }: { data: CardData; open: (href: string, label?: string) => void; onSend: (text: string) => void; acted: (text: string) => void; askOff: boolean }) {
   switch (data.kind) {
     case "finding":
       return (
@@ -420,8 +446,9 @@ function Body({ data, open, onSend, acted }: { data: CardData; open: (href: stri
                 <button
                   key={q}
                   type="button"
+                  disabled={askOff}
                   onClick={() => onSend(q)}
-                  className="focusable cursor-pointer rounded-full border border-line bg-raise px-2.5 py-1 text-left text-[11.5px] font-medium text-fg hover:brightness-95"
+                  className="focusable cursor-pointer rounded-full border border-line bg-raise px-2.5 py-1 text-left text-[11.5px] font-medium text-fg hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-45 max-sm:min-h-8"
                 >
                   {q}
                 </button>
@@ -461,7 +488,13 @@ function FindingBody({ f, open }: { f: Finding; open: (href: string, label?: str
         {typeof d.rule === "string" && d.rule && <Fact label="Rule" mono>{d.rule}</Fact>}
         {target && <Fact label="Target">{target}</Fact>}
         <Fact label="Agent">{f.agent || null}</Fact>
-        <Fact label="Run">{f.run ? <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(f.run)}`, f.run)}>{f.run}</Inner> : null}</Fact>
+        <Fact label="Run">
+          {f.run ? (
+            <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(f.run)}`, f.run)}>
+              <Id id={f.run} />
+            </Inner>
+          ) : null}
+        </Fact>
         <Fact label="Found">{when(f.created_at)}</Fact>
         {f.updated_at && f.updated_at !== f.created_at && <Fact label="Updated">{when(f.updated_at)}</Fact>}
         <Fact label="Owner">{f.owner?.name || f.owner?.email || null}</Fact>
@@ -506,8 +539,8 @@ function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string)
         <Fact label="Agent">
           {r.agent ? (
             <Inner onOpen={() => open(`/agent?id=${encodeURIComponent(r.agent)}`, r.agent)}>
-              {r.agent}
-              {r.agentVersion !== null ? ` · v${r.agentVersion}` : ""}
+              <Id id={r.agent} />
+              {r.agentVersion !== null && <span className="whitespace-nowrap"> · v{r.agentVersion}</span>}
             </Inner>
           ) : null}
         </Fact>
@@ -516,7 +549,7 @@ function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string)
         <Fact label="Took">{took(r.startedAt, r.finishedAt) ?? (!r.finishedAt && (r.state === "running" || r.state === "suspended") ? <None>not yet</None> : null)}</Fact>
         <Fact label="Cost">{cost}</Fact>
         <Fact label="Tool calls">{r.toolCalls === null ? null : r.toolCalls.toLocaleString("en-GB")}</Fact>
-        <Fact label="Refusals">{r.refusals === null ? <span title={r.refusalsUnread} className="text-ghost italic">not read: {r.refusalsUnread || "no count"}</span> : r.refusals.toLocaleString("en-GB")}</Fact>
+        <Fact label="Refusals">{r.refusals === null ? <span title={r.refusalsUnread} className="text-dim italic">not read: {r.refusalsUnread || "no count"}</span> : r.refusals.toLocaleString("en-GB")}</Fact>
         {r.useCase && <Fact label="Use case">{r.useCase}</Fact>}
       </Facts>
       {r.error && (
@@ -524,13 +557,32 @@ function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string)
           <span className="line-clamp-4">{r.error}</span>
         </Note>
       )}
-      {result && (
-        <div>
-          <div className="text-[10.5px] font-medium tracking-[0.04em] text-dim uppercase">Result</div>
-          <pre className="mt-1 max-h-[8.5rem] overflow-auto overscroll-contain rounded-md border border-line bg-sunken px-2.5 py-2 font-mono text-[11px] leading-[1.45] whitespace-pre-wrap text-fg">{result}</pre>
-        </div>
-      )}
+      {result && <ResultBox text={result} />}
     </>
+  );
+}
+
+/** A run's result: capped, scrolling within itself, its foot fading while more is below; long tokens wrap, never sideways. */
+function ResultBox({ text }: { text: string }) {
+  const box = useRef<HTMLPreElement>(null);
+  const [fade, setFade] = useState(false);
+  const measure = useCallback(() => {
+    const el = box.current;
+    if (el) setFade(el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+  }, []);
+  useEffect(measure, [measure, text]);
+  return (
+    <div>
+      <div className="text-[10.5px] font-medium tracking-[0.04em] text-dim uppercase">Result</div>
+      <pre
+        ref={box}
+        onScroll={measure}
+        className={`mt-1 max-h-[8.5rem] overflow-y-auto overscroll-contain rounded-md border px-2.5 py-2 font-mono text-[11px] leading-[1.45] whitespace-pre-wrap text-fg [overflow-wrap:anywhere] ${fade ? "ask-fade" : ""}`}
+        style={{ background: "var(--ask-surface-2, var(--t-canvas))", borderColor: "var(--ask-line, var(--t-line))" }}
+      >
+        {text}
+      </pre>
+    </div>
   );
 }
 
@@ -539,8 +591,8 @@ function AgentBody({ a }: { a: AgentCard }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Chip t={a.source === "saved" ? "violet" : "run"}>{a.source === "saved" ? "Saved here" : "Attached"}</Chip>
-        {a.source === "saved" && (a.retired ? <Chip t="slate">Retired</Chip> : deployed ? <Chip t="ok">Deployed v{a.deployedVersion}</Chip> : <Chip t="warn">Not deployed</Chip>)}
+        <PlainChip>{a.source === "saved" ? "Saved here" : "Attached"}</PlainChip>
+        {a.source === "saved" && (a.retired ? <Chip t="slate">Retired</Chip> : deployed ? <Chip t="ok">Deployed v{a.deployedVersion}</Chip> : <Chip t="slate">Not deployed</Chip>)}
         {a.source === "saved" && deployed && a.version !== null && a.version !== a.deployedVersion && <Chip t="warn">Draft v{a.version}</Chip>}
         {a.hold?.state === "ok" && a.hold.paused && (
           <Chip t="warn" title={[a.hold.paused.reason, a.hold.paused.by].filter(Boolean).join(" · ")}>
@@ -581,7 +633,7 @@ function ApplicationBody({ a }: { a: Application }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Chip t="violet">{words(String(a.class))}</Chip>
+        <PlainChip>{words(String(a.class))}</PlainChip>
         {a.blocked ? <Chip t="err">Blocked</Chip> : <Chip t="ok">Allowed</Chip>}
         {a.removed_at && <Chip t="slate">Removed</Chip>}
       </div>
@@ -618,9 +670,9 @@ function UseCasesBody({ u }: { u: UseCasesCard }) {
       <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
         {rows.map((r) => (
           <li key={r.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2" style={r.id === u.picked ? { background: TONES.low.bg } : undefined}>
-            <span className="truncate text-[12.5px] font-semibold text-fg">{r.name}</span>
+            <span className="min-w-0 text-[12.5px] font-semibold break-words text-fg">{r.name}</span>
             <Chip t={USE_CASE_STATE[r.state] ?? "slate"}>{words(r.state) || "no state"}</Chip>
-            <span className="truncate text-[11.5px] text-dim">
+            <span className="col-span-full min-w-0 text-[11.5px] break-words text-dim">
               {[words(r.workload), r.autonomy && `autonomy ${r.autonomy}`, r.owner && `owner ${r.owner}`, `${r.gates} gate${r.gates === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
             </span>
           </li>
@@ -655,14 +707,16 @@ function ApprovalsBody({ g, open, acted }: { g: ApprovalsCard; open: (href: stri
         <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
           {rows.map((gate) => (
             <li key={`${gate.run}:${gate.node}`} className="space-y-0.5 px-3 py-2" style={gate.run === g.picked ? { background: TONES.medium.bg } : undefined}>
-              <div className="flex items-center justify-between gap-3">
-                <span className="truncate text-[12.5px] font-semibold text-fg">{gate.asks || `${gate.agent} · ${gate.node}`}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span className="min-w-0 text-[12.5px] font-semibold break-words text-fg">{gate.asks || `${gate.agent} · ${gate.node}`}</span>
                 {gate.deadline && <Chip t="warn">due {when(gate.deadline)}</Chip>}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-dim">
                 <span>{gate.agent}</span>
                 <span>·</span>
-                <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(gate.run)}`, gate.run)}>{gate.run}</Inner>
+                <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(gate.run)}`, gate.run)}>
+                  <Id id={gate.run} />
+                </Inner>
                 {gate.waiting_since && <span>· waiting since {when(gate.waiting_since)}</span>}
                 {gate.approvers.length > 0 && <span>· {gate.approvers.map(words).join(", ")}</span>}
               </div>

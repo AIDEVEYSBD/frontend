@@ -117,7 +117,7 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
           Grants {off("grants") ? <NotBuiltValue field="grants" className="font-normal" /> : <span className="tnum font-normal text-faint">({grants.length})</span>}
         </span>
         {off("grants") ? null : grants.length ? (
-          <div className="overflow-x-auto rounded-md border border-line bg-surface">
+          <div className="af-stack overflow-x-auto rounded-md border border-line bg-surface">
             <table className="w-full min-w-[420px] border-collapse">
               <thead>
                 <tr className="border-b border-line">
@@ -131,8 +131,8 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
                   const scope = Object.entries(g.scope ?? {});
                   return (
                     <tr key={`${g.tool}-${i}`} className="border-b border-line/70 last:border-b-0">
-                      <td className={`${TD} font-mono text-fg`}>{g.tool}</td>
-                      <td className={`${TD} text-dim`}>
+                      <td className={`${TD} font-mono text-fg`} data-label="">{g.tool}</td>
+                      <td className={`${TD} text-dim`} data-label="Scope">
                         {scope.length ? (
                           <span className="flex flex-col">
                             {scope.map(([arg, values]) => (
@@ -145,7 +145,7 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
                           <span className="text-faint">no scope limit</span>
                         )}
                       </td>
-                      <td className={`${TD} text-dim`}>{FROM[g.from] ?? g.from}</td>
+                      <td className={`${TD} text-dim`} data-label="Came from">{FROM[g.from] ?? g.from}</td>
                     </tr>
                   );
                 })}

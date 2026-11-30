@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, errorText } from "@/lib/api/client";
 import { lineageOf, type Hop, type LineageEntry } from "@/lib/lineage";
 import { clock } from "@/lib/run-fold";
@@ -53,27 +53,42 @@ function Row({ hop, root, onFocus }: { hop: Hop | { entry: LineageEntry; depth: 
   const tool = typeof e.data?.tool === "string" ? e.data.tool : "";
   return (
     <div
-      className={`flex items-start gap-3 border-b border-line px-4 py-2 last:border-0 ${root ? "bg-raise/50" : ""}`}
-      style={{ paddingLeft: `${16 + Math.min(hop.depth, 6) * 14}px` }}
+      className={`flex items-start gap-3 border-b border-line py-2 pr-4 pl-[calc(16px+var(--hop)*14px)] last:border-0 max-sm:gap-2 max-sm:pl-[calc(16px+var(--hop)*6px)] ${root ? "bg-raise/50" : ""}`}
+      style={{ "--hop": Math.min(hop.depth, 6) } as CSSProperties}
     >
       <Mono className="w-9 shrink-0 pt-0.5 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
       <span className="flex min-w-0 grow flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-2">
           <span className={`text-[10.5px] font-medium ${KIND_TONE[e.kind] ?? "text-dim"}`}>{KIND_LABEL[e.kind] ?? e.kind}</span>
-          <span className="truncate text-[12px] font-medium text-fg">{e.title || tool || e.kind}</span>
+          <span className="max-w-full min-w-0 truncate text-[12px] font-medium text-fg" title={e.title || tool || e.kind}>{e.title || tool || e.kind}</span>
           {tool && e.title !== tool && <Mono className="text-[10.5px] text-mist">{tool}</Mono>}
           {e.tainted && <Tag tone="warn">tainted</Tag>}
           {control && <ControlRef control={control} />}
           {e.node && <span className="text-[10.5px] text-ghost">{e.node}</span>}
         </span>
         {e.detail && <span className="line-clamp-2 text-[11px] leading-[1.5] text-faint">{e.detail}</span>}
-        <span className="flex items-center gap-2">
-          <Mono className="text-[9.5px] text-ghost">{e.id}</Mono>
-          {hop.depth > 0 && <span className="text-[9.5px] text-ghost">{hop.depth === 1 ? "direct" : `${hop.depth} hops`} · via {hop.via}</span>}
+        {/* An entry id is drawn at its own size (Mono's 12px overrode it) so it fits whole on a phone; a longer one wraps, with the full id in a tooltip. */}
+        <span className="flex flex-wrap items-center gap-x-2">
+          <code className="tnum max-w-full min-w-0 font-mono text-[9.5px] text-ghost [overflow-wrap:anywhere]" title={e.id}>
+            {e.id}
+          </code>
+          {hop.depth > 0 && (
+            <span className="text-[9.5px] text-ghost">
+              {hop.depth === 1 ? "direct" : `${hop.depth} hops`} · via <span className="whitespace-nowrap">{hop.via}</span>
+            </span>
+          )}
         </span>
+        {/* On a phone the button sits under the entry, so the id keeps the row's width. */}
+        {!root && (
+          <span className="pt-1 sm:hidden">
+            <Button size="sm" variant="quiet" onClick={() => onFocus(e.id)}>Focus</Button>
+          </span>
+        )}
       </span>
       {!root && (
-        <Button size="sm" variant="quiet" onClick={() => onFocus(e.id)}>Focus</Button>
+        <span className="shrink-0 max-sm:hidden">
+          <Button size="sm" variant="quiet" onClick={() => onFocus(e.id)}>Focus</Button>
+        </span>
       )}
     </div>
   );
@@ -128,7 +143,7 @@ export function LineageDrawer({
       href={`/runs?id=${encodeURIComponent(runId)}`}
       onClose={onClose}
       actions={
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           {lineage?.taintedUpstream && <Tag tone="warn">untrusted content upstream</Tag>}
           {lineage && lineage.sinks.length > 0 && <Tag tone="err">{lineage.sinks.length} sink{lineage.sinks.length === 1 ? "" : "s"} or refusal{lineage.sinks.length === 1 ? "" : "s"} reached</Tag>}
           {focus !== entryId && (

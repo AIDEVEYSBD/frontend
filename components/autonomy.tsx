@@ -77,7 +77,7 @@ export function AutonomyPanelView({ tiers }: { tiers: AutonomyTiers }) {
         </ul>
       )}
       <details>
-        <summary className="focusable cursor-pointer text-[10.5px] text-ghost">Every tier and what it requires</summary>
+        <summary className="focusable cursor-pointer text-[10.5px] text-ghost max-sm:-my-2.5 max-sm:py-2.5">Every tier and what it requires</summary>
         <ul className="mt-1 flex flex-col gap-1">
           {tiers.tiers.map((t) => (
             <li key={t.tier} className="text-[11px] leading-[1.5] text-faint">

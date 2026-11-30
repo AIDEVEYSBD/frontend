@@ -102,12 +102,13 @@ export function Providers() {
               <span className="tnum text-[11px] text-dim">{models.length} model{models.length === 1 ? "" : "s"} offered</span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-faint">
-              <span className="truncate font-mono" title={p.endpoint}>{p.endpoint || "address not stated"}</span>
+              <span className="min-w-0 truncate font-mono max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]" title={p.endpoint}>{p.endpoint || "address not stated"}</span>
               {p.checked_at && <span>checked {new Date(p.checked_at).toLocaleTimeString("en-GB")}</span>}
               {p.listed_from && <span>models listed from {p.listed_from === "MODEL_NAMES" ? "MODEL_NAMES" : p.listed_from}</span>}
             </div>
             {p.connected === false && (
-              <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
+              // The endpoint's answer, held to two lines (whole in the title); the Models panel names the failure in one.
+              <p className="line-clamp-2 text-[11.5px] leading-[1.5] break-words text-err" role="alert" title={p.error || undefined}>
                 Not reachable{p.error ? `: ${p.error}` : ""}.
               </p>
             )}

@@ -28,7 +28,8 @@ import {
   type RegisterItems,
   type RegisterList,
 } from "@/lib/api/l8b";
-import { whenText } from "@/lib/lifecycle";
+// The console's one date format: "23 Nov 2026, 11:02 UTC".
+import { stamp as whenText } from "@/lib/when";
 import {
   deliverableLine,
   deliverableQuery,
@@ -157,7 +158,7 @@ export function ReportGateDeliverables({ gate }: { gate: Pick<Gate, "control" | 
                   <Status tone={TONE(d.current_state || d.state)}>{deliverableStateMeta(d.current_state || d.state).label}</Status>
                 </span>
                 <span className="text-[10.5px] text-faint">{gateDeliverableLine(d)}</span>
-                <Mono className="truncate text-[10px] text-ghost">
+                <Mono className="text-[10px] break-all text-ghost">
                   {fileName(d.path)} · {d.digest}
                 </Mono>
               </span>
@@ -181,20 +182,28 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
       <p className="text-[12px] text-faint">No deliverable matches.</p>
     );
   return (
-    <ul className="af-list af-list-tall flex flex-col rounded-md border border-line">
+    <ul className="af-list af-list-tall flex flex-col rounded-md border border-line max-sm:max-h-none!">
       {list.deliverables.map((d) => (
         <li key={d.id} className={`border-b border-line last:border-b-0 ${selected === d.id ? "bg-raise/50" : ""}`}>
           <button type="button" onClick={() => onSelect?.(d.id)} className="focusable flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left hover:bg-raise/40">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[12.5px] font-semibold text-fg">{d.title}</span>
+              <span className="min-w-0 text-[12.5px] font-semibold break-words text-fg">{d.title}</span>
               <Status tone={TONE(d.state)}>{deliverableStateMeta(d.state).label}</Status>
               <Tag>{d.kind}</Tag>
               <span className="grow" />
-              <span className="text-[10.5px] text-faint">{whenText(d.updated_at)}</span>
+              <span className="tnum text-[10.5px] text-faint">{whenText(d.updated_at)}</span>
             </span>
             <span className="text-[11px] text-dim">{deliverableLine(d)}</span>
-            <Mono className="truncate text-[10px] text-faint">
-              {d.agent} · {d.run} · {d.id}
+            {/* Each ID stays whole; the line wraps only at the " · " between them. */}
+            <Mono className="text-[10px] text-faint">
+              {[d.agent, d.run, d.id].filter(Boolean).map((part, i) => (
+                <span key={i}>
+                  {i > 0 && " · "}
+                  <span className="inline-block max-w-full truncate align-bottom whitespace-nowrap" title={part}>
+                    {part}
+                  </span>
+                </span>
+              ))}
             </Mono>
           </button>
         </li>
@@ -212,14 +221,14 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
         {heading && <span className="text-[14px] font-semibold text-fg">{d.title}</span>}
         <Status tone={TONE(d.state)}>{deliverableStateMeta(d.state).label}</Status>
         <Tag>{d.kind}</Tag>
-        {heading && <Mono className="text-[10.5px] text-faint">{d.id}</Mono>}
+        {heading && <Mono className="text-[10.5px] break-words text-faint">{d.id}</Mono>}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-dim">
         <span>{deliverableLine(d)}</span>
         {d.digest && <DigestChip digest={d.digest} label="Digest as written" />}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-faint">
-        <span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] wrap-anywhere text-faint">
+        <span className="min-w-0">
           {d.agent}, run{" "}
           <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
             {d.run}
@@ -227,7 +236,7 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
           {d.node ? `, node ${d.node}` : ""}
           {d.sub_run ? `, sub-run ${d.sub_run}` : ""}
         </span>
-        <span className="font-mono">{fileName(d.path)}</span>
+        <span className="min-w-0 font-mono break-all">{fileName(d.path)}</span>
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-semibold text-dim">History</span>
@@ -266,10 +275,10 @@ export function RegistersView({ list, selected, onSelect }: { list: RegisterList
       {list.registers.map((r) => (
         <li key={r.name} className={`border-b border-line last:border-b-0 ${selected === r.name ? "bg-raise/50" : ""}`}>
           <button type="button" onClick={() => onSelect?.(r.name)} className="focusable flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left hover:bg-raise/40">
-            <span className="flex items-center gap-2">
-              <span className="font-mono text-[12.5px] font-semibold text-fg">{r.name}</span>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="min-w-0 font-mono text-[12.5px] font-semibold break-all text-fg">{r.name}</span>
               <span className="grow" />
-              {r.latest && <span className="text-[10.5px] text-faint">{whenText(r.latest)}</span>}
+              {r.latest && <span className="tnum text-[10.5px] text-faint">{whenText(r.latest)}</span>}
             </span>
             <span className="text-[11px] text-dim">{registerLine(r)}</span>
           </button>
@@ -287,11 +296,11 @@ export function RegisterItemsView({ items }: { items: RegisterItems }) {
       {items.items.map((i) => (
         <li key={i.id} className="flex flex-col gap-0.5 border-b border-line px-3 py-2 last:border-b-0">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[12px] font-semibold text-fg">{i.item}</span>
+            <span className="min-w-0 font-mono text-[12px] font-semibold break-all text-fg">{i.item}</span>
             <Status tone={TONE(i.state)}>{deliverableStateMeta(i.state).label}</Status>
-            <Mono className="text-[10px] text-faint">{i.id}</Mono>
+            <Mono className="min-w-0 text-[10px] break-words text-faint">{i.id}</Mono>
             <span className="grow" />
-            <span className="text-[10.5px] text-faint">{whenText(i.updated_at)}</span>
+            <span className="tnum text-[10.5px] text-faint">{whenText(i.updated_at)}</span>
           </span>
           <span className="text-[11px] text-dim">{registerItemLine(i)}</span>
           {i.history.length > 1 && (
@@ -334,7 +343,7 @@ export function DeliverableModal({ id, title, href, onClose }: { id: string; tit
     };
   }, [id]);
   return (
-    <DrillModal title={detail?.title || title || "Deliverable"} subtitle={<span className="font-mono text-[10.5px] break-all">{id}</span>} href={href} size="lg" onClose={onClose}>
+    <DrillModal title={detail?.title || title || "Deliverable"} subtitle={<span className="font-mono text-[10.5px] break-words">{id}</span>} href={href} size="lg" onClose={onClose}>
       <div className="flex flex-col gap-3 p-4">
         {!detail && !error && <p className="text-[12px] text-faint">Reading the deliverable…</p>}
         {error && <Failure inline what="This deliverable could not be read" message={error} />}
@@ -409,7 +418,7 @@ function stateButton(value: string, label: string, on: boolean, pick: () => void
       type="button"
       onClick={pick}
       aria-pressed={on}
-      className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors ${on ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+      className={`focusable inline-flex cursor-pointer items-center rounded-sm px-2 py-0.5 text-[11px] transition-colors max-sm:min-h-8 max-sm:px-2.5 ${on ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
     >
       {label}
     </button>
@@ -517,24 +526,25 @@ function DeliverablesPage() {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Section title="Deliverables" meta={list && !listOff ? (list.count === 0 && list.not_built.includes("producer") ? "Not built" : `${list.count} · ${statesLine(list.states)}`) : undefined}>
           <div className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] text-faint">State</span>
-              <span className="flex flex-wrap items-center gap-1">
+            {/* Labelled as a Field is (Agent and Run beside it), and the same 36px height as the other controls. */}
+            <div className="flex flex-col gap-1.5" role="group" aria-label="State">
+              <span className="text-[12.5px] font-medium text-mist">State</span>
+              <span className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-line bg-surface px-1 py-0.5">
                 {stateButton("", "All", !state, () => go({ state: null }))}
                 {DELIVERABLE_STATES.map((s) => stateButton(s, deliverableStateMeta(s).label, state === s, () => go({ state: s })))}
               </span>
             </div>
-            <div className="w-56">
+            <div className="w-full sm:w-56">
               <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
                 <Pick value={agent} onChange={(v) => go({ agent: v || null })} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.id }))]} />
               </Field>
             </div>
-            <div className="w-64">
+            <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
               <Field label="Run">
                 <Input value={runText} onChange={setRunText} placeholder="a run id" mono />
               </Field>
             </div>
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => go({ run: runText.trim() || null })}>
+            <Button size="md" variant="solid" tone="neutral" onClick={() => go({ run: runText.trim() || null })}>
               Apply
             </Button>
           </div>

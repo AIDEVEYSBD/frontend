@@ -65,9 +65,11 @@ export function ComplianceMatrix(p: MatrixProps) {
 
   return (
     <div className="max-h-[max(420px,calc(100vh-200px))] overflow-auto" role="region" aria-label="Controls against standards" tabIndex={0}>
-      <table className="w-full min-w-[1064px] table-fixed border-separate border-spacing-0 text-left">
+      {/* On a phone the held control column is narrower, so two standards show beside it; the width, the purpose line's
+          offset and the table's minimum move together. */}
+      <table className="w-full min-w-[1016px] table-fixed border-separate border-spacing-0 text-left sm:min-w-[1064px]">
         <colgroup>
-          <col className="w-[208px] lg:w-[272px]" />
+          <col className="w-[160px] sm:w-[208px] lg:w-[272px]" />
           {p.cols.map((s) => (
             <col key={s.id} />
           ))}
@@ -111,7 +113,7 @@ export function ComplianceMatrix(p: MatrixProps) {
                     </span>
                   </th>
                   <td colSpan={span - 1} className="border-b border-line bg-raise px-2 py-1.5 text-[11px] leading-[18px] text-faint">
-                    <span className="sticky left-[216px] lg:left-[280px]">{f.purpose}</span>
+                    <span className="sticky left-[168px] sm:left-[216px] lg:left-[280px]">{f.purpose}</span>
                   </td>
                 </tr>
                 {mine.map((c) => (
@@ -135,7 +137,15 @@ function ControlRow({ c, p, byId, isOpen, firstGrouped }: { c: Control; p: Matri
   const SHOWN = 3;
   return (
     <>
-      <tr className="group/row" data-control={c.id}>
+      {/* The whole row opens the control (a click on a chip too); the name's button is the way in by keyboard. */}
+      <tr
+        className="group/row cursor-pointer"
+        data-control={c.id}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest("button, a, input, select, textarea")) return;
+          p.onOpen(c.id);
+        }}
+      >
         <th scope="row" className={`${EDGE} ${tint} sticky left-0 z-10 border-r border-r-line p-0 text-left font-normal`}>
           <button type="button" aria-haspopup="dialog" onClick={() => p.onOpen(c.id)} className="focusable flex w-full cursor-pointer items-start gap-2 py-2 pr-2 pl-4 text-left">
             <span className="flex min-w-0 flex-col gap-0.5">

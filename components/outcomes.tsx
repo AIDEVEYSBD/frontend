@@ -41,14 +41,27 @@ const WINDOW_WORDS: Record<Win, string> = {
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-function Cell({ figure, label, href, title }: { figure: string; label: React.ReactNode; /** The findings the figure counts, as an href to the Findings page: opened in a modal titled `title`. */ href?: string; title?: string }) {
+function Cell({
+  figure,
+  label,
+  href,
+  title,
+  row = false,
+}: {
+  figure: string;
+  label: React.ReactNode;
+  /** The findings the figure counts, as an href to the Findings page: opened in a modal titled `title`. */ href?: string;
+  title?: string;
+  /** In the by-status grid: when that grid is narrower than 340px the figure sits on the right of its label, one line per status. */
+  row?: boolean;
+}) {
   const inner = (
     <>
       <span className="tnum text-[17px] leading-none font-semibold tracking-[-0.01em] text-fg">{figure}</span>
       <span className="text-[10.5px] text-faint">{label}</span>
     </>
   );
-  const cls = "flex min-w-0 flex-col gap-1.5 bg-surface px-3 py-2.5";
+  const cls = `flex min-w-0 flex-col gap-1.5 bg-surface px-3 py-2.5 ${row ? "@max-[339px]/status:flex-row-reverse @max-[339px]/status:items-center @max-[339px]/status:justify-between @max-[339px]/status:py-2" : ""}`;
   return href ? (
     <FindingsDrillLink href={href} title={title ?? "Findings"} className={`focusable ${cls} hover:bg-raise/50`}>
       {inner}
@@ -69,13 +82,12 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" data-workload={id}>
-      <div data-hue={hueFor("finding")} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[13px] font-semibold tracking-[-0.005em] text-fg">{name}</span>
+      <div data-hue={hueFor("finding")} className="flex items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[13px] font-semibold tracking-[-0.005em] break-words text-fg">{name}</span>
           {line && <span className="text-[11px] leading-[1.5] text-faint">{line}</span>}
         </span>
-        <span className="grow" />
-        <Button size="sm" variant="solid" tone="neutral" href={findingsHref}>
+        <Button size="sm" variant="solid" tone="neutral" href={findingsHref} className="shrink-0">
           Findings
         </Button>
       </div>
@@ -88,26 +100,29 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
         {state === "ok" && nothing && !unproduced && <p className="text-[12px] text-faint">No findings recorded{win === "all" ? "" : " in this window"}.</p>}
         {state === "ok" && !nothing && (
           <>
-            <div className="grid grid-cols-[repeat(2,minmax(0,150px))_minmax(0,1fr)] gap-px overflow-hidden rounded-md border border-line bg-line">
-              <Cell figure={count(runs)} label={`run${runs === 1 ? "" : "s"} ${WINDOW_WORDS[win]}`} />
-              <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}`} href={findingsHref} title={`${name} findings`} />
-              <div className="flex min-w-0 flex-col justify-center gap-1 bg-surface px-3 py-2.5">
-                <span className="text-[10.5px] text-faint">Last run</span>
-                {last?.id ? (
-                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <Status tone={runStateMeta(last.state).tone}>{runStateMeta(last.state).label}</Status>
-                    <span className="min-w-0 break-all">
-                      <RunLink run={last.id} />
-                    </span>
-                    {last.at && (
-                      <span className="tnum text-[11px] text-faint" title={last.at}>
-                        {shortWhen(last.at)}
+            {/* Runs, findings and the last run in a row; in a card narrower than 480px the last run takes its own row below the two figures. */}
+            <div className="@container/top">
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line @min-[480px]/top:grid-cols-[repeat(2,minmax(0,150px))_minmax(0,1fr)]">
+                <Cell figure={count(runs)} label={`run${runs === 1 ? "" : "s"} ${WINDOW_WORDS[win]}`} />
+                <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}`} href={findingsHref} title={`${name} findings`} />
+                <div className="col-span-2 flex min-w-0 flex-col justify-center gap-1 bg-surface px-3 py-2.5 @min-[480px]/top:col-span-1">
+                  <span className="text-[10.5px] text-faint">Last run</span>
+                  {last?.id ? (
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <Status tone={runStateMeta(last.state).tone}>{runStateMeta(last.state).label}</Status>
+                      <span className="min-w-0 break-all">
+                        <RunLink run={last.id} />
                       </span>
-                    )}
-                  </span>
-                ) : (
-                  <span className="text-[11.5px] text-faint">—</span>
-                )}
+                      {last.at && (
+                        <span className="tnum text-[11px] text-faint" title={last.at}>
+                          {shortWhen(last.at)}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-[11.5px] text-faint">—</span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -118,13 +133,14 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
 
             <div className="flex flex-col gap-2">
               <span className="text-[11px] font-semibold text-dim">Findings by status</span>
-              <div className="@container">
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line @min-[340px]:grid-cols-3 @min-[530px]:grid-cols-5">
-                  {FINDING_STATUSES.map((s) => (
-                    <Cell key={s} figure={count(n(byStatus[s]))} label={<FindingStatusMark status={s} />} href={`${findingsHref}&status=${s}`} title={`${findingStatusMeta(s).label} findings`} />
+              {/* One line per status below 340px, three over two up to 530px, five in a row above. */}
+              <div className="@container/status">
+                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-line bg-line @min-[340px]/status:grid-cols-6 @min-[530px]/status:grid-cols-5">
+                  {FINDING_STATUSES.map((s, i) => (
+                    <div key={s} className={`grid min-w-0 @min-[530px]/status:col-span-1 ${i < 3 ? "@min-[340px]/status:col-span-2" : "@min-[340px]/status:col-span-3"}`}>
+                      <Cell row figure={count(n(byStatus[s]))} label={<FindingStatusMark status={s} />} href={`${findingsHref}&status=${s}`} title={`${findingStatusMeta(s).label} findings`} />
+                    </div>
                   ))}
-                  {/* Fills the last row where five figures do not divide into the columns, so no bare gap shows. */}
-                  <span className="bg-surface @min-[340px]:col-span-1 @min-[530px]:hidden" aria-hidden />
                 </div>
               </div>
             </div>
@@ -174,7 +190,7 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {WORKLOADS.map((w) => (
           <WorkloadCard key={w.id} id={w.id} name={w.name} line={w.line} entry={entries.find((e) => e?.workload === w.id)} state={state} win={win} unproduced={unproduced} />
         ))}
