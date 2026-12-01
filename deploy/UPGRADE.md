@@ -14,6 +14,24 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 1 December 2026, second release: controls a platform admin can change
+
+**Nothing to change in your pipeline.** No migration, no setting. Backend and console. Every control starts at how
+Saros behaved before, so nothing changes until a platform admin changes it.
+
+| What | Where |
+|---|---|
+| **Configuration → Deployment → Controls**: second admin approval (attached agents, policy changes, model connections), models with no price (refuse or count as $0), what destructive tools wait for, a refused tool result (refuse the call or withhold it and carry on), tool description hits at admission, a reply that repeats an application's system prompt, record redaction, model call tries, time per model try, Model Armor retries. Applied at once, written to the audit trail. `GET`/`POST /api/controls/settings` | backend, console |
+| An attached agent's policy, **Screening**: a secret in a reply or a proposed tool call can now be flagged instead of refused, and so can every check of the tool broker. Only child safety always blocks | backend, console |
+| An attached agent's policy, **Screening off**: no screener is asked for that agent at all (no Model Armor, no latency); each call is recorded as `screening.off`. Reviewed like the rest of the policy, unless second admin approval is off | backend, console |
+| The agent's own settings (`GET /api/a2a/gateway/v1/policy`) say whether screening is off, and how a refused tool result and an unpriced model are handled | backend |
+
+To switch screening off for SAST on your deployment: Configuration → Connections → Attached agents → `sast` →
+**Policy** → **Screening** → **Screening off** → **Propose screening for review**; a second platform admin approves it
+under **Approvals** (or turn **Second admin approves** off under Controls first, and it applies at once).
+
+---
+
 ## 1 December 2026: an attached agent reads its own settings; where a call's time went
 
 **Nothing to change in your pipeline.** No migration, no setting, backend only. The console is unchanged.
