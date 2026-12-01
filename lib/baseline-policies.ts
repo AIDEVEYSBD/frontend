@@ -33,7 +33,7 @@ export interface BaselinePolicy {
   /** The values it ships with: a name and what it is set to. */
   settings: { name: string; value: string }[];
   /** How the default changes. */
-  changes: "policy change" | "agent version" | "deployment setting" | "cannot be changed";
+  changes: "policy change" | "agent version" | "deployment setting" | "control" | "cannot be changed";
   /** Catalogue controls that carry it. */
   controls: string[];
   /**
@@ -205,13 +205,14 @@ export const BASELINE: BaselinePolicy[] = [
     area: "Human oversight",
     name: "Two people to change a policy",
     requires: "A policy change is proposed by one person and approved by another. An emergency rollback by one person is allowed, recorded as such and raised for review.",
-    kind: "fixed",
+    kind: "default",
     settings: [
+      { name: "Second admin for attached agents, their policy changes and model connections", value: "required" },
       { name: "Approving your own proposal", value: "refused" },
       { name: "Emergency rollback", value: "one person holding the configure permission; applied at once and raised in the attention queue for 24 hours" },
       { name: "Record of every change", value: "kept in the audit trail" },
     ],
-    changes: "cannot be changed",
+    changes: "control",
     controls: ["AF-HO-04", "AF-HO-02"],
   },
   {
@@ -466,5 +467,6 @@ export const CHANGES_LABEL: Record<BaselinePolicy["changes"], string> = {
   "policy change": "A policy change: proposed by one person, approved by another.",
   "agent version": "The agent's own definition: a new version and its review.",
   "deployment setting": "A deployment setting, made where the platform is deployed.",
+  control: "A control under Configuration, Deployment: a platform admin sets it, applied at once and audited.",
   "cannot be changed": "It is part of the platform and has no setting.",
 };

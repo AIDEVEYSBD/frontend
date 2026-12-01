@@ -149,7 +149,7 @@ export async function attachAgent(body: AttachRequest): Promise<Schemas["Attache
 }
 
 /** What `PATCH /api/attached` takes: the generated `PolicyPatch` and, before approval, routing and limits too (ahead of lib/api/backend.d.ts). */
-export type AttachedPatch = PolicyPatch & { model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, number> };
+export type AttachedPatch = PolicyPatch & { model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, number>; screening?: Record<string, "block" | "flag">; screening_off?: boolean };
 
 /**
  * `PATCH /api/attached`: an attached agent's block and injection action at any time; before a second person has

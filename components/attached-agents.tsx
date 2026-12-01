@@ -595,7 +595,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               { k: "Scope", v: "the argument values a granted tool may be called with" },
               { k: "Taint", v: "after untrusted output, no outside-acting tool runs in that run" },
               { k: "Gates", v: "a call at or above the gate risk waits for a person" },
-              { k: "Injection", v: "prompts are screened before they reach the model" },
+              { k: "Injection", v: "prompts are screened before they reach the model, unless its policy turns screening off" },
               { k: "Stop", v: "a stopped run's next call is refused" },
               { k: "Cost", v: "every completion priced; a model with no price shows unpriced" },
             ].map((r) => (

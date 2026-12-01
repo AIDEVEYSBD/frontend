@@ -13,6 +13,8 @@ import { errorText } from "./client";
  *   POST   /api/models/connections/{id}/check    configure  -> {ok, models, error, checked_at}
  *   POST   /api/models/check                     configure  {model, connection?} -> {model, connection, ok, status, said, latency_ms}
  *   GET    /api/attached/screening-controls      view       [{control, label, where, softenable}] (+ presets)
+ *   GET    /api/controls/settings                view       {controls, updated_at, updated_by}
+ *   POST   /api/controls/settings                configure  {<key>: value, ...} -> the same answer; applied at once
  *
  * A connection's id is the endpoint id the rest of the service names it by:
  * an offered model's `provider`, and `connection` in a model check. A key is
@@ -160,9 +162,27 @@ async function door(method: "GET" | "POST" | "DELETE", path: string, body?: unkn
   } catch {
     parsed = null;
   }
-  if (!response.ok) throw new Error(errorText(parsed, response, method, path));
+  if (!response.ok) throw refusal(parsed, response, method, path);
   if (parsed === null) throw new Error(`${method} ${path} answered ${response.status} with no JSON body`);
   return parsed;
+}
+
+/** A refusal's body read flat: `{error, field}`, also when wrapped in `detail` or when `error` is `{message, field}`. */
+function flatRefusal(v: unknown): { error?: string; field?: string } {
+  const o = obj(v);
+  if (o.detail && typeof o.detail === "object") return flatRefusal(o.detail);
+  if (typeof o.error === "string") return { error: o.error, field: str(o.field) || undefined };
+  const e = obj(o.error);
+  if (typeof e.message === "string") return { error: e.message, field: str(e.field) || str(o.field) || undefined };
+  return {};
+}
+
+/** The door's refusal as an Error in its own words; `field` names the setting it refused, when it says. */
+function refusal(parsed: unknown, response: Response, method: string, path: string): Error & { field?: string } {
+  const flat = flatRefusal(parsed);
+  const e: Error & { field?: string } = new Error(errorText(flat.error ? flat : parsed, response, method, path));
+  if (flat.field) e.field = flat.field;
+  return e;
 }
 
 const at = (id: string, tail = "") => `/api/models/connections/${encodeURIComponent(id)}${tail}`;
@@ -285,4 +305,78 @@ export async function listScreeningControls(): Promise<ScreeningControls> {
 /** A policy's `screening`, read defensively: only block or flag, by control. */
 export function screeningOf(v: unknown): Screening {
   return Object.fromEntries(Object.entries(obj(v)).filter(([, a]) => a === "block" || a === "flag")) as Screening;
+}
+
+/* ═══════════════════ Deployment controls ═══════════════════ */
+
+/** Its own address: `GET /api/controls` is the catalogue's enforcement status (lib/controls-status.ts). */
+export const DEPLOYMENT_CONTROLS_PATH = "/api/controls/settings";
+
+export type ControlValue = string | number;
+
+export interface DeploymentControl {
+  key: string;
+  label: string;
+  /** One short line. */
+  about: string;
+  kind: "choice" | "number";
+  /** kind choice: the values offered, in order. */
+  options: { value: string; label: string }[];
+  /** kind number: the bounds and the unit ("tries", "seconds" or ""). */
+  min: number | null;
+  max: number | null;
+  unit: string;
+  default: ControlValue;
+  value: ControlValue;
+}
+
+export interface DeploymentControls {
+  controls: DeploymentControl[];
+  updated_at: string | null;
+  updated_by: string;
+}
+
+const valueOf = (v: unknown, kind: "choice" | "number"): ControlValue | null =>
+  kind === "number" ? numOrNull(typeof v === "string" && v.trim() !== "" ? Number(v) : v) : typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : null;
+
+function deploymentControlOf(v: unknown): DeploymentControl | null {
+  const o = obj(v);
+  const key = str(o.key);
+  const kind = o.kind === "number" ? "number" : o.kind === "choice" ? "choice" : null;
+  if (!key || !kind) return null;
+  const options = (Array.isArray(o.options) ? o.options : [])
+    .map((x) => {
+      const p = obj(x);
+      const value = valueOf(p.value, "choice") as string | null;
+      return value === null ? null : { value, label: str(p.label) || value };
+    })
+    .filter((x): x is { value: string; label: string } => x !== null);
+  const value = valueOf(o.value, kind);
+  const fallback = valueOf(o.default, kind);
+  // A row with no value to show, or a choice with nothing to pick, is not drawn as if it were set.
+  if (value === null || fallback === null || (kind === "choice" && options.length === 0)) return null;
+  return { key, label: str(o.label) || key, about: str(o.about), kind, options, min: numOrNull(o.min), max: numOrNull(o.max), unit: str(o.unit), default: fallback, value };
+}
+
+export function deploymentControlsOf(v: unknown): DeploymentControls {
+  const o = obj(v);
+  return {
+    controls: (Array.isArray(o.controls) ? o.controls : []).map(deploymentControlOf).filter((c): c is DeploymentControl => c !== null),
+    updated_at: strOrNull(o.updated_at),
+    updated_by: str(o.updated_by) || (who(o.updated_by) ?? ""),
+  };
+}
+
+function controlsAnswer(d: unknown, method: string): DeploymentControls {
+  if (!Array.isArray(obj(d).controls)) throw new Error(`${method} ${DEPLOYMENT_CONTROLS_PATH} answered without a list of controls`);
+  return deploymentControlsOf(d);
+}
+
+export async function readDeploymentControls(): Promise<DeploymentControls> {
+  return controlsAnswer(await door("GET", DEPLOYMENT_CONTROLS_PATH), "GET");
+}
+
+/** Only the keys that changed; applied at once and written to the audit trail. A refusal carries `field`. */
+export async function saveDeploymentControls(changed: Record<string, ControlValue>): Promise<DeploymentControls> {
+  return controlsAnswer(await door("POST", DEPLOYMENT_CONTROLS_PATH, changed), "POST");
 }

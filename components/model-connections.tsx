@@ -256,7 +256,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
         );
       })}
 
-      {modal?.kind === "add" && answer && <AddConnection vault={answer.vault} onClose={() => setModal(null)} onDone={(c) => changed(`${c.label} proposed; a second platform admin approves it.`)} />}
+      {modal?.kind === "add" && answer && <AddConnection vault={answer.vault} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "proposed" ? `${c.label} proposed; a second platform admin approves it.` : `${c.label} added.`)} />}
       {modal?.kind === "add" && !answer && (
         <DrillModal title="Add connection" size="md" onClose={() => setModal(null)}>
           <div className="p-4">
@@ -285,7 +285,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
         />
       )}
       {modal?.kind === "check" && <ConnectionCheckModal c={modal.c} onClose={() => setModal(null)} />}
-      {modal?.kind === "remove" && <RemoveConnection c={modal.c} onClose={() => setModal(null)} onDone={(c) => changed(`Removal of ${c.label} proposed; a second platform admin approves it.`)} />}
+      {modal?.kind === "remove" && <RemoveConnection c={modal.c} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "removal_proposed" ? `Removal of ${c.label} proposed; a second platform admin approves it.` : `${c.label} removed.`)} />}
       {modal?.kind === "reject" && <RejectConnection c={modal.c} onClose={() => setModal(null)} onDone={(c) => changed(`${c.label}: proposal rejected.`)} />}
     </div>
   );

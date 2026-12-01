@@ -275,6 +275,8 @@ export function proposedField(e: unknown): string | null {
 
 /** A proposal that has gone in, in a sentence with where it goes next. */
 export function proposedLine(c: PolicyChange): string {
+  // With the second admin switched off (Configuration, Controls) the change comes back already applied.
+  if (c.state === "applied") return `Applied at once as ${c.id}.`;
   return `Proposed as ${c.id}; someone other than you reviews it.`;
 }
 

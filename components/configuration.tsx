@@ -31,6 +31,7 @@ import { VendorConnectors } from "./vendor-connectors";
 import { PeerList, meOf, usePeers } from "./peers";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { Appearance } from "./appearance";
+import { DeploymentControls } from "./deployment-controls";
 import { peerCounts } from "@/lib/peers";
 
 /**
@@ -204,8 +205,8 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
   },
   {
     id: "deployment",
-    panels: ["deployment", "appearance"],
-    about: "Where records are kept, and how the console looks.",
+    panels: ["deployment", "controls", "appearance"],
+    about: "Where records are kept, how strictly the platform holds, and how the console looks.",
   },
 ];
 
@@ -226,6 +227,7 @@ const TITLES: Record<string, string> = {
   ingress: "Ingress",
   gates: "Where a person signs",
   deployment: "Deployment",
+  controls: "Controls",
   appearance: "Appearance",
 };
 
@@ -615,7 +617,7 @@ function ConfigurationTabs() {
               </Panel>
             )}
             {/* ── connections: the deployment's own, and those added here after a second admin approves ── */}
-            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="Where model calls go; one added here works once a second admin approves it.">
+            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="Where model calls go; one added here waits for a second admin unless Controls turn that off.">
               <ModelConnections onModelsChanged={() => { setModelsRead((n) => n + 1); changed(); }} />
             </Panel>
             {/* ── providers: where model calls can go ── */}
@@ -1105,6 +1107,10 @@ function ConfigurationTabs() {
                   </div>
                 ))}
               </div>
+            </Panel>
+            {/* ── controls: how strictly the platform holds, set by a platform admin ── */}
+            <Panel id="controls" {...fold("controls")} title={TITLES.controls} caption="How strictly the platform holds; a save applies at once and is audited.">
+              <DeploymentControls />
             </Panel>
             {/* ── appearance: the console's own look ── */}
             <Panel

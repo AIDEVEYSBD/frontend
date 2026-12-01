@@ -290,6 +290,8 @@ export interface AttachedAgent {
 export type AttachedRow = AttachedAgent & {
   approval?: { state: "awaiting" | "approved"; digest: string; by?: { sub?: string; email?: string; name?: string }; at?: string | null; proposed_by?: string[] };
   policy_digest?: string;
+  /** No screener is asked for it at all; each call is recorded as `screening.off`. Absent reads as false. */
+  screening_off?: boolean;
 };
 
 export function slugOf(name: string): string {
