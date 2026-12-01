@@ -10,6 +10,7 @@ import { Material, SurfaceGrain } from "./material";
 import { AFMark } from "./brand";
 import { useEffect, useState } from "react";
 import { Assistant } from "./assistant";
+import { SparkIcon } from "./assistant-thread";
 import { applyAccent } from "./appearance";
 
 const NAV = [
@@ -113,6 +114,19 @@ export function Chrome({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="grow" />
+        {/* The assistant on a full page; the Ask button at the bottom right opens the same conversation as a drawer. */}
+        <Link
+          href="/ask"
+          aria-current={pathname.startsWith("/ask") ? "page" : undefined}
+          className={`focusable relative hidden h-7 shrink-0 items-center gap-1.5 rounded-sm pr-2.5 pl-1 text-[12px] font-semibold whitespace-nowrap transition-[filter] duration-100 hover:brightness-[1.06] md:inline-flex ${
+            pathname.startsWith("/ask") ? "bg-ink text-on-ink" : "bg-raise text-on-grain"
+          }`}
+        >
+          <span className="ask-mark grid size-5 place-items-center rounded-[4px]">
+            <SparkIcon size={11} />
+          </span>
+          Assistant
+        </Link>
         <span className="mr-2 hidden items-center gap-2 sm:flex" title={`${who.name}${who.email ? ` · ${who.email}` : ""} · ${roleLabel}`}>
           <span className="grid size-6 place-items-center rounded-full bg-ink text-[9.5px] font-semibold text-on-ink">{who.initials}</span>
           <span className="flex flex-col leading-tight">

@@ -16,6 +16,11 @@ export interface PageInfo {
 }
 
 export const PAGES: Record<string, PageInfo> = {
+  "/ask": {
+    title: "Assistant",
+    shows: "The assistant on a full page: ask about this deployment and open the runs, workflows, controls and documents an answer names as cards in the conversation.",
+    suggested: ["What requires attention?", "Which runs failed recently, and why?", "Which controls fired most often?"],
+  },
   "/control": {
     title: "Control",
     shows:

@@ -1,27 +1,44 @@
 import { permit } from "@/lib/server/auth";
 import { systemPrompt } from "@/lib/server/assistant-prompt";
 import { pageFor } from "@/lib/assistant";
-import { READ_TOOLS, clip, runTool } from "@/lib/server/console-tools";
-import { internalHeaders } from "@/lib/server/auth";
-
-const TOOLS = READ_TOOLS.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+import { clip } from "@/lib/server/console-tools";
+import { OVERVIEW_LISTS, OVERVIEW_PAGE, OVERVIEW_READ, READS, READ_TOOL_DEFS, makeRead, overview, readDef } from "@/lib/server/assistant-reads";
+import { BLOCK_TOOLS, BLOCK_TOOL_NAMES, Board, NO_BLOCK, NO_FOLLOWUPS, OVERVIEW_ID, withoutEchoes, withoutFollowups, withoutToolText } from "@/lib/server/assistant-blocks";
 
 /**
  * The console assistant.
  *
- * One streaming turn: the conversation so far, the page the person is on and
- * the live facts that page loaded, against the platform's standing knowledge.
- * The model can read the deployment through a small set of read-only tools
- * (the same APIs the pages call) so that counts, spend, firings and index
- * numbers come from the record rather than from memory. It cannot act.
+ *   GET   /api/assistant   whether it can answer now, the model it would use or why not, and the reads it makes   view
+ *   POST  /api/assistant   a question, answered from the deployment's records as server-sent events               view
  *
- * The response is server-sent events: text deltas as they arrive, a note
- * when a tool is consulted, and a final done marker. Tool calls are resolved
- * inside the stream, so the person sees the model reading before it answers.
+ * One turn: the conversation so far, the page the person is on and the live
+ * facts that page loaded, against the platform's standing knowledge. The
+ * model reads the deployment through read-only tools (the same APIs the
+ * pages call); each read gets an id (r1, r2, …; the overview taken before
+ * the turn is r0), and the platform keeps its whole result. The model shows
+ * what it read as blocks (tiles, a table, bars, a chart, steps, links,
+ * choices) by naming a read and where its figures are; the platform fills
+ * every value from that read and checks the block (lib/server/
+ * assistant-blocks.ts). It cannot act.
+ *
+ * The reply is server-sent `data:` frames: `{tool, args}` for each read and
+ * block step, then `{delta}` with the answer's text, `{answer: {text,
+ * blocks, followups}}`, and always `{done: true}` last. A failure is
+ * `{error}` before `done`.
  */
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Reads and blocks together take at most this many rounds; the last answers in words from what was read. */
+const MAX_ROUNDS = 8;
+const TURN_MOST = 4000;
+const ANSWER_NOW = "Answer the question now, in a few short sentences, from what you have read and the blocks you have shown. Call no tool.";
+const TEXT_TABLE =
+  "Your answer was not shown: its text holds a table. Show the records and figures with the show_* tools, naming the reads by their ids (r0, r1, ...), then answer again in a few sentences, without the table.";
+const SHOW_FIRST = (missing: string, tools: string) =>
+  `Your answer was not shown: ${missing}. Call ${tools} now, all in this one turn, naming the reads by their ids (r0, r1, ...), then give your answer again in a few short sentences. Leave the follow-up questions out of the text: they are drawn as buttons.`;
+const TOOLS = [...READ_TOOL_DEFS, ...BLOCK_TOOLS];
 
 interface Msg { role: "user" | "assistant"; content: string }
 interface PageCtx { path: string; title?: string; facts?: Record<string, unknown> }
@@ -33,100 +50,35 @@ type ChatMessage =
 
 interface ToolCall { id: string; type: "function"; function: { name: string; arguments: string } }
 
-function pageMessage(page: PageCtx, snapshot: string): string {
-  const { path, info } = pageFor(page.path || "/");
-  const facts = page.facts && Object.keys(page.facts).length ? `\nLive facts this page has loaded: ${clip(page.facts, 2500)}` : "";
-  return `The person is on ${info.title} (${path}). ${info.shows}${facts}\n\nLive reading of the deployment, taken just now. Answer from it directly and draw charts from it; call a tool only when something you need is not here, and do so without asking. Never mention that you hold a snapshot or reading; speak as the platform: ${snapshot}`;
+function gateway() {
+  const endpoint = process.env.FOUNDRY_ENDPOINT ?? "";
+  const key = process.env.FOUNDRY_API_KEY || process.env.AZURE_AI_KEY || "";
+  const model = process.env.ASSISTANT_MODEL ?? "gpt-4o";
+  return { endpoint, key, model, reason: endpoint && key ? null : "The assistant needs the model gateway: FOUNDRY_ENDPOINT and FOUNDRY_API_KEY are not set." };
 }
 
-/**
- * A compact reading of the deployment taken before every turn, so the
- * numbers in an answer are right even when the model decides not to call a
- * tool. Each read has its own short timeout; a slow one is simply absent.
- */
-async function snapshot(origin: string): Promise<string> {
-  const read = async (path: string) => {
-    try {
-      const res = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(6_000), headers: internalHeaders() });
-      return (await res.json()) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
-  };
-  const [control, guard, knowledge, gates] = await Promise.all([read("/api/control"), read("/api/guardrails"), read("/api/knowledge"), read("/api/approvals")]);
-  const runs = (control?.runs as Record<string, unknown>[] | undefined) ?? [];
-  const byState: Record<string, number> = {};
-  const byAgent: Record<string, { runs: number; cost: number; tokensIn: number; tokensOut: number }> = {};
-  const byDay: Record<string, { runs: number; cost: number }> = {};
-  let allTimeCost = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  for (const r of runs) {
-    const st = String(r.state);
-    byState[st] = (byState[st] ?? 0) + 1;
-    const cost = Number(r.cost) || 0;
-    const tk = (r.tokens as { in?: number; out?: number } | undefined) ?? {};
-    allTimeCost += cost;
-    tokensIn += Number(tk.in) || 0;
-    tokensOut += Number(tk.out) || 0;
-    const a = String(r.system ?? "");
-    byAgent[a] = byAgent[a] ?? { runs: 0, cost: 0, tokensIn: 0, tokensOut: 0 };
-    byAgent[a].runs += 1;
-    byAgent[a].cost += cost;
-    byAgent[a].tokensIn += Number(tk.in) || 0;
-    byAgent[a].tokensOut += Number(tk.out) || 0;
-    const day = String(r.at ?? "").slice(0, 10);
-    if (day) {
-      byDay[day] = byDay[day] ?? { runs: 0, cost: 0 };
-      byDay[day].runs += 1;
-      byDay[day].cost += cost;
-    }
-  }
-  const round = (n: number) => Math.round(n * 10000) / 10000;
-  for (const a of Object.values(byAgent)) a.cost = round(a.cost);
-  const spendByDay = Object.entries(byDay).sort(([a], [b]) => a.localeCompare(b)).slice(-14).map(([day, v]) => ({ day, runs: v.runs, cost: round(v.cost) }));
-  const finops = control?.finops as Record<string, unknown> | undefined;
-  const days = ((control?.days as Record<string, unknown>[] | undefined) ?? []).slice(-7).map((d) => ({ day: d.day, runs: d.runs, cost: d.cost, denials: d.denials, kills: d.kills }));
-  return clip({
-    gatesAwaitingAPerson: gates ? gates.count : "unavailable",
-    controlPane: control
-      ? {
-          last7Days: { totals: control.totals, byDay: days },
-          runsInFlight: (control.live as unknown[] | undefined)?.length ?? 0,
-          allTime: {
-            runsOnRecord: runs.length,
-            runsByState: byState,
-            journalledSpendUSD: round(allTimeCost),
-            tokens: { in: tokensIn, out: tokensOut },
-            byAgent,
-            spendByDay,
-            costBasis: control.costBasis,
-          },
-          finops: finops ? { budgetUSD: finops.budget, spend7dUSD: finops.spend7d, azureBilling: (finops.azure as Record<string, unknown> | undefined)?.configured ? { mtd: (finops.azure as Record<string, unknown>).mtd, last7d: (finops.azure as Record<string, unknown>).last7d, currency: (finops.azure as Record<string, unknown>).currency } : "not connected on this deployment; journalled spend is the figure to quote" } : undefined,
-        }
-      : "unavailable",
-    controls: guard
-      ? {
-          runJournalsExamined: guard.runs,
-          totalControlFirings: Object.values((guard.counts as Record<string, number> | undefined) ?? {}).reduce((a, b) => a + b, 0),
-          firingsByControl: guard.counts,
-          firingKeyMeaning: "keys are journal control keys; in prose and chart labels use the register title they map to (capability = AF-AC-01 Capability restriction, scope = AF-AC-02 Scope limitation, injection.action = AF-DP-02 Sink protection, egress = AF-AC-04 Egress restriction, taint = AF-DP-01 Untrusted content marking, gate = AF-HO-01 Authorisation gate, injection.input = AF-DP-04 Content screening, contract.breach = AF-IN-01 Typed interface enforcement, depth = AF-RS-02 Delegation depth limit)",
-          posture: guard.posture,
-          latestFirings: ((guard.recent as Record<string, unknown>[] | undefined) ?? []).slice(0, 3).map((r) => ({ control: r.control, agent: r.agent, node: r.node, title: r.title })),
-        }
-      : "unavailable",
-    knowledge: knowledge ? { totals: knowledge.totals, index: knowledge.index, staged: (knowledge.staged as unknown[] | undefined)?.length ?? 0 } : "unavailable",
-  }, 9000);
+function pageMessage(page: PageCtx, overviewRead: string): string {
+  const { path, info } = pageFor(page.path || "/");
+  const facts = page.facts && Object.keys(page.facts).length ? `\nLive facts this page has loaded: ${clip(page.facts, 2500)}` : "";
+  const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+  return `The person is on ${info.title} (${path}). ${info.shows}${facts}\n\nThe time now is ${now} UTC.\n\nThe live overview of the deployment, read just now, is read r0 below. It holds counts, totals and spend, not lists of runs or workflows, and names no model. Answer from it directly and show blocks from it by naming read r0; make another read when something you need is not in it (list_runs for runs as rows, configuration for any question about models), and do so without asking. Never mention that you hold an overview, a reading or a read; speak as the platform.\n${overviewRead}`;
+}
+
+export async function GET(req: Request) {
+  { const gate = await permit(req, "view"); if (gate) return gate; }
+  const g = gateway();
+  return Response.json({
+    available: g.reason === null,
+    model: g.reason === null ? g.model : null,
+    reason: g.reason,
+    reads: READS.map((r) => ({ name: r.name, description: r.description })),
+  });
 }
 
 export async function POST(req: Request) {
   { const gate = await permit(req, "view"); if (gate) return gate; }
-  const endpoint = process.env.FOUNDRY_ENDPOINT ?? "";
-  const key = process.env.FOUNDRY_API_KEY || process.env.AZURE_AI_KEY || "";
-  const model = process.env.ASSISTANT_MODEL ?? "gpt-4o";
-  if (!endpoint || !key) {
-    return Response.json({ error: "The assistant needs the model gateway: FOUNDRY_ENDPOINT and FOUNDRY_API_KEY are not set." }, { status: 503 });
-  }
+  const { endpoint, key, model, reason } = gateway();
+  if (reason) return Response.json({ error: reason }, { status: 503 });
 
   let body: { messages?: Msg[]; page?: PageCtx };
   try {
@@ -134,29 +86,52 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "expected {messages, page}" }, { status: 400 });
   }
-  const history = (body.messages ?? []).filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-16);
-  if (!history.length || history[history.length - 1].role !== "user") {
+  const history = (body.messages ?? [])
+    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+    .slice(-16)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, TURN_MOST) }));
+  if (!history.length || history[history.length - 1].role !== "user" || !history[history.length - 1].content.trim()) {
     return Response.json({ error: "the last message must be from the user" }, { status: 400 });
   }
   const origin = process.env.ASSISTANT_SELF_ORIGIN || new URL(req.url).origin;
 
-  const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt() },
-    { role: "system", content: pageMessage(body.page ?? { path: "/" }, await snapshot(origin)) },
-    ...history.map((m) => (m.role === "user" ? { role: "user" as const, content: m.content } : { role: "assistant" as const, content: m.content })),
-  ];
-
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const send = (obj: Record<string, unknown>) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+      let open = true;
+      const send = (obj: Record<string, unknown>) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        } catch {
+          open = false; // the person closed the stream
+        }
+      };
+      const board = new Board();
       try {
-        for (let round = 0; round < 4; round++) {
+        board.note(OVERVIEW_READ, {}, { answer: await overview(origin) }, OVERVIEW_LISTS, OVERVIEW_PAGE, OVERVIEW_ID);
+        const messages: ChatMessage[] = [
+          { role: "system", content: systemPrompt() },
+          { role: "system", content: pageMessage(body.page ?? { path: "/" }, board.shown(OVERVIEW_ID, 9000)) },
+          ...history.map((m) => (m.role === "user" ? { role: "user" as const, content: m.content } : { role: "assistant" as const, content: m.content })),
+        ];
+        const final = (content: string) => {
+          // The platform writes no em dashes (the conduct rule); one the model writes anyway becomes a comma.
+          const text = withoutEchoes(withoutFollowups(withoutToolText(content), board.followups), board.blocks).replace(/\s*\u2014\s*/g, ", ");
+          const made = board.answer();
+          send({ delta: text });
+          send({ answer: { text, blocks: made.blocks, followups: made.followups } });
+        };
+
+        for (let round = 0; round < MAX_ROUNDS; round++) {
+          // The last round answers from what was read: no further tool call.
+          const last = round === MAX_ROUNDS - 1;
+          if (last) messages.push({ role: "system", content: ANSWER_NOW });
           const call = () =>
             fetch(endpoint, {
               method: "POST",
               headers: { "content-type": "application/json", "api-key": key, authorization: `Bearer ${key}` },
-              body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: round < 3 ? "auto" : "none", stream: true, max_tokens: 1600, temperature: 0.2 }),
+              body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: last ? "none" : "auto", stream: true, max_tokens: 2000, temperature: 0.2 }),
               signal: AbortSignal.timeout(90_000),
             });
           let res: Response;
@@ -175,11 +150,11 @@ export async function POST(req: Request) {
             let msg = `gateway HTTP ${res.status}`;
             try { msg = String(JSON.parse(text)?.error?.message ?? msg); } catch { /* keep the status */ }
             send({ error: msg.slice(0, 300) });
-            break;
+            return;
           }
 
-          // Read the SSE stream: text deltas go straight out; tool-call
-          // fragments accumulate by index until the turn finishes.
+          // Read the gateway's stream: the text is held until the answer is final (a first answer may go back to the model);
+          // tool-call fragments accumulate by index until the turn finishes.
           let content = "";
           const calls = new Map<number, ToolCall>();
           let finish = "";
@@ -201,10 +176,7 @@ export async function POST(req: Request) {
               try { j = JSON.parse(payload); } catch { continue; }
               const ch = j.choices?.[0];
               if (!ch) continue;
-              if (ch.delta?.content) {
-                content += ch.delta.content;
-                send({ delta: ch.delta.content });
-              }
+              if (ch.delta?.content) content += ch.delta.content;
               for (const tc of ch.delta?.tool_calls ?? []) {
                 const cur = calls.get(tc.index) ?? { id: "", type: "function" as const, function: { name: "", arguments: "" } };
                 if (tc.id) cur.id = tc.id;
@@ -216,26 +188,77 @@ export async function POST(req: Request) {
             }
           }
 
-          if (finish === "tool_calls" && calls.size) {
-            const list = [...calls.values()];
-            messages.push({ role: "assistant", content: content || null, tool_calls: list });
-            for (const call of list) {
-              let args: Record<string, unknown> = {};
-              try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* the tool sees no args */ }
-              send({ tool: call.function.name, args });
-              const result = await runTool(origin, call.function.name, args);
-              messages.push({ role: "tool", tool_call_id: call.id, content: result });
+          if (calls.size) {
+            if (last) {
+              send({ error: `the model asked for reads and blocks ${MAX_ROUNDS} rounds running without answering, so it was stopped` });
+              return;
             }
+            const list = [...calls.entries()].sort(([a], [b]) => a - b).map(([, c]) => c);
+            messages.push({ role: "assistant", content: content || null, tool_calls: list });
+            // The reads of a batch run first, in order, then its blocks, so a block may name a read asked for in the same batch;
+            // the answers go back in the order the calls came.
+            const results = new Map<ToolCall, string>();
+            const isBlock = (c: ToolCall) => BLOCK_TOOL_NAMES.includes(c.function.name);
+            for (const c of [...list.filter((c) => !isBlock(c)), ...list.filter(isBlock)]) {
+              let args: Record<string, unknown> | null = null;
+              try {
+                const parsed = JSON.parse(c.function.arguments || "{}");
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
+              } catch { /* answered below */ }
+              send({ tool: c.function.name, args: args ?? {} });
+              let result: string;
+              if (args === null) result = JSON.stringify({ error: "the arguments were not a JSON object; call the tool again with valid arguments" });
+              else if (isBlock(c)) result = JSON.stringify(board.compose(c.function.name, args));
+              else {
+                const def = readDef(c.function.name);
+                if (!def) result = JSON.stringify({ error: `there is no tool called ${c.function.name}` });
+                else {
+                  const rid = board.note(def.name, args, await makeRead(origin, def.name, args), def.lists, def.page(args));
+                  result = board.shown(rid);
+                }
+              }
+              results.set(c, result);
+            }
+            for (const c of list) messages.push({ role: "tool", tool_call_id: c.id, content: results.get(c) ?? JSON.stringify({ error: "no answer" }) });
             continue;
           }
-          if (finish === "length") send({ delta: "\n\n(The answer was cut short by the length limit.)" });
-          break;
+
+          if (finish === "length") {
+            send({ error: "the answer was cut short by the length limit, so it is not shown" });
+            return;
+          }
+          if (finish && finish !== "stop") {
+            send({ error: `the model ended its reply with "${finish}", so the reply is not used` });
+            return;
+          }
+          if (!content.trim()) {
+            send({ error: "the model answered with no text" });
+            return;
+          }
+          if (last) {
+            final(content);
+            return;
+          }
+          if (board.textTable(content)) {
+            messages.push({ role: "assistant", content }, { role: "system", content: TEXT_TABLE });
+            continue;
+          }
+          const missing = board.unshown(content);
+          if (missing.length) {
+            const tools = [missing.includes(NO_BLOCK) ? "the show_* tools" : "", missing.includes(NO_FOLLOWUPS) ? "suggest_followups" : ""].filter(Boolean).join(" and ");
+            messages.push({ role: "assistant", content }, { role: "system", content: SHOW_FIRST(missing.join(" and "), tools) });
+            continue;
+          }
+          final(content);
+          return;
         }
       } catch (e) {
         send({ error: String((e as Error).message ?? e).slice(0, 300) });
       } finally {
         send({ done: true });
-        controller.close();
+        if (open) {
+          try { controller.close(); } catch { /* already closed */ }
+        }
       }
     },
   });

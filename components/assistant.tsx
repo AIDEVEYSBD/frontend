@@ -1,343 +1,404 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Mono, Spinner } from "./ui";
-import { CURRENT_USER } from "@/lib/user";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Button, IconButton } from "./ui";
 import { useSession } from "@/lib/use-session";
 import { pageFor } from "@/lib/assistant";
-import { AssistantChart, ChartDrawing, parseChart } from "./assistant-charts";
-import { Markdown } from "./markdown";
+import { useAssistant, type AssistantChat } from "@/lib/use-assistant";
+import { ASK, AssistantThread, greeting, SparkIcon, STRIPE, tint } from "./assistant-thread";
+import { TopicGrid } from "./ask-page";
 
 /**
- * The console assistant: a bubble at the bottom right of every page.
+ * The console assistant: the Ask button at the bottom right of every page, and
+ * the drawer it opens above it. The full page at /ask shows the same
+ * conversation (lib/use-assistant.ts), so the button and the drawer are not
+ * drawn there.
  *
- * It knows the platform, it knows the page the person is on, and it can read
- * the deployment through the same APIs the pages use. Pages hand it their
- * live facts through `setPageFacts`, so "what needs my attention" on the
- * control pane is answered from the numbers on screen, not from memory.
+ * It answers from the deployment's own records through `POST /api/assistant`:
+ * a few sentences, and blocks (figures, a table whose rows open their records,
+ * bars, a chart, steps, links, choices) filled from the reads it made in the
+ * same turn. A record or page an answer points to opens as a card inside the
+ * conversation (components/assistant-thread.tsx); the card's "Go to page" is
+ * what leaves the chat. Pages hand it the live facts they have loaded through
+ * `usePageFacts`, and every question carries them.
  *
- * The conversation survives navigation for the session and is per browser;
- * nothing said here is written to the platform.
+ * The floating drawer closes on Escape and on a click outside it. "Embed" docks
+ * it on the right as a full-height sidebar: the page's main column makes room
+ * (the dock rule in the assistant block of app/globals.css, keyed on
+ * `data-ask-dock` on the root element), and a click on the page leaves it
+ * open. Below 1280px wide the dock is the floating drawer again. The drawer's
+ * size is kept for the session; whether it is docked is kept in this browser.
  */
 
-/* ── page facts: a tiny store pages write to and the drawer reads ── */
+export { setPageFacts, usePageFacts } from "@/lib/use-assistant";
 
-let facts: Record<string, unknown> = {};
-let factsPath = "";
-const listeners = new Set<() => void>();
+const SIZE_STORE = "af.ask.size";
+/** "open" or "closed" while the assistant is docked; absent while it floats. */
+const DOCK_STORE = "af.ask.dock";
+/** The dock's width; the dock rule in app/globals.css gives the main column the same right margin. */
+const DOCK_WIDTH = 420;
+/** The ground the conversation sits on, shared with the full page: cards and bubbles stand lighter than it. */
+const WELL = "var(--ask-well, var(--t-canvas))";
+const DOCK_MEDIA = "(min-width: 1280px)";
 
-export function setPageFacts(path: string, next: Record<string, unknown>) {
-  facts = next;
-  factsPath = path;
-  listeners.forEach((l) => l());
-}
-
-/** Register the live facts a page has loaded, cleared when the page unmounts. */
-export function usePageFacts(next: Record<string, unknown> | null) {
-  const pathname = usePathname();
-  const key = JSON.stringify(next);
+function useWide(): boolean {
+  const [wide, setWide] = useState(false);
   useEffect(() => {
-    if (next) setPageFacts(pathname, next);
-    return () => {
-      if (factsPath === pathname) setPageFacts(pathname, {});
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, pathname]);
-}
-
-/* ── the conversation ── */
-
-interface Turn { role: "user" | "assistant"; content: string; tools?: string[]; error?: string }
-
-const STORE = "af.assistant";
-const TOOL_LABEL: Record<string, string> = {
-  platform_status: "reading the control pane",
-  control_firings: "reading control firings",
-  knowledge_status: "reading the knowledge base",
-  search_knowledge: "searching the corpus",
-  configuration: "reading the configuration",
-  pending_gates: "reading the approval queue",
-  run_record: "reading the run record",
-};
-
-/** The bubble at the bottom right, and the panel it opens. */
-export function Assistant() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const mq = window.matchMedia(DOCK_MEDIA);
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
   }, []);
+  return wide;
+}
+
+/** What a click outside the drawer may land on without closing it: a dialog, a menu or a popover opened from it. */
+const KEEPS_OPEN = '[data-assistant], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog';
+
+function onAskPage(path: string): boolean {
+  return path === "/ask" || path.startsWith("/ask/");
+}
+
+/**
+ * What this browser kept: the drawer's size for the session, and whether it is docked. Read once on the client; the
+ * hydrating render draws nothing (`Assistant` waits for the availability check), so this cannot differ from the server.
+ */
+function kept(): { size: "compact" | "expanded"; dock: boolean; open: boolean } {
+  if (typeof window === "undefined") return { size: "compact", dock: false, open: false };
+  let size: "compact" | "expanded" = "compact";
+  let saved: string | null = null;
+  try {
+    if (sessionStorage.getItem(SIZE_STORE) === "expanded") size = "expanded";
+  } catch {
+    /* the small size */
+  }
+  try {
+    saved = localStorage.getItem(DOCK_STORE);
+  } catch {
+    /* floating */
+  }
+  const dock = saved === "open" || saved === "closed";
+  const open = saved === "open" && !onAskPage(window.location.pathname) && window.matchMedia(DOCK_MEDIA).matches;
+  return { size, dock, open };
+}
+
+/** The Ask button at the bottom right, and the drawer it opens. Nothing on the full page (/ask). */
+export function Assistant() {
+  const pathname = usePathname() || "/";
+  const onAsk = onAskPage(pathname);
+  const chat = useAssistant();
+  const [init] = useState(kept);
+  const [open, setOpen] = useState(init.open);
+  const [mounted, setMounted] = useState(false);
+  const [size, setSize] = useState<"compact" | "expanded">(init.size);
+  const [dock, setDock] = useState(init.dock);
+  const wide = useWide();
+  const docked = dock && wide && !onAsk;
+  const launcher = useRef<HTMLButtonElement>(null);
+  if (open && !mounted) setMounted(true);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SIZE_STORE, size);
+    } catch {
+      /* held for this page only */
+    }
+  }, [size]);
+
+  useEffect(() => {
+    try {
+      if (dock) localStorage.setItem(DOCK_STORE, open ? "open" : "closed");
+      else localStorage.removeItem(DOCK_STORE);
+    } catch {
+      /* held for this page only */
+    }
+  }, [dock, open]);
+
+  const shifted = docked && open;
+  useEffect(() => {
+    const root = document.documentElement;
+    if (shifted) root.setAttribute("data-ask-dock", "1");
+    else root.removeAttribute("data-ask-dock");
+    return () => root.removeAttribute("data-ask-dock");
+  }, [shifted]);
+
+  const toggleDock = useCallback(() => {
+    setDock((d) => !d);
+    setOpen(true);
+  }, []);
+
+  // Moving to another page (a card's "Go to page", the nav) shows that page: the large drawer steps back to the small
+  // size and a narrow window closes it; the dock stays. Arriving on the full page closes the floating drawer.
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    if (onAsk) {
+      if (!dock) setOpen(false);
+    } else if (!docked) {
+      if (typeof window !== "undefined" && window.innerWidth < 640) setOpen(false);
+      else if (size === "expanded") setSize("compact");
+    }
+  }
+
+  const close = useCallback(() => {
+    setOpen(false);
+    launcher.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"]:not([data-assistant]), [role="menu"]')) return;
+      if (docked && !(document.activeElement instanceof Element && document.activeElement.closest('[data-assistant="panel"]'))) return;
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, docked, close]);
+
+  useEffect(() => {
+    if (!open || docked) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element) || !t.isConnected) return;
+      if (t.closest(KEEPS_OPEN)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [open, docked]);
+
+  if (onAsk || !chat.availability.checked) return null;
   return (
     <>
-      <AssistantPanel open={open} onClose={() => setOpen(false)} />
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={open ? "Close the assistant" : "Ask the assistant"}
-        className={`focusable fixed right-5 bottom-5 z-50 flex h-12 items-center gap-2 rounded-full border pr-4 pl-3 text-[12.5px] font-semibold transition-[transform,box-shadow] elev-3 hover:scale-[1.03] ${
-          open ? "border-err bg-err text-white hover:brightness-110" : "border-ink bg-ink text-on-ink hover:brightness-110"
-        }`}
-      >
-        {open ? (
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-        ) : (
-          <SparkIcon size={16} />
-        )}
-        {open ? "Close" : "Ask"}
-      </button>
+      {mounted && <AssistantPanel chat={chat} open={open} onClose={close} size={size} onResize={setSize} docked={docked} canDock={wide} onDock={toggleDock} />}
+      {!shifted && (
+        <button
+          ref={launcher}
+          type="button"
+          data-assistant="launcher"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={open ? "Fold the assistant away" : "Ask the assistant"}
+          title={open ? "Fold the assistant away" : "Ask the assistant"}
+          className="focusable fixed right-5 bottom-5 z-50 flex h-12 items-center gap-2 rounded-full border border-ink bg-ink pr-4 pl-3 text-[12.5px] font-semibold text-on-ink transition-[transform,filter] elev-3 hover:-translate-y-0.5 hover:brightness-110"
+        >
+          {open ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          ) : (
+            <span className="ask-mark -ml-0.5 grid size-7 place-items-center rounded-full">
+              <SparkIcon size={14} />
+            </span>
+          )}
+          Ask
+          {chat.busy && !open && <span className="af-pulse absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2 ring-[var(--t-canvas)]" style={{ background: ASK.cat(1) }} aria-hidden />}
+        </button>
+      )}
     </>
   );
 }
 
-function AssistantPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const pathname = usePathname();
+function AssistantPanel({
+  chat,
+  open,
+  onClose,
+  size,
+  onResize,
+  docked,
+  canDock,
+  onDock,
+}: {
+  chat: AssistantChat;
+  open: boolean;
+  onClose: () => void;
+  size: "compact" | "expanded";
+  onResize: (s: "compact" | "expanded") => void;
+  docked: boolean;
+  canDock: boolean;
+  onDock: () => void;
+}) {
+  const pathname = usePathname() || "/";
   const page = pageFor(pathname);
-  const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [, tick] = useState(0);
-  const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const abort = useRef<AbortController | null>(null);
   const { session: me } = useSession();
-
-  useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(STORE);
-      if (saved) setTurns(JSON.parse(saved));
-    } catch {
-      /* fresh conversation */
-    }
-    const l = () => tick((n) => n + 1);
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  }, []);
-
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(STORE, JSON.stringify(turns.slice(-30)));
-    } catch {
-      /* fine */
-    }
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [turns]);
+  const expanded = size === "expanded" && !docked;
+  const { turns, busy, cannot } = chat;
 
   useEffect(() => {
     if (open) setTimeout(() => input.current?.focus(), 50);
   }, [open]);
 
-  const askFrom = useCallback(
-    async (base: Turn[], text: string) => {
-      const q = text.trim();
-      if (!q) return;
-      setDraft("");
-      const history = [...base, { role: "user" as const, content: q }];
-      setTurns([...history, { role: "assistant", content: "", tools: [] }]);
-      setBusy(true);
-      abort.current?.abort();
-      const ac = new AbortController();
-      abort.current = ac;
-      try {
-        const res = await fetch("/api/assistant", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            messages: history.map((t) => ({ role: t.role, content: t.content })),
-            page: { path: pathname, title: page.info.title, facts: factsPath === pathname ? facts : {} },
-          }),
-          signal: ac.signal,
-        });
-        if (!res.ok || !res.body) {
-          let msg = `HTTP ${res.status}`;
-          try { msg = String((await res.json()).error ?? msg); } catch { /* keep */ }
-          throw new Error(msg);
-        }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buf = "";
-        const patch = (fn: (t: Turn) => Turn) =>
-          setTurns((prev) => {
-            const next = prev.slice();
-            next[next.length - 1] = fn(next[next.length - 1]);
-            return next;
-          });
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          let nl: number;
-          while ((nl = buf.indexOf("\n\n")) >= 0) {
-            const chunk = buf.slice(0, nl);
-            buf = buf.slice(nl + 2);
-            const line = chunk.split("\n").find((l) => l.startsWith("data:"));
-            if (!line) continue;
-            let ev: { delta?: string; tool?: string; error?: string; done?: boolean };
-            try { ev = JSON.parse(line.slice(5)); } catch { continue; }
-            if (ev.delta) patch((t) => ({ ...t, content: t.content + ev.delta }));
-            if (ev.tool) patch((t) => ({ ...t, tools: [...(t.tools ?? []), ev.tool!] }));
-            if (ev.error) patch((t) => ({ ...t, error: ev.error }));
-          }
-        }
-      } catch (e) {
-        if ((e as Error).name !== "AbortError") {
-          setTurns((prev) => {
-            const next = prev.slice();
-            next[next.length - 1] = { ...next[next.length - 1], error: (e as Error).message };
-            return next;
-          });
-        }
-      } finally {
-        setBusy(false);
-      }
-    },
-    [pathname, page.info.title],
-  );
-  const ask = useCallback((text: string) => { if (!busy) askFrom(turns, text); }, [askFrom, busy, turns]);
-
-  const clear = () => {
-    abort.current?.abort();
-    setTurns([]);
-    setBusy(false);
+  const send = (text: string) => {
+    if (busy || cannot || !text.trim()) return;
+    chat.ask(text);
+    setDraft("");
   };
 
-  // Re-ask the last question: drop the failed answer and its question, then
-  // send the question again so the record reads as one exchange.
-  const retry = () => {
-    const last = [...turns].reverse().find((t) => t.role === "user");
-    if (!last) return;
-    const idx = turns.lastIndexOf(last);
-    const before = turns.slice(0, idx);
-    setTurns(before);
-    setTimeout(() => askFrom(before, last.content), 0);
-  };
+  const first = me?.name?.split(/\s+/)[0];
 
   return (
-    <aside
+    <section
       aria-label="Assistant"
-      aria-hidden={!open}
-      className={`fixed right-5 bottom-20 z-40 flex h-[min(640px,calc(100vh-112px))] w-[min(420px,calc(100vw-40px))] origin-bottom-right flex-col overflow-hidden rounded-xl border border-line bg-surface elev-3 transition-[opacity,transform] duration-150 ${
-        open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-2 scale-95 opacity-0"
-      }`}
+      data-assistant="panel"
+      data-size={docked ? "docked" : size}
+      inert={!open}
+      style={docked ? { width: DOCK_WIDTH, background: WELL } : ({ background: WELL } as CSSProperties)}
+      className={
+        docked
+          ? `fixed top-12 right-0 bottom-0 z-40 flex flex-col overflow-hidden border-l border-line-strong elev-2 transition-[opacity,transform] duration-200 ease-out ${
+              open ? "visible translate-x-0 opacity-100" : "pointer-events-none invisible translate-x-6 opacity-0"
+            }`
+          : `fixed right-5 bottom-20 z-40 flex origin-bottom-right flex-col overflow-hidden rounded-xl border border-line-strong elev-3 transition-[opacity,transform,width,height] duration-200 ease-out max-sm:right-3 max-sm:h-[calc(100dvh-8.5rem)] max-sm:w-[calc(100vw-1.5rem)] ${
+              expanded ? "h-[calc(100dvh-9rem)] w-[min(860px,calc(100vw-2.5rem))]" : "h-[min(700px,calc(100dvh-9rem))] w-[440px]"
+            } ${open ? "visible translate-y-0 scale-100 opacity-100" : "pointer-events-none invisible translate-y-2 scale-[0.96] opacity-0"}`
+      }
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="grid size-6 place-items-center rounded-md bg-ink text-on-ink"><SparkIcon /></span>
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className="text-[12.5px] font-semibold">Assistant</span>
-          <span className="truncate text-[10px] text-faint">knows the platform · reading {page.info.title}</span>
+      <header className="relative flex h-14 shrink-0 items-center gap-1.5 border-b pr-2.5 pl-3.5" style={{ background: ASK.surface, borderColor: ASK.line }}>
+        <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: STRIPE }} aria-hidden />
+        <span className="ask-mark mr-1 grid size-8 shrink-0 place-items-center rounded-lg">
+          <SparkIcon size={15} />
         </span>
-        <span className="grow" />
-        {turns.length > 0 && (
-          <button type="button" onClick={clear} className="focusable text-[10.5px] text-faint hover:text-fg">clear</button>
+        <span className="flex min-w-0 grow flex-col leading-tight">
+          <span className="text-[13.5px] font-semibold tracking-[-0.01em]">Assistant</span>
+          <span className="truncate text-[11px] text-faint max-[400px]:hidden">on {page.info.title}</span>
+        </span>
+        <IconButton size="sm" label="New conversation" disabled={!turns.length} onClick={chat.reset}>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
+          </svg>
+        </IconButton>
+        {!docked && (
+          <IconButton size="sm" label={expanded ? "Make the panel smaller" : "Make the panel larger"} className="max-sm:hidden" onClick={() => onResize(expanded ? "compact" : "expanded")}>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              {expanded ? <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /> : <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />}
+            </svg>
+          </IconButton>
         )}
-        <button type="button" onClick={onClose} aria-label="Close" className="focusable flex h-7 items-center gap-1 rounded-md bg-err px-2 text-[11px] font-semibold text-white hover:brightness-110">
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        {canDock && (
+          <Button size="sm" variant="solid" tone="neutral" onClick={onDock}>
+            {docked ? "Undock" : "Embed"}
+          </Button>
+        )}
+        <Link
+          href="/ask"
+          title="Open the full page"
+          aria-label="Open the assistant on a full page"
+          className="focusable inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95"
+        >
+          Full page
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M7 17L17 7M9 7h8v8" />
+          </svg>
+        </Link>
+        <Button size="sm" variant="solid" tone="err" onClick={onClose}>
           Close
-        </button>
+        </Button>
       </header>
 
-      <div ref={scroller} className="min-h-0 grow overflow-y-auto px-3 py-3">
-        {turns.length === 0 && (
-          <div className="flex flex-col gap-3">
-            <p className="text-[12px] leading-[1.6] text-faint">
-              Ask about anything on this page, or about the platform: how a control works, what a number
-              means, what a step does. Live questions are answered from the record.
+      <div className="min-h-0 grow overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4">
+        <div className={`flex flex-col gap-4 ${expanded ? "mx-auto max-w-[780px]" : ""}`}>
+          {cannot && (
+            <p role="alert" className="rounded-lg px-3.5 py-2.5 text-[12px] leading-[1.55]" style={{ background: ASK.errBg, color: ASK.err, boxShadow: `inset 0 0 0 1px ${tint(ASK.err, 35)}` }}>
+              {cannot}
             </p>
-            <div className="flex flex-col gap-1.5">
-              {page.info.suggested.map((s) => (
-                <button key={s} type="button" onClick={() => ask(s)} className="focusable rounded-md border border-line bg-canvas px-3 py-2 text-left text-[12px] text-fg transition-colors hover:border-line-strong hover:bg-raise">
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="flex flex-col gap-3">
-          {turns.map((t, i) =>
-            t.role === "user" ? (
-              <div key={i} className="flex items-start justify-end gap-2">
-                <div className="max-w-[85%] rounded-lg rounded-tr-sm bg-ink px-3 py-2 text-[12.5px] leading-[1.55] whitespace-pre-wrap text-on-ink">{t.content}</div>
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-raise text-[9px] font-semibold text-fg">{me?.initials ?? CURRENT_USER.initials}</span>
-              </div>
-            ) : (
-              <div key={i} className="flex items-start gap-2">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-on-ink"><SparkIcon size={11} /></span>
-                <div className="flex min-w-0 max-w-[92%] flex-col gap-1">
-                  {(t.tools ?? []).length > 0 && (
-                    <span className="flex flex-wrap gap-1">
-                      {(t.tools ?? []).map((name, k) => (
-                        <Mono key={k} className="rounded-sm bg-raise px-1.5 py-px text-[9.5px] text-faint">{TOOL_LABEL[name] ?? name}</Mono>
-                      ))}
-                    </span>
-                  )}
-                  {t.content ? (
-                    <div className="rounded-lg rounded-tl-sm border border-line bg-canvas px-3 py-2 text-[12.5px] leading-[1.6] text-fg">
-                      <Markdown
-                        text={t.content}
-                        fence={(lang, code, closed) => {
-                          if (lang !== "chart" && lang !== "json chart") return closed ? null : <ChartDrawing />;
-                          if (!closed) return <ChartDrawing />;
-                          const spec = parseChart(code);
-                          return spec ? <AssistantChart spec={spec} /> : <p className="my-1 text-[11px] text-faint">The chart could not be drawn from the data given.</p>;
-                        }}
-                      />
-                    </div>
-                  ) : busy && i === turns.length - 1 && !t.error ? (
-                    <span className="flex items-center gap-2 px-1 py-1 text-[11px] text-faint"><Spinner size={12} /> thinking</span>
-                  ) : null}
-                  {t.error && (
-                    <span className="flex flex-wrap items-center gap-2 px-1 text-[11px] leading-[1.5] text-err">
-                      {t.error}
-                      {i === turns.length - 1 && !busy && (
-                        <button type="button" onClick={retry} className="focusable rounded-sm border border-line bg-surface px-1.5 py-px text-[10.5px] text-fg hover:bg-raise">try again</button>
-                      )}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ),
           )}
+          {turns.length === 0 && !cannot && (
+            <div className="af-fade-up flex flex-col gap-4 pt-1">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em]">{greeting(first)}</h2>
+                <p className="text-[12.5px] leading-[1.55] text-dim">Answers come from this deployment&rsquo;s records.</p>
+              </div>
+              <Suggestions items={page.info.suggested} onSend={send} />
+              <TopicGrid onAsk={send} disabled={busy} perTopic={2} skip={page.info.suggested} />
+            </div>
+          )}
+          <AssistantThread chat={chat} size={expanded ? "large" : "compact"} />
         </div>
       </div>
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          ask(draft);
+          send(draft);
         }}
-        className="flex shrink-0 items-end gap-2 border-t border-line p-3"
+        className="shrink-0 border-t p-3"
+        style={{ background: ASK.surface, borderColor: ASK.line }}
       >
-        <textarea
-          ref={input}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              ask(draft);
-            }
-          }}
-          rows={2}
-          placeholder={`Ask about ${page.info.title.toLowerCase()}…`}
-          className="focusable min-h-[40px] grow resize-none rounded-md border border-line bg-canvas px-3 py-2 text-[12.5px] leading-[1.5] text-fg placeholder:text-ghost"
-        />
-        <Button size="sm" variant="solid" tone="ink" loading={busy} onClick={() => ask(draft)}>Send</Button>
+        <div className={`flex items-end gap-2 rounded-lg border bg-field p-1.5 pl-3 transition-[border-color,box-shadow] focus-within:border-line-strong ${expanded ? "mx-auto max-w-[780px]" : ""}`} style={{ borderColor: ASK.line }}>
+          <textarea
+            ref={input}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send(draft);
+              }
+            }}
+            rows={2}
+            disabled={Boolean(cannot)}
+            aria-label="Question to the assistant"
+            placeholder={cannot ? "The assistant cannot answer: see above" : `Ask about ${page.info.title.toLowerCase()}…`}
+            className="min-h-[40px] grow resize-none bg-transparent py-1.5 text-[13px] leading-[1.5] text-fg outline-none placeholder:text-ghost disabled:cursor-not-allowed"
+          />
+          <SendButton busy={busy} disabled={Boolean(cannot) || !draft.trim()} />
+        </div>
       </form>
-    </aside>
+    </section>
   );
 }
 
-function SparkIcon({ size = 13 }: { size?: number }) {
+/** The page's suggested questions, each tinted with one of the categorical colours. */
+function Suggestions({ items, onSend }: { items: string[]; onSend: (t: string) => void }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden>
-      <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
-      <path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z" opacity=".7" />
-    </svg>
+    <div className="flex flex-col gap-1.5" data-suggestions>
+      {items.map((s, k) => {
+        const c = ASK.cat(k + 1);
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => onSend(s)}
+            className="focusable group flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[12.5px] leading-[1.4] font-medium text-fg transition-[filter,transform] duration-100 hover:brightness-[0.97] active:scale-[0.99]"
+            style={{ background: tint(c, 10), boxShadow: `inset 0 0 0 1px ${tint(c, 30)}` }}
+          >
+            <span className="size-2 shrink-0 rounded-full" style={{ background: c }} aria-hidden />
+            <span className="min-w-0 grow break-words">{s}</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke={c} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 transition-transform duration-100 group-hover:translate-x-0.5" aria-hidden>
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SendButton({ busy, disabled }: { busy: boolean; disabled: boolean }) {
+  return (
+    <button
+      type="submit"
+      aria-label="Send"
+      title="Send (Enter)"
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
+      className="focusable grid size-9 shrink-0 cursor-pointer place-items-center rounded-md bg-ink text-on-ink transition-[filter,opacity] duration-100 hover:brightness-[1.08] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      {busy ? (
+        <span className="af-spin inline-block size-4 rounded-full border-2 border-on-ink/30 border-t-on-ink" aria-hidden />
+      ) : (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M12 19V5M5 12l7-7 7 7" />
+        </svg>
+      )}
+    </button>
   );
 }
