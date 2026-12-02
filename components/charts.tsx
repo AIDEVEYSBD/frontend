@@ -172,6 +172,8 @@ export function StackedBar({
   const max = Math.max(...totals);
   const ticks = niceTicks(max, 3);
   const top = ticks[ticks.length - 1];
+  // Past 30 bars the gutter narrows, so a long run of days still fits the width instead of running off the card.
+  const barGap = data.length > 150 ? { columnGap: 0 } : data.length > 60 ? { columnGap: 1 } : data.length > 30 ? { columnGap: 3 } : undefined;
 
   return (
     <div className="flex flex-col gap-3">
@@ -197,9 +199,9 @@ export function StackedBar({
               />
             ))}
 
-            <div className="absolute inset-0 flex items-end gap-2">
+            <div className="absolute inset-0 flex items-end gap-2" style={barGap}>
               {data.map((d, di) => (
-                <div key={d.label} className="@container relative flex h-full grow flex-col justify-end">
+                <div key={`${di}:${d.label}`} className="@container relative flex h-full min-w-0 grow flex-col justify-end">
                   {/* The value rides on the bar's top; it hides where the bar is too narrow to carry it. */}
                   <span
                     className="pointer-events-none absolute inset-x-0 hidden pb-0.5 text-center @min-[18px]:block"
@@ -231,9 +233,9 @@ export function StackedBar({
             </div>
           </div>
 
-          <div className="flex h-5 items-center gap-2">
-            {data.map((d) => (
-              <span key={d.label} className="grow text-center font-mono text-[9.5px] text-faint">
+          <div className="flex h-5 items-center gap-2" style={barGap}>
+            {data.map((d, di) => (
+              <span key={`${di}:${d.label}`} className="min-w-0 grow text-center font-mono text-[9.5px] whitespace-nowrap text-faint">
                 {d.label}
               </span>
             ))}

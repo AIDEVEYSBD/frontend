@@ -948,7 +948,7 @@ export function Control() {
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead title="Activity" meta={`${cut("activity")?.days.length ?? 14} days — click a day`} right={
             <span className="flex items-center gap-2">
-              <Mono className="text-[10px] whitespace-nowrap text-ghost">{cut("activity")?.totals ? `${fmtCost(cut("activity")!.totals.cost7d)} · ${winLabel(wf("activity"), true)}` : ""}</Mono>
+              <Mono className="text-[10px] whitespace-nowrap text-ghost">{cut("activity")?.totals ? (isRange(wf("activity")) ? fmtCost(cut("activity")!.totals.cost7d) : `${fmtCost(cut("activity")!.totals.cost7d)} · ${winLabel(wf("activity"))}`) : ""}</Mono>
               <WindowPick value={wf("activity")} onChange={(w) => tile("activity", w)} inherited={!cardWin.activity} />
             </span>
           } />
@@ -964,7 +964,7 @@ export function Control() {
         </section>
 
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
-          <PanelHead title="Model mix" meta={`${winLabel(wf("mix"), true)} — click a model`} right={<WindowPick value={wf("mix")} onChange={(w) => tile("mix", w)} inherited={!cardWin.mix} />} />
+          <PanelHead title="Model mix" meta={isRange(wf("mix")) ? "click a model" : `${winLabel(wf("mix"))} — click a model`} right={<WindowPick value={wf("mix")} onChange={(w) => tile("mix", w)} inherited={!cardWin.mix} />} />
           <ModelMix models={cut("mix")?.models ?? []} onPick={(id) => open({ kind: "model", id })} selected={drill?.kind === "model" ? drill.id : null} />
         </section>
 

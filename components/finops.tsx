@@ -242,6 +242,8 @@ export function FinOps() {
     const keys = [...byModel.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 6);
     if ([...byModel.keys()].length > keys.length) keys.push("other");
     const rows: { label: string; values: number[]; day: string }[] = [];
+    // A label every week; a range longer than 90 days spaces them to about a dozen.
+    const step = range && days > 90 ? Math.ceil(days / 12) : 7;
     for (let d = days - 1; d >= 0; d--) {
       const day = range ? range[range.length - 1 - d] : new Date(now - d * 86_400_000).toISOString().slice(0, 10);
       const values = keys.map(() => 0);
@@ -250,7 +252,7 @@ export function FinOps() {
         const i = keys.indexOf(c.model);
         values[i === -1 ? keys.length - 1 : i] += c.cost ?? 0;
       }
-      rows.push({ label: days > 30 ? (d % 7 === 0 ? day.slice(5) : "") : day.slice(5), values, day });
+      rows.push({ label: days > 30 ? (d % step === 0 ? day.slice(5) : "") : day.slice(5), values, day });
     }
     return { keys, rows, dayOf };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -88,14 +88,14 @@ const dayLabel = (s: string, year: boolean) => {
 
 /**
  * How a window reads in a label: a preset as it always has ("7d", "all"), a range as "12 Nov – 30 Nov". `tight`, for
- * a tile chip or a narrow column, folds a range inside one month to "12–30 Nov".
+ * a tile chip or a narrow column, folds a range inside one month to "12–30 Nov" and closes up the rest ("1 Jan–2 Dec").
  */
 export function winLabel(w: PageWin, tight = false): string {
   if (!isRange(w)) return w;
   const year = w.from.slice(0, 4) !== w.to.slice(0, 4) || Number(w.from.slice(0, 4)) !== new Date().getFullYear();
   if (w.from === w.to) return dayLabel(w.from, year);
   if (tight && w.from.slice(0, 7) === w.to.slice(0, 7)) return `${parseDay(w.from)!.getDate()}–${dayLabel(w.to, year)}`;
-  return `${dayLabel(w.from, year)} – ${dayLabel(w.to, year)}`;
+  return tight ? `${dayLabel(w.from, year)}–${dayLabel(w.to, year)}` : `${dayLabel(w.from, year)} – ${dayLabel(w.to, year)}`;
 }
 
 /** Why a range cannot be applied, or null when it can. `today` is the local day, YYYY-MM-DD. */
