@@ -16,7 +16,7 @@ import { hueFor } from "@/lib/hue";
 import { usePageFacts } from "./assistant";
 import { ApproveDialog, useGates, type Gate } from "./approve";
 import { soon } from "@/lib/soon";
-import { WindowPick, nextWin, useSessionWin, winMs, type Win } from "./window-pick";
+import { WindowPick, inWindow, isRange, localDay, nextWin, rangeDayKeys, useSessionWin, winDays, winLabel, winMs, type PageWin, type Win } from "./window-pick";
 import { Pick } from "./select";
 
 const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
@@ -148,8 +148,8 @@ interface ControlData {
   runs: RunRow[];
   store: string;
   costBasis: string;
-  /** The window every "7d"-shaped figure was actually cut over (client-side). */
-  window: Win;
+  /** The window every "7d"-shaped figure was actually cut over (client-side): a preset or a custom range. */
+  window: PageWin;
   /** The clock the window was cut against. */
   now: number;
 }
@@ -160,11 +160,23 @@ const sumCosts = (xs: (number | null)[]): number | null =>
   xs.every((x) => x === null) ? null : xs.reduce((a: number, b) => a + (b ?? 0), 0);
 const countUnpriced = (rs: RunRow[]): number => rs.filter((r) => (r.estimated ?? 0) > 0).length;
 
+/** One day's bar: the runs that fell on it, totalled. */
+function dayRow(day: string, inDay: RunRow[]): DayRow {
+  return {
+    day,
+    runs: inDay.length,
+    cost: sumCosts(inDay.map((r) => r.cost)),
+    denials: inDay.reduce((s, r) => s + r.denials, 0),
+    kills: inDay.filter((r) => r.state === "killed").length,
+    avgMs: inDay.length ? Math.round(inDay.reduce((s, r) => s + r.ms, 0) / inDay.length) : null,
+    ids: inDay.map((r) => r.id),
+  };
+}
+
 /** The estate read, re-cut to a window. Field names keep their "7d" suffix —
     they are "the window" everywhere below, and the label says which. */
-function rewindow(d: ControlData, now: number, w: Win): ControlData {
-  const since = now - winMs(w);
-  const inWin = (r: RunRow) => new Date(r.at).getTime() >= since;
+function rewindow(d: ControlData, now: number, w: PageWin): ControlData {
+  const inWin = (r: RunRow) => inWindow(new Date(r.at).getTime(), w, now);
   const recent = d.runs.filter(inWin);
   const agents = d.agents.map((a) => {
     const mine = recent.filter((r) => r.system === a.id);
@@ -178,21 +190,22 @@ function rewindow(d: ControlData, now: number, w: Win): ControlData {
       models: [...new Set(mine.flatMap((r) => r.models))],
     };
   });
-  const oldest = d.runs.length ? Math.min(...d.runs.map((r) => new Date(r.at).getTime())) : now;
-  const nDays = w === "all" ? Math.min(90, Math.max(14, Math.ceil((now - oldest) / 86_400_000) + 1)) : Math.max(14, Math.min(90, Math.round(winMs(w) / 86_400_000)));
   const days: DayRow[] = [];
-  for (let i = nDays - 1; i >= 0; i--) {
-    const key = new Date(now - i * 86_400_000).toISOString().slice(0, 10);
-    const inDay = d.runs.filter((r) => r.at.slice(0, 10) === key);
-    days.push({
-      day: key,
-      runs: inDay.length,
-      cost: sumCosts(inDay.map((r) => r.cost)),
-      denials: inDay.reduce((s, r) => s + r.denials, 0),
-      kills: inDay.filter((r) => r.state === "killed").length,
-      avgMs: inDay.length ? Math.round(inDay.reduce((s, r) => s + r.ms, 0) / inDay.length) : null,
-      ids: inDay.map((r) => r.id),
-    });
+  if (isRange(w)) {
+    // A custom range: one bar per local calendar day of the range, so the bars add up to the tiles.
+    const byDay = new Map<string, RunRow[]>();
+    for (const r of recent) {
+      const key = localDay(new Date(r.at));
+      byDay.set(key, [...(byDay.get(key) ?? []), r]);
+    }
+    for (const key of rangeDayKeys(w)) days.push(dayRow(key, byDay.get(key) ?? []));
+  } else {
+    const oldest = d.runs.length ? Math.min(...d.runs.map((r) => new Date(r.at).getTime())) : now;
+    const nDays = w === "all" ? Math.min(90, Math.max(14, Math.ceil((now - oldest) / 86_400_000) + 1)) : Math.max(14, Math.min(90, Math.round(winMs(w) / 86_400_000)));
+    for (let i = nDays - 1; i >= 0; i--) {
+      const key = new Date(now - i * 86_400_000).toISOString().slice(0, 10);
+      days.push(dayRow(key, d.runs.filter((r) => r.at.slice(0, 10) === key)));
+    }
   }
   const agg = new Map<string, { in: number; out: number; cost: number | null; runs: Set<string> }>();
   for (const r of recent) {
@@ -234,7 +247,7 @@ function rewindow(d: ControlData, now: number, w: Win): ControlData {
 type Drill =
   | { kind: "kpi"; which: "deployed" | "active" | "pending" | "runs" | "spend" | "time" | "denials" | "kills" }
   | { kind: "agent"; id: string }
-  | { kind: "day"; day: string }
+  | { kind: "day"; day: string; /** a custom range's bar: the local day, not the UTC one */ local?: boolean }
   | { kind: "model"; id: string }
   | { kind: "run"; id: string }
   | { kind: "span"; run: string; span: Span };
@@ -334,7 +347,7 @@ export function Control() {
   // the model mix). Changing the page window clears every override.
   const [win, setWinState] = useSessionWin("7d");
   const [cardWin, setCardWin] = useState<Partial<Record<string, Win>>>({});
-  const setWin = (w: Win) => {
+  const setWin = (w: PageWin) => {
     setWinState(w);
     setCardWin({});
   };
@@ -394,7 +407,7 @@ export function Control() {
   const data = useMemo(() => (raw ? rewindow(raw, now, win) : null), [raw, now, win]);
   // A card on its own window gets its own cut of the same ledger.
   const cut = useCallback((card: string): ControlData | null => (raw && cardWin[card] ? rewindow(raw, now, cardWin[card]!) : data), [raw, now, cardWin, data]);
-  const wf = (card: string): Win => cardWin[card] ?? win;
+  const wf = (card: string): PageWin => cardWin[card] ?? win;
   const tile = (card: string, w?: Win) => (w ? setCardWin((c) => ({ ...c, [card]: w })) : setCardWin((c) => ({ ...c, [card]: nextWin(wf(card)) })));
 
   const open = useCallback((d: Drill) => {
@@ -538,7 +551,7 @@ export function Control() {
         <span className="grow" />
         <span className="flex flex-col items-end gap-1">
           <span className="text-[10px] text-faint">Page window · click a tile&rsquo;s window to override it</span>
-          <WindowPick value={win} onChange={setWin} />
+          <WindowPick value={win} onChange={setWin} onRange={setWin} />
         </span>
         <LogExport />
         {t && t.active > 0 && (
@@ -681,7 +694,7 @@ export function Control() {
           <div className="max-h-[560px] overflow-auto">
             <div className="min-w-[820px]">
               <div className="sticky top-0 z-10 grid grid-cols-[minmax(170px,1.4fr)_96px_120px_130px_86px_86px_72px] items-center gap-3 border-b border-line bg-surface px-4 py-2">
-                {["Agent", "Status", "Benchmark", "Health · last 14", "Avg time", `Spend · ${win}`, ""].map((h, i) => (
+                {["Agent", "Status", "Benchmark", "Health · last 14", "Avg time", `Spend · ${winLabel(win, true)}`, ""].map((h, i) => (
                   <span key={i} className={`text-[11px] font-semibold text-dim ${i === 4 || i === 5 ? "text-right" : ""}`}>{h}</span>
                 ))}
               </div>
@@ -700,7 +713,7 @@ export function Control() {
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="truncate text-[13px] font-semibold text-fg">{a.name}</span>
                     <span className="truncate font-mono text-[10px] text-faint">
-                      {a.id} · {a.nodes} node{a.nodes === 1 ? "" : "s"} · {a.runs7d} run{a.runs7d === 1 ? "" : "s"} · {win}
+                      {a.id} · {a.nodes} node{a.nodes === 1 ? "" : "s"} · {a.runs7d} run{a.runs7d === 1 ? "" : "s"} · {winLabel(win, true)}
                     </span>
                   </span>
 
@@ -935,15 +948,23 @@ export function Control() {
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead title="Activity" meta={`${cut("activity")?.days.length ?? 14} days — click a day`} right={
             <span className="flex items-center gap-2">
-              <Mono className="text-[10px] text-ghost">{cut("activity")?.totals ? `${fmtCost(cut("activity")!.totals.cost7d)} · ${wf("activity")}` : ""}</Mono>
+              <Mono className="text-[10px] whitespace-nowrap text-ghost">{cut("activity")?.totals ? `${fmtCost(cut("activity")!.totals.cost7d)} · ${winLabel(wf("activity"), true)}` : ""}</Mono>
               <WindowPick value={wf("activity")} onChange={(w) => tile("activity", w)} inherited={!cardWin.activity} />
             </span>
           } />
-          <ActivityChart days={cut("activity")?.days ?? []} selected={drill?.kind === "day" ? drill.day : null} onPick={(day) => open({ kind: "day", day })} />
+          <ActivityChart
+            days={cut("activity")?.days ?? []}
+            end={(() => {
+              const w = wf("activity");
+              return isRange(w) && w.to !== localDay(now) ? w.to.slice(5) : "today";
+            })()}
+            selected={drill?.kind === "day" ? drill.day : null}
+            onPick={(day) => open(isRange(wf("activity")) ? { kind: "day", day, local: true } : { kind: "day", day })}
+          />
         </section>
 
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
-          <PanelHead title="Model mix" meta={`${wf("mix")} — click a model`} right={<WindowPick value={wf("mix")} onChange={(w) => tile("mix", w)} inherited={!cardWin.mix} />} />
+          <PanelHead title="Model mix" meta={`${winLabel(wf("mix"), true)} — click a model`} right={<WindowPick value={wf("mix")} onChange={(w) => tile("mix", w)} inherited={!cardWin.mix} />} />
           <ModelMix models={cut("mix")?.models ?? []} onPick={(id) => open({ kind: "model", id })} selected={drill?.kind === "model" ? drill.id : null} />
         </section>
 
@@ -965,6 +986,7 @@ export function Control() {
             models={data?.models ?? []}
             runs={data?.runs ?? []}
             agents={data?.agents ?? []}
+            win={data ? winLabel(data.window, true) : ""}
             selected={drill?.kind === "model" ? drill.id : null}
             onPick={(id) => open({ kind: "model", id })}
           />
@@ -1178,7 +1200,7 @@ function FinOpsPanel({
   onSaved,
 }: {
   finops: ControlData["finops"] | null;
-  window: Win;
+  window: PageWin;
   onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -1194,7 +1216,8 @@ function FinOpsPanel({
   // to the budget scaled to the window: $5 a day is $150 over 30 days, and
   // an "all time" window is scaled to however many days it actually spans.
   const state = finops?.budgetState ?? null;
-  const windowDays = window === "all" ? Math.max(1, (Date.now() - new Date(state?.since ?? Date.now()).getTime()) / 86_400_000) : winMs(window) / 86_400_000;
+  const windowDays = window === "all" ? Math.max(1, (Date.now() - new Date(state?.since ?? Date.now()).getTime()) / 86_400_000) : winDays(window);
+  const wl = winLabel(window);
   const windowBudget = finops?.budget != null && finops.period ? (finops.budget * windowDays) / PERIOD_DAYS[finops.period] : null;
   const burnPct = windowBudget && spend !== null ? Math.min(100, (spend / Math.max(0.01, windowBudget)) * 100) : null;
   const usedPct = state?.used != null ? Math.round(state.used * 100) : null;
@@ -1209,7 +1232,7 @@ function FinOpsPanel({
         {[
           { label: "Billed · MTD", value: fmtBilled(azure?.configured && azure.error === null ? azure.mtd : null), tone: "text-fg" },
           { label: "Billed · 7d", value: fmtBilled(billed), tone: "text-fg" },
-          { label: finops?.unpriced7d ? `Journalled · ${window} · ${finops.unpriced7d} estimated` : `Journalled · ${window}`, value: fmtCost(spend), tone: "text-fg" },
+          { label: finops?.unpriced7d ? `Journalled · ${winLabel(window, true)} · ${finops.unpriced7d} estimated` : `Journalled · ${winLabel(window, true)}`, value: fmtCost(spend), tone: "text-fg" },
           { label: finops?.budget != null ? `Budget · per ${PERIOD_LABEL[finops.period]}` : "Budget", value: finops?.budget != null ? `$${finops.budget.toFixed(2)}` : "unset", tone: state?.exceeded ? "text-err" : "text-fg" },
         ].map((x) => (
           <div key={x.label} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
@@ -1229,7 +1252,7 @@ function FinOpsPanel({
       {burnPct !== null && windowBudget !== null && (
         <div className="flex flex-col gap-1 px-3 pt-2.5">
           <span className="flex justify-between text-[10px] text-faint">
-            <span>{window} spend vs {fmtCost(windowBudget)} ({`$${finops!.budget!.toFixed(2)} per ${PERIOD_LABEL[finops!.period]}`} scaled to {window})</span>
+            <span>{wl} spend vs {fmtCost(windowBudget)} ({`$${finops!.budget!.toFixed(2)} per ${PERIOD_LABEL[finops!.period]}`} scaled to {wl})</span>
             <span className="tnum">{burnPct.toFixed(0)}%</span>
           </span>
           <span className="h-1.5 w-full overflow-hidden rounded-full bg-raise">
@@ -1447,7 +1470,7 @@ function Kpi({
   active: boolean;
   onOpen: () => void;
   /** The tile's own window; clicking the chip cycles it without opening the drill. */
-  win?: Win;
+  win?: PageWin;
   onWin?: () => void;
 }) {
   return (
@@ -1476,9 +1499,9 @@ function Kpi({
               e.stopPropagation();
               onWin?.();
             }}
-            className="focusable rounded-[3px] border border-line bg-canvas px-1 font-mono text-[9px] leading-[14px] text-dim hover:border-line-strong hover:text-fg"
+            className="focusable shrink-0 rounded-[3px] border border-line bg-canvas px-1 font-mono text-[9px] leading-[14px] whitespace-nowrap text-dim hover:border-line-strong hover:text-fg"
           >
-            {win}
+            {winLabel(win, true)}
           </button>
         )}
       </span>
@@ -1500,10 +1523,13 @@ function Kpi({
 
 function ActivityChart({
   days,
+  end = "today",
   selected,
   onPick,
 }: {
   days: DayRow[];
+  /** The right-hand axis label: "today", or the last day of a range that ended earlier. */
+  end?: string;
   selected: string | null;
   onPick: (day: string) => void;
 }) {
@@ -1519,7 +1545,7 @@ function ActivityChart({
   return (
     <div className="flex flex-col">
       <div className="relative px-3 pt-4">
-        <div className="flex items-end gap-[3px]" style={{ height: 92 }}>
+        <div className="flex items-end gap-[3px]" style={{ height: 92, ...(days.length > 90 ? { columnGap: days.length > 150 ? 0 : 1 } : {}) }}>
           {days.map((d) => (
             <button
               key={d.day}
@@ -1561,7 +1587,7 @@ function ActivityChart({
         <span className="flex items-center gap-1.5 text-[9.5px] text-ghost">
           <span className="inline-block h-px w-3 bg-warn" /> cost
         </span>
-        <span className="font-mono text-[9.5px] text-ghost">today</span>
+        <span className="font-mono text-[9.5px] text-ghost">{end}</span>
       </div>
       <p className="tnum truncate border-t border-line px-3 py-1.5 font-mono text-[10px] text-faint" aria-live="polite">
         {shown ? readout(shown) : "Hover a day for its runs and cost; click to open them."}
@@ -1870,9 +1896,9 @@ function renderDrill(
               a.active > 0 ? <Status tone="run">{a.active} live</Status> : a.deployed_at ? <Status tone="ok">Deployed {ago(a.deployed_at)}</Status> : <Status tone="queue">Saved, not deployed</Status>
             }
           />
-          <Fact k="Runs" v={`${a.runs7d} in ${data.window} · ${a.runsTotal} total`} />
-          <Fact k={`Avg time · ${data.window}`} v={fmtMs(a.avgMs7d)} />
-          <Fact k={`Spend · ${data.window}`} v={fmtCost(a.cost7d)} />
+          <Fact k="Runs" v={`${a.runs7d} in ${winLabel(data.window)} · ${a.runsTotal} total`} />
+          <Fact k={`Avg time · ${winLabel(data.window)}`} v={fmtMs(a.avgMs7d)} />
+          <Fact k={`Spend · ${winLabel(data.window)}`} v={fmtCost(a.cost7d)} />
           {a.pending > 0 && <Fact k="Awaiting approval" v={String(a.pending)} tone="text-warn" />}
 
           {a.evals.length > 0 && (
@@ -1927,8 +1953,10 @@ function renderDrill(
   }
 
   if (drill.kind === "day") {
-    const d = data.days.find((x) => x.day === drill.day);
-    const dayRuns = runs.filter((r) => r.at.slice(0, 10) === drill.day);
+    // The day a bar stands for: the UTC day for a preset's bars, the local day for a custom range's.
+    const dayOf = (at: string) => (drill.local ? localDay(new Date(at)) : at.slice(0, 10));
+    const dayRuns = runs.filter((r) => dayOf(r.at) === drill.day);
+    const d = dayRow(drill.day, dayRuns);
     return {
       title: `Activity · ${drill.day}`,
       body: (
@@ -1952,8 +1980,8 @@ function renderDrill(
       body: (
         <div className="flex flex-col">
           <Fact k="Where it runs" v={m?.local ? "no model, $0" : "Azure AI Foundry"} tone={m?.local ? "text-ok" : undefined} />
-          <Fact k={`Tokens · ${data.window}`} v={m ? `${fmtTokens(m.in)} in · ${fmtTokens(m.out)} out` : "—"} />
-          <Fact k={`Cost · ${data.window}`} v={fmtCost(m?.cost ?? null)} />
+          <Fact k={`Tokens · ${winLabel(data.window)}`} v={m ? `${fmtTokens(m.in)} in · ${fmtTokens(m.out)} out` : "—"} />
+          <Fact k={`Cost · ${winLabel(data.window)}`} v={fmtCost(m?.cost ?? null)} />
           <Fact k="Runs that used it" v={String(m?.runs ?? modelRuns.length)} />
           <p className="px-4 pt-3 pb-1 text-[11px] font-semibold text-dim">Runs</p>
           <RunList runs={modelRuns.slice(0, 15)} onOpen={onOpen} empty="No recent runs used this model." />
@@ -1963,8 +1991,7 @@ function renderDrill(
   }
 
   // KPI drills — the records behind the tile.
-  const since = data.now - winMs(data.window);
-  const recent = runs.filter((r) => new Date(r.at).getTime() >= since);
+  const recent = runs.filter((r) => inWindow(new Date(r.at).getTime(), data.window, data.now));
   switch (drill.which) {
     case "deployed":
       return {
@@ -1985,7 +2012,7 @@ function renderDrill(
                     {a.deployed_at ? `deployed ${ago(a.deployed_at)}` : "saved, not deployed"}
                   </span>
                 </span>
-                <span className="text-[10px] text-ghost">{a.runs7d} runs · {data.window}</span>
+                <span className="text-[10px] text-ghost">{a.runs7d} runs · {winLabel(data.window)}</span>
               </button>
             ))}
           </div>
@@ -2022,11 +2049,11 @@ function renderDrill(
         ),
       };
     case "runs":
-      return { title: "Runs · 7 days", body: <RunList runs={recent} onOpen={onOpen} empty="No runs in the last week." /> };
+      return { title: `Runs · ${winLabel(data.window)}`, body: <RunList runs={recent} onOpen={onOpen} empty="No runs in this window." /> };
     case "spend": {
       const priciest = [...recent].filter((r) => (r.cost ?? 0) > 0).sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0));
       return {
-        title: "Spend · 7 days",
+        title: `Spend · ${winLabel(data.window)}`,
         body: (
           <div className="flex flex-col">
             <div className="border-b border-line px-4 py-2.5">
@@ -2052,7 +2079,7 @@ function renderDrill(
       const at = (p: number) =>
         sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))] : 0;
       return {
-        title: "Run time · 7 days",
+        title: `Run time · ${winLabel(data.window)}`,
         body: (
           <div className="flex flex-col">
             <Fact k="Median" v={fmtMs(at(50))} />
@@ -2062,7 +2089,7 @@ function renderDrill(
             <div className="px-4 pt-2.5 pb-1">
               <span className="text-[11px] font-semibold text-dim">Slowest runs</span>
             </div>
-            <RunList runs={slowest.slice(0, 12)} onOpen={onOpen} empty="No runs in the last week." />
+            <RunList runs={slowest.slice(0, 12)} onOpen={onOpen} empty="No runs in this window." />
           </div>
         ),
       };
@@ -2209,12 +2236,15 @@ function TradeoffTriangle({
   models,
   runs,
   agents,
+  win,
   selected,
   onPick,
 }: {
   models: ModelRow[];
   runs: RunRow[];
   agents: AgentRow[];
+  /** The page window the models were cut over, as a label. */
+  win: string;
   selected: string | null;
   onPick: (id: string) => void;
 }) {
@@ -2245,7 +2275,7 @@ function TradeoffTriangle({
     <>
       <PanelHead
         title="Cost · accuracy · time"
-        meta="7 days — one triangle per model"
+        meta={`${win} — one triangle per model`}
         right={
           <Button size="sm" variant="quiet" onClick={() => setView(view === "profiles" ? "table" : "profiles")}>
             {view === "profiles" ? "Table" : "Profiles"}
@@ -2277,7 +2307,7 @@ function TradeoffTriangle({
                 </tr>
               ))}
               {!corners.length && (
-                <tr><td colSpan={5} className="px-3 py-3 text-faint">No model calls in the last 7 days.</td></tr>
+                <tr><td colSpan={5} className="px-3 py-3 text-faint">No model calls in this window.</td></tr>
               )}
             </tbody>
           </table>
@@ -2301,7 +2331,7 @@ function TradeoffTriangle({
           </div>
 
           {!ranked.length && (
-            <p className="px-3 py-4 text-[12px] text-faint">No model calls in the last 7 days.</p>
+            <p className="px-3 py-4 text-[12px] text-faint">No model calls in this window.</p>
           )}
 
           <div className="flex flex-col">

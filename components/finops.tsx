@@ -10,7 +10,7 @@ import { DrillModal, DrillTable } from "./drill";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
 import { FOUNDRY_ID, kindOf, type Provider } from "@/lib/providers";
-import { WindowPick, useSessionWin, winMs, type Win } from "./window-pick";
+import { WindowPick, inWindow, isRange, localDay, rangeDayKeys, useSessionWin, winDays, winLabel, type PageWin, type Win } from "./window-pick";
 
 /**
  * FinOps: where the money goes, step by step, and where it could go instead.
@@ -135,9 +135,9 @@ export function FinOps() {
   }, []);
   useEffect(load, [load]);
 
-  const winFor = (card: string): Win => overrides[card] ?? win;
+  const winFor = (card: string): PageWin => overrides[card] ?? win;
   const setCardWin = (card: string, w: Win) => setOverrides((o) => ({ ...o, [card]: w }));
-  const setGlobal = (w: Win) => {
+  const setGlobal = (w: PageWin) => {
     setWin(w);
     setOverrides({});
   };
@@ -145,7 +145,7 @@ export function FinOps() {
   const book = useMemo(() => (data ? modelBook(data.config, data.estimate) : new Map<string, ModelInfo>()), [data]);
   const [loadedAt] = useState(() => Date.now());
   const now = data ? new Date(data.now).getTime() : loadedAt;
-  const inWin = useCallback((at: string, w: Win) => now - new Date(at).getTime() <= winMs(w), [now]);
+  const inWin = useCallback((at: string, w: PageWin) => inWindow(new Date(at).getTime(), w, now), [now]);
 
   // The filters cut every card the same way; the window is the one axis a card may override.
   const passes = useCallback(
@@ -164,14 +164,14 @@ export function FinOps() {
     },
     [agentF, modelF, placeF, search, book],
   );
-  const callsIn = useCallback((w: Win) => (data?.calls ?? []).filter((c) => inWin(c.at, w) && passes(c)), [data, inWin, passes]);
+  const callsIn = useCallback((w: PageWin) => (data?.calls ?? []).filter((c) => inWin(c.at, w) && passes(c)), [data, inWin, passes]);
   const runsIn = useCallback(
-    (w: Win) => (data?.runs ?? []).filter((r) => inWin(r.at, w) && (!agentF.size || agentF.has(r.system)) && (!search || `${r.system} ${r.id}`.toLowerCase().includes(search.toLowerCase()))),
+    (w: PageWin) => (data?.runs ?? []).filter((r) => inWin(r.at, w) && (!agentF.size || agentF.has(r.system)) && (!search || `${r.system} ${r.id}`.toLowerCase().includes(search.toLowerCase()))),
     [data, inWin, agentF, search],
   );
 
-  const spanDays = (w: Win, calls: Call[]) => {
-    if (w !== "all") return winMs(w) / 86_400_000;
+  const spanDays = (w: PageWin, calls: Call[]) => {
+    if (w !== "all") return winDays(w);
     if (!calls.length) return 1;
     const first = Math.min(...calls.map((c) => new Date(c.at).getTime()));
     return Math.max(1, (now - first) / 86_400_000);
@@ -204,7 +204,10 @@ export function FinOps() {
   usePageFacts(
     data
       ? {
-          window: winFor("kpi"),
+          window: (() => {
+            const w = winFor("kpi");
+            return isRange(w) ? `${w.from} to ${w.to}` : w;
+          })(),
           spendUSD: totals.cost,
           tokens: totals.tokens,
           modelCalls: totals.calls,
@@ -230,23 +233,26 @@ export function FinOps() {
   const timeWin = winFor("time");
   const timeCalls = callsIn(timeWin);
   const series = useMemo(() => {
-    const days = Math.min(90, Math.max(7, Math.ceil(spanDays(timeWin, timeCalls))));
+    // A custom range draws its own local calendar days; a preset runs back from now in UTC days, as it always has.
+    const range = isRange(timeWin) ? rangeDayKeys(timeWin) : null;
+    const dayOf = range ? (at: string) => localDay(new Date(at)) : (at: string) => at.slice(0, 10);
+    const days = range ? range.length : Math.min(90, Math.max(7, Math.ceil(spanDays(timeWin, timeCalls))));
     const byModel = new Map<string, number>();
     for (const c of timeCalls) byModel.set(c.model, (byModel.get(c.model) ?? 0) + (c.cost ?? 0));
     const keys = [...byModel.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 6);
     if ([...byModel.keys()].length > keys.length) keys.push("other");
     const rows: { label: string; values: number[]; day: string }[] = [];
     for (let d = days - 1; d >= 0; d--) {
-      const day = new Date(now - d * 86_400_000).toISOString().slice(0, 10);
+      const day = range ? range[range.length - 1 - d] : new Date(now - d * 86_400_000).toISOString().slice(0, 10);
       const values = keys.map(() => 0);
       for (const c of timeCalls) {
-        if (c.at.slice(0, 10) !== day) continue;
+        if (dayOf(c.at) !== day) continue;
         const i = keys.indexOf(c.model);
         values[i === -1 ? keys.length - 1 : i] += c.cost ?? 0;
       }
       rows.push({ label: days > 30 ? (d % 7 === 0 ? day.slice(5) : "") : day.slice(5), values, day });
     }
-    return { keys, rows };
+    return { keys, rows, dayOf };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeCalls, timeWin, now]);
 
@@ -511,7 +517,7 @@ export function FinOps() {
   // The budget is per period; the KPI shows the current rolling period, which is
   // the figure runs are refused against. The window's own comparison is below.
   const budgetUse = data?.budgetState?.used ?? null;
-  const windowDays = winFor("kpi") === "all" ? Math.max(1, spanDays("all", kpiCalls)) : winMs(winFor("kpi")) / 86_400_000;
+  const windowDays = winFor("kpi") === "all" ? Math.max(1, spanDays("all", kpiCalls)) : winDays(winFor("kpi"));
   const windowBudget = data?.budget != null ? (data.budget * windowDays) / PERIOD_DAYS[data.period] : null;
 
   return (
@@ -529,7 +535,7 @@ export function FinOps() {
           <span className="grow" />
           <div className="flex flex-col items-end gap-1">
             <span className="text-[10.5px] text-faint">Page window</span>
-            <WindowPick value={win} onChange={setGlobal} />
+            <WindowPick value={win} onChange={setGlobal} onRange={setGlobal} />
           </div>
         </header>
 
@@ -575,19 +581,22 @@ export function FinOps() {
             <WindowPick value={winFor("kpi")} onChange={(w) => setCardWin("kpi", w)} inherited={!overrides.kpi} />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
-            <Kpi label={`Spend · ${winFor("kpi")}`} value={data ? fmtCost(totals.cost) : "…"} sub={totals.unpriced ? `${totals.calls} calls · ${totals.unpriced} estimated` : `${totals.calls} model calls`} tone="ok"
-              onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${winFor("kpi")}`, subtitle: "Every call in the window, newest first, with the price it was costed at.", rows: kpiCalls })} />
+            <Kpi label={`Spend · ${winLabel(winFor("kpi"))}`} value={data ? fmtCost(totals.cost) : "…"} sub={totals.unpriced ? `${totals.calls} calls · ${totals.unpriced} estimated` : `${totals.calls} model calls`} tone="ok"
+              onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${winLabel(winFor("kpi"))}`, subtitle: "Every call in the window, newest first, with the price it was costed at.", rows: kpiCalls })} />
             <Kpi label="Tokens" value={data ? fmtTokens(totals.tokens) : "…"} sub={`${fmtTokens(kpiCalls.reduce((s, c) => s + c.in, 0))} in · ${fmtTokens(kpiCalls.reduce((s, c) => s + c.out, 0))} out`}
               onOpen={() => setDrill({ kind: "calls", title: "Tokens by call", rows: [...kpiCalls].sort((a, b) => b.in + b.out - (a.in + a.out)) })} />
             <Kpi label="Runs" value={data ? String(totals.runs) : "…"} sub={`${totals.calls} calls · ${totals.runs ? (totals.calls / totals.runs).toFixed(1) : "0"} per run`}
-              onOpen={() => setDrill({ kind: "runs", title: `Runs · ${winFor("kpi")}`, rows: kpiRuns })} />
+              onOpen={() => setDrill({ kind: "runs", title: `Runs · ${winLabel(winFor("kpi"))}`, rows: kpiRuns })} />
             <Kpi label="Cost per run" value={data ? fmtCost(totals.perRun, true) : "…"} sub="spend ÷ runs in window"
               onOpen={() => setDrill({ kind: "runs", title: "Runs by cost", subtitle: "Most expensive first.", rows: [...kpiRuns].sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0)) })} />
             <Kpi label="Cost per call" value={data ? fmtCost(totals.perCall, true) : "…"} sub={`avg latency ${fmtMs(totals.avgMs)}`}
               onOpen={() => setDrill({ kind: "calls", title: "Calls by cost", subtitle: "Most expensive first.", rows: [...kpiCalls].sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0)) })} />
             <Kpi label="Local share" value={data ? pct(totals.localShare) : "…"} sub="tokens served on local providers" tone={totals.localShare > 0 ? "ok" : undefined}
               onOpen={() => setDrill({ kind: "calls", title: "Calls on local providers", rows: kpiCalls.filter((c) => book.get(c.model)?.local) })} />
-            <Kpi label="Run rate · month" value={data ? fmtCost(totals.monthly) : "…"} sub={`from ${winFor("kpi") === "all" ? "the whole record" : `the last ${winFor("kpi")}`}`}
+            <Kpi label="Run rate · month" value={data ? fmtCost(totals.monthly) : "…"} sub={(() => {
+              const w = winFor("kpi");
+              return `from ${w === "all" ? "the whole record" : isRange(w) ? winLabel(w) : `the last ${w}`}`;
+            })()}
               onOpen={() => document.getElementById("calc")?.scrollIntoView({ behavior: "smooth" })} />
             <Kpi label={data?.budget ? `Budget · this ${data.period}` : "Budget"} value={data ? (data.budget ? pct(budgetUse ?? 0) : "not set") : "…"} sub={data?.budget ? (data.budgetState.exceeded ? "exhausted · new runs are refused" : `${fmtCost(data.budgetState.spent)} of ${fmtCost(data.budget)} per ${data.period}`) : "set one below"} tone={data?.budgetState?.exceeded ? "err" : budgetUse !== null && budgetUse > 0.8 ? "warn" : undefined}
               onOpen={() => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth" })} />
@@ -609,7 +618,7 @@ export function FinOps() {
                     const row = series.rows.find((r) => r.label === label) ?? series.rows[series.rows.findIndex((r) => r.label === label)];
                     const day = row?.day;
                     if (!day) return;
-                    setDrill({ kind: "calls", title: `${day}${key ? ` · ${key}` : ""}`, rows: timeCalls.filter((c) => c.at.slice(0, 10) === day && (!key || key === "other" ? true : c.model === key)) });
+                    setDrill({ kind: "calls", title: `${day}${key ? ` · ${key}` : ""}`, rows: timeCalls.filter((c) => series.dayOf(c.at) === day && (!key || key === "other" ? true : c.model === key)) });
                   }}
                 />
               ) : (
@@ -796,7 +805,7 @@ export function FinOps() {
               </div>
               <div className="flex flex-col gap-4">
                 <div className="grid grid-cols-3 gap-3">
-                  <Big label="Actual" value={fmtCost(calc.actual)} sub={`${calcWin} as journalled`} />
+                  <Big label="Actual" value={fmtCost(calc.actual)} sub={`${winLabel(calcWin)} as journalled`} />
                   <Big label={calcTarget ? `On ${calcTarget.label}` : "Projected"} value={calcTarget ? fmtCost(calc.projected) : "—"} sub={calcTarget?.local ? (calcTarget.hourly === null ? "hardware hour not priced" : `${fmtCost(calcTarget.hourly)}/h hardware`) : calcTarget ? `$${calcTarget.price_in ?? "?"} in · $${calcTarget.price_out ?? "?"} out /M` : "pick a target"} />
                   <Big
                     label="Difference"
@@ -862,7 +871,7 @@ export function FinOps() {
             <table className="w-full border-collapse text-[11.5px]">
               <thead>
                 <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                  {["Workflow › step", "Pattern", "Spec says", "Effective model", "Served", "Override", `Calls · ${stepWin}`, `Cost · ${stepWin}`].map((h, i) => (
+                  {["Workflow › step", "Pattern", "Spec says", "Effective model", "Served", "Override", `Calls · ${winLabel(stepWin)}`, `Cost · ${winLabel(stepWin)}`].map((h, i) => (
                     <th key={h} className={`px-3 py-2 font-medium whitespace-nowrap ${i >= 6 ? "text-right" : ""}`}>{h}</th>
                   ))}
                 </tr>
@@ -902,7 +911,7 @@ export function FinOps() {
                 const models = (data?.config.models ?? []).filter((m) => (m.provider ?? FOUNDRY_ID) === p.id);
                 const spend = sumCost(kpiCalls.filter((c) => models.some((m) => m.id === c.model)).map((c) => c.cost));
                 return (
-                  <button key={p.id} type="button" onClick={() => setDrill({ kind: "calls", title: p.label, subtitle: `Calls on ${p.label} in the last ${winFor("kpi")}.`, rows: kpiCalls.filter((c) => models.some((m) => m.id === c.model)) })}
+                  <button key={p.id} type="button" onClick={() => setDrill({ kind: "calls", title: p.label, subtitle: (() => { const w = winFor("kpi"); return isRange(w) ? `Calls on ${p.label}, ${winLabel(w)}.` : `Calls on ${p.label} in the last ${w}.`; })(), rows: kpiCalls.filter((c) => models.some((m) => m.id === c.model)) })}
                     className="focusable flex flex-col gap-2 rounded-md border border-line bg-canvas p-3 text-left transition-colors hover:bg-raise/40">
                     <span className="flex items-center gap-2">
                       <span className="text-[12.5px] font-medium">{p.label}</span>
@@ -913,7 +922,7 @@ export function FinOps() {
                     <span className="truncate font-mono text-[10px] text-faint" title={p.endpoint}>{p.endpoint ? hostOf(p.endpoint) : "endpoint from environment"}</span>
                     <span className="flex items-center gap-3 text-[11px] text-dim">
                       <span><b className="text-fg">{models.length}</b> model{models.length === 1 ? "" : "s"}</span>
-                      <span><b className="text-fg">{fmtCost(spend)}</b> · {winFor("kpi")}</span>
+                      <span><b className="text-fg">{fmtCost(spend)}</b> · {winLabel(winFor("kpi"))}</span>
                       {p.local && <span>{p.hourly_usd !== undefined ? `${fmtCost(p.hourly_usd)}/h` : "hour not priced"}</span>}
                     </span>
                     <span className="flex flex-wrap gap-1">
@@ -1010,7 +1019,7 @@ function Place({ info }: { info: ModelInfo | null }) {
   return <Tag tone={info.local ? "ok" : "neutral"}>{info.local ? "local" : info.provider?.label ?? "cloud"}</Tag>;
 }
 
-function Billing({ data, totals, windowBudget, window, onSaved }: { data: Data | null; totals: { cost: number | null; monthly: number | null }; windowBudget: number | null; window: Win; onSaved: () => void }) {
+function Billing({ data, totals, windowBudget, window, onSaved }: { data: Data | null; totals: { cost: number | null; monthly: number | null }; windowBudget: number | null; window: PageWin; onSaved: () => void }) {
   const [budget, setBudget] = useState(data?.budget ? String(data.budget) : "");
   const [period, setPeriod] = useState<Period>(data?.period ?? "month");
   const [busy, setBusy] = useState(false);
@@ -1027,8 +1036,8 @@ function Billing({ data, totals, windowBudget, window, onSaved }: { data: Data |
   };
   return (
     <div className="flex flex-col">
-      <Fact k={`Journalled · ${window}`} v={fmtCost(totals.cost)} />
-      {windowBudget !== null && <Fact k={`Budget scaled to ${window}`} v={`${fmtCost(windowBudget)} · ${totals.cost !== null ? pct(totals.cost / Math.max(0.01, windowBudget)) : "—"} used`} tone={totals.cost !== null && totals.cost > windowBudget ? "text-err" : undefined} />}
+      <Fact k={`Journalled · ${winLabel(window)}`} v={fmtCost(totals.cost)} />
+      {windowBudget !== null && <Fact k={`Budget scaled to ${winLabel(window)}`} v={`${fmtCost(windowBudget)} · ${totals.cost !== null ? pct(totals.cost / Math.max(0.01, windowBudget)) : "—"} used`} tone={totals.cost !== null && totals.cost > windowBudget ? "text-err" : undefined} />}
       {st && data?.budget != null && (
         <Fact k={`This ${data.period} so far`} v={st.exceeded ? `${fmtCost(st.spent)} of ${fmtCost(data.budget)} · exhausted, runs refused` : `${fmtCost(st.spent)} of ${fmtCost(data.budget)} · ${fmtCost(Math.max(0, st.remaining ?? 0))} left`} tone={st.exceeded ? "text-err" : undefined} />
       )}

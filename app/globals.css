@@ -403,6 +403,16 @@ body {
   }
 }
 
+/* A native date field draws its own glyph and picker from the colour scheme, not from our tokens. */
+[data-theme="dark"] input[type="date"] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) input[type="date"] {
+    color-scheme: dark;
+  }
+}
+
 /* ─────────────── Motion ─────────────── */
 
 @keyframes af-fade-up {
