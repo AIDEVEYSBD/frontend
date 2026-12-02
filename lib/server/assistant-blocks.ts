@@ -630,6 +630,22 @@ function keys(args: Rec, allowed: string[], tool: string): void {
 const title = (args: Rec) => (typeof args.title === "string" && args.title.trim() ? args.title.trim() : null);
 const fmtArg = (v: unknown) => (given(v) ? v : null);
 
+/**
+ * The format a column or tile is shown in: the one the model asked for when every value fits it, else the one the
+ * values themselves hold (numbers as number, ISO times as time, anything else as text). The values are the read's
+ * own either way; a mislabelled format (a duration in milliseconds asked for as a time) must not cost the block.
+ */
+function fitted(asked: unknown, values: unknown[]): unknown {
+  const held = values.filter((v) => v !== null && v !== undefined);
+  const fmt = fmtArg(asked);
+  const fitsAll = (f: BlockFormat | null) => held.every((v) => { try { fits(v, f, ""); return true; } catch { return false; } });
+  if (fmt === null || (FORMATS.includes(fmt as BlockFormat) && fitsAll(fmt as BlockFormat))) return fmt;
+  if (!FORMATS.includes(fmt as BlockFormat)) return fmt; // an unknown format is refused by the check, as before
+  if (held.length && held.every(isNum)) return fmt === "usd" ? "usd" : "number";
+  if (held.length && held.every((v) => typeof v === "string" && ISO.test(v.trim()))) return "time";
+  return "text";
+}
+
 /* ═══════════════════ the tools ═══════════════════ */
 
 function tiles(board: Board, args: Rec): Rec {
@@ -658,7 +674,7 @@ function tiles(board: Board, args: Rec): Rec {
       } else throw new BlockRefused(`${where}: count names a list or an object; '${String(tile.count)}' holds ${describe(counted)}`);
     }
     used.push(made);
-    items.push({ label: tile.label, value: v, format: fmtArg(tile.format), href: made.page });
+    items.push({ label: tile.label, value: v, format: fitted(tile.format, [v]), href: made.page });
   });
   return { type: "tiles", title: title(args), items, source: board.source(used, notes.join("; ") || null) };
 }
@@ -686,7 +702,7 @@ function table(board: Board, args: Rec): Rec {
   return {
     type: "table",
     title: title(args),
-    columns: columns.map((c) => ({ label: c.label, format: fmtArg(c.format) })),
+    columns: columns.map((c, i) => ({ label: c.label, format: fitted(c.format, cells[i]) })),
     rows,
     total: all > rows.length ? all : null,
     source: board.source([made], rowsNote(found, rows.length)),

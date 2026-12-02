@@ -61,7 +61,7 @@ function pageMessage(page: PageCtx, overviewRead: string): string {
   const { path, info } = pageFor(page.path || "/");
   const facts = page.facts && Object.keys(page.facts).length ? `\nLive facts this page has loaded: ${clip(page.facts, 2500)}` : "";
   const now = new Date().toISOString().slice(0, 16).replace("T", " ");
-  return `The person is on ${info.title} (${path}). ${info.shows}${facts}\n\nThe time now is ${now} UTC.\n\nThe live overview of the deployment, read just now, is read r0 below. It holds counts, totals and spend, not lists of runs or workflows, and names no model. Answer from it directly and show blocks from it by naming read r0; make another read when something you need is not in it (list_runs for runs as rows, configuration for any question about models), and do so without asking. Never mention that you hold an overview, a reading or a read; speak as the platform.\n${overviewRead}`;
+  return `The person is on ${info.title} (${path}). ${info.shows}${facts}\n\nThe time now is ${now} UTC.\n\nThe live overview of the deployment, read just now, is read r0 below. It holds counts, totals and spend, not lists of runs or workflows, and names no model. Answer from it directly and show blocks from it by naming read r0; make another read when something you need is not in it, and do so without asking. Each of these is answered only after its read: which controls fired, how often and why (control_firings); what the knowledge base holds (knowledge_status); what a standard, framework or source says (search_knowledge); what waits on a person (pending_gates); what is deployed (list_workflows); runs as rows (list_runs); one run (run_record); models, prices, connectors, tools and keys (configuration; model prices are US dollars per million tokens). Never mention that you hold an overview, a reading or a read; speak as the platform.\n${overviewRead}`;
 }
 
 export async function GET(req: Request) {
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
             fetch(endpoint, {
               method: "POST",
               headers: { "content-type": "application/json", "api-key": key, authorization: `Bearer ${key}` },
-              body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: last ? "none" : "auto", stream: true, max_tokens: 2000, temperature: 0.2 }),
+              body: JSON.stringify({ model, messages, tools: round === 0 ? READ_TOOL_DEFS : TOOLS, tool_choice: last ? "none" : "auto", stream: true, max_tokens: 2000, temperature: 0.2 }),
               signal: AbortSignal.timeout(90_000),
             });
           let res: Response;

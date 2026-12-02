@@ -139,7 +139,7 @@ export const READS: ReadDef[] = [
   {
     ...described("configuration"),
     // The MCP tool's description, plus the steer the assistant needs: its overview (r0) names no model.
-    description: `${described("configuration").description} Read it before answering any question about models: which model is the default and why (defaultModel, classDefaults), which are offered, their prices.`,
+    description: `${described("configuration").description} Read it before answering any question about models: which model is the default and why (defaultModel, classDefaults), which are offered, their prices (price_in and price_out are US dollars per million tokens).`,
     lists: [
       ...["models", "gates", "vaultKeys", "apiKeys"].map((p) => ({ path: p, kind: "configuration" as const, idField: "id", keep: 12 })),
       { path: "sources", kind: "configuration", idField: "id", keep: 8 },
