@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
+
 /**
  * The time window a figure is cut over. One picker for the whole console:
  * a page carries a global window, and any card may override it; a card on
@@ -19,6 +21,36 @@ export const WINDOWS: { id: Win; label: string; ms: number }[] = [
 
 export const winMs = (w: Win) => WINDOWS.find((x) => x.id === w)!.ms;
 export const nextWin = (w: Win): Win => WINDOWS[(WINDOWS.findIndex((x) => x.id === w) + 1) % WINDOWS.length].id;
+
+/** Where the page window is kept: one choice for the whole console, for as long as this browser tab is open. */
+const SESSION_KEY = "af.window";
+const isWin = (v: unknown): v is Win => WINDOWS.some((w) => w.id === v);
+
+/**
+ * The page window, shared by every page that has one (Control, FinOps) and kept through the session: choosing 90d on
+ * one page shows 90d on the next and after a reload, until the tab is closed. The first render uses the page's own
+ * default (the server has no session storage), and the kept choice follows straight after.
+ */
+export function useSessionWin(fallback: Win): [Win, (w: Win) => void] {
+  const [win, setWin] = useState<Win>(fallback);
+  useEffect(() => {
+    try {
+      const kept = sessionStorage.getItem(SESSION_KEY);
+      if (isWin(kept)) setWin(kept);
+    } catch {
+      /* storage blocked: the page default stands */
+    }
+  }, []);
+  const choose = useCallback((w: Win) => {
+    setWin(w);
+    try {
+      sessionStorage.setItem(SESSION_KEY, w);
+    } catch {
+      /* storage blocked: the choice holds on this page only */
+    }
+  }, []);
+  return [win, choose];
+}
 
 export function WindowPick({ value, onChange, inherited }: { value: Win; onChange: (w: Win) => void; inherited?: boolean }) {
   return (

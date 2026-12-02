@@ -16,7 +16,7 @@ import { hueFor } from "@/lib/hue";
 import { usePageFacts } from "./assistant";
 import { ApproveDialog, useGates, type Gate } from "./approve";
 import { soon } from "@/lib/soon";
-import { WindowPick, nextWin, winMs, type Win } from "./window-pick";
+import { WindowPick, nextWin, useSessionWin, winMs, type Win } from "./window-pick";
 import { Pick } from "./select";
 
 const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
@@ -332,7 +332,7 @@ export function Control() {
   const [confirmAll, setConfirmAll] = useState(false);
   // The page window, and per-card overrides (a KPI tile, the activity chart,
   // the model mix). Changing the page window clears every override.
-  const [win, setWinState] = useState<Win>("7d");
+  const [win, setWinState] = useSessionWin("7d");
   const [cardWin, setCardWin] = useState<Partial<Record<string, Win>>>({});
   const setWin = (w: Win) => {
     setWinState(w);

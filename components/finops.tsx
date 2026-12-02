@@ -10,7 +10,7 @@ import { DrillModal, DrillTable } from "./drill";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
 import { FOUNDRY_ID, kindOf, type Provider } from "@/lib/providers";
-import { WindowPick, winMs, type Win } from "./window-pick";
+import { WindowPick, useSessionWin, winMs, type Win } from "./window-pick";
 
 /**
  * FinOps: where the money goes, step by step, and where it could go instead.
@@ -109,7 +109,7 @@ type Drill =
 export function FinOps() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [win, setWin] = useState<Win>("30d");
+  const [win, setWin] = useSessionWin("30d");
   const [overrides, setOverrides] = useState<Partial<Record<string, Win>>>({});
   const [agentF, setAgentF] = useState<Set<string>>(new Set());
   const [modelF, setModelF] = useState<Set<string>>(new Set());
