@@ -337,13 +337,13 @@ export interface DeploymentControls {
   updated_by: string;
 }
 
-const valueOf = (v: unknown, kind: "choice" | "number"): ControlValue | null =>
+const valueOf = (v: unknown, kind: "choice" | "number" | "list"): ControlValue | null =>
   kind === "number" ? numOrNull(typeof v === "string" && v.trim() !== "" ? Number(v) : v) : typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : null;
 
 function deploymentControlOf(v: unknown): DeploymentControl | null {
   const o = obj(v);
   const key = str(o.key);
-  const kind = o.kind === "number" ? "number" : o.kind === "choice" ? "choice" : null;
+  const kind = o.kind === "number" ? "number" : o.kind === "choice" ? "choice" : o.kind === "list" ? "list" : null;
   if (!key || !kind) return null;
   const options = (Array.isArray(o.options) ? o.options : [])
     .map((x) => {
