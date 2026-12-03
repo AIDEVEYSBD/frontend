@@ -22,6 +22,10 @@ const draftOf = (a: Answer): Draft => Object.fromEntries(a.controls.map((c) => [
 /** The draft as the value it would save, or null when a number is not one the control takes. */
 function parsed(c: DeploymentControl, raw: string): ControlValue | null {
   if (c.kind === "choice") return c.options.some((o) => o.value === raw) ? raw : null;
+  if (c.kind === "list") {
+    const names = raw.split(",").map((n) => n.trim().toLowerCase()).filter(Boolean);
+    return names.every((n) => /^[a-z][a-z0-9-]{0,40}[a-z0-9]$/.test(n)) ? Array.from(new Set(names)).join(", ") : null;
+  }
   if (raw.trim() === "") return null;
   const n = Number(raw);
   if (!Number.isInteger(n)) return null;
@@ -112,7 +116,7 @@ export function DeploymentControls() {
               <span className="flex flex-wrap items-center gap-2 text-[12px] text-fg">
                 {c.label}
                 {fromDefault && (
-                  <span title={`Default: ${c.kind === "choice" ? (c.options.find((o) => o.value === c.default)?.label ?? c.default) : `${c.default}${c.unit ? ` ${c.unit}` : ""}`}`}>
+                  <span title={`Default: ${c.kind === "choice" ? (c.options.find((o) => o.value === c.default)?.label ?? c.default) : c.kind === "list" ? c.default || "any" : `${c.default}${c.unit ? ` ${c.unit}` : ""}`}`}>
                     <Tag tone="warn">changed</Tag>
                   </span>
                 )}
@@ -135,6 +139,10 @@ export function DeploymentControls() {
                   </button>
                 ))}
               </span>
+            ) : c.kind === "list" ? (
+              <span className="block w-[260px] max-w-full shrink-0">
+                <Input value={raw} onChange={(x) => set(c.key, x)} invalid={bad} disabled={busy} aria-label={c.label} autoComplete="off" placeholder="Any" />
+              </span>
             ) : (
               <span className="flex shrink-0 items-center gap-2">
                 <span className="block w-[92px]">
@@ -154,7 +162,7 @@ export function DeploymentControls() {
       {answer && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
           {invalid.length > 0 ? (
-            <span className="min-w-0 grow text-[11px] text-err">{invalid[0].kind === "choice" ? `${invalid[0].label}: pick one.` : `${invalid[0].label} takes a whole number${range(invalid[0]) ? `, ${range(invalid[0])}` : ""}.`}</span>
+            <span className="min-w-0 grow text-[11px] text-err">{invalid[0].kind === "choice" ? `${invalid[0].label}: pick one.` : invalid[0].kind === "list" ? `${invalid[0].label}: names in lower case, separated by commas.` : `${invalid[0].label} takes a whole number${range(invalid[0]) ? `, ${range(invalid[0])}` : ""}.`}</span>
           ) : (
             <span className="min-w-0 grow text-[10.5px] text-faint">{answer.updated_at ? `Last changed ${whenText(answer.updated_at)}${answer.updated_by ? ` by ${answer.updated_by}` : ""}` : "As the platform ships."}</span>
           )}

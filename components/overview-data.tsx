@@ -306,6 +306,8 @@ const NEED_TONE: Record<AttentionItem["kind"], Tone> = {
   rollback: "warn",
   policy_rollback: "err",
   attestation: "warn",
+  injection: "err",
+  retrieval: "warn",
 };
 
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);

@@ -402,6 +402,8 @@ export const ATTENTION_LABEL: Record<AttentionItem["kind"], string> = {
   rollback: "rollback",
   policy_rollback: "Policy rollback",
   attestation: "Attestation",
+  injection: "Injection attempts",
+  retrieval: "Refused retrievals",
 };
 
 export const ACTION_LABEL: Record<AttentionItem["action"]["kind"], string> = {

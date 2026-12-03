@@ -103,6 +103,8 @@ const KIND_TONE: Record<AttentionItem["kind"], "warn" | "err" | "queue" | "run">
   rollback: "warn",
   policy_rollback: "err",
   attestation: "warn",
+  injection: "err",
+  retrieval: "warn",
 };
 
 const RunLink = ({ run }: { run: string }) => (

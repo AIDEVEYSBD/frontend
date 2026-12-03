@@ -253,8 +253,9 @@ export class DoorError extends Error {
  * the kinds it cannot raise yet in the answer's `not_built`; the rest are
  * kinds an earlier platform raised, kept so a row of one still reads.
  */
-export type AttentionKind = "gate" | "run" | "fleet" | "lockdown" | "refusal" | "budget" | "dead_letter" | "health" | "drift" | "guardian" | "side_channel" | "breaker" | "override" | "rollback" | "policy_rollback" | "attestation";
-const ATTENTION_KINDS: AttentionKind[] = ["gate", "run", "fleet", "lockdown", "refusal", "budget", "dead_letter", "health", "drift", "guardian", "side_channel", "breaker", "override", "rollback", "policy_rollback", "attestation"];
+export type AttentionKind = "gate" | "run" | "fleet" | "lockdown" | "refusal" | "budget" | "dead_letter" | "health" | "drift" | "guardian" | "side_channel" | "breaker" | "override" | "rollback" | "policy_rollback" | "attestation" | "injection" | "retrieval";
+/** `injection` and `retrieval`: one caller's repeated injection hits, or refused retrievals, within the alert window (Configuration, Deployment, Controls). */
+const ATTENTION_KINDS: AttentionKind[] = ["gate", "run", "fleet", "lockdown", "refusal", "budget", "dead_letter", "health", "drift", "guardian", "side_channel", "breaker", "override", "rollback", "policy_rollback", "attestation", "injection", "retrieval"];
 /** The kinds L7 added: the fleet read as a system (drift per agent, the guardian's verdicts, two agents coordinating through a shared store, an estate breaker that opened). */
 export const L7_ATTENTION_KINDS: AttentionKind[] = ["drift", "guardian", "side_channel", "breaker"];
 /** The kinds L8 added: a deploy an administrator passed past the promotion gate, and a rollback with the runs it flagged (each 7 days). */

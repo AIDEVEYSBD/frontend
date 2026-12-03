@@ -319,7 +319,8 @@ export interface DeploymentControl {
   label: string;
   /** One short line. */
   about: string;
-  kind: "choice" | "number";
+  /** choice: one of `options`; number: a whole number within min and max; list: names separated by commas ("" for none). */
+  kind: "choice" | "number" | "list";
   /** kind choice: the values offered, in order. */
   options: { value: string; label: string }[];
   /** kind number: the bounds and the unit ("tries", "seconds" or ""). */

@@ -105,6 +105,31 @@ interface Staged {
   digest: string;
   fetched_at: string;
   excerpt: string;
+  /** What screening found when the copy was staged (Configuration, Deployment, Controls: Knowledge screening); null when it was not screened. */
+  screening?: Screening | null;
+}
+
+/** The screening of a copy's text: the worst verdict over its windows, and why. */
+interface Screening {
+  action: "allow" | "flag" | "block" | string;
+  control: string | null;
+  reasons: string[];
+  partial?: boolean;
+  unavailable?: boolean;
+  at?: string;
+}
+
+/** A short tag for a copy's screening: blocked, flagged or screened clean. */
+function ScreeningTag({ s }: { s?: Screening | null }) {
+  if (!s) return null;
+  const why = [s.reasons.join("; "), s.partial ? "only the first part of the text was screened" : ""].filter(Boolean).join(" · ");
+  return (
+    <span title={why || "Screened: nothing found"}>
+      <Tag tone={s.action === "block" ? "err" : s.action === "flag" ? "warn" : "ok"}>
+        {s.action === "block" ? "screening blocked" : s.action === "flag" ? "screening flagged" : "screened"}
+      </Tag>
+    </span>
+  );
 }
 
 interface Data {
@@ -450,7 +475,10 @@ export function Knowledge() {
                   {staged.map((s) => (
                     <div key={s.id} className="flex items-center gap-2">
                       <span className="flex min-w-0 grow flex-col">
-                        <span className="truncate text-[12px] text-fg">{s.title}</span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-[12px] text-fg">{s.title}</span>
+                          <ScreeningTag s={s.screening} />
+                        </span>
                         <span className="truncate text-[10px] text-faint">{s.chunks} chunks · {ago(s.fetched_at)}</span>
                       </span>
                       <Button size="sm" variant="outline" tone="warn" onClick={() => setReview(s.id)}>Review</Button>
@@ -1041,6 +1069,7 @@ interface Doc {
   textChars?: number | null;
   /** How much of it is held. */
   keptChars?: number;
+  screening?: Screening | null;
   sections: { ordinal: number; heading: string; bytes: number; chunks: string }[];
   references: Record<string, { distinct: number; top: string[] }>;
   kinds: Record<string, number>;
@@ -1160,6 +1189,7 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                   {staged ? "staged · awaiting a person" : doc.status}
                 </Status>
               )}
+              {doc && <ScreeningTag s={doc.screening} />}
             </span>
             {doc && (
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-faint">
@@ -1228,6 +1258,11 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                 ))}
               </nav>
               <div ref={body} className="min-h-0 overflow-y-auto px-5 py-4 text-[12.5px] leading-[1.65] text-fg">
+                {doc.screening && doc.screening.action !== "allow" && (
+                  <p role="note" className={`mb-3 rounded-md border px-3 py-2 text-[11px] leading-[1.55] ${doc.screening.action === "block" ? "border-err/50 text-err" : "border-warn/50 text-warn"}`}>
+                    Screening {doc.screening.action === "block" ? "blocked" : "flagged"} this text: {doc.screening.reasons.slice(0, 2).join("; ") || doc.screening.control}
+                  </p>
+                )}
                 {(!doc.fullTextHeld || doc.textNote) && (
                   // The text was cut: what follows the cut cannot be retrieved.
                   <p role="note" className="mb-3 rounded-md border border-warn/50 bg-raise/40 px-3 py-2 text-[11px] leading-[1.55] text-warn">
