@@ -20,6 +20,7 @@ import { NotConnectedNote, Failure } from "./pending";
 import { usePageFacts } from "./assistant";
 import { DATA_CLASSES, DOORS, ask, type DataClass, type Door, type DoorId } from "@/lib/api/pending";
 import { useDoorBuilt } from "@/lib/use-doors";
+import { proofLine, removeSource, rollBack } from "@/lib/api/knowledge";
 import {
   DEFAULT_NAMESPACE,
   FAMILIES,
@@ -87,6 +88,8 @@ interface Source extends SourceClassFields {
   next_refresh_at?: string | null;
   /** An entry of the public catalogue the service does not hold: adding it sends the entry. */
   suggested?: boolean;
+  /** The id of its admitted copy, which the document modal opens (and rolls back); null when none is admitted. */
+  in_use?: string | null;
 }
 
 /** The public catalogue as rows the page can list beside what the service holds. */
@@ -139,10 +142,11 @@ interface Data {
   namespaces?: string[];
   /** The register: sources a person added to this corpus. */
   sources?: Source[];
-  /** Sources a person took out of the register: held by the service, left out of retrieval. */
+  /** Sources a person removed from the register: held by the service with nothing indexed (removal deletes what their copies made). */
   catalogue?: Source[];
   staged?: Staged[];
-  admissions?: { document_id: string; source_id: string; admitted: boolean; by_whom: string; note: string; chunks: number; at: string; title: string }[];
+  /** `action` is "removed" or "rolled back" for those acts, "" for an admission, a refusal or a re-embedding. */
+  admissions?: { document_id: string; source_id: string; admitted: boolean; action?: string; by_whom: string; note: string; chunks: number; at: string; title: string }[];
   totals?: { chunks: number; documents: number; admitted: number; tokens: number; sources: number };
   /** Whether retrieval from this corpus's store is switched on (Retrieval access); while it is off, every search and answer is refused. */
   retrieval?: { state: string; reason?: string };
@@ -313,17 +317,18 @@ export function Knowledge() {
         const body: SourceAddBody = { namespace, id: s.id, name: s.name, url: s.url, publisher: s.publisher, licence: s.licence, data_class: "public", family: s.family, use_for: s.use_for, cadence: s.cadence };
         const a = await ask<unknown>("knowledgeSourceAdd", { body });
         if (a.state !== "ok") throw new Error(a.state === "error" ? a.message : "this deployment does not serve the door that adds a source");
+      } else if (!enabled) {
+        // Removal deletes every chunk, embedding and section the source's copies made; the line says how many, and what is left.
+        const removed = await removeSource(namespace, s.id);
+        setNotice({ ok: removed.proof.left === 0, text: proofLine(removed.proof, s.name) });
+        load();
+        return true;
       } else {
         const r = await fetch("/api/knowledge", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: s.id, namespace, enabled }) });
         const j = (await r.json().catch(() => ({}))) as { error?: string };
         if (!r.ok) throw new Error(j.error ?? `the server answered ${r.status}`);
       }
-      setNotice({
-        ok: true,
-        text: enabled
-          ? `${s.name} was added to the "${namespace}" corpus.`
-          : `${s.name} was removed from the "${namespace}" corpus.`,
-      });
+      setNotice({ ok: true, text: `${s.name} was added to the "${namespace}" corpus.` });
       load();
       return true;
     } catch (e) {
@@ -826,7 +831,9 @@ export function Knowledge() {
           {ready && (data?.admissions ?? []).length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">Nothing admitted or refused yet.</p>}
           {(data?.admissions ?? []).map((a, i) => (
             <div key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0">
-              <Status tone={a.admitted ? "ok" : "err"}>{a.admitted ? "admitted" : "refused"}</Status>
+              <Status tone={a.action === "rolled back" ? "warn" : a.action === "removed" ? "err" : a.admitted ? "ok" : "err"}>
+                {a.action || (a.admitted ? "admitted" : "refused")}
+              </Status>
               <span className="flex min-w-0 grow basis-[220px] flex-col">
                 <span className="text-[12px] break-words text-fg">{a.title || a.document_id}</span>
                 {a.note && <span className="truncate text-[10.5px] text-faint" title={a.note}>{a.note}</span>}
@@ -869,6 +876,10 @@ export function Knowledge() {
           onFetch={() => {
             setOpenSource(null);
             setFetching({ id: current.id, name: current.name });
+          }}
+          onOpenCopy={(id) => {
+            setOpenSource(null);
+            setReview(id);
           }}
           onEnable={async (enabled) => {
             const ok = await setEnabled(current, enabled);
@@ -1052,6 +1063,7 @@ interface Doc {
   title: string;
   url: string;
   status: string;
+  version: number;
   bytes: number;
   chunks: number;
   parts: number;
@@ -1070,6 +1082,12 @@ interface Doc {
   /** How much of it is held. */
   keptChars?: number;
   screening?: Screening | null;
+  /** Who took a removed copy out, when, and how (with its source, or by a rollback); null for any other copy. */
+  removed?: { at: string | null; by: string; email: string; how: "removal" | "rollback" | "" } | null;
+  /** The copy a rollback of this one (the copy in use) would put back; null when there is none. */
+  rollback_to?: { id: string; version: number } | null;
+  /** Set for a copy a connector read from a bucket: what the bucket holds decides it, so it is never rolled back by hand. */
+  connector?: Record<string, unknown> | null;
   sections: { ordinal: number; heading: string; bytes: number; chunks: string }[];
   references: Record<string, { distinct: number; top: string[] }>;
   kinds: Record<string, number>;
@@ -1089,6 +1107,8 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"admit" | "refuse" | null>(null);
   const [error, setError] = useState("");
+  /** The rollback: confirming or running. */
+  const [rolling, setRolling] = useState<null | "confirm" | "busy">(null);
   const [showAll, setShowAll] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const { session: me } = useSession();
@@ -1116,11 +1136,12 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // A dialog opened over this one (the rollback's confirm) answers Escape first and marks it handled.
+      if (e.key === "Escape" && !e.defaultPrevented && rolling === null) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, rolling]);
 
   const text = doc ? (showAll || doc.text.length <= RENDER_CAP ? doc.text : doc.text.slice(0, RENDER_CAP)) : "";
   const headings = useMemo(() => (text ? headingsOf(text).filter((h) => h.level <= 3).slice(0, 400) : []), [text]);
@@ -1138,6 +1159,22 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
       setError((e as Error).message);
     } finally {
       setBusy(null);
+    }
+  };
+
+  /* Put the source back on its previous admitted copy. This copy (the one in
+     use) loses its chunks and embeddings; the line says how many, and what
+     is left of it. */
+  const rollBackCopy = async () => {
+    if (!doc?.rollback_to) return;
+    setRolling("busy");
+    setError("");
+    try {
+      const r = await rollBack(namespace, doc.id);
+      onDone(`Rolled back to version ${r.version}: ${proofLine(r.proof, `version ${r.rolled_back.version}`).replace(/^R/, "r")}`, r.proof.left === 0);
+    } catch (e) {
+      setError((e as Error).message);
+      setRolling(null);
     }
   };
 
@@ -1170,146 +1207,186 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
   const refs = doc ? Object.entries(doc.references).filter(([, v]) => v.distinct > 0) : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-2 sm:p-6" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={doc ? `Fetched document ${doc.title}` : "Fetched document"}
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-[calc(100dvh-1rem)] w-[min(1180px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop sm:h-[min(92vh,980px)]"
-      >
-        {/* header */}
-        <header className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
-          {doc && <BrandMark name={doc.publisher} size={22} />}
-          <span className="flex min-w-0 grow flex-col">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="min-w-0 text-[14px] font-semibold tracking-[-0.005em] break-words">{doc?.title ?? (failed ? "Document" : "Reading the document…")}</span>
-              {doc && (
-                <Status tone={staged ? "warn" : doc.status === "admitted" ? "ok" : doc.status === "rejected" ? "err" : "neutral"}>
-                  {staged ? "staged · awaiting a person" : doc.status}
-                </Status>
-              )}
-              {doc && <ScreeningTag s={doc.screening} />}
-            </span>
-            {doc && (
-              <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-faint">
-                <span>{doc.source_name}</span>
-                <span>·</span>
-                <span>{doc.publisher}</span>
-                <span>·</span>
-                <SafeLink href={doc.url.split(/\s+/)[0]} className="focusable min-w-0 underline [overflow-wrap:anywhere]">
-                  {doc.url.split(/\s+/)[0]}
-                </SafeLink>
-                {doc.parts > 1 && <span>· {doc.parts} parts</span>}
+    <>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/75 p-2 sm:p-6" onClick={rolling ? undefined : onClose}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={doc ? `Fetched document ${doc.title}` : "Fetched document"}
+          onClick={(e) => e.stopPropagation()}
+          className="flex h-[calc(100dvh-1rem)] w-[min(1180px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop sm:h-[min(92vh,980px)]"
+        >
+          {/* header */}
+          <header className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
+            {doc && <BrandMark name={doc.publisher} size={22} />}
+            <span className="flex min-w-0 grow flex-col">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="min-w-0 text-[14px] font-semibold tracking-[-0.005em] break-words">{doc?.title ?? (failed ? "Document" : "Reading the document…")}</span>
+                {doc && (
+                  <Status tone={staged ? "warn" : doc.status === "admitted" ? "ok" : doc.status === "rejected" || doc.status === "removed" ? "err" : "neutral"}>
+                    {staged ? "staged · awaiting a person" : doc.version ? `${doc.status} · version ${doc.version}` : doc.status}
+                  </Status>
+                )}
+                {doc && <ScreeningTag s={doc.screening} />}
               </span>
-            )}
-          </span>
-          <Button size="sm" variant="solid" tone="err" className="shrink-0" onClick={onClose}>Close</Button>
-        </header>
-
-        {failed && (<p className="px-4 py-4 text-[12px] text-err">{failed}</p>)}
-
-        {doc && (
-          <>
-            {/* what the pipeline made of it */}
-            <div className="grid shrink-0 grid-cols-3 gap-px border-b border-line bg-line sm:grid-cols-6">
-              {[
-                { k: "Fetched", v: ago(doc.fetched_at) },
-                { k: "Text", v: kb(doc.bytes) },
-                { k: "Sections", v: String(doc.sections.length) },
-                { k: "Chunks", v: String(doc.chunks) },
-                { k: "Digest", v: doc.digest.slice(0, 12), mono: true },
-                { k: "Licence", v: doc.licence },
-              ].map((x) => (
-                <div key={x.k} className="flex flex-col bg-surface px-3 py-2">
-                  <span className={`tnum truncate text-[13px] font-semibold ${x.mono ? "font-mono text-[11.5px]" : ""}`}>{x.v}</span>
-                  <span className="text-[10px] text-faint">{x.k}</span>
-                </div>
-              ))}
-            </div>
-            {refs.length > 0 && (
-              <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line px-4 py-2">
-                <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Identifiers found</span>
-                {refs.map(([k, v]) => (
-                  <span key={k} className="flex flex-wrap items-center gap-1 text-[10.5px]">
-                    <span className="text-faint">{REF_LABEL[k] ?? k} <span className="tnum text-fg">{v.distinct}</span></span>
-                    {v.top.slice(0, 6).map((t) => (
-                      <span key={t} className="rounded-sm border border-line bg-raise px-1 py-px font-mono text-[9.5px] text-dim">{t}</span>
-                    ))}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* the document */}
-            <div className="grid min-h-0 grow grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)]">
-              <nav className="hidden min-h-0 flex-col overflow-y-auto border-r border-line bg-canvas/40 py-2 md:flex" aria-label="Sections">
-                <span className="px-3 pb-1 text-[10px] font-medium tracking-[0.04em] text-ghost uppercase">{headings.length ? "Contents" : "No headings"}</span>
-                {headings.map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => jump(h.id)}
-                    className={`focusable truncate px-3 py-1 text-left text-[11px] text-faint hover:bg-raise hover:text-fg ${h.level === 1 ? "font-semibold text-fg" : h.level === 2 ? "pl-5" : "pl-7 text-[10.5px]"}`}
-                    title={h.text}
-                  >
-                    {h.text}
-                  </button>
-                ))}
-              </nav>
-              <div ref={body} className="min-h-0 overflow-y-auto px-5 py-4 text-[12.5px] leading-[1.65] text-fg">
-                {doc.screening && doc.screening.action !== "allow" && (
-                  <p role="note" className={`mb-3 rounded-md border px-3 py-2 text-[11px] leading-[1.55] ${doc.screening.action === "block" ? "border-err/50 text-err" : "border-warn/50 text-warn"}`}>
-                    Screening {doc.screening.action === "block" ? "blocked" : "flagged"} this text: {doc.screening.reasons.slice(0, 2).join("; ") || doc.screening.control}
-                  </p>
-                )}
-                {(!doc.fullTextHeld || doc.textNote) && (
-                  // The text was cut: what follows the cut cannot be retrieved.
-                  <p role="note" className="mb-3 rounded-md border border-warn/50 bg-raise/40 px-3 py-2 text-[11px] leading-[1.55] text-warn">
-                    Only part of this document&rsquo;s text is held.
-                  </p>
-                )}
-                <Markdown text={text} headingIds />
-                {doc.text.length > RENDER_CAP && !showAll && (
-                  <div className="mt-4 flex items-center gap-3 rounded-md border border-line bg-raise/40 px-3 py-2 text-[11px] text-faint">
-                    Showing the first {kb(RENDER_CAP)} of {kb(doc.text.length)}.
-                    <Button size="sm" variant="quiet" onClick={() => setShowAll(true)}>Show everything</Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* the decision */}
-            <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-              {staged ? (
-                <>
-                  <span className="flex items-center gap-2 text-[11.5px] text-faint">
-                    <span className="grid size-5 place-items-center rounded-full bg-ink text-[8.5px] font-semibold text-on-ink">{me?.initials ?? CURRENT_USER.initials}</span>
-                    Admitting as <span className="font-medium text-fg">{by}</span>
-                  </span>
-                  <input
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Reason: authoritative, current, and within our licence."
-                    className="focusable h-8 min-w-[240px] grow rounded-md border border-line bg-canvas px-3 text-[12px] text-fg placeholder:text-ghost"
-                  />
-                  <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === "admit"} disabled={Boolean(busy)} onClick={() => decide(true)}>Admit and index</Button>
-                  <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === "refuse"} disabled={Boolean(busy)} onClick={() => decide(false)}>Refuse</Button>
-                  {error && (<span className="basis-full text-[11.5px] text-err">{error}</span>)}
-                </>
-              ) : (
-                <span className="text-[11.5px] text-faint">
-                  {doc.status === "admitted" ? "Admitted" : doc.status === "rejected" ? "Refused" : doc.status}
-                  {doc.decided_by ? ` by ${doc.decided_by}` : ""}
-                  {doc.decided_at ? ` · ${ago(doc.decided_at)}` : ""}
-                  {doc.note ? ` · ${doc.note}` : ""}
+              {doc && (
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-faint">
+                  <span>{doc.source_name}</span>
+                  <span>·</span>
+                  <span>{doc.publisher}</span>
+                  <span>·</span>
+                  <SafeLink href={doc.url.split(/\s+/)[0]} className="focusable min-w-0 underline [overflow-wrap:anywhere]">
+                    {doc.url.split(/\s+/)[0]}
+                  </SafeLink>
+                  {doc.parts > 1 && <span>· {doc.parts} parts</span>}
                 </span>
               )}
-            </footer>
-          </>
-        )}
+            </span>
+            <Button size="sm" variant="solid" tone="err" className="shrink-0" onClick={onClose}>Close</Button>
+          </header>
+
+          {failed && (<p className="px-4 py-4 text-[12px] text-err">{failed}</p>)}
+
+          {doc && (
+            <>
+              {/* what the pipeline made of it */}
+              <div className="grid shrink-0 grid-cols-3 gap-px border-b border-line bg-line sm:grid-cols-6">
+                {[
+                  { k: "Fetched", v: ago(doc.fetched_at) },
+                  { k: "Text", v: kb(doc.bytes) },
+                  { k: "Sections", v: String(doc.sections.length) },
+                  { k: "Chunks", v: doc.status === "removed" ? "0 held" : String(doc.chunks) },
+                  { k: "Digest", v: doc.digest.slice(0, 12), mono: true },
+                  { k: "Licence", v: doc.licence },
+                ].map((x) => (
+                  <div key={x.k} className="flex flex-col bg-surface px-3 py-2">
+                    <span className={`tnum truncate text-[13px] font-semibold ${x.mono ? "font-mono text-[11.5px]" : ""}`}>{x.v}</span>
+                    <span className="text-[10px] text-faint">{x.k}</span>
+                  </div>
+                ))}
+              </div>
+              {refs.length > 0 && (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line px-4 py-2">
+                  <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Identifiers found</span>
+                  {refs.map(([k, v]) => (
+                    <span key={k} className="flex flex-wrap items-center gap-1 text-[10.5px]">
+                      <span className="text-faint">{REF_LABEL[k] ?? k} <span className="tnum text-fg">{v.distinct}</span></span>
+                      {v.top.slice(0, 6).map((t) => (
+                        <span key={t} className="rounded-sm border border-line bg-raise px-1 py-px font-mono text-[9.5px] text-dim">{t}</span>
+                      ))}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* the document */}
+              <div className="grid min-h-0 grow grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)]">
+                <nav className="hidden min-h-0 flex-col overflow-y-auto border-r border-line bg-canvas/40 py-2 md:flex" aria-label="Sections">
+                  <span className="px-3 pb-1 text-[10px] font-medium tracking-[0.04em] text-ghost uppercase">{headings.length ? "Contents" : "No headings"}</span>
+                  {headings.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => jump(h.id)}
+                      className={`focusable truncate px-3 py-1 text-left text-[11px] text-faint hover:bg-raise hover:text-fg ${h.level === 1 ? "font-semibold text-fg" : h.level === 2 ? "pl-5" : "pl-7 text-[10.5px]"}`}
+                      title={h.text}
+                    >
+                      {h.text}
+                    </button>
+                  ))}
+                </nav>
+                <div ref={body} className="min-h-0 overflow-y-auto px-5 py-4 text-[12.5px] leading-[1.65] text-fg">
+                  {doc.screening && doc.screening.action !== "allow" && (
+                    <p role="note" className={`mb-3 rounded-md border px-3 py-2 text-[11px] leading-[1.55] ${doc.screening.action === "block" ? "border-err/50 text-err" : "border-warn/50 text-warn"}`}>
+                      Screening {doc.screening.action === "block" ? "blocked" : "flagged"} this text: {doc.screening.reasons.slice(0, 2).join("; ") || doc.screening.control}
+                    </p>
+                  )}
+                  {(!doc.fullTextHeld || doc.textNote) && (
+                    // The text was cut: what follows the cut cannot be retrieved.
+                    <p role="note" className="mb-3 rounded-md border border-warn/50 bg-raise/40 px-3 py-2 text-[11px] leading-[1.55] text-warn">
+                      Only part of this document&rsquo;s text is held.
+                    </p>
+                  )}
+                  <Markdown text={text} headingIds />
+                  {doc.text.length > RENDER_CAP && !showAll && (
+                    <div className="mt-4 flex items-center gap-3 rounded-md border border-line bg-raise/40 px-3 py-2 text-[11px] text-faint">
+                      Showing the first {kb(RENDER_CAP)} of {kb(doc.text.length)}.
+                      <Button size="sm" variant="quiet" onClick={() => setShowAll(true)}>Show everything</Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* the decision */}
+              <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+                {staged ? (
+                  <>
+                    <span className="flex items-center gap-2 text-[11.5px] text-faint">
+                      <span className="grid size-5 place-items-center rounded-full bg-ink text-[8.5px] font-semibold text-on-ink">{me?.initials ?? CURRENT_USER.initials}</span>
+                      Admitting as <span className="font-medium text-fg">{by}</span>
+                    </span>
+                    <input
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Reason: authoritative, current, and within our licence."
+                      className="focusable h-8 min-w-[240px] grow rounded-md border border-line bg-canvas px-3 text-[12px] text-fg placeholder:text-ghost"
+                    />
+                    <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === "admit"} disabled={Boolean(busy)} onClick={() => decide(true)}>Admit and index</Button>
+                    <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === "refuse"} disabled={Boolean(busy)} onClick={() => decide(false)}>Refuse</Button>
+                    {error && (<span className="basis-full text-[11.5px] text-err">{error}</span>)}
+                  </>
+                ) : doc.status === "removed" ? (
+                  <span className="text-[11.5px] text-faint">
+                    {doc.removed?.how === "rollback" ? "Rolled back" : "Removed with its source"}
+                    {doc.removed?.by ? ` by ${doc.removed.by}` : ""}
+                    {doc.removed?.at ? ` · ${ago(doc.removed.at)}` : ""}
+                    {" · no chunks or embeddings held"}
+                  </span>
+                ) : (
+                  <>
+                    <span className="min-w-0 grow text-[11.5px] text-faint">
+                      {doc.status === "admitted" ? "Admitted" : doc.status === "rejected" ? "Refused" : doc.status}
+                      {doc.decided_by ? ` by ${doc.decided_by}` : ""}
+                      {doc.decided_at ? ` · ${ago(doc.decided_at)}` : ""}
+                      {doc.note ? ` · ${doc.note}` : ""}
+                    </span>
+                    {doc.status === "admitted" && !doc.connector && (
+                      <Button
+                        size="sm"
+                        variant="solid"
+                        tone="err"
+                        permission="configure"
+                        className="shrink-0"
+                        disabled={!doc.rollback_to || rolling !== null}
+                        title={doc.rollback_to ? `Put version ${doc.rollback_to.version} back in use and delete this copy's chunks and embeddings.` : "No earlier admitted copy to roll back to."}
+                        onClick={() => setRolling("confirm")}
+                      >
+                        Roll back to previous copy
+                      </Button>
+                    )}
+                    {error && (<span className="basis-full text-[11.5px] text-err">{error}</span>)}
+                  </>
+                )}
+              </footer>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+      {rolling && doc?.rollback_to && (
+        <Dialog
+          modal
+          title={`Roll back to version ${doc.rollback_to.version}?`}
+          confirm="Roll back"
+          cancel="Cancel"
+          tone="err"
+          loading={rolling === "busy"}
+          onConfirm={rollBackCopy}
+          onClose={() => rolling !== "busy" && setRolling(null)}
+        >
+          {`Version ${doc.version}'s chunks and embeddings are deleted.`}
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -1419,6 +1496,7 @@ function SourceDialog({
   busy,
   onClose,
   onFetch,
+  onOpenCopy,
   onEnable,
   onSaved,
 }: {
@@ -1428,6 +1506,8 @@ function SourceDialog({
   busy: boolean;
   onClose: () => void;
   onFetch: () => void;
+  /** Open the source's copy in use in the document modal, where it can be rolled back. */
+  onOpenCopy: (documentId: string) => void;
   onEnable: (enabled: boolean) => void;
   onSaved: (text: string) => void;
 }) {
@@ -1475,6 +1555,11 @@ function SourceDialog({
             ) : (
               <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!storeReady} loading={busy} onClick={() => onEnable(true)}>
                 Add to this corpus
+              </Button>
+            )}
+            {s.enabled && s.in_use && (
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => onOpenCopy(s.in_use as string)}>
+                Open the copy in use
               </Button>
             )}
             <span className="grow" />
@@ -1574,7 +1659,7 @@ function SourceDialog({
           onConfirm={() => onEnable(false)}
           onClose={() => !busy && setRemoving(false)}
         >
-          {chunks > 0 ? `Its ${count(chunks)} indexed chunks are left out of retrieval.` : "Nothing of it is indexed."}
+          {chunks > 0 ? `Its ${count(chunks)} chunks and their embeddings are deleted, with those of every earlier copy.` : "Every chunk any copy of it made is deleted."}
         </Dialog>
       )}
     </>
