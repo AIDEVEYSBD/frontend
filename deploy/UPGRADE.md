@@ -14,6 +14,27 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 4 December 2026: backend `abb` at `d95a731`, console `abb-platform` at `ff23cdc`
+
+**Five database migrations (`0036` to `0040`), nothing else in your pipeline.** Run your migrate step before rolling
+out the backend, as for every migration: the new backend reads columns the migrations add (`runs.for_email` among
+them) and fails on a database without them. No new setting, build argument or manifest. Every new control starts at
+how Saros behaved before, so nothing changes until a platform admin changes it. This section covers 2 to 4 December.
+
+| What | Where |
+|---|---|
+| **Configuration → Deployment → Controls**, new: runs with no data class (allow or refuse), **Model locations allowed** (a list of Vertex AI locations; empty allows any), alerts on repeated injection hits and refused retrievals, screening of knowledge documents when they are staged, and raising a run's data class when a secret or personal data enters it | backend + console |
+| **Knowledge**: removing a document deletes what its copies made and says what was deleted; a document can be rolled back to its previous admitted copy | backend + console, migration `0037` |
+| **Retrieval access**: a store names the use cases whose runs may read it | backend + console, migration `0038` |
+| **Knowledge row-level security**: the database enforces a run's scope on sources, copies and passages when the control is on (off by default). With the tables under forced row security, PostgreSQL does not use the text-search index for these queries, switch on or off; on a large store keyword search is slower | backend + console, migration `0039` |
+| **A run names the person it is for**: an attached agent may send `run.user` (`{"email", "name"?}`) when it opens a run. The run list shows "person · via agent" and Costs counts the run under that person. It is the agent's statement: it grants nothing, and such a run is not listed under that person's own runs | backend + console, migration `0040`, `sdk/WIRE.md`, SDK `open_run(user=…)` |
+| **Prices and locations on the agent's doors**: `GET /api/a2a/gateway/v1/models` lists each model's price; `GET …/policy` also gives, for each model, its connection's kind and the location its calls are processed in, and the cost guardian's per-run limit when it watches the agent | backend |
+| xAI is a named publisher for a Vertex AI connection (Grok models, served from `global` and `us` only) | backend |
+
+What a model's provider keeps of what it is sent is not held by Saros; the agent's settings door says so (`not_kept`).
+
+---
+
 ## 1 December 2026, second release: controls a platform admin can change
 
 **Nothing to change in your pipeline.** No migration, no setting. Backend and console. Every control starts at how
