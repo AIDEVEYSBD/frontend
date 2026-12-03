@@ -14,7 +14,7 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
-## 4 December 2026: backend `abb` at `d95a731`, console `abb-platform` at `ff23cdc`
+## 4 December 2026: backend `abb` at `8e3bae4`, console `abb-platform` at `ff23cdc`
 
 **Five database migrations (`0036` to `0040`), nothing else in your pipeline.** Run your migrate step before rolling
 out the backend, as for every migration: the new backend reads columns the migrations add (`runs.for_email` among
@@ -30,6 +30,7 @@ how Saros behaved before, so nothing changes until a platform admin changes it. 
 | **A run names the person it is for**: an attached agent may send `run.user` (`{"email", "name"?}`) when it opens a run. The run list shows "person · via agent" and Costs counts the run under that person. It is the agent's statement: it grants nothing, and such a run is not listed under that person's own runs | backend + console, migration `0040`, `sdk/WIRE.md`, SDK `open_run(user=…)` |
 | **Prices and locations on the agent's doors**: `GET /api/a2a/gateway/v1/models` lists each model's price; `GET …/policy` also gives, for each model, its connection's kind and the location its calls are processed in, and the cost guardian's per-run limit when it watches the agent | backend |
 | xAI is a named publisher for a Vertex AI connection (Grok models, served from `global` and `us` only) | backend |
+| The control **Second admin approves** now also covers a use case's approval. On (the default), the person who registered or last edited a use case still cannot approve it. Off, one platform admin registers and approves, as already held for attached agents, policy changes and model connections | backend |
 
 What a model's provider keeps of what it is sent is not held by Saros; the agent's settings door says so (`not_kept`).
 
