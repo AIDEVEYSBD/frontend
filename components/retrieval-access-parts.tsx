@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Status, type Tone } from "./ui";
 import { Field, Textarea } from "./forms";
 import type { Permission } from "@/lib/permissions";
-import { RETRIEVAL_RIGHTS, type Owner, type RetrievalAccess, type RetrievalEvent, type RetrievalGrant, type RetrievalRight, type RetrievalStore } from "@/lib/api/pending";
+import { RETRIEVAL_RIGHTS, type Owner, type RetrievalAccess, type RetrievalEvent, type RetrievalGrant, type RetrievalRight, type RetrievalStore, type RetrievalUseCase } from "@/lib/api/pending";
 
 /**
  * What the retrieval access page and its dialogs share: how a right, a
@@ -36,6 +36,9 @@ export const revokedOf = (g: RetrievalGrant): RetrievalRight[] => inOrder(g.righ
 export const agentName = (g: Pick<RetrievalGrant, "agent" | "agent_name">): string => g.agent_name || g.agent;
 export const ownerName = (o: Owner | undefined): string => (o ? o.name || o.email || o.sub : "");
 
+/** A store's use cases in a few words: "any use case" when it names none. */
+export const useCasesText = (list: RetrievalUseCase[] | undefined): string => (list?.length ? list.map((u) => u.name || u.id).join(", ") : "any use case");
+
 /** The stores by id, and the name each agent goes by, as the door's answer gives them. */
 export function namesOf(data: RetrievalAccess): { store: (id: string | undefined) => string; agent: (id: string | undefined) => string; storeById: Map<string, RetrievalStore> } {
   const storeById = new Map(data.stores.map((s) => [s.id, s]));
@@ -54,6 +57,7 @@ export const EVENT_WORD: Record<RetrievalEvent["action"], { label: string; tone:
   restored: { label: "Restored", tone: "ok" },
   disabled: { label: "Retrieval switched off", tone: "err" },
   enabled: { label: "Retrieval switched back on", tone: "ok" },
+  use_cases: { label: "Use cases set", tone: "warn" },
 };
 
 /* ═══════════════════ one right in one store ═══════════════════ */

@@ -79,6 +79,7 @@ export const DOORS = {
   retrievalRestore: { method: "POST", path: "/api/retrieval/access/restore", purpose: "Restoring access that was revoked", rows: ["GUI 1.3"] },
   retrieverDisable: { method: "POST", path: "/api/retrieval/stores/{id}/disable", purpose: "Switching retrieval from a data store off for every agent", rows: ["GUI 1.3"] },
   retrieverEnable: { method: "POST", path: "/api/retrieval/stores/{id}/enable", purpose: "Switching retrieval from a data store back on", rows: ["GUI 1.3"] },
+  retrievalUseCases: { method: "POST", path: "/api/retrieval/stores/{id}/use-cases", purpose: "Naming the use cases whose runs may read a store", rows: ["GUI 1.3"] },
 
   /* ── a run paused at its budget (GUI access matrix 1.12) ── */
   budgetHolds: { method: "GET", path: "/api/budget/holds", purpose: "Runs paused because they reached their budget, waiting for a person to decide whether they continue or stop", rows: ["GUI 1.12"] },
@@ -667,6 +668,12 @@ export type AuthServerAdded = AuthServer | { server: AuthServer };
 export type RetrievalRight = "read" | "write" | "delete";
 export const RETRIEVAL_RIGHTS: RetrievalRight[] = ["read", "write", "delete"];
 
+/** A registered use case as a store names it. */
+export interface RetrievalUseCase {
+  id: string;
+  name: string;
+}
+
 /** A knowledge store or data store an agent retrieves from. */
 export interface RetrievalStore {
   id: string;
@@ -679,6 +686,8 @@ export interface RetrievalStore {
   disabled_by?: Owner;
   disabled_at?: string;
   reason?: string;
+  /** The use cases whose runs may read it; empty for any use case. */
+  use_cases?: RetrievalUseCase[];
 }
 
 /** What one agent holds in one store, and what of it has been revoked. */
@@ -698,11 +707,13 @@ export interface RetrievalGrant {
 export interface RetrievalEvent {
   at: string;
   who: Owner;
-  action: "revoked" | "restored" | "disabled" | "enabled";
+  action: "revoked" | "restored" | "disabled" | "enabled" | "use_cases";
   agent?: string;
   store?: string;
   rights?: RetrievalRight[];
   reason?: string;
+  /** For `use_cases`: the list as set; empty for any use case. */
+  use_cases?: RetrievalUseCase[];
 }
 
 /** GET /api/retrieval/access */
@@ -722,6 +733,12 @@ export interface RetrievalChange {
 
 /** POST /api/retrieval/stores/{id}/disable and /enable. */
 export interface RetrieverSwitch {
+  reason: string;
+}
+
+/** POST /api/retrieval/stores/{id}/use-cases: use case ids; an empty list allows any use case. */
+export interface RetrievalUseCases {
+  use_cases: string[];
   reason: string;
 }
 

@@ -12,20 +12,21 @@ import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
 import { agoText, whenFull } from "./dataset-parts";
 import { ChangeDialog, type Act, type Change } from "./retrieval-access-dialog";
-import { EVENT_WORD, RightCell, heldOf, inOrder, namesOf, ownerName, revokedOf } from "./retrieval-access-parts";
+import { EVENT_WORD, RightCell, heldOf, inOrder, namesOf, ownerName, revokedOf, useCasesText } from "./retrieval-access-parts";
 import { RETRIEVAL_RIGHTS, ask, type Door, type RetrievalAccess, type RetrievalGrant, type RetrievalStore } from "@/lib/api/pending";
 
 /**
  * Retrieval access: the switch that stops an agent, or every agent, reading
  * from a knowledge store or data store.
  *
- * Three parts, all from one read (door `retrievalAccess`): the stores and
- * whether retrieval from each is on; each agent's rights in each store, as
- * its definition grants them and as they stand now; and the history of
- * every revocation, restoration and switch. A change (doors
- * `retrievalRevoke`, `retrievalRestore`, `retrieverDisable`,
- * `retrieverEnable`) goes through a dialog that says what stops and takes a
- * reason, and the page reads the door again afterwards.
+ * Three parts, all from one read (door `retrievalAccess`): the stores,
+ * whether retrieval from each is on and the use cases whose runs may read
+ * it; each agent's rights in each store, as its definition grants them and
+ * as they stand now; and the history of every revocation, restoration,
+ * switch and use case list set. A change (doors `retrievalRevoke`,
+ * `retrievalRestore`, `retrieverDisable`, `retrieverEnable`,
+ * `retrievalUseCases`) goes through a dialog that says what changes and
+ * takes a reason, and the page reads the door again afterwards.
  *
  * The doors are named in lib/api/pending.ts.
  */
@@ -132,7 +133,7 @@ function RetrievalAccessPage() {
           </Button>
         }
       >
-        Switch retrieval from a store off, or revoke an agent&rsquo;s rights.
+        Switch a store off, name the use cases that may read it, or revoke an agent&rsquo;s rights.
       </GroupHeader>
 
       {notice && (
@@ -162,13 +163,14 @@ function RetrievalAccessPage() {
         {stores.length > 0 && (
           <div className="-m-4">
             <TableScroll stack>
-            <table className="w-full min-w-[720px] border-collapse text-left text-[12px] xl:min-w-[900px]">
+            <table className="w-full min-w-[820px] border-collapse text-left text-[12px] xl:min-w-[1020px]">
               <thead>
                 <tr className="border-b border-line">
                   <th className={`${th} pl-4`}>Store</th>
                   <th className={th}>Kind</th>
                   <th className={th}>Data class</th>
                   <th className={th}>Retrieval</th>
+                  <th className={th}>Use cases</th>
                   <th className={th}>Agents with access</th>
                   <th className={actCol} />
                 </tr>
@@ -177,14 +179,21 @@ function RetrievalAccessPage() {
                 {stores.map((s) => {
                   const isOff = s.retrieval === "disabled";
                   const holders = new Set(data.grants.filter((g) => g.store === s.id).map((g) => g.agent)).size;
-                  const action = isOff ? (
-                    <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => setAct({ what: "enable", store: s })}>
-                      Switch back on
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="solid" tone="err" permission="run" onClick={() => setAct({ what: "disable", store: s })}>
-                      Switch retrieval off
-                    </Button>
+                  const action = (
+                    <>
+                      <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "use-cases", store: s })}>
+                        Use cases
+                      </Button>
+                      {isOff ? (
+                        <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => setAct({ what: "enable", store: s })}>
+                          Switch back on
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="solid" tone="err" permission="run" onClick={() => setAct({ what: "disable", store: s })}>
+                          Switch retrieval off
+                        </Button>
+                      )}
+                    </>
                   );
                   return (
                     <tr key={s.id} className="border-b border-line align-top last:border-0">
@@ -208,8 +217,21 @@ function RetrievalAccessPage() {
                           )}
                         </span>
                       </td>
+                      <td className="max-sm:max-w-none max-w-[280px] px-3 py-2.5">
+                        {s.use_cases?.length ? (
+                          <span className="flex flex-wrap gap-1">
+                            {s.use_cases.map((u) => (
+                              <Tag key={u.id}>{u.name || u.id}</Tag>
+                            ))}
+                          </span>
+                        ) : (
+                          <span className="text-[11.5px] text-faint">any</span>
+                        )}
+                      </td>
                       <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim">{holders === 0 ? "none" : holders.toLocaleString("en-GB")}</td>
-                      <td className={actCol}>{action}</td>
+                      <td className={actCol}>
+                        <span className="inline-flex flex-wrap justify-end gap-1.5">{action}</span>
+                      </td>
                     </tr>
                   );
                 })}
@@ -324,7 +346,7 @@ function RetrievalAccessPage() {
       {/* 3. every change, newest first */}
       <Section title="History" hue="audit" meta={connected && history.length > 0 ? history.length.toLocaleString("en-GB") : undefined}>
         {!connected && <p className="text-[12px] text-faint">{unread}</p>}
-        {connected && history.length === 0 && <p className="text-[12px] text-faint">Nothing revoked, restored or switched off yet.</p>}
+        {connected && history.length === 0 && <p className="text-[12px] text-faint">Nothing revoked, restored, switched off or limited to use cases yet.</p>}
         {history.length > 0 && (
           <div className="-m-4">
             <TableScroll stack>
@@ -342,7 +364,8 @@ function RetrievalAccessPage() {
               <tbody>
                 {history.slice(0, historyShown).map((e, i) => {
                   const word = EVENT_WORD[e.action] ?? { label: String(e.action), tone: "neutral" as const };
-                  const onStore = e.action === "disabled" || e.action === "enabled";
+                  // A switch and a use case list concern the store, for every agent; the rest concern one agent's rights.
+                  const onStore = e.action === "disabled" || e.action === "enabled" || e.action === "use_cases";
                   const rights = inOrder(e.rights);
                   return (
                     <tr key={`${e.at}:${e.action}:${e.agent ?? ""}:${e.store ?? ""}:${i}`} className="border-b border-line align-top last:border-0">
@@ -362,6 +385,7 @@ function RetrievalAccessPage() {
                         <span className="flex flex-col gap-0.5">
                           <Status tone={word.tone}>{word.label}</Status>
                           {!onStore && <span className="text-[11px] text-dim">{rights.length ? rights.join(", ") : "every right"}</span>}
+                          {e.action === "use_cases" && <span className="text-[11px] break-words text-dim">{useCasesText(e.use_cases)}</span>}
                         </span>
                       </td>
                       <td className="max-sm:max-w-none max-w-[220px] px-3 py-2.5">

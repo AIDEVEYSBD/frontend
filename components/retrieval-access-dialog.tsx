@@ -2,8 +2,20 @@
 
 import { useState } from "react";
 import { Checkbox } from "./forms";
+import { NotConnectedNote, useDoor } from "./pending";
 import { Affected, ReasonDialog, agentName, heldOf, inOrder, namesOf, revokedOf, rightsPhrase } from "./retrieval-access-parts";
-import { RETRIEVAL_RIGHTS, type RetrievalAccess, type RetrievalChange, type RetrievalGrant, type RetrievalRight, type RetrievalStore, type RetrieverSwitch } from "@/lib/api/pending";
+import {
+  RETRIEVAL_RIGHTS,
+  type RetrievalAccess,
+  type RetrievalChange,
+  type RetrievalGrant,
+  type RetrievalRight,
+  type RetrievalStore,
+  type RetrievalUseCases,
+  type RetrieverSwitch,
+  type UseCaseList,
+  type UseCaseState,
+} from "@/lib/api/pending";
 
 /**
  * The question asked before retrieval access changes: what is about to stop
@@ -18,12 +30,14 @@ export type Act =
   | { what: "restore"; grant: RetrievalGrant }
   | { what: "restore-all"; agent: string }
   | { what: "disable"; store: RetrievalStore }
-  | { what: "enable"; store: RetrievalStore };
+  | { what: "enable"; store: RetrievalStore }
+  | { what: "use-cases"; store: RetrievalStore };
 
 /** What a confirmed change sends, and what the page says once it is done. */
 export type Change =
   | { door: "retrievalRevoke" | "retrievalRestore"; body: RetrievalChange; done: string }
-  | { door: "retrieverDisable" | "retrieverEnable"; store: string; body: RetrieverSwitch; done: string };
+  | { door: "retrieverDisable" | "retrieverEnable"; store: string; body: RetrieverSwitch; done: string }
+  | { door: "retrievalUseCases"; store: string; body: RetrievalUseCases; done: string };
 
 const RIGHT_LABEL: Record<RetrievalRight, string> = { read: "Read", write: "Write", delete: "Delete" };
 
@@ -138,6 +152,8 @@ export function ChangeDialog({ act, data, busy, onConfirm, onClose }: { act: Act
     );
   }
 
+  if (act.what === "use-cases") return <UseCasesDialog store={act.store} busy={busy} onConfirm={onConfirm} onClose={onClose} />;
+
   const s = act.store;
   const name = s.name || s.id;
   const holders = data.grants.filter((g) => g.store === s.id);
@@ -181,6 +197,74 @@ export function ChangeDialog({ act, data, busy, onConfirm, onClose }: { act: Act
         Agents with access to <span className="font-medium text-fg">{name}</span> can retrieve again from their next call.
       </span>
       {rows.length > 0 && <Affected rows={rows} />}
+    </ReasonDialog>
+  );
+}
+
+const STATE_WORD: Record<UseCaseState, string> = { draft: "draft", awaiting_approval: "awaiting approval", approved: "" };
+
+/**
+ * The use cases whose runs may read a store: picked from the registered use
+ * cases (door `useCases`), none picked for any use case. Saving sends the
+ * whole list with the reason (door `retrievalUseCases`); nothing is sent
+ * while the list is the one the store already names.
+ */
+function UseCasesDialog({ store, busy, onConfirm, onClose }: { store: RetrievalStore; busy: boolean; onConfirm: (c: Change) => void; onClose: () => void }) {
+  const name = store.name || store.id;
+  const { answer } = useDoor<UseCaseList>("useCases");
+  const current = (store.use_cases ?? []).map((u) => u.id);
+  const [picked, setPicked] = useState<string[]>(current);
+  const [same, setSame] = useState(false);
+  const registered = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? answer.data.use_cases : [];
+  // A use case the store names that the list did not return is still shown, so it can be taken off.
+  const known = new Set(registered.map((u) => u.id));
+  const rows = [
+    ...registered.map((u) => ({ id: u.id, label: STATE_WORD[u.state] ? `${u.name} (${STATE_WORD[u.state]})` : u.name })),
+    ...(store.use_cases ?? []).filter((u) => !known.has(u.id)).map((u) => ({ id: u.id, label: u.name || u.id })),
+  ];
+  const changed = picked.length !== current.length || picked.some((id) => !current.includes(id));
+  const toggle = (id: string, on: boolean) => {
+    setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
+    setSame(false);
+  };
+  const named = rows.filter((r) => picked.includes(r.id)).map((r) => r.label);
+  return (
+    <ReasonDialog
+      title={`Use cases for ${name}`}
+      confirm="Save"
+      tone="ink"
+      permission="run"
+      busy={busy}
+      ready={answer?.state === "ok" && changed}
+      onBlocked={() => setSame(true)}
+      placeholder="Why these use cases may read this store."
+      onClose={onClose}
+      onConfirm={(reason) =>
+        onConfirm({
+          door: "retrievalUseCases",
+          store: store.id,
+          body: { use_cases: picked, reason },
+          done: picked.length ? `${name} can be read only for ${named.join(", ")}.` : `${name} can be read for any use case.`,
+        })
+      }
+    >
+      {answer === null && <span className="text-faint">Reading the use cases…</span>}
+      {answer?.state === "pending" && <NotConnectedNote door={answer.door} />}
+      {answer?.state === "error" && <span className="text-err">The use cases could not be read: {answer.message}</span>}
+      {answer?.state === "ok" && rows.length === 0 && <span className="text-faint">No use case is registered.</span>}
+      {rows.length > 0 && (
+        <span className="flex max-h-[220px] flex-col gap-2 overflow-y-auto rounded-sm border border-line bg-canvas px-2.5 py-2">
+          {rows.map((r) => (
+            <Checkbox key={r.id} label={r.label} checked={picked.includes(r.id)} disabled={busy || answer?.state !== "ok"} onChange={(on) => toggle(r.id, on)} />
+          ))}
+        </span>
+      )}
+      <span>{picked.length ? `Only runs of ${picked.length === 1 ? "this use case" : "these use cases"} may read ${name}.` : `Any use case may read ${name}.`}</span>
+      {same && (
+        <span role="alert" className="text-[11.5px] text-err">
+          {answer?.state === "ok" ? "Nothing has changed." : "The use cases are not read yet."}
+        </span>
+      )}
     </ReasonDialog>
   );
 }
