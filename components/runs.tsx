@@ -558,9 +558,12 @@ function RunHistory() {
                     )}
                   </div>
                   {owner && (
-                    <span className="hidden max-w-[180px] shrink-0 truncate text-[11px] text-dim sm:inline" title={[owner.name, owner.team, owner.email].filter(Boolean).join(" · ")}>
-                      {owner.name}
-                      {owner.team ? <span className="text-faint"> · {owner.team}</span> : null}
+                    <span
+                      className="hidden max-w-[220px] shrink-0 truncate text-[11px] text-dim sm:inline"
+                      title={[owner.on_behalf_of ? `For ${owner.on_behalf_of.email}, as ${owner.name} states` : owner.name, owner.team, owner.email].filter(Boolean).join(" · ")}
+                    >
+                      {owner.on_behalf_of ? owner.on_behalf_of.name || owner.on_behalf_of.email : owner.name}
+                      {owner.on_behalf_of ? <span className="text-faint"> · via {owner.name}</span> : owner.team ? <span className="text-faint"> · {owner.team}</span> : null}
                     </span>
                   )}
                   {r.stuck && <Status tone="warn">stuck</Status>}

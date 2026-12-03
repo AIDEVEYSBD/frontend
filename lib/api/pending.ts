@@ -124,6 +124,8 @@ export interface Owner {
   name: string;
   email?: string;
   team?: string;
+  /** The person an attached agent said it opened the run for. The agent's statement, not a sign-in. */
+  on_behalf_of?: { email: string; name?: string };
 }
 export type Scope = "mine" | "team" | "all";
 
@@ -151,6 +153,8 @@ export interface RunAuthority {
   /** The run it was started under, and the agent that run ran as; absent for a run started on its own. */
   caller?: { run: string; agent: string };
   started_by?: Owner;
+  /** The person an attached agent said it opened the run for, and the agent that said so. */
+  on_behalf_of?: { email: string; name?: string; stated_by?: string };
   /** What the starter held at the moment the run started: their roles and permissions, how they came in, and what kind of caller they were. */
   held?: { roles: string[]; permissions: string[]; via: string | null; kind: string | null };
   /** What the run may use: its own grants, cut down to what its caller held. */
