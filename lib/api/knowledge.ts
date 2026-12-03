@@ -16,6 +16,45 @@ export async function readStaleDocuments(namespaces: readonly string[]): Promise
   return body;
 }
 
+/** One knowledge table as the database's catalog has it: `held` is why its policies would not hold the service's user, "" when they would. */
+export interface RowSecurityTable {
+  table: string;
+  present: boolean;
+  enabled: boolean;
+  forced: boolean;
+  owner: string;
+  owned_by_user: boolean;
+  policies: string[];
+  held: string;
+}
+
+/** `GET /api/knowledge/row-security` (knowledge/rls.py on the service): the tables, the control, and whether the database user bypasses. */
+export interface RowSecurity {
+  control: string;
+  user: string;
+  bypasses: boolean;
+  bypass: string | null;
+  applies: boolean;
+  tables: RowSecurityTable[];
+  /** One sentence, for a tooltip; the page shows its own short line. */
+  said: string;
+}
+
+export async function readRowSecurity(): Promise<RowSecurity> {
+  const res = await fetch("/api/knowledge/row-security", { cache: "no-store", credentials: "include" });
+  const body = (await res.json().catch(() => null)) as RowSecurity | { error?: string } | null;
+  if (!res.ok || !body || !("tables" in body)) throw new Error(errorText(body, res));
+  return body;
+}
+
+/** The one line the Indexed card shows, and its tone: the bypass and a table its policy does not hold are errors, said plainly. */
+export function rowSecurityLine(r: RowSecurity): { tone: "ok" | "err" | "neutral"; text: string } {
+  const loose = r.tables.find((t) => t.held);
+  if (r.bypasses) return { tone: "err", text: `Row-level security: ${r.control} · the database user bypasses it` };
+  if (loose) return { tone: "err", text: `Row-level security: ${r.control} · not in force on ${loose.table}` };
+  return { tone: r.applies ? "ok" : "neutral", text: `Row-level security: ${r.control} · ${r.tables.length} tables` };
+}
+
 /** What a removal or a rollback counted of one copy, in every table that derives from it (knowledge/removal.py on the service). */
 export interface RemovalCounts {
   passages: number;

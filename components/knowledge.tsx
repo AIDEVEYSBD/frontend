@@ -20,7 +20,7 @@ import { NotConnectedNote, Failure } from "./pending";
 import { usePageFacts } from "./assistant";
 import { DATA_CLASSES, DOORS, ask, type DataClass, type Door, type DoorId } from "@/lib/api/pending";
 import { useDoorBuilt } from "@/lib/use-doors";
-import { proofLine, removeSource, rollBack } from "@/lib/api/knowledge";
+import { proofLine, readRowSecurity, removeSource, rollBack, rowSecurityLine, type RowSecurity } from "@/lib/api/knowledge";
 import {
   DEFAULT_NAMESPACE,
   FAMILIES,
@@ -227,6 +227,8 @@ export function Knowledge() {
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The re-embed: confirming or running. */
   const [reembed, setReembed] = useState<null | "confirm" | "busy">(null);
+  /** The database's row-level security on knowledge, one read per visit (the same for every corpus); "failed" when it was not read. */
+  const [rowSecurity, setRowSecurity] = useState<RowSecurity | "failed" | null>(null);
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const toggleFold = (p: string) =>
     setFolded((f) => {
@@ -270,6 +272,9 @@ export function Knowledge() {
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    readRowSecurity().then(setRowSecurity, () => setRowSecurity("failed"));
+  }, []);
 
   const pickNamespace = (next: string) => {
     if (!NAMESPACE_RE.test(next) || next === namespace) return;
@@ -530,6 +535,13 @@ export function Knowledge() {
                       {`Latest admission #${data.index.integrity.admission.id} by ${data.index.integrity.admission.by_whom}${data.index.integrity.admission.model ? ` with ${data.index.integrity.admission.model} (${data.index.integrity.admission.dimensions}d)` : ""}`}
                     </span>
                   )}
+                </span>
+              )}
+              {rowSecurity === null || rowSecurity === "failed" ? (
+                <span className="text-[11px] text-faint">{rowSecurity === null ? "Row-level security: reading…" : "Row-level security: not read."}</span>
+              ) : (
+                <span title={rowSecurity.said}>
+                  <Status tone={rowSecurityLine(rowSecurity).tone}>{rowSecurityLine(rowSecurity).text}</Status>
                 </span>
               )}
               <span className="flex flex-wrap items-center gap-2">
