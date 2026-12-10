@@ -1,5 +1,9 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./backend";
+import { sharedFetch } from "./shell";
+
+/* The conventions for new code (shared GETs, abort on navigation, ApiError with the service's sentence, no retries). */
+export { ApiError, errorFor, getJson, isAbort, navigationSignal, sendJson, startNavigation, type GetOptions } from "./shell";
 
 /**
  * The backend, from the console.
@@ -24,12 +28,13 @@ export type BudgetRefusal = Schemas["BudgetRefusal"];
 
 /**
  * `fetch` is resolved on every call, never captured when this module loads:
- * the console's guard (components/chrome.tsx) wraps `window.fetch` once the
- * page is up, so a 401 from any door sends the person to sign in and a 403
- * says what was refused, the same for a call through this client as for a
- * plain fetch. A test stubs the global the same way.
+ * the console's guard (components/shell/app-shell.tsx) wraps `window.fetch`
+ * once the page is up, so a 401 from any door sends the person to sign in and
+ * a 403 says what was refused, the same for a call through this client as for
+ * a plain fetch. A test stubs the global the same way. A GET joins an
+ * identical GET already in flight (lib/api/shell.ts `sharedFetch`).
  */
-export const api = createClient<paths>({ baseUrl: "", credentials: "include", fetch: (request: Request) => globalThis.fetch(request) });
+export const api = createClient<paths>({ baseUrl: "", credentials: "include", fetch: (request: Request) => sharedFetch(request) });
 
 /**
  * A request's URL as the console's path when it is on the console's own

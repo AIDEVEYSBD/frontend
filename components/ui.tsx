@@ -50,31 +50,6 @@ const SOLID: Record<Tone, string> = {
   media: "bg-[#fbfaf9] text-[#1a1917]",
 };
 
-/** Secondary: a filled surface with a hairline. Never transparent, and the
- *  hover is a neutral step, never a tone tint. */
-const OUTLINE: Record<Tone, string> = {
-  ink: "border-line-strong text-fg",
-  run: "border-run-line text-run",
-  ok: "border-ok-line text-ok",
-  warn: "border-warn-line text-warn",
-  err: "border-err-line text-err",
-  queue: "border-queue-line text-queue",
-  neutral: "border-line text-fg",
-  media: "border-[#fbfaf9]/70 text-[#fbfaf9]",
-};
-
-/** Tertiary: filled on the raise step, text at full contrast for the mode. */
-const QUIET: Record<Tone, string> = {
-  ink: "text-fg",
-  run: "text-run",
-  ok: "text-ok",
-  warn: "text-warn",
-  err: "text-err",
-  queue: "text-queue",
-  neutral: "text-fg",
-  media: "text-[#fbfaf9]",
-};
-
 /* ═══════════════════ Run states ═══════════════════
    One shared vocabulary for a run's condition — every page that shows a run
    uses these tones and words, so "suspended" reads the same everywhere. */
@@ -126,7 +101,6 @@ const SIZES = {
 export function Button({
   children,
   tone = "neutral",
-  variant = "outline",
   size = "md",
   disabled = false,
   loading = false,
@@ -140,6 +114,7 @@ export function Button({
 }: {
   children: ReactNode;
   tone?: Tone;
+  /** Kept so older callers compile: every variant draws the same solid button. */
   variant?: "solid" | "outline" | "quiet";
   size?: keyof typeof SIZES;
   disabled?: boolean;
@@ -161,14 +136,11 @@ export function Button({
   const denied = Boolean(permission && loaded && session && !session.permissions.includes(permission));
   const why = denied ? `Needs the "${permission}" permission. Your roles: ${session?.appRoles.join(", ") || "none"}.` : title;
   if (denied) disabled = true;
-  // Every variant is a solid fill: buttons are never transparent, and the
-  // text always contrasts the mode.
-  const look =
-    variant === "solid"
-      ? `${SOLID[tone]} border border-transparent hover:brightness-[1.08] active:brightness-95`
-      : variant === "outline"
-        ? `border bg-surface ${OUTLINE[tone]} hover:bg-raise active:brightness-95`
-        : `border border-transparent bg-raise ${QUIET[tone]} hover:brightness-[1.08] active:brightness-95`;
+  // Every button is a solid fill of its tone, whatever variant a caller names: buttons are never outlined or
+  // transparent (the owner's console rule), cancel and delete are solid red (`tone="err"`). `outline` and `quiet`
+  // are kept as names so older callers compile; they draw the same solid button. The neutral fill keeps a hairline
+  // so it stays visible on a raised surface.
+  const look = `${SOLID[tone]} border ${tone === "neutral" ? "border-line-strong" : "border-transparent"} hover:brightness-[1.08] active:brightness-95`;
   const base = `focusable inline-flex cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-[background-color,border-color,filter,opacity] duration-100 ease-[var(--ease-out)] select-none ${SIZES[size]} ${look} ${full ? "w-full" : ""} ${className}`;
 
   if (href) {

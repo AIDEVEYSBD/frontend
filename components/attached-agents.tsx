@@ -1,5 +1,4 @@
 "use client";
-import { useDoorOff } from "@/lib/use-doors";
 import { errorText } from "@/lib/api/client";
 import { Failure } from "./pending";
 
@@ -17,22 +16,19 @@ import {
   A2A_STEPS,
   PATHS,
   readA2AOrigin,
-  FRAMEWORKS,
   FRAMEWORK_BY_ID,
   LANGUAGES,
   MODE_META,
   RECORDED,
   SHOWN_ON,
   SNIPPETS,
-  isSnippetLanguage,
-  slugOf,
   type AgentLimits,
   type AttachMode,
   type AttachedAgent,
   type AttachedRow,
   type SnippetLanguage,
 } from "@/lib/attached";
-import { approveAttached, attachAgent, attachableTools, detachAgent, listAttached, setAttachedPolicy, type AttachedList, type AttachedPatch } from "@/lib/api/l2";
+import { approveAttached, attachableTools, detachAgent, listAttached, setAttachedPolicy, type AttachedList, type AttachedPatch } from "@/lib/api/l2";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 
@@ -41,11 +37,10 @@ import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/li
  *
  * The manual (the Python and TypeScript SDKs, or the gateway and broker
  * route for an agent whose code cannot change) sits behind "Show the code",
- * so the panel opens on the registry. Attaching, and a row's policy, open in
- * dialogs over it. The code renders with the id and key of whatever was just
- * attached, so the snippet on screen is the one to paste, and it opens by
- * itself when a key is minted; the key itself is shown once, on the panel. The
- * registry is every attached agent with its approval, its policy and its activity.
+ * so the panel opens on the registry. A row's policy opens in a dialog over
+ * it. Attaching is the onboarding wizard's (/onboarding), which shows the new
+ * agent's key once with the snippet to paste. The registry is every attached
+ * agent with its approval, its policy and its activity.
  *
  * An attachment waits for a second person's approval before its key works.
  * Until then its policy editor saves every field at once (and whoever saves
@@ -237,7 +232,6 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   /** Why the register's read failed, when it did: shown in place of the register and its counts. */
   const [unread, setUnread] = useState("");
   const [mode, setMode] = useState<AttachMode>("sdk");
-  const attachDoor = useDoorOff("POST", "/api/attached");
   const [language, setLanguage] = useState<SnippetLanguage>("python");
   const { session } = useSession();
   /** The install line, the snippets and the setup steps are folded away until asked for. */
@@ -248,15 +242,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   /** Where peers reach this platform over A2A (A2A_PUBLIC_URL), as `GET /api/a2a` answers it; read when the code is first shown. */
   const [a2a, setA2a] = useState<A2AOrigin>(null);
 
-  const [name, setName] = useState("");
-  const [framework, setFramework] = useState("langgraph");
-  const [owner, setOwner] = useState("");
-  const [cardUrl, setCardUrl] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [minted, setMinted] = useState<{ agent: AttachedAgent; key: string } | null>(null);
-  /** The attach form is open, over the panel. */
-  const [attaching, setAttaching] = useState(false);
   const [confirming, setConfirming] = useState("");
   /** A detach the platform refused or failed: the key is not revoked, and the row says why. */
   const [detachError, setDetachError] = useState<{ id: string; message: string } | null>(null);
@@ -414,56 +400,9 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     }
   };
 
-  const frameworks = useMemo(
-    () => (mode === "sdk" ? FRAMEWORKS.filter((f) => !f.a2aOnly) : [...FRAMEWORKS.filter((f) => f.a2aOnly), ...FRAMEWORKS.filter((f) => !f.a2aOnly)]),
-    [mode],
-  );
-  /* A framework implies a language; a mode narrows the frameworks. Both are
-     settled in the handlers, so nothing here is derived after the fact. */
-  const changeFramework = (id: string) => {
-    setFramework(id);
-    const lang = FRAMEWORK_BY_ID.get(id)?.language;
-    // Only a language a tested SDK exists in; otherwise the choice stands.
-    if (lang && isSnippetLanguage(lang)) setLanguage(lang);
-  };
-  const changeMode = (m: AttachMode) => {
-    setMode(m);
-    // Each mode opens on the kind of agent it is usually for: a coded one for
-    // the SDK, a configured product for A2A. Either can still pick the other.
-    const current = FRAMEWORK_BY_ID.get(framework);
-    if (m === "sdk" && (!current || current.a2aOnly)) changeFramework("langgraph");
-    if (m === "a2a" && (!current || !current.a2aOnly)) changeFramework("copilot-studio");
-  };
+  /* The snippet names a placeholder agent and key: an agent's own id and key are shown once, by the onboarding wizard. */
+  const ctx = useMemo(() => ({ agent: "my-agent", key: "", origin: machine ?? "" }), [machine]);
 
-  /* The snippet carries the agent just attached — or the one being typed. */
-  const ctx = useMemo(
-    () => ({
-      agent: minted?.agent.id ?? (name.trim() ? slugOf(name) || "my-agent" : "my-agent"),
-      key: minted?.key ?? "",
-      origin: machine ?? "",
-    }),
-    [minted, name, machine],
-  );
-
-  const attach = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const d = await attachAgent({ name, mode, framework, language, owner, card_url: cardUrl });
-      setMinted({ agent: d.agent as AttachedAgent, key: d.key });
-      // The key is shown on the panel, outside the dialog, so closing nothing can lose it; the snippet now carries the new agent's id and key: show it.
-      setAttaching(false);
-      setCode(true);
-      setName("");
-      setOwner("");
-      setCardUrl("");
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const detach = async (id: string) => {
     setDetaching(id);
@@ -478,7 +417,6 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     }
     setDetaching("");
     setConfirming("");
-    if (minted?.agent.id === id) setMinted(null);
     await load();
   };
 
@@ -497,7 +435,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     <div className="flex flex-col">
       {/* ── the way in ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
-        <Seg value={mode} onChange={changeMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />
+        <Seg value={mode} onChange={setMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />
         <span className="min-w-0 max-w-[62ch] text-[11px] leading-[1.5] text-faint">{MODE_META[mode].blurb}</span>
         <span className="grow" />
         <span className="tnum whitespace-nowrap text-[10.5px] text-ghost">
@@ -506,35 +444,13 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         <Button size="sm" variant="solid" tone="neutral" onClick={() => setCode(!code)}>
           {code ? "Hide the code" : "Show the code"}
         </Button>
-        <Button
-          size="sm"
-          variant="solid"
-          tone="ink"
-          permission="configure"
-          disabled={store === "db unreachable" || attachDoor.off}
-          title={attachDoor.why}
-          onClick={() => {
-            setError("");
-            setAttaching(true);
-          }}
-        >
-          Attach an agent
+        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/onboarding?kind=agent">
+          Onboard an agent
         </Button>
       </div>
 
-      {/* The key just minted, once: on the panel, so it outlives the dialog that asked for it. */}
-      {minted && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-line bg-ok-bg px-4 py-2">
-          <Status tone="ok">{minted.agent.name} attached</Status>
-          <Mono className="text-[11px] text-fg">{minted.key}</Mono>
-          <CopyButton text={minted.key} />
-          <span className="text-[10.5px] text-faint">Shown once. Works after someone else approves the attachment.</span>
-          <span className="grow" />
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => setMinted(null)}>Dismiss</Button>
-        </div>
-      )}
-      {/* Approve and Block refuse here; the attach dialog says its own refusal. */}
-      {error && !attaching && <p className="border-b border-line px-4 py-2 text-[11px] text-err">{error}</p>}
+      {/* Approve and Block refuse here. */}
+      {error && <p className="border-b border-line px-4 py-2 text-[11px] text-err">{error}</p>}
 
       {!code ? null : mode === "sdk" ? (
         <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -611,78 +527,6 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         </div>
       )}
 
-      {/* ── attach: a dialog over the panel ── */}
-      {attaching && (
-      <DrillModal
-        title="Attach a third-party agent"
-        subtitle="Its key is shown once, and works after someone else approves the attachment."
-        size="lg"
-        onClose={() => {
-          if (busy) return;
-          setAttaching(false);
-          setError("");
-        }}
-      >
-      <form
-        className="flex flex-wrap items-end gap-2 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!busy && name.trim()) attach();
-        }}
-      >
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Agent</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" className={`${control} w-[190px]`} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Attach over</span>
-          <span className="block w-[170px]">
-            <Pick value={mode} onChange={changeMode} options={MODES.map((m) => ({ value: m, label: MODE_META[m].label }))} aria-label="Attach over" />
-          </span>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Framework</span>
-          <span className="block w-[210px]">
-            <Pick value={framework} onChange={changeFramework} options={frameworks.map((f) => ({ value: f.id, label: f.label }))} aria-label="Framework" />
-          </span>
-        </label>
-        {mode === "sdk" ? (
-          <label className="flex flex-col gap-1">
-            <span className="text-[10.5px] text-ghost">Language</span>
-            <span className="block w-[140px]">
-              <Pick value={language} onChange={setLanguage} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} aria-label="Language" />
-            </span>
-          </label>
-        ) : (
-          <label className="flex min-w-0 grow flex-col gap-1">
-            <span className="text-[10.5px] text-ghost">Agent card URL</span>
-            <input value={cardUrl} onChange={(e) => setCardUrl(e.target.value)} placeholder="https://…/.well-known/agent.json" className={`${control} w-full min-w-[220px] font-mono text-[11px]`} />
-          </label>
-        )}
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Owner</span>
-          <input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Owning team" className={`${control} w-[160px]`} />
-        </label>
-        <Button type="submit" variant="solid" tone="ink" size="sm" permission="configure" disabled={!name.trim() || store === "db unreachable" || attachDoor.off} title={attachDoor.why} loading={busy}>
-          Attach
-        </Button>
-        <Button
-          size="sm"
-          variant="solid"
-          tone="err"
-          disabled={busy}
-          onClick={() => {
-            setAttaching(false);
-            setError("");
-          }}
-        >
-          Cancel
-        </Button>
-        {name.trim() && <Mono className="pb-1.5 text-[10.5px] text-ghost">id · {slugOf(name) || "—"}</Mono>}
-        {error && (<span className="basis-full text-[11px] text-err" role="alert">{error}</span>)}
-      </form>
-      </DrillModal>
-      )}
 
       {/* ── the registry: it fits its panel at 1280 px and up, long text wrapping and each row's actions stacking ── */}
       <TableScroll stack stickyFirst className={`af-list ${code ? "border-t border-line" : ""}`}>

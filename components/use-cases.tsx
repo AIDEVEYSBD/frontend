@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Status, Tag } from "./ui";
 import { Dialog } from "./overlays";
 import { Section } from "./section";
@@ -15,7 +15,9 @@ import { otherOffers } from "@/lib/workloads";
 import { WORKLOADS, ask, type Answer, type Door, type UseCase, type UseCaseChange, type UseCaseGate, type UseCaseList, type UseCaseState, type WorkloadList } from "@/lib/api/pending";
 
 /**
- * Use cases: the one place a use case is registered.
+ * Use cases: the register, and a use case for a workload this page lists.
+ * A new agent or application gets its use case in the onboarding wizard
+ * (/onboarding), which registers both and sends the use case for approval.
  *
  * A use case names who answers for it, the data classes it handles, how much
  * it may do on its own (one of the platform's autonomy tiers), the workload
@@ -110,6 +112,13 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const drill = useDrill();
+  // The section mounts after the page's own reads, so a link to `#use-cases` lands here once the list has answered.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current || answer === null) return;
+    landed.current = true;
+    if (window.location.hash === "#use-cases") document.getElementById("use-cases")?.scrollIntoView({ block: "start" });
+  }, [answer]);
 
   const connected = answer?.state === "ok";
   const rows = useMemo(() => {
@@ -150,9 +159,14 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
       hue="workloads"
       meta={connected ? `${rows.length.toLocaleString("en-GB")} registered${waiting ? ` · ${waiting.toLocaleString("en-GB")} awaiting approval` : ""}` : undefined}
       action={
-        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setRegistering(true)}>
-          Register a use case
-        </Button>
+        <span className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+            Register for a listed workload
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" href="/onboarding">
+            Onboard an agent or application
+          </Button>
+        </span>
       }
     >
       {notice && (

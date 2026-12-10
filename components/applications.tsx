@@ -1,40 +1,26 @@
 "use client";
-import { useDoorOff } from "@/lib/use-doors";
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  AUTONOMIES,
-  AUTONOMY_LABEL,
   CLASS_LABEL,
   GATEWAY_PATH,
-  SNIPPETS,
   activityOf,
   autonomyLabel,
-  createApplication,
   patchApplication,
   readRegister,
   type Activity,
   type Application,
   type AnswerMode,
   type ApplicationClass,
-  type Autonomy,
-  type BudgetPeriod,
-  type Minted,
   type Policy,
-  type PolicyWire,
 } from "@/lib/api/l4";
-import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
-import { errorText } from "@/lib/api/client";
 import { agentHref } from "@/lib/agent-link";
-import { useMachineOrigin, useSession } from "@/lib/use-session";
+import { useMachineOrigin } from "@/lib/use-session";
 import { machineAddress, machineLine } from "@/lib/site";
 import { GroupHeader } from "./page-tabs";
 import { Button, Mono, Status, TableScroll, Tag } from "./ui";
-import { Pick } from "./select";
-import { Code, CopyButton } from "./code";
-import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
-import { Checkbox, Field, Input, Textarea } from "./forms";
+import { DrillLink, RecordModal, useDrill } from "./drill";
 import { SearchBox } from "./filters";
 import { usePageFacts } from "./assistant";
 
@@ -42,10 +28,9 @@ import { usePageFacts } from "./assistant";
  * The applications register: the chatbots and RAG apps registered here, and
  * the agents deployed here beside them, in one list.
  *
- * A chatbot or RAG app is registered with its policy (the models it may
- * call, its data class, a rate per minute and a budget per period, a
- * chatbot's system prompt, a RAG app's knowledge stores) and gets a key,
- * shown once. It calls models through the gateway with that key, and the
+ * A chatbot or RAG app is onboarded through the onboarding wizard
+ * (/onboarding), which registers it with its policy and use case and shows
+ * its key once. It calls models through the gateway with that key, and the
  * gateway holds every call to the policy and journals it. A deployed agent
  * is listed here and governed on the Agents page; its calls are runs.
  *
@@ -108,9 +93,6 @@ export function Applications() {
   const [error, setError] = useState("");
   const [cls, setCls] = useState<ApplicationClass | "">("");
   const [q, setQ] = useState("");
-  const [connecting, setConnecting] = useState(false);
-  const connectDoor = useDoorOff("POST", "/api/applications");
-  const [minted, setMinted] = useState<Minted | null>(null);
   const [busy, setBusy] = useState("");
   const machine = useMachineOrigin();
   const gateway = machineAddress(machine, GATEWAY_PATH);
@@ -202,7 +184,7 @@ export function Applications() {
   return (
     <div className="min-h-full" data-hue="blue">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
-        <GroupHeader group="agents" tab="applications" actions={<Button size="sm" variant="solid" tone="ink" permission="configure" disabled={connectDoor.off} title={connectDoor.why} onClick={() => setConnecting(true)}>Register an application</Button>}>
+        <GroupHeader group="agents" tab="applications" actions={<Button size="sm" variant="solid" tone="ink" permission="configure" href="/onboarding?kind=application">Onboard an application</Button>}>
           Chatbots and RAG apps registered here, and the agents deployed here.
         </GroupHeader>
 
@@ -362,18 +344,6 @@ export function Applications() {
         <p className="pb-2 text-[10.5px] text-ghost">{gateway ? `Gateway: ${gateway}` : machineLine(machine, GATEWAY_PATH, "applications cannot reach the gateway")}</p>
       </div>
 
-      {connecting && (
-        <ConnectDialog
-          notBuilt={notBuilt}
-          onClose={() => setConnecting(false)}
-          onMinted={(m) => {
-            setMinted(m);
-            setConnecting(false);
-            load();
-          }}
-        />
-      )}
-      {minted && <MintedDialog minted={minted} onClose={() => setMinted(null)} />}
       {drill.element}
     </div>
   );
@@ -395,286 +365,5 @@ function RecordButton({ href, onOpen, children }: { href: string; onOpen: (href:
         {children}
       </Button>
     </span>
-  );
-}
-
-/* ═══════════════════ register ═══════════════════ */
-
-interface ConfigModel {
-  id: string;
-  label: string;
-  cleared_for: DataClass[];
-  price_in: number | null;
-  price_out: number | null;
-}
-
-/** The offered models with their clearance and prices (`GET /api/config`), and the knowledge stores (`GET /api/retrieval/access`). */
-function useChoices(): { models: ConfigModel[] | null; stores: string[] | null; error: string } {
-  const [models, setModels] = useState<ConfigModel[] | null>(null);
-  const [stores, setStores] = useState<string[] | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    const read = async (path: string) => {
-      const r = await fetch(path);
-      const d = await r.json().catch(() => null);
-      if (!r.ok || !d || d.error) throw new Error(errorText(d, r, "GET", path));
-      return d as Record<string, unknown>;
-    };
-    read("/api/config")
-      .then((d) => {
-        if (!live) return;
-        const list = Array.isArray(d.models) ? (d.models as Record<string, unknown>[]) : [];
-        setModels(
-          list.map((m) => ({
-            id: String(m.id),
-            label: String(m.label || m.id),
-            cleared_for: Array.isArray(m.cleared_for) ? (m.cleared_for as DataClass[]) : [],
-            price_in: typeof m.price_in === "number" ? m.price_in : null,
-            price_out: typeof m.price_out === "number" ? m.price_out : null,
-          })),
-        );
-      })
-      .catch((e: Error) => live && (setModels([]), setError(e.message)));
-    read("/api/retrieval/access")
-      .then((d) => live && setStores((Array.isArray(d.stores) ? (d.stores as Record<string, unknown>[]) : []).map((s) => String(s.id))))
-      .catch((e: Error) => live && (setStores([]), setError((x) => x || e.message)));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return { models, stores, error };
-}
-
-/** A number typed in a field: the number when it is one, else the text as typed, so the service refuses it in its own words. Empty is null. */
-const typed = (s: string): number | string | null => (s.trim() === "" ? null : Number.isFinite(Number(s.trim())) ? Number(s.trim()) : s.trim());
-
-function ConnectDialog({ notBuilt, onClose, onMinted }: { notBuilt: Record<string, string>; onClose: () => void; onMinted: (m: Minted) => void }) {
-  const { session } = useSession();
-  const { models: offered, stores, error: choicesError } = useChoices();
-  const [cls, setCls] = useState<"chatbot" | "rag">("chatbot");
-  const [name, setName] = useState("");
-  const [owner, setOwner] = useState<string | null>(null);
-  const [autonomy, setAutonomy] = useState<Autonomy | "">("");
-  const [dataClass, setDataClass] = useState<DataClass>("internal");
-  const [models, setModels] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [rate, setRate] = useState("");
-  const [amount, setAmount] = useState("");
-  const [period, setPeriod] = useState<BudgetPeriod>("month");
-  const [prompt, setPrompt] = useState("");
-  const [answers, setAnswers] = useState<AnswerMode>("text");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  // The accountable person starts as whoever registers it; they may name a team or someone else.
-  const ownerValue = owner ?? session?.email ?? "";
-  const toggleModel = (id: string) => setModels((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
-  const first = (id: string) => setModels((m) => [id, ...m.filter((x) => x !== id)]);
-  const toggleStore = (id: string) => setPicked((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-
-  const submit = async () => {
-    setBusy(true);
-    setError("");
-    const policy: Record<string, unknown> = {
-      models,
-      data_class: dataClass,
-      rate_per_minute: typed(rate),
-      budget: amount.trim() === "" ? null : { amount_usd: typed(amount), period },
-    };
-    if (cls === "chatbot") {
-      policy.system_prompt = prompt.trim();
-      policy.answers = answers;
-    } else policy.knowledge_stores = picked;
-    try {
-      onMinted(await createApplication({ name: name.trim(), class: cls, owner: ownerValue.trim(), autonomy: autonomy || null, policy: policy as PolicyWire }));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const unpricedPicked = models.filter((id) => {
-    const m = offered?.find((x) => x.id === id);
-    return m && (m.price_in === null || m.price_out === null);
-  });
-
-  return (
-    <DrillModal
-      title="Register an application"
-      subtitle="A chatbot or RAG app and its policy; the key is shown once."
-      onClose={onClose}
-      actions={
-        <Button variant="solid" tone="ink" size="sm" permission="configure" loading={busy} disabled={!name.trim()} onClick={submit}>Register and mint the key</Button>
-      }
-    >
-      <form
-        className="grid gap-4 p-4 md:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim() && !busy) submit();
-        }}
-      >
-        <Field label="Class" hint="A chatbot has a system prompt; a RAG app, knowledge stores.">
-          <Pick value={cls} onChange={setCls} options={[{ value: "chatbot", label: "Chatbot" }, { value: "rag", label: "RAG app" }]} size="md" aria-label="Class" />
-        </Field>
-        <Field label="Name" htmlFor="app-name">
-          <Input id="app-name" value={name} onChange={setName} />
-        </Field>
-        <Field label="Owner" htmlFor="app-owner" hint="The person or team accountable for what it answers.">
-          <Input id="app-owner" value={ownerValue} onChange={setOwner} />
-        </Field>
-        <Field label="Autonomy" hint={notBuilt.autonomy ? "Declared; checking it is not built." : "The tier declared for it."}>
-          <Pick value={autonomy} onChange={setAutonomy} options={[{ value: "" as Autonomy | "", label: "not declared" }, ...AUTONOMIES.map((a) => ({ value: a as Autonomy | "", label: AUTONOMY_LABEL[a] }))]} size="md" aria-label="Autonomy" />
-        </Field>
-        <Field label="Data class" hint="The most sensitive data it handles; calls go only to cleared models.">
-          <Pick value={dataClass} onChange={setDataClass} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} size="md" aria-label="Data class" />
-        </Field>
-        <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
-          <Field label="Rate per minute" htmlFor="app-rate">
-            <Input id="app-rate" value={rate} onChange={setRate} placeholder="no limit" mono />
-          </Field>
-          <Field label="Budget (USD)" htmlFor="app-budget">
-            <Input id="app-budget" value={amount} onChange={setAmount} placeholder="none" mono />
-          </Field>
-          <div className="col-span-2 pb-px sm:col-span-1 sm:w-24">
-            <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "a day" }, { value: "week", label: "a week" }, { value: "month", label: "a month" }]} size="md" aria-label="Budget period" />
-          </div>
-        </div>
-        <div className="flex flex-col gap-2 md:col-span-2">
-          <span className="text-[12.5px] font-medium text-mist">Models it may call</span>
-          <span className="text-[11.5px] leading-[1.5] text-faint">In order; chat uses the first.</span>
-          {offered === null && <span className="text-[11.5px] text-faint">Reading the offered models…</span>}
-          {offered?.length === 0 && !choicesError && <span className="text-[11.5px] text-warn">This deployment offers no model yet: offer one under Configuration, Models.</span>}
-          <div className="flex flex-col divide-y divide-line rounded-md border border-line">
-            {(offered ?? []).map((m) => {
-              const at = models.indexOf(m.id);
-              const cleared = m.cleared_for.includes(dataClass);
-              return (
-                <div key={m.id} className="flex flex-wrap items-center gap-3 px-3 py-1.5">
-                  <Checkbox checked={at >= 0} onChange={() => toggleModel(m.id)} aria-label={`Allow ${m.label}`} />
-                  <span className="flex min-w-0 grow flex-col">
-                    <span className="text-[12px] text-fg">
-                      {m.label}
-                      {at === 0 && <span className="ml-2 text-[10.5px] text-ok">chat uses this one</span>}
-                      {at > 0 && <span className="ml-2 text-[10.5px] text-faint">{at + 1}</span>}
-                    </span>
-                    <span className="text-[10.5px] text-faint">
-                      cleared for {m.cleared_for.join(", ")}
-                      {!cleared && <span className="text-warn"> · not cleared for {dataClass}</span>}
-                      {m.price_in === null || m.price_out === null ? <span className="text-warn"> · no price set</span> : ` · $${m.price_in} in · $${m.price_out} out per million tokens`}
-                    </span>
-                  </span>
-                  {at > 0 && (
-                    <Button size="sm" variant="quiet" onClick={() => first(m.id)}>
-                      Make first
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {amount.trim() !== "" && unpricedPicked.length > 0 && (
-            <span className="text-[11.5px] leading-[1.5] text-warn">With a budget, calls are refused on models with no price set: {unpricedPicked.join(", ")}.</span>
-          )}
-          <span className="text-[11.5px] leading-[1.5] text-faint">Budget periods are UTC calendar periods; a week starts Monday.</span>
-        </div>
-        {cls === "rag" ? (
-          <div className="flex flex-col gap-2 md:col-span-2">
-            <span className="text-[12.5px] font-medium text-mist">Knowledge stores</span>
-            <span className="text-[11.5px] leading-[1.5] text-faint">{notBuilt.retrieval ? "At least one; retrieval from them is not built." : "At least one."}</span>
-            {stores === null && <span className="text-[11.5px] text-faint">Reading the knowledge stores…</span>}
-            {stores?.length === 0 && !choicesError && <span className="text-[11.5px] text-warn">There is no knowledge store on this deployment yet.</span>}
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-              {(stores ?? []).map((s) => (
-                <Checkbox key={s} label={s} checked={picked.includes(s)} onChange={() => toggleStore(s)} />
-              ))}
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="md:col-span-2">
-              <Field label="System prompt (optional)" htmlFor="app-prompt" hint="Put first on every call; a reply that repeats it is withheld.">
-                <Textarea id="app-prompt" value={prompt} onChange={setPrompt} rows={4} />
-              </Field>
-            </div>
-            <Field label="Answers in the console's chat" hint={ANSWERS_HINT}>
-              <Pick value={answers} onChange={setAnswers} options={ANSWER_OPTIONS} size="md" aria-label="Answers in the console's chat" />
-            </Field>
-          </>
-        )}
-        {choicesError && <p className="text-[11.5px] text-err md:col-span-2" role="alert">{choicesError}</p>}
-        {error && (
-          <p className="text-[11.5px] text-err md:col-span-2" role="alert">
-            <span className="font-medium">Not registered.</span> {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2 md:col-span-2">
-          <Button variant="solid" tone="err" size="sm" onClick={onClose}>Cancel</Button>
-          <Button variant="solid" tone="ink" size="sm" type="submit" permission="configure" loading={busy} disabled={!name.trim()}>Register and mint the key</Button>
-        </div>
-      </form>
-    </DrillModal>
-  );
-}
-
-/* ═══════════════════ the key, once ═══════════════════ */
-
-function MintedDialog({ minted, onClose }: { minted: Minted; onClose: () => void }) {
-  const a = minted.application;
-  const [lang, setLang] = useState<"python" | "typescript">("python");
-  const machine = useMachineOrigin();
-  const gateway = machineAddress(machine, GATEWAY_PATH);
-  const ctx = { key: minted.key, model: a.policy.models[0] ?? "", base: gateway ?? "" };
-  return (
-    <DrillModal
-      title={`${a.name} registered`}
-      subtitle="Shown once."
-      onClose={onClose}
-      actions={<Button size="sm" variant="solid" tone="neutral" href={`/applications/${encodeURIComponent(a.id)}`}>Open the dashboard</Button>}
-    >
-      <div className="flex flex-col gap-4 p-4">
-        <div className="flex flex-wrap items-center gap-3 rounded-sm border border-ok-line bg-ok-bg px-3 py-2">
-          <Status tone="ok">key minted</Status>
-          <Mono className="break-all text-[11px] text-fg">{minted.key}</Mono>
-          <CopyButton text={minted.key} />
-          <span className="text-[10.5px] text-faint">Scoped to {a.id}.</span>
-        </div>
-        {minted.system_prompt && (
-          <p className="text-[11px] leading-[1.55] text-faint">
-            System prompt recorded as version {minted.system_prompt.version}
-            {minted.system_prompt.set_by ? `, signed ${minted.system_prompt.set_by}` : ""} ({minted.system_prompt.chars.toLocaleString("en-GB")} characters).
-          </p>
-        )}
-
-        <section className="flex flex-col overflow-hidden rounded-md border border-line">
-          <div className="flex items-center gap-2 border-b border-line bg-raise/55 px-3 py-2">
-            <span className="text-[12px] font-semibold">OpenAI SDK, pointed at the gateway</span>
-            {gateway && <Mono className="text-[10.5px] text-faint">{gateway}</Mono>}
-            <span className="grow" />
-            {gateway && (
-              <>
-                <span className="flex items-center rounded-md border border-line bg-canvas p-0.5">
-                  {(["python", "typescript"] as const).map((l) => (
-                    <button key={l} type="button" onClick={() => setLang(l)} className={`focusable rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium transition-colors ${lang === l ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}>
-                      {l === "python" ? "Python" : "TypeScript"}
-                    </button>
-                  ))}
-                </span>
-                <CopyButton text={SNIPPETS[lang](ctx)} />
-              </>
-            )}
-          </div>
-          {gateway ? (
-            <Code text={SNIPPETS[lang](ctx)} lang={lang} className="bg-raise/40" />
-          ) : (
-            <p className={`px-3 py-3 text-[11.5px] leading-[1.55] ${machine === undefined ? "text-faint" : "text-warn"}`}>
-              {machineLine(machine, GATEWAY_PATH, "applications cannot reach the gateway")}
-            </p>
-          )}
-        </section>
-      </div>
-    </DrillModal>
   );
 }

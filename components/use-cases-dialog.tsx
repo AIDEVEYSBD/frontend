@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui";
+import { GatesEditor } from "./onboarding/gates";
+import { gateProblems, gatesBody, type GateDraft } from "@/components/onboarding/logic";
 import { Field, Input } from "./forms";
 import { Pick, PickMany } from "./select";
 import { NotConnectedNote } from "./pending";
 import { BASELINE } from "@/lib/baseline-policies";
 import { TIERS } from "@/lib/api/l9";
-import { DATA_CLASSES, ask, type DataClass, type Door, type UseCase, type UseCaseGate, type UseCaseRegistration } from "@/lib/api/pending";
+import { DATA_CLASSES, ask, type DataClass, type Door, type UseCase, type UseCaseRegistration } from "@/lib/api/pending";
 
 /**
  * Registering a use case: who owns it, the data classes it handles, how much
@@ -28,23 +30,6 @@ export const TIER_CHOICES: { value: string; label: string; means: string }[] = T
 /** A tier as the platform names it: `L3 Conditional`. A value that is not a tier is shown as it came. */
 export const tierLabel = (tier: string): string => TIER_CHOICES.find((t) => t.value === tier)?.label ?? tier;
 
-const ON_TIMEOUT: { value: UseCaseGate["on_timeout"]; label: string }[] = [
-  { value: "escalate", label: "Escalate to another role" },
-  { value: "stop", label: "Stop the run" },
-];
-
-interface GateDraft {
-  key: number;
-  name: string;
-  approver_role: string;
-  threshold: string;
-  timeout: string;
-  on_timeout: UseCaseGate["on_timeout"];
-  escalate_to: string;
-}
-
-const minutesOf = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : 0);
-
 export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { value: string; label: string }[]; onDone: (registered: UseCase | null, name: string) => void; onClose: () => void }) {
   const [name, setName] = useState("");
   const [owner, setOwner] = useState("");
@@ -56,7 +41,6 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
   const [busy, setBusy] = useState(false);
   const [waits, setWaits] = useState<Door | null>(null);
   const [error, setError] = useState("");
-  const nextKey = useRef(1);
 
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -80,12 +64,9 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
     };
   }, []);
 
-  const addGate = () => setGates((g) => [...g, { key: nextKey.current++, name: "", approver_role: "", threshold: "", timeout: "", on_timeout: "escalate", escalate_to: "" }]);
-  const setGate = (key: number, patch: Partial<GateDraft>) => setGates((g) => g.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const tier = TIER_CHOICES.find((t) => t.value === autonomy);
 
-  const gateOk = (g: GateDraft) => Boolean(g.name.trim() && g.approver_role.trim() && g.threshold.trim() && minutesOf(g.timeout) > 0 && (g.on_timeout === "stop" || g.escalate_to.trim()));
-  const ready = Boolean(name.trim() && owner.trim() && classes.length && autonomy && workload) && gates.every(gateOk);
+  const ready = Boolean(name.trim() && owner.trim() && classes.length && autonomy && workload) && gates.every((g, i) => gateProblems(g, i).length === 0);
   const need = (missing: boolean, text: string) => (tried && missing ? text : undefined);
 
   const register = async () => {
@@ -97,14 +78,7 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
       data_classes: DATA_CLASSES.filter((c) => classes.includes(c)),
       autonomy,
       workload,
-      gates: gates.map((g) => ({
-        name: g.name.trim(),
-        approver_role: g.approver_role.trim(),
-        threshold: g.threshold.trim(),
-        timeout_minutes: minutesOf(g.timeout),
-        on_timeout: g.on_timeout,
-        ...(g.on_timeout === "escalate" ? { escalate_to: g.escalate_to.trim() } : {}),
-      })),
+      gates: gatesBody(gates),
     };
     setBusy(true);
     setWaits(null);
@@ -154,54 +128,7 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12.5px] font-semibold text-fg">Gates</span>
-              <span className="text-[11.5px] text-faint">where a run waits for a person</span>
-              <span className="grow" />
-              <Button size="sm" variant="solid" tone="neutral" onClick={addGate} disabled={busy}>
-                Add a gate
-              </Button>
-            </div>
-            {gates.length === 0 && <p className="text-[12px] leading-[1.5] text-faint">No gate: a run would never wait for a person.</p>}
-            {gates.map((g, i) => (
-              <div key={g.key} className="flex flex-col gap-3 rounded-md border border-line bg-canvas px-3 py-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11.5px] font-medium text-dim">Gate {i + 1}</span>
-                  <span className="grow" />
-                  <Button size="sm" variant="solid" tone="err" onClick={() => setGates((all) => all.filter((x) => x.key !== g.key))} disabled={busy}>
-                    Remove gate
-                  </Button>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Gate" error={need(!g.name.trim(), "Name the gate.")}>
-                    <Input value={g.name} onChange={(v) => setGate(g.key, { name: v })} disabled={busy} autoComplete="off" />
-                  </Field>
-                  <Field label="Approver role" error={need(!g.approver_role.trim(), "Name the role that answers it.")}>
-                    <Input value={g.approver_role} onChange={(v) => setGate(g.key, { approver_role: v })} disabled={busy} autoComplete="off" />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Threshold" error={need(!g.threshold.trim(), "Say what sends a run to this gate.")} hint={tried && !g.threshold.trim() ? undefined : "What sends a run to this gate, in plain words."}>
-                      <Input value={g.threshold} onChange={(v) => setGate(g.key, { threshold: v })} disabled={busy} autoComplete="off" />
-                    </Field>
-                  </div>
-                  <Field label="Timeout, in minutes" error={need(minutesOf(g.timeout) <= 0, "A whole number of minutes above zero.")}>
-                    <Input value={g.timeout} onChange={(v) => setGate(g.key, { timeout: v })} disabled={busy} autoComplete="off" />
-                  </Field>
-                  <Field label="If nobody answers in time" hint="Enforcement: Not built">
-                    <Pick size="md" aria-label="If nobody answers in time" value={g.on_timeout} onChange={(v) => setGate(g.key, { on_timeout: v })} options={ON_TIMEOUT} disabled={busy} />
-                  </Field>
-                  {g.on_timeout === "escalate" && (
-                    <div className="sm:col-span-2">
-                      <Field label="Escalate to" error={need(!g.escalate_to.trim(), "Name the role it escalates to.")} hint={tried && !g.escalate_to.trim() ? undefined : "Enforcement: Not built"}>
-                        <Input value={g.escalate_to} onChange={(v) => setGate(g.key, { escalate_to: v })} disabled={busy} autoComplete="off" />
-                      </Field>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+          <GatesEditor gates={gates} onChange={setGates} disabled={busy} showErrors={tried} />
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">

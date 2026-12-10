@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { hueFor } from "@/lib/hue";
+import { ShellPageHeader } from "./shell/header";
 
 /**
  * A card with a header, as the lifecycle and deliverables pages draw one.
@@ -51,21 +52,15 @@ export function Figures({ items }: { items: { k: string; v: ReactNode }[] }) {
   );
 }
 
-/** A page's title and, at most, one short line on what it is for. */
-export function PageHeader({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/**
+ * A page's title and, at most, one short line on what it is for: the shell's one page header
+ * (components/shell/header.tsx). `action` is the page's own controls at the right; `meta` sits beside the title.
+ */
+export function PageHeader({ title, children, action, meta }: { title: string; children?: ReactNode; action?: ReactNode; meta?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end gap-x-3 gap-y-3">
-      <div className="flex max-w-[86ch] min-w-0 flex-col gap-1.5">
-        <h1 className="text-[21px] font-semibold tracking-[-0.02em] break-words sm:text-[24px]">{title}</h1>
-        {children && <p className="text-[13px] leading-relaxed text-dim sm:text-[13.5px]">{children}</p>}
-      </div>
-      {action && (
-        <>
-          <span className="grow" />
-          <span className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{action}</span>
-        </>
-      )}
-    </header>
+    <ShellPageHeader title={title} meta={meta} actions={action}>
+      {children}
+    </ShellPageHeader>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -21,7 +22,6 @@ import { createPortal } from "react-dom";
 import { resolveHref, type CardKind } from "@/lib/assistant-cards";
 import { useAssistant } from "@/lib/use-assistant";
 import type { Permission } from "@/lib/permissions";
-import { InChatCard } from "./assistant-cards";
 import { Button, type Tone } from "./ui";
 
 /**
@@ -53,6 +53,19 @@ import { Button, type Tone } from "./ui";
  * click below is decided by the backdrop itself instead, and Escape by the
  * stack. The focus trap follows `Dialog` (components/overlays.tsx).
  */
+
+/* A record's card (the chatbot's card renderers and their actions) is a large part of the console's script; it is
+   loaded when a record modal first opens, not with every page that can open one. */
+const InChatCard = dynamic(() => import("./assistant-cards").then((m) => m.InChatCard), {
+  ssr: false,
+  loading: () => (
+    <div role="status" aria-label="Loading the record" className="flex flex-col gap-2 bg-surface p-4">
+      {[100, 82, 64].map((w, i) => (
+        <span key={i} aria-hidden className="af-pulse block h-3 rounded-xs bg-raise" style={{ width: `${w}%` }} />
+      ))}
+    </div>
+  ),
+});
 
 /* ═══════════════════ the stack ═══════════════════ */
 

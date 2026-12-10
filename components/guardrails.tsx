@@ -11,11 +11,9 @@ import { usePageFacts } from "./assistant";
 import { DOMAINS, EXECUTIVE_TAKEAWAY, GUARDRAILS } from "@/lib/data-guardrails";
 import { CLIENT_RESPONSIBILITIES, CONTROLS, FAMILIES, RESIDUAL_RISK, type Control } from "@/lib/guardrails";
 import type { WatchEvent } from "@/lib/guardrails-watch";
-import { GuardrailsWatch } from "./guardrails-watch";
 import { GroupHeader } from "./page-tabs";
 import { enforcementOf, servedReferences, useControls, type ServedFramework } from "@/lib/controls-status";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { ScreenerHealthLine } from "./screener-health";
 
 /**
  * The control register, and the framework it is assessed against.
@@ -48,8 +46,8 @@ function figure<T extends object>(row: T, key: keyof T & string): string {
   return typeof v === "number" ? String(v) : "—";
 }
 
-type View = "register" | "framework" | "watch";
-const VIEW_LABEL: Record<View, string> = { register: "The control catalogue", framework: "Data security guardrails", watch: "Injection and exfiltration watch" };
+type View = "register" | "framework";
+const VIEW_LABEL: Record<View, string> = { register: "The control catalogue", framework: "Data security guardrails" };
 
 /** Each platform family's colour: the Catalogue and Compliance tabs draw a family the same. */
 export const FAMILY_COLOR: Record<string, string> = {
@@ -114,13 +112,13 @@ export function Guardrails() {
     return () => { stop = true; };
   }, []);
 
+  // An old link to the watch (an application's dashboard: ?view=watch) lands on the watch's own page.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") === "watch") window.location.replace("/guardrails/watch");
+  }, []);
+
   // Arriving from a firing elsewhere in the console (a control's "Go to page"):
   // open that control's modal over the register.
-  // Arriving from an application's dashboard: open the watch.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("view") !== "watch") return;
-    return soon(() => setView("watch"));
-  }, []);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("control");
@@ -195,7 +193,7 @@ export function Guardrails() {
         actions={
           // On a phone the three views wrap to as many rows as they need, each a whole button: nothing scrolls out of view.
           <span className="flex max-w-full flex-wrap items-center rounded-md border border-line bg-canvas p-0.5" role="group" aria-label="Catalogue view">
-            {(["register", "framework", "watch"] as const).map((v) => (
+            {(["register", "framework"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -204,22 +202,17 @@ export function Guardrails() {
                 className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${view === v ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
               >
                 {VIEW_LABEL[v]}
-                {v === "watch" && data?.events?.length ? <span className="tnum ml-1.5 font-mono text-[10px] text-faint">{data.events.length}</span> : null}
               </button>
             ))}
           </span>
         }
       >
-        {view === "watch"
-          ? "Screener matches, taint-to-sink refusals and egress refusals from the run journals."
-          : view === "register"
-            ? `The ${CONTROLS.length} controls a deployment starts with.`
-            : "The framework used to assess data security."}
+        {view === "register" ? `The ${CONTROLS.length} controls a deployment starts with.` : "The framework used to assess data security."}
       </GroupHeader>
 
       {/* While the platform does not report the controls it applies (GET /api/controls), the page says so before anything else. */}
-      {status && status.state !== "ok" && view !== "watch" && <AnswerFailure answer={status} what="Whether each control is enforced could not be read" />}
-      {noRecord && answer && view !== "watch" && <AnswerFailure answer={answer} what="The record of control firings could not be read" />}
+      {status && status.state !== "ok" && <AnswerFailure answer={status} what="Whether each control is enforced could not be read" />}
+      {noRecord && answer && <AnswerFailure answer={answer} what="The record of control firings could not be read" />}
 
       {view === "register" && (
         <>
@@ -483,8 +476,6 @@ export function Guardrails() {
         </>
       )}
 
-      {view === "watch" && <ScreenerHealthLine />}
-      {view === "watch" && (noRecord && answer ? <AnswerFailure answer={answer} compact={false} what="The watch could not be read" /> : <GuardrailsWatch events={data ? data.events ?? [] : null} />)}
 
       {/* ── the open control, as a dialog rather than a card that grows ── */}
       {openControl && (

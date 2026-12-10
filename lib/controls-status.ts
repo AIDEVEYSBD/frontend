@@ -6,9 +6,11 @@ import { notBuiltOf } from "./not-built";
 
 /**
  * Whether this deployment enforces each control of the catalogue now, and how
- * often each has fired, as the platform answers `GET /api/controls`. Read once
- * per page load and shared by every screen that shows a control's status (the
- * Catalogue, the baseline policies, controls in force for one agent).
+ * often each has fired, as the platform answers `GET /api/controls`. Read
+ * afresh each time a screen that shows a control's status mounts (the
+ * Catalogue, the baseline policies, controls in force), and again when it asks;
+ * screens that mount together share the one read in flight. No answer is kept
+ * after it lands, so a state the service has since changed is never shown.
  *
  * Every figure is the answer's. A control the answer does not list is "not
  * reported"; an enforcement state given as null is "unknown", with the
@@ -63,9 +65,13 @@ export interface ServedFramework {
 
 export interface ControlStatus {
   id: string;
+  /** The control's title and family as the service names them; "" when its row leaves them out. */
+  title: string;
+  family: string;
   state: EnforcementState;
   why: string;
-  facts: { path: string; fact: string; holds: boolean | null; said: string }[];
+  /** `unused`: the service lists the path but judged nothing on it, because no workload is on it. */
+  facts: { path: string; fact: string; holds: boolean | null; said: string; unused: boolean }[];
   fired: number | null;
   /** Why the count is not known, when `fired` is null. */
   firedWhy: string;
@@ -107,43 +113,58 @@ function frameworksOf(v: unknown): ServedFramework[] | null {
 
 const STATES = new Set(["enforced", "partly", "not_enforced"]);
 
+/**
+ * A path the service marks unused (no workload is on it) was not judged, so every fact on that path is read as not
+ * judged, not only the one the service marked: a fact there that "holds" holds for nobody.
+ */
+export function withUnusedPaths<F extends { path: string; unused: boolean }>(facts: F[]): F[] {
+  const unusedPaths = new Set(facts.filter((f) => f.unused && f.path).map((f) => f.path));
+  return facts.map((f) => (f.unused || !unusedPaths.has(f.path) ? f : { ...f, unused: true }));
+}
+
 function statusOf(v: unknown): ControlStatus | null {
   const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   if (!o || typeof o.id !== "string" || !o.id) return null;
   const e = o.enforcement && typeof o.enforcement === "object" ? (o.enforcement as Record<string, unknown>) : {};
   const state = typeof e.state === "string" && STATES.has(e.state) ? (e.state as EnforcementState) : null;
   const why = typeof e.why === "string" && e.why ? e.why : state === null ? "the answer gives no reason" : "";
-  const facts = (Array.isArray(e.facts) ? e.facts : [])
-    .filter((f): f is Record<string, unknown> => Boolean(f) && typeof f === "object")
-    .map((f) => ({ path: String(f.path ?? ""), fact: String(f.fact ?? ""), holds: f.holds === true ? true : f.holds === false ? false : null, said: String(f.said ?? "") }));
+  const facts = withUnusedPaths(
+    (Array.isArray(e.facts) ? e.facts : [])
+      .filter((f): f is Record<string, unknown> => Boolean(f) && typeof f === "object")
+      .map((f) => ({ path: String(f.path ?? ""), fact: String(f.fact ?? ""), holds: f.holds === true ? true : f.holds === false ? false : null, said: String(f.said ?? ""), unused: f.unused === true })),
+  );
   const fired = typeof o.firings === "number" && Number.isFinite(o.firings) ? o.firings : null;
   const firedWhy = fired !== null ? "" : typeof o.firings_why === "string" && o.firings_why ? o.firings_why : typeof o.evidence === "string" && o.evidence ? o.evidence : "the answer gives no reason";
-  return { id: o.id, state, why, facts, fired, firedWhy, references: referencesOf(o.references) };
+  return { id: o.id, title: text(o.title), family: text(o.family), state, why, facts, fired, firedWhy, references: referencesOf(o.references) };
 }
 
-let shared: Promise<ControlsRead> | null = null;
+/** The read in flight, shared by every screen that asks while it is out; dropped as soon as it lands. */
+let inFlight: Promise<ControlsRead> | null = null;
 
 export function readControls(): Promise<ControlsRead> {
-  shared ??= ask<unknown>("controls").then((a): ControlsRead => {
-    if (a.state !== "ok") return a;
-    const body = a.data && typeof a.data === "object" ? (a.data as Record<string, unknown>) : {};
-    if (!Array.isArray(body.controls)) return { state: "error", message: "GET /api/controls answered without a list of controls" };
-    const byId = new Map<string, ControlStatus>();
-    for (const row of body.controls) {
-      const st = statusOf(row);
-      if (st) byId.set(st.id, st);
-    }
-    return { state: "ok", byId, notBuilt: notBuiltOf(body), frameworks: frameworksOf(body.frameworks) };
-  });
-  void shared.then((r) => {
-    // A failed read is asked again by the next screen that needs it; a good one (or "not built") stays for the page's life.
-    if (r.state === "error") shared = null;
-  });
-  return shared;
+  inFlight ??= ask<unknown>("controls")
+    .then((a): ControlsRead => {
+      if (a.state !== "ok") return a;
+      const body = a.data && typeof a.data === "object" ? (a.data as Record<string, unknown>) : {};
+      if (!Array.isArray(body.controls)) return { state: "error", message: "GET /api/controls answered without a list of controls" };
+      const byId = new Map<string, ControlStatus>();
+      for (const row of body.controls) {
+        const st = statusOf(row);
+        if (st) byId.set(st.id, st);
+      }
+      return { state: "ok", byId, notBuilt: notBuiltOf(body), frameworks: frameworksOf(body.frameworks) };
+    })
+    .finally(() => {
+      inFlight = null;
+    });
+  return inFlight;
 }
 
-/** The controls answer, or null while it is being read. */
-export function useControls(): ControlsRead | null {
+/**
+ * The controls answer, read when the screen mounts and again whenever `tick` changes; null only while the first read
+ * is out (a later read keeps the last answer on screen until the new one lands).
+ */
+export function useControls(tick = 0): ControlsRead | null {
   const [got, setGot] = useState<ControlsRead | null>(null);
   useEffect(() => {
     let live = true;
@@ -151,18 +172,18 @@ export function useControls(): ControlsRead | null {
     return () => {
       live = false;
     };
-  }, []);
+  }, [tick]);
   return got;
 }
 
 /** One control's enforcement in words and tone, from the answer only; null while the answer is not in. */
-export function enforcementOf(read: ControlsRead | null, id: string): { label: string; tone: "ok" | "neutral" | "warn"; why: string; state: EnforcementState | "absent" } | null {
+export function enforcementOf(read: ControlsRead | null, id: string): { label: string; tone: "ok" | "warn" | "err"; why: string; state: EnforcementState | "absent" } | null {
   if (!read || read.state !== "ok") return null;
   const st = read.byId.get(id);
   if (!st) return { label: "not reported", tone: "warn", why: "The platform's answer does not list this control.", state: "absent" };
   if (st.state === "enforced") return { label: "enforced now", tone: "ok", why: st.why, state: st.state };
   if (st.state === "partly") return { label: "partly enforced", tone: "warn", why: st.why, state: st.state };
-  if (st.state === "not_enforced") return { label: "not enforced", tone: "neutral", why: st.why, state: st.state };
+  if (st.state === "not_enforced") return { label: "not enforced", tone: "err", why: st.why, state: st.state };
   return { label: "unknown", tone: "warn", why: st.why, state: null };
 }
 
@@ -178,4 +199,31 @@ export function servedReferences(read: ControlsRead | null, id: string): { refs:
   if (!st) return { refs: null, why: "the platform's answer does not list this control" };
   if (st.references === null) return { refs: null, why: "the platform's answer carries no references for it" };
   return { refs: st.references };
+}
+
+/** One group of the deployment's controls by what the service says of their enforcement. */
+export interface InForceGroup {
+  id: "enforced" | "partly" | "not_enforced" | "unknown" | "absent";
+  label: string;
+  tone: "ok" | "warn" | "neutral" | "err";
+  ids: string[];
+}
+
+/**
+ * Every control in groups by the service's own state: enforced, partly, not enforced, unknown (the service gave no
+ * state), and not reported (in the console's catalogue but absent from the answer). Only the service's `enforced`
+ * lands in the green group; nothing is inferred. Ids keep the answer's order, then the catalogue's.
+ */
+export function inForceGroups(byId: ReadonlyMap<string, Pick<ControlStatus, "state">>, catalogue: readonly string[]): InForceGroup[] {
+  const groups: InForceGroup[] = [
+    { id: "enforced", label: "Enforced now", tone: "ok", ids: [] },
+    { id: "partly", label: "Partly enforced", tone: "warn", ids: [] },
+    { id: "not_enforced", label: "Not enforced", tone: "err", ids: [] },
+    { id: "unknown", label: "Unknown", tone: "warn", ids: [] },
+    { id: "absent", label: "Not reported", tone: "err", ids: [] },
+  ];
+  const at = (id: InForceGroup["id"]) => groups.find((g) => g.id === id)!.ids;
+  for (const [id, st] of byId) at(st.state ?? "unknown").push(id);
+  for (const id of catalogue) if (!byId.has(id)) at("absent").push(id);
+  return groups;
 }

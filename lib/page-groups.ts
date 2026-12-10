@@ -1,13 +1,13 @@
 /**
- * Pages that are one place in the navigation and several tabs on screen.
+ * Pages that are one place and several tabs, as the console drew them before the navigation map (components/shell/nav.ts).
  *
- * Each tab keeps its own address, so every link that already points at a page
- * still lands on it; the navigation shows the group once, and the header
- * every member page draws (components/page-tabs.tsx) carries the group's
- * name and the tabs. A tab with `param` carries the header's subject in that
- * query parameter (an agent's pages: the same agent on every tab). A group
- * whose tabs are views of one page writes the view into each tab's address
- * (Configuration: `/configuration?tab=models`).
+ * The navigation and its tabs now come from components/shell/nav.ts: on a page in one of its areas the shell draws the area's
+ * pages as tabs and `GroupHeader` (components/page-tabs.tsx) draws no tabs of its own. These groups still give the
+ * tabs of the pages outside the navigation (an agent's pages, Quality), and their ids stay because about two dozen
+ * pages name them in `<GroupHeader group=... tab=...>`. New pages do not add groups here.
+ *
+ * A tab with `param` carries the header's subject in that query parameter (an agent's pages: the same agent on every
+ * tab).
  */
 
 export interface PageTab {

@@ -1,0 +1,225 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button, Mono, Tag } from "../ui";
+import { Field, Input } from "../forms";
+import { Chips, type Chip } from "../filters";
+import { DrillModal } from "../drill";
+import { explain, probe, readDecisions, sentenceOf, type Decision, type Explained, type Read } from "@/lib/api/access-ui";
+import { stamp } from "@/lib/when";
+import { AccessPage, Answered, Fact, NotAvailable, Problem, RowOpen } from "./parts";
+
+/**
+ * The decision log: authorization decisions the service logged (every refusal, every change, every external check
+ * and token), newest first, a page of 100 at a time with "Older" from the service's cursor. A row opens the decision
+ * in a modal. "Explain a decision" asks the service why it would decide as it would, without acting.
+ */
+export function DecisionsView() {
+  const [allowed, setAllowed] = useState<"" | "true" | "false">("");
+  const [pages, setPages] = useState<Decision[][]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [read, setRead] = useState<Read<unknown> | null>(null);
+  const [more, setMore] = useState(false);
+  const [open, setOpen] = useState<Decision | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  /** Whether the service serves "explain": the button stays off, saying why, until the probe answers it does. */
+  const [explainDoor, setExplainDoor] = useState<Awaited<ReturnType<typeof probe>> | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    probe("explain").then((r) => live && setExplainDoor(r));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const explainOff = explainDoor?.state !== "served";
+  const explainWhy = !explainDoor ? "Checking whether the service explains decisions…" : explainDoor.state === "served" ? undefined : sentenceOf(explainDoor);
+
+  useEffect(() => {
+    let live = true;
+    readDecisions({ allowed: allowed || undefined, limit: 100 }).then((r) => {
+      if (!live) return;
+      setRead(r);
+      if (r.state === "ok") {
+        setPages([r.data.decisions]);
+        setNext(r.data.next);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [allowed]);
+
+  const older = async () => {
+    if (!next) return;
+    setMore(true);
+    const r = await readDecisions({ allowed: allowed || undefined, limit: 100, before: next });
+    setMore(false);
+    if (r.state === "ok") {
+      setPages((p) => [...p, r.data.decisions]);
+      setNext(r.data.next);
+    } else setRead(r);
+  };
+
+  const rows = pages.flat();
+  const chips: Chip[] = [
+    { value: "", label: "All", active: allowed === "" },
+    { value: "false", label: "Refused", active: allowed === "false", tone: "err" },
+    { value: "true", label: "Allowed", active: allowed === "true", tone: "ok" },
+  ];
+  return (
+    <AccessPage
+      title="Decisions"
+      line="Every refusal, change and external check, newest first."
+      actions={
+        <span title={explainWhy} data-explain={explainOff ? "off" : "on"}>
+          <Button size="sm" variant="solid" tone="ink" disabled={explainOff} title={explainWhy} onClick={() => setExplaining(true)}>
+            Explain a decision
+          </Button>
+        </span>
+      }
+    >
+      <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
+        <div className="border-b border-line px-4 py-2">
+          <Chips
+            items={chips}
+            onToggle={(v) => {
+              setRead(null);
+              setAllowed(v as typeof allowed);
+            }}
+          />
+        </div>
+        <div className={read?.state === "ok" ? "" : "p-3"}>
+          <Answered read={read} what="The decision log could not be read" compact>
+            {() =>
+              !rows.length ? (
+                <p className="px-4 py-3 text-[12px] text-dim">No decision is logged{allowed ? " with this outcome" : ""}.</p>
+              ) : (
+                <div className="af-scroll-x">
+                  <table className="w-full border-collapse text-[12px]">
+                    <thead>
+                      <tr className="border-b border-line text-left text-[10.5px] text-faint">
+                        <th className="px-4 py-2 font-medium">When</th>
+                        <th className="px-4 py-2 font-medium">Who</th>
+                        <th className="px-4 py-2 font-medium">App</th>
+                        <th className="px-4 py-2 font-medium">Action</th>
+                        <th className="px-4 py-2 font-medium">Where</th>
+                        <th className="px-4 py-2 font-medium">Via</th>
+                        <th className="px-4 py-2 font-medium">Outcome</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((d) => (
+                        <tr key={d.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/50" onClick={() => setOpen(d)}>
+                          <td className="tnum px-4 py-2 whitespace-nowrap text-dim">
+                            <RowOpen label={`Open the decision on ${d.action} for ${d.principal.label}`} onOpen={() => setOpen(d)}>
+                              {d.at ? stamp(d.at, { zone: false }) : "—"}
+                            </RowOpen>
+                          </td>
+                          <td className="px-4 py-2 text-fg">{d.principal.label}</td>
+                          <td className="px-4 py-2 text-dim">{d.app ?? "—"}</td>
+                          <td className="px-4 py-2">
+                            <Mono className="text-[11.5px]">{d.action}</Mono>
+                          </td>
+                          <td className="px-4 py-2 text-dim">{d.resource ? `${d.resource.kind} ${d.resource.id}` : (d.scope ?? "anywhere")}</td>
+                          <td className="px-4 py-2 text-dim">{d.via ?? "—"}</td>
+                          <td className="px-4 py-2">{d.allowed ? <Tag tone="ok">allowed</Tag> : <Tag tone="err">refused</Tag>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {next && (
+                    <div className="flex justify-center border-t border-line p-2">
+                      <Button size="sm" variant="solid" tone="neutral" loading={more} onClick={older}>
+                        Older
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )
+            }
+          </Answered>
+        </div>
+      </section>
+      {open && (
+        <DrillModal title={`${open.allowed ? "Allowed" : "Refused"}: ${open.action}`} subtitle={`${open.principal.label} · ${open.principal.kind}`} size="md" onClose={() => setOpen(null)}>
+          <div className="p-4">
+            <Fact k="When">{open.at ? stamp(open.at) : "unknown"}</Fact>
+            <Fact k="App">{open.app ?? "—"}</Fact>
+            <Fact k="Scope">{open.scope ?? "anywhere"}</Fact>
+            {open.resource && <Fact k="Resource">{`${open.resource.kind} ${open.resource.id}`}</Fact>}
+            <Fact k="Reason">{open.reason ?? "the log gives none"}</Fact>
+            <Fact k="Grants">{open.grants.length ? open.grants.map((g) => <Mono key={g} className="mr-1 text-[11px]">{g}</Mono>) : "none"}</Fact>
+            <Fact k="Via">{open.via ?? "—"}</Fact>
+            {open.method && open.path && (
+              <Fact k="Request">
+                <Mono className="text-[11px]">
+                  {open.method} {open.path}
+                </Mono>
+              </Fact>
+            )}
+            {open.skipped ? <Fact k="Folded in">{`${open.skipped} like it in the minute before`}</Fact> : null}
+          </div>
+        </DrillModal>
+      )}
+      {explaining && <ExplainDialog onClose={() => setExplaining(false)} />}
+    </AccessPage>
+  );
+}
+
+function ExplainDialog({ onClose }: { onClose: () => void }) {
+  const [principal, setPrincipal] = useState("");
+  const [app, setApp] = useState("saros");
+  const [action, setAction] = useState("");
+  const [kind, setKind] = useState("");
+  const [id, setId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState<Read<Explained> | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setAnswer(await explain({ principal: principal.trim(), app: app.trim(), action: action.trim(), resource_kind: kind.trim() || undefined, resource_id: id.trim() || undefined }));
+    setBusy(false);
+  };
+  return (
+    <DrillModal title="Explain a decision" subtitle="Why the service would decide as it would; nothing is done." size="md" onClose={onClose}>
+      <div className="flex flex-col gap-3 p-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Principal">
+            <Input value={principal} onChange={setPrincipal} mono />
+          </Field>
+          <Field label="App">
+            <Input value={app} onChange={setApp} mono />
+          </Field>
+          <Field label="Action">
+            <Input value={action} onChange={setAction} placeholder="approve" mono />
+          </Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Resource kind" hint="Optional.">
+            <Input value={kind} onChange={setKind} placeholder="workload" mono />
+          </Field>
+          <Field label="Resource id">
+            <Input value={id} onChange={setId} mono />
+          </Field>
+        </div>
+        {answer?.state === "unavailable" && <NotAvailable read={answer} compact />}
+        {answer?.state === "error" && <Problem message={answer.message} />}
+        {answer?.state === "ok" && (
+          <div className="rounded-md border border-line p-3">
+            <Fact k="Decision">{answer.data.allowed === null ? "not given" : answer.data.allowed ? <Tag tone="ok">allowed</Tag> : <Tag tone="err">refused</Tag>}</Fact>
+            <Fact k="Reason">{answer.data.reason ?? "none given"}</Fact>
+            <Fact k="Grants">{answer.data.grants.length ? answer.data.grants.join(", ") : "none"}</Fact>
+          </div>
+        )}
+        <span className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+            Close
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" loading={busy} disabled={!principal.trim() || !app.trim() || !action.trim()} onClick={go}>
+            Explain
+          </Button>
+        </span>
+      </div>
+    </DrillModal>
+  );
+}

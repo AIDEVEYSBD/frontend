@@ -12,6 +12,7 @@ import { Deadline, EvidencePanel, GateFields, GateMeta, ShapeTag, SignerLine, Ve
 import { ReportGateDeliverables } from "./deliverables";
 import { NotConnectedNote } from "./pending";
 import { useDoorBuilt } from "@/lib/use-doors";
+import { DrillModal } from "./drill";
 
 /**
  * Answering a gate, from the console.
@@ -103,11 +104,14 @@ function settle(g: Gate, d: Draft, decision?: boolean): { answer?: Answer; error
 
 export function ApproveDialog({
   gates,
+  href,
   onClose,
   onAnswered,
 }: {
   /** One gate, or several of one agent and shape to answer together. */
   gates: Gate[];
+  /** The page the gate's run has, for the modal's secondary "Go to page"; none when opened from that page. */
+  href?: string;
   onClose: () => void;
   onAnswered: () => void;
 }) {
@@ -159,9 +163,25 @@ export function ApproveDialog({
   const done = Boolean(results?.some((r) => r.ok || r.state === "closed"));
   const word = (approved: boolean) => (approved ? "Approved" : "Refused");
 
-  const submit = async (decision?: boolean) => {
+  const submit = async (decision?: boolean, abort = false) => {
     setFailure("");
     setResults(null);
+    if (abort) {
+      // Refusing a form or verdicts gate aborts it, with the note as the reason: the run fails naming the gate.
+      setBusy("refuse");
+      setLabels({ "*": "Refused" });
+      try {
+        const reason = draft.note.trim();
+        const r = await answerGate(gate.run, { aborted: true, ...(reason ? { reason } : {}) } as unknown as Answer, reason);
+        setResults([r]);
+        if (r.ok || r.state === "closed") onAnswered();
+      } catch (e) {
+        setFailure((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
     // Validate everything before anything is sent: a batch half-answered is
     // worse than one refused whole.
     const shared = settle(gate, draft, decision);
@@ -253,23 +273,21 @@ export function ApproveDialog({
   const wide = gate.shape !== "decision" || batch;
 
   return (
-    // On a phone the dialog takes the screen less 8px a side, with its own scroll; the footer's buttons stay in view.
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/70 p-2 sm:p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={batch ? `Answer ${gates.length} gates on ${gate.agent}` : `Answer the gate on ${gate.agent}`}
-        onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-lg border border-line bg-surface elev-3 af-pop sm:max-h-[88vh] ${wide ? "sm:w-[min(860px,94vw)]" : "sm:w-[min(560px,94vw)]"}`}
-      >
-        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+    <DrillModal
+      title={
+        <span className="flex flex-wrap items-center gap-2">
           <Status tone="warn">{batch ? `${gates.length} gates` : "gate"}</Status>
-          <span className="min-w-0 grow text-[13px] font-semibold break-words">{gate.agent}</span>
+          <span className="min-w-0 break-words">{batch ? `Answer ${gates.length} gates on ${gate.agent}` : `Answer the gate on ${gate.agent}`}</span>
           <ShapeTag shape={gate.shape} />
-          {!batch && <Mono className="min-w-0 text-[10px] break-all text-ghost">{gate.node}</Mono>}
-        </header>
-
-        <div className="min-h-0 grow overflow-y-auto">
+        </span>
+      }
+      subtitle={!batch ? <Mono className="text-[10px] break-all text-ghost">{gate.node}</Mono> : undefined}
+      href={href}
+      size={wide ? "lg" : "md"}
+      onClose={onClose}
+    >
+      <div className="flex min-h-full flex-col">
+        <div className="grow">
           <p className="border-b border-line px-4 py-3 text-[11.5px] leading-[1.6] text-faint">{gate.asks || "The workflow paused here for a person."}</p>
 
           {/* A report gate (L8, second round): the deliverables it names, so the reviewer sees what they approve. */}
@@ -461,7 +479,8 @@ export function ApproveDialog({
           )}
         </div>
 
-        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+        {/* The answer's buttons stay in view at the foot of the scrolling body. */}
+        <div className="sticky bottom-0 flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3">
           {gate.shape === "decision" && batch && count.shared === 0 ? (
             <Button size="sm" variant="solid" tone="ink" permission="approve" loading={busy === "submit"} disabled={Boolean(busy) || done || !access.ok} onClick={() => submit()}>
               Send the {count.own} answers given on their own
@@ -477,19 +496,22 @@ export function ApproveDialog({
               {batch && count.own > 0 && <span className="text-[11px] text-faint">and {count.own} on their own</span>}
             </>
           ) : (
-            <Button size="sm" variant="solid" tone="ink" permission="approve" loading={busy === "submit"} disabled={Boolean(busy) || done || !access.ok} onClick={() => submit()}>
-              {gate.shape === "form" ? (batch ? `Submit ${gates.length} answers` : "Submit answer") : batch ? `Record verdicts on ${gates.length} gates` : "Record verdicts"}
-            </Button>
+            <>
+              <Button size="sm" variant="solid" tone="ink" permission="approve" loading={busy === "submit"} disabled={Boolean(busy) || done || !access.ok} onClick={() => submit()}>
+                {gate.shape === "form" ? (batch ? `Submit ${gates.length} answers` : "Submit answer") : batch ? `Record verdicts on ${gates.length} gates` : "Record verdicts"}
+              </Button>
+              {!batch && (
+                <Button size="sm" variant="solid" tone="err" permission="approve" loading={busy === "refuse"} disabled={Boolean(busy) || done || !access.ok || (!declaresNote(gate) && !draft.note.trim())} onClick={() => submit(undefined, true)}>
+                  Refuse
+                </Button>
+              )}
+            </>
           )}
           {!access.ok && <span className="min-w-0 text-[11px] leading-[1.4] text-err">{access.reason}</span>}
           {draft.errors.decision && <span className="text-[11px] text-err">{draft.errors.decision}</span>}
-          <span className="grow" />
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
-            {done ? "Close" : "Cancel"}
-          </Button>
-        </footer>
+        </div>
       </div>
-    </div>
+    </DrillModal>
   );
 }
 

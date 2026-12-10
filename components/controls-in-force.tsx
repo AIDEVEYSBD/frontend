@@ -442,7 +442,8 @@ export function ControlsInForce({ agent }: { agent: string }) {
           {tiers.state === "ok" && tier && (
             <>
               <span className="flex flex-wrap items-center gap-2">
-                <Status tone={tier.problem ? "warn" : tier.met ? "ok" : "err"}>{tier.problem ? "cannot be judged" : tier.met ? "meets its tier" : `${tier.missing.length} missing`}</Status>
+                {/* Green only when the service judged every requirement met: one not judged yet is not a pass. */}
+                <Status tone={tier.problem ? "warn" : !tier.met ? "err" : tier.pending.length ? "queue" : "ok"}>{tier.problem ? "cannot be judged" : !tier.met ? `${tier.missing.length} missing` : tier.pending.length ? `${tier.pending.length} not judged yet` : "meets its tier"}</Status>
                 <span className="text-[11.5px] leading-[1.55] text-dim">{tierLine(tier, tiers.data.requirements)}</span>
               </span>
               {tier.requires.length > 0 && (

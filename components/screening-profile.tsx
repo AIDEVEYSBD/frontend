@@ -6,18 +6,23 @@ import { setAttachedPolicy, type AttachedPatch } from "@/lib/api/l2";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 import type { AttachedRow } from "@/lib/attached";
+import { soon } from "@/lib/soon";
 import { Button } from "./ui";
-import { Switch } from "./forms";
+import { MODE_LABEL, MONITOR_RULE, MODE_HIDDEN_FROM_REVIEW, SCREENING_MODES, modeNotApplied, modeOf, reviewShowsMode, type ScreeningMode } from "@/lib/api/security-ui";
+import { useServed } from "./security/area";
 import { Failure } from "./pending";
 import { ChangeLink, ProposalNote } from "./policy";
 
 /**
- * An attached agent's screening profile: which named screening controls its
- * policy turns from block into flag (recorded on the run and passed), or
- * `screening_off`, which asks no screener for it at all (each call recorded as
- * `screening.off`). The controls, and which may be softened, are the service's
- * list (`GET /api/attached/screening-controls`); only child safety is never
- * softened.
+ * An attached agent's screening: its mode (enforce, or monitor: blocks are applied as flags while every verdict is
+ * still screened, recorded and alerted on) and its profile, the named screening controls its policy turns from block
+ * into flag. The controls, and which may be softened, are the service's list (`GET /api/attached/screening-controls`);
+ * only child safety is never softened.
+ *
+ * The mode is the workload register's (GET /api/workloads/register/{id}, `screening_mode`, resolved by the service).
+ * A service that does not serve the register, or states no mode, does not offer monitoring mode: no mode switch is
+ * shown, and an agent still carrying the legacy `screening_off` (which on such a service asks no screener at all) is
+ * shown as such, with the one change allowed, turning screening back on.
  *
  * Before the attachment is approved the profile saves at once
  * (`PATCH /api/attached`, and whoever saves it cannot approve the agent);
@@ -34,11 +39,16 @@ const same = (a: Screening, b: Screening) => JSON.stringify(flagsOnly(a)) === JS
 export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored = useMemo(() => screeningOf((agent as AttachedRow & { screening?: unknown }).screening), [agent]);
   const storedOff = agent.screening_off === true;
+  const registered = useServed<{ screening_mode?: unknown }>("registerOne", {}, { id: agent.id });
+  const storedMode = registered.served?.state === "ok" ? modeOf(registered.served.data?.screening_mode) : null;
+  /** The mode as edited; null follows the stored policy. */
+  const [modeDraft, setModeDraft] = useState<ScreeningMode | null>(null);
+  const mode = modeDraft ?? storedMode;
   const [list, setList] = useState<ScreeningControls | null>(null);
   const [unread, setUnread] = useState("");
   const [draft, setDraft] = useState<Screening>(stored);
-  /** The switch as edited; null follows the stored policy. */
-  const [offDraft, setOffDraft] = useState<boolean | null>(null);
+  /** Turning the legacy switch back off (screening on again), on a service that states no mode; null leaves it. */
+  const [offDraft, setOffDraft] = useState<false | null>(null);
   const off = offDraft ?? storedOff;
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState("");
@@ -47,7 +57,7 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
   const [proposed, setProposed] = useState<PolicyChange | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => setDraft(stored), [stored]);
+  useEffect(() => soon(() => setDraft(stored)), [stored]);
   useEffect(() => {
     let live = true;
     listScreeningControls()
@@ -64,10 +74,12 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
   const preset = list?.presets.find((p) => p.name === PRESET) ?? null;
   const profileDirty = !same(draft, stored);
   const offDirty = off !== storedOff;
-  const dirty = profileDirty || offDirty;
+  const modeDirty = mode !== storedMode;
+  const dirty = profileDirty || offDirty || modeDirty;
   const undo = () => {
     setDraft(stored);
     setOffDraft(null);
+    setModeDraft(null);
   };
   const set = (control: string, a: ScreeningAction) => {
     setSaved(false);
@@ -79,17 +91,43 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
     setError("");
     setSaved(false);
     // Only what changed is sent.
-    const changes: Pick<AttachedPatch, "screening" | "screening_off"> = {};
+    const changes: Pick<AttachedPatch, "screening" | "screening_off"> & { screening_mode?: ScreeningMode } = {};
     if (profileDirty) changes.screening = flagsOnly(draft);
     if (offDirty) changes.screening_off = off;
+    if (modeDirty && mode) changes.screening_mode = mode;
     try {
       if (awaiting) {
         await setAttachedPolicy({ id: agent.id, ...changes } as AttachedPatch);
+        // The switch shows what the service holds from now on, so a change that did not take cannot look saved.
+        const notApplied = changes.screening_mode ? await modeNotApplied(agent.id, changes.screening_mode) : "";
+        setModeDraft(null);
+        registered.reload();
         await onSaved();
+        if (notApplied) throw new Error(notApplied);
         setSaved(true);
       } else {
         if (!reason.trim()) throw new Error("A change to screening goes to review: say why.");
-        setProposed(await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: changes, effective_at: effectiveAt(effective), reason: reason.trim() }));
+        // The mode goes to review on its own, so a reviewer always sees it in the diff of the change they approve.
+        const { screening_mode: askedMode, ...rest } = changes;
+        const base = { target: { kind: "attached" as const, id: agent.id }, effective_at: effectiveAt(effective), reason: reason.trim() };
+        let filed = "";
+        if (Object.keys(rest).length) {
+          const made = await proposePolicyChange({ ...base, proposed: rest });
+          setProposed(made);
+          // Filed: the profile part leaves the draft, so a retry of the mode cannot file it a second time.
+          setDraft(stored);
+          setOffDraft(null);
+          filed = made.id;
+        }
+        if (askedMode) {
+          try {
+            const made = await proposePolicyChange({ ...base, proposed: { screening_mode: askedMode } });
+            if (!reviewShowsMode(made)) throw new Error(`${MODE_HIDDEN_FROM_REVIEW} (${made.id})`);
+            setProposed(made);
+          } catch (e) {
+            throw new Error(filed ? `The profile change was proposed as ${filed}; the mode change was not: ${(e as Error).message}` : (e as Error).message);
+          }
+        }
         // Proposed is not applied: the profile shows the policy as it stands, read again in case it applied at once.
         undo();
         setReason("");
@@ -107,8 +145,24 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
     <section aria-label="Screening" className="flex flex-col gap-2 rounded-sm border border-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-3 py-2">
         <span className="text-[12px] font-semibold text-fg">Screening</span>
+        {storedMode && (
+          <span role="radiogroup" aria-label="Screening mode" className="inline-flex shrink-0 gap-px rounded-md border border-line bg-raise p-px">
+            {SCREENING_MODES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                disabled={busy}
+                onClick={() => (setSaved(false), setModeDraft(m === storedMode ? null : m))}
+                className={`focusable cursor-pointer rounded-sm px-2.5 py-0.5 text-[11.5px] font-medium ${mode === m ? (m === "monitor" ? "bg-queue text-on-solid" : "bg-ink text-on-ink") : "bg-surface text-dim hover:text-fg"}`}
+              >
+                {MODE_LABEL[m]}
+              </button>
+            ))}
+          </span>
+        )}
         <span className="grow" />
-        <Switch label="Screening off" checked={off} onChange={(v) => (setSaved(false), setOffDraft(v === storedOff ? null : v))} disabled={busy} />
         <Button
           size="sm"
           variant="solid"
@@ -130,7 +184,24 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
           <Failure inline what="The screening controls could not be read" message={unread} />
         </div>
       )}
-      {off && <span className="px-3 text-[11px] text-warn">No screener is asked for this agent; every call is recorded as screening off.</span>}
+      {storedMode && <span className="px-3 text-[11px] text-faint">{MONITOR_RULE}</span>}
+      {registered.served?.state === "error" && (
+        <div className="px-3">
+          <Failure inline what="The screening mode could not be read" message={registered.served.message} />
+        </div>
+      )}
+      {registered.served && registered.served.state !== "error" && !storedMode && !storedOff && <span className="px-3 text-[11px] text-faint">Monitoring mode is not available on this service yet: every block refuses the call.</span>}
+      {!storedMode && storedOff && (
+        <span className="flex flex-wrap items-center gap-2 px-3 text-[11px] text-err">
+          {off ? "screening_off is set: this service asks no screener for this agent, so nothing is detected or alerted on." : "Screening goes back on when this is saved."}
+          {off && (
+            <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={busy} onClick={() => (setSaved(false), setOffDraft(false))}>
+              Turn screening back on
+            </Button>
+          )}
+        </span>
+      )}
+      {mode === "monitor" && <span className="px-3 text-[11px] text-dim">In monitor mode every block below is already applied as a flag.</span>}
       {!list && !unread && <span className="px-3 text-[11.5px] text-faint">Reading the screening controls&hellip;</span>}
       {list && softenable.length === 0 && <span className="px-3 text-[11.5px] text-dim">The service lists no control that can be softened.</span>}
       {softenable.length > 0 && (

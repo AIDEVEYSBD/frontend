@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Permission } from "@/lib/permissions";
 
 /**
@@ -29,12 +29,16 @@ export interface SessionInfo {
   /** The identity provider's group claims (absent from an older console's answer): roles for a gate's approvers, as the backend reads them. */
   groups?: string[];
   permissions: Permission[];
+  /** Actions held only at some scopes: action -> the scope labels it is held at (absent from an older backend's answer, read as none). */
+  scopedPermissions?: Record<string, string[]>;
   disabled: boolean;
   accessExpiresAt: string | null;
   expiresAt: string | null;
   reauth?: boolean;
   /** The origin machines reach the service at, outside the console's sign-in (the backend's PUBLIC_API_URL); null when the deployment names none. Absent from an older backend's answer, which is read as none. */
   machineOrigin?: string | null;
+  /** The appearance setting (accent hues), when the service answers it with the session; absent from an older backend's answer, which then needs GET /api/ui. */
+  accent?: boolean;
 }
 
 /**
@@ -132,10 +136,12 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
  * Also `undefined` on a component's first render, as on the server: a part of a page that hydrates after the session
  * was read elsewhere must first render what the server rendered, or React discards the server's HTML.
  */
+/** Nothing to subscribe to: with useSyncExternalStore, a value that is false on the server and true once hydrated. */
+const noSubscription = () => () => {};
+
 export function useMachineOrigin(): string | null | undefined {
   const { session } = useSession();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
   return mounted && session ? (session.machineOrigin ?? null) : undefined;
 }
 

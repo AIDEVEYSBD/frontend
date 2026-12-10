@@ -25,7 +25,8 @@ interface Health {
 
 const LABEL: Record<string, string> = { platform: "the platform's own screener", model_armor: "Google Model Armor" };
 
-export function ScreenerHealthLine() {
+/** `tick`: a change asks again (the watch page polls it), keeping the last answer on screen until the new one lands. */
+export function ScreenerHealthLine({ tick = 0 }: { tick?: number }) {
   const [answer, setAnswer] = useState<Answer<Health> | null>(null);
   useEffect(() => {
     let live = true;
@@ -33,7 +34,7 @@ export function ScreenerHealthLine() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [tick]);
   if (!answer) return null;
   if (answer.state !== "ok") return <AnswerFailure answer={answer} what="The screener's health could not be read" />;
   const h = answer.data ?? {};
