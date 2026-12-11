@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Tag } from "./ui";
 import { Section } from "./section";
 import { BASELINE, BASELINE_AREAS, CHANGES_LABEL, KIND_LABEL, KIND_MEANS, controlsOf, liveSettings, referencesOf, type BaselineKind, type BaselinePolicy } from "@/lib/baseline-policies";
-import { enforcementOf, useControls, type ControlsRead } from "@/lib/controls-status";
+import { enforcementOf, useControls, type ControlsRead, baselineStanding } from "@/lib/controls-status";
 import { AnswerFailure } from "./pending";
 import { ControlRef } from "./control-ref";
 
@@ -112,16 +112,18 @@ export function PolicyBaseline({ rules = null, rulesError = "" }: { rules?: Rule
   );
 }
 
-function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: ControlsRead | null; rules: RulesNow; open: boolean; onToggle: () => void }) {
+export function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: ControlsRead | null; rules: RulesNow; open: boolean; onToggle: () => void }) {
   const refs = referencesOf(p);
   // A live row's values are the platform's rules now; the catalogue's stand for its defaults only while that answer is not read.
   const live = p.live && rules ? liveSettings(p.live, rules.find((t) => t.kind === p.live)?.current) : null;
   const settings = live ?? p.settings;
   const stds = [...new Set(refs.map((r) => r.std))];
   const carriers = controlsOf(p);
-  const enforced = status?.state === "ok" ? carriers.filter((c) => status.byId.get(c.id)?.state === "enforced").length : null;
+  const standing = baselineStanding(p.controls, status);
+  const enforced = standing ? standing.enforced : null;
+  const enforcedLine = standing ? `${standing.enforced} of ${standing.of} enforced${standing.unreported.length ? ` · ${standing.unreported.length} not reported` : ""}${standing.external ? ` · ${standing.external}` : ""}` : "";
   return (
-    <div className="border-b border-line last:border-b-0" data-baseline={p.id}>
+    <div className="border-b border-line last:border-b-0" data-baseline={p.id} data-enforced={standing ? (standing.all ? "all" : "not-all") : undefined}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="focusable flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-raise/40 max-sm:gap-2.5">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`mt-1 shrink-0 text-faint transition-transform ${open ? "" : "-rotate-90"}`}>
           <path d="M6 9l6 6 6-6" />
@@ -135,7 +137,7 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
             <Tag tone={KIND_TONE[p.kind]}>{KIND_LABEL[p.kind]}</Tag>
             {enforced !== null && (
               <span className="tnum text-[10.5px] text-faint">
-                {enforced} of {carriers.length} enforced
+                {enforcedLine}
               </span>
             )}
           </span>
@@ -151,7 +153,7 @@ function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; status: 
           <Tag tone={KIND_TONE[p.kind]}>{KIND_LABEL[p.kind]}</Tag>
           {enforced !== null && (
             <span className="tnum text-[10.5px] text-faint" title="Of the controls that carry it, how many this deployment enforces now (GET /api/controls).">
-              {enforced} of {carriers.length} enforced
+              {enforcedLine}
             </span>
           )}
         </span>

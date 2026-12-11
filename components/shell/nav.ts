@@ -44,6 +44,8 @@ export const AREAS: Area[] = [
     icon: "house",
     pages: [
       { id: "summary", label: "Overview", href: "/overview" },
+      // The three fixed boards (security posture, cost, workload results): a mandatory-current row (CONTRACTS §2.17).
+      { id: "dashboards", label: "Dashboards", href: "/dashboards" },
     ],
   },
   {
@@ -52,10 +54,12 @@ export const AREAS: Area[] = [
     icon: "target",
     pages: [
       { id: "workloads", label: "Workloads", href: "/workloads" },
+      { id: "onboarding", label: "Onboarding", href: "/onboarding" },
       { id: "applications", label: "Applications", href: "/applications" },
-      // The Configuration tab that holds the attached-agent register (it also holds sources, peers and allowed hosts
-      // until the integrator splits that page).
+      // The Configuration tab that holds the attached-agent register, on its own.
       { id: "attached", label: "Attached agents", href: "/configuration?tab=connections" },
+      // Talking to a registered chatbot (starting a turn needs `run`; the page says so) or to a security workload.
+      { id: "chat", label: "Chat", href: "/chat" },
       { id: "acceptance", label: "Acceptance", href: "/acceptance" },
     ],
   },
@@ -84,9 +88,15 @@ export const AREAS: Area[] = [
     label: "Security",
     icon: "shield",
     pages: [
-      { id: "controls", label: "Controls", href: "/guardrails" },
-      { id: "inforce", label: "In force", href: "/observability/controls" },
-      { id: "events", label: "Security events", href: "/explore?view=security" },
+      // Ids as security-ui's SECURITY_PAGES (components/security/area.tsx) names them.
+      { id: "controls", label: "Controls", href: "/guardrails", exact: true },
+      { id: "alerts", label: "Alerts", href: "/guardrails/alerts" },
+      // Replaces "Security events" (the Explore view stays reachable and is placed here).
+      { id: "detections", label: "Detections", href: "/guardrails/detections", also: ["/explore?view=security"] },
+      { id: "screening", label: "Screening modes", href: "/guardrails/screening" },
+      { id: "watch", label: "Guardrail watch", href: "/guardrails/watch" },
+      // Deployment-wide; the per-native-agent panel at /observability/controls is placed here too.
+      { id: "enforcement", label: "In force", href: "/guardrails/in-force", also: ["/observability/controls"] },
       { id: "policy", label: "Policy changes", href: "/policy" },
     ],
   },
@@ -95,6 +105,7 @@ export const AREAS: Area[] = [
     label: "Models and cost",
     icon: "wallet",
     pages: [
+      { id: "providers", label: "Providers", href: "/configuration?tab=providers" },
       { id: "models", label: "Models", href: "/configuration?tab=models" },
       { id: "costs", label: "Costs", href: "/finops" },
       { id: "limits", label: "Run limits", href: "/guardian" },
@@ -115,6 +126,7 @@ export const AREAS: Area[] = [
     icon: "plug",
     pages: [
       { id: "servers", label: "Tool servers", href: "/configuration?tab=tools" },
+      { id: "sources", label: "Sources and peers", href: "/configuration?tab=sources" },
       { id: "breakers", label: "Breakers", href: "/breakers" },
     ],
   },
@@ -123,7 +135,17 @@ export const AREAS: Area[] = [
     label: "Identity and access",
     icon: "key-round",
     pages: [
-      { id: "iam", label: "People and agents", href: "/iam", needs: "identity" },
+      { id: "iam", label: "People and agents", href: "/iam", needs: "identity", exact: true },
+      { id: "iamdata", label: "Access data", href: "/iam/data", needs: "identity" },
+      { id: "users", label: "Users", href: "/access/users", needs: "identity" },
+      { id: "roles", label: "Apps and roles", href: "/access/roles", needs: "identity" },
+      { id: "scopes", label: "Scopes", href: "/access/scopes", needs: "identity" },
+      { id: "grants", label: "Grants", href: "/access/grants", needs: "identity" },
+      { id: "reviews", label: "Reviews", href: "/access/reviews", needs: "identity" },
+      { id: "decisions", label: "Decisions", href: "/access/decisions", needs: "identity" },
+      { id: "machines", label: "Machine identities", href: "/access/machines", needs: "identity" },
+      // Any signed-in person: what they themselves may do.
+      { id: "me", label: "My access", href: "/access/me" },
       { id: "sessions", label: "Sessions", href: "/sessions", needs: "identity" },
       { id: "authorization", label: "Authorization servers", href: "/authorization", needs: "identity" },
       // Exact: access-ui's /access/* pages (one of them, /access/me, needs nothing beyond view) enter by their own nav lines.
@@ -152,36 +174,61 @@ export const AREAS: Area[] = [
 ];
 
 /**
- * Routes that stay reachable by address but are outside the ABB navigation: the native agent development pages
- * (out of scope), pages the contract retires (datasets, dependencies, chat, dashboards), and the assistant's full page
- * and the design workbench. The breadcrumb names them; their own
- * group tabs (lib/page-groups.ts) still draw.
+ * Routes that stay reachable by address but are outside the ABB navigation: the assistant's full page, and the
+ * CONTRACTS §2.17 keep-list pages (bill of materials, evaluations, drift, datasets, dependencies), which enter an area
+ * once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
+ * still draw.
  */
 export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/ask", label: "Assistant" },
-  { path: "/agents", label: "Agents" },
-  { path: "/agent", label: "Agent configuration" },
-  { path: "/lifecycle", label: "Agent versions" },
   { path: "/bom", label: "Bill of materials" },
-  { path: "/templates", label: "Templates" },
-  { path: "/evals", label: "Evaluations" },
-  { path: "/drift", label: "Drift" },
-  { path: "/datasets", label: "Datasets" },
-  { path: "/dependencies", label: "Dependencies" },
-  { path: "/chat", label: "Chat" },
-  { path: "/dashboards", label: "Dashboards" },
-  { path: "/builder", label: "Builder" },
-  { path: "/design", label: "Design workbench" },
+  { path: "/evals", label: "Quality" },
+  { path: "/drift", label: "Quality" },
+  { path: "/datasets", label: "Data" },
+  { path: "/dependencies", label: "Resilience" },
 ];
+
+/**
+ * Native agent development, which leaves the ABB console: no navigation entry points at these. The backend routers
+ * behind the first four (agents.py, templates.py, canary.py, the native parts of lifecycle.py) are unmounted by the
+ * integrator at I-05; until then the pages still answer for the links other pages hold to them. /builder and /design
+ * already answer not found. The breadcrumb still names each, so a person who lands on one knows where they are.
+ */
+export const RETIRED: { path: string; label: string; doors: string[] }[] = [
+  { path: "/agents", label: "Agents (retired)", doors: ["/api/agents", "/api/roster"] },
+  { path: "/agent", label: "Agent configuration (retired)", doors: ["/api/agents/{agent}"] },
+  { path: "/templates", label: "Templates (retired)", doors: ["/api/templates"] },
+  { path: "/lifecycle", label: "Agent versions (retired)", doors: ["/api/agents/{agent}/lifecycle", "/api/agents/{agent}/canary"] },
+  { path: "/builder", label: "Builder (retired)", doors: [] },
+  { path: "/design", label: "Design workbench (retired)", doors: [] },
+];
+
+/** Retired addresses that forward elsewhere (each keeps its query): app/<path>/page.tsx calls redirect(). */
+export const REDIRECTS: { path: string; to: string }[] = [
+  { path: "/settings", to: "/configuration?tab=deployment" },
+  { path: "/peers", to: "/configuration#peers" },
+  { path: "/roster", to: "/agents" },
+  { path: "/workflows", to: "/agents" },
+  { path: "/observability", to: "/explore?view=tools" },
+  { path: "/observability/activity", to: "/explore?view=activity" },
+  { path: "/observability/security", to: "/explore?view=security" },
+  { path: "/observability/tools", to: "/explore?view=tools" },
+];
+
+/** Pages drawn without the frame: signing in, the no-access sentence, and an emailed one-time answer link. */
+export const FRAMELESS: string[] = ["/login", "/no-access", "/answer/[token]"];
+
+/** Detail routes beneath a tab, reached by a drill-down's "Go to page", never a tab of their own. */
+export const DETAILS: string[] = ["/applications/[id]", "/workloads/[id]", "/onboarding/[kind]/[id]"];
 
 /**
  * The Configuration page picks its tab from the address after `#` when no `?tab=` is given (the retired /settings
  * and /peers addresses land that way). The panels each tab holds, as components/configuration.tsx lays them out.
  */
 const CONFIG_PANEL_TAB: Record<string, string> = {
-  vertex: "models", "model-connections": "models", providers: "models", models: "models",
+  vertex: "providers", "model-connections": "providers", providers: "providers", models: "models",
   registry: "tools", tools: "tools", mcp: "tools",
-  sources: "connections", peers: "connections", agents: "connections", egress: "connections",
+  agents: "connections", sources: "sources", peers: "sources", egress: "sources",
   credentials: "access", ingress: "access", gates: "access",
   deployment: "deployment", controls: "deployment", appearance: "deployment",
 };
@@ -234,7 +281,7 @@ export function resolve(pathname: string, search: URLSearchParams | null, hash =
     }
   }
   if (best) return { kind: "area", area: best.area, page: best.page };
-  const out = OUTSIDE.find((o) => under(pathname, o.path));
+  const out = [...OUTSIDE, ...RETIRED].find((o) => under(pathname, o.path));
   return out ? { kind: "outside", label: out.label } : { kind: "none" };
 }
 
@@ -268,4 +315,19 @@ export function mayAnswerAnything(permissions: readonly string[], scoped?: Reado
   const writes = (p: string) => !READ_ONLY.includes(p as Permission);
   if (permissions.some(writes)) return true;
   return Object.entries(scoped ?? {}).some(([action, scopes]) => writes(action) && Array.isArray(scopes) && scopes.length > 0);
+}
+
+/**
+ * A retired address's target with the incoming query kept (repeated keys included). The target's own query values
+ * win over the same keys in the incoming one.
+ */
+export function keptQuery(target: string, params: Record<string, string | string[] | undefined>): string {
+  const [path, fixed = ""] = target.split("?");
+  const query = new URLSearchParams(fixed);
+  for (const [k, v] of Object.entries(params)) {
+    if (query.has(k) && new URLSearchParams(fixed).has(k)) continue;
+    for (const one of [v ?? []].flat()) query.append(k, one);
+  }
+  const qs = query.toString();
+  return qs ? `${path}?${qs}` : path;
 }

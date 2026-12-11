@@ -9,13 +9,14 @@ import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { DigestChip } from "./digest-chip";
 import { AddServerDialog } from "./add-server-dialog";
+import { EgressHostsPanel } from "./onboarding/egress-hosts";
+import { ToolGatewaysPanel } from "./onboarding/tool-gateways";
 import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
 import { controlLabel } from "@/lib/guardrails";
 import {
   addBody,
   addServer,
-  approveServer,
   deleteServer,
   EMPTY_FORM,
   RegistryError,
@@ -25,7 +26,9 @@ import {
   type RegisteredServer,
   type ScreenHit,
 } from "@/lib/api/l6";
-import { adoptedLine, approveAccess, changeLine, credentialsWaiting, formProblem, isolationLine, pinChange, pinnedTools, refusedWhen, rescanBlocked, RISKS, sendsOutside, STATUS_META, toolHints, toolRisk, type Me } from "@/lib/mcp-registry";
+import { approveToolServer, type BoundServer } from "@/lib/api/onboarding";
+import { adoptedLine, approveAccess, ATTACHED_PATH, boundApprovalBody, reviewedOf, sameReview, type Reviewed, changeLine, credentialsWaiting, formProblem, grantedLine, grantsByTool, isolationLine, leftDestructive, pinChange, pinnedTools, refusedWhen, rescanBlocked, riskApprovalBody, riskPrefill, RISKS, riskToolsOf, sendsOutside, STATUS_META, toolHints, toolRisk, DATA_CLASSES, type Me, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
+import { useResource } from "@/lib/data/resource";
 
 /**
  * The MCP registry: the tool servers this deployment connects, and whether
@@ -275,7 +278,6 @@ function Names({ names, none }: { names: string[]; none: string }) {
   );
 }
 
-const DATA_CLASSES = ["public", "internal", "confidential", "restricted"] as const;
 const RISK_TEXT: Record<string, string> = {
   read: "read: reads only",
   write: "write: changes something",
@@ -284,28 +286,19 @@ const RISK_TEXT: Record<string, string> = {
 };
 
 /**
- * What a platform admin decides when approving a pin: each tool's risk, the
- * read tools that send data outside, and the most sensitive class of data
- * the server may be sent. A tool left unset is sent as unset, and the
- * platform counts it destructive: every call to it then waits for a platform
- * admin. A tool at write or above already counts as sending data outside, so
- * its box is ticked and fixed; only read tools are marked, and only those
- * are sent. The server's own hints are shown beside each tool as its word
- * about itself, and decide nothing.
+ * The one risk table, on this page and in the inbox (components/inbox): each
+ * tool's risk, the read tools that send data outside, and the most sensitive
+ * class of data the server may be sent. A tool left unset is sent as unset,
+ * and the platform counts it destructive: every call to it then waits for a
+ * platform admin. A tool at write or above already counts as sending data
+ * outside, so its box is ticked and fixed; only read tools are marked. The
+ * server's own hints are shown beside each tool as its word about itself,
+ * and decide nothing. `riskApprovalBody` (lib/mcp-registry) builds the body.
  */
-function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: RegisteredServer; busy: boolean; onApprove: (risks: Record<string, string>, cls: string, outbound: string[]) => void; onCancel: () => void }) {
-  const tools = pinnedTools(s);
-  const [risks, setRisks] = useState<Record<string, string>>(() => Object.fromEntries(tools.map((t) => [t.name, toolRisk(t).set ? toolRisk(t).risk : ""])));
-  const [marked, setMarked] = useState<Record<string, boolean>>(() => Object.fromEntries(tools.map((t) => [t.name, t.outbound === true])));
-  const [cls, setCls] = useState(s.max_data_class || "public");
-  const unset = tools.filter((t) => !risks[t.name]).length;
-  // A tool counts as read only when its risk is set to read; unset is destructive.
-  const isRead = (name: string) => risks[name] === "read";
+export function RiskTable({ tools, value, onChange, disabled = false }: { tools: RiskTool[]; value: RiskDecision; onChange: (d: RiskDecision) => void; disabled?: boolean }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[11px] leading-[1.5] text-dim">
-        Tick &ldquo;Sends data outside&rdquo; for a read tool that forwards its input.
-      </span>
+      <span className="text-[11px] leading-[1.5] text-dim">Tick &ldquo;Sends data outside&rdquo; for a read tool that forwards its input.</span>
       <TableScroll stack className="rounded-sm border border-line">
         <table className="w-full min-w-[720px] border-collapse text-[11.5px]">
           <thead>
@@ -318,8 +311,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
           </thead>
           <tbody>
             {tools.map((t) => {
-              const h = toolHints(t);
-              const read = isRead(t.name);
+              const read = value.risks[t.name] === "read";
               return (
                 <tr key={t.name} className="border-b border-line align-top last:border-0">
                   <td data-label="" className="px-3 py-1.5">
@@ -329,31 +321,32 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
                     </span>
                   </td>
                   <td className="px-3 py-1.5 text-dim">
-                    {h.risk}
-                    {h.hints.length ? <span className="block text-[10px] text-faint">{h.hints.join(", ")}</span> : <span className="block text-[10px] text-faint">no hints</span>}
+                    {t.risk_from_hints || "not said"}
+                    {t.hints && <span className="block text-[10px] text-faint">{t.hints.length ? t.hints.join(", ") : "no hints"}</span>}
                   </td>
                   <td className="w-[230px] px-3 py-1.5">
                     <Pick
-                      value={risks[t.name] ?? ""}
-                      onChange={(v) => setRisks((r) => ({ ...r, [t.name]: v }))}
+                      value={value.risks[t.name] ?? ""}
+                      onChange={(v) => onChange({ ...value, risks: { ...value.risks, [t.name]: v } })}
                       aria-label={`Risk of ${t.name}`}
+                      disabled={disabled}
                       options={[{ value: "", label: "Not set: destructive" }, ...RISKS.map((r) => ({ value: r, label: RISK_TEXT[r] ?? r }))]}
                     />
                   </td>
                   <td className="w-[150px] px-3 py-1.5">
                     <label
-                      className={`inline-flex items-center gap-1.5 ${read ? "cursor-pointer text-fg" : "cursor-not-allowed text-faint"}`}
+                      className={`inline-flex items-center gap-1.5 ${read && !disabled ? "cursor-pointer text-fg" : "cursor-not-allowed text-faint"}`}
                       title={read ? "Tick it when this read tool passes what it is given on to another system" : "At write or above it already counts as sending data outside"}
                     >
                       <input
                         type="checkbox"
-                        checked={read ? marked[t.name] === true : true}
-                        disabled={!read}
-                        onChange={(e) => setMarked((m) => ({ ...m, [t.name]: e.target.checked }))}
+                        checked={read ? value.outbound[t.name] === true : true}
+                        disabled={!read || disabled}
+                        onChange={(e) => onChange({ ...value, outbound: { ...value.outbound, [t.name]: e.target.checked } })}
                         aria-label={`${t.name} sends data outside`}
                         className="accent-[var(--t-fg)]"
                       />
-                      <span className="text-[11px]">{read ? (marked[t.name] ? "yes, marked" : "no") : "yes, by its risk"}</span>
+                      <span className="text-[11px]">{read ? (value.outbound[t.name] ? "yes, marked" : "no") : "yes, by its risk"}</span>
                     </label>
                   </td>
                 </tr>
@@ -365,20 +358,26 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-[11px] text-dim">Most sensitive data it may be sent</span>
         <span className="block w-[170px]">
-          <Pick value={cls} onChange={setCls} aria-label="Most sensitive data the server may be sent" options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} />
+          <Pick value={value.max_data_class} onChange={(v) => onChange({ ...value, max_data_class: v })} disabled={disabled} aria-label="Most sensitive data the server may be sent" options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} />
         </span>
-        <span className="grow" />
+      </span>
+    </div>
+  );
+}
+
+/** The risk table on a server's row, with its Cancel and Approve. */
+function RiskApproval({ server: s, busy, held, onApprove, onCancel }: { server: RegisteredServer; busy: boolean; /** The view moved under the approver and is being read again. */ held: boolean; onApprove: (body: ReturnType<typeof riskApprovalBody>) => void; onCancel: () => void }) {
+  const tools = riskToolsOf(s);
+  const [decided, setDecided] = useState<RiskDecision>(() => riskPrefill(tools, s.max_data_class ?? ""));
+  const unset = leftDestructive(tools, decided);
+  return (
+    <div className="flex flex-col gap-2">
+      <RiskTable tools={tools} value={decided} onChange={setDecided} disabled={busy} />
+      <span className="flex flex-wrap items-center justify-end gap-2">
         <Button size="sm" variant="solid" tone="err" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button
-          size="sm"
-          variant="solid"
-          tone="ink"
-          permission="configure"
-          loading={busy}
-          onClick={() => onApprove(Object.fromEntries(Object.entries(risks).filter(([, v]) => v)), cls, tools.filter((t) => isRead(t.name) && marked[t.name]).map((t) => t.name))}
-        >
+        <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={held} onClick={() => onApprove(riskApprovalBody(decided))}>
           {s.status === "approved" ? "Save the risks" : `Approve${unset ? `, ${unset} left destructive` : ""}`}
         </Button>
       </span>
@@ -393,7 +392,7 @@ function RiskApproval({ server: s, busy, onApprove, onCancel }: { server: Regist
  * the credentials straight after, screened and pinned, and its tools' risks
  * are set later, when the pin is approved.
  */
-function CredentialsApproval({ server: s, busy, onApprove, onCancel }: { server: RegisteredServer; busy: boolean; onApprove: () => void; onCancel: () => void }) {
+function CredentialsApproval({ server: s, busy, held, onApprove, onCancel }: { server: RegisteredServer; busy: boolean; held: boolean; onApprove: () => void; onCancel: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-[11.5px] leading-[1.55] text-dim">
@@ -412,7 +411,7 @@ function CredentialsApproval({ server: s, busy, onApprove, onCancel }: { server:
         <Button size="sm" variant="solid" tone="err" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={onApprove}>
+        <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={held} onClick={onApprove}>
           {busy ? "Sending the credentials and reading its tools…" : "Approve and read its tools"}
         </Button>
       </span>
@@ -420,7 +419,56 @@ function CredentialsApproval({ server: s, busy, onApprove, onCancel }: { server:
   );
 }
 
-function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { server: RegisteredServer; twoPerson: boolean; me: Me | null; onChanged: () => void; /** Added a moment ago, in this window: marked, and scrolled to once. */ fresh?: boolean }) {
+/** The workloads granted one pinned tool, beside its name: "none granted" when no agent lists it, "grants not read" when the list could not be read. */
+export function ToolGrant({ server, tool, grants }: { server: string; tool: string; grants: Record<string, string[]> | null }) {
+  const line = grantedLine(server, tool, grants);
+  return (
+    <span data-granted={`${server}.${tool}`} className={line.startsWith("granted") ? "text-dim" : "text-ghost"}>
+      · {line}
+    </span>
+  );
+}
+
+/** The service refused an approval because the server moved since the view reviewed (409 `changed`). */
+export interface Moved {
+  /** The service's sentence. */
+  said: string;
+  /** The list read that the refusal started has answered; until then Approve is held. */
+  landed: boolean;
+  /** The approval is asked again over the server as that read shows it. */
+  reloaded: boolean;
+  /** That read shows the same digests as the view refused (the stored row has not moved yet, or the refusal named none). */
+  same: boolean;
+}
+
+/**
+ * The view an approver opened, and what follows a 409 `changed`. The approval is bound to the digests shown
+ * (`reviewed`). On a refusal (`refused`) nothing is re-posted: Approve is held while the list is read again, and once
+ * that read answers (whether or not the digests moved, and whether or not it succeeded) the approval is asked again
+ * over the server as it is now. Keyed on the read the refusal started, so a read already in flight does not count.
+ */
+export function useApprovalView(s: { registration_digest?: string; pin: { digest: string } | null }, reread: () => Promise<unknown> | void) {
+  const [reviewed, setReviewed] = useState<Reviewed>(() => reviewedOf(s));
+  const [moved, setMoved] = useState<Moved | null>(null);
+  // The read has answered: this render carries the list it read, so ask again over that view.
+  if (moved && moved.landed && !moved.reloaded) {
+    const now = reviewedOf(s);
+    setReviewed(now);
+    setMoved({ ...moved, reloaded: true, same: sameReview(reviewed, now) });
+  }
+  const open = () => {
+    setReviewed(reviewedOf(s));
+    setMoved(null);
+  };
+  const refused = (said: string) => {
+    setMoved({ said, landed: false, reloaded: false, same: false });
+    const landed = () => setMoved((m) => (m && !m.landed ? { ...m, landed: true } : m));
+    Promise.resolve(reread()).then(landed, landed);
+  };
+  return { reviewed, moved, held: Boolean(moved && !moved.reloaded), open, refused };
+}
+
+function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false, grants = null }: { server: BoundServer; twoPerson: boolean; me: Me | null; onChanged: () => Promise<unknown> | void; /** Added a moment ago, in this window: marked, and scrolled to once. */ fresh?: boolean; /** The workloads granted each tool (`GET /api/attached`); null when not read. */ grants?: Record<string, string[]> | null }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (fresh) row.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -429,6 +477,14 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
   const [confirming, setConfirming] = useState(false);
   /** The risk table is open (approving, or changing the risks of an approved list), or the credentials approval for a server whose credentials wait. */
   const [deciding, setDeciding] = useState(false);
+  /** The digests of the view the approver opened (the approval is bound to them, api/tools.md section 2) and a 409 `changed` asked again. */
+  const view = useApprovalView(s, onChanged);
+  const { reviewed, moved, held } = view;
+  const decide = () => {
+    view.open();
+    setError(null);
+    setDeciding(true);
+  };
   const waiting = credentialsWaiting(s);
   const noRescan = rescanBlocked(s);
   const approveDoor = useDoorOff("POST", "/api/mcp/{id}/approve");
@@ -444,14 +500,14 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
   const approval = s.approvals.at(-1);
   const isolated = isolationLine(s);
 
-  const act = async (what: "approve" | "credentials" | "rescan" | "delete", decided?: { risks: Record<string, string>; cls: string; outbound: string[] }) => {
+  const act = async (what: "approve" | "credentials" | "rescan" | "delete", decided?: ReturnType<typeof riskApprovalBody>) => {
     setBusy(what);
     setError(null);
     setNotice(null);
     try {
       if (what === "credentials") {
-        // No body: the approval is of the address with its headers; risks are set when the pin is approved.
-        const after = await approveServer(s.id);
+        // The approval is of the address with its headers, bound to the registration reviewed; risks are set when the pin is approved.
+        const after = await approveToolServer(s.id, boundApprovalBody(reviewed));
         const n = pinnedTools(after).length;
         setDeciding(false);
         setNotice({
@@ -461,9 +517,7 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
       } else if (what === "approve") {
         const set = Object.keys(decided?.risks ?? {}).length;
         const left = tools.length - set;
-        // The marks are sent only when there are any: an approval that names none marks none.
-        const outbound = decided?.outbound ?? [];
-        await approveServer(s.id, decided ? { risks: decided.risks, max_data_class: decided.cls, ...(outbound.length ? { outbound } : {}) } : undefined);
+        await approveToolServer(s.id, boundApprovalBody(reviewed, decided));
         setDeciding(false);
         setNotice({
           tone: "ok",
@@ -493,6 +547,11 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
       // approved (502: the approval stands, a rescan reads it), a server
       // refused or approved elsewhere (409), one removed elsewhere (404).
       // Read it again.
+      // Moved since the view reviewed: nothing was approved. Read it again and ask again over what it is now, in the open dialog.
+      if (e instanceof RegistryError && e.status === 409 && e.control === "changed" && (what === "credentials" || what === "approve")) {
+        view.refused(e.message);
+        return;
+      }
       setError(e as Error);
       if (e instanceof RegistryError && (what === "credentials" || what === "approve") && [409, 422, 502].includes(e.status)) setDeciding(false);
       if (e instanceof RegistryError && [404, 409, 422, 502].includes(e.status)) onChanged();
@@ -540,7 +599,7 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
         )}
         <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
           {s.status !== "refused" && (
-            <Button size="sm" variant="solid" tone={s.status === "approved" ? "neutral" : "ink"} permission="configure" disabled={!access.ok || busy !== null || approveDoor.off} title={approveDoor.why} loading={busy === "approve" || busy === "credentials"} onClick={() => setDeciding(true)}>
+            <Button size="sm" variant="solid" tone={s.status === "approved" ? "neutral" : "ink"} permission="configure" disabled={!access.ok || busy !== null || approveDoor.off} title={approveDoor.why} loading={busy === "approve" || busy === "credentials"} onClick={decide}>
               {waiting ? "Approve the address and its credentials" : s.status === "approved" ? "Change risks" : s.status === "changed" ? "Approve new list" : "Approve"}
             </Button>
           )}
@@ -566,10 +625,15 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
           }}
         >
           <div className="flex flex-col gap-3 p-4">
+            {moved && (
+              <p className="text-[12px] leading-[1.5] font-medium text-warn" role="alert" data-moved>
+                {moved.said}. {!moved.reloaded ? "Reading it again…" : moved.same ? "Read again, with no change shown yet: approve again or close." : "Shown below as it is now: review it and approve again."}
+              </p>
+            )}
             {access.credentials ? (
-              <CredentialsApproval server={s} busy={busy === "credentials"} onCancel={() => setDeciding(false)} onApprove={() => void act("credentials")} />
+              <CredentialsApproval server={s} busy={busy === "credentials"} held={held} onCancel={() => setDeciding(false)} onApprove={() => void act("credentials")} />
             ) : (
-              <RiskApproval server={s} busy={busy === "approve"} onCancel={() => setDeciding(false)} onApprove={(risks, cls, outbound) => void act("approve", { risks, cls, outbound })} />
+              <RiskApproval key={reviewed.pin} server={s} busy={busy === "approve"} held={held} onCancel={() => setDeciding(false)} onApprove={(body) => void act("approve", body)} />
             )}
             {error && <Refusal error={error} />}
           </div>
@@ -670,6 +734,7 @@ function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }: { ser
                   {r.set ? "" : " (not set)"}
                 </span>
                 {r.risk === "read" && out.marked && <span className="text-warn">· sends outside</span>}
+                <ToolGrant server={s.id} tool={t.name} grants={grants} />
               </span>
             );
           })}
@@ -743,7 +808,7 @@ export function ToolServers({
   error,
   refresh,
 }: {
-  servers: RegisteredServer[] | null;
+  servers: BoundServer[] | null;
   twoPerson: boolean;
   error: string;
   refresh: () => void;
@@ -752,7 +817,10 @@ export function ToolServers({
   const me = meOf(session);
   const [adding, setAdding] = useState(false);
   const addDoor = useDoorOff("POST", "/api/mcp");
-  const [added, setAdded] = useState<RegisteredServer | null>(null);
+  // The workloads granted each tool: the attached agents' policies. Not read leaves every tool saying so.
+  const granted = useResource(ATTACHED_PATH, grantsByTool);
+  const grants = granted.status === "ready" ? (granted.data ?? {}) : null;
+  const [added, setAdded] = useState<BoundServer | null>(null);
   // Alarms first, then what waits for a person, then what is in service.
   const order: McpServer["status"][] = ["changed", "refused", "pending", "approved"];
   // The row just added shows at once, from the door's own answer, until the list read after it carries it.
@@ -790,7 +858,8 @@ export function ToolServers({
           twoPerson={twoPerson}
           onClose={() => setAdding(false)}
           onAdded={(s) => {
-            setAdded(s as RegisteredServer);
+            // The add answer is read by l6's serverOf, which keeps no registration digest: none is bound until the list is read again.
+            setAdded({ ...(s as RegisteredServer), registration_digest: "" });
             refresh();
           }}
           onRefused={refresh}
@@ -829,16 +898,21 @@ export function ToolServers({
           twoPerson={twoPerson}
           me={me}
           fresh={!adding && added?.id === s.id}
+          grants={grants}
           onChanged={() => {
             // A row removed must not come back from the answer that added it.
             setAdded((a) => (a?.id === s.id ? null : a));
-            refresh();
+            return refresh();
           }}
         />
       ))}
       {servers !== null && shown.length === 0 && !error && (
         <p className="px-4 py-3 text-[11.5px] text-faint">No tool server is registered.</p>
       )}
+      <div className="border-t border-line">
+        <ToolGatewaysPanel me={me} />
+        <EgressHostsPanel />
+      </div>
     </div>
   );
 }

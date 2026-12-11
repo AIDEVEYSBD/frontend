@@ -1,13 +1,15 @@
 "use client";
 
+import { getJson } from "@/lib/api/shell";
 import { useCallback, useEffect, useState } from "react";
-import { errorText } from "@/lib/api/client";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { Button, Mono, TableScroll } from "./ui";
 import { Checkbox } from "./forms";
 import { Pick } from "./select";
 import { announceConfig, useConfigChanges } from "./providers";
 import { useSession } from "@/lib/use-session";
+import { saveModelSettings, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
+import { SentForApprovalLine } from "./security/sent-for-approval";
 
 /**
  * The classes of data each offered model may be sent, and the models its
@@ -24,7 +26,7 @@ import { useSession } from "@/lib/use-session";
  * the answer's `dropped` says so.
  */
 
-interface Model {
+export interface Model {
   id: string;
   label: string;
   cleared_for: DataClass[];
@@ -33,17 +35,57 @@ interface Model {
 }
 
 type Rec = Record<string, unknown>;
+type Said = { tone: "ok" | "warn" | "err"; text: string };
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/**
+ * What a clearance save did, in the words the panel shows: applied (the models as stored now, and "Saved." or the fallbacks the
+ * service left out), or sent for approval (202: nothing applied, no "Saved.", and the models stay as they were).
+ */
+export function clearanceOutcome(saved: ModelSettingsSaved): { models: unknown[] | null; said: Said | null; sent: SentForApproval | null } {
+  if (saved.sent) return { models: null, said: null, sent: saved.sent };
+  const d = saved.applied;
+  const dropped = ((d.dropped as Rec | undefined)?.fallbacks ?? null) as Record<string, Record<string, string>> | null;
+  const said: Said =
+    dropped && Object.keys(dropped).length
+      ? { tone: "warn", text: `Saved, except these fallbacks: ${Object.entries(dropped).flatMap(([m, fs]) => Object.values(fs).map((why) => `${m}: ${why}`)).join("; ")}.` }
+      : { tone: "ok", text: "Saved." };
+  return { models: d.models, said, sent: null };
+}
+
+/** The steps a clearance save takes with its outcome: the panel's own setters, passed in so the branch is tested as the panel runs it. */
+export interface ClearanceSteps {
+  setDraft: (models: Model[]) => void;
+  setSent: (sent: SentForApproval) => void;
+  adopt: (models: unknown) => void;
+  setSaid: (said: Said | null) => void;
+  announce: () => void;
+  onSaved: () => void;
+}
+
+/**
+ * What the panel does with a save's outcome. Sent for approval: the boxes go back to what is in force (`stored`), so no
+ * clearance reads as set while it waits for a second person, and nothing is announced. Applied: the stored models, the line, and a re-read.
+ */
+export function applyClearanceOutcome(out: ReturnType<typeof clearanceOutcome>, stored: Model[] | null, to: ClearanceSteps): void {
+  if (out.sent) {
+    to.setDraft(stored ?? []);
+    to.setSent(out.sent);
+    return;
+  }
+  to.adopt(out.models);
+  to.setSaid(out.said);
+  to.announce();
+  to.onSaved();
+}
+
 export function ModelClearance({ onSaved }: { /** A save went through: the page reads the model settings again. */ onSaved: () => void }) {
-  // Who may change clearances and fallbacks: configure. Without it every control is shown disabled (the service refuses the save regardless).
-  const { session, loaded } = useSession();
-  const readOnly = Boolean(loaded && session && !session.permissions.includes("configure"));
   const [stored, setStored] = useState<Model[] | null>(null);
   const [draft, setDraft] = useState<Model[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+  const [sent, setSent] = useState<SentForApproval | null>(null);
 
   const adopt = useCallback((models: unknown) => {
     const list = (Array.isArray(models) ? models : []).map((m) => {
@@ -55,10 +97,9 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
   }, []);
 
   const reload = useCallback(() => {
-    fetch("/api/config")
-      .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as Rec | null;
-        if (!r.ok || !d || !Array.isArray(d.models)) throw new Error(errorText(d, r, "GET", "/api/config"));
+    getJson<Rec | null>("/api/config")
+      .then((d) => {
+        if (!d || !Array.isArray(d.models)) throw new Error("GET /api/config answered without the model settings.");
         return d;
       })
       .then((d) => {
@@ -77,21 +118,11 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
   const save = async () => {
     setBusy(true);
     setSaid(null);
+    setSent(null);
     try {
-      const r = await fetch("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ models: draft }) });
-      const d = (await r.json().catch(() => null)) as Rec | null;
-      if (!r.ok || !d) throw new Error(errorText(d, r, "POST", "/api/config"));
-      adopt(d.models);
-      const dropped = ((d.dropped as Rec | undefined)?.fallbacks ?? null) as Record<string, Record<string, string>> | null;
-      setSaid(
-        dropped && Object.keys(dropped).length
-          ? { tone: "warn", text: `Saved, except these fallbacks: ${Object.entries(dropped).flatMap(([m, fs]) => Object.values(fs).map((why) => `${m}: ${why}`)).join("; ")}.` }
-          : { tone: "ok", text: "Saved." },
-      );
-      announceConfig();
-      onSaved();
+      applyClearanceOutcome(clearanceOutcome(await saveModelSettings({ models: draft })), stored, { setDraft, setSent, adopt, setSaid, announce: announceConfig, onSaved });
     } catch (e) {
-      setSaid({ tone: "err", text: (e as Error).message });
+      setSaid({ tone: "err", text: writeFailure(e) });
     } finally {
       setBusy(false);
     }
@@ -101,6 +132,36 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
   if (stored === null) return <p className="border-t border-line px-4 py-3 text-[11.5px] text-faint">Reading the clearances and fallbacks…</p>;
   if (!stored.length) return null;
 
+  return <ClearanceView draft={draft} dirty={dirty} busy={busy} said={said} sent={sent} onDiscard={() => setDraft(stored)} onSave={save} edit={edit} />;
+}
+
+/**
+ * The clearance table and its actions (W-security-ui-44): for a person without configure every checkbox, fallback
+ * pick and button is disabled, and the buttons say which permission they need.
+ */
+export function ClearanceView({
+  draft,
+  dirty,
+  busy,
+  said,
+  sent = null,
+  onDiscard,
+  onSave,
+  edit,
+}: {
+  draft: Model[];
+  dirty: boolean;
+  busy: boolean;
+  said: Said | null;
+  /** The last save was sent for approval (202): shown instead of any "Saved.". */
+  sent?: SentForApproval | null;
+  onDiscard: () => void;
+  onSave: () => void;
+  edit: (id: string, change: (m: Model) => Partial<Model>) => void;
+}) {
+  // Who may change clearances and fallbacks: configure. Without it every control is shown disabled (the service refuses the save regardless).
+  const { session, loaded } = useSession();
+  const readOnly = Boolean(loaded && session && !session.permissions.includes("configure"));
   return (
     <div className="flex flex-col border-t border-line">
       <div className="flex flex-wrap items-start gap-3 border-b border-line bg-raise/40 px-4 py-2">
@@ -112,15 +173,20 @@ export function ModelClearance({ onSaved }: { /** A save went through: the page 
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {dirty && (
-            <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setDraft(stored)}>
+            <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onDiscard}>
               Discard
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty} onClick={save}>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty} onClick={onSave}>
             Save clearances and fallbacks
           </Button>
         </span>
       </div>
+      {sent && (
+        <div className="border-b border-line px-4 py-2">
+          <SentForApprovalLine sent={sent} what="The clearance and fallback change" />
+        </div>
+      )}
       {said && <p className={`border-b border-line px-4 py-2 text-[11.5px] leading-[1.5] ${said.tone === "ok" ? "text-ok" : said.tone === "warn" ? "text-warn" : "text-err"}`} role={said.tone === "err" ? "alert" : undefined}>{said.tone === "err" ? <><span className="font-medium">Not saved.</span> {said.text}</> : said.text}</p>}
       <TableScroll stack stickyFirst>
         <table className="w-full min-w-[760px] border-collapse text-[11.5px]">

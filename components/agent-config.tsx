@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api/shell";
 import { ControlsInForce } from "./controls-in-force";
 import { Failure } from "./pending";
 import { AgentHeader, AgentStatus } from "./agent-header";
@@ -817,7 +818,7 @@ function AgentConfig({ id }: { id: string }) {
       .catch((e: Error) => {
         if (!live) return;
         setError(e.message || "the agents door did not answer");
-        fetch("/api/attached", { cache: "no-store" })
+        request("/api/attached", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .then((j: { agents?: { id: string; name?: string; detached_at?: string | null }[] } | null) => {
             const found = j?.agents?.find((a) => a.id === id && !a.detached_at);

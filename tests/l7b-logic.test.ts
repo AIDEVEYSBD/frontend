@@ -173,7 +173,7 @@ describe("the registry's answers, read defensively", () => {
       ["notify.send", "2026-10-21T11:05:00Z"],
       ["odd", "not a date"],
     ]);
-    expect(breakersOf(undefined)).toEqual({ open: {}, thresholds: { calls: 0, window_s: 0, failures: 0, cooldown_s: 0 }, openings: [] });
+    expect(breakersOf(undefined)).toEqual({ open: {}, thresholds: { calls: 0, window_s: 0, failures: 0, cooldown_s: 0 }, openings: [], truncated: false });
   });
 });
 
@@ -186,14 +186,14 @@ describe("the breakers in words", () => {
       { kind: "tool", label: "notify.send" },
     ]);
     expect([0, 59, 60, 61, 300, 3600, 5400, -5, 59.6].map(spanText)).toEqual(["0 s", "59 s", "1 min", "1 min 1 s", "5 min", "1 h", "1 h 30 min", "0 s", "1 min"]);
-    expect([whyText("calls"), whyText("probe"), whyText("surge"), whyText("")]).toEqual(["too many calls across the estate", "failed again after its cooldown", "surge", "opened"]);
-    expect(openingLine({ why: "probe", count: 1, calls: 3, window_s: 60, failures: 2 })).toBe("the one call let through after the cooldown failed");
+    expect([whyText("calls"), whyText("probe"), whyText("surge"), whyText("")]).toEqual(["too many calls across the estate", "the first call after its cooldown failed", "surge", "opened"]);
+    expect(openingLine({ why: "probe", count: 1, calls: 3, window_s: 60, failures: 2 })).toBe("the first call after its cooldown failed");
     expect(openingLine({ why: "surge", count: 3, calls: 3, window_s: 60, failures: 2 })).toBe("3 (surge)");
   });
 
   it("the thresholds, with either rule off, or both", () => {
-    expect(thresholdsLine({ calls: 0, window_s: 60, failures: 4, cooldown_s: 90 })).toBe("Opens on 4 failed calls in a row; stays open 1 min 30 s, then lets one call through.");
-    expect(thresholdsLine({ calls: 0, window_s: 60, failures: 0, cooldown_s: 300 })).toBe("Never opens: both the call and the failure thresholds are off; stays open 5 min, then lets one call through.");
+    expect(thresholdsLine({ calls: 0, window_s: 60, failures: 4, cooldown_s: 90 })).toBe("Opens at 4 failures in a row.");
+    expect(thresholdsLine({ calls: 0, window_s: 60, failures: 0, cooldown_s: 300 })).toBe("Never opens: both rules are off.");
   });
 
   it("when it closes on its own, and how an opening ended", () => {

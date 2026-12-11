@@ -23,5 +23,5 @@ export interface VertexAnswer {
   checkedAt: string;
 }
 
-/** `GET /api/links`: the address of each workload's own console, by workload id (lib/api/pending.ts WORKLOADS). One not named is not live. */
+/** `GET /api/links`: the address of each workload's own console, by workload id (the ids the workload register answers). One not named is not live. */
 export interface ConsoleLinks { workloads: Record<string, string> }

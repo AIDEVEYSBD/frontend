@@ -116,8 +116,8 @@ describe("the canary's report, in words", () => {
   const view = (over: Partial<l8b.CanaryView> = {}): l8b.CanaryView => ({ ...l8b.canaryViewOf({ id: "cn-1", agent: "triage", version: 2, digest: "aaaaaaaabbbbbbbb", share: 0.25, mode: "shadow", by: "Ada", at: "2026-10-21T10:00:00Z", active: true }), ...over });
 
   it("the headline, standing or ended; an end the record does not explain", () => {
-    expect(canaryHeadline(view())).toBe("Version 2 (aaaaaaaa) mirrors 25% of production runs in shadow mode. Configured by Ada 2026-10-21 10:00:00 UTC.");
-    expect(canaryHeadline(view({ active: false }))).toBe("Version 2 (aaaaaaaa) mirrored 25% of production runs. Configured by Ada 2026-10-21 10:00:00 UTC. It no longer stands.");
+    expect(canaryHeadline(view())).toBe("Version 2 (aaaaaaaa) mirrors 25% of production runs in shadow mode · configured by Ada 2026-10-21 10:00:00 UTC");
+    expect(canaryHeadline(view({ active: false }))).toBe("Version 2 (aaaaaaaa) mirrored 25% of production runs · configured by Ada 2026-10-21 10:00:00 UTC · no longer stands");
     expect(canaryHeadline(view({ active: false, ended: { at: "2026-10-21T11:00:00Z", by: "", reason: "its until passed" } }))).toContain("Ended 2026-10-21 11:00:00 UTC: its until passed.");
   });
 
@@ -135,7 +135,7 @@ describe("the canary's report, in words", () => {
   it("why pairs were skipped, each reason; nothing to say when nothing is pending or skipped", () => {
     expect(pendingSkippedText({ pending: 0, skipped: 0, skipped_why: {} })).toBe("");
     expect(pendingSkippedText({ pending: 2, skipped: 3, skipped_why: { await: 1, killed: 1, novel_reason: 1 } })).toBe(
-      "2 pairs pending: either side still in flight. 3 pairs skipped, not counted: 1 because the shadow ended at an await node: a shadow run asks no one; 1 because either run was stopped; 1 because novel reason",
+      "2 pairs pending · 3 pairs skipped: 1 because the shadow reached an await node; 1 because either run was stopped; 1 because novel reason",
     );
   });
 
@@ -159,9 +159,9 @@ describe("the canary's report, in words", () => {
 
   it("a refusal with no version named; the door's other refusals", () => {
     expect(canaryRefusalText({ version: null, digest: "abcdefabcdef", environment: "shadow", unmet: [] })).toBe(
-      "The deploy conditions hold abcdefab back from shadow: nothing unmet. A canary runs only a version that meets production's conditions; a shadow needs all but the release threshold. Nothing changed: what stands, stands.",
+      "The deploy conditions hold abcdefab back from shadow: nothing unmet.",
     );
-    expect(canaryErrorText({ status: 409, message: "triage is retired", control: "retired" })).toBe("The agent is retired: no canary runs beside it. triage is retired");
+    expect(canaryErrorText({ status: 409, message: "triage is retired", control: "retired" })).toBe("The agent is retired: triage is retired");
     expect(canaryErrorText({ status: 500, message: "boom" })).toBe("boom");
   });
 });
@@ -290,7 +290,7 @@ describe("deliverables and registers, in words", () => {
   it("the report gate: a deliverable whose state moved since the gate opened, one the registry does not hold; several, and the sink", () => {
     const d = l5.gateDeliverableOf({ id: "dlv-1", title: "R", state: "draft", current_state: "withdrawn", registered: false });
     expect(gateDeliverableLine(d)).toBe("report · draft, withdrawn now · not registered");
-    expect(reportGateNote(2, "")).toBe("The run wrote these 2 deliverables and wants to call a sink. Approving reviews them, signed with your name; the sink then fires and publishes them. Refusing withdraws them: nothing leaves.");
+    expect(reportGateNote(2, "")).toBe("Approving reviews them and lets the sink publish them; refusing withdraws them.");
     expect([sinkOfAsk("crm.update - a sink"), sinkOfAsk("")]).toEqual(["crm.update", ""]);
     expect(l5.gateOf({ run: "r" }).deliverables).toEqual([]);
     expect(l5.gateOf({ run: "r", control: "report", deliverables: [{ id: "" }, { id: "dlv-2" }] }).deliverables.map((x) => x.id)).toEqual(["dlv-2"]);
@@ -305,7 +305,7 @@ describe("deliverables and registers, in words", () => {
 
 describe("a job's canary arm", () => {
   it("a shadow job, the candidate's job, production's mirrored job, production's arm; none", () => {
-    expect(canaryArmOf({ shadow: true, canary: null })).toBe("shadow job: a worker running shadow mode claims it");
+    expect(canaryArmOf({ shadow: true, canary: null })).toBe("shadow job");
     expect(canaryArmOf({ canary: { id: "cn", variant: "candidate" } })).toBe("canary candidate");
     expect(canaryArmOf({ canary: { id: "cn", variant: "production", shadow_job: "0123456789" } })).toBe("production, mirrored by shadow job 01234567");
     expect(canaryArmOf({ canary: { id: "cn", variant: "production" } })).toBe("production arm of canary");
@@ -346,8 +346,8 @@ describe("the spine's canary stage and `current`", () => {
   });
 
   it("a drain refuses as a pause does, and says so; a pause with no one named", () => {
-    expect(pausedLine("triage", { mode: "drain", reason: "", by: "", at: "" })).toBe("triage is draining. It takes no new runs or triggers until it is resumed on the Control page.");
-    expect(pausedLine("", { mode: "pause", reason: "x", by: "Ops", at: "" })).toBe("This agent is paused: x (by Ops). It takes no new runs or triggers until it is resumed on the Control page.");
+    expect(pausedLine("triage", { mode: "drain", reason: "", by: "", at: "" })).toBe("triage is draining; resume it on the Control page.");
+    expect(pausedLine("", { mode: "pause", reason: "x", by: "Ops", at: "" })).toBe("This agent is paused: x (by Ops); resume it on the Control page.");
   });
 });
 
@@ -417,8 +417,10 @@ describe("the client reads defensively and builds its requests", () => {
     expect(l8b.canaryRefusalOf(new l5.DoorError("x", 409, { field: "version" }))).toBeNull();
   });
 
-  it("a page in place of an answer (no backend) says where the door is served", async () => {
+  // The intermediary rule (CONTRACTS §6.1, lib/api/client.ts): an HTML page with no request id did not come from Saros.
+  it("a page in place of an answer (no backend) says it was refused before reaching Saros, never the page", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>not found</html>", { status: 404 })));
-    await expect(l8b.listTemplates()).rejects.toThrow("this door is served by the backend; this deployment may not have named it (BACKEND_ORIGIN)");
+    await expect(l8b.listTemplates()).rejects.toThrow("refused before reaching Saros (status 404) on GET /api/templates");
+    await expect(l8b.listTemplates()).rejects.not.toThrow("<html>");
   });
 });

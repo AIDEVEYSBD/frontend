@@ -6,6 +6,7 @@ import { Field, Textarea } from "./forms";
 import { Banner } from "./overlays";
 import { BrandLockup } from "./brand";
 import { Material } from "./material";
+import { stamp } from "@/lib/when";
 import { DoorError, readExternalGate, submitExternalAnswer, type Answer, type AnswerResult, type ExternalGate } from "@/lib/api/l5";
 import { declaresNote, emptyForm, refusalErrors, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
 import { Deadline, EvidencePanel, GateFields, NextLines, ShapeTag, VerdictTable, useNow } from "./gate-form";
@@ -16,7 +17,7 @@ import { Deadline, EvidencePanel, GateFields, NextLines, ShapeTag, VerdictTable,
  * another address than the one signed in, 401 nobody signed in, 409 a gate
  * that has moved on (answered elsewhere, or the run moved on or ended).
  */
-function linkTrouble(status: number): string {
+export function linkTrouble(status: number): string {
   if (status === 410) return "This link has been used or has expired";
   if (status === 404) return "This link is not valid";
   if (status === 403) return "This link was made for someone else";
@@ -40,12 +41,12 @@ function linkTrouble(status: number): string {
  * this page (lib/route-policy.ts OPEN_PREFIXES): nothing else of the
  * console is shown to a person with no role.
  */
-export function AnswerPage({ token }: { token: string }) {
-  const [data, setData] = useState<ExternalGate | null>(null);
-  const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
+export function AnswerPage({ token, initial }: { token: string; /** What the link's read already answered (tests render a recorded answer through it); the page reads it itself otherwise. */ initial?: { data?: ExternalGate; loadError?: { status: number; message: string } } }) {
+  const [data, setData] = useState<ExternalGate | null>(initial?.data ?? null);
+  const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(initial?.loadError ?? null);
   const now = useNow();
 
-  const [form, setForm] = useState<FormState>({});
+  const [form, setForm] = useState<FormState>(() => (initial?.data ? emptyForm(initial.data.gate.fields) : {}));
   const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
@@ -56,6 +57,7 @@ export function AnswerPage({ token }: { token: string }) {
   const [failure, setFailure] = useState("");
 
   useEffect(() => {
+    if (initial) return;
     let stop = false;
     readExternalGate(token)
       .then((d) => {
@@ -67,7 +69,7 @@ export function AnswerPage({ token }: { token: string }) {
     return () => {
       stop = true;
     };
-  }, [token]);
+  }, [token, initial]);
 
   const submit = async (decision?: boolean) => {
     if (!data) return;
@@ -134,7 +136,7 @@ export function AnswerPage({ token }: { token: string }) {
             </div>
 
             <Banner tone="queue" title={`Answering as ${data.answered_as || "an external participant"}`}>
-              The link works once{data.expires_at ? ` and expires ${new Date(data.expires_at).toLocaleString()}` : ""}.
+              The link works once{data.expires_at ? ` and expires ${stamp(data.expires_at)}` : ""}.
             </Banner>
 
             <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">

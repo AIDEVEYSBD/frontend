@@ -1,11 +1,12 @@
 "use client";
 
+import { getJson } from "@/lib/api/shell";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { errorText } from "@/lib/api/client";
 import { Meter, Status, Tag, type Tone } from "./ui";
 import { api } from "@/lib/api/client";
 import { fmtUsd } from "@/lib/run-tree";
+import { tooSmallUsd } from "@/lib/api/security-ui";
 import { useRunTree } from "./run-tree";
 import { notBuilt, readRunRowsNotBuilt } from "@/lib/not-built";
 
@@ -403,7 +404,7 @@ export interface BudgetPause {
 }
 
 /** An amount to the millionth of a dollar the service records, so a budget of $0.000001 is not shown as $0. */
-const usd = (n: number) => (Math.abs(n) < 0.01 ? `$${n.toFixed(6).replace(/0+$/, "").replace(/\.$/, ".00")}` : fmtUsd(n));
+export const pauseUsd = (n: number) => tooSmallUsd(n) ?? (Math.abs(n) < 0.01 ? `$${n.toFixed(6).replace(/0+$/, "").replace(/\.$/, ".00")}` : fmtUsd(n));
 
 /** The run's pauses at a budget: each "Paused at its budget" note, with the "Budget decision" note for the same hold. */
 export function budgetPauses(entries: LimitEntry[]): BudgetPause[] {
@@ -434,10 +435,9 @@ function useWaitingHold(runId: string | undefined, pauses: BudgetPause[]): { wai
   useEffect(() => {
     if (!open || !runId) return;
     let live = true;
-    fetch("/api/budget/holds?state=waiting")
-      .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as Rec | null;
-        if (!r.ok || !d || !Array.isArray(d.holds)) throw new Error(errorText(d, r, "GET", "/api/budget/holds"));
+    getJson<Rec | null>("/api/budget/holds?state=waiting")
+      .then((d) => {
+        if (!d || !Array.isArray(d.holds)) throw new Error("GET /api/budget/holds answered without the list of holds.");
         return (d.holds as Rec[]).find((h) => h.run === runId && h.id === open) ?? null;
       })
       .then((h) => live && setFound({ hold: open, waiting: h, error: "" }))
@@ -457,10 +457,10 @@ function BudgetPauses({ pauses, hold, stoppedText }: { pauses: BudgetPause[]; ho
         return (
           <p key={p.hold} className="text-dim">
             <span className="font-medium text-fg">Paused at {budgetWords(p)}</span>
-            {p.amount !== null && p.spent !== null ? ` (${usd(p.spent)} spent of ${usd(p.amount)})` : ""}.{" "}
+            {p.amount !== null && p.spent !== null ? ` (${pauseUsd(p.spent)} spent of ${pauseUsd(p.amount)})` : ""}.{" "}
             {p.decided ? (
               <span>
-                {p.decided.by || "A person"} let it go on: {p.scope === "run" ? `its budget raised to ${p.decided.raise_to !== null ? usd(p.decided.raise_to) : "an amount not recorded"}` : `until the period's spend reaches ${p.decided.raise_to !== null ? usd(p.decided.raise_to) : "an amount not recorded"}`}
+                {p.decided.by || "A person"} let it go on: {p.scope === "run" ? `its budget raised to ${p.decided.raise_to !== null ? pauseUsd(p.decided.raise_to) : "an amount not recorded"}` : `until the period's spend reaches ${p.decided.raise_to !== null ? pauseUsd(p.decided.raise_to) : "an amount not recorded"}`}
                 {p.decided.note ? `. ${p.decided.note}` : ""}.
               </span>
             ) : last && hold.waiting ? (
@@ -518,7 +518,6 @@ function StoppedMark({ children }: { children: ReactNode }) {
 /** The bounds table: each step, then the run-wide limits. Presentational. */
 export function BoundsView({ spec, steps, stopped, visits }: { spec: Rec | null; steps: StepBound[]; stopped: Stopped | null; visits: Record<string, number> }) {
   const policy = obj(spec?.policy);
-  const depth = num(obj(policy.delegation).max_depth);
   const wall = num(obj(policy.budget).wall_clock_s);
   // A re-entry cap, should a spec carry one: on the policy, or on a step.
   const reentry = num(policy.max_visits) ?? num(obj(policy.reentry).max);

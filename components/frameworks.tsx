@@ -1,11 +1,11 @@
 "use client";
 
+import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input } from "./forms";
-import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
@@ -13,7 +13,7 @@ import { DrillLink, DrillModal, useDrill } from "./drill";
 import { EvidencePackPanel } from "./evidence";
 import { soon } from "@/lib/soon";
 import { agentHref } from "@/lib/agent-link";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import { AgentPick } from "./access/agent-pick";
 import { OBLIGATION_STATUSES, getFrameworkView, listFrameworks, type AgentObligation, type FrameworkAgent, type FrameworkInfo, type ObligationControl, type RegulatoryView } from "@/lib/api/assurance";
 import { CONFIGURATION_META, EMPTY_PACK_FORM, OBLIGATION_META, frameworkLine, isUnmapped, viewCounts } from "@/lib/assurance-words";
 // The console's one date format: "23 Nov 2026, 11:02 UTC".
@@ -196,9 +196,6 @@ function FrameworksPage() {
   const router = useRouter();
   const drill = useDrill();
   const [frameworks, setFrameworks] = useState<FrameworkInfo[] | null>(null);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
-  const [agentsError, setAgentsError] = useState("");
   const [agent, setAgent] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -217,7 +214,7 @@ function FrameworksPage() {
       })
       .catch((e) => {
         setView(null);
-        setError((e as Error).message);
+        setError(failureText(e, "GET", "/api/frameworks/{name}/view"));
       })
       .finally(() => setBusy(false));
   }, [name, agent, from, to]);
@@ -225,16 +222,7 @@ function FrameworksPage() {
   useEffect(() => {
     listFrameworks()
       .then(setFrameworks)
-      .catch((e) => setError((e as Error).message));
-    listAgents()
-      .then((a) => {
-        setAgents(a);
-        setAgentsError("");
-      })
-      .catch((e) => {
-        setAgents([]);
-        setAgentsError((e as Error).message);
-      });
+      .catch((e) => setError(failureText(e, "GET", "/api/frameworks")));
   }, []);
   const groups = useMemo(() => {
     const all = frameworks ?? [];
@@ -250,11 +238,11 @@ function FrameworksPage() {
       <GroupHeader group="assurance" tab="frameworks">
         Each saved agent against one framework&rsquo;s obligations.
       </GroupHeader>
-      {error && (
+      {error && (isNotServed(error) ? <FailureOrUnserved what="The framework" message={error} /> : (
         <Banner tone="err" title="Could not read the framework">
           {error}
         </Banner>
-      )}
+      ))}
       <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <Section title="Frameworks and regulations" hue="control">
           {frameworks === null && <p className="text-[12px] text-faint">{quietDown ? "Not read." : "Reading the catalogue…"}</p>}
@@ -312,9 +300,7 @@ function FrameworksPage() {
         >
           <div className="@container">
           <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
-            <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-              <Pick value={agent} onChange={setAgent} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
-            </Field>
+            <AgentPick value={agent} onChange={setAgent} all="Every agent" />
             <Field label="From" hint="default: 30 days back">
               <Input type="datetime-local" value={from} onChange={setFrom} />
             </Field>

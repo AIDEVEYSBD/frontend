@@ -4,10 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status } from "./ui";
 import { Checkbox, Field, Switch, Textarea } from "./forms";
 import { Failure } from "./pending";
-import { auditLine, fleet, FLEET_ACTIONS, getFleet, getLockdown, setLockdown, type FleetAction, type FleetResult, type FleetState, type LockdownState } from "@/lib/api/l5";
+import { auditLine, fleet, FLEET_ACTIONS, fleetStateOf, getLockdown, lockdownOf, type FleetAction, type FleetResult, type FleetState, type LockdownState } from "@/lib/api/l5";
+import { ApiError, getJson, sendJson } from "@/lib/api/shell";
+import { sentForApprovalOf, type SentForApproval } from "@/lib/api/security-ui";
+import { SentForApprovalLine } from "./security/sent-for-approval";
 import { listAgents, type AgentSummary } from "@/lib/api/l2";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
+import { useSession } from "@/lib/use-session";
+import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /**
  * Operating the estate: fleet actions on chosen agents, and the lockdown.
@@ -200,27 +205,59 @@ export function FleetBar({
  * first read lands. A failed read keeps the last state and says why in
  * `error`, which a page shows: no mark is drawn as if the read had answered.
  */
-export function useFleet(active = true, everyMs = 8000) {
-  const [state, setState] = useState<FleetState | null>(null);
-  const [error, setError] = useState("");
-  const load = useCallback(() => {
-    getFleet()
-      .then((s) => {
-        setState(s);
-        setError("");
-      })
-      .catch((e) => setError((e as Error).message));
+/**
+ * `GET /api/fleet` read: the fleet, and the lockdown it carries ("the lockdown as `GET /api/lockdown` answers it",
+ * api/routes/fleet.py). `lockdown` is null when the answer carries none, so a missing lockdown is never read as "off".
+ */
+export async function readFleet(): Promise<{ fleet: FleetState; lockdown: LockdownState | null }> {
+  const body = await getJson<unknown>("/api/fleet");
+  const raw = body && typeof body === "object" ? (body as Record<string, unknown>).lockdown : undefined;
+  const carried = Boolean(raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).on === "boolean");
+  return { fleet: fleetStateOf(body), lockdown: carried ? lockdownOf(raw) : null };
+}
+
+/**
+ * The fleet and the lockdown from one read every `everyMs` while the tab is visible (W-security-ui-55: the control room's
+ * first load asks `/api/fleet` only). `GET /api/lockdown` is asked only when the fleet read failed or carried no lockdown.
+ * `setLockdown` puts what a lockdown write answered on screen until the next read lands.
+ */
+export function useFleetAndLockdown(active = true, everyMs = 8000) {
+  const [fleet, setFleet] = useState<FleetState | null>(null);
+  const [fleetError, setFleetError] = useState("");
+  const [lockdown, setLockdown] = useState<LockdownState | null>(null);
+  const [lockdownError, setLockdownError] = useState("");
+  const load = useCallback(async () => {
+    let carried: LockdownState | null = null;
+    try {
+      const r = await readFleet();
+      setFleet(r.fleet);
+      setFleetError("");
+      carried = r.lockdown;
+    } catch (e) {
+      setFleetError((e as Error).message);
+    }
+    if (carried) {
+      setLockdown(carried);
+      setLockdownError("");
+      return;
+    }
+    try {
+      setLockdown(await getLockdown());
+      setLockdownError("");
+    } catch (e) {
+      setLockdownError((e as Error).message);
+    }
   }, []);
   useEffect(() => {
     if (!active) return;
-    const cancel = soon(load);
-    const id = setInterval(load, everyMs);
+    const cancel = soon(() => void load());
+    const stop = everyWhileVisible(() => void load(), everyMs);
     return () => {
       cancel();
-      clearInterval(id);
+      stop();
     };
   }, [active, everyMs, load]);
-  return { fleet: state, error, reload: load };
+  return { fleet, fleetError, lockdown, lockdownError, setLockdown, reload: load };
 }
 
 /** Every saved agent (`GET /api/agents`), read once while `active` and again on `reload`; null until the first read lands. */
@@ -349,27 +386,22 @@ export function FleetPanel({
 
 /* ═══════════════════ lockdown ═══════════════════ */
 
-export function useLockdown(active = true, everyMs = 8000) {
-  const [state, setState] = useState<LockdownState | null>(null);
-  const [error, setError] = useState("");
-  const load = useCallback(() => {
-    getLockdown()
-      .then((s) => {
-        setState(s);
-        setError("");
-      })
-      .catch((e) => setError((e as Error).message));
-  }, []);
-  useEffect(() => {
-    if (!active) return;
-    const cancel = soon(load);
-    const id = setInterval(load, everyMs);
-    return () => {
-      cancel();
-      clearInterval(id);
-    };
-  }, [active, everyMs, load]);
-  return { lockdown: state, error, reload: load, setState };
+/** What `POST /api/lockdown` did: the lockdown as it now stands, or a lift sent for approval (202 `{change}`, contracts/16 §7.4). */
+export type LockdownOutcome = { state: LockdownState; sent: null } | { state: null; sent: SentForApproval };
+
+/**
+ * Lock down or lift. Lifting while `second_person_admin` is on answers 202 `{change, sent_for_approval}`: nothing was
+ * lifted, so the caller keeps the lockdown on screen and says "sent for approval", never "lifted".
+ */
+export async function postLockdown(on: boolean, reason: string): Promise<LockdownOutcome> {
+  const body = await sendJson("POST", "/api/lockdown", { on, reason }, { read: (b) => b });
+  const sent = sentForApprovalOf(body);
+  if (sent) return { state: null, sent };
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  // A 2xx that states neither a request nor the lockdown's state says nothing about what is in force: never read it as the value asked.
+  if (typeof o.on !== "boolean") throw new Error("POST /api/lockdown answered without the lockdown's state or a request, so whether it changed is not known; read the lockdown again.");
+  const s = lockdownOf(body);
+  return { state: { ...s, reason: s.reason || reason }, sent: null };
 }
 
 /** The switch in the header: on or off, each through the reason dialog, `POST /api/lockdown`. */
@@ -387,24 +419,39 @@ export function LockdownSwitch({
 }) {
   const [ask, setAsk] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<SentForApproval | null>(null);
+  const { session, loaded } = useSession();
+  // The switch only opens a dialog whose confirm needs "configure"; a person without it gets the switch disabled, with the reason.
+  const denied = loaded && session !== null && !session.permissions.includes("configure");
   const on = Boolean(state?.on);
   const fire = async (reason: string) => {
     if (ask === null) return;
     setBusy(true);
     try {
-      const s = await setLockdown(ask, reason);
-      onChanged(s);
-      onNotice(`${ask ? "Lockdown on" : "Lockdown lifted"}${auditLine(s.audit_id)}`);
+      const out = await postLockdown(ask, reason);
+      if (out.sent) {
+        setSent(out.sent);
+        onNotice(`Lifting the lockdown was sent for approval as ${out.sent.id}; the estate stays locked down until a second person approves.`);
+      } else {
+        setSent(null);
+        onChanged(out.state);
+        onNotice(`${ask ? "Lockdown on" : "Lockdown lifted"}${auditLine(out.state.audit_id)}`);
+      }
       setAsk(null);
     } catch (e) {
-      onNotice(`Lockdown refused: ${(e as Error).message.slice(0, 140)}`);
+      onNotice((e instanceof ApiError ? `Lockdown refused: ${e.text} (${e.status || "no answer"} from POST /api/lockdown)` : `Lockdown not confirmed: ${(e as Error).message}`).slice(0, 200));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <span className="flex items-center gap-2 rounded-md border border-line bg-surface px-2 py-1" title={on ? `Lockdown on · ${state?.reason ?? ""}` : state === null ? "The lockdown has not been read yet" : "Lockdown off"}>
-      <Switch checked={on} onChange={(next) => (next && onLockDown ? onLockDown() : setAsk(next))} disabled={state === null} label={on ? "Lockdown on" : "Lockdown"} />
+    <span
+      className="flex items-center gap-2 rounded-md border border-line bg-surface px-2 py-1"
+      data-denied={denied ? "configure" : undefined}
+      title={denied ? `Needs the "configure" permission. Your roles: ${session?.appRoles.join(", ") || "none"}.` : on ? `Lockdown on · ${state?.reason ?? ""}` : state === null ? "The lockdown has not been read yet" : "Lockdown off"}
+    >
+      <Switch checked={on} onChange={(next) => (next && onLockDown ? onLockDown() : setAsk(next))} disabled={state === null || denied} label={on ? "Lockdown on" : "Lockdown"} />
+      {sent && on && <SentForApprovalLine sent={sent} what="Lifting the lockdown" />}
       {ask !== null && (
         <ReasonDialog
           title={ask ? "Lock the estate down?" : "Lift the lockdown?"}

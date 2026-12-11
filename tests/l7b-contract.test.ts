@@ -239,7 +239,7 @@ describe("the peer registry", () => {
     // Without a card: kept, the fetch's error on the record, nothing to approve until a rescan pins one.
     expect(fetchLine(by["far-peer"])).toEqual({ ok: false, text: "peer 'far-peer' unreachable — URLError: <urlopen error [Errno 61] Connection refused>; rescan once it answers" });
     expect(fetchLine(by["wrong-key"]).text).toBe(
-      "peer 'wrong-key' answered a request for its agent card with HTTP 401; the peer does not know this control plane's secret yet: once it registers this factory with the same secret, rescan",
+      "peer 'wrong-key' answered a request for its agent card with HTTP 401; rescan once the peer has registered this platform",
     );
     expect(approvePeerAccess(by["far-peer"], ASHA, false)).toEqual({ ok: false, reason: "no agent card is pinned yet: rescan once the peer answers" });
     expect(approvePeerAccess(by["soc-mirror"], ASHA, false)).toEqual({ ok: false, reason: "the card is already approved" });
@@ -257,11 +257,9 @@ describe("the peer registry", () => {
       "Approve new card",
       "No card",
       "soc-stub-a2a",
-      "dlp-triage-v3",
       "The last fetch failed: peer 'wrong-key' answered a request for its agent card with HTTP 401",
       "Skills on the new card",
       "forward",
-      "One approval admits a peer",
     ]) {
       expect(text, s).toContain(s);
     }
@@ -280,14 +278,14 @@ describe("the peer registry", () => {
   it("the register's refusals: the field, the message; the form says the same before sending", async () => {
     serve("peer_add_400_secret", "peer_add_400_no_such_secret", "peer_add_400_url", "peer_add_409_id", "peer_add_409_secret");
     const pasted = await refused(l7b.addPeer({ label: "Pasted", id: "pasted", url: STUB, secret_name: PASTED }));
-    expect([pasted.status, pasted.field, pasted.message]).toEqual([400, "secret_name", "secret_name: a vault name (lowercase letters, digits, - or _) or ${secret:name}; never the secret itself"]);
+    expect([pasted.status, pasted.field, pasted.message]).toEqual([400, "secret_name", "secret_name: a vault name (lowercase letters, digits, - or _) or ${secret:name}; never the secret itself (400 from POST /api/peers)"]);
     const missing = await refused(l7b.addPeer({ label: "Not in vault", id: "not-in-vault", url: STUB, secret_name: VAULT.notInVault }));
     expect([missing.status, missing.field]).toEqual([400, "secret_name"]);
     expect(missing.message).toContain('the vault holds no secret named "nothing-here"');
     const creds = await refused(l7b.addPeer({ label: "Creds", id: "p-cred", url: CRED_URL, secret_name: VAULT.socPending }));
-    expect([creds.status, creds.field, creds.message]).toEqual([400, "url", "url: a URL carries no credentials; the peer and this control plane sign with the shared secret"]);
+    expect([creds.status, creds.field, creds.message]).toEqual([400, "url", "url: a URL carries no credentials; the peer and this control plane sign with the shared secret (400 from POST /api/peers)"]);
     const taken = await refused(l7b.addPeer({ label: "Again", id: "soc-stub", url: STUB, secret_name: VAULT.socPending }));
-    expect([taken.status, taken.field, taken.message]).toEqual([409, undefined, 'a peer "soc-stub" is already registered']);
+    expect([taken.status, taken.field, taken.message]).toEqual([409, undefined, 'a peer "soc-stub" is already registered (409 from POST /api/peers)']);
     const shared = await refused(l7b.addPeer({ label: "Twin", id: "soc-twin", url: STUB, secret_name: VAULT.socStub }));
     expect([shared.status, shared.field]).toEqual([409, "secret_name"]);
     expect(shared.message).toContain("is already the secret of peer:soc-stub; each caller signs with its own");
@@ -304,7 +302,7 @@ describe("the peer registry", () => {
     const wrong = await l7b.addPeer({ label: "Wrong key", id: "wrong-key", url: STUB, secret_name: VAULT.wrong });
     expect(wrong.last_fetch?.error).toBe("peer 'wrong-key' answered a request for its agent card with HTTP 401");
     const noCard = await refused(l7b.approvePeer("far-peer"));
-    expect([noCard.status, noCard.message]).toEqual([409, '"far-peer" has no agent card to approve; rescan it once the peer answers']);
+    expect([noCard.status, noCard.message]).toEqual([409, '"far-peer" has no agent card to approve; rescan it once the peer answers (409 from POST /api/peers/far-peer/approve)']);
     const e = await refused(l7b.rescanPeer("far-peer"));
     expect([e.status, e.control]).toEqual([502, ""]);
     const recorded = l7b.peerOfRefusal(e);
@@ -332,7 +330,7 @@ describe("the peer registry", () => {
     serve("peer_add_unknown_caller_201", "peer_rescan_pinned");
     const first = await l7b.addPeer({ id: "triage", url: "http://127.0.0.1:54901/api/a2a", secret_name: VAULT.triage, agent: "triage" });
     expect([first.card, first.last_fetch?.ok, first.agent]).toEqual([null, false, "triage"]);
-    expect(fetchLine(first).text).toMatch(/HTTP 401; the peer does not know this control plane's secret yet/);
+    expect(fetchLine(first).text).toMatch(/HTTP 401; rescan once the peer has registered this platform$/);
     const pinned = await l7b.rescanPeer("triage");
     expect([pinned.changed, pinned.peer.status]).toEqual([false, "pending"]);
     expect(skillsOf(pinned.peer.card).map((s) => s.id)).toEqual(["intake"]);
@@ -343,7 +341,7 @@ describe("the peer registry", () => {
     const calls = serve("peer_delete_204", "peer_delete_404");
     await expect(l7b.deletePeer("far-peer")).resolves.toBeUndefined();
     const gone = await refused(l7b.deletePeer("far-peer"));
-    expect([gone.status, gone.message]).toEqual([404, 'no peer "far-peer" in the registry']);
+    expect([gone.status, gone.message]).toEqual([404, 'no peer "far-peer" in the registry (404 from DELETE /api/peers/far-peer)']);
     expect(calls.map((c) => [c.method, c.url])).toEqual([
       ["DELETE", "/api/peers/far-peer"],
       ["DELETE", "/api/peers/far-peer"],
@@ -362,11 +360,11 @@ describe("the peer registry", () => {
     const text = textOf(renderToStaticMarkup(createElement(PeerRow, { peer: p, twoPerson: true, me: ADA, onChanged: () => {} })));
     expect(text).toContain("a second person must approve");
     const self = await refused(l7b.approvePeer("soc-stub"));
-    expect([self.status, self.control, self.message]).toEqual([403, "two_person", '"soc-stub" was registered by Ada Admin <ada@example.com>; with two-person approval on, somebody else approves it']);
+    expect([self.status, self.control, self.message]).toEqual([403, "two_person", '"soc-stub" was registered by Ada Admin <ada@example.com>; with two-person approval on, somebody else approves it (403 from POST /api/peers/soc-stub/approve)']);
     const second = await l7b.approvePeer("soc-stub");
     expect([second.status, second.approvals.map((a) => a.by)]).toEqual(["approved", ["Bo Admin <bo@example.com>"]]);
     const viewer = await refused(l7b.deletePeer("soc-stub"));
-    expect([viewer.status, viewer.message]).toEqual([403, 'this needs the "configure" permission; your roles: viewer']);
+    expect([viewer.status, viewer.message]).toEqual([403, 'this needs the "configure" permission; your roles: viewer (403 from DELETE /api/peers/soc-stub)']);
   });
 });
 
@@ -416,7 +414,7 @@ describe("the kill reaches the tasks a tree handed peers", () => {
     expect(peerTaskLine(by["t-77"])).toBe("task t-77 at soc-stub: cancelled, the peer answered canceled");
     // Delivered, but the answer named no state: not assumed stopped, so a later kill asks again.
     expect(peerTaskLine(by["t-80"])).toBe("task t-80 at soc-stub: the cancel was delivered and the peer named no state; a later kill asks again");
-    expect(killSummary(r)).toBe("Kill requested by Asha Rao: the run on its worker's next heartbeat; 2 peer tasks cancelled over A2A, 2 peer tasks the cancel did not reach.");
+    expect(killSummary(r)).toBe("Kill requested by Asha Rao: the run stops at its next step; 2 peer tasks cancelled over A2A, 2 peer tasks the cancel did not reach.");
     expect(reachedGroups(r).map((g) => [g.delivery, g.runs.length])).toEqual([
       ["worker", 1],
       ["a2a", 2],
@@ -424,7 +422,7 @@ describe("the kill reaches the tasks a tree handed peers", () => {
     ]);
     const html = renderToStaticMarkup(createElement(KillReceiptView, { receipt: r }));
     const text = textOf(html);
-    for (const s of ["Kill reached 5", "task t-77", "answered canceled", "task t-80", "answered without a state", "task not found", "is not in the registry", "last seen working", "the cancel could not be delivered, or the peer said no"]) {
+    for (const s of ["Kill requested", "task t-77", "answered canceled", "task t-80", "answered without a state", "task not found", "is not in the registry", "last seen working", "cancel not delivered, or the peer said no"]) {
       expect(text, s).toContain(s);
     }
     expect(hrefs(html)).toEqual([`/runs?id=${RUN}`, "/configuration#peer-soc-stub", "/configuration#peer-ghost-peer", "/configuration#peer-soc-stub", "/configuration#peer-soc-stub"]);
@@ -442,10 +440,10 @@ describe("the kill reaches the tasks a tree handed peers", () => {
       ["t-80", "a2a-refused", "peer 'soc-stub' answered tasks/cancel with HTTP 401"],
     ]);
     expect(killSummary(r)).toBe(
-      "The run is already stopping on an earlier kill; this kill by Asha Rao reached what that kill had not: 3 peer tasks the cancel did not reach. 1 more is already stopping on an earlier kill by Asha Rao (stop the triage), and was not sent another.",
+      "Already stopping; this kill by Asha Rao reached the rest: 3 peer tasks the cancel did not reach. 1 more already stopping on an earlier kill by Asha Rao (stop the triage).",
     );
     const text = textOf(renderToStaticMarkup(createElement(KillReceiptView, { receipt: r })));
-    for (const s of ["Already stopping on an earlier kill, not sent another", "stopping on the kill by Asha Rao (stop the triage)", "still running", "HTTP 401"]) expect(text, s).toContain(s);
+    for (const s of ["Already stopping on an earlier kill", "stopping on the kill by Asha Rao (stop the triage)", "still running", "HTTP 401"]) expect(text, s).toContain(s);
   });
 
   it("delivered: the run itself over (delivery tree), the peer answered canceled; then nothing is in flight (409, nothing already stopping)", async () => {
@@ -455,15 +453,15 @@ describe("the kill reaches the tasks a tree handed peers", () => {
     expect([r.delivery, r.state, r.already]).toEqual(["tree", "done", []]);
     expect(r.reached).toEqual([
       // Captured before the L8 polish split `answered_state` from `state`: the answer is in `state`, and the console reads it there when `answered_state` is absent.
-      { run: `peer:self/${task}`, agent: "self", source: "peer", kind: "peer_task", delivery: "a2a", parent: "triage-run-1", depth: 1, state: "canceled", answered_state: null, peer: "self", task_id: task, error: null, kill: null },
+      { run: `peer:self/${task}`, agent: "self", source: "peer", kind: "peer_task", delivery: "a2a", parent: "triage-run-1", depth: 1, state: "canceled", answered_state: null, peer: "self", task_id: task, error: null, kill: null, dependent: false },
     ]);
-    expect(killSummary(r)).toBe("The run itself had already ended (done); the kill by Asha Rao reached what it set off: 1 peer task cancelled over A2A.");
+    expect(killSummary(r)).toBe("Run already done; the kill by Asha Rao reached what it set off: 1 peer task cancelled over A2A.");
     const text = textOf(renderToStaticMarkup(createElement(KillReceiptView, { receipt: r })));
     expect(text).toContain(`task ${task}`);
     expect(text).toContain("answered canceled");
-    expect(text).toContain("cancelled over A2A, and the peer answered");
+    expect(text).toContain("cancelled over A2A; the peer answered");
     const again = await refused(l7.killRun("triage-run-1", "again"));
-    expect(l7.killRefusalOf(again)).toEqual({ error: 'run "triage-run-1" is done, not in flight', already: [] });
+    expect(l7.killRefusalOf(again)).toEqual({ error: 'run "triage-run-1" is done, not in flight (409 from POST /api/runs/triage-run-1/kill)', already: [] });
   });
 });
 
@@ -475,7 +473,7 @@ describe("the A2A door's own 429", () => {
     expect([body.jsonrpc, body.id, body.error.code]).toEqual(["2.0", 1, -32000]);
     const rl = l7.rateLimitOfRpc(f.status, f.body, f.headers?.["retry-after"]);
     expect(rl).toEqual({
-      error: "rate limit: 1 jobs enqueued for vetting in the last minute, 1 allowed (enqueues_per_minute); retry in 60s",
+      error: "rate limit: 1 jobs enqueued for vetting in the last minute, 1 allowed (enqueues_per_minute); retry in 60s (429)",
       scope: "agent",
       limit: "enqueues_per_minute",
       used: 1,
@@ -519,8 +517,8 @@ describe("the estate's breakers", () => {
     const calls = serve("breakers_none");
     const v = await l7b.getBreakers();
     expect(calls).toEqual([{ url: "/api/breakers", method: "GET", body: undefined }]);
-    expect(v).toEqual({ open: {}, thresholds: { calls: 3, window_s: 60, failures: 2, cooldown_s: 300 }, openings: [] });
-    expect(thresholdsLine(v.thresholds)).toBe("Opens on more than 3 calls to one sink or peer within 1 min, across every run, or on 2 failed calls in a row; stays open 5 min, then lets one call through.");
+    expect(v).toEqual({ open: {}, thresholds: { calls: 3, window_s: 60, failures: 2, cooldown_s: 300 }, openings: [], truncated: false });
+    expect(thresholdsLine(v.thresholds)).toBe("Opens past 3 calls in 1 min, or at 2 failures in a row.");
   });
 
   it("two open, a sink by its calls and a peer by its failures, each listed once (the backend lists each twice), with the run that tripped it", async () => {
@@ -552,7 +550,7 @@ describe("the estate's breakers", () => {
     const calls = serve("breaker_close_204", "breaker_close_404", "tp_breaker_close_403_viewer", "breakers_after_close");
     await expect(l7b.closeBreaker("peer:soc-stub")).resolves.toBeUndefined();
     const gone = await refused(l7b.closeBreaker("peer:soc-stub"));
-    expect([gone.status, gone.message]).toEqual([404, 'no estate breaker is open on "peer:soc-stub"']);
+    expect([gone.status, gone.message]).toEqual([404, 'no estate breaker is open on "peer:soc-stub" (404 from DELETE /api/breakers/peer%3Asoc-stub)']);
     const viewer = await refused(l7b.closeBreaker("notify.send"));
     expect(viewer.status).toBe(403);
     const v = await l7b.getBreakers();

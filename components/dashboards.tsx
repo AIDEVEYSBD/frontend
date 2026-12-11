@@ -6,7 +6,7 @@ import { Button, Meter, RUN_STATE } from "./ui";
 import { DrillLink, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
 import { agentHref } from "@/lib/agent-link";
-import { SEVERITIES, WORKLOADS } from "@/lib/api/pending";
+import { SEVERITIES } from "@/lib/api/pending";
 import { FindingsDrillLink, findingsFilterLine, workloadName } from "./finding-marks";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
@@ -282,7 +282,7 @@ function FiguresBanners({ figures, unread, stale }: { figures: { error: string; 
 
 function SecurityBoard({ win, setWin }: BoardProps) {
   const { figures, f, reading, unread, off, stale } = useBoardFigures(win);
-  const { gates, gatesError } = useWaiting(30_000);
+  const { gates, gatesError } = useWaiting(30_000, { attention: false });
   const chip = chipOf(win);
   const now = figures.at || 0;
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
@@ -496,7 +496,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
         </Card>
       </CardGrid>
 
-      <CloudFindingsCard now={now || Date.now()} />
+      <CloudFindingsCard now={now} />
     </>
   );
 }
@@ -733,9 +733,9 @@ function CostBoard({ win, setWin }: BoardProps) {
 const COUNT_LINK = "focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg";
 
 /** The summary's figures per workload: its runs and last run, its findings by severity and by status. A count opens those findings above. */
-function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
-  const known = new Map(WORKLOADS.map((w, i) => [w.id as string, i]));
-  const rows = [...summary.workloads].filter(Boolean).sort((a, b) => (known.get(String(a.workload)) ?? 99) - (known.get(String(b.workload)) ?? 99));
+export function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
+  // In the order the summary answers, which is the register's: no workload is known to the console by name (§11.14).
+  const rows = [...summary.workloads].filter(Boolean);
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
   const countCell = (w: string, v: unknown, q: string, title: string) =>
     n(v) ? (

@@ -4,13 +4,15 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button, Mono, Status } from "../ui";
 import { Failure } from "../pending";
 import { tierLabel } from "../use-cases-dialog";
-import { agentId, approvalsNeeded, eligible, NEW_USE_CASE, scopesOf, STEP_LABEL, type Draft, type StepId } from "@/components/onboarding/logic";
+import { agentId, NEW_USE_CASE, scopesOf, STEP_LABEL, type Draft, type StepId } from "@/components/onboarding/logic";
 import { NotServed, planBundle, type Plan } from "@/lib/api/onboarding";
-import { offLine, type Choices } from "./steps";
+import type { Choices } from "./steps";
 
 /**
- * The review: what will be submitted, a step at a time with a way back to each, and every approval the submission
- * will need with who can give it, read from the people this service has seen and the permissions they hold.
+ * The review: what will be submitted, a step at a time with a way back to each, and every approval the submission will
+ * need with who can give it, exactly as the service's own dry run names them. The console never computes that list
+ * itself: when the dry run cannot be asked (the person may not submit, the bundle is not served, or the check failed),
+ * one line says why instead.
  */
 
 function Row({ k, children }: { k: string; children: ReactNode }) {
@@ -22,13 +24,13 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-function Block({ step, onEdit, children }: { step: StepId; onEdit: (s: StepId) => void; children: ReactNode }) {
+function Block({ step, onEdit, children, readOnly }: { step: StepId; onEdit: (s: StepId) => void; children: ReactNode; readOnly: boolean }) {
   return (
     <section className="flex flex-col rounded-md border border-line bg-surface">
       <header className="flex items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5">
         <span className="text-[12px] font-semibold">{STEP_LABEL[step]}</span>
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="neutral" onClick={() => onEdit(step)}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={() => onEdit(step)} disabled={readOnly}>
           Edit
         </Button>
       </header>
@@ -39,13 +41,17 @@ function Block({ step, onEdit, children }: { step: StepId; onEdit: (s: StepId) =
 
 const none = <span className="text-faint">none</span>;
 
-/** The bundle's dry run, when the service serves the bundle: undefined while asked, else the plan or why it failed. */
-function usePlan(d: Draft, choices: Choices, clientKey: string): Plan | string | null | undefined {
+/**
+ * The bundle's dry run of the whole draft, asked once each time the review opens (the draft cannot change while it is
+ * shown: every edit goes back to its step). Undefined while asked; the plan; a string saying why it could not be asked;
+ * null when the service does not serve the bundle.
+ */
+function usePlan(d: Draft, choices: Choices, clientKey: string, canSubmit: boolean): Plan | string | null | undefined {
   const [plan, setPlan] = useState<Plan | string | null | undefined>(undefined);
   const served = choices.bundle?.served === true;
   const key = JSON.stringify(d);
   useEffect(() => {
-    if (!served || !choices.presets) return;
+    if (!canSubmit || !served || !choices.presets) return;
     let live = true;
     planBundle(JSON.parse(key) as Draft, choices.presets.value ?? [], clientKey)
       .then((p) => live && setPlan(p))
@@ -53,52 +59,60 @@ function usePlan(d: Draft, choices: Choices, clientKey: string): Plan | string |
     return () => {
       live = false;
     };
-  }, [served, key, choices.presets, clientKey]);
-  return served ? plan : null;
+  }, [served, key, choices.presets, clientKey, canSubmit]);
+  if (!canSubmit) return FOR_SUBMITTERS;
+  if (choices.bundle && !choices.bundle.served) return choices.bundle.reason;
+  return plan;
 }
 
-export function Review({ draft: d, choices, me, clientKey, onEdit }: { draft: Draft; choices: Choices; me: string; clientKey: string; onEdit: (s: StepId) => void }) {
-  const plan = usePlan(d, choices, clientKey);
-  const second = choices.secondPerson?.value ?? null;
-  const needs = approvalsNeeded(d, second);
+/** What Review says to a person who may not submit, in place of an approvals list it could not have checked. */
+export const FOR_SUBMITTERS = "The approvals this will need are checked by the service's dry run, which only people who may submit (configure) can ask.";
+
+export function Review({ draft: d, choices, clientKey, onEdit, canSubmit }: { draft: Draft; choices: Choices; clientKey: string; onEdit: (s: StepId) => void; canSubmit: boolean }) {
+  const plan = usePlan(d, choices, clientKey, canSubmit);
+  const readOnly = !canSubmit;
   const useCase = d.useCase === NEW_USE_CASE ? null : choices.useCases?.value?.find((u) => u.id === d.useCase);
   const preset = choices.presets?.value?.find((p) => p.name === d.preset);
   return (
     <div className="flex flex-col gap-3">
-      <Block step="identity" onEdit={onEdit}>
+      <Block step="identity" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Kind">{d.kind === "agent" ? "Runs and tools (agent)" : d.stores.length ? "Chat application (RAG)" : "Chat application"}</Row>
         <Row k="Name">{d.name}</Row>
         <Row k="Id">{d.kind === "agent" ? <Mono className="text-[11.5px]">{agentId(d)}</Mono> : <span className="text-faint">given by the service</span>}</Row>
         <Row k="Owner">{d.owner}</Row>
         {d.kind === "agent" && <Row k="Team">{d.team.trim() || none}</Row>}
         <Row k="Scopes">{scopesOf(d.scopes).length ? scopesOf(d.scopes).join(", ") : <span className="text-faint">none: global grants only</span>}</Row>
+        <Row k="Risk tier">{d.riskTier === "unset" ? <span className="text-faint">not set</span> : d.riskTier}</Row>
+        <Row k="Environments">{d.environments.length ? d.environments.join(", ") : <span className="text-faint">any</span>}</Row>
+        <Row k="Worker identities">{d.issuers.length ? d.issuers.map((x) => `${x.label ? `${x.label} (${x.subject})` : x.subject} from ${x.issuer || "no issuer"}, ${x.environment || "any environment"}`).join("; ") : none}</Row>
         {d.kind === "agent" && <Row k="Connects through">{d.connect === "sdk" ? `SDK (${d.language})` : "Gateway and broker"} · {d.framework}</Row>}
       </Block>
-      <Block step="usecase" onEdit={onEdit}>
+      <Block step="usecase" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Use case">{useCase ? `${useCase.name} (existing)` : `${d.useCaseName} (new)`}</Row>
         <Row k="Data-class ceiling">{d.ceiling}</Row>
         <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : none}</Row>
         {!useCase && <Row k="Gates">{d.gates.length ? d.gates.map((g) => g.name).join(", ") : none}</Row>}
       </Block>
-      <Block step="models" onEdit={onEdit}>
+      <Block step="models" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Models">{d.models.length ? d.models.map((m, i) => (i === 0 ? `${m} (default)` : m)).join(", ") : none}</Row>
         {d.kind === "agent" && <Row k="Fallbacks">{d.fallbacks.length ? d.fallbacks.join(", ") : none}</Row>}
       </Block>
       {d.kind === "agent" ? (
-        <Block step="tools" onEdit={onEdit}>
+        <Block step="tools" onEdit={onEdit} readOnly={readOnly}>
           <Row k="Grants">{d.grants.length ? d.grants.join(", ") : none}</Row>
           <Row k="A person approves at">{d.gateAt || "never"}</Row>
         </Block>
       ) : (
-        <Block step="prompt" onEdit={onEdit}>
+        <Block step="prompt" onEdit={onEdit} readOnly={readOnly}>
           {d.stores.length ? <Row k="Knowledge stores">{d.stores.join(", ")}</Row> : <Row k="System prompt">{d.systemPrompt.trim() ? `${d.systemPrompt.trim().length.toLocaleString("en-GB")} characters` : none}</Row>}
         </Block>
       )}
-      <Block step="screening" onEdit={onEdit}>
+      <Block step="screening" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Preset">{preset ? preset.label : "Standard"}</Row>
         <Row k="Mode">{d.screeningMode === "monitor" ? "Monitor (detection, logging and alerts stay on)" : "Enforce"}</Row>
+        {d.kind === "application" && <Row k="A person approves at">{d.gateAt || "not set"}</Row>}
       </Block>
-      <Block step="limits" onEdit={onEdit}>
+      <Block step="limits" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Requests a minute">{d.rpm || "no limit"}</Row>
         {d.kind === "agent" ? (
           <>
@@ -110,48 +124,23 @@ export function Review({ draft: d, choices, me, clientKey, onEdit }: { draft: Dr
         )}
       </Block>
 
-      {choices.bundle?.access && (
-        <p className="text-[11.5px] text-faint" title={choices.bundle.access}>
-          Access for the workload&apos;s own users: {offLine(choices.bundle, choices.bundle.access)}.
-        </p>
-      )}
       {plan && typeof plan === "object" ? (
         <PlanApprovals plan={plan} />
       ) : (
-      <section className="flex flex-col rounded-md border border-line bg-surface">
-        <header className="border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">Approvals this will need</header>
-        {typeof plan === "string" && <Failure inline className="px-3 pt-2" what="The service's check of this submission failed" message={plan} />}
-        {d.useCase !== NEW_USE_CASE && choices.bundle?.join && <Failure inline className="px-3 pt-2" what="Joining an existing use case" message={choices.bundle.join} />}
-        {choices.secondPerson?.error && <Failure inline className="px-3 pt-2" what="Whether a second person must approve could not be read" message={choices.secondPerson.error} />}
-        {choices.people?.error && <Failure inline className="px-3 pt-2" what="Who holds each permission could not be read" message={choices.people.error} />}
-        <ul className="flex flex-col divide-y divide-line">
-          {needs.map((n) => {
-            const people = choices.people?.value ? eligible(choices.people.value, n.permission, me, second) : null;
-            return (
-              <li key={n.what} className="flex flex-col gap-0.5 px-3 py-2">
-                <span className="flex flex-wrap items-center gap-2">
-                  <Status tone={n.needed ? "warn" : "neutral"}>{n.needed ? "needed" : "not needed"}</Status>
-                  <span className="text-[12.5px] font-medium text-fg">{n.what}</span>
-                  <Mono className="text-[10.5px] text-faint">{n.permission}</Mono>
-                </span>
-                <span className="text-[11.5px] text-dim">{n.rule}</span>
-                {n.needed && people && (
-                  <span className={`text-[11.5px] ${people.length ? "text-dim" : "text-err"}`}>
-                    {people.length ? `Can give it: ${people.map((p) => p.name || p.email).join(", ")}` : "Nobody seen on this service can give it yet."}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+        <section className="flex flex-col rounded-md border border-line bg-surface">
+          <header className="border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">Approvals this will need</header>
+          {plan === undefined && <p className="px-3 py-2 text-[12px] text-faint">Asking the service&apos;s dry run…</p>}
+          {plan === null && <p className="px-3 py-2 text-[12px] text-dim">Submitting is not available on this service yet: it does not serve the onboarding bundle.</p>}
+          {typeof plan === "string" && (plan === FOR_SUBMITTERS ? <p className="px-3 py-2 text-[12px] text-dim">{plan}</p> : <Failure inline className="px-3 py-2" what="The service's check of this submission failed" message={plan} />)}
+        </section>
       )}
+      {d.useCase !== NEW_USE_CASE && choices.bundle?.join && <Failure inline what="Joining an existing use case" message={choices.bundle.join} />}
     </div>
   );
 }
 
 /** The approvals as the service's dry run names them, with who can give each and anything it would refuse. */
-function PlanApprovals({ plan }: { plan: Plan }) {
+export function PlanApprovals({ plan }: { plan: Plan }) {
   return (
     <section className="flex flex-col rounded-md border border-line bg-surface">
       <header className="flex items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">
@@ -174,6 +163,7 @@ function PlanApprovals({ plan }: { plan: Plan }) {
           <li key={s.step} className="flex flex-col gap-0.5 px-3 py-2">
             <span className="flex flex-wrap items-center gap-2">
               <Status tone="warn">needed</Status>
+              {!s.second_person && <span className="text-[11px] text-faint">the proposer may give it</span>}
               <span className="text-[12.5px] font-medium text-fg">{s.what}</span>
               <Mono className="text-[10.5px] text-faint">{s.permission}</Mono>
             </span>

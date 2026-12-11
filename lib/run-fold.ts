@@ -38,6 +38,47 @@ export interface Item {
   ms?: number;
   /** Tokens a model call spent, when the journal recorded them. */
   tokens?: { in: number; out: number };
+  /** The entry carries untrusted content (engine's `tainted`); never set on the entry point itself. */
+  tainted?: boolean;
+  /** On the entry point (a `taint` entry): where the untrusted content came from; empty when its data is withheld. */
+  sources?: string[];
+}
+
+/** Where untrusted content entered a run, or that an entry carries it and from which entry points. */
+export type TaintMark = { kind: "entry"; sources: string[] } | { kind: "tainted"; from: string[] };
+
+/**
+ * Engine's taint view over a journal (O-47-engine): a `taint` entry is where untrusted content entered, naming its
+ * sources in `data.sources`; every later entry it reached carries `tainted: true` and cites what it rests on in
+ * `because`. The marks keep without `replay.read`: kind, `tainted` and `because` survive withholding, only the sources go.
+ * `from` is the entry points found walking back along `because`.
+ */
+export function taintMarks(entries: readonly BoardEntry[]): Map<string, TaintMark> {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const out = new Map<string, TaintMark>();
+  for (const e of entries) {
+    if (e.kind === "taint") {
+      const sources = Array.isArray(e.data?.sources) ? (e.data.sources as unknown[]).filter((x): x is string => typeof x === "string") : [];
+      out.set(e.id, { kind: "entry", sources });
+    }
+  }
+  for (const e of entries) {
+    if (e.kind === "taint" || e.tainted !== true) continue;
+    const from: string[] = [];
+    const seen = new Set<string>();
+    const walk = [...(e.because ?? [])];
+    while (walk.length) {
+      const id = walk.shift()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const cited = byId.get(id);
+      if (!cited) continue;
+      if (cited.kind === "taint") from.push(id);
+      else walk.push(...(cited.because ?? []));
+    }
+    out.set(e.id, { kind: "tainted", from });
+  }
+  return out;
 }
 
 export interface FanItem { index: number; label: string; state: "active" | "done" | "failed" }
@@ -174,6 +215,14 @@ function takeCited(pending: Map<string, Item[]>, e: BoardEntry): Item | undefine
 
 function addEvent(v: Visit, e: BoardEntry, pending: Map<string, Item[]>) {
   v.lastT = Math.max(v.lastT, e.t);
+  addItem(v, e, pending);
+  const item = v.items[v.items.length - 1];
+  if (!item || item.id !== e.id) return;
+  if (e.kind === "taint") item.sources = Array.isArray(e.data?.sources) ? (e.data.sources as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  else if (e.tainted === true) item.tainted = true;
+}
+
+function addItem(v: Visit, e: BoardEntry, pending: Map<string, Item[]>) {
   switch (e.kind) {
     case "tool.call": {
       const item: Item = { id: e.id, t: e.t, kind: "tool", title: String(e.data?.tool ?? e.title ?? "tool"), call: e, done: false };
@@ -563,4 +612,29 @@ export function foldRun(nodes: BoardNode[], edges: BoardEdge[], entries: BoardEn
   for (const [k, vs] of subGroups) bands.push({ id: `sub:${k}`, visits: vs, hue: "violet", label: `${k.split(":")[1]} · sub-run`, dashed: true });
 
   return { columns, traces, bands, byVisitId, waves, lanes };
+}
+
+/** A run-level mark on the run record (`record.marks`): where in the run's values untrusted content landed, and from which sources. */
+export interface RunMark {
+  /** The path in the run's values, dotted (`values.$run.received`); "" when the record does not say. */
+  at: string;
+  sources: string[];
+}
+
+/** The run record's `marks`, read defensively: each entry with a sources list; anything else is left out. */
+export function runMarksOf(marks: unknown): RunMark[] {
+  if (!Array.isArray(marks)) return [];
+  return marks.flatMap((m) => {
+    if (!m || typeof m !== "object") return [];
+    const o = m as { at?: unknown; sources?: unknown };
+    const sources = Array.isArray(o.sources) ? o.sources.filter((s): s is string => typeof s === "string" && s !== "") : [];
+    if (!sources.length) return [];
+    const at = Array.isArray(o.at) ? o.at.map(String).join(".") : typeof o.at === "string" ? o.at : "";
+    return [{ at, sources }];
+  });
+}
+
+/** One run-level mark in words: `untrusted content received from web.fetch, held at values.$run.received`. */
+export function runMarkLine(m: RunMark): string {
+  return `untrusted content received from ${m.sources.join(", ")}${m.at ? `, held at ${m.at}` : ""}`;
 }

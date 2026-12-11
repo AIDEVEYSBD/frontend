@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   agentId,
   applicationBody,
-  approvalsNeeded,
   attachBody,
   bundleBody,
   classesUpTo,
-  eligible,
   emptyDraft,
   isNotServed,
   positive,
@@ -16,6 +14,7 @@ import {
   stepsOf,
   bundleActions,
   bundleProgress,
+  bundleSaysWho,
   stepAddress,
   fieldStep,
   gateFieldProblems,
@@ -36,8 +35,8 @@ import {
 } from "@/components/onboarding/logic";
 
 const MODELS: CatalogueModel[] = [
-  { id: "big", label: "Big", cleared_for: ["public", "internal", "confidential"], price_in: 2, price_out: 8 },
-  { id: "small", label: "Small", cleared_for: ["public", "internal"], price_in: null, price_out: null },
+  { id: "big", label: "Big", cleared_for: ["public", "internal", "confidential"], price_in: 2, price_out: 8, withdrawn: "" },
+  { id: "small", label: "Small", cleared_for: ["public", "internal"], price_in: null, price_out: null, withdrawn: "" },
 ];
 const ctx = { models: MODELS, useCases: [] };
 const agent = (patch: Partial<Draft> = {}): Draft => ({ ...emptyDraft("agent", "owner@example.com"), name: "Ticket Triage", useCaseName: "Triage", autonomy: "L2", models: ["big"], ...patch });
@@ -118,32 +117,7 @@ describe("request bodies", () => {
   });
 });
 
-describe("approvals and who can give them", () => {
-  const people = [
-    { email: "owner@example.com", name: "Owner", permissions: ["configure", "approve"], disabled: false },
-    { email: "second@example.com", name: "Second", permissions: ["configure", "approve"], disabled: false },
-    { email: "held@example.com", name: "Held", permissions: ["configure"], disabled: true },
-    { email: "auditor@example.com", name: "Auditor", permissions: ["view"], disabled: false },
-  ];
-
-  it("names the attachment and the use case for an agent, and says an application needs none of its own", () => {
-    expect(approvalsNeeded(agent(), true).map((n) => [n.permission, n.needed])).toEqual([["configure", true], ["approve", true]]);
-    const app = approvalsNeeded(agent({ kind: "application" }), true);
-    expect(app[0]).toMatchObject({ needed: false });
-    expect(app[0].rule).toMatch(/asks no approval/);
-  });
-
-  it("says an attachment is approved as made when the second-person control is off", () => {
-    expect(approvalsNeeded(agent(), false)[0]).toMatchObject({ needed: false });
-  });
-
-  it("keeps the proposer, people held out and those without the permission out", () => {
-    expect(eligible(people, "configure", "OWNER@example.com", true).map((p) => p.email)).toEqual(["second@example.com"]);
-    expect(eligible(people, "configure", "owner@example.com", false).map((p) => p.email)).toEqual(["owner@example.com", "second@example.com"]);
-  });
-});
-
-const W: WorkloadRead = { id: "a", name: "A", owner: "", blocked: false, key_prefix: null, policy_digest: "d", asked: true, approve_path: "/api/workloads/register/a/approve", approval: null };
+const W: WorkloadRead = { id: "a", name: "A", owner: "", blocked: false, key_prefix: null, policy_digest: "d", approve_path: "/api/workloads/register/a/approve", approval: null };
 
 describe("the service's answers", () => {
   it("tells an address the service does not serve from a record it did not find", () => {
@@ -171,9 +145,10 @@ describe("the service's answers", () => {
     expect(approved[1].line).toBe("by Second · 2026-12-10 03:17 UTC");
   });
 
-  it("says plainly when the use case or the workload is missing, and that an application asks no approval", () => {
-    const rows = progressOf("application", { ...W, id: "app-1", asked: false, approve_path: "", approval: null }, null);
-    expect(rows.map((r) => r.state)).toEqual(["done", "not_needed", "failed"]);
+  it("says plainly when the use case or the workload is missing, and an application's approval waits like an agent's (W-onboarding-01)", () => {
+    // The service asks an approval of an application too (application_approval), so the console never says "not needed".
+    const rows = progressOf("application", { ...W, id: "app-1", approval: null }, null);
+    expect(rows.map((r) => r.state)).toEqual(["done", "waiting", "failed"]);
     expect(progressOf("agent", null, null)[0]).toMatchObject({ state: "failed", line: "not found on this service" });
   });
 });
@@ -328,8 +303,23 @@ describe("a bundle's progress", () => {
     expect(rows.map((r) => [r.what, r.state])).toEqual([["Application proposed", "done"], ["Application approved", "waiting"], ["Use case approved", "waiting"]]);
     expect(rows[1].line).toBe("can be given by second@example.com");
     expect(rows[2].line).toBe("nobody may take this step now");
-    const changed = bundleProgress("agent", bundle([step({ state: "changed" })]));
+    const changed = bundleProgress("agent", bundle([step({ state: "changes_requested" })]));
     expect(changed[1]).toMatchObject({ state: "failed", word: "changed" });
+  });
+
+  it("reads a changed record by the one name the service computes, changes_requested (W-onboarding-41)", () => {
+    // workloads/onboarding.py `_status` answers changes_requested on every read; no other word is mapped to a failure.
+    expect(bundleProgress("agent", bundle([step({ state: "changes_requested" })]))[1].state).toBe("failed");
+    expect(bundleProgress("agent", bundle([step({ state: "changed" })]))[1].state).toBe("waiting");
+  });
+
+  it("names who took a step from the step itself when the service says, so the register is not read for it (W-onboarding-28)", () => {
+    const b = bundle([step({ state: "approved", by: "Second Person", at: "2026-12-10T11:20:00Z" })]);
+    expect(bundleSaysWho(b)).toBe(true);
+    expect(bundleProgress("agent", b)[1]).toMatchObject({ state: "done", line: "by Second Person · 2026-12-10 11:20 UTC" });
+    const unsaid = bundle([step({ state: "approved" })]);
+    expect(bundleSaysWho(unsaid)).toBe(false);
+    expect(bundleProgress("agent", unsaid, { workload_approval: "by Second" })[1].line).toBe("by Second");
   });
 
   it("bars the proposer, and sends change requests to the inbox's workload kind for agents and applications alike", () => {

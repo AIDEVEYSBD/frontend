@@ -1,4 +1,5 @@
 "use client";
+import { request } from "@/lib/api/shell";
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -126,7 +127,7 @@ export function AskCorpus({
     setAnswer(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/knowledge/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: probe, namespace, limit: 6 }) });
+      const res = await request("/api/knowledge/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: probe, namespace, limit: 6 }) });
       const d = await res.json().catch(() => ({ error: `the server answered ${res.status}` }));
       if (d.error) setNotice(d.error, true);
       else {
@@ -156,7 +157,7 @@ export function AskCorpus({
     setLive([]);
     setShowEvidence(false);
     try {
-      const res = await fetch("/api/knowledge/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: probe, namespace }), signal: ctl.signal });
+      const res = await request("/api/knowledge/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: probe, namespace }), signal: ctl.signal });
       if (!res.ok || !res.body) {
         const d = await res.json().catch(() => ({}));
         throw new Error(d.error ?? `HTTP ${res.status}`);

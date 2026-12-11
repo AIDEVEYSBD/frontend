@@ -1,105 +1,79 @@
 /**
- * The approval inbox's one data-access module: every read and every answer the inbox page makes goes through here.
+ * The approval inbox's one data-access module. Every read and every answer the inbox page makes goes through here,
+ * over the shell's `getJson` / `sendJson` (lib/api/http.ts). A single run gate opened from the inbox is answered by
+ * the gate dialog every page shares (components/approve.tsx, through lib/api/l5.ts `answerGate`), which takes the
+ * service's reading of who may answer from `readGateReadings` below.
  *
- *   GET  /api/inbox                         the service's inbox, when served
- *   GET  /api/approvals                     run gates waiting, and the last 100 answered          (until then, and always for answered)
- *   GET  /api/budget/holds                  runs paused at a budget
- *   GET  /api/attached                      attached agents (awaiting approval; who attached each)
- *   GET  /api/policy/changes                policy changes (pending; answered)
- *   GET  /api/use-cases                     use cases (awaiting approval; approved)
- *   GET  /api/mcp                           tool servers (pending, changed, credentials waiting)
- *   GET  /api/peers                         peers (pending, changed)
- *   GET  /api/models/connections            model connections (proposed, removal proposed)
- *   GET  /api/approvals/requests            run-less approval requests (application gates, workload budget holds)
- *   GET  /api/approvals/requests/{id}       the service's reading of who may answer one waiting request
- *   GET  /api/workloads/register?kind=application&state=proposed    applications waiting for approval of their digest
- *   GET  /api/controls/settings             the `second_person` switch the rules read
+ *   GET  /api/inbox                          the waiting items, with the service's reading of who may answer (required)
+ *   GET  /api/inbox?kind=run_gate            the same reading for the gate dialog on other pages (`readGateReadings`)
+ *   POST {item.answer_path}                  one answer (`POST /api/inbox/{kind}/{id}/answer`)
+ *   POST /api/inbox/answer-many              several items of one kind, 1-50 ids per call (contracts/16 section 7.6)
+ *   POST /api/inbox/{kind}/{id}/request-changes   a change request
+ *   POST /api/inbox/{kind}/{id}/forward      a gate forwarded to another eligible holder
  *
- * While `GET /api/inbox` answers 404, 405 or 501, the waiting items are assembled here from the lists above, each read on
- * its own: a list that fails shows its kind as failed, never as empty, and a list the service does not serve shows
- * its kind as not available. When the inbox is served, its items (and its `can_answer` / `why_not`, which are the
- * service's own reading) are used instead, and answers go to its `answer_path`; the lists are still read for the
- * answered view and for the facts each dialog shows. That switch lives in this file only.
+ * The lists below are read for facts the inbox item does not carry yet, and for the Answered view, which the inbox
+ * does not serve; each goes when its patch request to approvals lands (reports/w2-approvals-ui.md):
  *
- * Answers are dispatched to each surface's own address until the inbox is served; the refusal a surface sends
- * (status and sentence) is handed back unchanged for the dialog to show.
+ *   GET  /api/approvals                      the full gate record the gate dialog answers, and the last 100 answered  (detail facts; answered listing)
+ *   GET  /api/budget/holds                   the hold record its decide dialog shows                                  (detail facts; answered listing)
+ *   GET  /api/attached                       an agent's mode, granted tools and gate rules                            (detail facts; answered listing)
+ *   GET  /api/policy/changes                 what a policy change changes and what it targets                         (detail facts; answered listing)
+ *   GET  /api/use-cases                      data classes, gates and owner of a use case                              (detail facts; answered listing)
+ *   GET  /api/mcp                            pinned tools with risk, outbound and hints; data class; the registration (detail facts; answered listing)
+ *                                            and pin digests an approval binds to
+ *   GET  /api/peers                          a peer's address and card digest                                         (detail facts; answered listing)
+ *   GET  /api/models/connections             a connection's address and models                                        (detail facts; answered listing)
+ *   GET  /api/approvals/requests             an application gate's fields, items, verdicts and evidence               (detail facts; asked_by; answered listing)
+ *   GET  /api/workloads/register?kind=application&state=proposed   an application's owner, team and proposers     (detail facts)
+ *
+ * If `GET /api/inbox` fails, the page shows that one failure and no waiting items: the console never assembles an
+ * inbox or a reading of who may answer from the lists.
  */
 import { gateOf, type Gate } from "@/lib/api/l5";
+import { getJson, isAbort, sendJson, type ApiError } from "@/lib/api/http";
 import type { BudgetHold } from "@/lib/api/pending";
 import {
   answeredItems,
-  attachmentItems,
+  attachmentFacts,
+  batchCalls,
   carries,
-  connectionItems,
-  gateItems,
-  holdItems,
-  peerItems,
-  personOf,
-  policyChangeItems,
-  requestItems,
-  serviceItems,
-  toolServerItems,
-  useCaseItems,
-  withFacts,
-  workloadItems,
+  connectionFacts,
   digestOf,
+  gateFacts,
+  holdFacts,
+  peerFacts,
+  policyChangeFacts,
+  requestFacts,
+  serviceItems,
+  toolBindingOf,
+  toolServerFacts,
+  useCaseFacts,
+  withFacts,
+  workloadFacts,
   type AnsweredItem,
   type InboxItem,
   type Kind,
-  type Me,
-  type PersonRef,
-  type RequestReading,
-  type Switches,
 } from "@/components/inbox/model";
 
 /* ═══════════════════ reading ═══════════════════ */
 
-type Got = { state: "ok"; body: Record<string, unknown> } | { state: "not_served"; status: number } | { state: "failed"; message: string; retryAfterS?: number };
+type Got = { state: "ok"; body: Record<string, unknown> } | { state: "not_served"; message: string } | { state: "failed"; message: string; retryAfterS?: number };
 
-/** The seconds a 429 or 503 asks the caller to wait (`Retry-After` as seconds or as a date); undefined when it does not say. */
-function retryAfterOf(res: Response): number | undefined {
-  if (res.status !== 429 && res.status !== 503) return undefined;
-  const h = res.headers.get("retry-after");
-  if (!h) return undefined;
-  const n = Number(h);
-  if (Number.isFinite(n) && n >= 0) return n;
-  const at = Date.parse(h);
-  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - Date.now()) / 1000));
-}
-
-/** The plain sentence of a refusal, or a description of the status. */
-function sentence(body: unknown, status: number, method: string, path: string): string {
-  const said = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
-  if (typeof said === "string" && said) return said;
-  if (said && typeof said === "object" && typeof (said as { message?: unknown }).message === "string") return (said as { message: string }).message;
-  return `${method} ${path} answered ${status}`;
-}
-
-/**
- * One GET. 404, 405 and 501 read as "not served": an address this service does not have, a path it serves for another
- * method only (`GET /api/approvals/requests` answers 405 today because `POST /api/approvals/{run}` matches it), or a
- * part not built.
- */
+/** One GET through the shell. "Not served" is the shell's rule: 501, or 404 with the service's "no address" sentence. An abort is passed on. */
 async function get(path: string): Promise<Got> {
-  let res: Response;
   try {
-    res = await fetch(path, { credentials: "include", cache: "no-store" });
+    const body = await getJson<unknown>(path);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return { state: "failed", message: `GET ${path.split("?")[0]} answered with a body that is not a JSON object` };
+    return { state: "ok", body: body as Record<string, unknown> };
   } catch (e) {
-    return { state: "failed", message: (e as Error).message || `GET ${path} did not reach the service` };
+    if (isAbort(e)) throw e;
+    const err = e as ApiError;
+    if (err.unavailable) return { state: "not_served", message: err.text };
+    return { state: "failed", message: err.text || (e as Error).message, retryAfterS: err.retryAfterS };
   }
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (res.status === 404 || res.status === 405 || res.status === 501) return { state: "not_served", status: res.status };
-  if (!res.ok) return { state: "failed", message: sentence(body, res.status, "GET", path), retryAfterS: retryAfterOf(res) };
-  if (!body || typeof body !== "object") return { state: "failed", message: `GET ${path} answered ${res.status} with a body that is not JSON` };
-  return { state: "ok", body: body as Record<string, unknown> };
 }
 
-/** Whether a source of items could be read, and if not, why. */
+/** Whether a facts list could be read, and if not, why. */
 export interface SourceState {
   kinds: Kind[];
   label: string;
@@ -109,26 +83,22 @@ export interface SourceState {
 }
 
 export interface InboxRead {
-  /** Who assembled the waiting items: the service's `GET /api/inbox`, or this console from the lists. */
-  servedBy: "service" | "console";
-  /** Why the service's inbox could not be read when it exists but failed (the lists were used instead); empty otherwise. */
-  inboxProblem: string;
-  /** The service says its deadline checks are not running (no fresh worker), so deadlines are not acted on. */
-  deadlinesPaused: boolean;
-  /** The kinds the filter offers: the service's list when it serves the inbox, else the kinds whose list this service serves. */
+  /** Why `GET /api/inbox` could not be read; empty when it was. When set, there are no waiting items to show. */
+  failure: string;
+  /** The kinds the filter offers: the service's own list. */
   kinds: Kind[];
   items: InboxItem[];
+  /** The service filtered the inbox to what this person may see (contracts/16 section 6); null when it did not say. */
+  scoped: boolean | null;
   answered: AnsweredItem[];
   /** True when the gates' answered list is the service's last 100, so older answers are not shown. */
   answeredCut: boolean;
+  /** The facts lists and whether each could be read. */
   sources: SourceState[];
   /** The full gate for each waiting run, for the gate dialog (components/approve.tsx). */
   gates: Record<string, Gate>;
   /** The full hold for each waiting budget hold, for its decide dialog. */
   holds: Record<string, BudgetHold>;
-  switches: Switches;
-  /** Whether the service answers change requests (`POST /api/inbox/{kind}/{id}/request-changes`): it does when it serves the inbox. */
-  changeRequests: boolean;
   /** The longest `Retry-After` any read was given (seconds), so the next read waits at least that long; 0 when none. */
   retryAfterS: number;
   /** What the next read on this page starts from (pass this read back as `prior`). */
@@ -150,29 +120,7 @@ const SOURCES: { key: string; kinds: Kind[]; label: string; path: string }[] = [
   { key: "workloads", kinds: ["workload"], label: "Applications awaiting approval", path: "/api/workloads/register?kind=application&state=proposed" },
 ];
 
-/** The `second_person` control's value: true unless set to "off"; null when the settings could not be read. */
-function secondPersonOf(got: Got): boolean | null {
-  if (got.state !== "ok") return null;
-  const c = arr(got.body.controls).find((x) => (x as { key?: unknown }).key === "second_person") as { value?: unknown } | undefined;
-  return c ? c.value !== "off" : null;
-}
-
-/** The service's reading of who may answer each waiting request, read one by one (the list does not carry it). */
-async function requestReadings(requests: unknown[]): Promise<Record<string, RequestReading>> {
-  const ids = requests.filter((r) => (r as { state?: unknown }).state === "waiting").map((r) => String((r as { id?: unknown }).id ?? ""));
-  const got = await Promise.all(ids.map((id) => get(`/api/approvals/requests/${encodeURIComponent(id)}`)));
-  return Object.fromEntries(
-    ids.map((id, n): [string, RequestReading] => {
-      const g = got[n];
-      if (g.state !== "ok") return [id, { failed: g.state === "failed" ? g.message : `GET /api/approvals/requests/${id} answered ${g.status}` }];
-      const r = (g.body.request ?? {}) as { can_answer?: unknown; why_not?: unknown };
-      if (typeof r.can_answer !== "boolean") return [id, { failed: "the service did not say" }];
-      return [id, { can_answer: r.can_answer, why_not: typeof r.why_not === "string" && r.why_not ? r.why_not : null }];
-    }),
-  );
-}
-
-/** How often the lists (and the controls settings) are read while the service serves the inbox: 30 s (CONTRACTS row 12). */
+/** How often the facts lists are read: 30 s (CONTRACTS section 8: 10 s inbox, 30 s lists). */
 export const LIST_EVERY_MS = 30_000;
 
 /** What one read keeps for the next: each address's last answer (an address that answered "not served" is not asked again), and when the lists were read. */
@@ -189,16 +137,14 @@ export interface ReadOptions {
 }
 
 /** An item as it stands: a change of state or title under the same id (a tool server whose credentials were cleared) counts as new, so its list is read again. */
-const itemKey = (i: { kind: string; id: string; state: string; title: string }): string => `${i.kind}:${i.id}:${i.state}:${i.title}`;
+const standing = (i: { kind: string; id: string; state: string; title: string }): string => `${i.kind}:${i.id}:${i.state}:${i.title}`;
 
 /**
- * Read the sources and assemble the inbox for this person (null while the session is not known: every reading is then
- * "not known"). `prior` is the last read on this page: an address that answered 404, 405 or 501 then is not asked
- * again, and while the service serves the inbox the lists are read every `LIST_EVERY_MS` only, or at once when the
- * inbox holds an item the last read did not, or one whose state or title changed (its dialog needs the list's record). Without the service's inbox the
- * lists are the inbox and are read every time.
+ * Read the inbox, and the facts lists when they are due: every `LIST_EVERY_MS`, at once when the inbox holds an item
+ * the last read did not (or one whose state or title changed: its dialog needs the list's record), and on `force`
+ * (after an answer). `prior` is the last read on this page; an address that answered "not served" then is not asked again.
  */
-export async function readInbox(me: Me | null, prior: InboxRead | null = null, opts: ReadOptions = {}): Promise<InboxRead> {
+export async function readInbox(prior: InboxRead | null = null, opts: ReadOptions = {}): Promise<InboxRead> {
   const now = opts.now ?? Date.now();
   const was = prior?.memory.got ?? {};
   const fresh = new Set<string>();
@@ -209,48 +155,42 @@ export async function readInbox(me: Me | null, prior: InboxRead | null = null, o
     return get(path);
   };
   const readLists = async (): Promise<Record<string, Got>> => {
-    const got = await Promise.all([ask("controls", "/api/controls/settings"), ...SOURCES.map((s) => ask(s.key, s.path))]);
-    return { controls: got[0], ...Object.fromEntries(SOURCES.map((s, n) => [s.key, got[n + 1]])) };
+    const got = await Promise.all(SOURCES.map((s) => ask(s.key, s.path)));
+    return Object.fromEntries(SOURCES.map((s, n) => [s.key, got[n]]));
   };
   const servesItems = (g: Got): g is { state: "ok"; body: Record<string, unknown> } => g.state === "ok" && Array.isArray(g.body.items);
 
-  const due = Boolean(opts.force) || !prior || prior.servedBy === "console" || now - prior.memory.listsAt >= LIST_EVERY_MS;
+  const due = Boolean(opts.force) || !prior || now - prior.memory.listsAt >= LIST_EVERY_MS;
   let inbox: Got;
   let lists: Record<string, Got> | null;
   if (due) {
-    [inbox, lists] = await Promise.all([ask("inbox", "/api/inbox"), readLists()]);
+    [inbox, lists] = await Promise.all([get("/api/inbox"), readLists()]);
   } else {
-    inbox = await ask("inbox", "/api/inbox");
-    const seen = new Set((prior?.items ?? []).map(itemKey));
-    const arrived = !servesItems(inbox) || serviceItems(arr(inbox.body.items)).some((i) => !seen.has(itemKey(i)));
+    inbox = await get("/api/inbox");
+    const seen = new Set((prior?.items ?? []).map(standing));
+    const arrived = servesItems(inbox) && serviceItems(arr(inbox.body.items)).some((i) => !seen.has(standing(i)));
     lists = arrived ? await readLists() : null;
   }
-  const by: Record<string, Got> = lists ?? Object.fromEntries(["controls", ...SOURCES.map((s) => s.key)].map((k) => [k, was[k]]));
-  const controls = by.controls;
-  const body = (k: string): Record<string, unknown> | null => (by[k].state === "ok" ? (by[k] as { body: Record<string, unknown> }).body : null);
-
-  const switches: Switches = { secondPerson: secondPersonOf(controls), mcpTwoPerson: body("servers")?.two_person !== false };
-  const attachers: Record<string, PersonRef | null> = Object.fromEntries(
-    arr(body("attached")?.agents).map((a) => [String((a as { id?: unknown }).id ?? ""), personOf((a as { attached_by?: unknown }).attached_by)]),
-  );
+  fresh.add("inbox");
+  const by: Record<string, Got> = lists ?? Object.fromEntries(SOURCES.map((s) => [s.key, was[s.key]]));
+  const body = (k: string): Record<string, unknown> | null => (by[k]?.state === "ok" ? (by[k] as { body: Record<string, unknown> }).body : null);
 
   const served = servesItems(inbox);
+  const failure = served ? "" : inbox.state === "ok" ? "GET /api/inbox answered without an items list." : inbox.message;
   const requests = arr(body("requests")?.requests);
-  const readings = served ? {} : await requestReadings(requests);
-  const listed: InboxItem[] = [
-    ...gateItems(arr(body("gates")?.pending), me),
-    ...holdItems(arr(body("holds")?.holds), me),
-    ...attachmentItems(arr(body("attached")?.agents), me, switches),
-    ...policyChangeItems(arr(body("changes")?.changes), attachers, me, switches),
-    ...useCaseItems(arr(body("cases")?.use_cases), me, switches),
-    ...toolServerItems(arr(body("servers")?.servers), me, switches),
-    ...peerItems(arr(body("peers")?.peers), me),
-    ...connectionItems(arr(body("connections")?.connections), me, switches),
-    ...requestItems(requests, readings),
-    ...workloadItems(arr(body("workloads")?.workloads), me, switches),
+  const facts = [
+    ...gateFacts(arr(body("gates")?.pending)),
+    ...holdFacts(arr(body("holds")?.holds)),
+    ...attachmentFacts(arr(body("attached")?.agents)),
+    ...policyChangeFacts(arr(body("changes")?.changes)),
+    ...useCaseFacts(arr(body("cases")?.use_cases)),
+    ...toolServerFacts(arr(body("servers")?.servers)),
+    ...peerFacts(arr(body("peers")?.peers)),
+    ...connectionFacts(arr(body("connections")?.connections)),
+    ...requestFacts(requests),
+    ...workloadFacts(arr(body("workloads")?.workloads)),
   ];
-  const items = served ? withFacts(serviceItems(arr((inbox as { body: Record<string, unknown> }).body.items)), listed) : listed;
-  const inboxProblem = inbox.state === "failed" ? inbox.message : inbox.state === "ok" && !served ? "GET /api/inbox answered without an items list" : "";
+  const inboxBody = servesItems(inbox) ? inbox.body : null;
 
   const closed = arr(body("gates")?.closed);
   const gates: Record<string, Gate> = {};
@@ -261,25 +201,11 @@ export async function readInbox(me: Me | null, prior: InboxRead | null = null, o
   const holds: Record<string, BudgetHold> = {};
   for (const h of arr(body("holds")?.holds)) holds[String((h as { id?: unknown }).id ?? "")] = h as BudgetHold;
 
-  const sources: SourceState[] = SOURCES.map((s) => {
-    const g = by[s.key];
-    return {
-      kinds: s.kinds,
-      label: s.label,
-      path: s.path,
-      state: g.state,
-      message: g.state === "failed" ? g.message : g.state === "not_served" ? `GET ${s.path} answered ${g.status}` : "",
-    };
-  });
-
   return {
-    servedBy: served ? "service" : "console",
-    inboxProblem,
-    deadlinesPaused: served && (inbox as { body: Record<string, unknown> }).body.deadlines_paused === true,
-    kinds: served
-      ? (arr((inbox as { body: Record<string, unknown> }).body.kinds).filter((k): k is Kind => typeof k === "string") as Kind[])
-      : SOURCES.filter((s) => by[s.key].state !== "not_served").flatMap((s) => s.kinds),
-    items,
+    failure,
+    kinds: inboxBody ? (arr(inboxBody.kinds).filter((k): k is Kind => typeof k === "string") as Kind[]) : [],
+    items: inboxBody ? withFacts(serviceItems(arr(inboxBody.items)), facts) : [],
+    scoped: inboxBody && typeof inboxBody.scoped === "boolean" ? inboxBody.scoped : null,
     answered: answeredItems({
       closed,
       holds: arr(body("holds")?.holds),
@@ -292,45 +218,58 @@ export async function readInbox(me: Me | null, prior: InboxRead | null = null, o
       requests,
     }),
     answeredCut: closed.length >= 100,
-    sources,
+    sources: SOURCES.map((s) => {
+      const g = by[s.key];
+      return { kinds: s.kinds, label: s.label, path: s.path, state: g?.state ?? "failed", message: !g ? "not read yet" : g.state === "ok" ? "" : g.message };
+    }),
     gates,
     holds,
-    switches,
-    changeRequests: served,
-    retryAfterS: Math.max(0, ...[...fresh].map((k) => (k === "inbox" ? inbox : by[k])).map((g) => (g.state === "failed" ? (g.retryAfterS ?? 0) : 0))),
-    memory: { got: { ...by, inbox }, listsAt: lists ? now : (prior?.memory.listsAt ?? now) },
+    retryAfterS: Math.max(0, ...[...fresh].map((k) => (k === "inbox" ? inbox : by[k])).map((g) => (g?.state === "failed" ? (g.retryAfterS ?? 0) : 0))),
+    memory: { got: { ...by }, listsAt: lists ? now : (prior?.memory.listsAt ?? now) },
   };
+}
+
+/** The service's reading of who may answer one run gate, for the gate dialog. */
+export interface GateReading {
+  can_answer: boolean | null;
+  why_not: string | null;
+  nobody_can_answer: boolean | null;
+  nobody_why: string | null;
+}
+
+/**
+ * The service's reading of who may answer each waiting run gate (`GET /api/inbox?kind=run_gate`), for the gate dialog
+ * opened from a page that has no inbox item (runs, control). Throws the service's sentence when it cannot be read.
+ */
+export async function readGateReadings(): Promise<Record<string, GateReading>> {
+  const got = await get("/api/inbox?kind=run_gate");
+  if (got.state !== "ok") throw new Error(got.message);
+  return Object.fromEntries(
+    serviceItems(arr(got.body.items))
+      .filter((i) => i.kind === "run_gate")
+      .map((i) => [i.id, { can_answer: i.can_answer, why_not: i.why_not, nobody_can_answer: i.nobody_can_answer, nobody_why: i.nobody_why }]),
+  );
 }
 
 /* ═══════════════════ answering ═══════════════════ */
 
-/** What an answer came back with: done, or refused with the service's own sentence and status. */
-export type Outcome = { ok: true; body: unknown } | { ok: false; status: number; message: string; notServed: boolean };
+/**
+ * What an answer came back with: done, or refused with the service's own sentence and status. `conflict` is a 409:
+ * the item moved on (answered, withdrawn, changed) since it was read, so the dialog offers Reload instead of the answer.
+ */
+export type Outcome = { ok: true; body: unknown } | { ok: false; status: number; message: string; notServed: boolean; conflict: boolean };
 
-async function send(method: "POST" | "PATCH", path: string, payload?: unknown): Promise<Outcome> {
-  let res: Response;
+/** One write through the shell, with the refusal handed back as an outcome rather than thrown. */
+async function send(path: string, payload?: unknown): Promise<Outcome> {
   try {
-    res = await fetch(path, {
-      method,
-      credentials: "include",
-      cache: "no-store",
-      headers: payload === undefined ? undefined : { "content-type": "application/json" },
-      body: payload === undefined ? undefined : JSON.stringify(payload),
-    });
+    return { ok: true, body: await sendJson<unknown>("POST", path, payload) };
   } catch (e) {
-    return { ok: false, status: 0, message: (e as Error).message || `${method} ${path} did not reach the service`, notServed: false };
+    const err = e as ApiError;
+    return { ok: false, status: err.status ?? 0, message: err.text || (e as Error).message, notServed: Boolean(err.unavailable), conflict: err.status === 409 };
   }
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (res.ok) return { ok: true, body };
-  return { ok: false, status: res.status, message: sentence(body, res.status, method, path), notServed: res.status === 404 || res.status === 501 };
 }
 
-/** The extras an answer may carry, by kind: a note, a refusal's reason, a hold's new ceiling. */
+/** The extras an answer may carry, by kind: a note, a refusal's reason, a hold's new limit. */
 export interface Extras {
   note?: string;
   reason?: string;
@@ -343,63 +282,43 @@ export interface Extras {
   tool?: { risks: Record<string, string>; max_data_class: string; outbound?: string[] };
 }
 
+/**
+ * Refusing an application gate of a form or verdicts shape: the answer aborts it, with the person's reason, which the
+ * workload hears as `aborted` (as from the deadline) and the record keeps as the note.
+ */
+export function refusalExtras(reason: string): Extras {
+  const said = reason.trim();
+  return { answer: { aborted: true, reason: said }, note: said };
+}
+
 /** A refusal decided here, before anything is sent: the answer would not carry what its address binds to. */
-const unsent = (message: string): Outcome => ({ ok: false, status: 0, message, notServed: false });
+const unsent = (message: string): Outcome => ({ ok: false, status: 0, message, notServed: false, conflict: false });
 
 /** Why an approval cannot be sent as it stands, or "" when it can. */
 function missing(i: InboxItem, decision: string, x: Extras): string {
   if (decision !== "approve") return "";
   if ((i.kind === "attachment" || i.kind === "workload") && !digestOf(i)) return "The policy digest to approve was not read, so nothing was sent. Read the inbox again.";
+  if (i.kind === "tool_server" && !toolBindingOf(i)) return "The tool server's registration as shown was not read, so nothing was sent. Read the inbox again.";
   if (i.kind === "tool_server" && i.detail.credentials_waiting !== true && !x.tool) return "A tool list is approved with each tool's risk and data class set, so nothing was sent.";
   return "";
 }
 
 /** What the service's inbox needs beside the decision, per kind: a digest, a refusal's reason, a hold's new limit, a tool list's risks. */
-function serviceBody(i: InboxItem, decision: string, x: Extras): Record<string, unknown> {
+export function serviceBody(i: InboxItem, decision: string, x: Extras): Record<string, unknown> {
   const { answer, tool, note, ...rest } = x;
   if (answer) return { decision: "answer", answer, note: note ?? "" };
   const digest = digestOf(i);
   // A note goes only where the dispatched path records it; a refusal's words travel as `reason` where that path takes one.
   const kept = carries(i.kind).note && note !== undefined ? { note } : {};
-  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(i.kind === "tool_server" && tool ? tool : {}) };
+  const bound = decision === "approve" ? toolBindingOf(i) : null;
+  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
 }
 
-/**
- * Answer one item. `decision` is one of the item's `decisions`. Through the service's inbox when it is served
- * (`servedBy`), otherwise to the surface's own address, with what that address takes.
- */
-export async function answerItem(i: InboxItem, decision: string, x: Extras, servedBy: InboxRead["servedBy"]): Promise<Outcome> {
+/** Answer one item through the service's inbox (`POST {answer_path}`). `decision` is one of the item's `decisions`. */
+export async function answerItem(i: InboxItem, decision: string, x: Extras): Promise<Outcome> {
   const why = missing(i, decision, x);
   if (why) return unsent(why);
-  if (servedBy === "service") return send("POST", i.answer_path, serviceBody(i, decision, x));
-  const id = encodeURIComponent(i.id);
-  switch (i.kind) {
-    case "run_gate":
-      return send("POST", `/api/approvals/${id}`, { approved: decision === "approve", note: x.note ?? "" });
-    case "budget_hold":
-      return send("POST", `/api/budget/holds/${id}/decide`, decision === "continue" ? { decision, raise_to: x.raise_to, reason: x.reason ?? "" } : { decision: "stop", reason: x.reason ?? "" });
-    case "attachment":
-      return send("POST", `/api/attached/${id}/approve`, { digest: digestOf(i) });
-    case "workload":
-      return send("POST", `/api/workloads/register/${id}/approve`, { digest: digestOf(i) });
-    case "policy_change":
-      return decision === "reject" ? send("POST", `/api/policy/changes/${id}/reject`, { reason: x.reason ?? "" }) : send("POST", `/api/policy/changes/${id}/approve`, { note: x.note ?? "" });
-    case "use_case":
-      return send("PATCH", `/api/use-cases/${id}`, { state: "approved" });
-    case "tool_server":
-      // Credentials waiting: the approval is of the address with its headers, and takes no body; a pinned list takes its risks.
-      return i.detail.credentials_waiting === true ? send("POST", `/api/mcp/${id}/approve`) : send("POST", `/api/mcp/${id}/approve`, x.tool);
-    case "peer":
-      return send("POST", `/api/peers/${id}/approve`);
-    case "model_connection":
-      return decision === "reject" ? send("POST", `/api/models/connections/${id}/reject`, { reason: x.reason ?? "" }) : send("POST", `/api/models/connections/${id}/approve`);
-    case "approval_request":
-      return send("POST", `/api/approvals/requests/${id}/answer`, x.answer ? { answer: x.answer, note: x.note ?? "" } : { approved: decision === "approve", note: x.note ?? "" });
-    case "workload_budget_hold":
-      return send("POST", `/api/approvals/requests/${id}/answer`, decision === "raise" ? { decision, raise_to: x.raise_to, for_hours: x.for_hours, note: x.note ?? "" } : { decision: "keep", note: x.note ?? "" });
-    default:
-      return { ok: false, status: 501, message: `This console cannot answer a ${i.kind} until the service serves it.`, notServed: true };
-  }
+  return send(i.answer_path, serviceBody(i, decision, x));
 }
 
 /** One row of a batch: the item, and what its answer came back with. */
@@ -408,36 +327,56 @@ export interface BatchRow {
   outcome: Outcome;
 }
 
+/** One item's result inside an `answer-many` answer, read defensively: `{id, ok}` or `{id, status}`, with the refusal's sentence. */
+function rowOutcome(results: unknown[], id: string): Outcome {
+  const r = results.find((v) => (v as { id?: unknown }).id === id) as { ok?: unknown; status?: unknown; error?: unknown } | undefined;
+  if (!r) return unsent("The service did not list this item in its answer.");
+  const status = typeof r.status === "number" ? r.status : 0;
+  const ok = r.ok === true || (r.ok === undefined && status >= 200 && status < 300);
+  if (ok) return { ok: true, body: r };
+  const said = typeof r.error === "string" ? r.error : r.error && typeof r.error === "object" && typeof (r.error as { message?: unknown }).message === "string" ? (r.error as { message: string }).message : "";
+  return { ok: false, status, message: said || `Refused${status ? ` (${status})` : ""}.`, notServed: status === 501, conflict: status === 409 };
+}
+
 /**
- * Answer several items with one yes or no. Decision gates go together in one `POST /api/approvals` (each checked as if
- * answered alone); every other item is answered on its own, one after the other. Every item gets its own outcome.
+ * Answer several items with one yes or no: one `POST /api/inbox/answer-many` per kind, at most 50 ids each. The service
+ * checks and audits each item alone, so one refusal does not stop the others; every item gets its own outcome.
  */
-export async function answerBatch(items: readonly InboxItem[], decision: "approve" | "reject", x: Extras, servedBy: InboxRead["servedBy"]): Promise<BatchRow[]> {
+export async function answerBatch(items: readonly InboxItem[], decision: "approve" | "reject", note: string): Promise<BatchRow[]> {
   const rows: BatchRow[] = [];
-  const gates = servedBy === "console" ? items.filter((i) => i.kind === "run_gate") : [];
-  if (gates.length) {
-    const sent = await send("POST", "/api/approvals", { runs: gates.map((g) => g.id), approved: decision === "approve", note: x.note ?? "" });
-    const results = sent.ok ? arr((sent.body as { results?: unknown }).results) : [];
-    for (const g of gates) {
-      if (!sent.ok) {
-        rows.push({ item: g, outcome: sent });
-        continue;
-      }
-      const r = results.find((v) => (v as { run?: unknown }).run === g.id) as { ok?: unknown; error?: unknown } | undefined;
-      rows.push({
-        item: g,
-        outcome: r?.ok === true ? { ok: true, body: r } : { ok: false, status: 0, message: typeof r?.error === "string" && r.error ? r.error : "the service did not list this run in its answer", notServed: false },
-      });
+  for (const call of batchCalls(items, decision, note)) {
+    const sent = await send("/api/inbox/answer-many", call);
+    const results = sent.ok ? arr((sent.body as { results?: unknown } | null)?.results) : [];
+    for (const id of call.ids) {
+      const item = items.find((i) => i.kind === call.kind && i.id === id)!;
+      rows.push({ item, outcome: sent.ok ? rowOutcome(results, id) : sent });
     }
-  }
-  for (const i of items) {
-    if (gates.includes(i)) continue;
-    rows.push({ item: i, outcome: await answerItem(i, decision, x, servedBy) });
   }
   return rows;
 }
 
 /** Ask for changes to an item without editing it (`POST /api/inbox/{kind}/{id}/request-changes`). */
 export function requestChanges(i: InboxItem, note: string): Promise<Outcome> {
-  return send("POST", `/api/inbox/${encodeURIComponent(i.kind)}/${encodeURIComponent(i.id)}/request-changes`, { note });
+  return send(`/api/inbox/${encodeURIComponent(i.kind)}/${encodeURIComponent(i.id)}/request-changes`, { note });
+}
+
+/** Forward an item to another eligible holder, a person's email or a role (`POST /api/inbox/{kind}/{id}/forward`); an ineligible target is refused 403. */
+export function forwardItem(i: InboxItem, to: string, note: string): Promise<Outcome> {
+  return send(`/api/inbox/${encodeURIComponent(i.kind)}/${encodeURIComponent(i.id)}/forward`, { to, ...(note ? { note } : {}) });
+}
+
+/* ═══════════════════ deliverables: share (approvals G-approvals-25) ═══════════════════ */
+
+/** Who a deliverable is shared with: a platform user or a group, by id. View is the only permission a share grants. */
+export interface ShareTarget {
+  type: "user" | "group";
+  id: string;
+}
+
+/** The body `POST /api/deliverables/{id}/share` takes (patch request to approvals: the shape this console sends). */
+export const shareBody = (to: ShareTarget) => ({ to: { type: to.type, id: to.id.trim() }, permission: "view" as const });
+
+/** Share a deliverable for viewing. A refusal (403 for a person who may not share it) comes back as the service said it. */
+export function shareDeliverable(id: string, to: ShareTarget): Promise<Outcome> {
+  return send(`/api/deliverables/${encodeURIComponent(id)}/share`, shareBody(to));
 }

@@ -139,10 +139,12 @@ interface FiringRecord {
  * read; with no run and no deployed workflow there is no record to count
  * from, so nothing is drawn as zero.
  */
-export function useFirings(): { record: FiringRecord | null; failed: boolean; noRecord: boolean; answer: Answer<unknown> | null; fired: (c: Control) => number | null } {
+export function useFirings(wanted = true): { record: FiringRecord | null; failed: boolean; noRecord: boolean; answer: Answer<unknown> | null; fired: (c: Control) => number | null } {
   const [record, setRecord] = useState<FiringRecord | null>(null);
   const [answer, setAnswer] = useState<Answer<unknown> | null>(null);
+  // Asked only once `wanted` (Compliance: when GET /api/controls failed or carries no firing count), then not again.
   useEffect(() => {
+    if (!wanted) return;
     let stop = false;
     ask<FiringRecord>("guardrails").then((a) => {
       if (stop) return;
@@ -157,7 +159,7 @@ export function useFirings(): { record: FiringRecord | null; failed: boolean; no
     return () => {
       stop = true;
     };
-  }, []);
+  }, [wanted]);
   const failed = answer !== null && answer.state !== "ok";
   // A control is counted under its journal key and under its catalogue id, as the Catalogue tab counts it.
   const fired = (c: Control) => {

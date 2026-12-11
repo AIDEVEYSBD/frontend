@@ -321,6 +321,11 @@ export interface ThreatHuntDetail {
 /** GET /api/findings?run=&agent=&workload=&severity=&status=&scope=&limit= → { findings, total } */
 export interface Finding {
   id: string;
+  /**
+   * The service sends null for a finding filed through the run-less outcome door (contracts/16 section 11.2).
+   * Typed string until shell's assistant-cards.tsx reads it through `findingRun` (patch request); every reader
+   * in this team's files goes through `findingRun` in components/finding-marks.tsx.
+   */
   run: string;
   agent: string;
   workload: Workload | string;
@@ -331,6 +336,12 @@ export interface Finding {
   summary?: string;
   recommendation?: string;
   evidence: EvidenceLink[];
+  /** False when the finding cites no evidence (CONTRACTS 2.18, RW-21); absent from a service that predates the field. */
+  evidence_cited?: boolean;
+  /** How the finding was established (approvals G-approvals-21); absent when the service does not say. */
+  verification?: "verified" | "inferred" | "unverified";
+  /** The checks not yet run, as the service names them. */
+  missing_checks?: string[];
   detail?: SastDetail & PentestDetail & FirewallDetail & ThreatHuntDetail & Record<string, unknown>;
   owner?: Owner;
   created_at: string;
@@ -340,6 +351,8 @@ export interface Finding {
 export interface FindingList {
   findings: Finding[];
   total: number;
+  /** True when the service left out what the person may not see (contracts/16 section 6). */
+  scoped?: boolean;
 }
 
 /** POST /api/findings/{id}/status: a change of status always carries a note. */
@@ -358,6 +371,8 @@ export interface FindingsSummary {
     by_severity: Partial<Record<Severity, number>>;
     by_status: Partial<Record<FindingStatus, number>>;
   }[];
+  /** True when the figures count only what the person may see (contracts/16 section 6). */
+  scoped?: boolean;
 }
 
 /** Which side of its threshold a result must fall: at or above it, or at or below it. */
@@ -386,7 +401,10 @@ export interface Acceptance {
     threshold?: number;
     direction?: CriterionDirection;
     result?: number;
-    met?: boolean;
+    /** The measured value from the workload's eval standing (contracts/16 section 11.3): null when nothing was measured. */
+    value?: number | null;
+    /** Null while there is no value or no threshold: never read as not met. */
+    met?: boolean | null;
     run?: string;
     entered_by?: { email: string; name: string };
     measured_at?: string;
@@ -405,7 +423,19 @@ export interface Acceptance {
     note?: string;
   }[];
   /** One per role: the person named to sign it, and their decision once given. */
-  signoffs: { role: string; person: { email: string; name?: string }; by?: string; at?: string; decision?: "accepted" | "rejected"; note?: string; stale?: boolean }[];
+  signoffs: {
+    role: string;
+    /** `user_id`: the platform user the role is bound to (approvals G-approvals-20); absent from a service that still binds by email. */
+    person: { email: string; name?: string; user_id?: string };
+    by?: string;
+    at?: string;
+    decision?: "accepted" | "rejected";
+    note?: string;
+    stale?: boolean;
+    /** The service's word on whether the signed-in person may sign this role; `why_not` when not. */
+    can_sign?: boolean | null;
+    why_not?: string;
+  }[];
   /** The eval run the results came from, when an evaluation wrote them. */
   eval_run?: string;
 }

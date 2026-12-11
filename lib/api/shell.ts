@@ -3,6 +3,9 @@
  *
  *   getJson<T>(path, { read?, signal?, scope? })   a GET; identical GETs in flight share one request
  *   sendJson<T>(method, path, body?, { signal? })  a write; never shared, never retried
+ *   sendText<T>(method, path, text, contentType)   a write whose body is not JSON (a CSV import)
+ *   getBlob(path, { signal?, scope? })              a download: Blob, type and the Content-Disposition file name
+ *   request(path, init?)                            fetch's own shape, for the layers that read the Response themselves
  *   ApiError                                        every failure, with the service's own sentence
  *
  * Conventions (abb-tools/rebuild/api/console-ia.md section 4):
@@ -24,6 +27,30 @@
 /** The sentence the service answers for an address it does not have (agentfactory/api/app.py, its 404 handler). */
 const NO_ADDRESS = /^this service has no address /;
 
+/** The sentence the service answers for a method an address does not take (agentfactory/api/app.py, its 405 handler). */
+const DOES_NOT_TAKE = / does not take (GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/;
+
+/** The router's own body from a service without those handlers: FastAPI's bare `{"detail": "Not Found"}` or `"Method Not Allowed"`. */
+function routerDetail(body: unknown, status: number): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const keys = Object.keys(body);
+  const detail = (body as { detail?: unknown }).detail;
+  return keys.length === 1 && ((status === 404 && detail === "Not Found") || (status === 405 && detail === "Method Not Allowed"));
+}
+
+/**
+ * Whether an answer of Saros's says the address (or this method on it) is not served: 501; 404 "this service has no
+ * address"; 405 "<path> does not take <METHOD>"; or the router's bare 404/405 body. Every other 404 is a real "not
+ * found" (the service named what is missing), and every other 405 an error. One rule for every console page
+ * (console-ia.md section 4).
+ */
+export function servesNothing(status: number, said: string, body: unknown): boolean {
+  if (status === 501) return true;
+  if (status === 404) return NO_ADDRESS.test(said) || routerDetail(body, 404);
+  if (status === 405) return DOES_NOT_TAKE.test(said) || routerDetail(body, 405);
+  return false;
+}
+
 /** A failed answer from the service, or no answer at all (status 0). */
 export class ApiError extends Error {
   readonly status: number;
@@ -31,7 +58,7 @@ export class ApiError extends Error {
   readonly path: string;
   /** What a person reads: the service's own `error` sentence, or a plain sentence naming the status and address. */
   readonly text: string;
-  /** The address is not served by this service yet: 501, or 404 with the service's "no address" sentence. */
+  /** The address is not served by this service yet (`servesNothing`): 501, 404 "no address", 405 "does not take", or the router's bare body. */
   readonly unavailable: boolean;
   /** The parsed body, when there was one. */
   readonly body: unknown;
@@ -78,6 +105,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Any failure as an ApiError: an ApiError as it is; anything else (a reader that threw on a malformed answer, a bug in
+ * a sender) as status 0 with one sentence, the same for a read and for an action. The method and address, when the
+ * caller knows them, are kept on the error, not in the sentence.
+ */
+export function asApiError(e: unknown, method = "", path = ""): ApiError {
+  if (e instanceof ApiError) return e;
+  const why = (e as Error)?.message || String(e ?? "") || "no reason given";
+  return new ApiError({ status: 0, method, path, text: `The answer could not be read (${why}).`, unavailable: false });
+}
+
 /** Whether a rejection is an abort (navigation, unmount, a newer request), which is never shown. */
 export function isAbort(e: unknown): boolean {
   return e instanceof DOMException ? e.name === "AbortError" : Boolean(e && typeof e === "object" && (e as { name?: string }).name === "AbortError");
@@ -120,7 +158,7 @@ export function errorFor(method: string, path: string, status: number, statusTex
   const requestId = headers?.get("x-request-id") ?? field(body, "request_id");
   const jsonObject = Boolean(body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length > 0);
   const intermediary = !requestId && !jsonObject;
-  const unavailable = !intermediary && (status === 501 || (status === 404 && NO_ADDRESS.test(said)));
+  const unavailable = !intermediary && servesNothing(status, said, body);
   let text: string;
   if (intermediary) text = `Refused before reaching Saros (status ${status}${statusText ? ` ${statusText}` : ""}) on ${at}.`;
   else if (unavailable) text = `Not available on this service yet: ${at} answers ${status}.`;
@@ -269,6 +307,20 @@ export function sharedFetch(request: Request): Promise<Response> {
 }
 
 /**
+ * A raw call through the shell, for the data layers that read the Response themselves (lib/api/l2..l9 and the older
+ * hooks): the one place besides getJson, sendJson, sendText, getBlob and openStream that calls fetch. Same arguments as
+ * fetch with a path. A plain GET (no headers, no redirect rule of its own) joins an identical GET in flight, as
+ * getJson's do; anything else goes as it is. Like `sharedFetch`, it is bound only to the caller's own signal, never to
+ * the page's navigation: those callers do not expect an abort they did not ask for.
+ */
+export function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET" || init.headers !== undefined || init.redirect !== undefined || init.body != null) return globalThis.fetch(path, init);
+  const signals = init.signal ? [init.signal] : [];
+  return sharedGet(keyOf(path), (signal) => globalThis.fetch(path, { ...init, signal }), signals);
+}
+
+/**
  * The key two GETs share by: the address made absolute against the page, so `/api/x` asked by `getJson` and
  * `http://host/api/x` asked by the typed client are one request.
  */
@@ -307,6 +359,103 @@ export async function getJson<T = unknown>(path: string, opts: GetOptions<T> = {
   }
   if (r.status < 200 || r.status >= 300) throw errorFor("GET", path, r.status, r.statusText, body, r.headers);
   return opts.read ? opts.read(body) : (body as T);
+}
+
+/** One request, read once: the parsed body, or an ApiError naming the method and address. A rejection with no answer is status 0. */
+async function once(method: string, path: string, init: RequestInit): Promise<{ r: Response; body: unknown }> {
+  let r: Response;
+  try {
+    r = await globalThis.fetch(path, { credentials: "include", cache: "no-store", ...init, method });
+  } catch (e) {
+    if (isAbort(e)) throw e;
+    throw new ApiError({ status: 0, method, path, text: `The service did not answer ${method} ${path.split("?")[0]} (${(e as Error)?.message || "no connection"}).`, unavailable: false });
+  }
+  if (r.status >= 200 && r.status < 300) return { r, body: undefined };
+  let body: unknown;
+  try {
+    body = await readBody(r);
+  } catch (e) {
+    if (isAbort(e)) throw e;
+    body = null;
+  }
+  throw errorFor(method, path, r.status, r.statusText, body, r.headers);
+}
+
+/**
+ * A write whose body is not JSON (a CSV import, a document): the content type and body go as given. Never shared,
+ * never retried; the answer is read as JSON when it is JSON, else as text. Failures are ApiErrors, as for sendJson.
+ */
+export async function sendText<T = unknown>(method: "POST" | "PUT" | "PATCH", path: string, body: string, contentType: string, opts: { signal?: AbortSignal; read?: (body: unknown) => T } = {}): Promise<T> {
+  const { r } = await once(method, path, { signal: opts.signal, headers: { "content-type": contentType }, body });
+  let answer: unknown;
+  try {
+    answer = await readBody(r);
+  } catch (e) {
+    if (isAbort(e)) throw e;
+    throw new ApiError({ status: 0, method, path, text: `The answer from ${method} ${path.split("?")[0]} could not be read (${(e as Error)?.message || "unknown"}).`, unavailable: false });
+  }
+  return opts.read ? opts.read(answer) : (answer as T);
+}
+
+/** A download: the bytes as a Blob with the server's type, and the file name its Content-Disposition gives (null when it gives none). */
+export interface Download {
+  blob: Blob;
+  filename: string | null;
+  type: string;
+}
+
+/** The file name of a Content-Disposition header: `filename*=UTF-8''…` first, then `filename="…"`; null when there is none. */
+export function dispositionName(header: string | null): string | null {
+  if (!header) return null;
+  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header);
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim());
+    } catch {
+      return star[1].trim();
+    }
+  }
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/.exec(header);
+  const name = (plain?.[1] ?? plain?.[2] ?? "").trim();
+  return name || null;
+}
+
+/**
+ * GET a file (an evidence pack, an export). Not shared with other GETs (each caller wants its own bytes); bound to
+ * the page like getJson unless `scope: "app"`. A failure is an ApiError with the service's sentence even when the
+ * download address answers JSON.
+ */
+export async function getBlob(path: string, opts: { signal?: AbortSignal; scope?: "page" | "app" } = {}): Promise<Download> {
+  const signals = [opts.signal, opts.scope === "app" ? undefined : navigationSignal()].filter((x): x is AbortSignal => Boolean(x));
+  const ctl = new AbortController();
+  const abort = () => ctl.abort();
+  for (const s of signals) {
+    if (s.aborted) throw abortError();
+    s.addEventListener("abort", abort, { once: true });
+  }
+  try {
+    const { r } = await once("GET", path, { signal: ctl.signal });
+    const blob = await r.blob();
+    return { blob, filename: dispositionName(r.headers.get("content-disposition")), type: r.headers.get("content-type") ?? blob.type };
+  } catch (e) {
+    if (ctl.signal.aborted) throw abortError();
+    throw e;
+  } finally {
+    for (const s of signals) s.removeEventListener("abort", abort);
+  }
+}
+
+/**
+ * Open a server-sent event stream and hand back its body to read (lib/api/sse.ts `readEvents`). Never shared, bound to
+ * the caller's signal only. A refusal is an ApiError, as for any read; an answer that is not an event stream is too.
+ */
+export async function openStream(path: string, opts: { signal?: AbortSignal } = {}): Promise<ReadableStream<Uint8Array>> {
+  const { r } = await once("GET", path, { signal: opts.signal, headers: { accept: "text/event-stream" } });
+  const type = r.headers.get("content-type") ?? "";
+  if (!type.includes("text/event-stream") || !r.body) {
+    throw new ApiError({ status: r.status, method: "GET", path, text: `GET ${path.split("?")[0]} did not answer with an event stream (${type || "no content type"}).`, unavailable: false });
+  }
+  return r.body;
 }
 
 /** A write. Never shared and never retried; aborted only by the caller's own signal (a write outlives navigation). */

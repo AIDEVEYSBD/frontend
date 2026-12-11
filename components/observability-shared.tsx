@@ -10,6 +10,7 @@ import { redactText } from "@/lib/redact";
 import { soon } from "@/lib/soon";
 import { hueFor } from "@/lib/hue";
 import { Button } from "./ui";
+import { recordView } from "./access/withheld";
 import { WINDOWS, WindowPick, winMs, type Win } from "./window-pick";
 
 /**
@@ -379,7 +380,8 @@ function read(row: RunRow): Promise<void> {
     .GET("/api/runs/{run_id}", { params: { path: { run_id: row.id } } })
     .then(({ data, error, response }) => {
       if (!data) throw new Error(errorText(error, response));
-      CACHE.set(row.id, digestOf(row, agentOf(row), startedAt(row), data));
+      // Withheld content (no `replay.read`) is taken out, so a digest never reads the marker as text.
+      CACHE.set(row.id, digestOf(row, agentOf(row), startedAt(row), recordView(data).record));
     })
     .catch((e) => {
       FAILED.set(row.id, (e as Error).message || "the run did not read");
@@ -573,4 +575,33 @@ export function RunLink({ run, entry, children }: { run: string; entry?: string;
 /** A door's failure, in the door's words, with its status and address; the not-built note for a 501. */
 export function ErrorLine({ what, message }: { what: string; message: string }) {
   return <Failure what={what} message={message} />;
+}
+
+/* ═══════════════════ a page's failure, or a door not served ═══════════════════ */
+
+/** The words that begin a door-not-served line (the same sentence every access-ui screen uses). */
+export const NOT_SERVED = "Not available on this service yet";
+
+/**
+ * A failed read as one line: a 501, or the router's own 404 ("this service has no address ..."), is the door not served
+ * on this deployment, said with the door and the status; anything else is the reader's own message (a refusal, a fault).
+ */
+export function failureText(e: unknown, method: string, path: string): string {
+  const status = (e as { status?: unknown })?.status;
+  const message = (e as Error)?.message || String(e);
+  if (status === 501 || (status === 404 && /has no address/i.test(message))) return `${NOT_SERVED}: ${method} ${path} answered ${status}.`;
+  return message;
+}
+
+export const isNotServed = (text: string): boolean => text.startsWith(NOT_SERVED);
+
+/** A failure line for a page: the not-served sentence plainly (never as an error), anything else as the error it is. */
+export function FailureOrUnserved({ what, message, inline = false }: { what: string; message: string; inline?: boolean }) {
+  if (isNotServed(message))
+    return (
+      <p className="text-[12px] text-dim" data-unavailable>
+        {message}
+      </p>
+    );
+  return <Failure inline={inline} what={what} message={message} />;
 }

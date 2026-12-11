@@ -1,3 +1,4 @@
+import { request } from "./api/shell";
 /**
  * The `not_built` list the platform puts on an answer: the fields whose
  * feature is not built. Their values keep their type (an empty list, a zero,
@@ -53,9 +54,8 @@ let runRowsRead: Promise<RunRowsNotBuilt> | null = null;
 
 export function readRunRowsNotBuilt(): Promise<RunRowsNotBuilt> {
   if (runRows) return Promise.resolve({ ok: true, list: runRows });
-  runRowsRead ??= globalThis
-    // Only the list of names is wanted: `scope=mine` keeps the rows that come with it few.
-    .fetch("/api/runs?scope=mine", { cache: "no-store" })
+  // Only the list of names is wanted: `scope=mine` keeps the rows that come with it few.
+  runRowsRead ??= request("/api/runs?scope=mine", { cache: "no-store" })
     .then(async (r): Promise<RunRowsNotBuilt> => {
       const d = await r.json().catch(() => null);
       if (!r.ok || !d) {
@@ -85,8 +85,7 @@ export type ConfigurationRead = { ok: true; notBuilt: string[]; body: Record<str
 let configurationRead: Promise<ConfigurationRead> | null = null;
 
 export function readConfiguration(): Promise<ConfigurationRead> {
-  configurationRead ??= globalThis
-    .fetch("/api/configuration", { cache: "no-store" })
+  configurationRead ??= request("/api/configuration", { cache: "no-store" })
     .then(async (r): Promise<ConfigurationRead> => {
       const body = (await r.json().catch(() => null)) as Record<string, unknown> | null;
       if (!r.ok || !body || typeof body !== "object") {

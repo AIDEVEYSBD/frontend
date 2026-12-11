@@ -1,15 +1,13 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { answerDecision, askAbout, changeFindingStatus, holdAgent, killFromCard, loadCard, resolveHref, type ActionOutcome, type AgentCard, type ApprovalsCard, type CardData, type CardKind, type CardLoad, type RunCard, type UseCasesCard } from "@/lib/assistant-cards";
+import { answerDecision, askAbout, changeFindingStatus, gateAnswerAccess, holdAgent, killFromCard, loadCard, resolveHref, type ActionOutcome, type AgentCard, type ApprovalsCard, type CardData, type CardKind, type CardLoad, type GateReadings, type RunCard, type UseCasesCard } from "@/lib/assistant-cards";
 import { FINDING_STATUSES, type Finding, type FindingStatus } from "@/lib/api/pending";
 import type { Application } from "@/lib/api/l4";
 import type { Gate } from "@/lib/api/l5";
-import { gateAccess } from "@/lib/gates";
 import { idParts } from "@/lib/answer-blocks";
 import { useAssistant } from "@/lib/use-assistant";
 import { followsLive } from "@/lib/steer";
-import { useSession } from "@/lib/use-session";
 import { Button } from "./ui";
 import { Pick } from "./select";
 import { Textarea } from "./forms";
@@ -721,7 +719,7 @@ function ApprovalsBody({ g, open, acted }: { g: ApprovalsCard; open: (href: stri
                 {gate.approvers.length > 0 && <span>· {gate.approvers.map(words).join(", ")}</span>}
               </div>
               {answering === gate.run ? (
-                <GateAnswer gate={gate} acted={acted} onCancel={() => setAnswering(null)} />
+                <GateAnswer gate={gate} readings={g.readings} acted={acted} onCancel={() => setAnswering(null)} />
               ) : (
                 <div className="pt-1.5">
                   <Button size="sm" variant="solid" tone="warn" permission="approve" onClick={() => setAnswering(gate.run)}>
@@ -933,14 +931,17 @@ function HoldAction({ a, acted }: { a: AgentCard; acted: (text: string) => void 
   );
 }
 
-function GateAnswer({ gate, acted, onCancel }: { gate: Gate; acted: (text: string) => void; onCancel: () => void }) {
-  const { session: me, loaded } = useSession();
+/**
+ * One gate's yes-or-no answer in the card. Whether you may answer is the service's reading (`readings`, read with the
+ * card), never the console's own reading of roles: the service applies the approver roles, the second-person rule and
+ * the `gate_admin_override` control, and checks again when the answer is sent.
+ */
+export function GateAnswer({ gate, readings, acted, onCancel }: { gate: Gate; readings: GateReadings; acted: (text: string) => void; onCancel: () => void }) {
   const [note, setNote] = useState("");
   const [refusing, setRefusing] = useState(false);
   const [busy, setBusy] = useState<"approve" | "refuse" | null>(null);
   const [error, setError] = useState("");
-  // The roles the gate names, as the Approvals page checks them before a click; the service decides (and keeps the second-person rule).
-  const access = loaded ? gateAccess(me ? { roles: me.roles, appRoles: me.appRoles, groups: me.groups ?? [] } : null, gate.approvers) : { ok: true, reason: "" };
+  const access = gateAnswerAccess(gate.run, readings);
 
   if (gate.shape !== "decision") {
     return <p className="pt-1 text-[11.5px] text-dim">This gate takes {gate.shape === "form" ? "a form" : "a verdict per item"}: answer it on the Approvals page.</p>;
@@ -980,7 +981,7 @@ function GateAnswer({ gate, acted, onCancel }: { gate: Gate; acted: (text: strin
             </Button>
           </div>
         )}
-        {!access.ok && <Refused text={access.reason} />}
+        {access.tone === "err" ? <Refused text={access.line} /> : access.line && <p className="text-[11.5px] leading-snug text-dim">{access.line}</p>}
         <Refused text={error} />
       </ActionBox>
     </div>

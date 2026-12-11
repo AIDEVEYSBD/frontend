@@ -284,18 +284,71 @@ export function gateAccess(who: Who | null, approvers: readonly string[]): Acces
   return { ok: false, reason: `Only ${approvers.join(", ")} may answer this gate (or a platform admin). Your roles: ${have.length ? have.join(", ") : "none"}.` };
 }
 
-/** Several gates answered together must be one agent's, of one shape, and each must be this person's to answer. */
-export function batchable(gates: readonly Gate[], who: Who | null): Access {
+/** Several gates answered together must be one agent's and of one shape. */
+export function batchShape(gates: readonly Gate[]): Access {
   if (gates.length < 2) return { ok: false, reason: "Select at least two gates to answer them together." };
   const agents = new Set(gates.map((g) => g.agent));
   if (agents.size > 1) return { ok: false, reason: `A batch answers one agent's gates; selected: ${[...agents].join(", ")}.` };
   const shapes = new Set(gates.map((g) => g.shape));
   if (shapes.size > 1) return { ok: false, reason: `A batch answers gates of one shape; selected: ${[...shapes].join(", ")}.` };
+  return { ok: true, reason: "" };
+}
+
+/** Several gates answered together must be one agent's, of one shape, and each must be this person's to answer by their roles. */
+export function batchable(gates: readonly Gate[], who: Who | null): Access {
+  const shape = batchShape(gates);
+  if (!shape.ok) return shape;
   for (const g of gates) {
     const a = gateAccess(who, g.approvers);
     if (!a.ok) return { ok: false, reason: `${g.run}: ${a.reason}` };
   }
   return { ok: true, reason: "" };
+}
+
+/** The service's reading of who may answer one run gate (`GET /api/inbox` item fields). */
+export interface GateReadingLike {
+  can_answer: boolean | null;
+  why_not: string | null;
+  nobody_can_answer: boolean | null;
+}
+
+/** The service's readings as the gate dialog holds them: still being read, read, or not readable (with the reason). */
+export type ServedReadings = { state: "reading" } | { state: "ok"; readings: Record<string, GateReadingLike> } | { state: "failed"; message: string };
+
+/** Whether the gate dialog's answer buttons are on, and the short lines it shows beside them. */
+export interface GateAccess {
+  ok: boolean;
+  tone: "err" | "warn" | "neutral";
+  lines: string[];
+}
+
+/**
+ * Who may answer the gates in the dialog, as the service says (`can_answer`, `why_not`, `nobody_can_answer`): never the
+ * console's own reading of roles. "Nobody can answer this" keeps the person's own reason as a second line. A reading
+ * that cannot be had is said so and leaves the buttons on: the service checks again when the answer is sent.
+ */
+export function servedAccess(gates: readonly Gate[], served: ServedReadings): GateAccess {
+  if (gates.length > 1) {
+    const shape = batchShape(gates);
+    if (!shape.ok) return { ok: false, tone: "err", lines: [shape.reason] };
+  }
+  if (served.state === "reading") return { ok: false, tone: "neutral", lines: ["Reading who may answer…"] };
+  if (served.state === "failed") return { ok: true, tone: "neutral", lines: [`Whether you may answer could not be read: ${served.message} The service checks when you answer.`] };
+  const many = gates.length > 1;
+  const at = (g: Gate) => (many ? `${g.run}: ` : "");
+  // Bars first, over every gate: one unlisted or unread gate earlier in a batch must not switch the buttons on for a
+  // later gate the service bars.
+  for (const g of gates) {
+    const r = served.readings[g.run];
+    if (r?.nobody_can_answer === true) return { ok: false, tone: "err", lines: [`${at(g)}Nobody can answer this`, ...(r.why_not ? [r.why_not] : [])] };
+    if (r?.can_answer === false) return { ok: false, tone: "warn", lines: [`${at(g)}${r.why_not || "Not yours to answer."}`] };
+  }
+  for (const g of gates) {
+    const r = served.readings[g.run];
+    if (!r) return { ok: true, tone: "neutral", lines: [`${at(g)}The service's inbox does not list this gate now; it checks when you answer.`] };
+    if (r.can_answer === null) return { ok: true, tone: "neutral", lines: [`${at(g)}The service did not say whether you may answer; it checks when you do.`] };
+  }
+  return { ok: true, tone: "neutral", lines: [] };
 }
 
 /* ═══════════════════ a batch's sample ═══════════════════ */
@@ -385,7 +438,12 @@ export function countdown(deadline: string | null, now: number): { text: string;
 
 /* ═══════════════════ attention ═══════════════════ */
 
-export const ATTENTION_LABEL: Record<AttentionItem["kind"], string> = {
+/**
+ * A row's kind as the queue reads it. Screening removed `injection` and raises `alert` (an alert of its alert core:
+ * family, count, threshold, scope); lib/api/l5.ts still parses the kinds it knows (patch request to add `alert`), so
+ * the table is keyed by the kind's name and an unknown kind reads as its own words.
+ */
+export const ATTENTION_LABEL: Record<string, string> = {
   gate: "gate",
   run: "run",
   fleet: "agent held",
@@ -402,9 +460,23 @@ export const ATTENTION_LABEL: Record<AttentionItem["kind"], string> = {
   rollback: "rollback",
   policy_rollback: "Policy rollback",
   attestation: "Attestation",
-  injection: "Injection attempts",
+  alert: "Alert",
   retrieval: "Refused retrievals",
 };
+
+export const attentionLabel = (kind: string): string => ATTENTION_LABEL[kind] ?? kind.replace(/_/g, " ");
+
+/**
+ * Whose a row is: the agent or workload it names. An alert says its scope: "no workload" for detections tied to no
+ * workload (scope `no_workload`, or a null `workload_id`), "the deployment" for a deployment-wide one; never empty.
+ */
+export function attentionWorkload(item: Pick<AttentionItem, "kind" | "agent" | "data">): string {
+  if ((item.kind as string) !== "alert") return item.agent;
+  const d = item.data ?? {};
+  if (d.scope === "deployment") return "the deployment";
+  if (d.scope === "no_workload" || d.workload_id === null || (!d.workload_id && !item.agent)) return "no workload";
+  return typeof d.workload_id === "string" && d.workload_id ? d.workload_id : item.agent;
+}
 
 export const ACTION_LABEL: Record<AttentionItem["action"]["kind"], string> = {
   answer: "Answer",
@@ -444,6 +516,8 @@ export function orderAttention(items: readonly AttentionItem[]): AttentionItem[]
 
 /** The one verb that clears a row, as the button reads. */
 export function attentionVerb(item: AttentionItem): string {
+  // An alert's door is `POST /api/alerts/{id}/acknowledge` or `/resolve`: the verb is the door's.
+  if ((item.kind as string) === "alert" && /\/api\/alerts\/[^/]+\/(acknowledge|resolve)$/.test(item.action.path)) return item.action.path.endsWith("/resolve") ? "Resolve" : "Acknowledge";
   return ACTION_LABEL[item.action.kind];
 }
 

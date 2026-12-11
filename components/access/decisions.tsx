@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Field, Input } from "../forms";
 import { Chips, type Chip } from "../filters";
 import { DrillModal } from "../drill";
 import { explain, probe, readDecisions, sentenceOf, type Decision, type Explained, type Read } from "@/lib/api/access-ui";
 import { stamp } from "@/lib/when";
-import { AccessPage, Answered, Fact, NotAvailable, Problem, RowOpen } from "./parts";
+import { AccessPage, Answered, Fact, LIST_POLL_MS, NotAvailable, Problem, RowOpen, StaleLine, nextShown, startPoll, type Shown } from "./parts";
 
 /**
  * The decision log: authorization decisions the service logged (every refusal, every change, every external check
@@ -18,7 +18,9 @@ export function DecisionsView() {
   const [allowed, setAllowed] = useState<"" | "true" | "false">("");
   const [pages, setPages] = useState<Decision[][]>([]);
   const [next, setNext] = useState<string | null>(null);
-  const [read, setRead] = useState<Read<unknown> | null>(null);
+  /** The newest page's answer; a later poll or "Older" that fails keeps the rows and marks them stale (`nextShown`). */
+  const [shown, setShown] = useState<Shown<unknown>>({ read: null, at: null, stale: null });
+  const read = shown.read;
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<Decision | null>(null);
   const [explaining, setExplaining] = useState(false);
@@ -35,11 +37,20 @@ export function DecisionsView() {
   const explainOff = explainDoor?.state !== "served";
   const explainWhy = !explainDoor ? "Checking whether the service explains decisions…" : explainDoor.state === "served" ? undefined : sentenceOf(explainDoor);
 
+  /* Every 30 s while visible the newest page is asked again; not while older pages are open (a re-read would drop them). */
+  const [tick, setTick] = useState(0);
+  const olderOpen = useRef(false);
+  useEffect(() => {
+    olderOpen.current = pages.length > 1;
+  }, [pages]);
+  useEffect(() => startPoll(() => !olderOpen.current && setTick((t) => t + 1), LIST_POLL_MS, document), []);
+
   useEffect(() => {
     let live = true;
     readDecisions({ allowed: allowed || undefined, limit: 100 }).then((r) => {
       if (!live) return;
-      setRead(r);
+      // A chip change empties `shown` first, so a failure here replaces only the same list's rows.
+      setShown((prev) => nextShown(prev, r, true, Date.now()));
       if (r.state === "ok") {
         setPages([r.data.decisions]);
         setNext(r.data.next);
@@ -48,7 +59,7 @@ export function DecisionsView() {
     return () => {
       live = false;
     };
-  }, [allowed]);
+  }, [allowed, tick]);
 
   const older = async () => {
     if (!next) return;
@@ -58,7 +69,7 @@ export function DecisionsView() {
     if (r.state === "ok") {
       setPages((p) => [...p, r.data.decisions]);
       setNext(r.data.next);
-    } else setRead(r);
+    } else setShown((prev) => nextShown(prev, r, true, Date.now()));
   };
 
   const rows = pages.flat();
@@ -84,11 +95,12 @@ export function DecisionsView() {
           <Chips
             items={chips}
             onToggle={(v) => {
-              setRead(null);
+              setShown({ read: null, at: null, stale: null });
               setAllowed(v as typeof allowed);
             }}
           />
         </div>
+        <StaleLine stale={shown.stale} />
         <div className={read?.state === "ok" ? "" : "p-3"}>
           <Answered read={read} what="The decision log could not be read" compact>
             {() =>
@@ -167,17 +179,22 @@ export function DecisionsView() {
   );
 }
 
+/** The explain question as the service takes it: trimmed, with the optional scope and resource left out when empty. */
+export function explainQuery(f: { principal: string; app: string; action: string; scope: string; resource: string }) {
+  return { principal: f.principal.trim(), app: f.app.trim(), action: f.action.trim(), scope: f.scope.trim() || undefined, resource: f.resource.trim() || undefined };
+}
+
 function ExplainDialog({ onClose }: { onClose: () => void }) {
   const [principal, setPrincipal] = useState("");
   const [app, setApp] = useState("saros");
   const [action, setAction] = useState("");
-  const [kind, setKind] = useState("");
-  const [id, setId] = useState("");
+  const [scope, setScope] = useState("");
+  const [resource, setResource] = useState("");
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Read<Explained> | null>(null);
   const go = async () => {
     setBusy(true);
-    setAnswer(await explain({ principal: principal.trim(), app: app.trim(), action: action.trim(), resource_kind: kind.trim() || undefined, resource_id: id.trim() || undefined }));
+    setAnswer(await explain(explainQuery({ principal, app, action, scope, resource })));
     setBusy(false);
   };
   return (
@@ -185,7 +202,7 @@ function ExplainDialog({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-3 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Principal">
-            <Input value={principal} onChange={setPrincipal} mono />
+            <Input value={principal} onChange={setPrincipal} placeholder="user:<id>" mono />
           </Field>
           <Field label="App">
             <Input value={app} onChange={setApp} mono />
@@ -195,11 +212,11 @@ function ExplainDialog({ onClose }: { onClose: () => void }) {
           </Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Resource kind" hint="Optional.">
-            <Input value={kind} onChange={setKind} placeholder="workload" mono />
+          <Field label="Scope" hint="Optional.">
+            <Input value={scope} onChange={setScope} placeholder="region:EU" mono />
           </Field>
-          <Field label="Resource id">
-            <Input value={id} onChange={setId} mono />
+          <Field label="Resource" hint="Optional, instead of a scope.">
+            <Input value={resource} onChange={setResource} placeholder="workload:<id>" mono />
           </Field>
         </div>
         {answer?.state === "unavailable" && <NotAvailable read={answer} compact />}

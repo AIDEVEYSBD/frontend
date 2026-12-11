@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText, type Schemas } from "./client";
 import { DoorError, type PauseInfo } from "./l5";
 import { agentSavedOf, conditionOf, gateRefusalBodyOf, type AgentSaved, type Condition, type GateRefusal, type OverrideRequest, type VersionPoint } from "./l8";
@@ -480,6 +481,8 @@ export interface DeliverableList {
   states: Record<string, number>;
   /** What the platform names as not built for this answer (`producer`: nothing produces deliverables yet, so an empty list says so). */
   not_built: string[];
+  /** The list answer's `scoped` (contracts/16 section 6): true when the service left out what this person may not see; absent when it did not say. */
+  scoped?: boolean;
 }
 
 export interface DeliverableFilter {
@@ -596,7 +599,7 @@ export function deliverableViewOf(v: unknown): DeliverableView {
 export function deliverableListOf(v: unknown): DeliverableList {
   const o = obj(v);
   const deliverables = objs(o.deliverables).map(deliverableOf).filter((d) => d.id);
-  return { deliverables, count: num(o.count, deliverables.length), states: counts(o.states), not_built: strs(o.not_built) };
+  return { deliverables, count: num(o.count, deliverables.length), states: counts(o.states), not_built: strs(o.not_built), ...(typeof o.scoped === "boolean" ? { scoped: o.scoped } : {}) };
 }
 
 export function registerListOf(v: unknown): RegisterList {
@@ -757,7 +760,7 @@ export const deliverableFileUrl = (id: string) => `/api/deliverables/${enc(id)}/
  * backend's means no backend answered the door.
  */
 async function call<T>(req: DoorRequest, parse: (v: unknown) => T): Promise<T> {
-  const res = await fetch(req.path, {
+  const res = await request(req.path, {
     method: req.method,
     headers: req.body === undefined ? undefined : { "content-type": "application/json" },
     body: req.body === undefined ? undefined : JSON.stringify(req.body),
@@ -871,7 +874,7 @@ export interface DeliverableFileBody {
  * `reported`, `outside_outbox` or `digest` (with `found`).
  */
 export async function downloadDeliverable(id: string, path?: string): Promise<DeliverableFileBody> {
-  const res = await fetch(path || deliverableFileUrl(id), { method: "GET", cache: "no-store", credentials: "include" });
+  const res = await request(path || deliverableFileUrl(id), { method: "GET", cache: "no-store", credentials: "include" });
   if (!res.ok) {
     const text = await res.text();
     let json: unknown = null;

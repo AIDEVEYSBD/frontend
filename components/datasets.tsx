@@ -14,6 +14,8 @@ import { DatasetUpload } from "./dataset-upload";
 import { DatasetDialog, DatasetStatus, Fact, KindMark, ModeTag, agoText, filesText, kindLabel, sizeText, whenFull } from "./dataset-parts";
 import { DATASET_KINDS, ask, type Dataset, type DatasetList, type Door } from "@/lib/api/pending";
 import { errorText } from "@/lib/api/client";
+import { datasetHistoryOf } from "@/lib/api/access-ui";
+import { DatasetVersions } from "./access/dataset-versions";
 
 /**
  * Datasets: what a security workload is run on.
@@ -136,6 +138,7 @@ function DatasetsPage() {
       <GroupHeader
         group="data"
         tab="datasets"
+        title="Datasets"
         actions={
           <span title={pending ? "Not built yet: the platform answers 501" : undefined}>
             <Button variant="solid" tone="ink" permission="run" disabled={!connected} onClick={() => setUploading(true)}>
@@ -305,7 +308,7 @@ function DatasetsPage() {
  * question names the runs that used it.
  */
 function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: Dataset | null; now: number; onClose: () => void; onRemoved: (name: string) => void }) {
-  const { answer } = useDoor<Dataset>("dataset", { params: { id } });
+  const { answer, reload } = useDoor<Dataset>("dataset", { params: { id } });
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -418,6 +421,9 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
               </Fact>
               <Fact k="Digest">{d.digest ? <DigestChip digest={d.digest} label="Dataset digest" /> : <span className="font-normal text-ghost">{answer === null ? "reading…" : "not recorded"}</span>}</Fact>
             </div>
+
+            {/* Versions, grants and approval (api/knowledge.md §9.8), from the dataset's own answer. */}
+            {answer?.state === "ok" && <DatasetVersions id={id} history={datasetHistoryOf(answer.data)} onApproved={reload} />}
 
             {d.mode === "live" && (
               <p className="border-b border-line px-4 py-2.5 text-[12px] text-dim">

@@ -393,6 +393,10 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
         <Fact k="Credential (vault name)">
           <Mono className="rounded-[3px] bg-raise px-1 py-px text-[10px] text-fg">{p.secret_name || "none"}</Mono>
         </Fact>
+        <Fact k="Calls in as">
+          {/* The agent name this platform gives when it calls the peer, per peer (`agent`). */}
+          {p.agent ? <Mono className="text-[10.5px] text-fg">{p.agent}</Mono> : <span className="text-ghost">not said</span>}
+        </Fact>
         <Fact k={p.status === "changed" ? "New card signed by" : "Card signed by"}>
           {p.signed_by ? (
             <span title={`Key ${p.signed_by.kid}, from ${p.signed_by.jku}. Its requests must be signed with this key.`}>
@@ -487,7 +491,7 @@ export function PeerList({ peers, twoPerson, me, error, refresh }: { peers: Peer
   const shown = orderPeers(peers ?? []);
   const none = shown.length === 0;
   // Said only from a registry that answered: with its read failed, whether a second person is needed is not known here.
-  const approvalRule = error ? "" : twoPerson ? "Two-person approval is on." : "Two-person approval is off.";
+  const approvalRule = error ? "" : twoPerson ? "Two-person approval is on: whoever registered a peer does not approve it." : "Two-person approval is off. One approval admits a peer.";
 
   // A registry that could not be read is not shown as an empty one with zero counts (usePeers keeps the error beside an empty list).
   if (peers === null) return <p className="px-4 py-3 text-[11.5px] text-faint">Reading the registry&hellip;</p>;

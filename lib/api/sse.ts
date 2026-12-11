@@ -78,3 +78,56 @@ function frameToEvent(frame: string): SseEvent | null {
   if (!data.length) return null;
   return { event: event || "message", data: data.join("\n"), ...(id !== undefined ? { id } : {}) };
 }
+
+/* ═══════════════════ the keepalive watchdog (contracts/12 section 5, CONTRACTS.md OQ5) ═══════════════════ */
+
+/** The service sends a keepalive comment after 15 s of silence; two missed ones mean the stream is not getting through. */
+export const KEEPALIVE_MS = 15_000;
+export const SILENCE_LIMIT_MS = 2 * KEEPALIVE_MS;
+
+/**
+ * Read a server-sent event stream from a Response body and call `onFrame` for each event and `onBytes` for every
+ * chunk, keepalive comments included (an EventSource hides comments, so a watchdog cannot see them through one).
+ * Resolves when the stream ends; rejects when the read fails.
+ */
+export async function readEvents(body: ReadableStream<Uint8Array>, onFrame: (e: SseEvent) => void, onBytes: () => void): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const parser = new SseParser();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onBytes();
+    for (const e of parser.feed(decoder.decode(value, { stream: true }))) onFrame(e);
+  }
+  for (const e of parser.end()) onFrame(e);
+}
+
+/**
+ * Watches a stream for silence: `touch()` on every chunk; `onSilent` fires once when nothing (not even a keepalive)
+ * arrived for `limitMs`. `stop()` ends the watch.
+ */
+export class KeepaliveWatch {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private fired = false;
+
+  constructor(private readonly onSilent: () => void, private readonly limitMs: number = SILENCE_LIMIT_MS) {
+    this.touch();
+  }
+
+  touch(): void {
+    if (this.fired) return;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.fired = true;
+      this.timer = null;
+      this.onSilent();
+    }, this.limitMs);
+  }
+
+  stop(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    this.fired = true;
+  }
+}

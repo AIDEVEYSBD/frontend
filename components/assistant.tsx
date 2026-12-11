@@ -9,6 +9,7 @@ import { pageFor } from "@/lib/assistant";
 import { useAssistant, type AssistantChat } from "@/lib/use-assistant";
 import { ASK, AssistantThread, greeting, MARK, SparkIcon, tint } from "./assistant-thread";
 import { TopicGrid } from "./ask-page";
+import { HistoryList, InlineSuggestions, useAssistantHistory } from "./assistant-history";
 
 /**
  * The console assistant: a round launcher at the bottom right of every page,
@@ -375,6 +376,8 @@ function AssistantPanel({
   const { session: me } = useSession();
   const expanded = size === "expanded" && !docked;
   const { turns, busy, cannot } = chat;
+  // The person's earlier exchanges: read when the panel first opens (it mounts on first open), never on a page load.
+  const history = useAssistantHistory();
 
   useEffect(() => {
     if (open) setTimeout(() => input.current?.focus(), 50);
@@ -464,6 +467,7 @@ function AssistantPanel({
                 <p className="text-[12.5px] leading-[1.55] text-dim">Answers come from this deployment&rsquo;s records.</p>
               </div>
               <Suggestions items={page.info.suggested} onSend={send} />
+              <HistoryList history={history} onResume={chat.resume} disabled={busy} />
               <TopicGrid onAsk={send} disabled={busy} perTopic={2} skip={page.info.suggested} />
             </div>
           )}
@@ -479,6 +483,11 @@ function AssistantPanel({
         className="shrink-0 border-t p-3"
         style={{ background: ASK.surface, borderColor: ASK.line }}
       >
+        {!cannot && (
+          <div className={expanded ? "mx-auto max-w-[780px]" : ""}>
+            <InlineSuggestions draft={draft} history={history} suggested={page.info.suggested} onPick={(q) => { setDraft(q); input.current?.focus(); }} />
+          </div>
+        )}
         <div className={`flex items-end gap-2 rounded-xl border bg-field p-1.5 pl-3 transition-[border-color,box-shadow] focus-within:border-line-strong ${expanded ? "mx-auto max-w-[780px]" : ""}`} style={{ borderColor: ASK.line }}>
           <textarea
             ref={input}

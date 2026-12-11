@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText } from "./client";
 import { DoorError } from "./l5";
 
@@ -95,7 +96,7 @@ export function subagentsOf(v: unknown): SubagentsAnswer {
 export async function getSubagents(of: { workload: string } | { agent: string }): Promise<SubagentsAnswer> {
   const q = "workload" in of ? `workload=${encodeURIComponent(of.workload)}` : `agent=${encodeURIComponent(of.agent)}`;
   const path = `/api/subagents?${q}`;
-  const res = await fetch(path, { cache: "no-store", credentials: "include" });
+  const res = await request(path, { cache: "no-store", credentials: "include" });
   const text = await res.text();
   let json: unknown = null;
   try {

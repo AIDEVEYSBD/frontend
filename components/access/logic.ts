@@ -3,14 +3,22 @@
  * a grant's standing on a given day, the scopes tree from the flat list the service answers,
  * and the checks a grant form makes before it asks the service.
  */
-import type { Grant, ScopeValue } from "@/lib/api/access-ui";
+import type { Grant, ScopeValue, User } from "@/lib/api/access-ui";
 
 const DAY = 86_400_000;
 
 /** How close an expiry or a review date must be to be called out. */
 export const SOON_DAYS = 14;
 
-export type GrantState = "revoked" | "expired" | "review overdue" | "flagged" | "expiring" | "review soon" | "active";
+export type GrantState = "pending" | "revoked" | "expired" | "review overdue" | "flagged" | "expiring" | "review soon" | "active";
+
+/** A grant stored as `pending` decides nothing until a second person approves it (contract 16 section 7.1). */
+export const WAITING_LINE = "Waiting for a second person";
+/** Where a pending grant's request is answered: the approvals inbox ("Go to page" in its modal, never navigation). */
+export const APPROVALS_HREF = "/approvals";
+/** What a write that answered 202 `{request_id}` did: nothing yet. */
+export const SENT_LINE = "Sent for a second person's approval";
+export const sentText = (requestId: string): string => `${SENT_LINE} (request ${requestId}); nothing changes until then.`;
 
 function at(iso: string | null): number | null {
   if (!iso) return null;
@@ -22,6 +30,7 @@ type GrantDates = Pick<Grant, "revokedAt" | "expiresAt" | "reviewDueAt" | "revie
 
 /** A grant's standing at `now`: the most pressing thing about it wins. The service's own `state` is taken when it says revoked or expired. */
 export function grantState(g: GrantDates, now: number): GrantState {
+  if (g.state === "pending") return "pending";
   if (g.revokedAt || g.state === "revoked") return "revoked";
   const exp = at(g.expiresAt);
   if ((exp !== null && exp <= now) || g.state === "expired") return "expired";
@@ -34,6 +43,7 @@ export function grantState(g: GrantDates, now: number): GrantState {
 }
 
 export const STATE_TONE: Record<GrantState, "err" | "warn" | "ok" | "neutral"> = {
+  pending: "warn",
   revoked: "neutral",
   expired: "neutral",
   "review overdue": "err",
@@ -46,10 +56,20 @@ export const STATE_TONE: Record<GrantState, "err" | "warn" | "ok" | "neutral"> =
 /** Whether the grant still lets its holder act at `now`. */
 export const grantLive = (g: GrantDates, now: number): boolean => {
   const s = grantState(g, now);
-  return s !== "revoked" && s !== "expired";
+  return s !== "revoked" && s !== "expired" && s !== "pending";
 };
 
 /* ═══════════════════ scopes ═══════════════════ */
+
+/**
+ * The forest's roots grouped by scope type, every known type included: a type with no value yet is a group with no
+ * nodes (the tree says "no values yet" under it), so a new type shows in the tree as soon as it shows in the grid.
+ */
+export function typeGroups(types: readonly string[], roots: readonly ScopeNode[]): [string, ScopeNode[]][] {
+  const m = new Map<string, ScopeNode[]>(types.map((t) => [t, []]));
+  for (const r of roots) m.set(r.value.type, [...(m.get(r.value.type) ?? []), r]);
+  return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
 
 export interface ScopeNode {
   value: ScopeValue;
@@ -164,5 +184,37 @@ export const ENV_SEED = "env-seed";
 /** A grant made from IAP_ROLE_MAP: ending it means changing the map, not the console. */
 export const isEnvSeedGrant = (ticket: unknown): boolean => ticket === ENV_SEED;
 
+/** A grant taken through break-glass (contract 16 section 11.13): an ordinary grant with a reason and a short expiry. */
+export const BREAK_GLASS = "break_glass";
+export const isBreakGlassGrant = (ticket: unknown): boolean => ticket === BREAK_GLASS;
+
 /** The one line shown on a Revoke the service would refuse for an env-seed grant. */
 export const ENV_SEED_LINE = "Comes from IAP_ROLE_MAP (env-seed): to end it, change the map or hold the person out.";
+
+/* ═══════════════════ who did it ═══════════════════ */
+
+export const NOT_A_USER = "not a Saros user";
+
+/**
+ * A recorded actor (`granted_by`, `reviewed_by`, `revoked_by`: a sign-in subject, `user:<uuid>`, an object id or an
+ * email) as the person's name, with the raw text kept for the hover. A subject no user row matches stays raw and says it
+ * is not a Saros user; while the users are not read (null) it stays raw with no claim either way.
+ */
+export function whoIs(subject: string, users: readonly User[] | null): { text: string; raw: string; known: boolean | null } {
+  if (!users) return { text: subject, raw: subject, known: null };
+  // The service may write the actor as `{sub, name}`, which the reader keeps as the name: a user's name matches too.
+  const u = users.find((x) => [x.subject, x.googleSub, x.entraOid, x.email, `user:${x.id}`, x.id, x.name].includes(subject));
+  if (!u) return { text: subject, raw: subject, known: false };
+  return { text: u.name || u.email || subject, raw: subject, known: true };
+}
+
+/* ═══════════════════ sign-in ═══════════════════ */
+
+const SIGN_IN_PATH: Record<string, string> = { "iap-google": "IAP, Google account", "iap-workforce": "IAP, workforce pool", oidc: "Entra sign-in" };
+
+/** A user's sign-in in one line: path and last time; never signed in when the service says nulls; unknown when it says nothing. */
+export function signInLine(s: { path: string | null; lastAt: string | null } | null): string {
+  if (!s) return "unknown";
+  if (!s.lastAt) return "never signed in";
+  return `${s.path ? (SIGN_IN_PATH[s.path] ?? s.path) : "path not recorded"} · ${day(s.lastAt)}`;
+}

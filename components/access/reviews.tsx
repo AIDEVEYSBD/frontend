@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Field, Input } from "../forms";
 import { Pick } from "../select";
+import { ReasonField, useReason } from "./editor/reason";
 import { DrillModal } from "../drill";
 import { readPendingReviews, reviewGrant, type Grant, type ReviewKind } from "@/lib/api/access-ui";
-import { AccessPage, Answered, DateInput, Fact, GrantStateTag, Notice, Problem, ScopeChips, useRead, writeOutcome } from "./parts";
+import { AccessPage, Answered, DateInput, Fact, GrantStateTag, LIST_POLL_MS, Notice, Problem, ScopeChips, StaleLine, WhenBy, useUsers, useRead, writeOutcome } from "./parts";
 import { day, endOfDay, ENV_SEED_LINE, isEnvSeedGrant } from "./logic";
 
 /**
@@ -24,7 +25,7 @@ const GROUPS: { kind: ReviewKind; title: string; tone: "err" | "warn" | "neutral
 export function ReviewsView() {
   const [now] = useState(() => Date.now());
   const [within, setWithin] = useState("30");
-  const { read, reload } = useRead(() => readPendingReviews(Number(within)), [within]);
+  const { read, stale, reload } = useRead(() => readPendingReviews(Number(within)), [within], { pollMs: LIST_POLL_MS });
   const [open, setOpen] = useState<{ grant: Grant; kind: ReviewKind } | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   return (
@@ -45,6 +46,7 @@ export function ReviewsView() {
       }
     >
       <Notice notice={notice} onDismiss={() => setNotice(null)} />
+      <StaleLine stale={stale} />
       <Answered read={read} what="The pending reviews could not be read">
         {(r) =>
           !r.due.length && !r.flagged.length && !r.expiring.length ? (
@@ -96,6 +98,8 @@ export function ReviewsView() {
 }
 
 function ReviewDialog({ grant: g, now, onClose, onDone }: { grant: Grant; now: number; onClose: () => void; onDone: (text: string) => void }) {
+  const users = useUsers();
+  const { reason, used } = useReason();
   const [note, setNote] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState<"" | "keep" | "revoke">("");
@@ -103,10 +107,13 @@ function ReviewDialog({ grant: g, now, onClose, onDone }: { grant: Grant; now: n
   const decide = async (outcome: "keep" | "revoke") => {
     setBusy(outcome);
     setProblem("");
-    const r = await reviewGrant(g.id, outcome, note.trim(), outcome === "keep" ? endOfDay(next) : null);
+    const r = await reviewGrant(g.id, outcome, note.trim(), outcome === "keep" ? endOfDay(next) : null, reason);
     const out = writeOutcome(r, outcome === "keep" ? `Kept ${g.role} for ${g.principal.label}.` : `Revoked ${g.role} from ${g.principal.label}.`);
     setBusy("");
-    if (out.tone === "ok") onDone(out.text);
+    if (out.tone === "ok") {
+      used();
+      onDone(out.text);
+    }
     else setProblem(out.text);
   };
   return (
@@ -120,9 +127,9 @@ function ReviewDialog({ grant: g, now, onClose, onDone }: { grant: Grant; now: n
             <ScopeChips grant={g} />
           </Fact>
           <Fact k="Ticket">{g.ticket ? <Mono>{g.ticket}</Mono> : "none recorded"}</Fact>
-          <Fact k="Granted">{g.grantedAt ? `${day(g.grantedAt)}${g.grantedBy ? ` by ${g.grantedBy}` : ""}` : "unknown"}</Fact>
+          <Fact k="Granted"><WhenBy at={g.grantedAt} by={g.grantedBy} users={users} /></Fact>
           <Fact k="Expires">{g.expiresAt ? day(g.expiresAt) : "no expiry"}</Fact>
-          {g.reviewedAt && <Fact k="Last reviewed">{`${day(g.reviewedAt)}${g.reviewedBy ? ` by ${g.reviewedBy}` : ""}`}</Fact>}
+          {g.reviewedAt && <Fact k="Last reviewed"><WhenBy at={g.reviewedAt} by={g.reviewedBy} users={users} /></Fact>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Note">
@@ -132,7 +139,8 @@ function ReviewDialog({ grant: g, now, onClose, onDone }: { grant: Grant; now: n
             <DateInput label="Next review" value={next} onChange={setNext} />
           </Field>
         </div>
-        {problem && <Problem message={problem} />}
+        <ReasonField />
+          {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
           {isEnvSeedGrant(g.ticket) ? (
             <span className="self-center text-[11.5px] text-faint" data-env-seed>

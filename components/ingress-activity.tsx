@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { soon } from "@/lib/soon";
 import { DrillLink } from "./drill";
 import { Button, Mono, Status, TableScroll, Tag, type Tone } from "./ui";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
-import { errorText } from "@/lib/api/client";
+import { ApiError, getJson, isAbort } from "@/lib/api/http";
 import { machineLine } from "@/lib/site";
 import { useMachineOrigin } from "@/lib/use-session";
 
@@ -70,25 +71,24 @@ export function IngressActivity() {
   const load = useCallback(async () => {
     setBusy(true);
     try {
-      const r = await fetch("/api/ingress", { cache: "no-store" });
-      const body = await r.json().catch(() => null);
-      if (!r.ok || !body || !Array.isArray(body.arrivals)) {
-        setFailed(errorText(body, r, "GET", "/api/ingress"));
-        return;
-      }
-      setView(body as IngressView);
+      const body = await getJson<IngressView>("/api/ingress", {
+        read: (b) => {
+          if (!b || typeof b !== "object" || !Array.isArray((b as IngressView).arrivals)) throw new Error("GET /api/ingress answered without its arrivals list");
+          return b as IngressView;
+        },
+      });
+      setView(body);
       setFailed("");
       setNow(Date.now());
     } catch (e) {
-      setFailed(errorText((e as Error).message));
+      if (isAbort(e)) return;
+      setFailed(e instanceof ApiError ? e.text : (e as Error).message);
     } finally {
       setBusy(false);
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useEffect(() => soon(load), [load]);
 
   return (
     <div className="flex flex-col border-t border-line bg-surface">

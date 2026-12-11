@@ -12,10 +12,10 @@ import { useModels } from "@/lib/use-models";
 import { machineAddress, machineLine } from "@/lib/site";
 import { isSnippetLanguage, PATHS, SNIPPETS as AGENT_SNIPPETS } from "@/lib/attached";
 import { GATEWAY_PATH, SNIPPETS as APP_SNIPPETS } from "@/lib/api/l4";
-import { arrival, DRAFT_STORE, emptyDraft, keptOf, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepProblems, stepsOf, newCaseName, utc, type Draft, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
-import { catalogueOf, planBundle, probeBundle, readPeople, readPresets, readSecondPerson, readStores, readTools, readUseCases, submit, type BundleSupport, type Submitted } from "@/lib/api/onboarding";
-import { IdentityStep, LimitsStep, ModelsStep, PromptStep, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
-import { Review } from "./review";
+import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepProblems, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
+import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Submitted } from "@/lib/api/onboarding";
+import { IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
+import { FOR_SUBMITTERS, Review } from "./review";
 
 /**
  * The guided onboarding of an agent or an application: one flow, a step at a time, ending in a review of every
@@ -38,10 +38,11 @@ const statusHref = (kind: Kind, id: string, bundle: string | null) => `/onboardi
 
 /**
  * Everything the steps offer, each read once on its own. What the bundle takes is asked of the service's dry run once
- * the use cases are known (a picked use case is probed with a registered one's id) and the signed-in person is.
+ * per load, once the use cases are known (a picked use case is probed with a registered one's id) and the signed-in
+ * person is known to hold `configure`; for anyone else there is nothing to check it for.
  */
 function useChoices(owner: string, sessionLoaded: boolean, canSubmit: boolean): Choices {
-  const [c, setC] = useState<Choices>({ models: null, useCases: null, tools: null, presets: null, stores: null, secondPerson: null, people: null, bundle: undefined });
+  const [c, setC] = useState<Choices>({ models: null, useCases: null, tools: null, presets: null, stores: null, appApproval: null, bundle: undefined, issuers: null });
   useEffect(() => {
     let live = true;
     const put = <K extends keyof Choices>(k: K) => (v: Choices[K]) => live && setC((x) => ({ ...x, [k]: v }));
@@ -49,8 +50,8 @@ function useChoices(owner: string, sessionLoaded: boolean, canSubmit: boolean): 
     void readTools().then(put("tools"));
     void readPresets().then(put("presets"));
     void readStores().then(put("stores"));
-    void readSecondPerson().then(put("secondPerson"));
-    void readPeople().then(put("people"));
+    void readApplicationApproval().then(put("appApproval"));
+    void readWorkloadIssuers().then(put("issuers"));
     return () => {
       live = false;
     };
@@ -71,8 +72,7 @@ function useChoices(owner: string, sessionLoaded: boolean, canSubmit: boolean): 
   return { ...c, models, ...(sessionLoaded && !canSubmit ? { bundle: NOT_FOR_YOU } : {}) };
 }
 
-const FOR_SUBMITTERS = "checked only for people who may submit (configure)";
-const NOT_FOR_YOU: BundleSupport = { served: false, reason: FOR_SUBMITTERS, join: FOR_SUBMITTERS, riskTier: "", access: "" };
+const NOT_FOR_YOU: BundleSupport = { served: false, reason: FOR_SUBMITTERS, join: FOR_SUBMITTERS };
 
 /**
  * The unsent draft kept in this tab: read once after mounting (the server render has no storage), written on each change.
@@ -137,6 +137,9 @@ function useKeptDraft(asked: Kind | undefined) {
 export function OnboardingWizard({ start }: { start?: Kind }) {
   const { session, loaded, can } = useSession();
   const router = useRouter();
+  const canSubmit = loaded && can("configure");
+  /** Until the session says otherwise every control is disabled: a person without `configure` reads the steps only. */
+  const readOnly = !canSubmit;
   const choices = useChoices(session?.email ?? "", loaded, can("configure"));
   /** The draft, the step reached and the bundle's idempotency key (a retry, even after a reload, is a replay, never a second workload). */
   const { draft, setDraft, at, setAt, clientKey, restored, forget, aside, takeBack } = useKeptDraft(start);
@@ -148,6 +151,15 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   const [result, setResult] = useState<{ answer: Submitted; sent: Draft } | null>(null);
   const steps = useMemo(() => stepsOf(draft.kind), [draft.kind]);
   const step = steps[Math.min(at, steps.length - 1)];
+  // A step change moves focus to the new step's heading, so a keyboard user goes on from the step, not the page's top
+  // (the Next or Back that was pressed is gone with the old step). Not on the first render: nothing has moved yet.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    heading.current?.focus();
+  }, [step]);
   const set = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setTried(false);
@@ -174,8 +186,22 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
 
   /** A new draft with today's defaults: the signed-in owner, and the minimum grant when the deployment offers it. */
   const fresh = (): Draft => ({ ...emptyDraft(draft.kind, session?.email ?? ""), grants: choices.tools?.value?.some((t) => t.name === MINIMUM_GRANT) ? [MINIMUM_GRANT] : [] });
-  /** The draft as submitted: a new use case not named takes the workload's name. */
-  const final = { ...draft, useCaseName: newCaseName(draft) };
+  /** Whether the service takes an application's approval threshold, asked once per session (`checkAppGateAt`). */
+  const [appGateAt, setAppGateAt] = useState<GateAtSupport | "checking" | undefined>(undefined);
+  /** The draft as checked and submitted: a new use case not named takes the workload's name (`finalDraft`). */
+  const final = finalDraft(draft, appGateAt !== undefined && appGateAt !== "checking" && appGateAt.taken);
+  // The check runs when an application's screening step first opens for someone who may submit, on the draft as it is
+  // then. Its body is the effect's key, so it is asked once and its answer is never dropped by a later keystroke.
+  const gateCheck = step === "screening" && draft.kind === "application" && canSubmit && choices.bundle?.served === true && appGateAt === undefined;
+  const gateDraft = gateCheck ? JSON.stringify(final) : "";
+  const presetList = choices.presets?.value;
+  useEffect(() => {
+    if (!gateDraft) return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- marks the one check as asked before it is sent */
+    setAppGateAt("checking");
+    void checkAppGateAt(JSON.parse(gateDraft) as Draft, presetList ?? [], clientKey).then(setAppGateAt);
+  }, [gateDraft, presetList, clientKey]);
+  const stepChoices: Choices = { ...choices, appGateAt };
   const advance = () => {
     setTried(false);
     setSaid([]);
@@ -187,6 +213,8 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
    * here; one of a later step waits for that step.
    */
   const next = async () => {
+    // A person who may not submit reads the steps: there is nothing of theirs to check.
+    if (readOnly) return advance();
     if (problems.length) return setTried(true);
     if (!choices.bundle?.served || !can("configure")) return advance();
     setBusy(true);
@@ -210,7 +238,7 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   const send = async () => {
     if (blocked) return goTo(blocked);
     setBusy(true);
-    const r = await submit(final, choices.presets?.value ?? [], clientKey, choices.useCases?.value ?? null);
+    const r = await submit(final, choices.presets?.value ?? [], clientKey);
     setBusy(false);
     setResult({ answer: r, sent: final });
     // Once anything is written the draft is spent: submitting it again would be refused as taken.
@@ -218,12 +246,12 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   };
   const shown = [...problems, ...said];
 
-  if (result) return <Result result={result.answer} draft={result.sent} onBack={() => setResult(null)} />;
+  if (result) return <Result result={result.answer} draft={result.sent} appApproval={choices.appApproval?.value ?? null} onBack={() => setResult(null)} />;
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-5 py-7">
       <PageHeader title="Onboard an agent or application">
-        {loaded && !can("configure") ? "You can look through the steps; submitting needs the configure permission." : "Each step is checked as you go; nothing is written until you submit."}
+        {readOnly ? READ_ONLY_LINE : "Each step is checked as you go; nothing is written until you submit."}
       </PageHeader>
       <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav aria-label="Steps" className="flex flex-row flex-wrap gap-1 lg:flex-col">
@@ -247,10 +275,12 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
         </nav>
         <section className="flex min-w-0 flex-col rounded-lg border border-line bg-surface elev-1">
           <header className="border-b border-line px-4 py-3">
-            <h2 className="text-[15px] font-semibold">{STEP_LABEL[step]}</h2>
+            <h2 ref={heading} tabIndex={-1} className="text-[15px] font-semibold outline-none">
+              {STEP_LABEL[step]}
+            </h2>
           </header>
           <div className="flex flex-col gap-4 px-4 py-4">
-            {restored && (
+            {restored && !readOnly && (
               <p className="flex flex-wrap items-center gap-2 text-[12px] text-dim">
                 Your unsent draft in this tab was restored.
                 <Button size="sm" variant="solid" tone="err" onClick={() => forget(fresh())}>
@@ -266,7 +296,7 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
                 </Button>
               </p>
             )}
-            {Body ? <Body draft={draft} set={set} choices={choices} tried={tried} /> : <Review draft={final} choices={choices} me={session?.email ?? ""} clientKey={clientKey} onEdit={goTo} />}
+            {Body ? <Body draft={draft} set={set} choices={stepChoices} tried={tried} readOnly={readOnly} /> : <Review draft={final} choices={choices} clientKey={clientKey} onEdit={goTo} canSubmit={canSubmit} />}
             {tried && shown.length > 0 && (
               <ul className="list-disc rounded-md border border-err/40 bg-surface py-2 pr-3 pl-7 text-[12px] leading-[1.55] text-err" role="alert">
                 {shown.map((p) => (
@@ -294,7 +324,16 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
               </Button>
             )}
             {step === "review" ? (
-              <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={() => void send()}>
+              <Button
+                size="sm"
+                variant="solid"
+                tone="ink"
+                permission="configure"
+                loading={busy}
+                disabled={readOnly || choices.bundle?.served !== true}
+                title={choices.bundle && !choices.bundle.served ? choices.bundle.reason : undefined}
+                onClick={() => void send()}
+              >
                 Submit for approval
               </Button>
             ) : (
@@ -309,8 +348,12 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   );
 }
 
+/** Whether the key shown works now: approved as made, or an application under `application_approval=record`. Unknown is not "works". */
+export const keyWorks = (r: Pick<Submitted, "approvedNow" | "kind">, appApproval: "record" | "enforce" | null): boolean => r.approvedNow || (r.kind === "application" && appApproval === "record");
+
 /** What the submission wrote: the key once, what was created, and, when it stopped part-way, where and why. */
-function Result({ result: r, draft, onBack }: { result: Submitted; draft: Draft; onBack: () => void }) {
+function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; draft: Draft; appApproval: "record" | "enforce" | null; onBack: () => void }) {
+  const works = keyWorks(r, appApproval);
   const ok = !r.failed;
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-5 py-7">
@@ -326,12 +369,12 @@ function Result({ result: r, draft, onBack }: { result: Submitted; draft: Draft;
         ))}
       </section>
       {r.key && (
-        <section className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5 ${r.keyWorksNow ? "border-ok-line bg-ok-bg" : "border-line bg-surface"}`}>
-          <Status tone={r.keyWorksNow ? "ok" : "neutral"}>key</Status>
+        <section className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5 ${works ? "border-ok-line bg-ok-bg" : "border-line bg-surface"}`}>
+          <Status tone={works ? "ok" : "neutral"}>key</Status>
           <Mono className="break-all text-[11.5px] text-fg">{r.key}</Mono>
           <CopyButton text={r.key} />
           <span className="basis-full text-[11.5px] text-dim">
-            Shown once; leaving this page loses it. {r.keyWorksNow ? "It works now." : r.kind === "agent" ? "It works once the attachment is approved." : "Its approval is pending."}
+            Shown once; leaving this page loses it. {keyLine(r.kind, r.approvedNow, appApproval)}
           </span>
         </section>
       )}
@@ -361,6 +404,9 @@ function Result({ result: r, draft, onBack }: { result: Submitted; draft: Draft;
   );
 }
 
+/** The snippet wraps its long lines (trailing comments included), so it reads at 1440 px without scrolling sideways. */
+export const SNIPPET_CLASS = "bg-raise/40 whitespace-pre-wrap [overflow-wrap:anywhere]";
+
 /** The code to paste, carrying the new workload's id and key: the SDK for an agent, the OpenAI SDK at the gateway for an application. */
 function Snippet({ kind, id, keyText, draft }: { kind: Kind; id: string; keyText: string; draft: Draft }) {
   const machine = useMachineOrigin();
@@ -376,7 +422,7 @@ function Snippet({ kind, id, keyText, draft }: { kind: Kind; id: string; keyText
         <span className="grow" />
         {base && <CopyButton text={text} />}
       </div>
-      {base ? <Code text={text} lang={lang} className="bg-raise/40" /> : <p className="px-3 py-3 text-[11.5px] text-warn">{machineLine(machine, path, "it cannot reach the platform")}</p>}
+      {base ? <Code text={text} lang={lang} className={SNIPPET_CLASS} /> : <p className="px-3 py-3 text-[11.5px] text-warn">{machineLine(machine, path, "it cannot reach the platform")}</p>}
     </section>
   );
 }

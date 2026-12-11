@@ -5,5 +5,11 @@ const root = fileURLToPath(new URL(".", import.meta.url)).replace(/\/$/, "");
 
 export default defineConfig({
   resolve: { alias: { "@": root } },
-  test: { include: ["tests/**/*.test.ts"], environment: "node" },
+  test: {
+    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    environment: "node",
+    // The run-time settings a deployment gives the console (lib/site.ts, proxy.ts). A test that needs them unset or
+    // changed sets process.env itself and puts it back.
+    env: { PUBLIC_ORIGIN: "https://console.saros.test" },
+  },
 });

@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "../ui";
 import { PageHeader } from "../section";
-import { unavailableText, type Failed, type Grant, type Read } from "@/lib/api/access-ui";
-import { STATE_TONE, day, grantState } from "./logic";
+import { ReasonProvider } from "./editor/reason";
+import { pendingOf, readUsers, unavailableText, type Failed, type Grant, type Read, type User } from "@/lib/api/access-ui";
+import { isAbort } from "@/lib/api/http";
+import { NOT_A_USER, STATE_TONE, WAITING_LINE, sentText, day, grantState, whoIs } from "./logic";
 
 /**
  * What every access screen shares: the page frame, the "not available" state, the read hook,
@@ -20,29 +22,167 @@ import { STATE_TONE, day, grantState } from "./logic";
 export function AccessPage({ title, line, actions, children }: { title: string; line?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 px-5 py-7">
-      <PageHeader title={title} action={actions}>
-        {line}
-      </PageHeader>
-      {children}
+      <ReasonProvider>
+        <PageHeader title={title} action={actions}>
+          {line}
+        </PageHeader>
+        {children}
+      </ReasonProvider>
     </div>
   );
 }
 
 /* ═══════════════════ reading ═══════════════════ */
 
-/** Read a door on mount and on `reload`; null until the first answer. */
-export function useRead<T>(read: () => Promise<Read<T>>, deps: unknown[] = []): { read: Read<T> | null; reload: () => void } {
-  const [answer, setAnswer] = useState<Read<T> | null>(null);
+/** How often the decision log and the reviews list ask again (contract 12 section 5). */
+export const LIST_POLL_MS = 30_000;
+
+interface Visibility {
+  visibilityState: string;
+  addEventListener: (type: "visibilitychange", fn: () => void) => void;
+  removeEventListener: (type: "visibilitychange", fn: () => void) => void;
+}
+
+/**
+ * Ask again every `ms` while the tab is visible; while it is hidden nothing is asked, and coming back asks once.
+ * Returns the stop function (an effect's cleanup).
+ */
+export function startPoll(ask: () => void, ms: number, doc: Visibility): () => void {
+  const timer = setInterval(() => {
+    if (doc.visibilityState === "visible") ask();
+  }, ms);
+  const back = () => {
+    if (doc.visibilityState === "visible") ask();
+  };
+  doc.addEventListener("visibilitychange", back);
+  return () => {
+    clearInterval(timer);
+    doc.removeEventListener("visibilitychange", back);
+  };
+}
+
+/** What a polled list shows: the answer, and the failure of a later read of the same list while the answer is kept. */
+export type Shown<T> = {
+  read: Read<T> | null;
+  /** When the answer on screen was read (ISO), null before any success. */
+  at: string | null;
+  /** The failure of a later read of the same list, and since when (`at`) the list shown is the last good one. */
+  stale: { failed: Failed; since: string } | null;
+};
+
+/**
+ * The next state of a list after a read answers. A success replaces everything. A failure of a poll tick of the same
+ * list (`sameList`, see `keepsLastGood`) after a success keeps the last good answer on screen and marks it stale, with
+ * when it was last good: a transient 502 does not blank a polled list. Any other failure (an explicit reload after a
+ * write, another filter, or before any success) shows the failure.
+ */
+export function nextShown<T>(prev: Shown<T>, answer: Read<T>, sameList: boolean, now: number): Shown<T> {
+  if (answer.state === "ok") return { read: answer, at: new Date(now).toISOString(), stale: null };
+  if (sameList && prev.read?.state === "ok") return { read: prev.read, at: prev.at, stale: { failed: answer, since: prev.at ?? new Date(now).toISOString() } };
+  return { read: answer, at: null, stale: null };
+}
+
+/** Why a list is read again: a poll tick, or an explicit reload (after a write, or a Reload button). */
+export type ReadCause = "poll" | "reload";
+
+/**
+ * Whether a failed read may keep the last good list on screen (as stale): only when a poll tick asked for the same list.
+ * An explicit reload is asked because the list changed (a write) or the person wants it fresh, so its failure must show:
+ * keeping the pre-write list would read a revoked grant as live.
+ */
+export function keepsLastGood(cause: ReadCause | null, was: unknown[] | null, deps: unknown[]): boolean {
+  return cause === "poll" && was !== null && was.length === deps.length && deps.every((d, i) => Object.is(d, was[i]));
+}
+
+/**
+ * Read a door on mount and on `reload` (and every `pollMs` while visible, when given); null until the first answer.
+ * A failed poll tick of the same list keeps the last good answer and reports it as `stale` (`nextShown`); a failed
+ * reload shows the failure in place of the list.
+ */
+export function useRead<T>(
+  read: () => Promise<Read<T>>,
+  deps: unknown[] = [],
+  opts: { pollMs?: number } = {},
+): { read: Read<T> | null; stale: Shown<T>["stale"]; reload: () => void } {
+  const [shown, setShown] = useState<Shown<T>>({ read: null, at: null, stale: null });
   const [tick, setTick] = useState(0);
+  const lastDeps = useRef<unknown[] | null>(null);
+  /* Why `tick` last moved; an explicit reload wins over a poll tick that lands in the same render. */
+  const cause = useRef<ReadCause | null>(null);
+  const pollMs = opts.pollMs;
+  useEffect(() => {
+    if (!pollMs || typeof document === "undefined") return;
+    return startPoll(() => {
+      if (cause.current !== "reload") cause.current = "poll";
+      setTick((t) => t + 1);
+    }, pollMs, document);
+  }, [pollMs]);
   useEffect(() => {
     let live = true;
-    read().then((a) => live && setAnswer(a));
+    const sameList = keepsLastGood(cause.current, lastDeps.current, deps);
+    cause.current = null;
+    lastDeps.current = deps;
+    const settle = (a: Read<T>) => live && setShown((prev) => nextShown(prev, a, sameList, Date.now()));
+    read().then(
+      settle,
+      // A page change cancels the read (the shell's client); anything else is a fault in a reader, shown, never swallowed.
+      (e: unknown) => !isAbort(e) && settle({ state: "error", status: null, message: (e as Error)?.message || String(e) }),
+    );
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick, ...deps]);
-  return { read: answer, reload: useCallback(() => setTick((t) => t + 1), []) };
+  const reload = useCallback(() => {
+    cause.current = "reload";
+    setTick((t) => t + 1);
+  }, []);
+  return { read: shown.read, stale: shown.stale, reload };
+}
+
+/** One line over a list kept on screen after a later read of it failed: since when it is shown, and the failure. */
+export function StaleLine({ stale }: { stale: Shown<unknown>["stale"] }) {
+  if (!stale) return null;
+  const why = stale.failed.state === "unavailable" ? unavailableText(stale.failed) : stale.failed.message;
+  return (
+    <p className="px-4 py-2 text-[11.5px] text-warn" role="status" data-stale>
+      Stopped answering; shown as of {new Date(stale.since).toLocaleTimeString("en-GB")}: {why}
+    </p>
+  );
+}
+
+/** The users, read once for naming actors; null until read or when the read fails (actors then stay raw). */
+export function useUsers(): readonly User[] | null {
+  const { read } = useRead(() => readUsers());
+  return read?.state === "ok" ? read.data : null;
+}
+
+/** "on <day> by <person>": the actor resolved to a name (raw subject on hover), or raw with "not a Saros user". */
+export function ByWho({ subject, users }: { subject: string; users: readonly User[] | null }) {
+  const w = whoIs(subject, users);
+  return (
+    <span title={w.raw}>
+      {w.text}
+      {w.known === false && <span className="text-faint"> · {NOT_A_USER}</span>}
+    </span>
+  );
+}
+
+/** "<day> by <person>" for a grant fact, or "unknown" with no time. */
+export function WhenBy({ at, by, users, tail }: { at: string | null; by: string | null; users: readonly User[] | null; tail?: string }) {
+  if (!at) return <>unknown</>;
+  return (
+    <>
+      {day(at)}
+      {by && (
+        <>
+          {" by "}
+          <ByWho subject={by} users={users} />
+        </>
+      )}
+      {tail}
+    </>
+  );
 }
 
 /** The plain state for a door the service does not serve yet, from its actual answer. */
@@ -58,6 +198,18 @@ export function NotAvailable({ read, compact = false }: { read: Extract<Failed, 
       </span>
     </div>
   );
+}
+
+/** One line under a control fed by a read: not available (plainly, with door and status) or the error; nothing otherwise. */
+export function ReadNote({ read }: { read: Read<unknown> | null }) {
+  if (read?.state === "unavailable")
+    return (
+      <p className="text-[11px] text-faint" data-unavailable={read.path}>
+        {unavailableText(read)}
+      </p>
+    );
+  if (read?.state === "error") return <p className="text-[11px] text-err">{read.message}</p>;
+  return null;
 }
 
 /** A failed read or write in red, with the service's sentence. */
@@ -82,7 +234,10 @@ export function Answered<T>({ read, what, children, compact }: { read: Read<T> |
 
 /** The outcome of a write, as one line over the screen; a not-served write says so. */
 export function writeOutcome(r: Read<unknown>, ok: string): { tone: "ok" | "err"; text: string } {
-  if (r.state === "ok") return { tone: "ok", text: ok };
+  if (r.state === "ok") {
+    const p = pendingOf(r.data);
+    return { tone: "ok", text: p ? sentText(p) : ok };
+  }
   if (r.state === "unavailable") return { tone: "err", text: unavailableText(r) };
   return { tone: "err", text: r.message };
 }
@@ -125,7 +280,7 @@ export function RowOpen({ label, onOpen, children }: { label: string; onOpen: ()
 
 export function GrantStateTag({ grant, now }: { grant: Grant; now: number }) {
   const s = grantState(grant, now);
-  return <Tag tone={STATE_TONE[s]}>{s}</Tag>;
+  return <Tag tone={STATE_TONE[s]}>{s === "pending" ? WAITING_LINE : s}</Tag>;
 }
 
 export function ScopeChips({ grant }: { grant: Grant }) {

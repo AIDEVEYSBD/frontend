@@ -1,0 +1,576 @@
+{
+ "about": "Recorded by record_knowledge_answers.py (reports/w2-access-ui.md, fix round 2) from knowledge's own routes in its own test harness (api/knowledge.md \u00a79.2, \u00a79.6, \u00a79.8). Ids and times vary per run.",
+ "datasets": {
+  "uploaded": {
+   "status": 201,
+   "body": {
+    "id": "ds-2073c33389de",
+    "name": "firewall rules",
+    "kind": "firewall_export",
+    "mode": "offline",
+    "data_class": "internal",
+    "status": "ready",
+    "size_bytes": 19,
+    "files": 1,
+    "digest": "sha256:5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+    "created_at": "2026-12-10T12:35:22.539Z",
+    "used_by": [],
+    "owner": {
+     "sub": "admin-sub",
+     "name": "Admin Person",
+     "email": "admin@example.com"
+    },
+    "version": 1,
+    "state": "approved",
+    "accountable": "network team"
+   }
+  },
+  "detail_approved": {
+   "status": 200,
+   "body": {
+    "id": "ds-2073c33389de",
+    "name": "firewall rules",
+    "kind": "firewall_export",
+    "mode": "offline",
+    "data_class": "internal",
+    "status": "ready",
+    "size_bytes": 19,
+    "files": 1,
+    "digest": "sha256:5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+    "created_at": "2026-12-10T12:35:22.539Z",
+    "used_by": [],
+    "owner": {
+     "sub": "admin-sub",
+     "name": "Admin Person",
+     "email": "admin@example.com"
+    },
+    "versions": [
+     {
+      "version": 1,
+      "sha256": "5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+      "digest": "sha256:5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+      "accountable": "network team",
+      "manifest": {
+       "rows": 1,
+       "source": "fw-1 export"
+      },
+      "state": "approved",
+      "size_bytes": 19,
+      "file_name": "rules.csv",
+      "uploaded_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com",
+       "name": "Admin Person"
+      },
+      "uploaded_at": "2026-12-10T12:35:22.539Z",
+      "approved_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com"
+      },
+      "approved_at": "2026-12-10T12:35:22.539Z",
+      "note": ""
+     }
+    ],
+    "grants": [
+     "*"
+    ],
+    "latest_approved": 1
+   }
+  },
+  "file_checksum_mismatch": {
+   "status": 409,
+   "body": {
+    "error": "the stored file of version 1 of the dataset 'ds-f7ce12ef9b7a' no longer has the checksum recorded when it was uploaded, so it is not handed over",
+    "code": "dataset_checksum_mismatch"
+   }
+  },
+  "version_draft": {
+   "status": 201,
+   "body": {
+    "version": 2,
+    "sha256": "5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+    "digest": "sha256:5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+    "accountable": "network team",
+    "manifest": null,
+    "state": "draft",
+    "size_bytes": 27,
+    "file_name": "rules.csv",
+    "uploaded_by": {
+     "sub": "admin-sub",
+     "email": "admin@example.com",
+     "name": "Admin Person"
+    },
+    "uploaded_at": "2026-12-10T12:35:22.566Z",
+    "approved_by": null,
+    "approved_at": null,
+    "note": ""
+   }
+  },
+  "detail_with_draft": {
+   "status": 200,
+   "body": {
+    "id": "ds-2073c33389de",
+    "name": "firewall rules",
+    "kind": "firewall_export",
+    "mode": "offline",
+    "data_class": "internal",
+    "status": "ready",
+    "size_bytes": 19,
+    "files": 1,
+    "digest": "sha256:5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+    "created_at": "2026-12-10T12:35:22.539Z",
+    "used_by": [],
+    "owner": {
+     "sub": "admin-sub",
+     "name": "Admin Person",
+     "email": "admin@example.com"
+    },
+    "versions": [
+     {
+      "version": 2,
+      "sha256": "5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+      "digest": "sha256:5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+      "accountable": "network team",
+      "manifest": null,
+      "state": "draft",
+      "size_bytes": 27,
+      "file_name": "rules.csv",
+      "uploaded_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com",
+       "name": "Admin Person"
+      },
+      "uploaded_at": "2026-12-10T12:35:22.566Z",
+      "approved_by": null,
+      "approved_at": null,
+      "note": ""
+     },
+     {
+      "version": 1,
+      "sha256": "5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+      "digest": "sha256:5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+      "accountable": "network team",
+      "manifest": {
+       "rows": 1,
+       "source": "fw-1 export"
+      },
+      "state": "approved",
+      "size_bytes": 19,
+      "file_name": "rules.csv",
+      "uploaded_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com",
+       "name": "Admin Person"
+      },
+      "uploaded_at": "2026-12-10T12:35:22.539Z",
+      "approved_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com"
+      },
+      "approved_at": "2026-12-10T12:35:22.539Z",
+      "note": ""
+     }
+    ],
+    "grants": [
+     "*"
+    ],
+    "latest_approved": 1
+   }
+  },
+  "approve_by_uploader": {
+   "status": 403,
+   "body": {
+    "error": "you uploaded this version, so another person must approve it (second_person_admin is on)",
+    "code": "second_person"
+   }
+  },
+  "approve_by_viewer": {
+   "status": 403,
+   "body": {
+    "error": "this needs the 'approve' permission, which your role does not hold",
+    "needs": "approve"
+   }
+  },
+  "approve_by_second": {
+   "status": 200,
+   "body": {
+    "version": 2,
+    "sha256": "5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+    "digest": "sha256:5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+    "accountable": "network team",
+    "manifest": null,
+    "state": "approved",
+    "size_bytes": 27,
+    "file_name": "rules.csv",
+    "uploaded_by": {
+     "sub": "admin-sub",
+     "email": "admin@example.com",
+     "name": "Admin Person"
+    },
+    "uploaded_at": "2026-12-10T12:35:22.566Z",
+    "approved_by": {
+     "sub": "second-admin-sub",
+     "email": "second@example.com"
+    },
+    "approved_at": "2026-12-10T12:35:22.603Z",
+    "note": "checked the export"
+   }
+  },
+  "approve_again": {
+   "status": 409,
+   "body": {
+    "error": "version 2 of the dataset 'ds-2073c33389de' is already approved"
+   }
+  },
+  "grants_put": {
+   "status": 200,
+   "body": {
+    "grants": [
+     "wl-firewall"
+    ]
+   }
+  },
+  "detail_after": {
+   "status": 200,
+   "body": {
+    "id": "ds-2073c33389de",
+    "name": "firewall rules",
+    "kind": "firewall_export",
+    "mode": "offline",
+    "data_class": "internal",
+    "status": "ready",
+    "size_bytes": 27,
+    "files": 1,
+    "digest": "sha256:5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+    "created_at": "2026-12-10T12:35:22.539Z",
+    "used_by": [],
+    "owner": {
+     "sub": "admin-sub",
+     "name": "Admin Person",
+     "email": "admin@example.com"
+    },
+    "versions": [
+     {
+      "version": 2,
+      "sha256": "5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+      "digest": "sha256:5e9e068e84e12c9ea0e2134e2615f259b66abf7fdd979f70e685997a88cf9f6b",
+      "accountable": "network team",
+      "manifest": null,
+      "state": "approved",
+      "size_bytes": 27,
+      "file_name": "rules.csv",
+      "uploaded_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com",
+       "name": "Admin Person"
+      },
+      "uploaded_at": "2026-12-10T12:35:22.566Z",
+      "approved_by": {
+       "sub": "second-admin-sub",
+       "email": "second@example.com"
+      },
+      "approved_at": "2026-12-10T12:35:22.603Z",
+      "note": "checked the export"
+     },
+     {
+      "version": 1,
+      "sha256": "5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+      "digest": "sha256:5c4a4e966a127be266d10a94e2d4249ab7c8208fe045b5a3ec14798dd036a31d",
+      "accountable": "network team",
+      "manifest": {
+       "rows": 1,
+       "source": "fw-1 export"
+      },
+      "state": "approved",
+      "size_bytes": 19,
+      "file_name": "rules.csv",
+      "uploaded_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com",
+       "name": "Admin Person"
+      },
+      "uploaded_at": "2026-12-10T12:35:22.539Z",
+      "approved_by": {
+       "sub": "admin-sub",
+       "email": "admin@example.com"
+      },
+      "approved_at": "2026-12-10T12:35:22.539Z",
+      "note": ""
+     }
+    ],
+    "grants": [
+     "wl-firewall"
+    ],
+    "latest_approved": 2
+   }
+  },
+  "detail_before_0203": {
+   "status": 200,
+   "body": {
+    "id": "ds-old",
+    "name": "old export",
+    "kind": "other",
+    "mode": "offline",
+    "data_class": "internal",
+    "status": "ready",
+    "size_bytes": 3,
+    "files": 1,
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "created_at": "2026-12-10T12:35:22.646Z",
+    "used_by": [],
+    "owner": {
+     "sub": "user:1",
+     "name": "old@example.com",
+     "email": "old@example.com"
+    },
+    "versions": [
+     {
+      "version": 1,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accountable": "old@example.com",
+      "manifest": null,
+      "state": "approved",
+      "size_bytes": 3,
+      "file_name": "a.csv",
+      "uploaded_by": {
+       "sub": "user:1",
+       "email": "old@example.com",
+       "name": ""
+      },
+      "uploaded_at": "2026-12-10T12:35:22.646Z",
+      "approved_by": {
+       "sub": "",
+       "email": "migration 0203"
+      },
+      "approved_at": "2026-12-10T12:35:22.646Z",
+      "note": ""
+     }
+    ],
+    "grants": [
+     "*"
+    ],
+    "latest_approved": 1
+   }
+  }
+ },
+ "domains": {
+  "stores": {
+   "network": "network-0edbb016",
+   "finance": "finance-b387471d",
+   "loose": "loose-59bf2873",
+   "domain": "dom-net-9649de41"
+  },
+  "domains_none": {
+   "status": 200,
+   "body": {
+    "domains": [],
+    "scoped": false
+   }
+  },
+  "domain_put": {
+   "status": 200,
+   "body": {
+    "id": "dom-net-9649de41",
+    "name": "Network",
+    "owner": "network team",
+    "use_cases": [
+     "firewall-review"
+    ],
+    "stores": [],
+    "workloads": [],
+    "updated_by": "admin@example.com",
+    "updated_at": "2026-12-10T12:35:22.866Z"
+   }
+  },
+  "store_domain_put": {
+   "status": 200,
+   "body": {
+    "store": "network-0edbb016",
+    "domain": "dom-net-9649de41"
+   }
+  },
+  "domain_bad": {
+   "status": 400,
+   "body": {
+    "error": "give the domain a name of 1 to 120 characters",
+    "field": "name"
+   }
+  },
+  "store_domain_unknown": {
+   "status": 404,
+   "body": {
+    "error": "there is no knowledge domain 'dom-none'"
+   }
+  },
+  "domains": {
+   "status": 200,
+   "body": {
+    "domains": [
+     {
+      "id": "dom-net-9649de41",
+      "name": "Network",
+      "owner": "network team",
+      "use_cases": [
+       "firewall-review"
+      ],
+      "stores": [
+       "finance-b387471d",
+       "network-0edbb016"
+      ],
+      "workloads": [],
+      "updated_by": "admin@example.com",
+      "updated_at": "2026-12-10T12:35:22.866Z"
+     }
+    ],
+    "scoped": false
+   }
+  },
+  "domain_put_viewer": {
+   "status": 403,
+   "body": {
+    "error": "this needs the 'configure' permission, which your role does not hold",
+    "needs": "configure"
+   }
+  },
+  "stores_list": {
+   "status": 200,
+   "body": {
+    "ready": true,
+    "namespace": "default",
+    "namespaces": [
+     "default",
+     "finance-b387471d",
+     "loose-59bf2873",
+     "network-0edbb016"
+    ],
+    "sources": [],
+    "catalogue": [],
+    "staged": [],
+    "admissions": [],
+    "totals": {
+     "chunks": 0,
+     "documents": 0,
+     "admitted": 0,
+     "tokens": 0,
+     "sources": 0
+    },
+    "index": {
+     "store": "Postgres with pgvector",
+     "model": "standin-embed-1",
+     "dimensions": 0,
+     "embeddingReady": true,
+     "embedding": {
+      "named_in_settings": true,
+      "model": "standin-embed-1",
+      "checked_at": "2026-12-10T12:35:22Z",
+      "ready": true,
+      "dimension": 64,
+      "reason": "",
+      "asked": 0,
+      "held": [],
+      "behind": 0
+     },
+     "integrity": {
+      "ok": null,
+      "expected": "",
+      "actual": "797714b1b5eb41de3a956257c9a06c60cbb6231da759255cd17707c04b65c5ca",
+      "admission": null,
+      "note": "nothing has been admitted or refused in this corpus yet, so there is nothing to check against"
+     }
+    },
+    "retrieval": {
+     "state": "enabled",
+     "reason": ""
+    },
+    "basis": "sources are those a person added to the \"default\" corpus; a source listed as removed was taken out of it, and the passages, vectors and sections its copies made were deleted; objects a connector reads from a bucket are listed under their connector and counted in the document and passage figures; document, passage and admission figures are read from that corpus on this read; the integrity digest is recomputed on this read and compared with the one the latest admission recorded; ready means the store answered this read, and embeddingReady that an embedding call to the configured model succeeded within the last minute"
+   }
+  }
+ },
+ "searches": {
+  "workload": "app-b76275b7",
+  "search": "kws-69c1acca7386",
+  "listed": {
+   "status": 200,
+   "body": {
+    "searches": [
+     {
+      "id": "kws-69c1acca7386",
+      "at": "2026-12-10T12:35:22.930Z",
+      "workload": {
+       "kind": "application",
+       "id": "app-b76275b7"
+      },
+      "outcome": "answered",
+      "code": "",
+      "returned": 2,
+      "withheld": 0,
+      "stores": [
+       "store-c15f75fb"
+      ]
+     }
+    ],
+    "scoped": false
+   }
+  },
+  "listed_none": {
+   "status": 200,
+   "body": {
+    "searches": [],
+    "scoped": false
+   }
+  },
+  "one": {
+   "status": 200,
+   "body": {
+    "search": {
+     "id": "kws-69c1acca7386",
+     "at": "2026-12-10T12:35:22.930Z",
+     "workload": {
+      "kind": "application",
+      "id": "app-b76275b7"
+     },
+     "outcome": "answered",
+     "code": "",
+     "returned": 2,
+     "withheld": 0,
+     "stores": [
+      "store-c15f75fb"
+     ],
+     "k": 3,
+     "data_class": "internal",
+     "screening_mode": "enforce",
+     "rerank_model": null,
+     "cost_usd": null
+    },
+    "passages": [
+     {
+      "rank": 1,
+      "passage": "4",
+      "store": "store-c15f75fb",
+      "source": "access-policy",
+      "document": "doc-6c7fc490062d",
+      "version": 1,
+      "section": ""
+     },
+     {
+      "rank": 2,
+      "passage": "5",
+      "store": "store-c15f75fb",
+      "source": "incident-response",
+      "document": "doc-f57b12e990f1",
+      "version": 1,
+      "section": ""
+     }
+    ]
+   }
+  },
+  "missing": {
+   "status": 404,
+   "body": {
+    "error": "there is no search 'kws-none'",
+    "code": "not_found"
+   }
+  }
+ }
+}

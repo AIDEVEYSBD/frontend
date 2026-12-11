@@ -10,6 +10,7 @@ import { GroupHeader } from "./page-tabs";
 import { Field, Input } from "./forms";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
+import { useDoorBuilt } from "@/lib/use-doors";
 import { DrillLink, DrillModal } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
@@ -30,14 +31,18 @@ import {
 } from "@/lib/api/l8b";
 // The console's one date format: "23 Nov 2026, 11:02 UTC".
 import { stamp as whenText } from "@/lib/when";
+import { shareDeliverable, type Outcome, type ShareTarget } from "@/lib/api/approvals-ui";
+import { NO_RUN, NOT_FOUND_LINE } from "./finding-marks";
 import {
+  acknowledgedPath,
   deliverableLine,
   deliverableQuery,
   deliverableStateMeta,
   fileLine,
   fileName,
-  fileRefusalText,
+  downloadNotice,
   gateDeliverableLine,
+  type DownloadNotice,
   historyLine,
   registerItemLine,
   registerLine,
@@ -91,40 +96,97 @@ function Section({ title, meta, children }: { title: string; meta?: string; chil
  */
 export function DeliverableDownload({ id, download, label = "Download" }: { id: string; download: string | null; label?: string }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [notice, setNotice] = useState<DownloadNotice | null>(null);
   if (!download) return null;
+  const fetchFile = async (path: string) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const f = await downloadDeliverable(id, path);
+      const url = URL.createObjectURL(f.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = f.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setNotice(e instanceof DoorError ? downloadNotice(e) : { kind: "refused", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        variant="solid"
-        tone="neutral"
-        loading={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError("");
-          try {
-            const f = await downloadDeliverable(id, download);
-            const url = URL.createObjectURL(f.blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = f.filename;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          } catch (e) {
-            setError(e instanceof DoorError ? fileRefusalText(e) : (e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
+      <Button size="sm" variant="solid" tone="neutral" loading={busy} disabled={notice?.kind === "acknowledge"} onClick={() => fetchFile(download)}>
         {label}
       </Button>
-      {error && <span className="text-[11px] text-err">{error}</span>}
+      {notice && <DownloadNoticeLine notice={notice} busy={busy} onAcknowledge={() => fetchFile(acknowledgedPath(download))} onCancel={() => setNotice(null)} />}
     </span>
   );
+}
+
+/** A refused download: the service's sentence, or, where it takes an acknowledgement, the question before the file is fetched again. */
+export function DownloadNoticeLine({ notice, busy = false, onAcknowledge, onCancel }: { notice: DownloadNotice; busy?: boolean; onAcknowledge: () => void; onCancel: () => void }) {
+  if (notice.kind === "refused") return <span className="text-[11px] text-err">{notice.text}</span>;
+  return (
+    <span className="flex flex-wrap items-center gap-2" role="group" aria-label="Download an unreviewed draft">
+      <span className="text-[11px] text-warn">{notice.text} Download it anyway?</span>
+      <Button size="sm" variant="solid" tone="ink" loading={busy} onClick={onAcknowledge}>
+        Download unreviewed
+      </Button>
+      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onCancel}>
+        Cancel
+      </Button>
+    </span>
+  );
+}
+
+/** Share a deliverable for viewing with a user or a group, in a modal. The service decides; its refusal is shown as it said it. */
+export function ShareDialog({ id, title, onClose, send = shareDeliverable }: { id: string; title?: string; onClose: () => void; send?: (id: string, to: ShareTarget) => Promise<Outcome> }) {
+  const [type, setType] = useState<ShareTarget["type"]>("user");
+  const [who, setWho] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  return (
+    <DrillModal title={`Share ${title || id}`} subtitle={<span className="font-mono text-[10.5px] break-words">{id}</span>} onClose={onClose}>
+      <div className="flex max-w-[520px] flex-col gap-3 p-4">
+        <Field label="Share with">
+          <Pick<ShareTarget["type"]> value={type} onChange={setType} aria-label="Share with" options={[{ value: "user", label: "A user" }, { value: "group", label: "A group" }]} />
+        </Field>
+        <Field label={type === "user" ? "User id" : "Group id"} hint="They may view it; nothing else.">
+          <Input value={who} onChange={setWho} placeholder={type === "user" ? "The user's platform id" : "The group's id"} />
+        </Field>
+        <span className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="solid"
+            tone="ink"
+            loading={busy}
+            disabled={!who.trim() || outcome?.ok === true}
+            onClick={async () => {
+              setBusy(true);
+              setOutcome(await send(id, { type, id: who }));
+              setBusy(false);
+            }}
+          >
+            Share
+          </Button>
+          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+            {outcome?.ok ? "Close" : "Cancel"}
+          </Button>
+        </span>
+        {outcome && <ShareOutcomeLine outcome={outcome} />}
+      </div>
+    </DrillModal>
+  );
+}
+
+export function ShareOutcomeLine({ outcome }: { outcome: Outcome }) {
+  if (outcome.ok) return <p className="text-[11.5px] text-ok">Shared for viewing.</p>;
+  if (outcome.notServed) return <p className="text-[11.5px] text-dim">Sharing is not available on this deployment.</p>;
+  return <p className="text-[11.5px] text-err">{outcome.status === 403 ? `Refused: ${outcome.message}` : outcome.message}</p>;
 }
 
 /**
@@ -172,14 +234,15 @@ export function ReportGateDeliverables({ gate }: { gate: Pick<Gate, "control" | 
 }
 
 /** The deliverables listed. Presentational. */
-export function DeliverablesListView({ list, selected, onSelect }: { list: DeliverableList; selected?: string | null; onSelect?: (id: string) => void }) {
+export function DeliverablesListView({ list, selected, onSelect }: { list: DeliverableList & { scoped?: boolean }; selected?: string | null; onSelect?: (id: string) => void }) {
   if (!list.deliverables.length)
     return list.not_built.includes("producer") ? (
       <p className="text-[12px] text-dim" data-not-built="producer">
         Not built
       </p>
     ) : (
-      <p className="text-[12px] text-faint">No deliverable matches.</p>
+      // `scoped` (contracts/16 section 6): the service left out what the person may not see.
+      <p className="text-[12px] text-faint">{list.scoped === true ? "None you can see." : "No deliverable matches."}</p>
     );
   return (
     <ul className="af-list af-list-tall flex flex-col rounded-md border border-line max-sm:max-h-none!">
@@ -196,7 +259,7 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
             <span className="text-[11px] text-dim">{deliverableLine(d)}</span>
             {/* Each ID stays whole; the line wraps only at the " · " between them. */}
             <Mono className="text-[10px] text-faint">
-              {[d.agent, d.run, d.id].filter(Boolean).map((part, i) => (
+              {[d.agent, d.run || NO_RUN, d.id].filter(Boolean).map((part, i) => (
                 <span key={i}>
                   {i > 0 && " · "}
                   <span className="inline-block max-w-full truncate align-bottom whitespace-nowrap" title={part}>
@@ -212,9 +275,16 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
   );
 }
 
-/** One deliverable: its state, history and file. Presentational. `heading` false leaves the title and id to a modal's header. */
+/** Where sharing is posted; the Share control shows only while the platform lists this address as built (`GET /api/doors`). */
+const SHARE_DOOR = "/api/deliverables/{id}/share";
+/** Who may share a deliverable: a person who may approve its report gate. The service decides again when it is sent. */
+export const SHARE_PERMISSION = "approve";
+
+/** One deliverable: its state, history and file; Share only while the platform serves it. `heading` false leaves the title and id to a modal's header. */
 export function DeliverableDetailView({ deliverable, heading = true }: { deliverable: DeliverableView; heading?: boolean }) {
   const d = deliverable;
+  const [sharing, setSharing] = useState(false);
+  const shareBuilt = useDoorBuilt("POST", SHARE_DOOR);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -229,10 +299,17 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] wrap-anywhere text-faint">
         <span className="min-w-0">
-          {d.agent}, run{" "}
-          <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
-            {d.run}
-          </DrillLink>
+          {d.agent},{" "}
+          {d.run ? (
+            <>
+              run{" "}
+              <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}`} className="focusable rounded-sm font-mono text-dim hover:underline">
+                {d.run}
+              </DrillLink>
+            </>
+          ) : (
+            NO_RUN
+          )}
           {d.node ? `, node ${d.node}` : ""}
           {d.sub_run ? `, sub-run ${d.sub_run}` : ""}
         </span>
@@ -246,7 +323,7 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
               <Status tone={h.applied ? TONE(h.state) : "neutral"}>{deliverableStateMeta(h.state).label}</Status>
               <span className={h.applied ? "text-dim" : "text-faint"}>{historyLine(h)}</span>
               {h.entry &&
-                (h.applied ? (
+                (h.applied && d.run ? (
                   // The step's journal entry, in the run that wrote the deliverable: the run's card opens, and its Open page goes to the entry.
                   <DrillLink href={`/runs?id=${encodeURIComponent(d.run)}&entry=${encodeURIComponent(h.entry)}`} className="focusable rounded-sm font-mono text-[9.5px] text-dim hover:underline">
                     entry {h.entry}
@@ -261,8 +338,14 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
       <div className="flex flex-wrap items-center gap-3">
         {!d.file.available && <span className="text-[11.5px] text-warn">{fileLine(d.file)}</span>}
         <span className="grow" />
+        {shareBuilt === true && (
+          <Button size="sm" variant="solid" tone="neutral" permission={SHARE_PERMISSION} onClick={() => setSharing(true)}>
+            Share
+          </Button>
+        )}
         {d.file.available && <DeliverableDownload id={d.id} download={d.download} />}
       </div>
+      {sharing && <ShareDialog id={d.id} title={d.title} onClose={() => setSharing(false)} />}
     </div>
   );
 }
@@ -329,6 +412,8 @@ export function RegisterItemsView({ items }: { items: RegisterItems }) {
 export function DeliverableModal({ id, title, href, onClose }: { id: string; title?: string; href?: string; onClose: () => void }) {
   const [detail, setDetail] = useState<DeliverableView | null>(null);
   const [error, setError] = useState("");
+  /** A 404: gone, or out of the person's scope (contracts/16 section 6); never a broken page. */
+  const [missing, setMissing] = useState(false);
   useEffect(() => {
     let stop = false;
     getDeliverable(id)
@@ -337,7 +422,11 @@ export function DeliverableModal({ id, title, href, onClose }: { id: string; tit
         setDetail(d);
         setError("");
       })
-      .catch((e: Error) => !stop && setError(e.message));
+      .catch((e: Error) => {
+        if (stop) return;
+        if (e instanceof DoorError && e.status === 404) return setMissing(true);
+        setError(e.message);
+      });
     return () => {
       stop = true;
     };
@@ -345,7 +434,8 @@ export function DeliverableModal({ id, title, href, onClose }: { id: string; tit
   return (
     <DrillModal title={detail?.title || title || "Deliverable"} subtitle={<span className="font-mono text-[10.5px] break-words">{id}</span>} href={href} size="lg" onClose={onClose}>
       <div className="flex flex-col gap-3 p-4">
-        {!detail && !error && <p className="text-[12px] text-faint">Reading the deliverable…</p>}
+        {!detail && !error && !missing && <p className="text-[12px] text-faint">Reading the deliverable…</p>}
+        {missing && <p className="text-[12px] text-dim">{NOT_FOUND_LINE}</p>}
         {error && <Failure inline what="This deliverable could not be read" message={error} />}
         {detail && <DeliverableDetailView deliverable={detail} heading={false} />}
       </div>

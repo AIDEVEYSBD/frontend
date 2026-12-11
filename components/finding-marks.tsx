@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, lazy, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, type ReactNode } from "react";
+import { useWorkloadOffers } from "@/lib/workloads";
 import { RUN_STATE, Status, Tag, type Tone } from "./ui";
 import { FINDING_STATUSES, SEVERITIES, WORKLOADS, type Acceptance, type Finding, type FindingStatus, type Severity } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
@@ -76,6 +77,17 @@ export function countBySeverity(findings: readonly Finding[]): Record<Severity, 
 }
 
 /** A workload's name as the product says it; an id it does not know is shown as it came. */
+/** A workload's name as the register lists it (`GET /api/workloads/offers`); its id while the register is not read or does not list it. */
+export function useWorkloadName(): (id: string) => string {
+  const offers = useWorkloadOffers().data;
+  return useCallback((id: string) => offers?.find((w: { id: string; name: string }) => w.id === id)?.name ?? id, [offers]);
+}
+
+/**
+ * A workload's name for callers outside this team that cannot hold the register yet (the shell's dashboards), from the
+ * seeded list in lib/api/pending.ts. They move to `useWorkloadName` by patch request, and the seeded list goes with
+ * them; nothing in this team's pages calls this.
+ */
 export const workloadName = (id: string): string => WORKLOADS.find((w) => w.id === id)?.name ?? id;
 
 /**
@@ -108,11 +120,11 @@ const DrillLink = lazy(() => import("./drill").then((m) => ({ default: m.DrillLi
 const FindingsDrill = lazy(() => import("./findings").then((m) => ({ default: m.FindingsDrill })));
 
 /** What an href to the Findings page narrows to, in words: `SAST · High · Open · agent x · run y`. */
-export function findingsFilterLine(href: string): string {
+export function findingsFilterLine(href: string, name: (id: string) => string = workloadName): string {
   const q = new URLSearchParams(href.split("?")[1] ?? "");
   const parts: string[] = [];
   const w = q.get("workload");
-  if (w) parts.push(workloadName(w));
+  if (w) parts.push(name(w));
   const s = q.get("severity");
   if (s) parts.push(severityMeta(s).label);
   const st = q.get("status");
@@ -129,6 +141,7 @@ export function findingsFilterLine(href: string): string {
 
 /** The findings an href to the Findings page names, as a link that opens them in a modal; Go to page is the href. */
 export function FindingsDrillLink({ href, title, className, children }: { href: string; title: ReactNode; className?: string; children: ReactNode }) {
+  const workloadName = useWorkloadName();
   return (
     <Suspense
       fallback={
@@ -141,7 +154,7 @@ export function FindingsDrillLink({ href, title, className, children }: { href: 
         href={href}
         className={className}
         title={title}
-        subtitle={findingsFilterLine(href)}
+        subtitle={findingsFilterLine(href, workloadName)}
         modal={() => (
           <Suspense fallback={<p className="px-4 py-6 text-[12px] text-faint">Reading the findings…</p>}>
             <FindingsDrill href={href} />
@@ -161,7 +174,8 @@ const RUN_LINK = "focusable rounded-sm font-mono text-[10.5px] text-dim underlin
  * (its Open page goes to the run, at the entry); a middle or Cmd click opens the run page in a new tab. A
  * clickable row the link sits in never hears the click.
  */
-export function RunLink({ run, entry, children }: { run: string; entry?: string; children?: ReactNode }) {
+export function RunLink({ run, entry, children }: { run: string | null | undefined; entry?: string; children?: ReactNode }) {
+  if (!run) return <span className="text-[10.5px] text-faint">{NO_RUN}</span>;
   const href = `/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`;
   return (
     <span className="contents" onClick={(e) => e.stopPropagation()}>
@@ -219,5 +233,63 @@ export function SeverityBar({ counts, href }: { counts: Partial<Record<Severity,
     </div>
   );
 }
+
+/* ── run-less, evidence-less and unverified findings (CONTRACTS 2.18 amended, contracts/16 11.2, G-approvals-21) ── */
+
+/** What a finding or deliverable filed through the run-less outcome door shows where its run would be. */
+export const NO_RUN = "filed without a run";
+
+/** The run a finding or deliverable came from, or null when it was filed without one (`run` or `run_id` null or empty). */
+export function findingRun(r: { run?: unknown; run_id?: unknown }): string | null {
+  for (const v of [r.run, r.run_id]) if (typeof v === "string" && v.trim()) return v;
+  return null;
+}
+
+/** True only when the service says the finding cites no evidence; a service that predates the field marks nothing. */
+export const noEvidence = (f: { evidence_cited?: unknown }): boolean => f.evidence_cited === false;
+
+/** The list offers "No evidence cited" as a filter once the service's findings carry the field (`?evidence=none`). */
+export const servesEvidenceFilter = (rows: readonly { evidence_cited?: unknown }[]): boolean => rows.some((f) => typeof f.evidence_cited === "boolean");
+
+export function EvidenceMark({ finding }: { finding: { evidence_cited?: unknown } }) {
+  return noEvidence(finding) ? <Tag tone="warn">No evidence cited</Tag> : null;
+}
+
+export const VERIFICATION_META: Record<NonNullable<Finding["verification"]>, { label: string; tone: Tone }> = {
+  verified: { label: "Verified", tone: "ok" },
+  inferred: { label: "Inferred", tone: "warn" },
+  unverified: { label: "Unverified", tone: "err" },
+};
+
+/** The checks the service names as not run, as one short line; null when it names none. */
+export function missingChecksLine(f: { missing_checks?: unknown }): string | null {
+  const list = Array.isArray(f.missing_checks) ? f.missing_checks.filter((c): c is string => typeof c === "string" && Boolean(c.trim())) : [];
+  return list.length ? `Missing checks: ${list.join(", ")}` : null;
+}
+
+/** The verification state as a tag, its missing checks in the title. Nothing when the service does not say. */
+export function VerificationMark({ finding }: { finding: Pick<Finding, "verification" | "missing_checks"> }) {
+  const m = finding.verification ? VERIFICATION_META[finding.verification] : undefined;
+  if (!m) return null;
+  const missing = missingChecksLine(finding);
+  return (
+    <span title={missing ?? undefined} className="contents">
+      <Tag tone={m.tone}>{m.label}</Tag>
+    </span>
+  );
+}
+
+/** Confirming an unverified finding needs a note that names the check (G-approvals-21); the service has the last word. */
+export const confirmNeedsCheck = (f: Pick<Finding, "verification"> | null, to: FindingStatus | ""): boolean => to === "confirmed" && f?.verification === "unverified";
+
+/** An empty list's title: what the person may not see is not "none" (contracts/16 section 6). */
+export function emptyListTitle(scoped: unknown, filtered: boolean, noun: string): string {
+  if (filtered) return `No ${noun} matches these filters`;
+  return scoped === true ? "None you can see" : `No ${noun}s yet`;
+}
+
+/** A record read answered 404: gone, or out of the person's scope; never a broken page. */
+export const NOT_FOUND_LINE = "Not found, or not yours to see.";
+export const isNotFound = (a: { state: string; status?: number | null } | null | undefined): boolean => a?.state === "error" && a.status === 404;
 
 export { FINDING_STATUSES, SEVERITIES };

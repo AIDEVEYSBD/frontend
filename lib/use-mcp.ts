@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { soon } from "./soon";
-import { listServers, type McpServer, type PinnedTool, type RegisteredServer } from "./api/l6";
+import type { McpServer, PinnedTool } from "./api/l6";
+import { listToolServers, type BoundServer } from "./api/onboarding";
 import { toolRisk } from "./mcp-registry";
 import type { Risk, Tool } from "./spec";
 
@@ -40,12 +41,13 @@ export function toolOf(server: Pick<McpServer, "id">, t: McpTool): Tool {
 }
 
 export function useMcp() {
-  const [servers, setServers] = useState<RegisteredServer[] | null>(null);
+  const [servers, setServers] = useState<BoundServer[] | null>(null);
   const [twoPerson, setTwoPerson] = useState(false);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     try {
-      const r = await listServers();
+      // Read with each server's registration digest, which an approval is bound to (lib/api/onboarding.ts listToolServers).
+      const r = await listToolServers();
       setServers(r.servers);
       setTwoPerson(r.two_person);
       setError("");

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { request } from "./api/shell";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Permission } from "@/lib/permissions";
 
 /**
@@ -52,68 +53,83 @@ export interface SessionFailure {
   reason: string;
 }
 
-let cached: SessionInfo | null = null;
-let failed: SessionFailure | null = null;
+/** What every component reads: the person, why they could not be read, and whether the read has finished. */
+interface Snapshot {
+  session: SessionInfo | null;
+  failure: SessionFailure | null;
+  loaded: boolean;
+}
+
+/** On the server, and during hydration, nothing is read yet: every component first renders what the server rendered. */
+const UNREAD: Snapshot = { session: null, failure: null, loaded: false };
+
+let snapshot: Snapshot = UNREAD;
 let inflight: Promise<SessionInfo | null> | null = null;
-const listeners = new Set<(s: SessionInfo | null) => void>();
+const listeners = new Set<() => void>();
+
+function publish(next: Snapshot): void {
+  snapshot = next;
+  listeners.forEach((l) => l());
+}
 
 /** Where a person an administrator has held out is sent: the page that says so in a plain sentence. */
 const HELD_OUT = "/no-access?reason=disabled";
 
+/** Read who is signed in (once per page load unless `force`), shared by every caller; every subscribed component re-renders when it lands. */
 export async function loadSession(force = false): Promise<SessionInfo | null> {
-  if (cached && !force) return cached;
+  if (snapshot.loaded && snapshot.session && !force) return snapshot.session;
   if (!inflight) {
-    inflight = fetch("/api/auth/session", { cache: "no-store" })
+    inflight = request("/api/auth/session", { cache: "no-store" })
       .then(async (r) => {
         const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { error?: string; reason?: string }) | null;
         if (j && !j.signedIn && j.reauth && typeof window !== "undefined") {
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the service's sign-in redirect, not a page: it must be a full navigation
           window.location.href = `/api/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
         }
         if (!r.ok || !j) {
-          cached = null;
-          failed = { status: r.status, reason: (j && (j.error || j.reason)) || `the platform answered ${r.status} with no reason` };
-          return cached;
+          publish({ session: null, loaded: true, failure: { status: r.status, reason: (j && (j.error || j.reason)) || `the platform answered ${r.status} with no reason` } });
+          return null;
         }
         if (!j.signedIn) {
-          cached = null;
-          failed = { status: r.status, reason: j.reason || j.error || "the platform says nobody is signed in" };
-          return cached;
+          publish({ session: null, loaded: true, failure: { status: r.status, reason: j.reason || j.error || "the platform says nobody is signed in" } });
+          return null;
         }
-        failed = null;
-        cached = j as SessionInfo;
+        const session = j as SessionInfo;
+        publish({ session, loaded: true, failure: null });
         // Held out by an administrator: signed in, with no roles. They are sent to the page that says so.
         if (j.disabled && typeof window !== "undefined" && !window.location.pathname.startsWith("/no-access")) {
           window.location.replace(HELD_OUT);
         }
-        return cached;
+        return session;
       })
       .catch((e) => {
-        failed = { status: 0, reason: `the platform did not answer GET /api/auth/session (${(e as Error).message})` };
-        return cached;
+        publish({ session: snapshot.session, loaded: true, failure: { status: 0, reason: `the platform did not answer GET /api/auth/session (${(e as Error).message})` } });
+        return snapshot.session;
       })
       .finally(() => {
         inflight = null;
-        listeners.forEach((l) => l(cached));
       });
   }
   return inflight;
 }
 
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
+
+/**
+ * The signed-in person, as every component sees them. `loaded` is false on the server and on the client's hydrating
+ * render (React reads the server snapshot then), so a permission-gated control hydrates exactly as the server drew it
+ * and turns on in the next render: it never looks usable while React holds it disabled. A component mounted later (a
+ * client-side navigation) reads the session already in hand on its first render.
+ */
 export function useSession(): { session: SessionInfo | null; loaded: boolean; failure: SessionFailure | null; can: (p: Permission) => boolean; signOut: () => Promise<void> } {
-  const [session, setSession] = useState<SessionInfo | null>(cached);
-  const [loaded, setLoaded] = useState(Boolean(cached));
-  const [failure, setFailure] = useState<SessionFailure | null>(failed);
+  const { session, loaded, failure } = useSyncExternalStore(subscribe, () => snapshot, () => UNREAD);
   useEffect(() => {
-    const l = (s: SessionInfo | null) => {
-      setSession(s);
-      setFailure(failed);
-      setLoaded(true);
-    };
-    listeners.add(l);
-    loadSession().then(l);
-    return () => {
-      listeners.delete(l);
-    };
+    void loadSession();
   }, []);
   return {
     session,
@@ -121,9 +137,9 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     failure,
     can: (p) => (session ? session.permissions.includes(p) : false),
     signOut: async () => {
-      const r = await fetch("/api/auth/logout", { method: "POST" });
+      const r = await request("/api/auth/logout", { method: "POST" });
       const j = (await r.json().catch(() => ({}))) as { redirect?: string };
-      cached = null;
+      publish(UNREAD);
       window.location.href = j.redirect || "/";
     },
   };

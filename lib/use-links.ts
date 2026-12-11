@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "./api/shell";
 import { useEffect, useState } from "react";
 import { errorText } from "@/lib/api/client";
 import type { ConsoleLinks } from "@/lib/service-answers";
@@ -16,7 +17,7 @@ let cached: ConsoleLinks | null = null;
 let inflight: Promise<ConsoleLinks> | null = null;
 
 async function readLinks(): Promise<ConsoleLinks> {
-  const r = await fetch("/api/links", { cache: "no-store" });
+  const r = await request("/api/links", { cache: "no-store" });
   const d = await r.json().catch(() => null);
   if (!r.ok) throw new Error(errorText(d, r, "GET", "/api/links"));
   if (!d || typeof d.workloads !== "object" || !d.workloads) throw new Error("GET /api/links answered with no workloads");

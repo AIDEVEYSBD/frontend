@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, errorFor, getJson, inFlightCount, isAbort, sendJson, sharedFetch, startNavigation } from "@/lib/api/shell";
+import { ApiError, dispositionName, errorFor, getBlob, getJson, inFlightCount, isAbort, sendJson, sendText, sharedFetch, startNavigation } from "@/lib/api/shell";
 
 /** A fetch stub whose answers the test releases by hand, counting the requests that reach it. */
 function stubFetch() {
@@ -218,8 +218,86 @@ describe("the paths CONTRACTS.md section 2.13 names", () => {
     const shell = await import("@/lib/api/shell");
     expect(http.getJson).toBe(shell.getJson);
     expect(http.ApiError).toBe(shell.ApiError);
+    const client = await import("@/lib/api/client");
+    expect(client.getJson).toBe(http.getJson);
+    expect(client.ApiError).toBe(http.ApiError);
     expect((await import("@/lib/data/resource")).useResource).toBe((await import("@/components/shell/resource")).useResource);
     expect((await import("@/lib/data/mutation")).useMutation).toBe((await import("@/components/shell/mutation")).useMutation);
     expect((await import("@/lib/nav")).AREAS).toBe((await import("@/components/shell/nav")).AREAS);
+  });
+});
+
+describe("one rule for 'not available' (W-shell-25, console-ia section 4)", () => {
+  const saros = () => new Headers({ "x-request-id": "req-9" });
+  const table: [string, number, unknown, Headers | undefined, "unavailable" | "error" | "intermediary"][] = [
+    ["501", 501, { error: "not built yet", phase: 3 }, saros(), "unavailable"],
+    ["404 'no address'", 404, { error: "this service has no address GET /api/queue" }, saros(), "unavailable"],
+    ["bare FastAPI 404", 404, { detail: "Not Found" }, undefined, "unavailable"],
+    ["404 with a Saros sentence", 404, { error: "no run r1" }, saros(), "error"],
+    ["405 'does not take'", 405, { error: "/api/approvals/requests does not take GET" }, saros(), "unavailable"],
+    ["bare FastAPI 405", 405, { detail: "Method Not Allowed" }, undefined, "unavailable"],
+    ["405 with another sentence", 405, { error: "this change cannot be made by a GET" }, saros(), "error"],
+    ["bare 405, no body, no request id", 405, null, undefined, "intermediary"],
+    ["HTML 404 without a request id", 404, "<!doctype html><title>404</title>", undefined, "intermediary"],
+  ];
+  for (const [name, status, body, headers, want] of table) {
+    it(`${name} reads as ${want}`, () => {
+      const e = errorFor("GET", "/api/x", status, "", body, headers);
+      expect({ unavailable: e.unavailable, intermediary: e.intermediary }).toEqual({ unavailable: want === "unavailable", intermediary: want === "intermediary" });
+      if (want === "unavailable") expect(e.text).toBe(`Not available on this service yet: GET /api/x answers ${status}.`);
+      if (want === "intermediary") expect(e.text).toMatch(/^Refused before reaching Saros \(status \d+\) on GET \/api\/x\.$/);
+    });
+  }
+});
+
+describe("text and blob variants (W-shell-24)", () => {
+  it("sendText posts the content type and body unchanged, never shared, and maps a failure through errorFor", async () => {
+    const seen: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      seen.push({ url, init });
+      return seen.length === 1
+        ? new Response(JSON.stringify({ imported: 2 }), { status: 200, headers: { "content-type": "application/json" } })
+        : new Response(JSON.stringify({ error: "line 3: no such role" }), { status: 400, headers: { "content-type": "application/json", "x-request-id": "r" } });
+    }));
+    const csv = "email,role\na@b.test,auditor\n";
+    expect(await sendText("POST", "/api/iam/import", csv, "text/csv")).toEqual({ imported: 2 });
+    expect(seen[0].init).toMatchObject({ method: "POST", body: csv, cache: "no-store", credentials: "include", headers: { "content-type": "text/csv" } });
+    const e = await sendText("POST", "/api/iam/import", csv, "text/csv").catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).text).toBe("line 3: no such role");
+    expect((e as ApiError).status).toBe(400);
+  });
+
+  it("getBlob returns the bytes with the server's type and the Content-Disposition file name", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("PK\u0003\u0004zip", { status: 200, headers: { "content-type": "application/zip", "content-disposition": 'attachment; filename="evidence-r1.zip"' } })));
+    const d = await getBlob("/api/evidence/r1.zip");
+    expect(d.type).toBe("application/zip");
+    expect(d.filename).toBe("evidence-r1.zip");
+    expect(await d.blob.text()).toBe("PK\u0003\u0004zip");
+    expect(dispositionName("attachment; filename*=UTF-8''registers%20export.csv")).toBe("registers export.csv");
+    expect(dispositionName("inline")).toBeNull();
+  });
+
+  it("a JSON error body on a download still yields ApiError with the service's sentence", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "you need the 'audit' permission", needs: "audit" }), { status: 403, headers: { "content-type": "application/json" } })));
+    const e = await getBlob("/api/evidence/r1.zip").catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).text).toBe("you need the 'audit' permission");
+    expect((e as ApiError).needs).toBe("audit");
+  });
+
+  it("both are no-store, and abort: a download bound to the page ends when the person moves on", async () => {
+    const { calls } = stubFetch();
+    const pending = getBlob("/api/evidence/big.zip");
+    await tick();
+    expect(calls[0].init).toMatchObject({ cache: "no-store", credentials: "include" });
+    startNavigation(`/elsewhere-${Math.random()}`);
+    const e = await pending.catch((x: unknown) => x);
+    expect(isAbort(e)).toBe(true);
+    const ctl = new AbortController();
+    const sent = sendText("POST", "/api/import", "x", "text/plain", { signal: ctl.signal });
+    await tick();
+    ctl.abort();
+    expect(isAbort(await sent.catch((x: unknown) => x))).toBe(true);
   });
 });

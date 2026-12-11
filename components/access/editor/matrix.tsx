@@ -5,8 +5,9 @@ import { Button, Mono } from "../../ui";
 import { Field, Input } from "../../forms";
 import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
-import { ALL_ROWS_CAP, changeRow, createRow, deleteRow, readAllRows, sentenceOf, type EditorRow, type EditorTable, type Read } from "@/lib/api/access-ui";
+import { ALL_ROWS_CAP, changeRow, createRow, deleteRow, pendingOf, readAllRows, sentenceOf, type EditorRow, type EditorTable, type Read } from "@/lib/api/access-ui";
 import { Problem } from "../parts";
+import { sentText } from "../logic";
 import { may, refId, rowLabel } from "./logic";
 import { ReasonField, ReasonInline, useReason } from "./reason";
 
@@ -27,6 +28,15 @@ interface Model {
   complete: boolean;
 }
 
+/**
+ * What a tick did: null when applied; the "sent for a second person" line when the write answered 202 `{request_id}`
+ * (adding `iam` or `approve` to a role with second_person_admin on), so the cell is never shown as ticked by it.
+ */
+export function tickOutcome(body: unknown): string | null {
+  const p = pendingOf(body);
+  return p ? sentText(p) : null;
+}
+
 export function RoleMatrix({ tables }: { tables: readonly EditorTable[] }) {
   const appsT = find(tables, /(^|_)apps$/);
   const actionsT = find(tables, /(^|_)(?<!role_)actions$/);
@@ -37,6 +47,7 @@ export function RoleMatrix({ tables }: { tables: readonly EditorTable[] }) {
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
   const [adding, setAdding] = useState<"action" | "role" | null>(null);
   const { reason, used } = useReason();
 
@@ -93,6 +104,7 @@ export function RoleMatrix({ tables }: { tables: readonly EditorTable[] }) {
     setBusy(null);
     if (r.state === "ok") {
       used();
+      setSent(tickOutcome(r.data));
       setTick((t) => t + 1);
     } else setProblem(sentenceOf(r));
   };
@@ -119,6 +131,11 @@ export function RoleMatrix({ tables }: { tables: readonly EditorTable[] }) {
       {!canTick && <p className="text-[11.5px] text-faint">Read only: changing roles needs the iam permission.</p>}
       {!m.complete && <p className="text-[11.5px] text-err">Only the first {ALL_ROWS_CAP} rows of a table were read: some ticks may be missing.</p>}
       {problem && <Problem message={problem} />}
+      {sent && (
+        <p className="text-[12px] text-dim" role="status" data-sent>
+          {sent}
+        </p>
+      )}
       <section className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface elev-1">
         {!m.apps.length ? (
           <p className="px-4 py-3 text-[12px] text-dim">There are no apps.</p>

@@ -251,7 +251,7 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
           >
             {flags.eval.set}
           </DrillLink>
-          .
+          . Drift leaves an eval&rsquo;s runs out of production&rsquo;s windows.
         </Banner>
       )}
     </div>

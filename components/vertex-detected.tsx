@@ -1,5 +1,5 @@
 "use client";
-import { errorText } from "@/lib/api/client";
+import { getJson, isAbort } from "@/lib/api/shell";
 import { Failure } from "./pending";
 
 import { useEffect, useMemo, useState } from "react";
@@ -18,26 +18,43 @@ import type { VertexAnswer, VertexGroup } from "@/lib/service-answers";
  */
 
 let cached: VertexAnswer | null = null;
+/** The last failed read and when. Configuration's Providers tab mounts this hook twice (the panel decides whether to draw,
+    then VertexDetected draws): a failure seconds old is the second mount's answer too, not a second request. */
+let failed: { message: string; at: number } | null = null;
+/** How long a failure stands for another mount; after it, a mount asks again. */
+export const VERTEX_FAILURE_SHARED_MS = 10_000;
+const recentFailure = (): string => (failed && Date.now() - failed.at < VERTEX_FAILURE_SHARED_MS ? failed.message : "");
+
+/** Forget what was read (tests). */
+export function forgetVertex(): void {
+  cached = null;
+  failed = null;
+}
 
 export function useVertex(): { answer: VertexAnswer | null; error: string; busy: boolean; reload: () => void } {
   const [answer, setAnswer] = useState<VertexAnswer | null>(cached);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => (cached ? "" : recentFailure()));
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (cached && tick === 0) return;
+    if (tick === 0 && (cached || recentFailure())) return;
     let live = true;
-    fetch(`/api/providers/vertex${tick ? "?fresh=1" : ""}`, { cache: "no-store" })
-      .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as VertexAnswer | null;
+    getJson<VertexAnswer | null>(`/api/providers/vertex${tick ? "?fresh=1" : ""}`)
+      .then((d) => {
         if (!live) return;
-        // A refusal or a fault is shown with its status and address, never as a panel that is simply not there.
-        if (!r.ok || !d || !Array.isArray(d.groups)) throw new Error(errorText(d, r, "GET", "/api/providers/vertex"));
+        // A refusal or a fault is shown with its status and address (shell's ApiError), never as a panel that is simply not there.
+        if (!d || !Array.isArray(d.groups)) throw new Error("GET /api/providers/vertex answered without the model groups.");
         cached = d;
+        failed = null;
         setAnswer(d);
         setError("");
       })
-      .catch((e) => live && setError((e as Error).message))
+      .catch((e) => {
+        // A read cancelled by leaving the page is no failure: nothing is shown and nothing is kept.
+        if (isAbort(e)) return;
+        failed = { message: (e as Error).message, at: Date.now() };
+        if (live) setError(failed.message);
+      })
       .finally(() => live && setBusy(false));
     return () => {
       live = false;

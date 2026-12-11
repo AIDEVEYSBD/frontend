@@ -49,6 +49,9 @@ const nextConfig: NextConfig = {
     // default). Paths the service owns can hold longer: a slow model call on
     // the gateway, a long-poll on the SDK door. Cloud Run's own limit is an hour.
     proxyTimeout: 3_600_000,
+    // Next hands proxy.ts at most this much of a request body (10 MB by default) and cuts the rest. The service takes
+    // up to 100 MB (a dataset, DATASET_MAX_BYTES); proxy.ts refuses a longer body with 413 (MAX_BODY_BYTES there).
+    proxyClientMaxBodySize: "100mb",
   },
   async headers() {
     return [{ source: "/((?!api/|\\.well-known/).*)", headers: SECURITY_HEADERS }];

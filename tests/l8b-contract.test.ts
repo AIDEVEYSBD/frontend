@@ -345,7 +345,7 @@ describe("canary mode: a share of queued starts on the candidate, beside product
       ["findings", true, true],
       ["regression", true, false],
     ]);
-    expect(canaryHeadline(c)).toBe("Version 2 (00220000) takes 50% of new starts beside production's version 1 (01140000), until 2026-10-23 15:23:45 UTC. Configured by Ada <ada@example.com> 2026-10-21 15:23:45 UTC.");
+    expect(canaryHeadline(c)).toBe("Version 2 (00220000) takes 50% of new starts beside production's version 1 (01140000), until 2026-10-23 15:23:45 UTC · configured by Ada <ada@example.com> 2026-10-21 15:23:45 UTC");
     expect(rateText(c)).toBe("Canary mode compares no pairs: each arm's own outcomes are below.");
     const { text } = render(createElement(CanaryReport, { canary: c }));
     for (const s of ["Canary", "standing", "version 2 · 50%", "00220000", "No run of either arm has finished yet", "The deploy conditions as read when it was configured", "not required", "regression", "met"]) expect(text, s).toContain(s);
@@ -403,7 +403,7 @@ describe("canary mode: a share of queued starts on the candidate, beside product
       ["findings", false, true, "unmet: holds the canary"],
       ["regression", false, true, "unmet: holds the canary"],
     ]);
-    expect(canaryRefusalText(r)).toBe("The deploy conditions hold version 3 (00380000) back from canary: eval, policy review, open findings unmet. A canary runs only a version that meets production's conditions; a shadow needs all but the release threshold. Nothing changed: what stands, stands.");
+    expect(canaryRefusalText(r)).toBe("The deploy conditions hold version 3 (00380000) back from canary: eval, policy review, open findings unmet.");
     const { text } = render(createElement(CanaryRefusalView, { refusal: r }));
     for (const s of ["Version 3 cannot stand as the canary: a condition does not hold", "unmet: holds the canary", "drift in benchmark_labels"]) expect(text, s).toContain(s);
     expect(text).not.toContain("not required");
@@ -493,11 +493,11 @@ describe("shadow mode on the queue: production mirrored, the pairs compared", ()
     const pending = (await l8b.getCanary("triage"))!;
     expect([pending.runs, pending.compared, pending.disagreements, pending.rate, pending.pending]).toEqual([3, 2, 1, 0.5, 1]);
     expect(rateText(pending)).toBe("1 of 2 compared pairs disagree on disposition (50%).");
-    expect(pendingSkippedText(pending)).toBe("1 pair pending: either side still in flight");
+    expect(pendingSkippedText(pending)).toBe("1 pair pending");
     const done = (await l8b.getCanary("triage"))!;
     expect([done.pending, done.skipped, done.skipped_why]).toEqual([0, 1, { stand_in: 1 }]);
     expect(pendingSkippedText(done)).toBe(
-      "1 pair skipped, not counted: 1 because the shadow only had a stand-in to compare (it failed on a would-call placeholder, or the compared field is one)",
+      "1 pair skipped: 1 because only a stand-in to compare",
     );
     const ex = done.examples[0];
     expect([ex.production, ex.shadow, ex.production_run, ex.shadow_run]).toEqual(["ANALYST_REVIEW", "ESCALATE", body("run_shadowed_production").id, body("run_shadow_queue").id]);
@@ -581,7 +581,7 @@ describe("shadow in process, and the report gate holding production's deliverabl
     });
     expect(sinkOfAsk(g.asks)).toBe("notify.send");
     expect(gateDeliverableLine(d)).toBe("report · draft · md · 26 bytes · sha256:010300000000");
-    expect(reportGateNote(1, "notify.send")).toBe("The run wrote this deliverable and wants to call notify.send. Approving reviews it, signed with your name; the sink then fires and publishes it. Refusing withdraws it: nothing leaves.");
+    expect(reportGateNote(1, "notify.send")).toBe("Approving reviews it and lets notify.send publish it; refusing withdraws it.");
     const { text, html } = render(createElement(ReportGateDeliverables, { gate: g }));
     for (const s of ["report gate", "What you approve", "Review of C-1", "draft", "review-of-c-1-20261021-152346.md", "Download", "Approving reviews it"]) expect(text, s).toContain(s);
     expect(hrefs(html)).toEqual([`/deliverables?id=${d.id}`]);
@@ -851,7 +851,7 @@ describe("templates: made, certified by someone who did not author it, cut into 
     expect(cut.lineage?.template).toBe(t2.id);
     const l = (await l8b.getLineage("triage-apac"))!;
     expect([l.drifted, l.drift?.summary, l.drift?.same]).toEqual([false, [], false]);
-    expect(driftLine(l)).toBe("No drift: nothing the spec's vocabulary names has moved from the template (the new id is not part of it).");
+    expect(driftLine(l)).toBe("No drift from the template.");
     expect(render(createElement(LineageView, { lineage: l })).text).toContain("only the agent's id differs");
   });
 
@@ -948,7 +948,9 @@ describe("what the first round's capture found missing", () => {
     const { error, response } = await api.POST("/api/runs", { body: { agent: "tiny", input: { case: "1" }, provider: "scripted", model: "" } });
     const paused = l8b.pausedRefusalOf(response.status, error)!;
     expect(paused).toEqual({ mode: "pause", reason: "incident", by: "Asha Rao", at: (body("runs_409_paused").paused as Record<string, unknown>).at });
-    expect(pausedLine("tiny", paused)).toMatch(/^tiny is paused: incident \(by Asha Rao, 2026-10-21 15:23:46 UTC\)\. It takes no new runs or triggers until it is resumed on the Control page\.$/);
+    // pausedLine's one short line, as since base and as tests/l8b-logic.test.ts pins it: the refusal itself says no run
+    // started; the line names who paused it, why, when, and where to resume it (W-shell-54).
+    expect(pausedLine("tiny", paused)).toBe("tiny is paused: incident (by Asha Rao, 2026-10-21 15:23:46 UTC); resume it on the Control page.");
     // The trigger door answers the same, and nothing else reads as a pause.
     expect(l8b.pausedRefusalOf(409, body("trigger_409_paused"))).toEqual(paused);
     expect(l8b.pausedRefusalOf(409, body("canary_409_production"))).toBeNull();

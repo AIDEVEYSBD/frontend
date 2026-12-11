@@ -65,6 +65,19 @@ export interface Address {
 
 const valuesOf = (p: URLSearchParams, id: string) => p.getAll(id).flatMap((v) => v.split(",")).map((v) => v.trim()).filter(Boolean);
 
+/** The reading half of an address: what a query string asks for (pure, so a copied link reads back the same filters). */
+export function readAddress(key: string): Pick<Address, "key" | "all" | "one" | "span"> {
+  const p = new URLSearchParams(key);
+  const from = Date.parse(p.get("from") ?? "");
+  const to = Date.parse(p.get("to") ?? "");
+  return {
+    key,
+    all: (id) => valuesOf(p, id),
+    one: (id) => p.get(id) ?? "",
+    span: Number.isFinite(from) && Number.isFinite(to) && to > from ? { from, to } : null,
+  };
+}
+
 /**
  * The address as state. Changes go through `history.replaceState`, which the
  * router follows (`useSearchParams` re-reads), so a filtered view can be
@@ -81,19 +94,14 @@ export function useAddress(): Address {
     window.history.replaceState(null, "", s ? `/explore?${s}` : "/explore");
   }, []);
   return useMemo(() => {
-    const p = new URLSearchParams(key);
-    const from = Date.parse(p.get("from") ?? "");
-    const to = Date.parse(p.get("to") ?? "");
+    const read = readAddress(key);
     const set = (id: string, values: string[]) =>
       write((q) => {
         q.delete(id);
         for (const v of values) q.append(id, v);
       });
     return {
-      key,
-      all: (id) => valuesOf(p, id),
-      one: (id) => p.get(id) ?? "",
-      span: Number.isFinite(from) && Number.isFinite(to) && to > from ? { from, to } : null,
+      ...read,
       set,
       toggle: (id, value) =>
         write((q) => {

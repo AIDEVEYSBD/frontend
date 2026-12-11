@@ -236,6 +236,130 @@ export function rescanBlocked(server: WithCredentials): string {
   return credentialsWaiting(server) ? "nothing is sent to it, a rescan included, until a second platform admin approves its address and credentials" : "";
 }
 
+/* ═══════════════════ the risk decision at approval ═══════════════════ */
+
+export const DATA_CLASSES = ["public", "internal", "confidential", "restricted"] as const;
+
+/** One pinned tool as the risk table shows it, on the tool server's page and in the inbox alike. */
+export interface RiskTool {
+  name: string;
+  description: string;
+  /** The risk set for this pin; "" when none is set (the platform then counts the tool destructive). */
+  risk: string;
+  /** The risk the server's own hints suggest; decides nothing. */
+  risk_from_hints: string;
+  outbound: boolean;
+  /** The server's hints in words, when the caller read its annotations. */
+  hints?: string[];
+}
+
+/** What a platform admin decides when approving a pinned list: each tool's risk, the read tools that send data outside, the most sensitive class of data. */
+export interface RiskDecision {
+  risks: Record<string, string>;
+  outbound: Record<string, boolean>;
+  max_data_class: string;
+}
+
+/** A registered server's pinned tools as risk-table rows. */
+export function riskToolsOf(server: McpServer): RiskTool[] {
+  return pinnedTools(server).map((t) => {
+    const h = toolHints(t);
+    const r = toolRisk(t);
+    return { name: t.name, description: t.description ?? "", risk: r.set ? r.risk : "", risk_from_hints: h.risk, outbound: t.outbound === true, hints: h.hints };
+  });
+}
+
+/**
+ * The decision to start from: each tool's risk as set for this pin (none is
+ * kept across a changed list, so a changed tool starts unset, destructive),
+ * the tools marked as sending data outside now or at the last approval, and
+ * the server's data class as it stands (public when it names none).
+ */
+export function riskPrefill(tools: RiskTool[], maxDataClass: string, lastOutbound: string[] = []): RiskDecision {
+  const before = new Set(lastOutbound);
+  return {
+    risks: Object.fromEntries(tools.map((t) => [t.name, (RISKS as readonly string[]).includes(t.risk) ? t.risk : ""])),
+    outbound: Object.fromEntries(tools.map((t) => [t.name, t.outbound || before.has(t.name)])),
+    max_data_class: (DATA_CLASSES as readonly string[]).includes(maxDataClass) ? maxDataClass : "public",
+  };
+}
+
+/**
+ * The approval body `POST /api/mcp/{id}/approve` takes: the risks that are
+ * set, the data class, and the read tools marked as sending data outside
+ * (a tool at write or above counts as sending already); `outbound` only when
+ * any is marked, so an approval that names none marks none.
+ */
+export function riskApprovalBody(d: RiskDecision): { risks: Record<string, string>; max_data_class: string; outbound?: string[] } {
+  const risks = Object.fromEntries(Object.entries(d.risks).filter(([, v]) => v));
+  const outbound = Object.entries(d.outbound).filter(([name, on]) => on && risks[name] === "read").map(([name]) => name);
+  return { risks, max_data_class: d.max_data_class, ...(outbound.length ? { outbound } : {}) };
+}
+
+/**
+ * What the approver reviewed (api/tools.md section 2): the server's `registration_digest` (where its credentials go)
+ * and its pin's `digest`, captured when the approval opens, so a server saved or rescanned in between is refused
+ * (409 `changed`) rather than approved as it is now. "" where the view carried none.
+ */
+export interface Reviewed {
+  registration: string;
+  pin: string;
+}
+
+export const reviewedOf = (s: { registration_digest?: string; pin: { digest: string } | null }): Reviewed => ({ registration: s.registration_digest ?? "", pin: s.pin?.digest ?? "" });
+
+export const sameReview = (a: Reviewed, b: Reviewed): boolean => a.registration === b.registration && a.pin === b.pin;
+
+/**
+ * The body `POST /api/mcp/{id}/approve` is sent, bound to what was reviewed. The credentials approval (no decision)
+ * carries only `registration_digest`, and no body at all when the view had none; the list approval carries the
+ * decision with both digests. With neither digest it is exactly the body sent before they existed (SAST and Pentest
+ * call the same door without them).
+ */
+export function boundApprovalBody(reviewed: Reviewed, decided?: ReturnType<typeof riskApprovalBody>): Record<string, unknown> | undefined {
+  const registration = reviewed.registration ? { registration_digest: reviewed.registration } : {};
+  if (!decided) return reviewed.registration ? registration : undefined;
+  return { ...decided, ...registration, ...(reviewed.pin ? { digest: reviewed.pin } : {}) };
+}
+
+/** How many tools the decision leaves unset, which the platform counts destructive. */
+export const leftDestructive = (tools: RiskTool[], d: RiskDecision): number => tools.filter((t) => !d.risks[t.name]).length;
+
+/* ═══════════════════ the workloads granted each tool ═══════════════════ */
+
+/** The attached agents, each with the tool names its policy grants (`GET /api/attached`, `view`). Applications take no tool grants. */
+export const ATTACHED_PATH = "/api/attached";
+
+/**
+ * Who is granted each tool, by the tool's full name (`<server>.<tool>`, as
+ * `GET /api/attached/registry` names it): the attached agents whose policy
+ * lists it. A tool no agent lists is absent, which reads as none granted.
+ */
+export function grantsByTool(body: unknown): Record<string, string[]> {
+  const agents = body && typeof body === "object" && Array.isArray((body as { agents?: unknown }).agents) ? ((body as { agents: unknown[] }).agents) : [];
+  const out: Record<string, string[]> = {};
+  for (const a of agents) {
+    if (!a || typeof a !== "object") continue;
+    const r = a as { id?: unknown; grants?: unknown };
+    const id = typeof r.id === "string" ? r.id : "";
+    if (!id || !Array.isArray(r.grants)) continue;
+    for (const g of r.grants) {
+      if (typeof g !== "string" || !g) continue;
+      const who = (out[g] ??= []);
+      if (!who.includes(id)) who.push(id);
+    }
+  }
+  for (const k of Object.keys(out)) out[k].sort();
+  return out;
+}
+
+/** The workloads granted one pinned tool, in words: null grants mean the list was not read, so nothing is claimed. */
+export function grantedLine(serverId: string, tool: string, grants: Record<string, string[]> | null): string {
+  if (grants === null) return "grants not read";
+  const who = grants[`${serverId}.${tool}`] ?? [];
+  return who.length ? `granted to ${who.join(", ")}` : "none granted";
+}
+
 /* ═══════════════════ the builder's tool rail ═══════════════════ */
 
 export interface HeldServer {

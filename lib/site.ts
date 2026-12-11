@@ -16,7 +16,38 @@
  * PUBLIC_ORIGIN: where the deployment names no machine origin, none is printed
  * and the page says so (`noMachineOrigin`).
  */
-export const PUBLIC_ORIGIN = (process.env.NEXT_PUBLIC_ORIGIN ?? "https://agent-factory.example.com").replace(/\/+$/, "");
+
+/** The sentence a console started without its public origin answers, on every page (proxy.ts) and from `publicOrigin`. */
+export const ORIGIN_NOT_SET = "PUBLIC_ORIGIN is not set: this console does not know the address people open it at.";
+
+/** The attribute of <html> that carries PUBLIC_ORIGIN from the server to the browser (app/layout.tsx writes it per request). */
+export const ORIGIN_ATTRIBUTE = "data-public-origin";
+
+/** The attribute of <html> that carries the assistant's availability the layout read on the server (lib/accent-server.ts, lib/use-assistant.ts). */
+export const ASSISTANT_ATTRIBUTE = "data-assistant";
+
+/** A configured origin as the console uses it: trimmed, without a trailing slash; null when blank. */
+export function cleanOrigin(value: string | null | undefined): string | null {
+  const v = (value ?? "").trim().replace(/\/+$/, "");
+  return v || null;
+}
+
+/** PUBLIC_ORIGIN as the server environment holds it now (read on every call, never at build), or null when unset. */
+export function serverOrigin(): string | null {
+  return cleanOrigin(process.env.PUBLIC_ORIGIN);
+}
+
+/**
+ * The address people open the console at, read at run time: on the server from the environment, on every call; in
+ * the browser from the attribute the layout wrote into this page from the same environment. One console image
+ * therefore serves every deployment. Throws `ORIGIN_NOT_SET` when the deployment names none: there is no default
+ * host and none is derived from the request.
+ */
+export function publicOrigin(): string {
+  const v = typeof document === "undefined" ? serverOrigin() : cleanOrigin(document.documentElement?.getAttribute(ORIGIN_ATTRIBUTE));
+  if (!v) throw new Error(ORIGIN_NOT_SET);
+  return v;
+}
 
 /** The platform's own MCP server, beneath the machine origin. */
 export const MCP_PATH = "/api/mcp/server";

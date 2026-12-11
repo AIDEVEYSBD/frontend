@@ -239,11 +239,14 @@ function value(f: ProposalField, raw: DraftValue): { ok: true; value: unknown } 
   if (f.kind === "json") {
     try {
       const parsed = JSON.parse(text || "{}") as unknown;
-      if (parsed && typeof parsed === "object") return { ok: true, value: parsed };
+      // A field whose hint names a list takes a list; every other JSON field takes an object, never a list.
+      const wantsList = (f.hint ?? "").startsWith("a JSON list");
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed) === wantsList) return { ok: true, value: parsed };
+      return { ok: false, problem: wantsList ? "a JSON list, please" : "a JSON object, please" };
     } catch {
       /* said below */
     }
-    return { ok: false, problem: "a JSON object or list, please" };
+    return { ok: false, problem: (f.hint ?? "").startsWith("a JSON list") ? "a JSON list, please" : "a JSON object, please" };
   }
   return { ok: true, value: String(raw) };
 }

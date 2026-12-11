@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText, type Schemas } from "./client";
 import type { RunRowL5 } from "./l5";
 
@@ -442,7 +443,7 @@ export function registryErrorOf(status: number, body: unknown, statusText = "", 
 }
 
 async function call<T>(req: RegistryRequest, parse: (v: unknown) => T): Promise<T> {
-  const res = await fetch(req.path, {
+  const res = await request(req.path, {
     method: req.method,
     headers: req.body === undefined ? undefined : { "content-type": "application/json" },
     body: req.body === undefined ? undefined : JSON.stringify(req.body),

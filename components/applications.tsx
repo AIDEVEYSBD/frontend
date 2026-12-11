@@ -231,15 +231,7 @@ export function Applications() {
 
         {/* ── the register ── */}
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-          <div className="flex w-full flex-wrap items-center gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
-            <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Register</span>
-            <span className="max-w-[110ch] text-[11px] leading-[1.55] text-faint">
-              {off ? "" : apps ? `${shown.length} of ${apps.length} · ` : "reading the register… · "}last 30 days
-            </span>
-            <span className="grow" />
-            <SearchBox value={q} onChange={setQ} placeholder="Name, id or owner" width="w-full sm:w-[220px]" />
-            {cls && <Button size="sm" variant="quiet" onClick={() => setCls("")}>Every class</Button>}
-          </div>
+          <RegisterBar off={off} shown={shown.length} total={apps ? apps.length : null} q={q} onQ={setQ} filtered={Boolean(cls)} onEveryClass={() => setCls("")} />
           <TableScroll stack stickyFirst className="af-list af-list-tall">
             <table className="w-full min-w-[1000px] border-collapse text-[11.5px]">
               <thead className="sticky top-0 z-10 bg-surface">
@@ -304,18 +296,7 @@ export function Applications() {
                       <td className="px-2 py-2 align-top">{!own ? <Status tone="ok">deployed</Status> : a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}</td>
                       {/* Held at the right edge while the row scrolls under it; the two buttons stack so the column stays narrow. */}
                       <td className="px-2 py-2 align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)] sm:group-hover:bg-[color-mix(in_srgb,var(--color-raise)_50%,var(--color-surface))]">
-                        <span className="flex items-center gap-1.5 max-sm:pt-1 sm:flex-col sm:items-stretch">
-                          {own ? (
-                            <>
-                              <RecordButton href={`/applications/${encodeURIComponent(a.id)}`} onOpen={openRecord}>Open</RecordButton>
-                              <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "err"} permission="configure" loading={busy === a.id} onClick={() => toggleBlock(a)}>
-                                {a.blocked ? "Unblock" : "Block"}
-                              </Button>
-                            </>
-                          ) : (
-                            <RecordButton href={agentHref(a.id)} onOpen={openRecord}>Agent</RecordButton>
-                          )}
-                        </span>
+                        <RowActions a={a} busy={busy === a.id} onOpen={openRecord} onToggle={() => toggleBlock(a)} />
                       </td>
                     </tr>
                   );
@@ -346,6 +327,47 @@ export function Applications() {
 
       {drill.element}
     </div>
+  );
+}
+
+/** The register's bar: its count, the search, and "Every class" while a class filter is on. */
+export function RegisterBar({ off, shown, total, q, onQ, filtered, onEveryClass }: { off: boolean; shown: number; /** Rows read; null while the register is being read. */ total: number | null; q: string; onQ: (q: string) => void; filtered: boolean; onEveryClass: () => void }) {
+  return (
+    <div className="flex w-full flex-wrap items-center gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
+      <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Register</span>
+      <span className="max-w-[110ch] text-[11px] leading-[1.55] text-faint">
+        {off ? "" : total !== null ? `${shown} of ${total} · ` : "reading the register… · "}last 30 days
+      </span>
+      <span className="grow" />
+      <SearchBox value={q} onChange={onQ} placeholder="Name, id or owner" width="w-full sm:w-[220px]" />
+      {filtered && (
+        <Button size="sm" variant="solid" tone="neutral" onClick={onEveryClass}>
+          Every class
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A row's actions, held at its right edge: Open and Block (or Unblock) for a registered application, Agent for a deployed agent. */
+export function RowActions({ a, busy, onOpen, onToggle }: { a: Application; busy: boolean; onOpen: (href: string) => void; onToggle: () => void }) {
+  return (
+    <span className="flex items-center gap-1.5 max-sm:pt-1 sm:flex-col sm:items-stretch">
+      {a.source === "application" ? (
+        <>
+          <RecordButton href={`/applications/${encodeURIComponent(a.id)}`} onOpen={onOpen}>
+            Open
+          </RecordButton>
+          <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "err"} permission="configure" loading={busy} onClick={onToggle}>
+            {a.blocked ? "Unblock" : "Block"}
+          </Button>
+        </>
+      ) : (
+        <RecordButton href={agentHref(a.id)} onOpen={onOpen}>
+          Agent
+        </RecordButton>
+      )}
+    </span>
   );
 }
 

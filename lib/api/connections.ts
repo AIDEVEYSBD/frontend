@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText } from "./client";
 
 /**
@@ -146,7 +147,7 @@ export function connectionsOf(v: unknown): ConnectionsAnswer {
 async function door(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await request(path, {
       method,
       credentials: "include",
       cache: "no-store",

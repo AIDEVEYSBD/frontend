@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ask, type Answer } from "./api/pending";
+import { ApiError, getJson } from "./api/shell";
+import type { Answer, Door } from "./api/pending";
+import { useResource, type Resource } from "@/components/shell/resource";
 import { notBuiltOf } from "./not-built";
 
 /**
@@ -9,8 +10,9 @@ import { notBuiltOf } from "./not-built";
  * often each has fired, as the platform answers `GET /api/controls`. Read
  * afresh each time a screen that shows a control's status mounts (the
  * Catalogue, the baseline policies, controls in force), and again when it asks;
- * screens that mount together share the one read in flight. No answer is kept
- * after it lands, so a state the service has since changed is never shown.
+ * screens that mount together share the one read in flight (the shell's
+ * `getJson` joins identical GETs). No answer is kept after it lands, so a
+ * state the service has since changed is never shown.
  *
  * Every figure is the answer's. A control the answer does not list is "not
  * reported"; an enforcement state given as null is "unknown", with the
@@ -138,42 +140,57 @@ function statusOf(v: unknown): ControlStatus | null {
   return { id: o.id, title: text(o.title), family: text(o.family), state, why, facts, fired, firedWhy, references: referencesOf(o.references) };
 }
 
-/** The read in flight, shared by every screen that asks while it is out; dropped as soon as it lands. */
-let inFlight: Promise<ControlsRead> | null = null;
+const CONTROLS_PATH = "/api/controls";
+const CONTROLS_DOOR: Door = { method: "GET", path: CONTROLS_PATH, purpose: "Which controls of the catalogue this deployment enforces now", rows: [] };
 
-export function readControls(): Promise<ControlsRead> {
-  inFlight ??= ask<unknown>("controls")
-    .then((a): ControlsRead => {
-      if (a.state !== "ok") return a;
-      const body = a.data && typeof a.data === "object" ? (a.data as Record<string, unknown>) : {};
-      if (!Array.isArray(body.controls)) return { state: "error", message: "GET /api/controls answered without a list of controls" };
-      const byId = new Map<string, ControlStatus>();
-      for (const row of body.controls) {
-        const st = statusOf(row);
-        if (st) byId.set(st.id, st);
-      }
-      return { state: "ok", byId, notBuilt: notBuiltOf(body), frameworks: frameworksOf(body.frameworks) };
-    })
-    .finally(() => {
-      inFlight = null;
-    });
-  return inFlight;
+/** The controls answer read into what the screens draw; throws a plain sentence for an answer without a list. */
+export function controlsOf(body: unknown): Extract<ControlsRead, { state: "ok" }> {
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  if (!Array.isArray(o.controls)) throw new Error("GET /api/controls answered without a list of controls");
+  const byId = new Map<string, ControlStatus>();
+  for (const row of o.controls) {
+    const st = statusOf(row);
+    if (st) byId.set(st.id, st);
+  }
+  return { state: "ok", byId, notBuilt: notBuiltOf(o), frameworks: frameworksOf(o.frameworks) };
+}
+
+/** A failed read in the shape the screens draw: "not built" for an address the service does not serve, else the service's sentence. */
+function failedRead(e: ApiError): Exclude<ControlsRead, { state: "ok" }> {
+  return e.unavailable ? { state: "pending", door: CONTROLS_DOOR } : { state: "error", message: e.text, status: e.status, body: e.body };
+}
+
+/** One read of the controls, now. Reads asked while one is in flight share it; one asked after it landed asks again. */
+export async function readControls(): Promise<ControlsRead> {
+  try {
+    return await getJson(CONTROLS_PATH, { read: controlsOf, scope: "app" });
+  } catch (e) {
+    if (e instanceof ApiError) return failedRead(e);
+    return { state: "error", message: (e as Error).message || "GET /api/controls could not be read" };
+  }
+}
+
+/** A `useResource` read of the controls as the screens draw it: null while the first read is out. */
+export function controlsReadOf(r: Pick<Resource<Extract<ControlsRead, { state: "ok" }>>, "status" | "data" | "error">): ControlsRead | null {
+  if (r.status === "ready" && r.data) return r.data;
+  if ((r.status === "error" || r.status === "unavailable") && r.error) return failedRead(r.error);
+  return null;
 }
 
 /**
- * The controls answer, read when the screen mounts and again whenever `tick` changes; null only while the first read
- * is out (a later read keeps the last answer on screen until the new one lands).
+ * The controls answer, read when the screen mounts (never an earlier page's answer), again on `reload`, and every
+ * `pollMs` while the tab is visible (0: no polling; stopped for good once the address answers that it is not served).
+ * Screens that mount together share one request. Null only while the first read is out: a later read keeps the last
+ * answer on screen until the new one lands.
  */
-export function useControls(tick = 0): ControlsRead | null {
-  const [got, setGot] = useState<ControlsRead | null>(null);
-  useEffect(() => {
-    let live = true;
-    void readControls().then((r) => live && setGot(r));
-    return () => {
-      live = false;
-    };
-  }, [tick]);
-  return got;
+export function useControls(pollMs = 0): ControlsRead | null {
+  return controlsReadOf(useResource(CONTROLS_PATH, controlsOf, { pollMs }));
+}
+
+/** `useControls` with its reload, for a screen that offers Refresh. */
+export function useControlsResource(pollMs = 0): { read: ControlsRead | null; reload: () => void } {
+  const r = useResource(CONTROLS_PATH, controlsOf, { pollMs });
+  return { read: controlsReadOf(r), reload: r.reload };
 }
 
 /** One control's enforcement in words and tone, from the answer only; null while the answer is not in. */
@@ -226,4 +243,37 @@ export function inForceGroups(byId: ReadonlyMap<string, Pick<ControlStatus, "sta
   for (const [id, st] of byId) at(st.state ?? "unknown").push(id);
   for (const id of catalogue) if (!byId.has(id)) at("absent").push(id);
   return groups;
+}
+
+/* ═══════════════════ baseline policies against what the service reports (W-security-ui-01) ═══════════════════ */
+
+/**
+ * Controls that act only on the platform's own (native) agents: AF-IN-02, design-time validation, is the parser of a
+ * native workflow at save and deploy (the service reads it from the native deploy door only). A policy or guardrail
+ * resting on these alone is not enforced for external workloads (attached agents and applications), whatever the
+ * answer says for native agents.
+ */
+export const NATIVE_ONLY_CONTROLS: ReadonlySet<string> = new Set(["AF-IN-02"]);
+
+/** True when every one of `ids` is native-only (and there is at least one). */
+export const nativeOnly = (ids: readonly string[]): boolean => ids.length > 0 && ids.every((id) => NATIVE_ONLY_CONTROLS.has(id));
+
+export const NOT_FOR_EXTERNAL = "not enforced for external workloads";
+
+/**
+ * A baseline policy's standing from the controls that carry it: "enforced" only when the service reports every one of
+ * them enforced; a carrier the answer does not list is "not reported" and keeps the policy from reading enforced.
+ * Null while the answer is not read. A policy resting only on native-only controls also says it is not enforced for
+ * external workloads.
+ */
+export function baselineStanding(
+  carriers: readonly string[],
+  read: ControlsRead | null,
+): { enforced: number; of: number; all: boolean; unreported: string[]; external: string | null } | null {
+  if (!read || read.state !== "ok") return null;
+  const unreported = carriers.filter((id) => !read.byId.has(id));
+  const enforced = carriers.filter((id) => read.byId.get(id)?.state === "enforced").length;
+  const external = nativeOnly(carriers) ? NOT_FOR_EXTERNAL : null;
+  // A policy resting only on native-only controls is never "all enforced": it does nothing for an external workload.
+  return { enforced, of: carriers.length, all: carriers.length > 0 && enforced === carriers.length && external === null, unreported, external };
 }

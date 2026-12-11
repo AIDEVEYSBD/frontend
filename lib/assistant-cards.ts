@@ -11,7 +11,7 @@
  *   /agent?id=<id>         an agent            GET /api/agents/{id}, else the attached agent of that id
  *   /applications/<id>     an application      GET /api/applications/{id}
  *   /workloads#use-cases   the use cases       GET /api/use-cases (no id: a gate, a use case link the list)
- *   /approvals             the gates           GET /api/approvals
+ *   /approvals             the gates           GET /api/approvals, and who may answer each: GET /api/inbox?kind=run_gate
  *   one of PAGES           a console page      its name and what it is for (lib/assistant.ts)
  * Anything else is not a link the service makes, and the card says so.
  *
@@ -23,7 +23,7 @@
  * not hold is null, never a zero.
  */
 
-import { api, errorText, type RunRow } from "./api/client";
+import { api, errorText, getJson, isAbort, type RunRow } from "./api/client";
 import { ask, type Finding } from "./api/pending";
 import { getAgentDetail, type AgentLifecycleDetail } from "./api/l8";
 import { listAttached } from "./api/l2";
@@ -176,6 +176,28 @@ export interface ApprovalsCard {
   picked: string | null;
   /** The answer already given on the run the label names, when no gate waits there. */
   answered: { run: string; approved: boolean; aborted: boolean; by: string; at: string; note: string } | null;
+  /** Who may answer each waiting gate, as the service says. */
+  readings: GateReadings;
+}
+
+/** The service's reading of who may answer one run gate (an item of `GET /api/inbox?kind=run_gate`, whose id is the run). */
+export interface GateReading {
+  can_answer: boolean | null;
+  why_not: string | null;
+  nobody_can_answer: boolean | null;
+  nobody_why: string | null;
+  /** `platform_admin_override` when your answer would be recorded as a platform admin's override (RW-02). */
+  answers_as: string | null;
+}
+
+/** The readings by run, or why they could not be had. */
+export type GateReadings = { state: "ok"; byRun: Record<string, GateReading> } | { state: "failed"; message: string };
+
+/** Whether the card's answer buttons are on, and the one short line beside them. */
+export interface GateAnswerAccess {
+  ok: boolean;
+  tone: "err" | "neutral";
+  line: string;
 }
 
 export type CardData =
@@ -375,9 +397,48 @@ async function loadUseCases(label: string): Promise<CardLoad> {
   return { state: "ok", data: { kind: "use_cases", useCases: { rows, picked } } };
 }
 
+const boolOrNull = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+
+/** The run gates of `GET /api/inbox` (the inbox answer), keyed by run. */
+export function gateReadingsOf(body: unknown): Record<string, GateReading> {
+  const items = isObj(body) && Array.isArray(body.items) ? body.items.filter(isObj) : [];
+  return Object.fromEntries(
+    items
+      .filter((i) => i.kind === "run_gate" && typeof i.id === "string")
+      .map((i) => [i.id as string, { can_answer: boolOrNull(i.can_answer), why_not: strOrNull(i.why_not), nobody_can_answer: boolOrNull(i.nobody_can_answer), nobody_why: strOrNull(i.nobody_why), answers_as: strOrNull(i.answers_as) }]),
+  );
+}
+
+/**
+ * Who may answer the waiting run gates, as the service decides it (the gate's approver roles, the second-person rule,
+ * the `gate_admin_override` control): never the console's own reading of roles (W-shell-23, RW-02). A failed read is
+ * kept with its sentence; the card then leaves the buttons on, and the service checks when the answer is sent.
+ */
+export async function readGateReadings(): Promise<GateReadings> {
+  try {
+    // "app" scope, as the card's other reads: the card lives in the assistant's drawer, which outlives a page change.
+    return { state: "ok", byRun: gateReadingsOf(await getJson<unknown>("/api/inbox?kind=run_gate", { scope: "app" })) };
+  } catch (e) {
+    if (isAbort(e)) throw e;
+    return { state: "failed", message: (e as Error).message || "GET /api/inbox did not answer" };
+  }
+}
+
+/** The answer buttons of one gate, from the service's reading: off with its reason when it says you may not answer. */
+export function gateAnswerAccess(run: string, readings: GateReadings): GateAnswerAccess {
+  if (readings.state === "failed") return { ok: true, tone: "neutral", line: `Whether you may answer could not be read (${readings.message.replace(/\.$/, "")}); the service checks when you answer.` };
+  const r = readings.byRun[run];
+  if (!r) return { ok: true, tone: "neutral", line: "The inbox does not list this gate now; the service checks when you answer." };
+  if (r.nobody_can_answer === true) return { ok: false, tone: "err", line: `Nobody can answer this gate${r.nobody_why || r.why_not ? `: ${r.nobody_why || r.why_not}` : "."}` };
+  if (r.can_answer === false) return { ok: false, tone: "err", line: r.why_not || "Not yours to answer." };
+  if (r.can_answer === null) return { ok: true, tone: "neutral", line: "The service did not say whether you may answer; it checks when you do." };
+  if (r.answers_as === "platform_admin_override") return { ok: true, tone: "neutral", line: "You answer as a platform admin override; the answer is marked so." };
+  return { ok: true, tone: "neutral", line: "" };
+}
+
 async function loadApprovals(label: string): Promise<CardLoad> {
   try {
-    const inbox = await listGates();
+    const [inbox, readings] = await Promise.all([listGates(), readGateReadings()]);
     const l = label.trim();
     const picked = l ? (inbox.pending.find((g) => g.run === l)?.run ?? null) : null;
     // The closed list is newest first: the first decision on the named run is its latest.
@@ -385,7 +446,7 @@ async function loadApprovals(label: string): Promise<CardLoad> {
     const answered = done
       ? { run: l, approved: done.approved === true, aborted: done.aborted === true, by: str(done.by_name) || str(done.by), at: str(done.at), note: str(done.note) }
       : null;
-    return { state: "ok", data: { kind: "approvals", approvals: { count: inbox.count, pending: inbox.pending, closed: inbox.closed.length, picked, answered } } };
+    return { state: "ok", data: { kind: "approvals", approvals: { count: inbox.count, pending: inbox.pending, closed: inbox.closed.length, picked, answered, readings } } };
   } catch (e) {
     return missing((e as Error).message, statusOf(e));
   }

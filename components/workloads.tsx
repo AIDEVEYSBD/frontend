@@ -14,13 +14,12 @@ import { WorkloadSetup } from "./workload-setup";
 import { WorkloadAcceptance, WorkloadFindings, WorkloadModal, WorkloadReport } from "./workload-tabs";
 import { UseCases } from "./use-cases";
 import { AgentsInsideButton } from "./agents-inside";
-import { WORKLOADS, type Answer, type WorkloadList } from "@/lib/api/pending";
+import type { Answer, WorkloadList } from "@/lib/api/pending";
 import {
   WORKLOAD_TABS,
   formOf,
   gatesOf,
-  isKnownWorkload,
-  otherOffers,
+  offersOf,
   profileOf,
   readOffer,
   stepOf,
@@ -72,9 +71,9 @@ const hostOf = (url: string): string => {
 function WorkloadCard({ profile, reading }: { profile: WorkloadProfile; reading: OfferReading }) {
   const form = formOf(profile, reading);
   const gates = gatesOf(profile, reading);
-  // The door's own words once it names the inputs and gates; the product's until then.
-  const handsOver = form.from === "door" ? form.inputs.map((i) => i.label) : profile.handsOver;
-  const decides = gates.from === "door" && gates.gates.length ? gates.gates.map((g) => [g.name, g.role].filter(Boolean).join(": ")) : profile.decides;
+  // The door's own words: what it lists the workload as taking and where a person decides.
+  const handsOver = form.inputs.map((i) => i.label || i.name);
+  const decides = gates.gates.map((g) => [g.name, g.role].filter(Boolean).join(": "));
   // The workload's own console, where a run is set up; absent until the deployment gives its address.
   const { links, error: linksError } = useConsoleLinks();
   const url = links?.workloads[profile.id] ?? "";
@@ -137,10 +136,10 @@ function WorkloadCard({ profile, reading }: { profile: WorkloadProfile; reading:
 }
 
 function Index({ answer, reload }: { answer: Answer<WorkloadList> | null; reload: () => void }) {
-  const others = otherOffers(answer);
+  const offers = offersOf(answer);
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="blue">
-      <PageHeader title="Workloads">The four security workloads, and whether this deployment offers each.</PageHeader>
+      <PageHeader title="Workloads">The workloads this deployment offers, as the control plane lists them.</PageHeader>
 
       {answer?.state === "error" && (
         <Banner
@@ -157,11 +156,7 @@ function Index({ answer, reload }: { answer: Answer<WorkloadList> | null; reload
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {WORKLOADS.map((w) => {
-          const reading = readOffer(answer, w.id);
-          return <WorkloadCard key={w.id} profile={profileOf(w.id, reading.offer)} reading={reading} />;
-        })}
-        {others.map((o) => {
+        {offers.map((o) => {
           const reading = readOffer(answer, o.id);
           return <WorkloadCard key={o.id} profile={profileOf(o.id, o)} reading={reading} />;
         })}
@@ -187,7 +182,7 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
   const [values, setValues] = useState<InputValues>({});
   const onValue = (name: string, v: InputValue) => setValues((prev) => ({ ...prev, [name]: v }));
 
-  const unknown = !isKnownWorkload(id) && !reading.offer && answer !== null;
+  const unknown = !reading.offer && answer !== null;
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="blue" data-workload={id}>

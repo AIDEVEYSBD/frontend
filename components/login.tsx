@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "@/lib/api/shell";
 import { Button } from "./ui";
 import { BrandLockup } from "./brand";
 
@@ -27,7 +28,7 @@ export function NoAccess({ reason }: { reason: string }) {
           {/* A fresh authorization, never a reload of the session that was refused. */}
           <Button size="md" variant="solid" tone="ink" onClick={() => { window.location.href = "/api/auth/login?next=%2Foverview"; }}>Sign in again</Button>
           {reason === "disabled" && (
-            <Button size="md" variant="solid" tone="err" onClick={async () => { const j = await fetch("/api/auth/logout", { method: "POST" }).then((x) => x.json()).catch(() => ({})); window.location.href = j.redirect || "/"; }}>Sign out</Button>
+            <Button size="md" variant="solid" tone="err" onClick={async () => { const j = await request("/api/auth/logout", { method: "POST" }).then((x) => x.json()).catch(() => ({})); window.location.href = j.redirect || "/"; }}>Sign out</Button>
           )}
         </span>
       </div>

@@ -1,6 +1,7 @@
 "use client";
+import { getJson } from "@/lib/api/shell";
 import { Failure } from "./pending";
-import { errorText, notBuiltDoorOf } from "@/lib/api/client";
+import { notBuiltDoorOf } from "@/lib/api/client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Status } from "./ui";
@@ -55,11 +56,10 @@ export function Providers() {
   const [error, setError] = useState("");
 
   const refresh = useCallback(() => {
-    fetch("/api/config")
-      .then(async (r) => {
-        // A page (a proxy's 502, Next's own 404) is no answer and no message: the status alone is the reason.
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d || d.error) throw new Error(errorText(d, r, "GET", "/api/config"));
+    // Through shell's layer: a refusal, a 501 or a proxy's page is its ApiError, with the status and the address.
+    getJson<Record<string, unknown> | null>("/api/config")
+      .then((d) => {
+        if (!d || typeof d !== "object" || d.error) throw new Error(typeof d?.error === "string" ? d.error : "GET /api/config answered with no record.");
         return d;
       })
       .then((d) => {

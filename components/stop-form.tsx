@@ -5,10 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Field, Textarea } from "./forms";
 import { api, errorText, type RunRow } from "@/lib/api/client";
-import { auditLine, fleet, FLEET_ACTIONS, getFleet, setLockdown, stoppable, type FleetAction, type FleetResult, type LockdownState, type PauseInfo } from "@/lib/api/l5";
+import { auditLine, fleet, FLEET_ACTIONS, getFleet, stoppable, type FleetAction, type FleetResult, type LockdownState, type PauseInfo } from "@/lib/api/l5";
 import { FLEET_LINE, LOCKDOWN_HOLDS } from "./operate";
 import type { Owner } from "@/lib/api/pending";
 import { useDoorBuilt } from "@/lib/use-doors";
+import { DrillModal } from "./drill";
+import { postLockdown } from "./operate";
+import type { SentForApproval } from "@/lib/api/security-ui";
+import { SentForApprovalLine } from "./security/sent-for-approval";
 
 /**
  * One form for stopping things.
@@ -41,7 +45,7 @@ const READS_RUNS: StopScope[] = ["all", "agents", "pause", "lockdown", "drain"];
 export type StopOutcome =
   | { scope: "all"; killed: string[]; already: string[]; by: string; at: string; reason: string }
   | { scope: "agents"; result: FleetResult }
-  | { scope: "lockdown"; state: LockdownState };
+  | { scope: "lockdown"; state: LockdownState; sent?: SentForApproval | null };
 
 /** The one-line notice a page shows behind the form once the door has answered. */
 export function stopNotice(o: StopOutcome): string {
@@ -55,6 +59,7 @@ export function stopNotice(o: StopOutcome): string {
     if (r.action === "resume") return `Resumed ${n}${auditLine(r.audit_id)}`;
     return `Stopped the runs of ${n}${r.killed.length ? ` · ${runs(r.killed.length)} stopped` : ""}${auditLine(r.audit_id)}`;
   }
+  if (o.sent) return `Lifting the lockdown was sent for approval as ${o.sent.id}; the estate stays locked down until a second person approves`;
   if (!o.state.on) return `Lockdown lifted${auditLine(o.state.audit_id)}`;
   return `Lockdown on${auditLine(o.state.audit_id)}`;
 }
@@ -238,7 +243,9 @@ export function StopForm({
       } else if (action) {
         o = { scope: "agents", result: await fleet(action, agents, text) };
       } else {
-        o = { scope: "lockdown", state: await setLockdown(scope === "lockdown", text) };
+        // Lifting may answer 202 (second_person_admin on): nothing was lifted, the lockdown stands and the request is shown.
+        const out = await postLockdown(scope === "lockdown", text);
+        o = out.sent ? { scope: "lockdown", state: { ...(lockdown ?? { on: true, reason: "", by: "", at: null, audit_id: null }), on: true } as LockdownState, sent: out.sent } : { scope: "lockdown", state: out.state };
       }
       setOutcome(o);
       setStep("done");
@@ -283,22 +290,15 @@ export function StopForm({
   /** Runs an earlier stop request is already stopping, which this one did not ask again. */
   const alreadyStopping = outcome ? (outcome.scope === "all" ? outcome.already : outcome.scope === "agents" ? outcome.result.already : []) : [];
   const notReached = listed && outcome && outcome.scope !== "lockdown" ? listed.filter((id) => !reached.includes(id) && !alreadyStopping.includes(id)) : [];
-  const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : "Stopped";
+  const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.sent ? "Sent for approval" : outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : "Stopped";
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-2 sm:p-4" onClick={busy ? undefined : onClose}>
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="af-stop-title"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-xl border border-line bg-surface elev-3 af-pop sm:max-h-[88vh]"
-      >
-        <div className="flex shrink-0 flex-col gap-2 border-b border-line px-4 py-3.5 sm:px-5">
-          <h3 id="af-stop-title" className="text-[16px] font-semibold tracking-tight">
-            {step === "done" ? doneTitle : "Stop, pause or resume"}
-          </h3>
+    // The shell's modal (components/drill.tsx): Escape, the backdrop and the solid red Close shut it, except while a stop is being sent.
+    <DrillModal
+      title={step === "done" ? doneTitle : "Stop, pause or resume"}
+      size="md"
+      onClose={busy ? () => {} : onClose}
+      subtitle={
           <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
             {STEPS.map((s, i) => (
               <li key={s.id} aria-current={step === s.id ? "step" : undefined} className={`flex items-center gap-1.5 ${step === s.id ? "font-semibold text-fg" : "text-faint"}`}>
@@ -307,9 +307,10 @@ export function StopForm({
               </li>
             ))}
           </ol>
-        </div>
-
-        <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5">
+      }
+    >
+      <div ref={panel} className="flex flex-col" data-stop-form={scope}>
+        <div className="flex min-h-0 grow flex-col gap-4 px-4 py-4 sm:px-5">
           {step === "what" && (
             <>
               <div role="radiogroup" aria-label="What to do" className="grid gap-2 sm:grid-cols-2">
@@ -453,7 +454,9 @@ export function StopForm({
 
           {step === "done" && outcome && (
             <>
-              {outcome.scope === "lockdown" ? (
+              {outcome.scope === "lockdown" && outcome.sent ? (
+                <SentForApprovalLine sent={outcome.sent} what="Lifting the lockdown" />
+              ) : outcome.scope === "lockdown" ? (
                 <div className="flex flex-col gap-2">
                   <span className="flex flex-wrap items-center gap-2">
                     <Status tone={outcome.state.on ? "err" : "neutral"}>{outcome.state.on ? "Lockdown on" : "Lockdown off"}</Status>
@@ -539,28 +542,73 @@ export function StopForm({
           )}
         </div>
 
+        <StopFooter
+          step={step}
+          confirmLabel={confirmLabel[scope]}
+          releases={releases}
+          permission={permission}
+          busy={busy}
+          blocked={Boolean(off[scope])}
+          onClose={onClose}
+          onBack={() => setStep("what")}
+          onReview={review}
+          onConfirm={() => void confirm()}
+        />
+      </div>
+    </DrillModal>
+  );
+}
+
+/**
+ * The form's buttons. Cancel and Close are solid red; a stop's confirm ("Stop every run", "Lock down", ...) is solid red
+ * too, and only letting work go again (resume, lift) confirms with the ink button.
+ */
+export function StopFooter({
+  step,
+  confirmLabel,
+  releases,
+  permission,
+  busy,
+  blocked,
+  onClose,
+  onBack,
+  onReview,
+  onConfirm,
+}: {
+  step: "what" | "review" | "done";
+  confirmLabel: string;
+  releases: boolean;
+  permission: "configure" | "run";
+  busy: boolean;
+  blocked: boolean;
+  onClose: () => void;
+  onBack: () => void;
+  onReview: () => void;
+  onConfirm: () => void;
+}) {
+  return (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
           {step === "what" && (
             <>
               <Button variant="solid" tone="err" size="sm" onClick={onClose}>
                 Cancel
               </Button>
-              <Button variant="solid" tone="ink" size="sm" permission={permission} onClick={review} disabled={Boolean(off[scope])}>
+              <Button variant="solid" tone="ink" size="sm" permission={permission} onClick={onReview} disabled={blocked}>
                 Review impact
               </Button>
             </>
           )}
           {step === "review" && (
             <>
-              <Button variant="solid" tone="neutral" size="sm" onClick={() => setStep("what")} disabled={busy}>
+              <Button variant="solid" tone="neutral" size="sm" onClick={onBack} disabled={busy}>
                 Back
               </Button>
               <span className="grow" />
               <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
-              <Button variant="solid" tone={releases ? "ink" : "err"} size="sm" permission={permission} onClick={() => void confirm()} loading={busy}>
-                {confirmLabel[scope]}
+              <Button variant="solid" tone={releases ? "ink" : "err"} size="sm" permission={permission} onClick={onConfirm} loading={busy}>
+                {confirmLabel}
               </Button>
             </>
           )}
@@ -570,8 +618,6 @@ export function StopForm({
             </Button>
           )}
         </div>
-      </div>
-    </div>
   );
 }
 

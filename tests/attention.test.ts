@@ -69,9 +69,12 @@ describe("the attention queue", () => {
     const r = attentionOf({ kind: "dead_letter", job: "j-1", agent: "harbor", severity: 2, age_s: 10 });
     expect(r.id).toBe("dead_letter:j-1");
     expect(r.rank).toBe(rankOf(2, 10));
-    expect(rankOf(2, 10)).toBe(2);
-    expect(rankOf(6, 86400)).toBe(12);
-    expect(rankOf(2, 200 * 3600)).toBe(6); // the age weight stops at 48 h
+    // The backend's rule (control/attention.py): severity + min(age in hours, 48) / 49, to four places, so a higher
+    // severity always comes first and, within one, the older row.
+    expect(rankOf(2, 10)).toBe(2.0001);
+    expect(rankOf(6, 86400)).toBe(6.4898);
+    expect(rankOf(2, 200 * 3600)).toBe(2.9796); // the age part stops at 48 h, so it never reaches the next severity
+    expect(rankOf(3, 0)).toBeGreaterThan(rankOf(2, 200 * 3600));
     // No door named: nothing is called, the row only opens.
     expect(r.action.kind).toBe("open");
     expect(attentionOf({ kind: "gate", run: "r-1", agent: "a" }).action.kind).toBe("answer");

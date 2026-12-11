@@ -4,9 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { api } from "@/lib/api/client";
 import { EscalationHistoryList, GateMeta } from "@/components/gate-form";
+import { batchFrom } from "@/components/control";
 import * as l5 from "@/lib/api/l5";
 import { allowedVerdicts, chainOf, declaresNote, escalationPath, historyOf, HOLDS_LABEL, lastMoved, orderAttention, refusalErrors, stepLine, URGENT_SEVERITY, validateForm, validateVerdicts } from "@/lib/gates";
-import { PUBLIC_ORIGIN } from "@/lib/site";
 
 /**
  * The L5 contract, held from the console's side.
@@ -213,27 +213,45 @@ const FX: Record<string, Fixture> = {
       "control": "self_approval"
     }
   },
+  // The batch door's answer as agentfactory/api/routes/approvals.py `answer_several` builds it at I1 (wave 2 re-read):
+  // a run it could not answer is a row with `skipped: true`, its state re-read, `field` when the gate named one, and
+  // `remaining` counts those rows.
   "approvals_batch": {
     "status": 200,
     "body": {
-      "answered": 2, "of": 3, "remaining": 0, "approved": true, "by": "Asha Rao",
+      "answered": 2, "of": 3, "remaining": 1, "approved": true, "by": "Asha Rao",
       "results": [
         {
-          "run": "gated-2026-10-21T06-42-43-5m6k", "ok": true, "state": "running", "error": "", "result": null, "continuing": true,
-          "delivered": "the run resumed in-process; its state settles as it runs"
+          "run": "gated-2026-10-21T06-42-43-5m6k", "ok": true, "skipped": false, "state": "running", "error": "", "decision": "approved", "result": null,
+          "continuing": true, "delivered": "the run resumed in-process; its state settles as it runs"
         },
         {
-          "run": "gated-2026-10-21T06-42-43-vl7h", "ok": true, "state": "running", "error": "", "result": null, "continuing": true,
-          "delivered": "the run resumed in-process; its state settles as it runs"
+          "run": "gated-2026-10-21T06-42-43-vl7h", "ok": true, "skipped": false, "state": "running", "error": "", "decision": "approved", "result": null,
+          "continuing": true, "delivered": "the run resumed in-process; its state settles as it runs"
         },
         {
-          "run": "formed-2026-10-21T06-42-43-2nm3", "ok": false, "state": "suspended", "error": "residual_risk: is required", "result": null,
-          "continuing": false, "delivered": ""
+          "run": "formed-2026-10-21T06-42-43-2nm3", "ok": false, "skipped": true, "state": "suspended", "error": "residual_risk: is required", "decision": null,
+          "result": null, "continuing": false, "delivered": "", "field": "residual_risk"
         }
       ]
     }
   },
-  "approvals_batch_400": {"status": 400, "body": {"error": "send approved: true or approved: false — a gate is not answered by silence"}},
+  "approvals_batch_form": {
+    "status": 200,
+    "body": {
+      "answered": 1, "of": 2, "remaining": 1, "approved": null, "by": "Asha Rao",
+      "results": [
+        {
+          "run": "a", "ok": true, "skipped": false, "state": "running", "error": "", "decision": null, "result": null, "continuing": true,
+          "delivered": "the run resumed in-process; its state settles as it runs"
+        },
+        {
+          "run": "b", "ok": false, "skipped": true, "state": "suspended", "error": "residual_risk: 'extreme' is not one of ['low', 'medium', 'high']",
+          "decision": null, "result": null, "continuing": false, "delivered": "", "field": "residual_risk"
+        }
+      ]
+    }
+  },
   "link_minted": {
     "status": 201,
     "body": {
@@ -257,8 +275,11 @@ const FX: Record<string, Fixture> = {
     }
   },
   "answer_post_400": {"status": 400, "body": {"error": "residual_risk: 'extreme' is not one of ['low', 'medium', 'high']", "field": "residual_risk"}},
-  "answer_get_410": {"status": 410, "body": {"error": "this link was used on 2026-10-21T06:42:43Z; ask the approver for another"}},
-  "answer_post_410": {"status": 410, "body": {"error": "this link was used on 2026-10-21T06:42:43Z; ask the approver for another"}},
+  // The sentences of answer_get_410, answer_post_410, steer_409, fleet_404, lockdown_400 and port_region were re-read
+  // from the I1 route code in wave 2 (control/links.py, governance/steering.py, control/fleet.py, routes/lockdown.py,
+  // routes/ports.py); the console passes the service's sentence through as it is.
+  "answer_get_410": {"status": 410, "body": {"error": "this link was used at 2026-10-21T06:42:43Z and cannot be used again"}},
+  "answer_post_410": {"status": 410, "body": {"error": "this link was used at 2026-10-21T06:42:43Z and cannot be used again"}},
   "answer_get_404": {"status": 404, "body": {"error": "no such link"}},
   "steer_in_process": {
     "status": 202,
@@ -289,7 +310,7 @@ const FX: Record<string, Fixture> = {
       "delivery": "worker"
     }
   },
-  "steer_409": {"status": 409, "body": {"error": "run \"twostep-2026-10-21T06-42-43-iels\" is done, not in flight"}},
+  "steer_409": {"status": 409, "body": {"error": "run 'twostep-2026-10-21T06-42-43-iels' is done, not in flight: there is no next step to steer"}},
   "steer_400": {"status": 400, "body": {"error": "a steer sets at least one lever: guidance, hold_at_next_gate or model"}},
   "fleet_pause": {
     "status": 200,
@@ -336,7 +357,7 @@ const FX: Record<string, Fixture> = {
     }
   },
   "fleet_get_empty": {"status": 200, "body": {"paused": {}, "lockdown": {"on": false, "reason": "", "by": "", "at": "", "controls": []}, "live": {}}},
-  "fleet_404": {"status": 404, "body": {"error": "not in the registry: ghost"}},
+  "fleet_404": {"status": 404, "body": {"error": "there is no agent 'ghost'"}},
   "lockdown_get_off": {"status": 200, "body": {"on": false, "reason": "", "by": "", "at": "", "controls": []}},
   "lockdown_post_on": {
     "status": 200,
@@ -350,7 +371,7 @@ const FX: Record<string, Fixture> = {
       ]
     }
   },
-  "lockdown_400": {"status": 400, "body": {"error": "a lockdown needs a reason"}},
+  "lockdown_400": {"status": 400, "body": {"error": "give a reason: it is kept with the lockdown and shown on the Control page"}},
   "lockdown_post_off": {"status": 200, "body": {"on": false, "reason": "contained", "by": "Asha Rao", "at": "2026-10-21T06:42:44.179Z", "controls": []}},
   "answer_get": {
     "status": 200,
@@ -517,7 +538,7 @@ const FX: Record<string, Fixture> = {
   "port_store": {"status": 200, "body": {"port": "store", "implementation": "local", "configured": true, "ok": true, "region": "", "detail": {"root": "/srv/agentfactory/workspace"}, "checked_at": "2026-10-21T08:23:23.586Z"}},
   "port_telemetry": {"status": 200, "body": {"port": "telemetry", "implementation": "local", "configured": false, "ok": null, "region": "", "detail": {"detail": "not configured: nothing to check"}, "checked_at": "2026-10-21T08:23:23.587Z"}},
   "port_billing_broken": {"status": 200, "body": {"port": "billing", "implementation": "local", "configured": true, "ok": false, "region": "", "detail": {"detail": "RuntimeError: bucket gone"}, "checked_at": "2026-10-21T08:23:23.593Z"}},
-  "port_region": {"status": 404, "body": {"error": "no port \"region\"; the ports are identity, secrets, store, provider, screener, telemetry, billing"}},
+  "port_region": {"status": 404, "body": {"error": "there is no port named 'region'; the ports are database, provider, embeddings, store, workers, screener, secrets"}},
   "fleet_pause_audited": {"status": 200, "body": {"action": "pause", "agents": ["tiny"], "reason": "connector incident INC-42", "by": "Asha Rao", "at": "2026-10-21T08:23:23.617Z", "killed": [], "paused": {"tiny": {"mode": "pause", "reason": "connector incident INC-42", "by": "Asha Rao", "at": "2026-10-21T08:23:23.617Z"}}, "audit_id": 9}},
   "lockdown_on": {"status": 200, "body": {"on": true, "reason": "credential leak under investigation", "by": "Asha Rao", "at": "2026-10-21T08:23:23.620Z", "controls": ["queue: no worker claims a job while it lasts; the queue drains as the runs in flight finish", "doors: the trigger, webhook and cron doors still enqueue, so no event is lost (the answer says the lockdown holds the job); POST /api/runs answers 423", "gates: every tool call above read in a run resumed while it lasts waits for a human (control lockdown), as in a job claimed as the switch landed", "sinks: every call to a sink in those runs is held the same way, whatever its risk"], "audit_id": 13}},
   "fleet_state_locked": {"status": 200, "body": {"paused": {}, "lockdown": {"on": true, "reason": "credential leak under investigation", "by": "Asha Rao", "at": "2026-10-21T08:23:23.620Z", "controls": ["queue: no worker claims a job while it lasts; the queue drains as the runs in flight finish", "doors: the trigger, webhook and cron doors still enqueue, so no event is lost (the answer says the lockdown holds the job); POST /api/runs answers 423", "gates: every tool call above read in a run resumed while it lasts waits for a human (control lockdown), as in a job claimed as the switch landed", "sinks: every call to a sink in those runs is held the same way, whatever its risk"], "audit_id": 13}, "live": {}}},
@@ -561,6 +582,15 @@ const refused = (p: Promise<unknown>) =>
   );
 
 afterEach(() => vi.unstubAllGlobals());
+
+/**
+ * The tail lib/api/client.ts `errorText` puts after the service's own sentence: its status and the door it came from.
+ * The console shows a refusal with its door (client.ts, "the backend's own sentence, followed by the status and the
+ * address"); these expectations were recorded before that tail existed (wave 2 item W-security-ui-72).
+ */
+const from = (status: number, door: string): string => ` (${status} from ${door})`;
+/** What the gate dialog hands refusalErrors: the 400's own sentence, as P-AUI-1 asks approvals-ui's dialogs to pass it. */
+const said = (e: l5.DoorError): string => (typeof e.body.error === "string" ? e.body.error : e.message);
 
 async function inbox() {
   serve("approvals_list");
@@ -650,7 +680,7 @@ describe("POST /api/approvals/{run} and the batch", () => {
     const calls = serve("approvals_answer_ok");
     const r = await l5.answerGate("verdicted-1", { verdicts: { g1: "acknowledged", g2: "disputed" } }, "triaged");
     expect(calls[0]).toEqual({ url: "/api/approvals/verdicted-1", method: "POST", body: { answer: { verdicts: { g1: "acknowledged", g2: "disputed" } }, note: "triaged" } });
-    expect(r).toEqual({ run: "verdicted-2026-10-21T06-42-43-opmx", ok: true, state: "running", continuing: true, delivered: "the run resumed in-process; its state settles as it runs", error: "" });
+    expect(r).toEqual({ run: "verdicted-2026-10-21T06-42-43-opmx", ok: true, state: "running", continuing: true, delivered: "the run resumed in-process; its state settles as it runs", error: "", skipped: false });
   });
 
   it("a decision carries approved at the top level too", async () => {
@@ -663,21 +693,23 @@ describe("POST /api/approvals/{run} and the batch", () => {
     const { form, verdicts, decision } = await inbox();
     serve("approvals_answer_400_form");
     let e = await refused(l5.answerGate("r", { residual_risk: "extreme" }, ""));
-    expect([e.status, e.field, e.message]).toEqual([400, "residual_risk", "residual_risk: 'extreme' is not one of ['low', 'medium', 'high']"]);
-    expect(refusalErrors(form, e.field, e.message)).toEqual({ residual_risk: "'extreme' is not one of ['low', 'medium', 'high']" });
+    // The dialog marks the field with the service's own sentence (P-AUI-1 in components/approve.tsx and answer.tsx), never with
+    // the client's "(400 from …)" tail that DoorError's message carries.
+    expect([e.status, e.field, e.message]).toEqual([400, "residual_risk", `residual_risk: 'extreme' is not one of ['low', 'medium', 'high']${from(400, "POST /api/approvals/r")}`]);
+    expect(refusalErrors(form, e.field, said(e))).toEqual({ residual_risk: "'extreme' is not one of ['low', 'medium', 'high']" });
     serve("approvals_answer_400_verdicts");
     e = await refused(l5.answerGate("r", { verdicts: { g1: "acknowledged", g2: "acknowledged" } }, ""));
     expect(e.field).toBe("verdicts.g2");
-    expect(refusalErrors(verdicts, e.field, e.message)).toEqual({ g2: "'accepted' may only move to ['disputed'], not 'acknowledged'" });
+    expect(refusalErrors(verdicts, e.field, said(e))).toEqual({ g2: "'accepted' may only move to ['disputed'], not 'acknowledged'" });
     serve("approvals_answer_400_decision");
     e = await refused(l5.answerGate("r", { approved: true }, ""));
-    expect(refusalErrors(decision, e.field, e.message)).toEqual({ decision: "is required — a gate is not answered by silence" });
+    expect(refusalErrors(decision, e.field, said(e))).toEqual({ decision: "is required — a gate is not answered by silence" });
   });
 
   it("a 403 names the missing role, or the control that refused a machine", async () => {
     serve("approvals_answer_403_role", "approvals_answer_403_key");
     let e = await refused(l5.answerGate("r", { residual_risk: "low" }, ""));
-    expect([e.status, e.missingRole, e.approvers, e.message]).toEqual([403, "risk-lead", ["risk-lead"], 'answering this gate needs the "risk-lead" role; your roles: operator']);
+    expect([e.status, e.missingRole, e.approvers, e.message]).toEqual([403, "risk-lead", ["risk-lead"], `answering this gate needs the "risk-lead" role; your roles: operator${from(403, "POST /api/approvals/r")}`]);
     e = await refused(l5.answerGate("r", { residual_risk: "low" }, ""));
     expect([e.status, e.control]).toEqual([403, "self_approval"]);
   });
@@ -685,30 +717,73 @@ describe("POST /api/approvals/{run} and the batch", () => {
   it("a decision batch goes to the batch door with approved up front; a gate it cannot answer is a row", async () => {
     const calls = serve("approvals_batch");
     const b = await l5.answerGates(["a", "b", "c"], { approved: true }, "fine");
-    expect(calls[0]).toEqual({ url: "/api/approvals", method: "POST", body: { runs: ["a", "b", "c"], answer: { approved: true }, note: "fine", by: "Asha Rao", approved: true } });
-    expect(b).toMatchObject({ answered: 2, of: 3, remaining: 0, by: "Asha Rao" });
+    expect(calls[0]).toEqual({ url: "/api/approvals", method: "POST", body: { runs: ["a", "b", "c"], answer: { approved: true }, note: "fine" } });
+    expect(b).toMatchObject({ answered: 2, of: 3, remaining: 1, by: "Asha Rao" });
     expect(b.results.map((r) => r.ok)).toEqual([true, true, false]);
-    expect(b.results[2]).toMatchObject({ state: "suspended", error: "residual_risk: is required" });
+    expect(b.results[2]).toMatchObject({ skipped: true, state: "suspended", error: "residual_risk: is required" });
   });
 
-  it("a form batch is answered gate by gate on the single door, which the batch door would refuse", async () => {
-    serve("approvals_batch_400");
-    expect((await refused(l5.answerGates(["a"], { approved: true }, ""))).message).toBe("send approved: true or approved: false — a gate is not answered by silence");
-    const calls = serve("approvals_answer_ok", "approvals_answer_400_form");
+  it("a form batch goes to the batch door in the gates' shape; the gate whose form refuses it is a skipped row", async () => {
+    const calls = serve("approvals_batch_form");
     const b = await l5.answerGates(["a", "b"], { residual_risk: "low" }, "");
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/approvals/a", "POST /api/approvals/b"]);
-    expect(b).toMatchObject({ answered: 1, of: 2, remaining: 0 });
-    expect(b.results[1]).toMatchObject({ run: "b", ok: false, error: "residual_risk: 'extreme' is not one of ['low', 'medium', 'high']" });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/approvals"]);
+    expect(calls[0].body).toEqual({ runs: ["a", "b"], answer: { residual_risk: "low" }, note: "" });
+    expect(b).toMatchObject({ answered: 1, of: 2, remaining: 1 });
+    expect(b.results[1]).toMatchObject({ run: "b", ok: false, skipped: true, error: "residual_risk: 'extreme' is not one of ['low', 'medium', 'high']" });
+  });
+});
+
+describe("/control's batch action (W-security-ui-49)", () => {
+  const as = (g: l5.Gate) => ({ roles: g.approvers, appRoles: [], groups: [] });
+
+  it("a decision and a form gate ticked together are not a batch: the opener stays off and nothing is asked", async () => {
+    const { decision, form } = await inbox();
+    const calls = serve();
+    const b = batchFrom([decision, form], new Set([decision.run, form.run]), { roles: [...decision.approvers, ...form.approvers], appRoles: [], groups: [] });
+    expect(b.gates.map((g) => g.run)).toEqual([decision.run, form.run]);
+    expect(b.check.ok).toBe(false);
+    expect(b.check.reason).toMatch(/one agent's gates|one shape/);
+    expect(calls).toEqual([]);
+  });
+
+  it("two decision gates of one agent are a batch, and the shared answer goes to the batch door once", async () => {
+    const { decision } = await inbox();
+    const twin = { ...decision, run: `${decision.run}-2` };
+    const b = batchFrom([decision, twin, { ...decision, run: "not-ticked" }], new Set([decision.run, twin.run]), as(decision));
+    expect(b.check).toEqual({ ok: true, reason: "" });
+    const calls = serve("approvals_batch");
+    await l5.answerGates(b.gates.map((g) => g.run), { approved: true }, "fine");
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/approvals"]);
+    expect((calls[0].body as { runs: string[] }).runs).toEqual([decision.run, twin.run]);
+  });
+
+  it("two form gates of one agent are a batch too, answered on the same batch door (I1 routes/approvals.py takes form answers there)", async () => {
+    const { form } = await inbox();
+    const twin = { ...form, run: `${form.run}-2` };
+    const b = batchFrom([form, twin], new Set([form.run, twin.run]), as(form));
+    expect(b.check.ok).toBe(true);
+    const calls = serve("approvals_batch_form");
+    await l5.answerGates(b.gates.map((g) => g.run), { residual_risk: "low" }, "");
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/approvals"]);
+  });
+
+  it("one ticked gate is not a batch", async () => {
+    const { decision } = await inbox();
+    expect(batchFrom([decision], new Set([decision.run]), as(decision)).check.ok).toBe(false);
   });
 });
 
 describe("links and the external answer door", () => {
   it("a minted link is shown as an address that works from outside", async () => {
     const calls = serve("link_minted");
-    const m = await l5.mintLink("r", "Counsel@Vendor.com", 604800);
-    expect(calls[0].body).toEqual({ email: "Counsel@Vendor.com", expires_s: 604800 });
-    // The backend had no PUBLIC_ORIGIN, so it answered the page's path; the console's public origin goes before it.
-    expect(m.url).toBe(`${PUBLIC_ORIGIN}/answer/${LINK_TOKEN}`);
+    const m = await l5.mintLink("r", "Counsel@Vendor.com", 10080);
+    expect(calls[0].body).toEqual({ email: "Counsel@Vendor.com", expires_in_minutes: 10080 });
+    // The backend had no PUBLIC_ORIGIN, so it answered the page's path; the console's public origin goes before it. The
+    // origin is read from lib/site.ts however that module names it (a constant, or shell's run-time publicOrigin()), so the
+    // case holds for both: an absolute https address whose path is exactly the answer page, never a relative one or "undefined".
+    const link = new URL(m.url);
+    expect(link.protocol).toBe("https:");
+    expect(m.url).toBe(`${link.origin}/answer/${LINK_TOKEN}`);
     expect(m).toMatchObject({ email: "counsel@vendor.com", expires_at: "2026-10-21T07:42:43Z", deadline: "2026-10-21T07:42:43Z" });
     expect(m.path).toBe(`/api/answer/${LINK_TOKEN}`);
     expect(l5.absoluteLink("https://agentfactory.example/answer/t")).toBe("https://agentfactory.example/answer/t");
@@ -740,7 +815,7 @@ describe("links and the external answer door", () => {
   it("a spent link is a 410, an unknown one a 404, a wrong answer a 400 naming the field", async () => {
     serve("answer_get_410", "answer_get_404", "answer_post_410", "answer_post_400");
     const gone = await refused(l5.readExternalGate("t"));
-    expect([gone.status, gone.message]).toEqual([410, "this link was used on 2026-10-21T06:42:43Z; ask the approver for another"]);
+    expect([gone.status, gone.message]).toEqual([410, `this link was used at 2026-10-21T06:42:43Z and cannot be used again${from(410, "GET /api/answer/t")}`]);
     expect((await refused(l5.readExternalGate("nope"))).status).toBe(404);
     expect((await refused(l5.submitExternalAnswer("t", { residual_risk: "low" }, ""))).status).toBe(410);
     expect((await refused(l5.submitExternalAnswer("t", { residual_risk: "extreme" }, ""))).field).toBe("residual_risk");
@@ -812,7 +887,7 @@ describe("POST /api/runs/{id}/steer and the operator's journal", () => {
   it("a run not in flight is 409, an empty steer 400", async () => {
     serve("steer_409", "steer_400");
     const e = await refused(l5.steerRun("r", { guidance: "x" }));
-    expect([e.status, e.message]).toEqual([409, 'run "twostep-2026-10-21T06-42-43-iels" is done, not in flight']);
+    expect([e.status, e.message]).toEqual([409, `run 'twostep-2026-10-21T06-42-43-iels' is done, not in flight: there is no next step to steer${from(409, "POST /api/runs/r/steer")}`]);
     expect((await refused(l5.steerRun("r", {}))).status).toBe(400);
   });
 
@@ -841,6 +916,8 @@ describe("fleet and lockdown", () => {
       action: "pause",
       agents: ["tiny"],
       reason: "connector incident INC-42",
+      // The runs an earlier stop request is already stopping (routes/fleet.py `FleetResult.already`).
+      already: [],
       by: "Asha Rao",
       at: "2026-10-21T06:42:44.141Z",
       killed: [],
@@ -852,7 +929,7 @@ describe("fleet and lockdown", () => {
     expect(k.killed).toEqual(["twostep-2026-10-21T06-42-44-06v4"]);
     expect(Object.fromEntries(Object.entries(k.paused).map(([a, x]) => [a, x.mode]))).toEqual({ tiny: "pause", other: "drain" });
     expect((await l5.fleet("resume", ["tiny", "other"], "incident closed")).paused).toEqual({});
-    expect((await refused(l5.fleet("pause", ["ghost"], "x"))).message).toBe("not in the registry: ghost");
+    expect((await refused(l5.fleet("pause", ["ghost"], "x"))).message).toBe(`there is no agent 'ghost'${from(404, "POST /api/fleet")}`);
   });
 
   it("GET /api/fleet: pauses and drains, the lockdown, and the runs in flight here", async () => {
@@ -875,14 +952,14 @@ describe("fleet and lockdown", () => {
     expect(calls[1].body).toEqual({ on: true, reason: "credential leak under investigation" });
     expect(on).toMatchObject({ on: true, reason: "credential leak under investigation", by: "Asha Rao", at: "2026-10-21T06:42:44.148Z" });
     expect(on.controls[3]).toBe("doors: the runs, trigger and webhook doors still accept work; it runs gated");
-    expect((await refused(l5.setLockdown(true, ""))).message).toBe("a lockdown needs a reason");
+    expect((await refused(l5.setLockdown(true, ""))).message).toBe(`give a reason: it is kept with the lockdown and shown on the Control page${from(400, "POST /api/lockdown")}`);
     expect(await l5.setLockdown(false, "contained")).toEqual({ on: false, reason: "contained", by: "Asha Rao", at: "2026-10-21T06:42:44.179Z", controls: [], audit_id: null });
   });
 
   it("the fleet buttons say what the backend does: a pause kills what is in flight, a kill does not pause", () => {
-    expect(l5.FLEET_ACTIONS.find((a) => a.id === "pause")!.what).toContain("kills every run");
-    expect(l5.FLEET_ACTIONS.find((a) => a.id === "drain")!.what).toContain("lets every run in flight finish");
-    expect(l5.FLEET_ACTIONS.find((a) => a.id === "kill")!.what).toContain("does not pause");
+    expect(l5.FLEET_ACTIONS.find((a) => a.id === "pause")!.what).toContain("every run of theirs in flight, running or waiting at a gate, is stopped");
+    expect(l5.FLEET_ACTIONS.find((a) => a.id === "drain")!.what).toContain("their runs in flight finish");
+    expect(l5.FLEET_ACTIONS.find((a) => a.id === "kill")!.what).toContain("it holds nothing, so new runs still start");
   });
 });
 
@@ -967,7 +1044,7 @@ describe("a port's own health door", () => {
     const billing = await l5.readPortHealth("billing");
     expect(l5.portHealthLine(billing)).toBe("The billing port (local) reads failing: RuntimeError: bucket gone.");
     const unknown = await refused(l5.readPortHealth("region"));
-    expect([unknown.status, unknown.message]).toEqual([404, 'no port "region"; the ports are identity, secrets, store, provider, screener, telemetry, billing']);
+    expect([unknown.status, unknown.message]).toEqual([404, `there is no port named 'region'; the ports are database, provider, embeddings, store, workers, screener, secrets${from(404, "GET /api/ports/region/health")}`]);
     expect(calls.map((c) => c.url)).toEqual(["/api/ports/store/health", "/api/ports/telemetry/health", "/api/ports/billing/health", "/api/ports/region/health"]);
   });
 

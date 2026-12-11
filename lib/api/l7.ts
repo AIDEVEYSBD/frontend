@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText, type Schemas } from "./client";
 import { DoorError } from "./l5";
 
@@ -836,7 +837,7 @@ export function rateSideOf(v: Record<string, unknown>): RateSide | null {
  * answered the door.
  */
 async function call<T>(method: "GET" | "POST" | "PUT", path: string, body: unknown, parse: (v: unknown) => T): Promise<T> {
-  const res = await fetch(path, {
+  const res = await request(path, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),

@@ -350,12 +350,24 @@ function ThreatHunt({ d }: { d: Bag }) {
 
 /* ── the door other screens use ── */
 
-const PANELS: Record<string, (p: { d: Bag }) => ReactNode> = {
-  sast: Sast,
-  pentest: Pentest,
-  firewall: Firewall,
-  threat_hunt: ThreatHunt,
-};
+/**
+ * The panels a finding's detail can be drawn with, each known by the fields its detail carries (code location, target
+ * and technique, rule and device, hypothesis and verdict). A detail is drawn by the panel whose fields it carries most
+ * (at least two); any other detail, of any workload in the register, is drawn field by field. No workload id decides it.
+ */
+const PANELS: { keys: readonly string[]; Panel: (p: { d: Bag }) => ReactNode }[] = [
+  { keys: SAST_KEYS, Panel: Sast },
+  { keys: PENTEST_KEYS, Panel: Pentest },
+  { keys: FIREWALL_KEYS, Panel: Firewall },
+  { keys: HUNT_KEYS, Panel: ThreatHunt },
+];
+
+/** The panel a detail's own fields call for, or null for the generic field-by-field view. */
+export function panelFor(d: Bag): ((p: { d: Bag }) => ReactNode) | null {
+  const score = (keys: readonly string[]) => keys.filter((k) => d[k] !== undefined && d[k] !== null && d[k] !== "").length;
+  const best = PANELS.map((p) => ({ p, n: score(p.keys) })).sort((a, b) => b.n - a.n)[0];
+  return best && best.n >= 2 ? best.p.Panel : null;
+}
 
 /** Whether a finding carries anything this panel would show. */
 export function hasFindingDetail(finding: Finding): boolean {
@@ -366,7 +378,7 @@ export function hasFindingDetail(finding: Finding): boolean {
 export function FindingDetail({ finding }: { finding: Finding }) {
   const d = bag(finding.detail);
   if (!d || !hasFindingDetail(finding)) return null;
-  const Panel = PANELS[finding.workload];
+  const Panel = panelFor(d);
   return (
     <div className="flex min-w-0 flex-col gap-4" data-finding-detail={finding.workload}>
       {Panel ? <Panel d={d} /> : <Rest detail={d} shown={[]} />}

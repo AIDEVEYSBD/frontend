@@ -6,7 +6,7 @@ import { Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
 import { Chips } from "./filters";
 import { NotConnectedNote } from "./pending";
-import { runStateMeta, shortWhen, workloadName } from "./finding-marks";
+import { runStateMeta, shortWhen, useWorkloadName } from "./finding-marks";
 import type { Permission } from "@/lib/permissions";
 import {
   SEVERITIES,
@@ -228,6 +228,7 @@ export function CriteriaDialog({
   onDone: (useCase: string) => void;
   onClose: () => void;
 }) {
+  const workloadName = useWorkloadName();
   const next = useRef(1);
   const fresh = () => next.current++;
   const [key, setKey] = useState(record?.use_case ?? (choices.length === 1 ? choices[0].key : ""));
@@ -488,6 +489,7 @@ export function ResultDialog({ record, criterion, onDone, onClose }: { record: A
 /* ═══════════════════ issues ═══════════════════ */
 
 export function IssueDialog({ record, name, onDone, onClose }: { record: Acceptance; name?: string; onDone: () => void; onClose: () => void }) {
+  const workloadName = useWorkloadName();
   const [text, setText] = useState("");
   const [severity, setSeverity] = useState<Severity | "">("");
   const [tried, setTried] = useState(false);
@@ -570,6 +572,7 @@ type Decision = "accepted" | "rejected";
 
 /** Sign one role of a record, as the person it names. */
 export function SignDialog({ record, name, signoff, onDone, onClose }: { record: Acceptance; name?: string; signoff: AcceptanceSignoff; onDone: () => void; onClose: () => void }) {
+  const workloadName = useWorkloadName();
   const [decision, setDecision] = useState<Decision | "">("");
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);

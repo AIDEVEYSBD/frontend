@@ -11,7 +11,6 @@ import {
   filterCount,
   filterQuery,
   filtersFromSearch,
-  isUnavailable,
   modeChange,
   modeNotApplied,
   NO_FILTERS,
@@ -19,71 +18,69 @@ import {
   optionsFrom,
   resetRule,
   ruleProblem,
-  serve,
+  securityPath,
+  sendTo,
   sourceLabel,
   alertWhom,
   detectionWhom,
   sweepLine,
   workloadModesOf,
 } from "@/lib/api/security-ui";
+import { ApiError, errorFor, getJson } from "@/lib/api/shell";
 import { inForceGroups, readControls, withUnusedPaths } from "@/lib/controls-status";
-import { pollWhileVisible, type Visibility } from "@/components/security/poll";
+import { answer, stubFetch } from "./security-ui/harness";
 
 /**
  * The Security area's logic, against answers shaped as board api/screening.md writes them and as the service's
- * router answers an address it does not have.
+ * router answers an address it does not have. Reads and writes go through the shell's layer (lib/api/shell.ts); the
+ * mounted polling and view-switch facts are in tests/security-ui/data-layer.test.ts.
  */
-
-const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 afterEach(() => vi.unstubAllGlobals());
 
+const refusal = async (p: Promise<unknown>): Promise<ApiError> => {
+  const e = await p.then(() => null, (x: unknown) => x);
+  expect(e).toBeInstanceOf(ApiError);
+  return e as ApiError;
+};
+
 describe("not available on this service yet", () => {
   it("is the service's 501, and its router's 404 whose sentence is \"this service has no address\" (console-ia section 4)", () => {
-    expect(isUnavailable(501, { error: "not built" })).toBe(true);
-    expect(isUnavailable(501, null)).toBe(true);
-    expect(isUnavailable(404, { error: "this service has no address GET /api/detections" })).toBe(true);
-    expect(isUnavailable(404, { detail: { error: "this service has no address GET /api/detections" } })).toBe(true);
+    expect(errorFor("GET", "/api/detections", 501, "", { error: "not built" }).unavailable).toBe(true);
+    expect(errorFor("GET", "/api/detections", 404, "", { error: "this service has no address GET /api/detections" }).unavailable).toBe(true);
   });
 
   it("is not a bare framework 404 or any 405: those are faults, shown with their status", () => {
-    expect(isUnavailable(404, { detail: "Not Found" })).toBe(false);
-    expect(isUnavailable(405, { error: "/api/alerts/rules does not take PUT" })).toBe(false);
-    expect(isUnavailable(405, { detail: "Method Not Allowed" })).toBe(false);
+    expect(errorFor("GET", "/api/detections", 404, "Not Found", { detail: "Not Found" }).unavailable).toBe(false);
+    expect(errorFor("PUT", "/api/alerts/rules", 405, "", { error: "/api/alerts/rules does not take PUT" }).unavailable).toBe(false);
+    expect(errorFor("PUT", "/api/alerts/rules", 405, "", { detail: "Method Not Allowed" }).unavailable).toBe(false);
   });
 
   it("is never a 404 about a record, a refusal, or a fault", () => {
-    expect(isUnavailable(404, { error: "no alert alr_1" })).toBe(false);
-    expect(isUnavailable(404, null)).toBe(false);
-    expect(isUnavailable(403, { error: "needs configure" })).toBe(false);
-    expect(isUnavailable(409, { error: "already resolved" })).toBe(false);
-    expect(isUnavailable(500, { error: "failed" })).toBe(false);
-    expect(isUnavailable(200, {})).toBe(false);
+    expect(errorFor("GET", "/api/alerts/alr_1", 404, "", { error: "no alert alr_1" }).unavailable).toBe(false);
+    expect(errorFor("GET", "/api/alerts/alr_1", 404, "", null, new Headers({ "x-request-id": "r" })).unavailable).toBe(false);
+    expect(errorFor("POST", "/api/alerts/rules", 403, "", { error: "needs configure" }).unavailable).toBe(false);
+    expect(errorFor("POST", "/api/alerts/alr_1/resolve", 409, "", { error: "already resolved" }).unavailable).toBe(false);
+    expect(errorFor("GET", "/api/alerts", 500, "", { error: "failed" }).unavailable).toBe(false);
   });
 
-  it("serve reads each kind and never throws", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => answer(404, { error: "this service has no address GET /api/alerts" })));
-    expect(await serve("alerts")).toMatchObject({ state: "unavailable", door: { method: "GET", path: "/api/alerts" }, status: 404 });
+  it("a read and a write each come back as the service said: unavailable, its sentence, no answer at all", async () => {
+    stubFetch(() => answer(404, { error: "this service has no address GET /api/alerts" }));
+    const gone = await refusal(getJson(securityPath("alerts")));
+    expect([gone.unavailable, gone.method, gone.path, gone.status]).toEqual([true, "GET", "/api/alerts", 404]);
 
-    vi.stubGlobal("fetch", vi.fn(async () => answer(409, { error: "the alert is already resolved" })));
-    const refused = await serve("alertResolve", { params: { id: "alr_1" }, body: {} });
-    expect(refused.state).toBe("error");
-    expect(refused.state === "error" && refused.message).toBe("the alert is already resolved (409 from POST /api/alerts/{id}/resolve)");
+    stubFetch(() => answer(409, { error: "the alert is already resolved" }));
+    const refused = await refusal(sendTo("alertResolve", { params: { id: "alr_1" }, body: {} }));
+    expect([refused.unavailable, refused.status, refused.text]).toEqual([false, 409, "the alert is already resolved"]);
 
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
-    expect(await serve("alerts")).toEqual({ state: "error", message: "offline" });
-
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200 })));
-    expect((await serve("alerts")).state).toBe("error");
+    expect((await refusal(getJson(securityPath("alerts")))).text).toMatch(/did not answer GET \/api\/alerts \(offline\)/);
   });
 
   it("sends the body as JSON to the filled address", async () => {
-    const f = vi.fn(async (_url: string, _init?: RequestInit) => answer(200, { id: "alr_1" }));
-    vi.stubGlobal("fetch", f);
-    await serve("alertAcknowledge", { params: { id: "alr/1" }, body: { note: "seen" } });
-    expect(f.mock.calls[0][0]).toBe("/api/alerts/alr%2F1/acknowledge");
-    expect(f.mock.calls[0][1]?.method).toBe("POST");
-    expect(f.mock.calls[0][1]?.body).toBe(JSON.stringify({ note: "seen" }));
+    const asked = stubFetch(() => answer(200, { id: "alr_1" }));
+    await sendTo("alertAcknowledge", { params: { id: "alr/1" }, body: { note: "seen" } });
+    expect(asked[0]).toEqual({ url: "/api/alerts/alr%2F1/acknowledge", method: "POST", body: { note: "seen" } });
   });
 });
 
@@ -115,11 +112,8 @@ describe("detections", () => {
     expect(filterCount(f)).toBe(3);
   });
 
-  it("an empty or null query value is left out of the address serve asks", async () => {
-    const f = vi.fn(async (_url: string) => answer(200, { detections: [] }));
-    vi.stubGlobal("fetch", f);
-    await serve("detections", { query: { place: "", workload: null, limit: 100 } });
-    expect(f.mock.calls[0][0]).toBe("/api/detections?limit=100");
+  it("an empty or null query value is left out of the address asked", () => {
+    expect(securityPath("detections", { query: { place: "", workload: null, limit: 100 } })).toBe("/api/detections?limit=100");
   });
 
   it("names who an alert or a detection is about, a null workload never shown as every workload", () => {
@@ -269,28 +263,27 @@ describe("the alert sweep", () => {
 
 describe("a mode change is read back", () => {
   it("says nothing when the service now states the mode asked for", async () => {
-    const f = vi.fn(async (_url: string) => answer(200, { id: "pt", screening_mode: "monitor" }));
-    vi.stubGlobal("fetch", f);
+    const asked = stubFetch(() => answer(200, { id: "pt", screening_mode: "monitor" }));
     expect(await modeNotApplied("pt", "monitor")).toBe("");
-    expect(f.mock.calls[0][0]).toBe("/api/workloads/register/pt");
+    expect(asked[0].url).toBe("/api/workloads/register/pt");
   });
 
   it("says so when the service accepted the change but did not keep it, or cannot show it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { id: "pt", screening_mode: "enforce" })));
+    stubFetch(() => answer(200, { id: "pt", screening_mode: "enforce" }));
     expect(await modeNotApplied("pt", "monitor")).toBe("The service accepted the change but still states enforce for pt.");
-    vi.stubGlobal("fetch", vi.fn(async () => answer(404, { error: "this service has no address GET /api/workloads/register/pt" })));
+    stubFetch(() => answer(404, { error: "this service has no address GET /api/workloads/register/pt" }));
     expect(await modeNotApplied("pt", "monitor")).toMatch(/cannot show the mode/);
-    vi.stubGlobal("fetch", vi.fn(async () => answer(500, { error: "database down" })));
+    stubFetch(() => answer(500, { error: "database down" }));
     expect(await modeNotApplied("pt", "monitor")).toMatch(/could not be read back: database down/);
   });
 });
 
 describe("controls in force", () => {
   it("a path the service lists but did not judge (`unused`) is read as such, never as holding", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => answer(200, { controls: [{ id: "AF-DP-04", title: "Content screening", enforcement: { state: "partly", why: "w", facts: [
+    stubFetch(() => answer(200, { controls: [{ id: "AF-DP-04", title: "Content screening", enforcement: { state: "partly", why: "w", facts: [
       { path: "screening, applications in monitoring mode", fact: "no application", holds: true, unused: true },
       { path: "screening, attached agents", fact: "the gateway screens", holds: true },
-    ] } }] })));
+    ] } }] }));
     const read = await readControls();
     expect(read.state).toBe("ok");
     const st = read.state === "ok" ? read.byId.get("AF-DP-04")! : null;
@@ -313,7 +306,8 @@ describe("controls in force", () => {
     vi.stubGlobal("fetch", f);
     const [a, b] = await Promise.all([readControls(), readControls()]);
     expect(f).toHaveBeenCalledTimes(1);
-    expect(a).toBe(b);
+    expect(a.state === "ok" && b.state === "ok" && a.byId.get("AF-DP-04")?.state).toBe("enforced");
+    expect(b.state === "ok" && b.byId.get("AF-DP-04")?.state).toBe("enforced");
     state = "partly";
     const later = await readControls();
     expect(f).toHaveBeenCalledTimes(2);
@@ -336,55 +330,5 @@ describe("controls in force", () => {
     expect(g.absent.ids).toEqual(["AF-ID-09"]);
     for (const k of ["partly", "unknown", "not_enforced", "absent"]) expect(g[k].tone).not.toBe("ok");
     expect(g.not_enforced.tone).toBe("err");
-  });
-});
-
-describe("polling", () => {
-  afterEach(() => vi.useRealTimers());
-
-  const page = () => {
-    let fn: (() => void) | null = null;
-    const p = {
-      hidden: false,
-      addEventListener: (_t: "visibilitychange", f: () => void) => (fn = f),
-      removeEventListener: () => (fn = null),
-      flip(hidden: boolean) {
-        this.hidden = hidden;
-        fn?.();
-      },
-      listening: () => fn !== null,
-    };
-    return p satisfies Visibility;
-  };
-
-  it("asks on the interval while visible, pauses while hidden, asks once on return, and stops clean", () => {
-    vi.useFakeTimers();
-    const p = page();
-    const tick = vi.fn();
-    const stop = pollWhileVisible(p, 30_000, tick);
-    vi.advanceTimersByTime(60_000);
-    expect(tick).toHaveBeenCalledTimes(2);
-    p.flip(true);
-    vi.advanceTimersByTime(120_000);
-    expect(tick).toHaveBeenCalledTimes(2);
-    p.flip(false);
-    expect(tick).toHaveBeenCalledTimes(3);
-    vi.advanceTimersByTime(30_000);
-    expect(tick).toHaveBeenCalledTimes(4);
-    stop();
-    expect(p.listening()).toBe(false);
-    vi.advanceTimersByTime(90_000);
-    expect(tick).toHaveBeenCalledTimes(4);
-  });
-
-  it("does nothing for an interval of zero, and starts paused on a hidden page", () => {
-    vi.useFakeTimers();
-    const tick = vi.fn();
-    pollWhileVisible(page(), 0, tick);
-    const hidden = page();
-    hidden.hidden = true;
-    pollWhileVisible(hidden, 30_000, tick);
-    vi.advanceTimersByTime(120_000);
-    expect(tick).not.toHaveBeenCalled();
   });
 });

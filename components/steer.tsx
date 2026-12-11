@@ -104,7 +104,7 @@ export function SteerPanel({ runId, atGate = false }: { runId: string; /** The r
               ? "Asked. A hold cannot be withdrawn."
               : atGate
                 ? "After this gate, the next write-level tool call waits for a person."
-                : "The next tool call at or above write waits for a person."}
+                : "The next tool call at or above write waits for a person, even if no gate names it."}
           </span>
         </span>
         <Button size="sm" variant="solid" tone="warn" permission="run" className="shrink-0" loading={busy === "hold"} disabled={held || busy !== null} onClick={() => send("hold", { hold_at_next_gate: true }, "Hold on the next write")}>

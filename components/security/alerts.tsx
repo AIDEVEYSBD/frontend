@@ -10,24 +10,29 @@ import {
   alertActs,
   sweepLine,
   alertDetailOf,
+  alertListOf,
   alertRulesOf,
-  alertsOf,
   changedRules,
+  detectionWhom,
+  emptyLine,
+  readOr,
   resetRule,
   ruleProblem,
-  serve,
+  securityPath,
+  sendTo,
   type Alert,
+  type AlertDetail,
   type AlertRule,
-  type Served,
 } from "@/lib/api/security-ui";
+import { useResource, type Resource } from "@/components/shell/resource";
+import { useMutation } from "@/components/shell/mutation";
 import { stamp } from "@/lib/when";
 import { Button, Mono, Status, Tag } from "../ui";
 import { Pick } from "../select";
 import { Switch, Textarea } from "../forms";
 import { DrillModal } from "../drill";
-import { Failure } from "../pending";
 import { DetectionModal } from "./detections";
-import { LIST_POLL_MS, SecurityHeader, SecurityPage, ServedFailure, UnavailableNote, useServed } from "./area";
+import { FailureLine, LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
 import type { Detection } from "@/lib/api/security-ui";
 
 /**
@@ -46,28 +51,49 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
+const readAlerts = readOr(alertListOf, "GET /api/alerts", "a list of alerts");
+const readRules = readOr(alertRulesOf, "GET /api/alerts/rules", "a list of rules");
+const readAlert = readOr(alertDetailOf, "GET /api/alerts/{id}", "an alert");
+
+/**
+ * One view of the alerts list. Each view is its own address, so switching views shows the new view as loading until
+ * its answer lands, never the previous view's rows as if they were the new one's.
+ */
+export function useAlertList(view: View, pollMs = LIST_POLL_MS): Resource<{ alerts: Alert[]; scoped: boolean | null }> {
+  return useResource(securityPath("alerts", { query: { state: view } }), readAlerts, { pollMs });
+}
+
+/** What a sweep answered, in one line. */
+function sweepSaid(got: { opened?: unknown[]; updated?: unknown[]; skipped?: unknown } | null): string {
+  const opened = Array.isArray(got?.opened) ? got.opened.length : null;
+  const updated = Array.isArray(got?.updated) ? got.updated.length : null;
+  const skipped = typeof got?.skipped === "string" && got.skipped ? got.skipped : "";
+  return sweepLine(opened, updated, skipped);
+}
+
 export function Alerts() {
   const [view, setView] = useState<View>("active");
   const [open, setOpen] = useState<string | null>(null);
   const [act, setAct] = useState<{ alert: Alert; kind: "acknowledge" | "resolve" } | null>(null);
   const [editing, setEditing] = useState<AlertRule | null>(null);
   // Both lists are asked again on the list interval; the rules not while one is being edited against them.
-  const alerts = useServed<unknown>("alerts", { state: view }, {}, LIST_POLL_MS);
-  const rules = useServed<unknown>("alertRules", {}, {}, editing ? 0 : LIST_POLL_MS);
-  const [sweep, setSweep] = useState<{ busy: boolean; said: string; failed: Served<unknown> | null }>({ busy: false, said: "", failed: null });
+  const alerts = useAlertList(view);
+  const rules = useResource(securityPath("alertRules"), readRules, { pollMs: editing ? 0 : LIST_POLL_MS });
+  const sweep = useMutation(() => sendTo<{ opened?: unknown[]; updated?: unknown[]; skipped?: unknown }>("alertsEvaluate"));
+  const [said, setSaid] = useState("");
 
-  const list = alerts.served?.state === "ok" ? alertsOf(alerts.served.data) : null;
-  const ruleList = rules.served?.state === "ok" ? alertRulesOf(rules.served.data) : null;
+  const list = alerts.status === "ready" ? (alerts.data?.alerts ?? null) : null;
+  const ruleList = rules.status === "ready" ? (rules.data ?? null) : null;
 
-  const evaluate = async () => {
-    setSweep({ busy: true, said: "", failed: null });
-    const got = await serve<{ opened?: unknown[]; updated?: unknown[]; skipped?: unknown }>("alertsEvaluate");
-    if (got.state !== "ok") return setSweep({ busy: false, said: "", failed: got });
-    const opened = Array.isArray(got.data?.opened) ? got.data.opened.length : null;
-    const updated = Array.isArray(got.data?.updated) ? got.data.updated.length : null;
-    const skipped = typeof got.data?.skipped === "string" && got.data.skipped ? got.data.skipped : "";
-    setSweep({ busy: false, said: sweepLine(opened, updated, skipped), failed: null });
-    alerts.reload();
+  const evaluate = () => {
+    setSaid("");
+    sweep.run(undefined).then(
+      (got) => {
+        setSaid(sweepSaid(got));
+        alerts.reload();
+      },
+      () => {},
+    );
   };
 
   return (
@@ -76,11 +102,11 @@ export function Alerts() {
         page="alerts"
         actions={
           <>
-            {sweep.said && <span className="text-[11.5px] text-dim">{sweep.said}</span>}
+            {said && <span className="text-[11.5px] text-dim">{said}</span>}
             <Button size="sm" variant="solid" tone="neutral" onClick={() => (alerts.reload(), rules.reload())}>
               Refresh
             </Button>
-            <Button size="sm" variant="solid" tone="ink" permission="configure" loading={sweep.busy} disabled={alerts.served?.state === "unavailable"} onClick={evaluate} title="Count the rules' windows now instead of waiting for the next sweep">
+            <Button size="sm" variant="solid" tone="ink" permission="configure" loading={sweep.pending} disabled={alerts.status === "unavailable"} onClick={evaluate} title="Count the rules' windows now instead of waiting for the next sweep">
               Check rules now
             </Button>
           </>
@@ -88,8 +114,7 @@ export function Alerts() {
       >
         Raised when a family&apos;s detections reach its rule, monitored ones included.
       </SecurityHeader>
-      {sweep.failed && sweep.failed.state === "unavailable" && <UnavailableNote door={sweep.failed.door} status={sweep.failed.status} />}
-      {sweep.failed && sweep.failed.state === "error" && <Failure what="The rules could not be checked" message={sweep.failed.message} />}
+      <FailureLine error={sweep.error} />
 
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Alerts">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
@@ -110,14 +135,12 @@ export function Alerts() {
             ))}
           </span>
         </div>
-        {!alerts.served && <p className="px-4 py-4 text-[12px] text-faint">Reading alerts…</p>}
-        {alerts.served && alerts.served.state !== "ok" && (
+        {alerts.status !== "ready" && (
           <div className="p-3">
-            <ServedFailure served={alerts.served} what="Alerts" />
+            <ReadState resource={alerts} what="Alerts" />
           </div>
         )}
-        {alerts.served?.state === "ok" && !list && <div className="p-3"><Failure message="GET /api/alerts answered without a list of alerts" what="Alerts could not be read" /></div>}
-        {list && list.length === 0 && <p className="px-4 py-5 text-[12px] text-dim">{view === "resolved" ? "No alert has been resolved." : "No alert is open."}</p>}
+        {list && list.length === 0 && <p className="px-4 py-5 text-[12px] text-dim">{emptyLine(alerts.data?.scoped, view === "resolved" ? "No alert has been resolved." : "No alert is open.")}</p>}
         {list && list.length > 0 && (
           <ul className="flex flex-col">
             {list.map((a) => {
@@ -125,7 +148,7 @@ export function Alerts() {
               return (
                 <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5 last:border-0">
                   <Tag tone={SEVERITY_TONE[a.severity ?? ""] ?? "neutral"}>{a.severity ?? "severity not stated"}</Tag>
-                  <button type="button" onClick={() => setOpen(a.id)} aria-haspopup="dialog" className="focusable flex min-w-0 grow basis-[320px] flex-col rounded-sm text-left hover:underline">
+                  <button type="button" onClick={() => setOpen(a.id)} aria-haspopup="dialog" className="focusable flex min-w-0 grow basis-[320px] flex-col rounded-sm bg-surface text-left hover:underline">
                     <span className="text-[12.5px] font-medium text-fg">{a.label}</span>
                     <span className="text-[11px] text-faint">
                       {a.whom} · {countLine(a)} · last {stamp(a.lastAt) || "—"}
@@ -154,13 +177,11 @@ export function Alerts() {
           <span className="text-[13px] font-semibold">Alert rules</span>
           <span className="text-[11.5px] text-faint">One per family; detections in both modes count.</span>
         </div>
-        {!rules.served && <p className="px-4 py-4 text-[12px] text-faint">Reading the rules…</p>}
-        {rules.served && rules.served.state !== "ok" && (
+        {rules.status !== "ready" && (
           <div className="p-3">
-            <ServedFailure served={rules.served} what="Alert rules" />
+            <ReadState resource={rules} what="Alert rules" />
           </div>
         )}
-        {rules.served?.state === "ok" && !ruleList && <div className="p-3"><Failure message="GET /api/alerts/rules answered without a list of rules" what="Alert rules could not be read" /></div>}
         {ruleList && ruleList.length === 0 && <p className="px-4 py-5 text-[12px] text-dim">The service lists no alert rule.</p>}
         {ruleList && ruleList.length > 0 && (
           <div className="overflow-x-auto">
@@ -230,9 +251,8 @@ const countLine = (a: Alert): string =>
 
 /** One alert with its history and the latest detections counted for it (GET /api/alerts/{id}). */
 function AlertModal({ id, onClose, onAct }: { id: string; onClose: () => void; onAct: (a: Alert, kind: "acknowledge" | "resolve") => void }) {
-  const { served } = useServed<unknown>("alert", {}, { id }, LIST_POLL_MS);
-  const [detection, setDetection] = useState<Detection | null>(null);
-  const a = served?.state === "ok" ? alertDetailOf(served.data) : null;
+  const alert = useResource(securityPath("alert", { params: { id } }), readAlert, { pollMs: LIST_POLL_MS });
+  const a = alert.status === "ready" ? (alert.data ?? null) : null;
   const acts = alertActs(a?.state ?? null);
   return (
     <DrillModal
@@ -259,13 +279,20 @@ function AlertModal({ id, onClose, onAct }: { id: string; onClose: () => void; o
         )
       }
     >
-      {!served && <p className="px-4 py-4 text-[12px] text-faint">Reading the alert…</p>}
-      {served && served.state !== "ok" && (
+      {alert.status !== "ready" && (
         <div className="p-3">
-          <ServedFailure served={served} what="The alert" />
+          <ReadState resource={alert} what="The alert" />
         </div>
       )}
-      {a && (
+      {a && <AlertBody a={a} />}
+    </DrillModal>
+  );
+}
+
+/** What an alert's modal shows: its counts, its history and the latest detections counted, each opening in its own modal. */
+export function AlertBody({ a }: { a: AlertDetail }) {
+  const [detection, setDetection] = useState<Detection | null>(null);
+  return (
         <>
           <p className="border-b border-line px-4 py-2.5 text-[12px] text-dim">
             {countLine(a)} · first {stamp(a.firstAt) || "—"} · last {stamp(a.lastAt) || "—"}
@@ -295,38 +322,30 @@ function AlertModal({ id, onClose, onAct }: { id: string; onClose: () => void; o
               <ul className="flex flex-col pt-1">
                 {a.detections.map((d) => (
                   <li key={d.id}>
-                    <button type="button" onClick={() => setDetection(d)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-2 rounded-sm py-1 text-left text-[12px] hover:bg-raise/50">
+                    <button type="button" onClick={() => setDetection(d)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-2 rounded-sm bg-surface py-1 text-left text-[12px] hover:bg-raise/50">
                       <span className="tnum text-faint">{stamp(d.at) || "—"}</span>
                       <Mono className="text-[11px] text-fg">{d.control}</Mono>
                       <span className="text-dim">{d.action}</span>
-                      <span className="text-faint">{d.workload}</span>
+                      <span className="text-faint">{detectionWhom(d.workload)}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
           </div>
+          {detection && <DetectionModal d={detection} onClose={() => setDetection(null)} />}
         </>
-      )}
-      {detection && <DetectionModal d={detection} onClose={() => setDetection(null)} />}
-    </DrillModal>
   );
 }
 
 /** Acknowledge or resolve an alert, with an optional note. */
-function AlertActDialog({ alert, kind, onClose, onDone }: { alert: Alert; kind: "acknowledge" | "resolve"; onClose: () => void; onDone: () => void }) {
+export function AlertActDialog({ alert, kind, onClose, onDone }: { alert: Alert; kind: "acknowledge" | "resolve"; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<Served<unknown> | null>(null);
+  const act = useMutation((said: string) => sendTo(kind === "acknowledge" ? "alertAcknowledge" : "alertResolve", { params: { id: alert.id }, body: said ? { note: said } : {} }));
+  const busy = act.pending;
   const tooLong = note.length > NOTE_MAX;
-  const go = async () => {
-    setBusy(true);
-    setFailed(null);
-    const got = await serve<unknown>(kind === "acknowledge" ? "alertAcknowledge" : "alertResolve", { params: { id: alert.id }, body: note.trim() ? { note: note.trim() } : {} });
-    setBusy(false);
-    if (got.state === "ok") onDone();
-    else setFailed(got);
-  };
+  // The service's own sentence on a refusal (409: already acknowledged or resolved by someone else; 403: the permission it names).
+  const go = () => act.run(note.trim()).then(onDone, () => {});
   return (
     <DrillModal title={`${kind === "acknowledge" ? "Acknowledge" : "Resolve"}: ${alert.label}`} subtitle={`${alert.whom} · ${countLine(alert)}`} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -336,8 +355,7 @@ function AlertActDialog({ alert, kind, onClose, onDone }: { alert: Alert; kind: 
           <Textarea value={note} onChange={setNote} rows={3} invalid={tooLong} aria-label="Note" />
           <span className={`tnum text-[10.5px] ${tooLong ? "text-err" : "text-faint"}`}>{note.length}/{NOTE_MAX}</span>
         </label>
-        {failed?.state === "unavailable" && <UnavailableNote door={failed.door} status={failed.status} />}
-        {failed?.state === "error" && <Failure inline message={failed.message} />}
+        <FailureLine error={act.error} />
         <span className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
             Cancel
@@ -357,8 +375,8 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
   const alwaysOn = ALWAYS_ON_FAMILIES.has(rule.family);
   const [threshold, setThreshold] = useState(rule.threshold === null ? "" : String(rule.threshold));
   const [windowMin, setWindowMin] = useState(rule.windowMin === null ? "" : String(rule.windowMin));
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<Served<unknown> | null>(null);
+  const saving = useMutation((b: Record<string, unknown>) => sendTo("alertRulesSave", { body: b }));
+  const busy = saving.pending;
   const edited: AlertRule = { ...draft, threshold: threshold.trim() === "" ? null : Number(threshold), windowMin: windowMin.trim() === "" ? null : Number(windowMin) };
   const problem = ruleProblem(edited);
   const body = changedRules([edited], stored);
@@ -369,14 +387,7 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
     setThreshold(r.threshold === null ? "" : String(r.threshold));
     setWindowMin(r.windowMin === null ? "" : String(r.windowMin));
   };
-  const save = async () => {
-    setBusy(true);
-    setFailed(null);
-    const got = await serve<unknown>("alertRulesSave", { body });
-    setBusy(false);
-    if (got.state === "ok") onSaved();
-    else setFailed(got);
-  };
+  const save = () => saving.run(body).then(onSaved, () => {});
   return (
     <DrillModal title={`Alert rule: ${rule.label}`} subtitle="Detections in monitor mode count the same as in enforce mode." size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -405,8 +416,7 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
         </div>
         {draft.enabled === false && <span className="text-[11.5px] text-warn">Off: detections of this family are still recorded, but no alert opens.</span>}
         {problem && <span className="text-[11.5px] text-err">{problem}</span>}
-        {failed?.state === "unavailable" && <UnavailableNote door={failed.door} status={failed.status} />}
-        {failed?.state === "error" && <Failure inline message={failed.message} />}
+        <FailureLine error={saving.error} />
         <span className="flex flex-wrap items-center justify-end gap-2">
           {rule.defaults && (
             <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={reset}>

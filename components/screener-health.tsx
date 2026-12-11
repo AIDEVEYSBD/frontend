@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ask, type Answer } from "@/lib/api/pending";
-import { AnswerFailure } from "./pending";
+import { securityPath } from "@/lib/api/security-ui";
+import { useResource, type Resource } from "@/components/shell/resource";
+import { ReadState } from "./security/area";
 import { Status } from "./ui";
 
 /**
@@ -25,19 +25,20 @@ interface Health {
 
 const LABEL: Record<string, string> = { platform: "the platform's own screener", model_armor: "Google Model Armor" };
 
-/** `tick`: a change asks again (the watch page polls it), keeping the last answer on screen until the new one lands. */
-export function ScreenerHealthLine({ tick = 0 }: { tick?: number }) {
-  const [answer, setAnswer] = useState<Answer<Health> | null>(null);
-  useEffect(() => {
-    let live = true;
-    void ask<Health>("screenerHealth").then((a) => live && setAnswer(a));
-    return () => {
-      live = false;
-    };
-  }, [tick]);
-  if (!answer) return null;
-  if (answer.state !== "ok") return <AnswerFailure answer={answer} what="The screener's health could not be read" />;
-  const h = answer.data ?? {};
+/**
+ * The screener's health, read through the shell's `useResource`: every `pollMs` while the tab is visible, keeping the
+ * last answer on screen while it asks again, and never again on the clock once the address answers that it is not
+ * served on this service (console-ia section 4).
+ */
+export function useScreenerHealth(pollMs = 0): Resource<Health> {
+  return useResource<Health>(securityPath("screenerHealth"), (b) => (b && typeof b === "object" ? (b as Health) : {}), { pollMs });
+}
+
+export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
+  const health = useScreenerHealth(pollMs);
+  if (health.status === "loading") return null;
+  if (health.status !== "ready" || !health.data) return <ReadState resource={health} what="The screener's health" />;
+  const h = health.data;
   const d = h.detail ?? {};
   const why = [d.self_check, d.detail].find((x): x is string => typeof x === "string" && x !== "") ?? "";
   const lat = h.latency ?? {};

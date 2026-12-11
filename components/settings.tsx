@@ -1,17 +1,19 @@
 "use client";
-import { errorText } from "@/lib/api/client";
+import { getJson, isAbort, sendJson, type ApiError } from "@/lib/api/client";
 
 import { PanelFailure, announceConfig } from "./providers";
 import type { DataClass } from "@/lib/api/pending";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Status } from "./ui";
+import { Button, Status, useGate } from "./ui";
 import { Checkbox, Input, Segmented } from "./forms";
 import { Pick } from "./select";
 import { Cross, Row, Text } from "./builder/controls";
 import { listVault, removeVaultKey, setVaultKey } from "@/lib/api/l2";
-import { useDoorOff } from "@/lib/use-doors";
 import { DrillModal } from "./drill";
+
+/** A failed read or write as one sentence: the service's own (with its status and address), else the reader's. */
+const failureText = (e: ApiError | Error): string => ("text" in e ? e.text : e.message);
 
 /**
  * The bodies of two of Configuration's panels (components/configuration.tsx):
@@ -115,6 +117,8 @@ function vaultKeyOf(v: unknown): VaultKey | null {
 
 /** `onChanged` tells the page a write went through, so its own figures (the facts) are read again. */
 export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
+  /** Offer, tier and price change the deployment: without `configure` they are drawn read-only with the reason (QJ-F7). */
+  const gate = useGate("configure");
   const [catalogue, setCatalogue] = useState<CatalogueModel[] | null>(null);
   const [catalogueError, setCatalogueError] = useState("");
   /** Whether the deployment has any model endpoint to list (`connected` in `GET /api/models`). Without one there is nothing to browse, which is not a failed read. */
@@ -139,50 +143,40 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   const queued = useRef<Config | null>(null);
 
   const reloadConfig = useCallback(() => {
-    fetch("/api/config")
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        // A refusal or a fault answers without the list: the status, or the door's own words, is the reason.
-        if (!r.ok || !d || !Array.isArray(d.models)) throw new Error(errorText(d, r, "GET", "/api/config"));
+    // Through the shell's client: an identical read in flight (another panel's) is shared, not sent twice.
+    getJson<Config>("/api/config", {
+      read: (d) => {
+        if (!d || typeof d !== "object" || !Array.isArray((d as Config).models)) throw new Error("GET /api/config answered without the list of models");
         return d as Config;
-      })
+      },
+    })
       .then((d) => {
         setUnread("");
         setConfig(d);
       })
-      // The list was not read: nothing is counted and nothing is said to be offered or not.
-      .catch((e) => setUnread((e as Error).message));
+      // The list was not read: nothing is counted and nothing is said to be offered or not. A page change is no failure.
+      .catch((e: ApiError | Error) => !isAbort(e) && setUnread(failureText(e)));
   }, []);
   useEffect(() => {
     reloadConfig();
-    fetch("/api/models")
-      .then(async (r) => {
-        // A page (a proxy's 502, Next's own 404) is no answer and no message: the status alone is the reason.
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d) throw new Error(errorText(d, r, "GET", "/api/models"));
-        return d;
-      })
+    getJson<{ models?: CatalogueModel[]; connected?: boolean; error?: unknown; errors?: unknown }>("/api/models")
       .then((d) => {
         if (d.error) setCatalogueError(String(d.error));
         setConnected(d.connected !== false);
         setListErrors(d.errors && typeof d.errors === "object" ? Object.fromEntries(Object.entries(d.errors as Record<string, unknown>).map(([k, v]) => [k, String(v)])) : {});
         setCatalogue(d.models ?? []);
       })
-      .catch((e) => {
-        setCatalogueError((e as Error).message);
+      .catch((e: ApiError | Error) => {
+        if (isAbort(e)) return;
+        setCatalogueError(failureText(e));
         setCatalogue([]);
       });
-    fetch("/api/models/prices")
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d) throw new Error(errorText(d, r, "GET", "/api/models/prices"));
-        return d;
-      })
+    getJson<{ prices?: unknown; error?: unknown }>("/api/models/prices")
       .then((d) => {
         setListPrices(d.prices && typeof d.prices === "object" ? (d.prices as Record<string, ListPrice>) : {});
         setListPricesError(d.error ? String(d.error) : "");
       })
-      .catch((e) => setListPricesError((e as Error).message));
+      .catch((e: ApiError | Error) => !isAbort(e) && setListPricesError(failureText(e)));
   }, [reloadConfig]);
 
   const chosen = useMemo(() => new Set((config?.models ?? []).map((m) => m.id)), [config]);
@@ -231,22 +225,17 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
       try {
         // Drain: whatever was queued while a write was in flight goes next, and only the latest.
         while (next) {
-          const res = await fetch("/api/config", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(next),
-          });
-          if (res.ok) {
+          try {
+            await sendJson("POST", "/api/config", next);
             setRefused("");
             setSavedTick(true);
             setTimeout(() => setSavedTick(false), 1200);
             onChanged?.();
             // The Providers panel counts the offered models of each endpoint.
             announceConfig();
-          } else {
-            // A refusal leaves the stored list as it was: say why, and show what is stored again.
-            const d = await res.json().catch(() => null);
-            setRefused(String(d?.error ?? `the server answered ${res.status}`));
+          } catch (e) {
+            // A refusal (or no answer) leaves the stored list as it was: say why, and show what is stored again.
+            setRefused(failureText(e as ApiError | Error));
             if (!queued.current) reloadConfig();
           }
           next = queued.current;
@@ -262,10 +251,12 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   /** `next` is what the panel shows from now on; `sent` is the part of it that is posted, the whole of it unless said otherwise. */
   const save = useCallback(
     (next: Config, sent: Config = next) => {
+      // Never auto-send a change this person may not make (it would only come back 403 "not saved").
+      if (gate.off) return;
       setConfig(next);
       void push(sent);
     },
-    [push],
+    [push, gate.off],
   );
 
   const toggle = (m: CatalogueModel) => {
@@ -326,6 +317,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <>
+      {gate.off && gate.why && (
+        <p className="border-b border-line px-4 py-2 text-[11.5px] text-faint" data-gate="configure">
+          {gate.why}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2">
         <span className="block w-64 max-w-full">
           <Text value={query} onChange={setQuery} placeholder="Search the catalogue" aria-label="Search the catalogue" />
@@ -367,7 +363,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
       ))}
       {listPricesError && (
         <p className="line-clamp-1 border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] break-words text-warn" title={listPricesError}>
-          <span className="font-medium">Google's price list could not be read.</span> {listPricesError}
+          <span className="font-medium">Google&rsquo;s price list could not be read.</span> {listPricesError}
         </p>
       )}
       {lastGuard && <p className="border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] text-warn">At least one model must stay offered.</p>}
@@ -389,7 +385,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
               {/* Identity and price on one line; long catalogue names truncate
                   rather than push anything past the panel edge. */}
               <div className="flex min-w-0 items-center gap-3">
-                <Checkbox checked={on} onChange={() => toggle(m)} aria-label={`Offer ${m.label}`} />
+                <Checkbox checked={on} onChange={() => toggle(m)} aria-label={`Offer ${m.label}`} disabled={gate.off} />
                 <div className="flex min-w-0 grow flex-col">
                   <span className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-fg" title={m.label}>
                     <span className="min-w-0 truncate">{m.label}</span>
@@ -461,6 +457,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                   <div className="w-32">
                     <Pick
                       aria-label={`Tier of ${m.label}`}
+                      disabled={gate.off}
                       value={offered.class ?? "medium"}
                       onChange={(v) => save({ ...config, models: config.models.map((x) => (x.id === m.id ? { ...x, class: v as ModelClass } : x)) })}
                       options={MODEL_CLASSES.map((c) => ({ value: c, label: c }))}
@@ -477,6 +474,8 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                         step="0.01"
                         value={offered[k] ?? ""}
                         placeholder="unpriced"
+                        disabled={gate.off}
+                        title={gate.off ? gate.why : undefined}
                         onChange={(e) =>
                           save({
                             ...config,
@@ -544,8 +543,8 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
-  const setDoor = useDoorOff("POST", "/api/vault");
-  const removeDoor = useDoorOff("DELETE", "/api/vault");
+  // No separate check of which vault doors are built (GET /api/doors, one more first-load request): the list read
+  // above answered, so the vault is served; a write it refuses says why in the dialog or the row.
 
   const refresh = useCallback(() => {
     listVault()
@@ -597,7 +596,7 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
           </>
         )}
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={setDoor.off} title={setDoor.why} onClick={() => setAdding(true)}>
+        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setAdding(true)}>
           Add a key
         </Button>
       </div>
@@ -633,7 +632,7 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
             </Row>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!name.trim() || !value || setDoor.off} title={setDoor.why}>
+            <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!name.trim() || !value}>
               Add key
             </Button>
             <Button
@@ -684,8 +683,6 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
                 tone="err"
                 className="shrink-0"
                 permission="configure"
-                disabled={removeDoor.off}
-                title={removeDoor.why}
                 loading={removing === k.name}
                 onClick={async () => {
                   if (confirming !== k.name) {

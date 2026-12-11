@@ -1,9 +1,9 @@
 "use client";
-import { errorText } from "@/lib/api/client";
+import { getJson, sendJson } from "@/lib/api/shell";
 import { Failure } from "./pending";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Mono, Status, TableScroll } from "./ui";
 import { PageHeader } from "./section";
 import { CAT } from "./charts";
@@ -13,6 +13,9 @@ import { Field } from "./forms";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
 import { WindowPick, type Win } from "./window-pick";
+import { emptyLine, saveModelSettings, tooSmallUsd, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
+import { SentForApprovalLine } from "./security/sent-for-approval";
+import { ToolSpendButton } from "./security/tool-spend";
 
 /**
  * Costs: what model calls cost, from the cost recorded with every call.
@@ -72,6 +75,10 @@ interface Spend {
   by_application: (Figures & { application: string })[];
   by_person: (Figures & { sub: string; name: string; email: string })[];
   by_team: (Figures & { team: string; label: string })[];
+  /** Every call under the workload it was made for; `workload` null for Saros's own calls made for none (api/catalogue.md "Wave 2: costs"). Absent from a service that does not split spend this way. */
+  by_workload?: (Figures & { kind: "agent" | "application" | null; workload: string | null; label: string })[];
+  /** Every call under its workload's business unit; `business_unit` null for "no business unit". Absent from a service that does not split spend this way. */
+  by_business_unit?: (Figures & { business_unit: string | null; label: string })[];
   series: { bucket: "hour" | "day"; points: Point[] };
   runs: Reconciled;
 }
@@ -79,14 +86,31 @@ interface Spend {
 interface BudgetState { budget_usd: number; period: Period; since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null }
 /** A period budget. `spent_usd` is null when calls were made and none was priced; `remaining_usd` and `exceeded` are null when unpriced calls leave them unknown, and `unknown_why` says why. */
 interface BudgetRow { scope: "deployment" | "use_case"; key: string; amount_usd: number; period: Period; spent_usd: number | null; remaining_usd: number | null; exceeded?: boolean | null; since: string; unpriced_calls: number; unknown_why?: string | null; set_by: { name?: string; email?: string; sub?: string } | null; set_at: string }
-interface Data { now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
+interface Data { scoped?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
 interface PlanStep extends Figures { agent: string; node: string; models: string[]; elsewhere: { model: string; label: string; cost_usd: number; difference_usd: number | null; cleared?: boolean | null; why?: string }[] }
 interface Planning { steps: PlanStep[]; unpriced_models: string[]; could_take_it: { built: boolean; why: string }; basis: string }
 interface UseCase { name: string; workload: string }
 
 /* ═══════════════════ formatting ═══════════════════ */
 
-const fmtUsd = (c: number) => (c === 0 ? "$0.00" : Math.abs(c) < 0.01 ? `$${c.toFixed(6).replace(/0+$/, "")}` : Math.abs(c) < 100 ? `$${c.toFixed(2)}` : `$${Math.round(c).toLocaleString("en-GB")}`);
+/** Whether the answer is cut to the principal's scope (`scoped`, contracts/16 §6, additive): null while the service does not say. */
+export const scopedOf = (d: { scoped?: unknown }): boolean | null => (typeof d.scoped === "boolean" ? d.scoped : null);
+
+/** The Models and routing page (components/security/catalogue.tsx), reached from Costs' routing card. */
+export const CATALOGUE_PAGE = "/finops/catalogue";
+
+/** Dollars as the API states them: below $100 every priced digit is kept (to six places, zeros past the cents dropped), so $0.015 never reads as $0.01. */
+export const fmtUsd = (c: number) => {
+  if (c === 0) return "$0.00";
+  // The sign goes before the dollar sign ("−$0.50"); an amount too small for six places is said to be so, never "$0.00".
+  const sign = c < 0 ? "−" : "";
+  const a = Math.abs(c);
+  const small = tooSmallUsd(c);
+  if (small) return small;
+  if (a >= 100) return `${sign}$${Math.round(a).toLocaleString("en-GB")}`;
+  const [whole, frac] = a.toFixed(6).split(".");
+  return `${sign}$${whole}.${frac.replace(/0+$/, "").padEnd(2, "0")}`;
+};
 /** A group's cost: its priced sum, or "no price set" when it has calls and none was priced. */
 const groupCost = (f: Pick<Figures, "cost_usd" | "calls">) => (f.cost_usd === null ? (f.calls ? "no price set" : "$0.00") : fmtUsd(f.cost_usd));
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
@@ -111,20 +135,60 @@ function addsUp(rows: Figures[], totals: Figures): { ok: boolean; cost: number; 
   return { ok, cost, calls, unpriced };
 }
 
+/** A read through shell's layer (shared with an identical read in flight). A refusal, a 501 or a proxy's page is its ApiError; an empty body or a 2xx carrying an error is a failed read too, never an answer to draw. */
 async function read<T>(path: string): Promise<T> {
-  const r = await fetch(path);
-  const d = (await r.json().catch(() => null)) as T | null;
-  // A refusal, a 501, an empty body or a page (a proxy's 502) is a failed read, never an answer to draw.
-  if (!r.ok || !d || (d as Rec).error) throw new Error(errorText(d, r, "GET", path));
+  const d = await getJson<T | null>(path);
+  if (!d || typeof d !== "object" || (d as Rec).error) throw new Error(typeof (d as Rec | null)?.error === "string" ? String((d as Rec).error) : `GET ${path.split("?")[0]} answered with no record.`);
   return d;
 }
 
-/** A write's answer: the body on success, else the service's own reason. */
+/** A write's answer through shell's layer: the body on success, else the service's own reason (its ApiError). */
 async function write(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<Rec> {
-  const r = await fetch(path, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const d = (await r.json().catch(() => null)) as Rec | null;
-  if (!r.ok || !d) throw new Error(errorText(d, r, method, path));
+  const d = await sendJson<Rec | null>(method, path, body);
+  if (!d || typeof d !== "object") throw new Error(`${method} ${path.split("?")[0]} answered with no record.`);
   return d;
+}
+
+/** The KPI band: spend, calls with no price set (the service's count, never 0 while unpriced calls exist), calls, tokens, the run check and the budget. */
+export function SpendBand({ s, d, callsIn, onDrill }: { s: Spend; d: Data; callsIn: Call[]; onDrill: (o: Open) => void }) {
+  const setDrill = onDrill;
+  const gatewayCalls = s.by_source.find((x) => x.source === "gateway")?.calls ?? 0;
+  const runCalls = s.by_source.find((x) => x.source === "run")?.calls ?? 0;
+  const serviceCalls = s.by_source.find((x) => x.source === "service")?.calls ?? 0;
+  return (
+    <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
+      <div data-hue="green" className="flex min-h-9 flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5">
+        <span className="text-[12px] font-semibold">Spend · {s.window}</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+        <Kpi label="Spend" value={groupCost(s.totals)} sub={`${plural(s.totals.priced_calls, "priced call")}${s.since ? ` since ${when(s.since)}` : ""}`} 
+          onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, subtitle: "Every recorded call, newest first.", rows: [...callsIn].reverse() })} />
+        <Kpi label="No price set" value={s.totals.unpriced_calls.toLocaleString("en-GB")} sub={s.totals.unpriced_calls ? `calls on ${s.totals.unpriced_models.join(", ")}` : "every call was priced"} tone={s.totals.unpriced_calls ? "warn" : undefined}
+          onOpen={() => setDrill({ kind: "calls", title: "Calls with no price set", subtitle: "Setting a price later does not price them.", rows: callsIn.filter((c) => c.unpriced).reverse() })} />
+        <Kpi label="Model calls" value={s.totals.calls.toLocaleString("en-GB")} sub={`${plural(runCalls, "run call")} · ${plural(gatewayCalls, "gateway call")} · ${plural(serviceCalls, "service call")}`}
+          onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, rows: [...callsIn].reverse() })} />
+        <Kpi label="Tokens" value={fmtTokens(s.totals.tokens_in + s.totals.tokens_out)} sub={`${fmtTokens(s.totals.tokens_in)} in · ${fmtTokens(s.totals.tokens_out)} out`}
+          onOpen={() => setDrill({ kind: "calls", title: "Calls by tokens", rows: [...callsIn].sort((a, b) => b.in + b.out - (a.in + a.out)) })} />
+        <Kpi label="Runs checked" value={`${s.runs.agree} of ${s.runs.runs}`} sub={s.runs.differ.length ? `${plural(s.runs.differ.length, "run")} whose calls do not add up` : "each run's calls add up to its cost"} tone={s.runs.differ.length ? "err" : undefined}
+          onOpen={() => setDrill({ kind: "check" })} />
+        <Kpi
+          label={d.budgetState ? `Budget · last ${d.budgetState.period}` : "Budget"}
+          value={d.budgetState ? (d.budgetState.used === null ? "unknown" : `${Math.round(d.budgetState.used * 100)}%`) : "not set"}
+          sub={
+            d.budgetState
+              ? d.budgetState.exceeded === true
+                ? "spent: new runs refused, running ones pause"
+                : d.budgetState.exceeded === null
+                  ? "what was spent is not known"
+                  : `${d.budgetState.spent === null ? "unknown" : fmtUsd(d.budgetState.spent)} of ${fmtUsd(d.budgetState.budget_usd)}`
+              : "for the deployment, set below"
+          }
+          tone={d.budgetState?.exceeded === true ? "err" : d.budgetState && (d.budgetState.exceeded === null || (d.budgetState.used ?? 0) > 0.8) ? "warn" : undefined}
+          onOpen={() => setDrill({ kind: "budget" })}
+        />
+      </div>
+    </section>
+  );
 }
 
 /* ═══════════════════ the page ═══════════════════ */
@@ -162,6 +226,8 @@ export function FinOps() {
   const d = data?.d ?? null;
   const current = data?.win === win;
   const s = d?.spend ?? null;
+  // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
+  const scoped = d ? scopedOf(d) : null;
   const now = d ? new Date(d.now).getTime() : 0;
   const since = s?.since ? new Date(s.since).getTime() : 0;
   /** The records in the window the figures were cut over: for the lists behind a figure. */
@@ -185,10 +251,6 @@ export function FinOps() {
       : null,
   );
 
-  const gatewayCalls = s?.by_source.find((x) => x.source === "gateway")?.calls ?? 0;
-  const runCalls = s?.by_source.find((x) => x.source === "run")?.calls ?? 0;
-  const serviceCalls = s?.by_source.find((x) => x.source === "service")?.calls ?? 0;
-
   return (
     <div className="min-h-full" data-hue="green">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
@@ -196,12 +258,13 @@ export function FinOps() {
           title="Costs"
           action={
             <span className="flex flex-wrap items-center gap-2">
+              <ToolSpendButton />
               <span className="text-[11px] text-faint">{d && !current ? "Reading this window…" : "Window"}</span>
               <WindowPick value={win} onChange={setWin} />
             </span>
           }
         >
-          What model calls cost, by model, agent, step, application, person and team.
+          What model calls cost, by model, workload, business unit, step, person and team.
         </PageHeader>
 
         {error && <Failure what="The costs could not be read" message={error} />}
@@ -209,38 +272,7 @@ export function FinOps() {
         {d && s && (
           <>
             {/* ── KPI band ── */}
-            <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-              <div data-hue="green" className="flex min-h-9 flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5">
-                <span className="text-[12px] font-semibold">Spend · {s.window}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-                <Kpi label="Spend" value={groupCost(s.totals)} sub={`${plural(s.totals.priced_calls, "priced call")}${s.since ? ` since ${when(s.since)}` : ""}`} 
-                  onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, subtitle: "Every recorded call, newest first.", rows: [...callsIn].reverse() })} />
-                <Kpi label="No price set" value={s.totals.unpriced_calls.toLocaleString("en-GB")} sub={s.totals.unpriced_calls ? `calls on ${s.totals.unpriced_models.join(", ")}` : "every call was priced"} tone={s.totals.unpriced_calls ? "warn" : undefined}
-                  onOpen={() => setDrill({ kind: "calls", title: "Calls with no price set", subtitle: "Setting a price later does not price them.", rows: callsIn.filter((c) => c.unpriced).reverse() })} />
-                <Kpi label="Model calls" value={s.totals.calls.toLocaleString("en-GB")} sub={`${plural(runCalls, "run call")} · ${plural(gatewayCalls, "gateway call")} · ${plural(serviceCalls, "service call")}`}
-                  onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, rows: [...callsIn].reverse() })} />
-                <Kpi label="Tokens" value={fmtTokens(s.totals.tokens_in + s.totals.tokens_out)} sub={`${fmtTokens(s.totals.tokens_in)} in · ${fmtTokens(s.totals.tokens_out)} out`}
-                  onOpen={() => setDrill({ kind: "calls", title: "Calls by tokens", rows: [...callsIn].sort((a, b) => b.in + b.out - (a.in + a.out)) })} />
-                <Kpi label="Runs checked" value={`${s.runs.agree} of ${s.runs.runs}`} sub={s.runs.differ.length ? `${plural(s.runs.differ.length, "run")} whose calls do not add up` : "each run's calls add up to its cost"} tone={s.runs.differ.length ? "err" : undefined}
-                  onOpen={() => setDrill({ kind: "check" })} />
-                <Kpi
-                  label={d.budgetState ? `Budget · last ${d.budgetState.period}` : "Budget"}
-                  value={d.budgetState ? (d.budgetState.used === null ? "unknown" : `${Math.round(d.budgetState.used * 100)}%`) : "not set"}
-                  sub={
-                    d.budgetState
-                      ? d.budgetState.exceeded === true
-                        ? "spent: new runs refused, running ones pause"
-                        : d.budgetState.exceeded === null
-                          ? "what was spent is not known"
-                          : `${d.budgetState.spent === null ? "unknown" : fmtUsd(d.budgetState.spent)} of ${fmtUsd(d.budgetState.budget_usd)}`
-                      : "for the deployment, set below"
-                  }
-                  tone={d.budgetState?.exceeded === true ? "err" : d.budgetState && (d.budgetState.exceeded === null || (d.budgetState.used ?? 0) > 0.8) ? "warn" : undefined}
-                  onOpen={() => setDrill({ kind: "budget" })}
-                />
-              </div>
-            </section>
+            <SpendBand s={s} d={d} callsIn={callsIn} onDrill={setDrill} />
 
             {/* ── over time + by model ── */}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_1fr]">
@@ -273,7 +305,7 @@ export function FinOps() {
                           </tr>
                         );
                       })}
-                      {!s.by_model.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No model call was recorded in this window.</td></tr>}
+                      {!s.by_model.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">{emptyLine(scoped, "No model call was recorded in this window.")}</td></tr>}
                     </tbody>
                   </table>
                 </TableScroll>
@@ -287,7 +319,7 @@ export function FinOps() {
                 <Groups
                   rows={s.by_person.map((p) => ({ key: p.sub, label: p.name, f: p }))}
                   totals={s.totals}
-                  empty="No model call was recorded in this window."
+                  empty={emptyLine(scoped, "No model call was recorded in this window.")}
                   onPick={(key, label) => setDrill({ kind: "runs", title: label, subtitle: "Runs this person started in the window.", rows: runsIn.filter((r) => (key ? r.owner?.sub === key : !r.owner)) })}
                 />
               </Section>
@@ -295,25 +327,28 @@ export function FinOps() {
                 <Groups
                   rows={s.by_team.map((t) => ({ key: t.team, label: t.label, f: t }))}
                   totals={s.totals}
-                  empty="No model call was recorded in this window."
+                  empty={emptyLine(scoped, "No model call was recorded in this window.")}
                   onPick={(key, label) => setDrill({ kind: "runs", title: label, subtitle: "Runs of this team in the window.", rows: runsIn.filter((r) => (r.owner?.team ?? "") === key) })}
                 />
               </Section>
             </div>
+
+            {/* ── by workload + by business unit ── */}
+            <WorkloadSpend s={s} scoped={scoped} folds={folds} onToggle={toggleFold} />
 
             {/* ── by agent + by application ── */}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               <Section id="agents" title="Spend by agent" caption="Run calls by agent; click for its runs." folded={folds.agents} onToggle={() => toggleFold("agents")}>
                 <Groups
                   rows={s.by_agent.map((a) => ({ key: a.agent, label: name(a.agent), f: a }))}
-                  empty="No run made a model call in this window."
+                  empty={emptyLine(scoped, "No run made a model call in this window.")}
                   onPick={(key, label) => setDrill({ kind: "runs", title: label, subtitle: "Runs of this agent in the window.", rows: runsIn.filter((r) => r.system === key) })}
                 />
               </Section>
               <Section id="applications" title="Spend by application" caption="Gateway calls by registered application; click for the application." folded={folds.applications} onToggle={() => toggleFold("applications")}>
                 <Groups
                   rows={s.by_application.map((a) => ({ key: a.application, label: a.application, f: a }))}
-                  empty="No gateway call in this window."
+                  empty={emptyLine(scoped, "No gateway call in this window.")}
                   href={(key) => `/applications/${encodeURIComponent(key)}`}
                 />
               </Section>
@@ -342,7 +377,7 @@ export function FinOps() {
                         <td className="tnum px-3 py-2 text-right font-medium">{groupCost(p)}</td>
                       </tr>
                     ))}
-                    {!s.by_step.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No step made a model call in this window.</td></tr>}
+                    {!s.by_step.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">{emptyLine(scoped, "No step made a model call in this window.")}</td></tr>}
                   </tbody>
                 </table>
               </TableScroll>
@@ -447,6 +482,40 @@ function AddsUpLine({ label, rows, totals }: { label: string; rows: Figures[]; t
       {label} {a.ok ? "add up" : "do not add up"}: {fmtUsd(a.cost)} over {plural(a.calls - a.unpriced, "priced call")}, {a.unpriced} with no price set
       {a.ok ? "" : `; total ${groupCost(totals)} over ${plural(totals.calls - totals.unpriced_calls, "priced call")}, ${totals.unpriced_calls} with no price set`}
     </p>
+  );
+}
+
+/** What a split the service does not answer says: never an empty "none". */
+export const notSplit = (by: string) => `This service does not split spend by ${by}.`;
+
+/**
+ * Spend by workload and by business unit (G-catalogue-16, REQ-364): each list covers every call in the window, so each
+ * is checked against the totals. A service that answers neither list says so in the section; it is never read as none.
+ */
+export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { s: Spend; scoped: boolean | null; folds?: Record<string, boolean>; onToggle?: (id: string) => void }) {
+  const empty = emptyLine(scoped, "No model call was recorded in this window.");
+  const notServed = (by: string) => <p className="px-4 py-6 text-center text-[12px] text-faint">{notSplit(by)}</p>;
+  return (
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <Section id="workloads" title="Spend by workload" caption="Every call under the agent or application it was made for." folded={folds.workloads} onToggle={() => onToggle("workloads")}>
+        {s.by_workload ? (
+          <Groups
+            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${w.label} · ${w.kind}` : w.label, f: w }))}
+            totals={s.totals}
+            empty={empty}
+          />
+        ) : (
+          notServed("workload")
+        )}
+      </Section>
+      <Section id="units" title="Spend by business unit" caption="Every call under its workload's business unit." folded={folds.units} onToggle={() => onToggle("units")}>
+        {s.by_business_unit ? (
+          <Groups rows={s.by_business_unit.map((u) => ({ key: u.business_unit ?? "", label: u.label, f: u }))} totals={s.totals} empty={empty} />
+        ) : (
+          notServed("business unit")
+        )}
+      </Section>
+    </div>
   );
 }
 
@@ -679,22 +748,46 @@ function SaidLine({ said, className = "" }: { said: Said; className?: string }) 
 
 const AMOUNT_INPUT = "focusable h-9 w-32 rounded-md border border-line-strong bg-field px-2 font-mono text-[12px] text-fg";
 
+/**
+ * The registered use cases (`GET /api/use-cases`), read only once `wanted` turns true (a budget dialog opened) and kept after:
+ * Costs' first load asks nothing for them (W-security-ui-55). Null while not read; `error` is the service's sentence.
+ */
+export function useUseCases(wanted: boolean): { useCases: UseCase[] | null; error: string } {
+  const [useCases, setUseCases] = useState<UseCase[] | null>(null);
+  const [error, setError] = useState("");
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!wanted || asked.current) return;
+    asked.current = true;
+    read<{ use_cases?: unknown }>("/api/use-cases")
+      .then((d) => {
+        if (!Array.isArray(d.use_cases)) throw new Error("GET /api/use-cases answered without the list of use cases");
+        setUseCases(d.use_cases as UseCase[]);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [wanted]);
+  return { useCases, error };
+}
+
+/** The add dialog's first step: the use cases once read, or why there are none to choose from. */
+function AddUseCaseBudget({ useCases, error, nameOf, onClose, onSaved }: { useCases: UseCase[] | null; error: string; nameOf: (w: string) => string; onClose: () => void; onSaved: (text: string) => void }) {
+  if (useCases && useCases.length) return <UseCaseBudgetDialog useCases={useCases} nameOf={nameOf} onClose={onClose} onSaved={onSaved} />;
+  return (
+    <DrillModal title="Set a use case's budget" subtitle="Runs that served the use case count against it." size="md" onClose={onClose}>
+      <div className="p-4 text-[11.5px]">
+        {error ? <Failure inline what="The use cases could not be read" message={error} /> : useCases ? <span className="text-faint">No use case is registered.</span> : <span className="text-faint">Reading the use cases…</span>}
+      </div>
+    </DrillModal>
+  );
+}
+
 function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: BudgetRow[]; onSaved: () => void }) {
   const [busy, setBusy] = useState("");
   const [said, setSaid] = useState<Said | null>(null);
-  const [useCases, setUseCases] = useState<UseCase[] | null>(null);
-  const [ucError, setUcError] = useState("");
   const [adding, setAdding] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    read<{ use_cases: UseCase[] }>("/api/use-cases")
-      .then((d) => setUseCases(Array.isArray(d.use_cases) ? d.use_cases : []))
-      .catch((e: Error) => {
-        setUseCases([]);
-        setUcError(e.message);
-      });
-  }, []);
+  // The use cases name a budget's workload; they are read when a dialog that needs them opens, not on the page's first load.
+  const { useCases, error: ucError } = useUseCases(adding || openKey !== null);
 
   const useCaseRows = rows.filter((r) => r.scope === "use_case");
   const nameOf = (workload: string) => useCases?.find((u) => u.workload === workload)?.name ?? "";
@@ -731,11 +824,9 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
             <span className="text-[12px] font-semibold text-fg">Use cases</span>
             <span className="text-[11.5px] leading-[1.5] text-faint">Runs that served a use case count against its budget too.</span>
           </span>
-          {useCases && useCases.length > 0 && (
-            <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setAdding(true)}>
-              Set a use case&rsquo;s budget
-            </Button>
-          )}
+          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setAdding(true)}>
+            Set a use case&rsquo;s budget
+          </Button>
         </div>
         {said && <SaidLine said={said} />}
         {useCaseRows.length > 0 && (
@@ -785,12 +876,10 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
           </table>
           </TableScroll>
         )}
-        {ucError && <Failure inline message={ucError} />}
-        {useCases?.length === 0 && !ucError && <span className="text-[11.5px] text-faint">No use case is registered.</span>}
-        {useCases && useCases.length > 0 && useCaseRows.length === 0 && <span className="text-[11.5px] text-faint">No use case has a budget.</span>}
+        {useCaseRows.length === 0 && <span className="text-[11.5px] text-faint">No use case has a budget.</span>}
       </div>
 
-      {adding && useCases && <UseCaseBudgetDialog useCases={useCases} nameOf={nameOf} onClose={() => setAdding(false)} onSaved={saved} />}
+      {adding && <AddUseCaseBudget useCases={useCases} error={ucError} nameOf={nameOf} onClose={() => setAdding(false)} onSaved={saved} />}
       {openRow && (
         <UseCaseBudgetModal
           row={openRow}
@@ -949,7 +1038,7 @@ function UseCaseBudgetDialog({ useCases, nameOf, from, onClose, onSaved }: { use
         }}
       >
         <Field label="Use case">
-          <Pick value={uc} onChange={setUc} options={[{ value: "", label: "choose a use case" }, ...useCases.map((u) => ({ value: u.workload, label: `${u.name} (${u.workload})` }))]} aria-label="Use case" size="md" disabled={Boolean(from)} />
+          <Pick value={uc} onChange={setUc} options={[{ value: "", label: "choose a use case" }, ...useCases.map((u) => ({ value: u.workload, label: `${u.name} (${u.workload})` })), ...(from && !useCases.some((u) => u.workload === from.key) ? [{ value: from.key, label: from.key }] : [])]} aria-label="Use case" size="md" disabled={Boolean(from)} />
         </Field>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Amount (USD)" htmlFor="use-case-budget-amount">
@@ -1040,10 +1129,41 @@ function UseCaseBudgetModal({ row, name, useCases, nameOf, onClose, onSaved }: {
 
 /* ═══════════════════ routing ═══════════════════ */
 
+/** What a routes save did: applied ("Routes saved", or the routes the service left out), or sent for approval (202: nothing applied). */
+export function routesOutcome(saved: ModelSettingsSaved): { said: { tone: "ok" | "warn"; text: string } | null; sent: SentForApproval | null } {
+  if (saved.sent) return { said: null, sent: saved.sent };
+  const d = saved.applied;
+  const dropped = (d.dropped && typeof d.dropped === "object" ? (d.dropped as Rec).node_routes : null) as Record<string, string> | null;
+  return {
+    said: dropped && Object.keys(dropped).length ? { tone: "warn", text: `Saved, except: ${Object.entries(dropped).map(([k, why]) => `${k} (${why})`).join("; ")}.` } : { tone: "ok", text: "Routes saved: each applies from the step's next call." },
+    sent: null,
+  };
+}
+
+/** The steps the routes card takes with a save's outcome, passed in so the branch is tested as the card runs it. */
+export interface RoutesSteps {
+  setRoutes: (routes: Record<string, string>) => void;
+  setSent: (sent: SentForApproval) => void;
+  setSaid: (said: { tone: "ok" | "warn"; text: string } | null) => void;
+  onSaved: () => void;
+}
+
+/** Sent for approval: the picks go back to the routes in force (`stored`), so no step reads as routed while it waits. Applied: the line and a re-read. */
+export function applyRoutesOutcome(out: ReturnType<typeof routesOutcome>, stored: Record<string, string>, to: RoutesSteps): void {
+  if (out.sent) {
+    to.setRoutes(stored);
+    to.setSent(out.sent);
+    return;
+  }
+  to.setSaid(out.said);
+  to.onSaved();
+}
+
 function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSpec[]; config: Config; bySteps: Spend["by_step"]; window: Win; onSaved: () => void }) {
   const [routes, setRoutes] = useState<Record<string, string>>(config.node_routes ?? {});
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ tone: "ok" | "err" | "warn"; text: string } | null>(null);
+  const [sent, setSent] = useState<SentForApproval | null>(null);
   // Compared entry by entry, sorted: the stored routes come back in no particular key order.
   const sorted = (r: Record<string, string>) => JSON.stringify(Object.entries(r).sort(([a], [b]) => a.localeCompare(b)));
   const dirty = sorted(routes) !== sorted(config.node_routes ?? {});
@@ -1061,13 +1181,11 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
   const save = async () => {
     setBusy(true);
     setSaid(null);
+    setSent(null);
     try {
-      const d = await write("POST", "/api/config", { node_routes: routes });
-      const dropped = (d.dropped && typeof d.dropped === "object" ? (d.dropped as Rec).node_routes : null) as Record<string, string> | null;
-      setSaid(dropped && Object.keys(dropped).length ? { tone: "warn", text: `Saved, except: ${Object.entries(dropped).map(([k, why]) => `${k} (${why})`).join("; ")}.` } : { tone: "ok", text: "Routes saved: each applies from the step's next call." });
-      onSaved();
+      applyRoutesOutcome(routesOutcome(await saveModelSettings({ node_routes: routes })), config.node_routes ?? {}, { setRoutes, setSent, setSaid, onSaved });
     } catch (e) {
-      setSaid({ tone: "err", text: (e as Error).message });
+      setSaid({ tone: "err", text: writeFailure(e) });
     } finally {
       setBusy(false);
     }
@@ -1076,6 +1194,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+        {sent && <SentForApprovalLine sent={sent} what="The route change" />}
         {said && <span className={`text-[11.5px] ${said.tone === "ok" ? "text-ok" : said.tone === "warn" ? "text-warn" : "text-err"}`}>{said.tone === "err" ? `Not saved. ${said.text}` : said.text}</span>}
         <span className="grow" />
         {dirty && (
@@ -1129,6 +1248,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
           <span key={c}>{c} tier: <Mono>{config.class_defaults?.[c] || "no default"}</Mono></span>
         ))}
         <span className="grow" />
+        <Link href={CATALOGUE_PAGE} className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Routing rules, recommendations and the catalogue</Link>
         <Link href="/configuration?tab=models" className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Models, prices, clearances and fallbacks in Configuration</Link>
       </div>
     </div>

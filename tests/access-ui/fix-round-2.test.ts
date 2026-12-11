@@ -3,6 +3,9 @@ import { probe } from "@/lib/api/access-ui";
 import { endedGrantScope, isGrantScopes, startKind } from "@/components/access/editor/logic";
 import { ENV_SEED_LINE, isEnvSeedGrant } from "@/components/access/logic";
 
+/** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
+const JSON_TYPE = { "content-type": "application/json" };
+
 /* Fix round 2 (reports/w1-access-ui-verify-2.md): "Add field" opens on a field, "Explain a decision" waits for the
  * service to serve it, env-seed grants offer no Revoke, a grant_scopes delete says it reissues. */
 
@@ -24,7 +27,7 @@ describe("the Add column dialog's starting kind (M1)", () => {
 
 describe("probing a door before offering its form (L1)", () => {
   afterEach(() => vi.unstubAllGlobals());
-  const answer = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+  const answer = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status, headers: JSON_TYPE })));
 
   it("reads the router's 404 as not served, with the door's own method and path", async () => {
     answer(404, { error: "this service has no address GET /api/authz/explain" });
@@ -49,7 +52,7 @@ describe("probing a door before offering its form (L1)", () => {
     expect(r.state).toBe("error");
   });
   it("asks without a query string", async () => {
-    const fetch = vi.fn(async (..._a: unknown[]) => new Response("{}", { status: 400 }));
+    const fetch = vi.fn(async (..._a: unknown[]) => new Response("{}", { status: 400, headers: JSON_TYPE }));
     vi.stubGlobal("fetch", fetch);
     await probe("explain");
     expect(String(fetch.mock.calls[0][0])).toBe("/api/authz/explain");

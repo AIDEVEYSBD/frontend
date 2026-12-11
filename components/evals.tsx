@@ -341,6 +341,27 @@ function casesFromCsv(text: string, keys: { name: string; kind: Kind }[] = []): 
 
 /* ═══════════════════ page ═══════════════════ */
 
+/** The header's opener: building a benchmark writes, so it needs `configure`, like Save inside (disabled with the reason otherwise). */
+export function NewBenchmarkButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="solid" tone="ink" size="sm" permission="configure" onClick={onClick}>
+      New benchmark
+    </Button>
+  );
+}
+
+/** No evaluation yet: the opener, under the same permission. */
+export function NoEvaluations({ onBuild }: { onBuild: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong bg-surface px-5 py-6">
+      <p className="text-[13px] font-medium text-fg">No evaluations have been created.</p>
+      <Button size="sm" variant="solid" permission="configure" onClick={onBuild}>
+        Build the first one
+      </Button>
+    </div>
+  );
+}
+
 export function Evals() {
   const params = useSearchParams();
   const [sets, setSets] = useState<SetRow[] | null>(null);
@@ -390,9 +411,7 @@ export function Evals() {
         group="quality"
         tab="evals"
         actions={
-          <Button variant="solid" tone="ink" size="sm" onClick={() => setBuilding("new")}>
-            New benchmark
-          </Button>
+          <NewBenchmarkButton onClick={() => setBuilding("new")} />
         }
       >
         Score an agent on representative cases against its release threshold.
@@ -417,12 +436,7 @@ export function Evals() {
           <Failure key={f.what} what={f.what} message={f.message} />
         ))}
         {sets?.length === 0 && !building && failures.length === 0 && (
-          <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong bg-surface px-5 py-6">
-            <p className="text-[13px] font-medium text-fg">No evaluations have been created.</p>
-            <Button size="sm" variant="solid" onClick={() => setBuilding("new")}>
-              Build the first one
-            </Button>
-          </div>
+          <NoEvaluations onBuild={() => setBuilding("new")} />
         )}
         {(sets ?? []).map((s) => (
           <SetCard

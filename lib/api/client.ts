@@ -1,9 +1,9 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./backend";
-import { sharedFetch } from "./shell";
+import { request, sharedFetch } from "./shell";
 
 /* The conventions for new code (shared GETs, abort on navigation, ApiError with the service's sentence, no retries). */
-export { ApiError, errorFor, getJson, isAbort, navigationSignal, sendJson, startNavigation, type GetOptions } from "./shell";
+export { ApiError, errorFor, getBlob, getJson, isAbort, navigationSignal, request, sendJson, sendText, servesNothing, startNavigation, type Download, type GetOptions } from "./shell";
 
 /**
  * The backend, from the console.
@@ -53,11 +53,12 @@ export function consolePath(url: string, origin: string = typeof window === "und
   }
 }
 
-/** What a failed answer is read from: its status, and the address it came from when the response carries one. */
+/** What a failed answer is read from: its status, the address it came from and its headers, when the response carries them. */
 export interface Answered {
   status: number;
   statusText?: string;
   url?: string;
+  headers?: Headers;
 }
 
 /** The address an answer came from, as the console's path without its query. */
@@ -101,10 +102,25 @@ export function errorText(error: unknown, response?: Answered, method?: string, 
     if (typeof e === "string" && e) said = e;
   }
   if (said) return response ? `${said} (${response.status}${where ? ` from ${where}` : ""})` : said;
-  if (response) return `the backend did not answer${where ? ` ${where}` : ""} (${response.status}${response.statusText ? ` ${response.statusText}` : ""})`;
+  if (response) return answeredWithout(error, response, where);
   // No answer at all: a plain message a caller passed in.
   if (typeof error === "string" && error.trim() && !error.trimStart().startsWith("<")) return error.slice(0, 300);
   return "the request failed";
+}
+
+/**
+ * A failed answer with no sentence of the service's in it. With the service's request id it is the service's own
+ * answer and says so with the status. Without one it did not come from the service (lib/api/shell.ts `errorFor`, the
+ * same rule): a gateway's 502/503/504 says where to look; anything else was refused before it reached Saros.
+ */
+function answeredWithout(error: unknown, response: Answered, where: string): string {
+  const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
+  const fromSaros = Boolean(response.headers?.get?.("x-request-id")) || Boolean(error && typeof error === "object" && !Array.isArray(error) && Object.keys(error).length > 0);
+  if (fromSaros) return `the backend did not answer${where ? ` ${where}` : ""} (${status})`;
+  if (response.status === 502 || response.status === 503 || response.status === 504) {
+    return `nothing answered${where ? ` ${where}` : ""}: a gateway answered ${status} with no reason (the service at BACKEND_ORIGIN, or a proxy in front of the console, is down)`;
+  }
+  return `refused before reaching Saros (status ${status})${where ? ` on ${where}` : ""}`;
 }
 
 /* ═══════════════════ The run event stream ═══════════════════ */
@@ -231,8 +247,7 @@ export function subscribeRunEvents(runId: string, handlers: RunEventHandlers): (
     closed = true;
     if (reconnecting) handlers.onReconnecting?.(false);
     const ctl = new AbortController();
-    globalThis
-      .fetch(url, { credentials: "include", cache: "no-store", signal: ctl.signal })
+    request(url, { credentials: "include", cache: "no-store", signal: ctl.signal })
       .then((r) => {
         ctl.abort();
         handlers.onError?.(r.ok ? `the live stream for run ${runId} closed and the browser stopped retrying (GET ${url} answers ${r.status})` : `the live stream for run ${runId} was lost: GET ${url} answered ${r.status}`);

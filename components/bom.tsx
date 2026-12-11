@@ -11,13 +11,15 @@ import { DigestChip } from "./digest-chip";
 import { Figures, JsonDetails, Section } from "./section";
 import { AgentHeader, ChooseAgentHeader } from "./agent-header";
 import { soon } from "@/lib/soon";
-import { api, errorText } from "@/lib/api/client";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import { getJson } from "@/lib/api/http";
+import type { AgentSummary } from "@/lib/api/l2";
 import { bomOf, type AiBom, type BomServer } from "@/lib/api/l9";
 import { DATA_CLASS_TONE, chosenLine, classLines, impactLine, modelLine } from "@/lib/bom";
 // The console's one date format: "23 Nov 2026, 11:02 UTC".
 import { stamp as whenText } from "@/lib/when";
 import type { VersionView } from "@/lib/versions";
+import { readAgents, readVersions, type Read } from "@/lib/api/access-ui";
+import { ReadNote } from "./access/parts";
 
 /**
  * The AI bill of materials: what one version of an agent is made of and
@@ -47,9 +49,12 @@ const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 async function readBom(agent: string, version?: number): Promise<{ bom: AiBom; extra: BomExtra }> {
   const path = `/api/agents/${encodeURIComponent(agent)}/bom${version === undefined ? "" : `?version=${version}`}`;
-  const res = await fetch(path, { cache: "no-store" });
-  const d = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!res.ok || !d || d.error) throw new Error(errorText(d, res, "GET", "/api/agents/{agent}/bom"));
+  const d = await getJson<Record<string, unknown>>(path, {
+    read: (body) => {
+      if (!body || typeof body !== "object") throw new Error("GET /api/agents/{agent}/bom answered in a shape the console cannot read");
+      return body as Record<string, unknown>;
+    },
+  });
   const peerCalls = Object.fromEntries(
     list<Record<string, unknown>>(d.peers).map((p) => [String(p.id ?? ""), { calls: typeof p.calls === "number" ? p.calls : 0, last_at: typeof p.last_at === "string" ? p.last_at : null }]),
   );
@@ -364,10 +369,12 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
 function BomPage() {
   const params = useSearchParams();
   const router = useRouter();
-  const [agents, setAgents] = useState<AgentSummary[] | null>(null);
-  /** The registry did not answer: the failure is said, never that no agent is saved. */
-  const [agentsDown, setAgentsDown] = useState("");
-  const [versions, setVersions] = useState<VersionView[]>([]);
+  /** The saved agents; a failure is said, never that no agent is saved, and the router's 404 (I-05) says not available. */
+  const [agentsRead, setAgentsRead] = useState<Read<AgentSummary[]> | null>(null);
+  const agents = agentsRead?.state === "ok" ? agentsRead.data : null;
+  /** The agent's versions for the pick; the router's 404 (I-05 unmounts `agents.py`) reads as not available under it. */
+  const [versionsRead, setVersionsRead] = useState<Read<VersionView[]> | null>(null);
+  const versions = useMemo(() => (versionsRead?.state === "ok" ? versionsRead.data : []), [versionsRead]);
   const [bom, setBom] = useState<{ bom: AiBom; extra: BomExtra } | null>(null);
   const [error, setError] = useState("");
   /** The agent this tab is open on; with none named the page offers the choice and reads nothing. */
@@ -388,24 +395,16 @@ function BomPage() {
   }, [agent, versionNumber]);
   useEffect(() => soon(load), [load]);
   useEffect(() => {
-    listAgents()
-      .then(setAgents)
-      .catch((e) => {
-        setAgents([]);
-        setAgentsDown((e as Error).message);
-      });
+    let stop = false;
+    readAgents().then((r) => !stop && setAgentsRead(r));
+    return () => {
+      stop = true;
+    };
   }, []);
   useEffect(() => {
     if (!agent) return;
     let stop = false;
-    api
-      .GET("/api/agents/{agent}/versions", { params: { path: { agent } } })
-      .then(({ data, error: err, response }) => {
-        if (stop) return;
-        if (!data) return setError(errorText(err, response));
-        setVersions(data.versions);
-      })
-      .catch(() => !stop && setVersions([]));
+    readVersions(agent).then((r) => !stop && setVersionsRead(r));
     return () => {
       stop = true;
     };
@@ -419,8 +418,10 @@ function BomPage() {
         <ChooseAgentHeader title="Bill of materials">
           Choose an agent to read what it is made of.
         </ChooseAgentHeader>
-        {agentsDown ? (
-          <Failure what="The agents could not be read" message={agentsDown} />
+        {agentsRead?.state === "error" ? (
+          <Failure what="The agents could not be read" message={agentsRead.message} />
+        ) : agentsRead?.state === "unavailable" ? (
+          <ReadNote read={agentsRead} />
         ) : (
           <>
             <div className="max-w-[320px]">
@@ -450,6 +451,7 @@ function BomPage() {
             <Field label="Version">
               <Pick value={version ?? ""} onChange={(v) => go(agent, v)} options={versionOptions} disabled={!versions.length} />
             </Field>
+            <ReadNote read={versionsRead} />
           </div>
           {error && (
             <Banner tone="err" title="Could not read the bill of materials">

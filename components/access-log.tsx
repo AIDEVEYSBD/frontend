@@ -20,9 +20,16 @@ import { stamp } from "@/lib/when";
  * kind and time filters are sent to the platform (`subject`, `kind`, `since`,
  * `limit`); `total` counts every match. A field the answer names in
  * `not_built` (a person's team) says so. No row is ever made up.
+ *
+ * Wave 2 (api/observability.md section 8.3): each event carries `data_class`
+ * (null for rows written before migration 0183: "unknown"), and reads of a
+ * record's content through Runs, model calls and Activity are rows of kind
+ * `run`, `call` and `explore` (`identity.access.record_read`).
  */
 
-type Kind = AccessEvent["kind"];
+/** An access event as authz's `GET /api/access-log` answers it after 0183 (ahead of `lib/api/pending.ts`'s type). */
+export type Event = Omit<AccessEvent, "kind"> & { kind: AccessEvent["kind"] | "call" | "explore"; data_class?: string | null };
+type Kind = Event["kind"];
 
 const KINDS: { id: Kind; label: string }[] = [
   { id: "run", label: "Run" },
@@ -31,16 +38,26 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: "document", label: "Document" },
   { id: "dataset", label: "Dataset" },
   { id: "finding", label: "Finding" },
+  { id: "call", label: "Model call" },
+  { id: "explore", label: "Activity page" },
 ];
 const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k.id, k.label])) as Record<Kind, string>;
 const ACTION_LABEL: Record<AccessEvent["action"], string> = { viewed: "Viewed", downloaded: "Downloaded", exported: "Exported" };
 const PAGE = 200;
 
+/** The record's data class as the log holds it; a row written before the class was recorded reads "unknown". */
+export function dataClassText(e: Pick<Event, "data_class">): string {
+  return typeof e.data_class === "string" && e.data_class ? e.data_class : "unknown";
+}
+
 /** Where a record opens in this console; null where no page takes the record by its id. */
-function recordHref(e: AccessEvent): string | null {
+function recordHref(e: Event): string | null {
   switch (e.kind) {
     case "run":
       return `/runs?id=${encodeURIComponent(e.id)}`;
+    case "explore":
+      // The id of an Activity read is the page's own query, so the same filters open again.
+      return `/explore${e.id ? `?${e.id.replace(/^\?/, "")}` : ""}`;
     case "deliverable":
       return `/deliverables?id=${encodeURIComponent(e.id)}`;
     case "evidence":
@@ -59,12 +76,12 @@ function when(iso: string): string {
 
 const sinceOf = (w: Win): string | undefined => (w === "all" ? undefined : new Date(Date.now() - winMs(w)).toISOString());
 
-const HEADERS = ["When", "Person", "Action", "Kind", "Record", "Run"];
+const HEADERS = ["When", "Person", "Action", "Kind", "Class", "Record", "Run"];
 
-const whoOf = (e: AccessEvent) => e.who?.name || e.who?.email || e.who?.sub || "not recorded";
+const whoOf = (e: Event) => e.who?.name || e.who?.email || e.who?.sub || "not recorded";
 
 /** The modal's header for an access: the record, who did what and when, and the record's page when one takes it. */
-function accessModal(e: AccessEvent) {
+function accessModal(e: Event) {
   return {
     title: e.label || e.id,
     subtitle: `${ACTION_LABEL[e.action] ?? e.action} by ${whoOf(e)} · ${when(e.at)}`,
@@ -80,7 +97,7 @@ function rowClick(ev: React.MouseEvent): boolean {
 }
 
 /** One access in full, from the row the page holds; "—" where the log recorded nothing. */
-function AccessDetail({ e, teamUnbuilt }: { e: AccessEvent; teamUnbuilt: boolean }) {
+function AccessDetail({ e, teamUnbuilt }: { e: Event; teamUnbuilt: boolean }) {
   const facts: [string, React.ReactNode][] = [
     ["When", when(e.at)],
     ["Person", whoOf(e)],
@@ -89,6 +106,7 @@ function AccessDetail({ e, teamUnbuilt }: { e: AccessEvent; teamUnbuilt: boolean
     ["Subject", e.who?.sub ? <Mono key="sub" className="text-[11px] break-all">{e.who.sub}</Mono> : "—"],
     ["Action", ACTION_LABEL[e.action] ?? e.action],
     ["Kind", KIND_LABEL[e.kind] ?? e.kind],
+    ["Data class", dataClassText(e)],
     ["Record", e.label || "—"],
     ["Record id", <Mono key="id" className="text-[11px] break-all">{e.id}</Mono>],
     [
@@ -112,6 +130,92 @@ function AccessDetail({ e, teamUnbuilt }: { e: AccessEvent; teamUnbuilt: boolean
       ))}
     </dl>
   );
+}
+
+/** The log's rows: one per access, opening the access in a modal; the person's name filters the log to them. */
+export function AccessRows({ events, teamUnbuilt, onOpen, onPerson }: { events: Event[]; teamUnbuilt: boolean; onOpen: (e: Event) => void; onPerson: (sub: string) => void }) {
+  return (
+    <tbody>
+      {events.map((e, i) => {
+        const href = recordHref(e);
+        const name = e.label || e.id;
+        return (
+          <tr
+            key={`${e.at}:${e.who?.sub ?? ""}:${e.kind}:${e.id}:${i}`}
+            tabIndex={0}
+            aria-label={`${ACTION_LABEL[e.action] ?? e.action} ${name} by ${whoOf(e)}`}
+            onClick={(ev) => rowClick(ev) && onOpen(e)}
+            onKeyDown={(ev) => ev.key === "Enter" && ev.target === ev.currentTarget && onOpen(e)}
+            className="focusable cursor-pointer border-b border-line align-top last:border-b-0 hover:bg-raise/40"
+          >
+            <td className="tnum w-[7.5rem] py-2.5 pr-3 pl-4 text-dim max-sm:w-auto" title={e.at}>{when(e.at)}</td>
+            <td className="max-w-[180px] px-3 py-2.5 max-sm:max-w-none">
+              <span className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => e.who?.sub && onPerson(e.who.sub)}
+                  title="Show only this person"
+                  className="focusable w-fit max-w-full cursor-pointer rounded-sm text-left font-medium text-fg hover:underline max-sm:min-h-8 max-sm:break-words sm:truncate"
+                >
+                  {e.who?.name || e.who?.email || e.who?.sub || "not recorded"}
+                </button>
+                {/* Email and team each on a line of their own, so a long one never hides the other. */}
+                {e.who?.email && e.who.email !== (e.who.name || e.who.email) && <span className="text-[10.5px] text-faint max-sm:break-words sm:truncate" title={e.who.email}>{e.who.email}</span>}
+                {e.who?.team && <span className="text-[10.5px] text-faint max-sm:break-words sm:truncate" title={e.who.team}>{e.who.team}</span>}
+              </span>
+            </td>
+            <td className="px-3 py-2.5 whitespace-nowrap text-fg">{ACTION_LABEL[e.action] ?? e.action}</td>
+            <td className="px-3 py-2.5 whitespace-nowrap">
+              <Tag>{KIND_LABEL[e.kind] ?? e.kind}</Tag>
+            </td>
+            <td className={`px-3 py-2.5 whitespace-nowrap ${e.data_class ? "text-fg" : "text-faint"}`} data-class={dataClassText(e)}>
+              {dataClassText(e)}
+            </td>
+            {/* The record's id wraps whole, at its hyphens, never cut: it is what the person opened. */}
+            <td className="max-w-[360px] min-w-[200px] px-3 py-2.5 break-words max-sm:max-w-none max-sm:min-w-0">
+              <span className="flex min-w-0 flex-col gap-0.5" title={e.label ? `${e.label} · ${e.id}` : e.id}>
+                {href ? (
+                  e.kind === "run" ? (
+                    <DrillLink href={href} className="focusable w-fit max-w-full rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
+                      {name}
+                    </DrillLink>
+                  ) : (
+                    <DrillLink
+                      href={href}
+                      title={accessModal(e).title}
+                      subtitle={accessModal(e).subtitle}
+                      size="md"
+                      modal={() => <AccessDetail e={e} teamUnbuilt={teamUnbuilt} />}
+                      className="focusable w-fit max-w-full rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center"
+                    >
+                      {name}
+                    </DrillLink>
+                  )
+                ) : (
+                  <span className="text-fg">{name}</span>
+                )}
+                {e.label && <Mono className="text-[10.5px]">{e.id}</Mono>}
+              </span>
+            </td>
+            <td className="max-w-[220px] min-w-[130px] py-2.5 pr-4 pl-3 max-sm:max-w-none max-sm:min-w-0">
+              {e.run && e.kind !== "run" ? (
+                <span className="block min-w-0" title={e.run}>
+                  <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable block rounded-sm font-mono text-[10.5px] text-dim break-words hover:underline max-sm:flex max-sm:min-h-8 max-sm:items-center">
+                    {e.run}
+                  </DrillLink>
+                </span>
+              ) : null}
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  );
+}
+
+/** The log's door answered 501: not available on this service, with the door, never an empty log. */
+export function AccessLogUnserved({ door }: { door: Parameters<typeof NotConnected>[0]["door"] }) {
+  return <NotConnected door={door} title="Not available on this service yet: answered 501" compact />;
 }
 
 export function AccessLogView() {
@@ -163,7 +267,7 @@ export function AccessLogView() {
   const shown = current ?? answer?.a ?? null;
   const loading = current === null;
   const pending = shown?.state === "pending";
-  const events = shown?.state === "ok" ? (shown.data.events ?? []) : [];
+  const events: Event[] = shown?.state === "ok" ? (shown.data.events ?? []) : [];
   const total = shown?.state === "ok" ? (shown.data.total ?? events.length) : 0;
   /** A person's team, when the platform names it as not built: it is never shown as blank or filtered on. */
   const teamUnbuilt = shown?.state === "ok" && notBuilt(notBuiltOf(shown.data), "team");
@@ -172,7 +276,7 @@ export function AccessLogView() {
   const personOptions = [{ value: "", label: "Everyone" }, ...Object.entries(people).sort((a, b) => a[1].localeCompare(b[1])).map(([sub, name]) => ({ value: sub, label: name }))];
   const filtered = Boolean(subject || kind || win !== "7d");
   const drill = useDrill();
-  const openEvent = (e: AccessEvent) => drill.open(<AccessDetail e={e} teamUnbuilt={teamUnbuilt} />, accessModal(e));
+  const openEvent = (e: Event) => drill.open(<AccessDetail e={e} teamUnbuilt={teamUnbuilt} />, accessModal(e));
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -184,7 +288,7 @@ export function AccessLogView() {
           </Button>
         }
       >
-        Who opened which run, evidence pack, deliverable or document, and when.
+        Who opened which run, model call, activity page, evidence pack, deliverable or document, and when.
       </PageHeader>
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3 elev-1">
@@ -253,7 +357,7 @@ export function AccessLogView() {
       <Section title="Access events" hue="audit" meta={shown?.state === "ok" ? `${events.length.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")}` : undefined}>
         <div className="-m-4">
           <TableScroll stack stickyFirst className="af-list af-list-tall">
-          <table className="w-full min-w-[740px] border-collapse text-[12px]">
+          <table className="w-full min-w-[820px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 {HEADERS.map((h, i) => (
@@ -263,90 +367,20 @@ export function AccessLogView() {
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {events.map((e, i) => {
-                const href = recordHref(e);
-                const name = e.label || e.id;
-                return (
-                  <tr
-                    key={`${e.at}:${e.who?.sub ?? ""}:${e.kind}:${e.id}:${i}`}
-                    tabIndex={0}
-                    aria-label={`${ACTION_LABEL[e.action] ?? e.action} ${name} by ${whoOf(e)}`}
-                    onClick={(ev) => rowClick(ev) && openEvent(e)}
-                    onKeyDown={(ev) => ev.key === "Enter" && ev.target === ev.currentTarget && openEvent(e)}
-                    className="focusable cursor-pointer border-b border-line align-top last:border-b-0 hover:bg-raise/40"
-                  >
-                    <td className="tnum w-[7.5rem] py-2.5 pr-3 pl-4 text-dim max-sm:w-auto" title={e.at}>{when(e.at)}</td>
-                    <td className="max-w-[180px] px-3 py-2.5 max-sm:max-w-none">
-                      <span className="flex flex-col gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (e.who?.sub) {
-                              setSubject(e.who.sub);
-                              setLimit(PAGE);
-                            }
-                          }}
-                          title="Show only this person"
-                          className="focusable w-fit max-w-full cursor-pointer rounded-sm text-left font-medium text-fg hover:underline max-sm:min-h-8 max-sm:break-words sm:truncate"
-                        >
-                          {e.who?.name || e.who?.email || e.who?.sub || "not recorded"}
-                        </button>
-                        {/* Email and team each on a line of their own, so a long one never hides the other. */}
-                        {e.who?.email && e.who.email !== (e.who.name || e.who.email) && <span className="text-[10.5px] text-faint max-sm:break-words sm:truncate" title={e.who.email}>{e.who.email}</span>}
-                        {e.who?.team && <span className="text-[10.5px] text-faint max-sm:break-words sm:truncate" title={e.who.team}>{e.who.team}</span>}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-fg">{ACTION_LABEL[e.action] ?? e.action}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <Tag>{KIND_LABEL[e.kind] ?? e.kind}</Tag>
-                    </td>
-                    {/* The record's id wraps whole, at its hyphens, never cut: it is what the person opened. */}
-                    <td className="max-w-[360px] min-w-[200px] px-3 py-2.5 break-words max-sm:max-w-none max-sm:min-w-0">
-                      <span className="flex min-w-0 flex-col gap-0.5" title={e.label ? `${e.label} · ${e.id}` : e.id}>
-                        {href ? (
-                          e.kind === "run" ? (
-                            <DrillLink href={href} className="focusable w-fit max-w-full rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
-                              {name}
-                            </DrillLink>
-                          ) : (
-                            <DrillLink
-                              href={href}
-                              title={accessModal(e).title}
-                              subtitle={accessModal(e).subtitle}
-                              size="md"
-                              modal={() => <AccessDetail e={e} teamUnbuilt={teamUnbuilt} />}
-                              className="focusable w-fit max-w-full rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center"
-                            >
-                              {name}
-                            </DrillLink>
-                          )
-                        ) : (
-                          <span className="text-fg">{name}</span>
-                        )}
-                        {e.label && <Mono className="text-[10.5px]">{e.id}</Mono>}
-                      </span>
-                    </td>
-                    <td className="max-w-[220px] min-w-[130px] py-2.5 pr-4 pl-3 max-sm:max-w-none max-sm:min-w-0">
-                      {e.run && e.kind !== "run" ? (
-                        <span className="block min-w-0" title={e.run}>
-                          <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable block rounded-sm font-mono text-[10.5px] text-dim break-words hover:underline max-sm:flex max-sm:min-h-8 max-sm:items-center">
-                            {e.run}
-                          </DrillLink>
-                        </span>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+            <AccessRows
+              events={events}
+              teamUnbuilt={teamUnbuilt}
+              onOpen={openEvent}
+              onPerson={(sub) => {
+                setSubject(sub);
+                setLimit(PAGE);
+              }}
+            />
           </table>
           </TableScroll>
           <div className="px-4 py-4 empty:hidden">
             {shown === null && <p className="text-[12px] text-faint">Reading the access log…</p>}
-            {pending && shown?.state === "pending" && (
-              <NotConnected door={shown.door} compact />
-            )}
+            {pending && shown?.state === "pending" && <AccessLogUnserved door={shown.door} />}
             {shown?.state === "error" && <p className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">The access log could not be read: {shown.message}</p>}
             {shown?.state === "ok" && events.length === 0 && <p className="text-[12px] text-faint">{filtered ? "No access was recorded for these filters." : "No access has been recorded in this time range."}</p>}
             {shown?.state === "ok" && events.length > 0 && total > events.length && (

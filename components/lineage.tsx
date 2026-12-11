@@ -8,6 +8,7 @@ import { DrillModal } from "./drill";
 import { Button, Mono, Tag } from "./ui";
 import { ControlRef } from "./control-ref";
 import { Skeleton } from "./loaders";
+import { WithheldLine, recordView } from "./access/withheld";
 
 /**
  * The taint lineage drawer: one entry of one run, with the entries it was
@@ -108,6 +109,8 @@ export function LineageDrawer({
 }) {
   const [loaded, setLoaded] = useState<LineageEntry[] | null>(entries ?? null);
   const [error, setError] = useState("");
+  /** The record withheld its entries' content from this reader (no `replay.read`): said once, never drawn. */
+  const [withheld, setWithheld] = useState(false);
   const [focus, setFocus] = useState(entryId);
 
   useEffect(() => {
@@ -121,7 +124,9 @@ export function LineageDrawer({
           setError(errorText(err, response));
           return;
         }
-        setLoaded((data.journal?.entries ?? []) as LineageEntry[]);
+        const shown = recordView(data);
+        setWithheld(shown.withheld);
+        setLoaded((shown.record.journal?.entries ?? []) as LineageEntry[]);
       })
       .catch((e: Error) => !stop && setError(e.message));
     return () => {
@@ -153,6 +158,11 @@ export function LineageDrawer({
       }
     >
       {error && <p className="px-4 py-3 text-[11.5px] text-err">{error}</p>}
+      {withheld && (
+        <div className="px-4 pt-3">
+          <WithheldLine compact />
+        </div>
+      )}
       {!error && !lineage && (
         <div className="p-4">
           <Skeleton lines={4} />

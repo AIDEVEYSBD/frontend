@@ -3,7 +3,8 @@ import { Failure, AnswerFailure } from "./pending";
 import { ask, type Answer } from "@/lib/api/pending";
 
 import { agentHref } from "@/lib/agent-link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PageHeader } from "./section";
 import Link from "next/link";
 import { Button, Label, Mono, Status, Tag } from "./ui";
 import { DrillButton, DrillLink, DrillModal, useDrill } from "./drill";
@@ -22,11 +23,12 @@ import { usePageFacts } from "./assistant";
 import { useMachineOrigin } from "@/lib/use-session";
 import { ApproveDialog, useGates, type Gate } from "./approve";
 import { soon } from "@/lib/soon";
-import { WindowPick, nextWin, winMs, type Win } from "./window-pick";
+import { WINDOWS, WindowPick, nextWin, winMs, type Win } from "./window-pick";
 import { Pick } from "./select";
 import { Checkbox } from "./forms";
-import { api, type RunRow as LedgerRow, errorText } from "@/lib/api/client";
-import { listAttached, readQueue, type QueueSummary } from "@/lib/api/l2";
+import { api, type RunRow as LedgerRow } from "@/lib/api/client";
+import { listAttached, queueOf, type QueueSummary } from "@/lib/api/l2";
+import { ApiError, getJson, sendJson } from "@/lib/api/shell";
 import type { AttachedAgent } from "@/lib/attached";
 import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
 import { STAGE_LABEL, spineOf } from "@/lib/lifecycle";
@@ -44,11 +46,12 @@ import { JobsList } from "./jobs";
 import { runSourceOf } from "@/lib/api/l6";
 import { AttentionPanel } from "./attention";
 import { shortReason } from "./overview-parts";
-import { FleetBar, FleetPanel, LockdownBanner, LockdownSwitch, liveTotal, useAgentList, useFleet, useLockdown } from "./operate";
+import { FleetBar, FleetPanel, LockdownBanner, LockdownSwitch, liveTotal, useAgentList, useFleetAndLockdown } from "./operate";
 import { VersionHistory } from "./versions";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
 import { batchable, escalationPath, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
+import { everyWhileVisible } from "@/components/security/visible-interval";
 
 const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
 const PERIOD_LABEL = { day: "day", week: "week", month: "month" } as const;
@@ -125,6 +128,22 @@ function benchmarkCaveat(e: Benchmark): string {
     .join("; ");
 }
 
+/**
+ * A download from an API address, drawn as the solid neutral Button. Not Button's `href`: that is a Next link, and a Next link
+ * to an API address is prefetched as soon as it scrolls into view, which asks for the export unasked (W-security-ui-V2-07).
+ */
+export function DownloadLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      download
+      className="focusable inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-line-strong bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg select-none hover:brightness-[1.08] active:brightness-95 max-sm:h-8"
+    >
+      {children}
+    </a>
+  );
+}
+
 /** A shadow run's mark in a run list. */
 function ShadowMark({ run }: { run: { shadow?: boolean } }) {
   if (!run.shadow) return null;
@@ -189,13 +208,19 @@ interface ModelRow {
   runs: number;
 }
 
-interface Posture {
-  agents: number;
-  grants: number;
-  byRisk: Record<string, number>;
-  sinks: number;
-  gatedSinks: number;
-  conditionalSinks: number;
+export interface Posture {
+  /** Agents the posture was read from; null when the service could not count the estate's external workloads ("native agents only"). */
+  agents: number | null;
+  /** Attached agents and applications counted in the posture, when the service counts them (G-observability-24); absent: not stated. */
+  attached?: number | null;
+  applications?: number | null;
+  /** True when the posture covers native agents only. */
+  native_only?: boolean;
+  grants: number | null;
+  byRisk: Record<string, number | null>;
+  sinks: number | null;
+  gatedSinks: number | null;
+  conditionalSinks: number | null;
   ungated: { agent: string; node: string; tool: string; risk: string; conditional: boolean }[];
   unregistered: { agent: string; node: string; tool: string }[];
   undeclared: { agent: string; node: string; tool: string }[];
@@ -260,6 +285,33 @@ interface ControlData {
   window: Win;
   /** The clock the window was cut against. */
   now: number;
+}
+
+/** Why an answer from GET /api/control cannot be drawn as the estate; "" when it can. The page draws every window's figures
+    and every agent's, so an answer missing either is said, never drawn half or crashed on. */
+export function estateShapeError(x: unknown): string {
+  if (!x || typeof x !== "object") return "GET /api/control answered with something that is not the estate";
+  const d = x as { windows?: unknown; agents?: unknown };
+  const windows = d.windows && typeof d.windows === "object" ? (d.windows as Record<string, unknown>) : null;
+  const missing = WINDOWS.map((w) => w.id).filter((w) => !windows || !windows[w] || typeof windows[w] !== "object");
+  if (missing.length) return `GET /api/control answered without the figures for ${missing.join(", ")}`;
+  if (!Array.isArray(d.agents)) return "GET /api/control answered without its list of agents";
+  const short = (d.agents as { id?: unknown; byWindow?: Record<string, unknown> }[]).filter(
+    (a) => !a || !a.byWindow || WINDOWS.some((w) => !a.byWindow![w.id] || typeof a.byWindow![w.id] !== "object"),
+  );
+  if (short.length) return `GET /api/control answered without every window's figures for ${short.length} agent${short.length === 1 ? "" : "s"}`;
+  return "";
+}
+
+/**
+ * Whether the run ledger (GET /api/runs) is read on this refresh. It only lays the runs in flight over the estate's own list
+ * (`withLive`), so with an estate that says nothing runs and nothing waits at a gate there is nothing to lay: it is not asked
+ * (W-security-ui-55). An SDK run its agent holds open at a gate is live in the ledger and counted under `pending` here, so a
+ * waiting gate reads it too. No estate (not read, failed, or not built): read, as before.
+ */
+export function ledgerWanted(estate: { live?: unknown[]; totals?: { active?: number; pending?: number } } | null): boolean {
+  if (!estate) return true;
+  return (estate.live?.length ?? 0) > 0 || (estate.totals?.active ?? 0) > 0 || (estate.totals?.pending ?? 0) > 0;
 }
 
 /* ── windows: every time-shaped figure is the platform's own count for that window ── */
@@ -401,16 +453,124 @@ interface Refusal {
   at: string;
 }
 
+/** A posture figure: the count, or "unknown" when the service gave none. Never a 0 that was not counted. */
+const postureFigure = (v: number | null | undefined) => (typeof v === "number" ? String(v) : "unknown");
+
+/**
+ * The least-privilege posture as the service counted it. When the posture covers native agents only (agents null or
+ * `native_only`), it says so and nothing on it reads green: an estate of attached agents and applications is not
+ * "all sinks gated" because nobody counted them.
+ */
+/**
+ * "Answer N together": the ticked inbox rows as the batch the dialog answers, and whether they may go together
+ * (lib/gates.ts `batchable`: at least two, one agent, one shape, each answerable by this person). The dialog
+ * (components/approve.tsx) sends the shared answer to the batch door once, `POST /api/approvals {runs, answer, note}`,
+ * for decision and form gates alike; a gate given its own answer goes to its own door.
+ */
+export function batchFrom(gates: readonly Gate[], picked: ReadonlySet<string>, who: Parameters<typeof batchable>[1]): { gates: Gate[]; check: ReturnType<typeof batchable> } {
+  const chosen = gates.filter((g) => picked.has(g.run));
+  return { gates: chosen, check: batchable(chosen, who) };
+}
+
+export function PostureBody({ posture, onAgent }: { posture: Posture; onAgent: (id: string) => void }) {
+  const nativeOnly = posture.agents === null || posture.native_only === true;
+  const known = (v: number | null | undefined): v is number => typeof v === "number";
+  const allGated = !nativeOnly && known(posture.sinks) && known(posture.gatedSinks) && posture.sinks > 0 && posture.gatedSinks === posture.sinks;
+  const counted = [
+    known(posture.agents) ? `${posture.agents} agent${posture.agents === 1 ? "" : "s"}` : "",
+    known(posture.attached) ? `${posture.attached} attached` : "",
+    known(posture.applications) ? `${posture.applications} application${posture.applications === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  return (
+    <>
+      <p className="border-b border-line px-3 py-2 text-[11px] text-dim" data-posture-scope={nativeOnly ? "native" : "estate"}>
+        {nativeOnly ? (
+          <>
+            Workloads counted: <span className="font-semibold text-warn">{counted.length ? counted.join(", ") : "unknown"}</span> · native agents only
+          </>
+        ) : (
+          <>Workloads counted: {counted.join(", ") || "unknown"}</>
+        )}
+      </p>
+      <div className="grid grid-cols-4 divide-x divide-line border-b border-line">
+        {(["read", "write", "risky", "destructive"] as const).map((r) => {
+          const v = posture.byRisk[r];
+          return (
+            <div key={r} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
+              <span className={`tnum text-[16px] leading-none font-semibold ${r !== "read" && known(v) && v > 0 ? "text-warn" : known(v) ? "text-fg" : "text-faint"}`}>{postureFigure(v)}</span>
+              <span className="text-[9.5px] text-faint">{r}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex flex-col gap-1.5 px-3 py-2.5">
+        <span className="flex items-baseline justify-between text-[11.5px]">
+          <span className="text-dim">Grants across the estate</span>
+          <span className="tnum font-semibold text-fg">{postureFigure(posture.grants)}</span>
+        </span>
+        <span className="flex items-baseline justify-between text-[11.5px]">
+          <span className="text-dim">Sinks behind a gate</span>
+          <span className={`tnum font-semibold ${allGated ? "text-ok" : known(posture.sinks) && known(posture.gatedSinks) && posture.gatedSinks < posture.sinks ? "text-warn" : "text-fg"}`}>
+            {known(posture.sinks) && known(posture.gatedSinks) ? `${posture.gatedSinks}/${posture.sinks}` : "unknown"}
+          </span>
+        </span>
+        {known(posture.conditionalSinks) && posture.conditionalSinks > 0 && (
+          <span className="flex items-baseline justify-between text-[11.5px]">
+            <span className="text-dim">Sinks gated only when a condition holds</span>
+            <span className="tnum font-semibold text-warn">{posture.conditionalSinks}</span>
+          </span>
+        )}
+        {posture.ungated.length > 0 && (
+          <div className="mt-1">
+            <Banner tone="warn" title={`${posture.ungated.length} sink${posture.ungated.length === 1 ? "" : "s"} no gate always holds`}>
+              <span className="flex flex-col gap-1 pt-0.5">
+                {posture.ungated.slice(0, 4).map((u, i) => (
+                  // The whole chip wraps (tool name and risk are never cut), each part kept whole at the " · " joins.
+                  <Button key={i} size="sm" variant="quiet" className="h-auto! max-w-full justify-start! self-start py-1 text-left font-mono whitespace-normal! max-sm:h-auto!" title={`${u.agent} · ${u.node} · ${u.tool} · ${u.risk}${u.conditional ? " · gated under a condition" : ""}`} onClick={() => onAgent(u.agent)}>
+                    <span className="min-w-0 leading-[1.45] break-words">
+                      {u.agent} · {u.node} · {u.tool} · {u.risk}
+                      {u.conditional ? " · gated under a condition" : ""}
+                    </span>
+                  </Button>
+                ))}
+              </span>
+            </Banner>
+          </div>
+        )}
+        {(posture.unregistered.length > 0 || posture.undeclared.length > 0) && (
+          <p className="text-[11px] leading-[1.5] text-warn">
+            {[
+              posture.unregistered.length ? `${posture.unregistered.length} grant${posture.unregistered.length === 1 ? "" : "s"} of an unregistered tool` : "",
+              posture.undeclared.length ? `${posture.undeclared.length} grant${posture.undeclared.length === 1 ? "" : "s"} of an undeclared tool` : "",
+            ]
+              .filter(Boolean)
+              .join("; ")}
+            .
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The Control page's header: shell's one page header (a single <h1>), its status beside the title and its toolbar at the right. */
+export function ControlHeader({ meta, actions }: { meta: ReactNode; actions: ReactNode }) {
+  return (
+    <PageHeader title="Control" meta={meta} action={actions}>
+      Deployed agents, live runs, approvals, cost and control events.
+    </PageHeader>
+  );
+}
+
 /** The refusals behind the denials tile: the window's `denied` and `contract.breach` entries (`GET /api/explore?kind=refusal`), newest first. */
 function useRefusals(active: boolean, window: Win) {
   const [read, setRead] = useState<{ window: Win; rows: Refusal[]; total: number; error: string } | null>(null);
   useEffect(() => {
     if (!active || read?.window === window) return;
     let stop = false;
-    fetch(`/api/explore?kind=refusal&window=${window}&limit=200`, { cache: "no-store" })
-      .then(async (res) => {
-        const body = (await res.json().catch(() => null)) as { entries?: Refusal[]; total?: number; error?: string } | null;
-        if (!res.ok || !body || !Array.isArray(body.entries)) throw new Error(errorText(body, res, "GET", "/api/explore"));
+    getJson<{ entries?: Refusal[]; total?: number; error?: string } | null>(`/api/explore?kind=refusal&window=${window}&limit=200`)
+      .then((body) => {
+        if (!body || !Array.isArray(body.entries)) throw new Error("GET /api/explore answered without the entries.");
         if (!stop) setRead({ window, rows: body.entries, total: body.total ?? body.entries.length, error: "" });
       })
       .catch((e: Error) => !stop && setRead({ window, rows: [], total: 0, error: e.message }));
@@ -456,19 +616,20 @@ export function Control() {
         })
         .catch((e) => live && setAttachedError((e as Error).message));
     void read();
-    const t = setInterval(read, 15_000);
+    const stop = everyWhileVisible(() => void read(), 15_000);
     return () => {
       live = false;
-      clearInterval(t);
+      stop();
     };
   }, []);
   /* Inbox rows ticked for a batch answer, by run id. */
   const [picked, setPicked] = useState<Set<string>>(new Set());
   /* Estate rows ticked for a fleet action, by agent id. */
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const { lockdown, error: lockdownError, setState: setLockdownState, reload: reloadLockdown } = useLockdown();
-  /* Which agents stand paused or draining, and the runs in flight per agent: the platform's, read back after every fleet action. */
-  const { fleet: fleetState, error: fleetError, reload: reloadFleet } = useFleet();
+  /* Which agents stand paused or draining, the runs in flight per agent, and the lockdown: one read (GET /api/fleet carries the
+     lockdown), read back after every fleet action and every lockdown change. */
+  const { fleet: fleetState, fleetError, lockdown, lockdownError, setLockdown: setLockdownState, reload: reloadFleet } = useFleetAndLockdown();
+  const reloadLockdown = reloadFleet;
   const { session } = useSession();
   // The inbox's deadlines tick on a slow clock: the page is large, and a second is finer than a countdown in hours needs.
   const clock = useNow(15_000);
@@ -480,6 +641,8 @@ export function Control() {
   /** Each agent whose spine read failed, with the reason: its row says so instead of "reading the spine…". */
   const [spineErrors, setSpineErrors] = useState<Record<string, string>>({});
   const [spineTick, setSpineTick] = useState(0);
+  /** Whether the lifecycle board is open. Its spines are one read per agent, so they are asked only once a person opens it (W-security-ui-55). */
+  const [spinesShown, setSpinesShown] = useState(false);
   /* Hover readouts — what a tooltip would have hidden, kept on the page. */
   const [stageHint, setStageHint] = useState<string | null>(null);
   const [tickHint, setTickHint] = useState<string | null>(null);
@@ -496,6 +659,31 @@ export function Control() {
   const [queue, setQueue] = useState<QueueData | null>(null);
   /* Why the trigger queue was not read, in the platform's words; "" while it answers. */
   const [queueError, setQueueError] = useState("");
+  /* The address GET /api/queue says it does not serve; once said, it is not asked again (readTriggerQueue). */
+  const [queueUnserved, setQueueUnserved] = useState<string | null>(null);
+  const queueRead = useRef<ReturnType<typeof triggerQueueReader> | null>(null);
+  /* Whether the trigger queue panel is open: GET /api/queue is asked only then, never on the page's first load (W-security-ui-55). */
+  const [queueShown, setQueueShown] = useState(false);
+  const queueOpen = useRef(false);
+  const readQueue = useCallback(async () => {
+    queueRead.current ??= triggerQueueReader();
+    const q = await queueRead.current();
+    if (q.state === "ok") {
+      setQueue(q.queue);
+      setQueueError("");
+    } else if (q.state === "unavailable") {
+      setQueue(null);
+      setQueueUnserved(q.door);
+    } else if (q.state === "error") {
+      setQueue(null);
+      setQueueError(q.message);
+    }
+  }, []);
+  const toggleQueue = () => {
+    queueOpen.current = !queueOpen.current;
+    setQueueShown(queueOpen.current);
+    if (queueOpen.current) void readQueue();
+  };
   /** The estate read as it answered; `estateNotBuilt` stops asking once it has said 501. */
   const [estateAnswer, setEstateAnswer] = useState<Answer<unknown> | null>(null);
   const estateNotBuilt = useRef(false);
@@ -518,22 +706,22 @@ export function Control() {
       setError("");
       return;
     }
-    if (a.state === "ok" && a.data && typeof a.data === "object") {
+    const shapeError = a.state === "ok" ? estateShapeError(a.data) : "";
+    if (a.state === "ok" && !shapeError) {
       setRaw(a.data);
       setNow(Date.now());
       setError("");
-    } else setError(a.state === "error" ? a.message : "GET /api/control answered with something that is not the estate");
-    // The trigger queue is its own read: the intake can be healthy while the
-    // estate read is slow, and the other way round.
-    try {
-      setQueue(await readQueue());
-      setQueueError("");
-    } catch (e) {
-      setQueue(null);
-      setQueueError((e as Error).message || "the trigger queue did not answer");
-    }
+    } else setError(a.state === "error" ? a.message : shapeError);
+    // The trigger queue is its own read, asked on each refresh only while its panel is open.
+    if (queueOpen.current) await readQueue();
     // Liveness is the backend's: `live` flags the runs it drives in-process,
     // and a worker's or an attached agent's run in flight reads `running`.
+    if (!ledgerWanted(a.state === "ok" && !shapeError ? a.data : null)) {
+      // Nothing in flight on the estate's word: its own (empty) list stands, and a list from an earlier tick is dropped.
+      setLiveRows(null);
+      setLiveError("");
+      return;
+    }
     try {
       const { data } = await api.GET("/api/runs");
       // Production's runs in flight: a canary's shadow runs are listed on the Runs page, never counted here (lib/production.ts).
@@ -543,21 +731,23 @@ export function Control() {
       setLiveRows(null);
       setLiveError((e as Error).message || "the run ledger did not answer");
     }
-  }, []);
+  }, [readQueue]);
 
   useEffect(() => {
     const cancel = soon(load);
-    const id = setInterval(load, 4000);
+    // The page refreshes every 4 s only while it is visible: a hidden tab asks nothing (G-qe-concurrency-03).
+    const stop = everyWhileVisible(() => void load(), 4000);
     return () => {
       cancel();
-      clearInterval(id);
+      stop();
     };
   }, [load]);
 
   const estate = useMemo(() => (raw ? withLive(raw, liveRows) : null), [raw, liveRows]);
   const data = useMemo(() => (estate ? rewindow(estate, now, win) : null), [estate, now, win]);
   /* While the estate read is not drawn (GET /api/control is a later phase), the agents for the fleet controls come from GET /api/agents. */
-  const { agents: fleetAgents, error: fleetAgentsError, reload: reloadFleetAgents } = useAgentList(!data);
+  /* Asked only once the estate read has answered without an estate (failed, or not built), never while it is still on its way. */
+  const { agents: fleetAgents, error: fleetAgentsError, reload: reloadFleetAgents } = useAgentList(estateAnswer !== null && !data);
   /* Runs in flight, running or waiting at a gate, from GET /api/fleet: what "Kill all runs" would reach. */
   const inFlightCount = liveTotal(fleetState);
   // A card on its own window gets its own cut of the same ledger.
@@ -578,10 +768,10 @@ export function Control() {
   /* Each level of the stack is its own modal: Escape, the backdrop or Close shuts the top one (components/drill.tsx). */
   const closeFrom = useCallback((level: number) => setStack((s) => s.slice(0, level)), []);
 
-  /* The spines, for the agents on the page: one read per agent, again after a deploy. */
+  /* The spines, for the agents on the page: one read per agent while the board is open, again after a deploy. */
   const agentIds = (raw?.agents ?? []).map((a) => a.id).join(",");
   useEffect(() => {
-    if (!agentIds) return;
+    if (!agentIds || !spinesShown) return;
     let stop = false;
     const ids = agentIds.split(",");
     Promise.allSettled(ids.map((id) => getLifecycle(id))).then((rs) => {
@@ -598,7 +788,7 @@ export function Control() {
     return () => {
       stop = true;
     };
-  }, [agentIds, spineTick]);
+  }, [agentIds, spineTick, spinesShown]);
 
   /* Each lifecycle stage is a control, not a caption: an undeployed agent's deploy
      opens the gate's dialog; every other stage opens its record from the spine in a
@@ -687,56 +877,49 @@ export function Control() {
     },
     [gates],
   );
-  const pickedGates = (gates ?? []).filter((g) => picked.has(g.run));
-  const batchCheck = batchable(pickedGates, session ? { roles: session.roles, appRoles: session.appRoles, groups: session.groups ?? [] } : null);
+  const { gates: pickedGates, check: batchCheck } = batchFrom(gates ?? [], picked, session ? { roles: session.roles, appRoles: session.appRoles, groups: session.groups ?? [] } : null);
 
   return (
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
-      {/* ── Header ── */}
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-fg sm:text-[22px]">Control</h1>
-            <span className="flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1">
-              {locked ? (
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-2 animate-ping rounded-full bg-err opacity-60" />
-                  <span className="relative inline-flex size-2 rounded-full bg-err" />
-                </span>
-              ) : data && t!.active > 0 ? (
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-2 animate-ping rounded-full bg-run opacity-60" />
-                  <span className="relative inline-flex size-2 rounded-full bg-run" />
-                </span>
-              ) : (
-                <span className={`size-2 rounded-full ${off ? "bg-faint" : "bg-ok"}`} />
+      {/* ── Header: the shell's one page header ── */}
+      <ControlHeader
+        meta={
+          <span className="flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1">
+            {locked ? (
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-2 animate-ping rounded-full bg-err opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-err" />
+              </span>
+            ) : data && t!.active > 0 ? (
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-2 animate-ping rounded-full bg-run opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-run" />
+              </span>
+            ) : (
+              <span className={`size-2 rounded-full ${off ? "bg-faint" : "bg-ok"}`} />
+            )}
+            <span className={`min-w-0 text-[11.5px] font-medium break-words ${locked ? "text-err" : "text-dim"}`}>{statusLine}</span>
+          </span>
+        }
+        actions={
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+            <span className="flex flex-col items-start gap-1 max-sm:basis-full">
+              <span className="text-[10px] text-faint">Page window · click a tile&rsquo;s window to override it</span>
+              <WindowPick value={win} onChange={setWin} />
+            </span>
+            <span className="flex flex-wrap items-center gap-2">
+              <LogExport />
+              <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
+              {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
+                <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
+                  <span className="size-1.5 rounded-[2px] bg-on-solid" />
+                  Kill all runs
+                </Button>
               )}
-              <span className={`min-w-0 text-[11.5px] font-medium break-words ${locked ? "text-err" : "text-dim"}`}>{statusLine}</span>
             </span>
           </div>
-          <p className="max-w-[64ch] text-[12.5px] leading-[1.55] text-dim">
-            Deployed agents, live runs, approvals, cost and control events.
-          </p>
-        </div>
-        <span className="grow" />
-        {/* The toolbar wraps as one block: beside the title when it fits, under it when not; on a phone the window sits above the actions. */}
-        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-          <span className="flex flex-col items-start gap-1 max-sm:basis-full">
-            <span className="text-[10px] text-faint">Page window · click a tile&rsquo;s window to override it</span>
-            <WindowPick value={win} onChange={setWin} />
-          </span>
-          <span className="flex flex-wrap items-center gap-2">
-            <LogExport />
-            <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
-            {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
-              <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
-                <span className="size-1.5 rounded-[2px] bg-on-solid" />
-                Kill all runs
-              </Button>
-            )}
-          </span>
-        </div>
-      </div>
+        }
+      />
 
       {estateAnswer && estateAnswer.state === "pending" && (
         <div className="mt-4">
@@ -816,7 +999,14 @@ export function Control() {
         <PanelHead
           title="Agent lifecycle"
           meta="latest version of each agent"
+          right={
+            <Button size="sm" variant="solid" tone="neutral" onClick={() => setSpinesShown((v) => !v)} aria-expanded={spinesShown} aria-label={spinesShown ? "Hide the agent lifecycle" : "Show the agent lifecycle"}>
+              {spinesShown ? "Hide" : "Show"}
+            </Button>
+          }
         />
+        {!spinesShown && <p className="px-4 py-3 text-[11.5px] text-faint">Read when shown: one read per agent.</p>}
+        {spinesShown && (
         <div className="af-list overflow-x-auto">
           <div className="min-w-[720px]">
             <div data-sticky className="grid grid-cols-[minmax(140px,1fr)_repeat(6,minmax(64px,80px))] items-center gap-1 border-b border-line px-4 py-1.5">
@@ -892,6 +1082,7 @@ export function Control() {
             )}
           </div>
         </div>
+        )}
         {!regOff && (
           <p className="truncate border-t border-line px-4 py-1.5 text-[10.5px] text-faint" aria-live="polite">
             {stageHint ?? "Hover a stage for its record; click to open it."}
@@ -1353,11 +1544,18 @@ export function Control() {
             title="Trigger queue"
             meta="external posts, by agent"
             pulse={Boolean(queue && Object.values(queue.agents).some((a) => (a.running ?? 0) > 0))}
-            right={<Mono className="text-[10px] text-ghost">{queue ? `${queue.workers.length} worker${queue.workers.length === 1 ? "" : "s"} live` : ""}</Mono>}
+            right={
+              <span className="flex items-center gap-2">
+                <Mono className="text-[10px] text-ghost">{queue && queueShown ? `${queue.workers.length} worker${queue.workers.length === 1 ? "" : "s"} live` : ""}</Mono>
+                <Button size="sm" variant="solid" tone="neutral" onClick={toggleQueue} aria-expanded={queueShown}>
+                  {queueShown ? "Hide" : "Show"}
+                </Button>
+              </span>
+            }
           />
-          <QueuePanel queue={queue} error={queueError} now={now} />
+          {queueShown ? <QueuePanel queue={queue} error={queueError} unserved={queueUnserved} now={now} /> : <p className="px-4 py-3 text-[11.5px] text-faint">Read when shown.</p>}
           {/* The jobs themselves (L8, second round): a cancelled one with its reason, a dead letter, a shadow job, a canary's arm. */}
-          {queue && <JobsList agents={Object.keys(queue.agents)} />}
+          {queue && queueShown && <JobsList agents={Object.keys(queue.agents)} />}
         </section>
 
         {/* The optimizing triangle: cost, accuracy, time. Every model sits
@@ -1453,65 +1651,7 @@ export function Control() {
           {regOff && <p className="px-3 py-4 text-[12px] leading-[1.55] text-faint">Not read.</p>}
           {data && !regOff && (
             <>
-              <div className="grid grid-cols-4 divide-x divide-line border-b border-line">
-                {(["read", "write", "risky", "destructive"] as const).map((r) => (
-                  <div key={r} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
-                    <span className={`tnum text-[16px] leading-none font-semibold ${r === "read" ? "text-fg" : (data.posture.byRisk[r] ?? 0) > 0 ? "text-warn" : "text-fg"}`}>
-                      {data.posture.byRisk[r] ?? 0}
-                    </span>
-                    <span className="text-[9.5px] text-faint">{r}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex flex-col gap-1.5 px-3 py-2.5">
-                <span className="flex items-baseline justify-between text-[11.5px]">
-                  <span className="text-dim">Grants across the estate</span>
-                  <span className="tnum font-semibold text-fg">{data.posture.grants}</span>
-                </span>
-                <span className="flex items-baseline justify-between text-[11.5px]">
-                  <span className="text-dim">Sinks behind a gate</span>
-                  <span className={`tnum font-semibold ${data.posture.gatedSinks === data.posture.sinks ? "text-ok" : "text-warn"}`}>
-                    {data.posture.gatedSinks}/{data.posture.sinks}
-                  </span>
-                </span>
-                {data.posture.conditionalSinks > 0 && (
-                  <span className="flex items-baseline justify-between text-[11.5px]">
-                    <span className="text-dim">Sinks gated only when a condition holds</span>
-                    <span className="tnum font-semibold text-warn">{data.posture.conditionalSinks}</span>
-                  </span>
-                )}
-                {data.posture.ungated.length > 0 && (
-                  <div className="mt-1">
-                    <Banner
-                      tone="warn"
-                      title={`${data.posture.ungated.length} sink${data.posture.ungated.length === 1 ? "" : "s"} no gate always holds`}
-                    >
-                      <span className="flex flex-col gap-1 pt-0.5">
-                        {data.posture.ungated.slice(0, 4).map((u, i) => (
-                          // The whole chip wraps (tool name and risk are never cut), each part kept whole at the " · " joins.
-                          <Button key={i} size="sm" variant="quiet" className="h-auto! max-w-full justify-start! self-start py-1 text-left font-mono whitespace-normal! max-sm:h-auto!" title={`${u.agent} · ${u.node} · ${u.tool} · ${u.risk}${u.conditional ? " · gated under a condition" : ""}`} onClick={() => open({ kind: "agent", id: u.agent })}>
-                            <span className="min-w-0 leading-[1.45] break-words">
-                              {u.agent} · {u.node} · {u.tool} · {u.risk}
-                              {u.conditional ? " · gated under a condition" : ""}
-                            </span>
-                          </Button>
-                        ))}
-                      </span>
-                    </Banner>
-                  </div>
-                )}
-                {(data.posture.unregistered.length > 0 || data.posture.undeclared.length > 0) && (
-                  <p className="text-[11px] leading-[1.5] text-warn">
-                    {[
-                      data.posture.unregistered.length ? `${data.posture.unregistered.length} grant${data.posture.unregistered.length === 1 ? "" : "s"} of an unregistered tool` : "",
-                      data.posture.undeclared.length ? `${data.posture.undeclared.length} grant${data.posture.undeclared.length === 1 ? "" : "s"} of an undeclared tool` : "",
-                    ]
-                      .filter(Boolean)
-                      .join("; ")}
-                    .
-                  </p>
-                )}
-              </div>
+              <PostureBody posture={data.posture} onAgent={(id) => open({ kind: "agent", id })} />
             </>
           )}
         </section>
@@ -1533,9 +1673,7 @@ export function Control() {
           </div>
           <p className="px-3 py-2.5 text-[11px] leading-[1.55] text-dim">One entry per model call, tool call, refusal, gate and kill.</p>
           <div className="border-t border-line px-3 py-2.5">
-            <Button size="sm" variant="outline" href="/api/logs">
-              Download NDJSON
-            </Button>
+            <DownloadLink href="/api/logs">Download NDJSON</DownloadLink>
           </div>
         </section>
 
@@ -1758,20 +1896,13 @@ function FinOpsPanel({
                   setSaving(true);
                   setSaveError("");
                   try {
-                    const res = await fetch("/api/control", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ budget_usd: n, period }),
-                    });
                     // A refusal is shown and the editor stays open: nothing is closed as if it were saved.
-                    if (!res.ok) {
-                      setSaveError(errorText(await res.json().catch(() => null), res, "POST", "/api/control"));
-                      return;
-                    }
+                    await sendJson("POST", "/api/control", { budget_usd: n, period });
                     setEditing(false);
                     onSaved();
                   } catch (e) {
-                    setSaveError(`the backend did not answer POST /api/control (${(e as Error).message})`);
+                    // Shell's ApiError carries the service's sentence, or the status and the address; no answer at all says so.
+                    setSaveError((e as Error).message);
                   } finally {
                     setSaving(false);
                   }
@@ -2200,10 +2331,9 @@ function GateAnswers({ window }: { window: Win }) {
   const [read, setRead] = useState<{ rows: GateEntry[]; total: number; error: string } | null>(null);
   useEffect(() => {
     let stop = false;
-    fetch(`/api/explore?${GATE_ANSWERS}&window=${window}&limit=200`, { cache: "no-store" })
-      .then(async (res) => {
-        const body = (await res.json().catch(() => null)) as { entries?: GateEntry[]; total?: number; error?: string } | null;
-        if (!res.ok || !body || !Array.isArray(body.entries)) throw new Error(errorText(body, res, "GET", "/api/explore"));
+    getJson<{ entries?: GateEntry[]; total?: number; error?: string } | null>(`/api/explore?${GATE_ANSWERS}&window=${window}&limit=200`)
+      .then((body) => {
+        if (!body || !Array.isArray(body.entries)) throw new Error("GET /api/explore answered without the entries.");
         if (!stop) setRead({ rows: body.entries, total: body.total ?? body.entries.length, error: "" });
       })
       .catch((e: Error) => !stop && setRead({ rows: [], total: 0, error: e.message }));
@@ -2421,9 +2551,7 @@ function renderDrill(
             {trace && <Waterfall trace={trace} onPick={(sp) => onOpen({ kind: "span", run: r.id, span: sp })} />}
           </div>
           <div className="flex flex-wrap gap-2 px-4 py-3">
-            <Button size="sm" variant="solid" tone="neutral" href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>
-              OpenTelemetry payload
-            </Button>
+            <DownloadLink href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>OpenTelemetry payload</DownloadLink>
             {r.state === "suspended" && (
               <Button size="sm" variant="solid" tone="warn" onClick={() => onAnswer(r.id)}>
                 Answer the gate
@@ -3009,17 +3137,47 @@ function TradeoffTriangle({
 
 /* ═══════════════════ the trigger queue ═══════════════════ */
 
-/** The intake as `GET /api/queue` answers it, read through the generated client (lib/api/l2.ts). */
+/** The intake as `GET /api/queue` answers it (lib/api/l2.ts queueOf). */
 type QueueData = QueueSummary;
+
+export type TriggerQueueRead = { state: "ok"; queue: QueueData } | { state: "unavailable"; door: string } | { state: "error"; message: string } | { state: "skipped" };
+
+/**
+ * The trigger queue's reader for one page: `GET /api/queue` through shell's getJson. Once the service says it does
+ * not serve the address (501, or 404 "this service has no address"), every later call answers "skipped" without
+ * asking, so the page's 4 s refresh never polls an unserved door.
+ */
+export function triggerQueueReader(): () => Promise<TriggerQueueRead> {
+  let unserved = false;
+  return async () => {
+    if (unserved) return { state: "skipped" };
+    try {
+      return { state: "ok", queue: await getJson("/api/queue", { read: (d) => queueOf(d as Parameters<typeof queueOf>[0]) }) };
+    } catch (e) {
+      if (e instanceof ApiError && e.unavailable) {
+        unserved = true;
+        return { state: "unavailable", door: `GET /api/queue answers ${e.status}` };
+      }
+      if ((e as Error)?.name === "AbortError") return { state: "skipped" };
+      return { state: "error", message: e instanceof ApiError ? `${e.text} (${e.status} from GET /api/queue)` : (e as Error).message || "the trigger queue did not answer" };
+    }
+  };
+}
 
 /**
  * The intake, as numbers. Depth is the honest measure of "always on": a
  * queue that grows is a provider or a worker pool that cannot keep up, and
  * the oldest queued age says how far behind the estate is right now.
  */
-function QueuePanel({ queue, error, now }: { queue: QueueData | null; error: string; now: number }) {
+export function QueuePanel({ queue, error, unserved = null, now }: { queue: QueueData | null; error: string; unserved?: string | null; now: number }) {
   // Where outside systems post: the platform's own address (the session's machineOrigin), never the console's.
   const machine = useMachineOrigin();
+  if (!queue && unserved)
+    return (
+      <p className="px-3 py-4 text-[12px] text-faint" data-unavailable="/api/queue">
+        The trigger queue: not available on this service yet <Mono className="text-[10.5px] text-ghost">{unserved}</Mono>
+      </p>
+    );
   if (!queue)
     return (
       <p className="px-3 py-4 text-[12px] text-faint" title={error ? `The trigger queue could not be read: ${error}` : undefined}>

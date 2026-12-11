@@ -1,18 +1,47 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { readDeploymentControls, saveDeploymentControls, type ControlValue, type DeploymentControl, type DeploymentControls as Answer } from "@/lib/api/connections";
+import { DEPLOYMENT_CONTROLS_PATH, deploymentControlsOf, type ControlValue, type DeploymentControl, type DeploymentControls as Answer } from "@/lib/api/connections";
+import { ApiError, getJson, sendJson } from "@/lib/api/shell";
+import { controlSourcesOf, sentForApprovalOf, type SentForApproval } from "@/lib/api/security-ui";
 import { whenText } from "@/lib/lifecycle";
+import { useSession } from "@/lib/use-session";
 import { Button, Tag } from "./ui";
 import { Input } from "./forms";
 import { Failure } from "./pending";
+import { SentForApprovalLine } from "./security/sent-for-approval";
 
 /**
  * The body of Configuration's Controls panel (components/configuration.tsx, id "controls"): how strictly the
  * platform holds, one row per control, drawn from the service's own list (`GET /api/controls/settings`).
- * A save posts only the keys that changed and is applied at once (`POST /api/controls/settings`, configure);
- * it is written to the audit trail and needs no second person, since one of the controls is the second person.
+ * A save posts only the keys that changed (`POST /api/controls/settings`, configure). A tightening applies at once; a
+ * loosening (contracts/16 §2) answers 202 `{change}` while `second_person_admin` is on, and the row says "sent for
+ * approval" until a second person decides. A value the deployment starts at (CONTROL_DEFAULTS) is marked as such. A
+ * person without "configure" sees every field disabled, with the reason.
  */
+
+/** The controls answer with each row's source (stored, deployment default, code), as GET/POST /api/controls/settings give it. */
+export interface ControlsRead {
+  answer: Answer;
+  sources: ReturnType<typeof controlSourcesOf>;
+}
+
+export function controlsReadOf(body: unknown, method: string): ControlsRead {
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  if (!Array.isArray(o.controls)) throw new Error(`${method} ${DEPLOYMENT_CONTROLS_PATH} answered without a list of controls`);
+  return { answer: deploymentControlsOf(body), sources: controlSourcesOf(body) };
+}
+
+/** A save's outcome: applied (the controls as stored now) or sent for approval (with the controls as they still are). */
+export type SaveOutcome = { applied: ControlsRead; sent: SentForApproval | null };
+
+/** POST only the changed keys; a 202 `{change}` is a request waiting for a second person, not a failure. */
+export async function saveControls(changed: Record<string, ControlValue>): Promise<SaveOutcome> {
+  const body = await sendJson("POST", DEPLOYMENT_CONTROLS_PATH, changed, { read: (b) => b });
+  const sent = sentForApprovalOf(body);
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return { applied: Array.isArray(o.controls) ? controlsReadOf(body, "POST") : { answer: { controls: [], updated_at: null, updated_by: "" }, sources: {} }, sent };
+}
 
 /** What the row holds while it is edited: a choice's value, or a number as typed. */
 type Draft = Record<string, string>;
@@ -37,6 +66,8 @@ const range = (c: DeploymentControl) => [c.min !== null && c.max !== null ? `${c
 
 export function DeploymentControls() {
   const [answer, setAnswer] = useState<Answer | null>(null);
+  const [sources, setSources] = useState<ControlsRead["sources"]>({});
+  const [sent, setSent] = useState<SentForApproval | null>(null);
   const [unread, setUnread] = useState("");
   const [draft, setDraft] = useState<Draft>({});
   const [busy, setBusy] = useState(false);
@@ -46,13 +77,58 @@ export function DeploymentControls() {
 
   useEffect(() => {
     let live = true;
-    readDeploymentControls()
-      .then((a) => live && (setAnswer(a), setDraft(draftOf(a)), setUnread("")))
-      .catch((e) => live && setUnread((e as Error).message));
+    getJson(DEPLOYMENT_CONTROLS_PATH, { read: (b) => controlsReadOf(b, "GET") })
+      .then((r) => live && (setAnswer(r.answer), setSources(r.sources), setDraft(draftOf(r.answer)), setUnread("")))
+      .catch((e) => live && (e as Error)?.name !== "AbortError" && setUnread(e instanceof ApiError ? `${e.text} (${e.status || "no answer"} from GET ${DEPLOYMENT_CONTROLS_PATH})` : (e as Error).message));
     return () => {
       live = false;
     };
   }, []);
+  return <DeploymentControlsView answer={answer} sources={sources} unread={unread} draft={draft} setDraft={setDraft} busy={busy} setBusy={setBusy} error={error} setError={setError} refused={refused} setRefused={setRefused} saved={saved} setSaved={setSaved} sent={sent} setSent={setSent} setAnswer={setAnswer} setSources={setSources} />;
+}
+
+/** The panel itself, from state the caller holds (apart so a recorded answer renders on its own). */
+export function DeploymentControlsView({
+  answer,
+  sources,
+  unread,
+  draft,
+  setDraft,
+  busy,
+  setBusy,
+  error,
+  setError,
+  refused,
+  setRefused,
+  saved,
+  setSaved,
+  sent,
+  setSent,
+  setAnswer,
+  setSources,
+}: {
+  answer: Answer | null;
+  sources: ControlsRead["sources"];
+  unread: string;
+  draft: Draft;
+  setDraft: (f: (d: Draft) => Draft) => void;
+  busy: boolean;
+  setBusy: (b: boolean) => void;
+  error: string;
+  setError: (s: string) => void;
+  refused: string;
+  setRefused: (s: string) => void;
+  saved: boolean;
+  setSaved: (b: boolean) => void;
+  sent: SentForApproval | null;
+  setSent: (s: SentForApproval | null) => void;
+  setAnswer: (a: Answer) => void;
+  setSources: (s: ControlsRead["sources"]) => void;
+}) {
+  const { session, loaded } = useSession();
+  // A person without "configure" may read every control but change none: each field is disabled, with the reason.
+  const denied = loaded && session !== null && !session.permissions.includes("configure");
+  const deniedWhy = denied ? `Needs the "configure" permission. Your roles: ${session?.appRoles.join(", ") || "none"}.` : undefined;
 
   const controls = useMemo(() => answer?.controls ?? [], [answer]);
   /** Only what differs from the value as stored. */
@@ -73,7 +149,7 @@ export function DeploymentControls() {
     setDraft((d) => ({ ...d, [key]: raw }));
   };
   const undo = () => {
-    if (answer) setDraft(draftOf(answer));
+    if (answer) setDraft(() => draftOf(answer));
     setError("");
     setRefused("");
   };
@@ -83,14 +159,22 @@ export function DeploymentControls() {
     setError("");
     setRefused("");
     setSaved(false);
+    setSent(null);
     try {
-      const a = await saveDeploymentControls(changed);
-      setAnswer(a);
-      setDraft(draftOf(a));
-      setSaved(true);
+      const out = await saveControls(changed);
+      if (out.applied.answer.controls.length) {
+        setAnswer(out.applied.answer);
+        setSources(out.applied.sources);
+        setDraft(() => draftOf(out.applied.answer));
+      }
+      if (out.sent) setSent(out.sent);
+      else setSaved(true);
     } catch (e) {
-      setError((e as Error).message);
-      setRefused((e as Error & { field?: string }).field ?? "");
+      if (e instanceof ApiError) {
+        setError(`${e.text} (${e.status || "no answer"} from POST ${DEPLOYMENT_CONTROLS_PATH})`);
+        const field = e.body && typeof e.body === "object" ? (e.body as Record<string, unknown>).field : undefined;
+        setRefused(typeof field === "string" ? field : "");
+      } else setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -110,6 +194,8 @@ export function DeploymentControls() {
         const v = parsed(c, raw);
         const fromDefault = String(v ?? raw) !== String(c.default);
         const bad = v === null || refused === c.key;
+        const onDeploymentDefault = sources[c.key]?.source === "deployment";
+        const locked = busy || denied;
         return (
           <div key={c.key} className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line px-4 py-2 first:border-t-0 ${refused === c.key ? "bg-err/5" : ""}`}>
             <span className="flex min-w-0 grow basis-[16rem] flex-col gap-0.5">
@@ -118,6 +204,11 @@ export function DeploymentControls() {
                 {fromDefault && (
                   <span title={`Default: ${c.kind === "choice" ? (c.options.find((o) => o.value === c.default)?.label ?? c.default) : c.kind === "list" ? c.default || "any" : `${c.default}${c.unit ? ` ${c.unit}` : ""}`}`}>
                     <Tag tone="warn">changed</Tag>
+                  </span>
+                )}
+                {onDeploymentDefault && (
+                  <span title="This deployment starts this control at another value than the code's (CONTROL_DEFAULTS); nobody has stored a value." data-deployment-default={c.key}>
+                    <Tag tone="neutral">deployment default</Tag>
                   </span>
                 )}
               </span>
@@ -131,7 +222,8 @@ export function DeploymentControls() {
                     type="button"
                     role="radio"
                     aria-checked={raw === o.value}
-                    disabled={busy}
+                    disabled={locked}
+                    title={deniedWhy}
                     onClick={() => set(c.key, o.value)}
                     className={`focusable cursor-pointer rounded-sm px-2.5 py-0.5 text-[11.5px] font-medium disabled:cursor-not-allowed ${raw === o.value ? (o.value === c.default ? "bg-ink text-on-ink" : "bg-warn text-on-solid") : "bg-surface text-dim hover:text-fg"}`}
                   >
@@ -141,12 +233,12 @@ export function DeploymentControls() {
               </span>
             ) : c.kind === "list" ? (
               <span className="block w-[260px] max-w-full shrink-0">
-                <Input value={raw} onChange={(x) => set(c.key, x)} invalid={bad} disabled={busy} aria-label={c.label} autoComplete="off" placeholder="Any" />
+                <Input value={raw} onChange={(x) => set(c.key, x)} invalid={bad} disabled={locked} aria-label={c.label} autoComplete="off" placeholder="Any" />
               </span>
             ) : (
               <span className="flex shrink-0 items-center gap-2">
                 <span className="block w-[92px]">
-                  <Input type="number" value={raw} onChange={(x) => set(c.key, x)} invalid={bad} disabled={busy} aria-label={c.label} autoComplete="off" />
+                  <Input type="number" value={raw} onChange={(x) => set(c.key, x)} invalid={bad} disabled={locked} aria-label={c.label} autoComplete="off" />
                 </span>
                 {range(c) && <span className="tnum text-[11px] text-faint">{range(c)}</span>}
               </span>
@@ -167,8 +259,9 @@ export function DeploymentControls() {
             <span className="min-w-0 grow text-[10.5px] text-faint">{answer.updated_at ? `Last changed ${whenText(answer.updated_at)}${answer.updated_by ? ` by ${answer.updated_by}` : ""}` : "As the platform ships."}</span>
           )}
           {saved && <span className="text-[11px] text-ok">Saved.</span>}
+          {sent && <SentForApprovalLine sent={sent} what="Loosening a control" />}
           {dirty && (
-            <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={undo}>
+            <Button size="sm" variant="solid" tone="err" disabled={busy || denied} onClick={undo}>
               Undo
             </Button>
           )}

@@ -88,3 +88,20 @@ describe("useResource retry and poll rules", () => {
     expect(pollMayAsk({ ...ok, status: "error" })).toBe(true);
   });
 });
+
+describe("a failed re-ask over rows (W-shell-34)", () => {
+  it("keeps the rows, marked out of date, under the failure line with its action", () => {
+    const html = draw({ ...base, status: "error", data: ["sast", "pentest"], stale: true, error: errorFor("GET", "/api/workloads", 500, "", { error: "the database did not answer" }) });
+    expect(html).toContain('data-state="stale"');
+    expect(html).toContain("the database did not answer");
+    expect(html).toContain("Try again");
+    expect(html).toContain("<ul>sast,pentest</ul>");
+    expect(html).toContain("Out of date");
+  });
+
+  it("a first read that fails has no rows to keep: the failure alone", () => {
+    const html = draw({ ...base, status: "error", data: undefined, error: errorFor("GET", "/api/workloads", 500, "", { error: "the database did not answer" }) });
+    expect(html).not.toContain('data-state="stale"');
+    expect(html).toContain('data-state="error"');
+  });
+});

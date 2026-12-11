@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { errorText } from "@/lib/api/client";
+import { ApiError, getJson } from "@/lib/api/shell";
 
 /**
  * The models this factory offers — the list picked on the Configuration page,
@@ -20,56 +20,80 @@ export interface OfferedModel {
   /** USD per million tokens; null when no price is set. */
   price_in?: number | null;
   price_out?: number | null;
+  /** The data classes this model is cleared for; null when the answer does not say (unknown, never "cleared for nothing"). */
+  cleared_for?: string[] | null;
 }
 
 export const MODEL_CLASSES: ModelClass[] = ["small", "medium", "large"];
 
-// Nothing is offered until the Configuration page says so: a model id here
-// is a name one of the deployment's endpoints serves, and only the endpoint knows those.
-const FALLBACK: OfferedModel[] = [];
+/** How long the models read waits before it says the service did not answer. */
+export const MODELS_WAIT_MS = 15_000;
+
+export interface OfferedModels {
+  models: OfferedModel[];
+  defaultModel: string;
+  classDefaults: Partial<Record<ModelClass, string>>;
+}
+
+/** `GET /api/config`'s answer as the pickers read it; throws when the answer carries no model list. */
+export function offeredModelsOf(d: unknown): OfferedModels {
+  const o = d && typeof d === "object" ? (d as Record<string, unknown>) : null;
+  if (!o || !Array.isArray(o.models)) throw new Error("GET /api/config answered without a list of models");
+  const models = (o.models as Record<string, unknown>[])
+    .filter((m) => m && typeof m === "object" && m.id)
+    .map((m) => ({
+      ...(m as unknown as OfferedModel),
+      id: String(m.id),
+      label: String(m.label || m.id),
+      cleared_for: Array.isArray(m.cleared_for) ? m.cleared_for.map(String) : null,
+    }));
+  return {
+    models,
+    defaultModel: models.length ? String(o.default_model || models[0].id) : "",
+    classDefaults: o.class_defaults && typeof o.class_defaults === "object" ? (o.class_defaults as Partial<Record<ModelClass, string>>) : {},
+  };
+}
 
 /**
  * `read` turns true once `GET /api/config` has answered with the list (an
  * empty one included); `error` says why it could not be read, so a picker
- * never goes blank without a word.
+ * never goes blank without a word. The read goes through shell's getJson (left
+ * when the person moves to another page) and gives up after MODELS_WAIT_MS with
+ * an error naming the address, so a stalled request never leaves a picker loading.
  */
-export function useModels(): {
-  models: OfferedModel[];
-  defaultModel: string;
-  classDefaults: Partial<Record<ModelClass, string>>;
-  read: boolean;
-  error: string;
-} {
-  const [models, setModels] = useState<OfferedModel[]>(FALLBACK);
-  const [defaultModel, setDefaultModel] = useState("");
-  const [classDefaults, setClassDefaults] = useState<Partial<Record<ModelClass, string>>>({});
+export function useModels(): OfferedModels & { read: boolean; error: string } {
+  const [got, setGot] = useState<OfferedModels>({ models: [], defaultModel: "", classDefaults: {} });
   const [read, setRead] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let stop = false;
-    fetch("/api/config")
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d || !Array.isArray(d.models)) throw new Error(errorText(d, r, "GET", "/api/config"));
-        return d;
-      })
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, MODELS_WAIT_MS);
+    getJson("/api/config", { read: offeredModelsOf, signal: controller.signal })
       .then((d) => {
         if (stop) return;
         setRead(true);
         setError("");
-        if (!d.models.length) return;
-        setModels(d.models);
-        setDefaultModel(String(d.default_model || d.models[0].id));
-        setClassDefaults(d.class_defaults && typeof d.class_defaults === "object" ? d.class_defaults : {});
+        setGot(d);
       })
       .catch((e) => {
-        if (!stop) setError((e as Error).message || "the backend did not answer GET /api/config");
-      });
+        if (stop) return;
+        if (timedOut) setError(`GET /api/config did not answer within ${MODELS_WAIT_MS / 1000} s`);
+        else if (e instanceof ApiError) setError(e.status ? `${e.text} (${e.status} from GET /api/config)` : e.text);
+        else if ((e as Error)?.name !== "AbortError") setError((e as Error).message || "the service did not answer GET /api/config");
+      })
+      .finally(() => clearTimeout(timer));
     return () => {
       stop = true;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, []);
 
-  return { models, defaultModel, classDefaults, read, error };
+  return { ...got, read, error };
 }

@@ -9,7 +9,8 @@ import { NotConnected, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SEVERITIES, SeverityBar, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
 import { hueFor } from "@/lib/hue";
-import { WORKLOADS, type Answer, type FindingsSummary, type WorkloadList } from "@/lib/api/pending";
+import { type Answer, type FindingsSummary } from "@/lib/api/pending";
+import { useWorkloadOffers } from "@/lib/workloads";
 
 /**
  * The Results summary (feature 2.4): each security workload over a time
@@ -71,7 +72,7 @@ function Cell({
   );
 }
 
-function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }: { id: string; name: string; line: string; entry: Entry | undefined; state: "reading" | "ok" | "pending" | "error"; win: Win; /** The platform names the producer of findings as not built. */ unproduced?: boolean }) {
+export function WorkloadCard({ id, name, line, entry, state, win, unproduced = false, scoped = false }: { id: string; name: string; line: string; entry: Entry | undefined; state: "reading" | "ok" | "pending" | "error"; win: Win; /** The platform names the producer of findings as not built. */ unproduced?: boolean; /** The summary counts only what the person may see. */ scoped?: boolean }) {
   const findingsHref = `/findings?workload=${encodeURIComponent(id)}`;
   const bySeverity = entry?.by_severity ?? {};
   const byStatus = entry?.by_status ?? {};
@@ -97,7 +98,7 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
         {state === "pending" && <p className="text-[12px] text-faint">Not built</p>}
         {state === "error" && <p className="text-[12px] text-faint">Not read.</p>}
         {state === "ok" && nothing && unproduced && <p className="text-[12px] text-dim">Not built</p>}
-        {state === "ok" && nothing && !unproduced && <p className="text-[12px] text-faint">No findings recorded{win === "all" ? "" : " in this window"}.</p>}
+        {state === "ok" && nothing && !unproduced && <p className="text-[12px] text-faint">{scoped ? "None you can see" : "No findings recorded"}{win === "all" ? "" : " in this window"}.</p>}
         {state === "ok" && !nothing && (
           <>
             {/* Runs, findings and the last run in a row; in a card narrower than 480px the last run takes its own row below the two figures. */}
@@ -158,13 +159,14 @@ function WorkloadCard({ id, name, line, entry, state, win, unproduced = false }:
  */
 export function OutcomesBody({ win, figures, compact = false }: { win: Win; figures?: (answer: Answer<FindingsSummary> | null) => ReactNode; /** The smaller form of the not-connected note. */ compact?: boolean }) {
   const { answer, reload } = useDoor<FindingsSummary>("findingsSummary", { query: { window: win } });
-  // Which of the four workloads this deployment offers: the cards are the four the console is built for, and say so.
-  const { answer: offered } = useDoor<WorkloadList>("workloads");
-  const offeredIds = offered?.state === "ok" && Array.isArray(offered.data?.workloads) ? new Set(offered.data.workloads.map((w) => String(w.id))) : null;
+  // A card per workload the register lists (contracts/16 section 11.14), then any workload the summary names beyond it.
+  const offered = useWorkloadOffers();
+  const offers = offered.data ?? [];
   const entries: Entry[] = answer?.state === "ok" && Array.isArray(answer.data?.workloads) ? answer.data.workloads : [];
   const state = answer === null ? "reading" : answer.state;
   const unproduced = answer?.state === "ok" && notBuilt(notBuiltOf(answer.data), "producer");
-  const known = new Set<string>(WORKLOADS.map((w) => w.id));
+  const scoped = answer?.state === "ok" && answer.data?.scoped === true;
+  const known = new Set<string>(offers.map((w) => w.id));
   const others = entries.filter((e) => e && typeof e.workload === "string" && !known.has(e.workload));
 
   return (
@@ -178,24 +180,16 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
 
       {figures?.(answer)}
 
-      {(offeredIds !== null || offered?.state === "pending" || offered?.state === "error") && (
-        <p className="text-[11.5px] leading-[1.55] text-faint">
-          {offeredIds === null
-            ? offered?.state === "pending"
-              ? "Offered on this deployment: Not built"
-              : `The offered workloads could not be read: ${offered?.state === "error" ? offered.message : ""}`
-            : offeredIds.size === 0
-              ? "None of the four is offered on this deployment yet."
-              : `${offeredIds.size} of the four ${offeredIds.size === 1 ? "is" : "are"} offered on this deployment.`}
-        </p>
-      )}
+      {offered.status === "error" && <p className="text-[11.5px] leading-[1.55] text-err">The workload register could not be read: {offered.error?.text}</p>}
+      {offered.status === "unavailable" && <p className="text-[11.5px] leading-[1.55] text-faint">The workload register is not available on this service yet.</p>}
+      {offered.status === "ready" && offers.length === 0 && <p className="text-[11.5px] leading-[1.55] text-faint">The register lists no workloads yet.</p>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {WORKLOADS.map((w) => (
-          <WorkloadCard key={w.id} id={w.id} name={w.name} line={w.line} entry={entries.find((e) => e?.workload === w.id)} state={state} win={win} unproduced={unproduced} />
+        {offers.map((w) => (
+          <WorkloadCard key={w.id} id={w.id} name={w.name} line={w.line} entry={entries.find((e) => e?.workload === w.id)} state={state} win={win} unproduced={unproduced} scoped={scoped} />
         ))}
         {others.map((e) => (
-          <WorkloadCard key={e.workload} id={e.workload} name={e.workload} line="" entry={e} state={state} win={win} unproduced={unproduced} />
+          <WorkloadCard key={e.workload} id={e.workload} name={e.workload} line="" entry={e} state={state} win={win} unproduced={unproduced} scoped={scoped} />
         ))}
       </div>
     </>

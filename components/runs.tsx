@@ -7,6 +7,7 @@ import { roleLabel } from "@/lib/permissions";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { soon } from "@/lib/soon";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Button, IconButton, Kbd, Label, Mono, RUN_STATE, Status, Tag } from "./ui";
 import { Skeleton, Thinking } from "./loaders";
@@ -27,20 +28,24 @@ import { ControlMark, ControlRef, KILL_CONTROL } from "./control-ref";
 import { callOfEntry, callOutcomes, callStateLabel, type CallOutcome } from "@/lib/tool-calls";
 import { RunBoard, ViewSwitch, useRunView, type BoardEdge } from "./run-board";
 import { api, errorText, subscribeRunEvents, type RunEnd, type Schemas } from "@/lib/api/client";
+import { ApiError, getJson, isAbort } from "@/lib/api/http";
+import { PageHeader } from "./section";
+import { UnavailableBlock } from "./shell/states";
+import { WithheldLine, endView, entryView, isWithheld, recordView } from "./access/withheld";
+import { readAgent, unavailableText, type Read } from "@/lib/api/access-ui";
+import { fmtUsd } from "@/lib/run-tree";
+import { runMarksOf, taintMarks, type RunMark, type TaintMark } from "@/lib/run-fold";
 import { DoorError, artefactsZipUrl, gateFromSuspension, listGates, operatorOf, type Gate } from "@/lib/api/l5";
 import { startRefusalOf, type StartRefusal } from "@/lib/start-refusal";
 import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
-import { SandboxOutput, SandboxSummary } from "./sandbox-result";
-import { KillDialog } from "./kill-dialog";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
 import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
 import { fileRefusalText, sizeText } from "@/lib/deliverables";
 import { useDoorOff } from "@/lib/use-doors";
 import { wouldCallOf } from "@/lib/canary";
-import { KillAlreadyView, KillReceiptView, RunTreePanel } from "./run-tree";
 import { RateLimitNote, useRetryReady } from "./rate-limit";
 import {
   ALREADY_STOPPING,
@@ -55,25 +60,33 @@ import {
   type KillRefusal,
   type RateLimit,
 } from "@/lib/api/l7";
-import { LineageDrawer } from "./lineage";
-import { ProvenanceDrawer, RunAssurance } from "./provenance";
 import { decisionsOf, type SignedDecision } from "@/lib/api/l9";
 import { hasProvenance } from "@/lib/provenance";
-import { ApproveDialog } from "./approve";
-import { SteerPanel } from "./steer";
 import { followsLive, steerOffer } from "@/lib/steer";
-import { agentDocument, listAgents, type AgentSummary } from "@/lib/api/l2";
-import { retiredOf } from "@/lib/api/l8";
+import { agentDocument } from "@/lib/api/l2";
 import { Deadline, useNow } from "./gate-form";
 import { RunLimitsPanel, RunStrip, useRunSpec, type RunFacts } from "./run-limits";
-import { RunFindings } from "./run-findings";
-import { RunAuthorityPanel } from "./run-authority";
-import { RunBoundaryPanel } from "./run-boundary";
 import { RetrievalCard, retrievalOf } from "./run-retrieval";
 import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
 import { ModelMark, modelCallOf, routeLine, titleIsModel } from "./run-model";
 import type { Owner, Scope } from "@/lib/api/pending";
-import { BlockDiagnosis } from "./diagnose-blocks";
+
+/* The run record's panels load on first open (W-access-ui-31): the list page fetches none of their code. */
+const LineageDrawer = dynamic(() => import("./lineage").then((m) => m.LineageDrawer));
+const ProvenanceDrawer = dynamic(() => import("./provenance").then((m) => m.ProvenanceDrawer));
+const RunAssurance = dynamic(() => import("./provenance").then((m) => m.RunAssurance));
+const ApproveDialog = dynamic(() => import("./approve").then((m) => m.ApproveDialog));
+const SteerPanel = dynamic(() => import("./steer").then((m) => m.SteerPanel));
+const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog));
+const RunFindings = dynamic(() => import("./run-findings").then((m) => m.RunFindings));
+const RunAuthorityPanel = dynamic(() => import("./run-authority").then((m) => m.RunAuthorityPanel));
+const RunBoundaryPanel = dynamic(() => import("./run-boundary").then((m) => m.RunBoundaryPanel));
+const SandboxOutput = dynamic(() => import("./sandbox-result").then((m) => m.SandboxOutput));
+const SandboxSummary = dynamic(() => import("./sandbox-result").then((m) => m.SandboxSummary));
+const BlockDiagnosis = dynamic(() => import("./diagnose-blocks").then((m) => m.BlockDiagnosis));
+const KillAlreadyView = dynamic(() => import("./run-tree").then((m) => m.KillAlreadyView));
+const KillReceiptView = dynamic(() => import("./run-tree").then((m) => m.KillReceiptView));
+const RunTreePanel = dynamic(() => import("./run-tree").then((m) => m.RunTreePanel));
 
 /**
  * The runs console: where a workflow actually runs.
@@ -331,7 +344,35 @@ function StreamLine({ stream, following, onRetry }: { stream: StreamState; follo
 type RunSummary = Pick<RunRowL6, "id" | "system" | "state" | "at" | "ms" | "denials" | "live" | "stuck" | "waiting_on" | "source" | "shadow" | "review" | "taint" | "eval" | "canary"> & {
   /** Why the run is stuck, when it is: no worker has taken it and none has reported in, or its job ended while it still ran. */
   stuck_reason?: string | null;
+  /** What the run cost from its call records; null when a call used a model with no price set (unknown, never $0). */
+  cost?: number | null;
 };
+
+/** The list as `GET /api/runs` answers it: the rows, and whether they were cut to what the reader may see. */
+export interface RunList {
+  runs: RunSummary[];
+  scoped: boolean;
+  notBuilt: string[];
+}
+
+/** Read `GET /api/runs` (through the shell's client); a list without its rows is an answer the console cannot read. */
+export function runListOf(body: unknown): RunList {
+  const b = (body && typeof body === "object" ? body : {}) as { runs?: unknown; scoped?: unknown };
+  if (!Array.isArray(b.runs)) throw new Error("GET /api/runs answered without its runs list");
+  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body) };
+}
+
+/** A row's time and money: how long it took, and what it cost (unknown when the service could not price a call). */
+export function runFiguresLine(r: Pick<RunSummary, "ms"> & { cost?: number | null }): string {
+  const took = typeof r.ms === "number" ? `${(r.ms / 1000).toFixed(1)}s` : "duration unknown";
+  return `${took} · ${typeof r.cost === "number" ? fmtUsd(r.cost) : "cost unknown"}`;
+}
+
+/** "There are none": the reader's own cut reads "None you can see" (contracts/16 section 6). */
+export function runsEmptyLine(list: Pick<RunList, "scoped">, mine: boolean): string {
+  if (list.scoped) return "None you can see.";
+  return mine ? "No run of yours is recorded." : "No runs recorded yet.";
+}
 
 const ago = (iso: string) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -388,65 +429,42 @@ function KillOff({ label = "Kill run" }: { label?: string }) {
 
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
 function RunHistory() {
-  const [history, setHistory] = useState<RunSummary[] | null>(null);
+  const [list, setList] = useState<RunList | null>(null);
+  const history = list?.runs ?? null;
   const [stateFilter, setStateFilter] = useState("");
   /** L8, second round: a canary's shadow runs are listed, marked; a person may set them aside. */
   const [hideShadows, setHideShadows] = useState(false);
   const shadows = (history ?? []).filter((r) => r.shadow === true).length;
   /** A run row opens the run's card over the list; its "Open page" opens the run itself. */
   const runCard = useDrill();
-  /** "Start a run from an agent": the agents open over the list; choosing one opens its run page. */
-  const [picking, setPicking] = useState(false);
   /** Whose runs: sent as `scope` on the list call once chosen. Offered only when the ledger's rows carry owners. */
   const [scope, setScope] = useState<Scope | "">("");
   const [owned, setOwned] = useState(false);
   /* Why the read failed, when it did. A failed read is shown as the failure, never as "no runs yet". */
-  const [historyError, setHistoryError] = useState("");
-  /** The ledger's own `not_built` list, from the list's answer: a field it names is said to be not built above the list. */
-  const [historyNotBuilt, setHistoryNotBuilt] = useState<string[]>([]);
+  const [failure, setFailure] = useState<ApiError | null>(null);
 
   useEffect(() => {
-    let live = true;
-    api
-      // `scope` is ahead of the generated types: the ledger takes it once rows carry owners.
-      .GET("/api/runs", scope ? { params: { query: { scope } as unknown as { agent?: string } } } : {})
-      .then(({ data, error, response }) => {
-        if (!live) return;
-        if (!data) {
-          setHistory(null);
-          setHistoryError(errorText(error, response, "GET"));
-          return;
-        }
-        setHistory(data.runs);
-        setHistoryError("");
-        setHistoryNotBuilt(notBuiltOf(data));
-        if (data.runs.some((r) => ownerOf(r))) setOwned(true);
-      })
-      .catch((e) => {
-        if (!live) return;
-        setHistory(null);
-        setHistoryError(`the backend did not answer GET /api/runs (${(e as Error).message})`);
-      });
-    return () => {
-      live = false;
-    };
+    const ctl = new AbortController();
+    getJson(`/api/runs${scope ? `?scope=${encodeURIComponent(scope)}` : ""}`, { signal: ctl.signal, read: runListOf }).then(
+      (l) => {
+        setList(l);
+        setFailure(null);
+        if (l.runs.some((r) => ownerOf(r))) setOwned(true);
+      },
+      (e: unknown) => {
+        if (isAbort(e)) return;
+        setList(null);
+        setFailure(e instanceof ApiError ? e : new ApiError({ status: 0, method: "GET", path: "/api/runs", text: (e as Error)?.message || String(e), unavailable: false }));
+      },
+    );
+    return () => ctl.abort();
   }, [scope]);
 
   return (
     <div className="min-h-full" data-hue="blue">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-8 px-5 py-7">
-        <header className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-end gap-3">
-            <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Runs</h1>
-            <span className="grow" />
-            <Button size="sm" variant="solid" tone="neutral" onClick={() => setPicking(true)} title="A run is started from its agent: choose one">
-              Start a run from an agent
-            </Button>
-            {picking && <StartRunModal onClose={() => setPicking(false)} />}
-            {runCard.element}
-          </div>
-          <p className="max-w-[720px] text-[13.5px] leading-relaxed text-dim">Every run on this deployment, newest first.</p>
-        </header>
+        <PageHeader title="Runs">Every run on this deployment, newest first.</PageHeader>
+        {runCard.element}
 
 
         <section className="flex flex-col gap-3">
@@ -509,18 +527,17 @@ function RunHistory() {
             </div>
           </div>
           <div className="af-list af-list-tall flex flex-col rounded-lg border border-line bg-surface elev-1">
-            {historyError && <Failure className="m-3" what="The run ledger could not be read" message={historyError} />}
-            {history === null && !historyError && (
+            {failure?.unavailable && <UnavailableBlock error={failure} what="Runs" />}
+            {failure && !failure.unavailable && <Failure className="m-3" what="The run ledger could not be read" message={failure.text} />}
+            {history === null && !failure && (
               <div role="status" aria-label="Reading the record" className="px-4 py-5">
                 <Skeleton lines={3} />
               </div>
             )}
-            {history && history.length > 0 && notBuilt(historyNotBuilt, "review") && (
+            {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint">Rollback review flag: not built</p>
             )}
-            {history?.length === 0 && (
-              <p className="px-4 py-5 text-[12px] text-faint">{scope === "mine" ? "No run of yours is recorded." : "No runs recorded yet."}</p>
-            )}
+            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? [])
               .filter((r) => !stateFilter || r.state === stateFilter)
               .filter((r) => !hideShadows || r.shadow !== true)
@@ -543,7 +560,7 @@ function RunHistory() {
                     </span>
                     {/* The id is never cut: on a narrow screen it wraps whole, and the time and length follow it. */}
                     <Mono className={`text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
-                      <span className="inline-block max-w-full [overflow-wrap:anywhere]" title={r.id}>{r.id}</span> <span className="whitespace-nowrap">· {ago(r.at)} · {(r.ms / 1000).toFixed(1)}s</span>
+                      <span className="inline-block max-w-full [overflow-wrap:anywhere]" title={r.id}>{r.id}</span> <span className="whitespace-nowrap">· {ago(r.at)} · {runFiguresLine(r)}</span>
                       {r.waiting_on ? ` · waiting on ${r.waiting_on}` : ""}
                     </Mono>
                     {r.stuck && r.stuck_reason && <span className="text-[11px] leading-[1.45] text-warn">{r.stuck_reason}</span>}
@@ -579,64 +596,6 @@ function RunHistory() {
   );
 }
 
-/** The agents a run can be started from, over the runs list. Run opens the run page with that agent chosen, as the Agents page does. */
-function StartRunModal({ onClose }: { onClose: () => void }) {
-  const [agents, setAgents] = useState<AgentSummary[] | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    listAgents()
-      .then((a) => live && setAgents(a))
-      .catch((e: Error) => live && setError(e.message));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return (
-    <DrillModal title="Start a run" subtitle="A run is started from its agent" href="/agents" size="md" count={agents?.length} onClose={onClose}>
-      {error && <Failure className="m-4" what="The agents could not be read" message={error} />}
-      {!agents && !error && (
-        <div role="status" aria-label="Reading the agents" className="px-4 py-4">
-          <Skeleton lines={3} />
-        </div>
-      )}
-      {agents?.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">No agent is saved on this deployment.</p>}
-      {agents && agents.length > 0 && (
-        <ul className="flex flex-col">
-          {agents.map((a) => {
-            const retired = retiredOf(a.retired);
-            const unsupported = unsupportedOf(a);
-            const blockers = runBlockers(unsupported, a.version, a.deployed_version);
-            return (
-              <li key={a.id} className="flex items-center gap-3 border-b border-line px-4 py-2 last:border-b-0">
-                <span className="flex min-w-0 grow flex-col">
-                  <span className="truncate text-[12.5px] font-semibold text-fg">{a.name || a.id}</span>
-                  <Mono className="truncate text-[10.5px] text-faint">
-                    {a.id}
-                    {typeof a.deployed_version === "number" ? ` · version ${a.deployed_version} deployed` : " · not deployed"}
-                  </Mono>
-                </span>
-                {retired && <Status tone="neutral">retired</Status>}
-                <Button
-                  size="sm"
-                  variant="solid"
-                  tone="ink"
-                  href={`/runs?agent=${encodeURIComponent(a.id)}`}
-                  permission="run"
-                  disabled={Boolean(retired) || blockers.length > 0}
-                  title={retired ? "Retired: it takes no new runs" : blockers.length ? unsupportedReason(unsupported) : undefined}
-                >
-                  Run
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </DrillModal>
-  );
-}
-
 /* ═══════════════════ Live theater ═══════════════════ */
 
 function seedInput(s: AgentSystem): string {
@@ -655,6 +614,12 @@ function seedInput(s: AgentSystem): string {
   return JSON.stringify(seed, null, 2);
 }
 
+/** What keeps Run off for an agent, from the read of its definition: its unsupported parts, or why it could not be read. */
+export function agentBlockers(r: Read<Record<string, unknown>>): UnsupportedPart[] {
+  if (r.state === "ok") return runBlockers(unsupportedOf(r.data), r.data.version as number | undefined, r.data.deployed_version as number | null | undefined);
+  return [{ part: "agent", why: r.state === "unavailable" ? unavailableText(r) : r.message }];
+}
+
 function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolean }) {
   const [system, setSystem] = useState<AgentSystem | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -665,11 +630,12 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
   useEffect(() => {
     if (!agentId || draft) return;
     let live = true;
-    // The start refusal (409 with `unsupported`) says the same if this read fails; it only lets Run be off before the press.
-    fetch(`/api/agents/${encodeURIComponent(agentId)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => live && d && setUnsupported(runBlockers(unsupportedOf(d), d.version, d.deployed_version)))
-      .catch(() => {});
+    // What the agent's definition holds that the platform does not carry out; a read that fails keeps Run off with its reason.
+    // The router's 404 (I-05 unmounts `agents.py`) reads as not available; Run stays off saying so.
+    readAgent(agentId).then(
+      (r) => live && setUnsupported(agentBlockers(r)),
+      (e: unknown) => live && !isAbort(e) && setUnsupported([{ part: "agent", why: String(e) }]),
+    );
     return () => {
       live = false;
     };
@@ -688,6 +654,8 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
   const [finalState, setFinalState] = useState("");
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState("");
+  /** The stream or the record withheld content from this reader (no `replay.read`): said once, never drawn. */
+  const [withheld, setWithheld] = useState(false);
   // The run's id, as the backend minted it: what a resume, a kill, the event
   // stream and the cost lookup all refer to. The state twin is for what
   // renders by it (the steering panel, the artefact bundle link).
@@ -774,15 +742,20 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
   );
 
   /** The run settled — done, failed, killed — or stopped at a gate. */
-  const settle = useCallback(async (end: RunEnd) => {
+  const settle = useCallback(async (frame: RunEnd) => {
     const id = runId.current;
+    const shown = endView(frame);
+    const end = shown.end;
+    if (shown.withheld) setWithheld(true);
     let suspension = end.suspension;
     let result = end.result;
     if (end.state === "suspended" && !suspension && id) {
       // A live stream's end names the state; the gate itself is on the run record.
       const { data } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } });
-      suspension = data?.suspension ?? null;
-      if (data?.result && Object.keys(data.result).length) result = data.result;
+      const record = data ? runRecordView(data) : null;
+      if (record?.withheld) setWithheld(true);
+      suspension = record?.suspension ?? null;
+      if (record?.meta.result && Object.keys(record.meta.result).length) result = record.meta.result;
     }
     if (result && Object.keys(result).length) setResult(result);
     setFinalState(end.state);
@@ -810,14 +783,18 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
           lastRaw.current = e.t;
           const t = e.t + legOffset.current;
           maxT.current = Math.max(maxT.current, t);
-          setEntries((prev) => [...prev, { ...(e as unknown as Entry), t }]);
+          const shown = entryView(e);
+          if (shown.withheld) setWithheld(true);
+          setEntries((prev) => [...prev, { ...(shown.entry as unknown as Entry), t }]);
         },
         onEnd: (end) => void settle(end),
         onError: async (message) => {
           // The stream is gone; the run may not be. Its record says.
           const { data } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } });
           if (data && data.state !== "running") {
-            void settle({ state: data.state, error: data.error ?? "", result: data.result ?? {}, suspension: data.suspension ?? null });
+            const settled = endOfRecord(data);
+            if (settled.withheld) setWithheld(true);
+            void settle(settled.end);
             return;
           }
           // Still running, or its record could not be read: nothing more will arrive here until the stream is opened again.
@@ -995,6 +972,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
           }}
         />
       )}
+    {withheld ? <WithheldBand /> : null}
     <Theater
       title={system.name}
       subtitle={system.id}
@@ -1256,6 +1234,82 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
   };
 }
 
+/** The one withheld line over a run's theater (contracts/16 section 8). */
+function WithheldBand() {
+  return (
+    <div className="px-5 pt-3">
+      <WithheldLine />
+    </div>
+  );
+}
+
+/** What a run record says about the run beside its journal, as `RunRecord` draws it. */
+type RecordMeta = {
+  system: string;
+  runId: string;
+  state: string;
+  error: string;
+  result: Record<string, unknown> | null;
+  /** `sdk` or `a2a` for a run an attached agent opened; `worker` for a queued job's; "" for the platform's own. */
+  source: string;
+  startedAt: string;
+  /** A kill asked of the run and not yet taken: an SDK agent takes it on its next control poll, which may be a while. */
+  kill: Schemas["KillInfo"] | null;
+  /** When the run finished; "" while an SDK agent still holds it open. */
+  finishedAt: string;
+  /** Whether anyone is working on it, as the record says: `waiting_on` is "a worker" while no worker has taken it, and `stuck` (with why) once none has for too long. */
+  waiting: { on: string; live: boolean; stuck: boolean; reason: string };
+  /** Run-level marks (`record.marks`): where untrusted content landed in the run's values; kept for a reader without `replay.read`. */
+  marks: RunMark[];
+};
+
+/**
+ * What `RunRecord` draws from a run record (`GET /api/runs/{id}`), with every withheld content field taken out
+ * (`recordView`, contracts/16 section 8): a reader without `replay.read` gets `error: ""` and `result: null`, never the
+ * marker object where text or a result is drawn, and `withheld` says the record shows its one line.
+ */
+export function runRecordView(data: Schemas["RunState"]): {
+  withheld: boolean;
+  entries: Entry[];
+  flags: RunFlags;
+  decisions: SignedDecision[];
+  facts: RunFacts;
+  meta: RecordMeta;
+  /** The gate the run waits at, with its withheld prompt, resume and items taken out; null when it waits at none. */
+  suspension: RunEnd["suspension"];
+} {
+  const { record, withheld } = recordView(data);
+  const result = record.result as unknown;
+  const waits = record.suspension as unknown;
+  return {
+    withheld,
+    suspension: waits && typeof waits === "object" ? (waits as RunEnd["suspension"]) : null,
+    entries: (record.journal?.entries ?? []) as unknown as Entry[],
+    flags: runFlagsOf(record),
+    decisions: decisionsOf(record),
+    facts: runFactsOf(record),
+    meta: {
+      system: record.system ?? "",
+      runId: record.id ?? "",
+      state: record.state ?? "",
+      error: typeof record.error === "string" ? record.error : "",
+      result: result && typeof result === "object" && !Array.isArray(result) ? (result as Record<string, unknown>) : null,
+      source: runSourceOf(record),
+      startedAt: typeof record.started_at === "string" ? record.started_at : "",
+      kill: record.kill ?? null,
+      finishedAt: typeof record.finished_at === "string" ? record.finished_at : "",
+      waiting: waitingOf(record),
+      marks: runMarksOf(record.marks),
+    },
+  };
+}
+
+/** A settled run's record as the stream's closing frame, for a stream lost before its `end`; withheld content taken out. */
+function endOfRecord(data: Schemas["RunState"]): { end: RunEnd; withheld: boolean } {
+  const view = runRecordView(data);
+  return { end: { state: view.meta.state, error: view.meta.error, result: view.meta.result ?? {}, suspension: view.suspension }, withheld: view.withheld };
+}
+
 function ReplayTheater({ id }: { id: string }) {
   // A run followed while in flight is read again once it settles, from a
   // fresh mount, so its replay opens at the outcome like any other.
@@ -1268,23 +1322,10 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
   // The journal as the record holds it; the display folds resumed legs onto one clock.
   const [raw, setRaw] = useState<Entry[] | null>(null);
   const entries = useMemo(() => (raw ? normalise(raw) : null), [raw]);
-  const [meta, setMeta] = useState<{
-    system: string;
-    runId: string;
-    state: string;
-    error: string;
-    result: Record<string, unknown> | null;
-    /** `sdk` or `a2a` for a run an attached agent opened; `worker` for a queued job's; "" for the platform's own. */
-    source: string;
-    startedAt: string;
-    /** A kill asked of the run and not yet taken: an SDK agent takes it on its next control poll, which may be a while. */
-    kill: Schemas["KillInfo"] | null;
-    /** When the run finished; "" while an SDK agent still holds it open. */
-    finishedAt: string;
-    /** Whether anyone is working on it, as the record says: `waiting_on` is "a worker" while no worker has taken it, and `stuck` (with why) once none has for too long. */
-    waiting: { on: string; live: boolean; stuck: boolean; reason: string };
-  }>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" } });
+  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" }, marks: [] });
   const [loadError, setLoadError] = useState("");
+  /** Content fields the reader may not see (no `replay.read`): said once over the record, never drawn as content. */
+  const [withheld, setWithheld] = useState(false);
   /** L8: what the record says beyond the journal: a rollback's flag, an A2A task's taint, the eval it is a case of. */
   const [flags, setFlags] = useState<RunFlags | null>(null);
   /** L9: the signed answers on the record, stamped with the controls that opened each gate. */
@@ -1299,22 +1340,13 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
       .GET("/api/runs/{run_id}", { params: { path: { run_id: id } } })
       .then(({ data, error, response }) => {
         if (!data) throw new Error(errorText(error, response));
-        setFlags(runFlagsOf(data));
-        setDecisions(decisionsOf(data));
-        setFacts(runFactsOf(data));
-        setRaw((data.journal?.entries ?? []) as unknown as Entry[]);
-        setMeta({
-          system: data.system ?? "",
-          runId: data.id ?? "",
-          state: data.state ?? "",
-          error: data.error ?? "",
-          result: data.result ?? null,
-          source: runSourceOf(data),
-          startedAt: typeof data.started_at === "string" ? data.started_at : "",
-          kill: data.kill ?? null,
-          finishedAt: typeof data.finished_at === "string" ? data.finished_at : "",
-          waiting: waitingOf(data),
-        });
+        const view = runRecordView(data);
+        setFlags(view.flags);
+        setDecisions(view.decisions);
+        setFacts(view.facts);
+        setWithheld(view.withheld);
+        setRaw(view.entries);
+        setMeta(view.meta);
       })
       .catch((e) => setLoadError((e as Error).message));
   }, [id]);
@@ -1435,6 +1467,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
         id={meta.runId || id}
         system={meta.system}
         source={meta.source}
+        marks={meta.marks}
         startedAt={meta.startedAt}
         pendingKill={meta.kill}
         initial={raw}
@@ -1445,6 +1478,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
         facts={facts}
         locate={linked}
         waiting={meta.waiting}
+        withheld={withheld}
       />
     );
   }
@@ -1453,6 +1487,8 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
   const visible = entries.filter((e) => e.t <= playback.t);
 
   return (
+    <>
+    {withheld ? <WithheldBand /> : null}
     <Theater
       title={meta.system}
       subtitle={meta.runId}
@@ -1483,6 +1519,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
       tNow={playback.t}
       traceOf={id}
       source={meta.source}
+      marks={meta.marks}
       runLive={false}
       limits={facts ? { facts, system: meta.system, error: meta.error } : undefined}
       locate={linked}
@@ -1503,6 +1540,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
         />
       }
     />
+    </>
   );
 }
 
@@ -1522,6 +1560,7 @@ function FollowTheater({
   id,
   system,
   source,
+  marks,
   startedAt,
   pendingKill = null,
   initial,
@@ -1532,10 +1571,15 @@ function FollowTheater({
   facts = null,
   locate = "",
   waiting = null,
+  withheld: withheldAtOpen = false,
 }: {
   id: string;
   system: string;
   source: string;
+  /** The record's run-level marks when the page opened (`record.marks`). */
+  marks?: RunMark[];
+  /** The record held withheld content when the page opened (no `replay.read`): the one line shows from the start. */
+  withheld?: boolean;
   /** Whether anyone was working on the run when the page opened (RunRecord): shown until an entry beyond those already on the record arrives. */
   waiting?: { on: string; live: boolean; stuck: boolean; reason: string } | null;
   /** When the run started, for the clock between entries; "" when the record does not say. */
@@ -1557,6 +1601,8 @@ function FollowTheater({
   locate?: string;
 }) {
   const [raw, setRaw] = useState<Entry[]>(initial);
+  /** Content the reader may not see, on the record or in what the stream sent since: said once, never drawn. */
+  const [withheld, setWithheld] = useState(withheldAtOpen);
   // The stream replays the whole journal on every (re)connection; entries are deduplicated by id.
   const seen = useRef(new Set(initial.map((e) => e.id)));
   const [state, setState] = useState("running");
@@ -1605,14 +1651,19 @@ function FollowTheater({
 
   /** The run settled, or stopped at a gate. */
   const settle = useCallback(
-    async (end: RunEnd) => {
+    async (frame: RunEnd) => {
+      const shown = endView(frame);
+      const end = shown.end;
+      if (shown.withheld) setWithheld(true);
       let susp = end.suspension;
       let res = end.result;
       if (end.state === "suspended" && !susp) {
         // A live stream's end names the state; the gate itself is on the run record.
         const { data } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } });
-        susp = data?.suspension ?? null;
-        if (data?.result && Object.keys(data.result).length) res = data.result;
+        const record = data ? runRecordView(data) : null;
+        if (record?.withheld) setWithheld(true);
+        susp = record?.suspension ?? null;
+        if (record?.meta.result && Object.keys(record.meta.result).length) res = record.meta.result;
       }
       if (res && Object.keys(res).length) setResult(res);
       setKilling(false);
@@ -1635,14 +1686,18 @@ function FollowTheater({
       onEntry: (e) => {
         if (seen.current.has(e.id)) return;
         seen.current.add(e.id);
-        setRaw((prev) => [...prev, e as unknown as Entry]);
+        const shown = entryView(e);
+        if (shown.withheld) setWithheld(true);
+        setRaw((prev) => [...prev, shown.entry as unknown as Entry]);
       },
       onEnd: (end) => void settle(end),
       onError: async (message) => {
         // The stream is gone; the run may not be. Its record says.
         const { data } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } });
         if (data && data.state !== "running") {
-          void settle({ state: data.state, error: data.error ?? "", result: data.result ?? {}, suspension: data.suspension ?? null });
+          const settled = endOfRecord(data);
+          if (settled.withheld) setWithheld(true);
+          void settle(settled.end);
           return;
         }
         stream.setLost(message);
@@ -1698,12 +1753,14 @@ function FollowTheater({
           }}
         />
       )}
+      {withheld ? <WithheldBand /> : null}
       <Theater
         title={system}
         subtitle={id}
         runId={id}
         agentId={system}
         source={source}
+        marks={marks}
         nodes={nodes}
         edges={edges}
         entries={entries}
@@ -2055,7 +2112,8 @@ function Scrubber({
    Header · graph rail · transcript · artifact rail · footer — the landing
    page's grid, fed by a journal instead of a scripted trace. */
 
-function Theater({
+/** One run on screen: board or transcript, its panels and its outcome (exported for the withheld render test). */
+export function Theater({
   title,
   subtitle,
   nodes,
@@ -2079,6 +2137,7 @@ function Theater({
   runId,
   agentId,
   source = "",
+  marks,
   runLive,
   notice,
   limits,
@@ -2118,6 +2177,8 @@ function Theater({
   agentId?: string;
   /** Where the run came from when not the platform itself (`sdk`, `a2a`), for the header's badge. */
   source?: string;
+  /** The record's run-level marks (`record.marks`), for the trust boundary panel. */
+  marks?: RunMark[];
   /** Whether the run itself is in flight (a replay's `live` is the film playing, not the run): the run tree is read again while it is. */
   runLive?: boolean;
   /** Above the footer: what a kill reached. */
@@ -2385,7 +2446,7 @@ function Theater({
       {limits && (
         <>
           <RunLimitsPanel key={`limits:${traceOf ?? runId ?? ""}`} runId={traceOf ?? runId} spec={spec} facts={limits.facts} entries={record} error={limits.error} live={runLive ?? live} open={strip === null ? null : strip === "limits"} onToggle={(o) => setStrip(o ? "limits" : "")} />
-          <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} onShowRefusals={showRefusals} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
+          <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
         </>
       )}
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
@@ -2599,6 +2660,18 @@ function ArtifactRow({ a }: { a: RunFile }) {
    Approval is the product's thesis moment — it interrupts, names the
    approver, and writes who/why into the journal. */
 
+/**
+ * The gate the answer dialog opens on: the inbox row when it is there and whole, else one built from the suspension the
+ * record or stream sent (already stripped by `recordView`/`endView`). An inbox row served with its content withheld
+ * (engine's `withheld_gate`: no approve or replay.read at the workload) decodes its `asks` as "[object Object]" and its
+ * evidence as the marker, so it is never handed to the dialog.
+ */
+export function gateToAnswer(row: Gate | null, runId: string, agentId: string, suspension: Pick<Suspension, "raw" | "node" | "approvers" | "prompt">): Gate {
+  const withheld = row !== null && (row.asks === "[object Object]" || isWithheld(row.evidence.decided) || isWithheld(row.evidence.presented));
+  if (row && !withheld) return row;
+  return gateFromSuspension(runId, agentId, { ...suspension.raw, node: suspension.node, approvers: suspension.approvers, prompt: suspension.prompt });
+}
+
 function GateBanner({
   suspension,
   runId,
@@ -2628,8 +2701,7 @@ function GateBanner({
     setOpening(true);
     try {
       const inbox = runId ? await listGates().catch(() => null) : null;
-      const row = inbox?.pending.find((g) => g.run === runId) ?? null;
-      setGate(row ?? gateFromSuspension(runId, agentId, { ...suspension.raw, node: suspension.node, approvers: suspension.approvers, prompt: suspension.prompt }));
+      setGate(gateToAnswer(inbox?.pending.find((g) => g.run === runId) ?? null, runId, agentId, suspension));
     } finally {
       setOpening(false);
     }
@@ -2731,6 +2803,8 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
     setFilter(jump?.filter ?? "all");
   }
   const linked = jump?.entry ?? "";
+  /** Where untrusted content entered and which entries carry it (engine's taint view). */
+  const taints = useMemo(() => taintMarks(entries), [entries]);
   /** How each tool call ended, paired through `because` (lib/tool-calls.ts). */
   const outcomes = useMemo(() => callOutcomes(entries), [entries]);
   /** The row that shows the linked entry: itself, or for a tool's result the call whose card it is drawn in. */
@@ -2833,13 +2907,14 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
           if (e.kind === "tool.result") return null;
           const marked = target !== "" && e.id === target;
           return (
-            <div key={e.id ?? i} data-entry={e.id} className={marked ? "af-located flex flex-col gap-1.5 py-1" : undefined}>
+            <div key={e.id ?? i} data-entry={e.id} data-taint={taints.get(e.id)?.kind} className={marked ? "af-located flex flex-col gap-1.5 py-1" : taints.has(e.id) ? "flex flex-col gap-1" : undefined}>
               {marked && (
                 <span className="flex items-center gap-2 pl-12">
                   <Tag tone="warn">linked entry</Tag>
                   <Mono className="text-[10px] text-faint">{linked}</Mono>
                 </span>
               )}
+              <TaintLine mark={taints.get(e.id)} marks={taints} />
               <JournalRow e={e} entries={entries} outcomes={outcomes} live={live} located={marked} onLineage={setLineage} onProvenance={setProvenance} />
             </div>
           );
@@ -2952,6 +3027,28 @@ function parseJsonText(text: string): [string, string][] | null {
   return out.length ? out : null;
 }
 
+/**
+ * One line over an entry engine's taint view marks: the entry point (with its sources, unless withheld), or an entry that
+ * carries untrusted content (with the sources of the entry points it rests on).
+ */
+export function TaintLine({ mark, marks }: { mark: TaintMark | undefined; marks: Map<string, TaintMark> }) {
+  if (!mark) return null;
+  if (mark.kind === "entry")
+    return (
+      <span className="flex flex-wrap items-center gap-2 pl-12 text-[11px] text-warn" data-taint-line="entry">
+        <Tag tone="warn">untrusted content entered here</Tag>
+        {mark.sources.length > 0 && <span>from {mark.sources.join(", ")}</span>}
+      </span>
+    );
+  const sources = [...new Set(mark.from.flatMap((id) => { const m = marks.get(id); return m?.kind === "entry" ? m.sources : []; }))];
+  return (
+    <span className="flex flex-wrap items-center gap-2 pl-12 text-[11px] text-warn" data-taint-line="tainted">
+      <Tag tone="warn">tainted</Tag>
+      <span>carries untrusted content{sources.length ? ` from ${sources.join(", ")}` : ""}</span>
+    </span>
+  );
+}
+
 function JournalRow({ e, entries, outcomes, live = false, located = false, onLineage, onProvenance }: { e: Entry; entries: Entry[]; /** How each tool call ended (lib/tool-calls.ts). */ outcomes: Map<string, CallOutcome<Entry>>; /** The run is still going: an open call is in flight, not unanswered. */ live?: boolean; /** A link points at this row: a tool card opens on what it holds. */ located?: boolean; onLineage?: (id: string) => void; onProvenance?: (id: string) => void }) {
   const [open, setOpen] = useState(located && e.kind === "tool.call");
   /** A tool call's arguments and answer, open over the page. */
@@ -2981,7 +3078,6 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[10.5px] font-medium text-run">reasoning</span>
             <ModelMark m={called} />
-            {e.tainted && <Tag tone="warn">tainted input</Tag>}
             {e.tainted && lineageButton}
             {provenanceButton}
           </span>

@@ -15,7 +15,25 @@ export type Kind = "agent" | "application";
 export type ScreeningMode = "enforce" | "monitor";
 export type GateAt = "" | "read" | "write" | "risky" | "destructive";
 export type BudgetPeriod = "day" | "week" | "month";
-export type Permission = "configure" | "approve";
+export type RiskTier = "unset" | "high" | "low";
+export type Environment = "high" | "low";
+
+/**
+ * One worker of a workload (RW-25): the workload issuer registered at Access that signs its token (an authorization
+ * server of purpose `workload`, by id), the subject that token carries, a label that names the worker, and the
+ * environment its subject is issued in ("" = any: not verified, which `allowed_environments` refuses).
+ */
+export interface IssuerDraft {
+  /** A stable identity for the editor's list (never sent). */
+  uid?: string;
+  issuer: string;
+  subject: string;
+  label: string;
+  environment: "" | Environment;
+}
+
+/** The longest worker label the service takes (workloads/issuers.py `checked`). */
+export const MOST_LABEL = 120;
 
 export interface GateDraft {
   /** A stable identity for the editor's list (never sent). */
@@ -39,6 +57,11 @@ export interface Draft {
   team: string;
   /** Resource scope references for authorization, written `type:value` and separated by commas or spaces. */
   scopes: string;
+  /* placement (contracts/16 section 5): sent only when set, so a bundle without them is unchanged */
+  riskTier: RiskTier;
+  /** Empty: any environment. */
+  environments: Environment[];
+  issuers: IssuerDraft[];
   connect: "sdk" | "a2a";
   framework: string;
   language: string;
@@ -53,7 +76,7 @@ export interface Draft {
   models: string[];
   /** An agent's fallbacks, in order: models it may name, tried when the default's endpoint fails. */
   fallbacks: string[];
-  /* agents */
+  /* agents: grants; both kinds: where a person approves an action (an application's is sent only when set) */
   grants: string[];
   gateAt: GateAt;
   /* applications */
@@ -85,6 +108,9 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     owner,
     team: "",
     scopes: "",
+    riskTier: "unset",
+    environments: [],
+    issuers: [],
     connect: "sdk",
     framework: "langgraph",
     language: "python",
@@ -117,7 +143,7 @@ export type StepId = "what" | "identity" | "usecase" | "models" | "tools" | "pro
 
 export const STEP_LABEL: Record<StepId, string> = {
   what: "What you are onboarding",
-  identity: "Identity and owner",
+  identity: "Identity and placement",
   usecase: "Use case",
   models: "Models",
   tools: "Tools and grants",
@@ -171,6 +197,39 @@ export function scopeProblems(text: string): string[] {
   return out;
 }
 
+/** What is wrong with the worker identities typed; empty when they would be taken. An empty list is allowed. */
+export function issuerProblems(issuers: IssuerDraft[], environments: Environment[] = []): string[] {
+  const out: string[] = [];
+  issuers.forEach((x, i) => {
+    if (!x.issuer) out.push(`Worker ${i + 1} needs the workload issuer that signs its token.`);
+    if (!x.subject.trim()) out.push(`Worker ${i + 1} needs the subject its token carries.`);
+    else if (x.subject.trim().endsWith("*")) out.push(`Worker ${i + 1}'s subject is exact: a prefix ending in * is not a worker.`);
+    if (x.label.trim().length > MOST_LABEL) out.push(`Worker ${i + 1}'s label is ${MOST_LABEL} characters at most.`);
+    // workloads/keys.py placement_refusal: a token from an environment outside a non-empty list is refused 421 on every call.
+    if (environments.length && !environments.includes(x.environment as Environment))
+      out.push(`Worker ${i + 1}'s tokens would be refused: say which allowed environment (${environments.join(" or ")}) it is issued in.`);
+  });
+  // The service holds a subject once per issuer (workload_issuers' unique index on issuer and subject).
+  const keys = issuers.map((x) => (x.subject.trim() ? `${x.issuer}\n${x.subject.trim()}` : ""));
+  const twice = issuers.filter((_, i) => keys[i] && keys.indexOf(keys[i]) !== i).map((x) => x.subject.trim());
+  if (twice.length) out.push(`A subject names one worker: ${[...new Set(twice)].join(", ")} is listed twice.`);
+  return out;
+}
+
+/**
+ * The placement fields of a bundle (contracts/16 section 5), at the bundle's top level beside `workload` (workloads
+ * `onboarding.py` FIELDS), each sent only when set, so a bundle without them keeps its digest. A worker is sent as
+ * `{issuer_id, subject, label}`, with `environment` only when it is high or low (the service takes `any` otherwise).
+ */
+export function placementFields(d: Draft): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (d.riskTier !== "unset") out.risk_tier = d.riskTier;
+  if (d.environments.length) out.allowed_environments = [...d.environments];
+  const issuers = d.issuers.filter((x) => x.subject.trim()).map((x) => ({ issuer_id: x.issuer, subject: x.subject.trim(), label: x.label.trim(), ...(x.environment ? { environment: x.environment } : {}) }));
+  if (issuers.length) out.issuers = issuers;
+  return out;
+}
+
 /** A model the catalogue offers, as the wizard needs it. */
 export interface CatalogueModel {
   id: string;
@@ -178,6 +237,8 @@ export interface CatalogueModel {
   cleared_for: DataClass[];
   price_in: number | null;
   price_out: number | null;
+  /** Why the service would refuse it by name (withdrawn, or not admitted), else "". */
+  withdrawn: string;
 }
 
 /** An existing use case, as the wizard needs it. */
@@ -235,6 +296,7 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
       if (d.kind === "agent" && d.connect === "a2a" && d.cardUrl.trim() && !/^https?:\/\//.test(d.cardUrl.trim())) out.push("The agent card URL starts with https:// or http://.");
       if (d.team.trim().length > 200) out.push("The team is 200 characters at most.");
       out.push(...scopeProblems(d.scopes));
+      out.push(...issuerProblems(d.issuers, d.environments));
       break;
     case "usecase":
       if (d.useCase === NEW_USE_CASE) {
@@ -252,6 +314,8 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
         return m && !m.cleared_for.includes(d.ceiling);
       });
       if (uncleared.length) out.push(`Not cleared for ${d.ceiling} data: ${uncleared.join(", ")}.`);
+      const gone = d.models.filter((id) => ctx.models?.find((x) => x.id === id)?.withdrawn);
+      if (gone.length) out.push(`The service refuses these models now: ${gone.join(", ")}.`);
       const stray = d.fallbacks.filter((id) => !d.models.slice(1).includes(id));
       if (stray.length) out.push(`A fallback is one of the agent's other models: ${stray.join(", ")}.`);
       break;
@@ -371,12 +435,13 @@ function reached(kind: Kind, s: StepId, upTo: StepId): boolean {
  */
 export function fieldStep(kind: Kind, field: string): StepId {
   const [head, sub = ""] = field.split(".");
-  if (head === "owner" || head === "scopes") return "identity";
+  if (head === "owner" || head === "scopes" || head === "risk_tier" || head === "allowed_environments" || /^issuers(\[|$)/.test(head)) return "identity";
   if (head === "workload") return sub === "kind" ? "what" : sub === "autonomy" ? "usecase" : "identity";
   if (head === "use_case") return "usecase";
   if (head === "limits") return "limits";
   if (head === "policy") {
     const s = POLICY_STEP[sub];
+    if (sub === "gate_at" && kind === "application") return "screening";
     if (s === "tools" || s === "prompt") return kind === "agent" ? "tools" : "prompt";
     return s ?? "review";
   }
@@ -403,7 +468,7 @@ export function bundleBody(
   const uc = registrationBody(d, "");
   const useCase = d.useCase === NEW_USE_CASE ? { name: uc.name, data_classes: uc.data_classes, autonomy: uc.autonomy, gates: uc.gates } : { id: d.useCase };
   const asked = (field: string) => reached(d.kind, POLICY_STEP[field] ?? "review", upTo);
-  const base: Record<string, unknown> = { client_key: clientKey, dry_run: dryRun, owner: d.owner.trim(), scopes: scopesOf(d.scopes) };
+  const base: Record<string, unknown> = { client_key: clientKey, dry_run: dryRun, owner: d.owner.trim(), scopes: scopesOf(d.scopes), ...placementFields(d) };
   if (reached(d.kind, "usecase", upTo)) base.use_case = useCase;
   const limitsAsked = reached(d.kind, "limits", upTo);
   if (d.kind === "agent") {
@@ -419,6 +484,8 @@ export function bundleBody(
   const limits: Record<string, unknown> = {};
   if (own.rate_per_minute !== null) limits.requests_per_minute = own.rate_per_minute;
   if (own.budget !== null) limits.budget = own.budget;
+  // An application's action threshold is asked at its screening step and sent only when set, so old digests are unchanged.
+  if (d.gateAt && reached(d.kind, "screening", upTo)) policy.gate_at = d.gateAt;
   const workload: Record<string, unknown> = { kind: "application", class: app.class, name: app.name };
   if (reached(d.kind, "usecase", upTo)) workload.autonomy = app.autonomy;
   return { ...base, workload, policy, ...(limitsAsked ? { limits } : {}) };
@@ -449,6 +516,32 @@ export function joinRefusal(problems: Problem[]): string {
 /** The service's sentence when a dry run refuses the field a probe sent, else "" (it takes the field). */
 export function fieldRefusal(problems: Problem[], field: string): string {
   return problems.find((p) => p.field === field)?.error ?? "";
+}
+
+/**
+ * Whether the service takes an application's `policy.gate_at` (O-32), from a dry run of the draft up to its screening
+ * step with a threshold set: `taken`, or not and the service's own sentence. The dry run names its first problem only
+ * (W-onboarding-78), so another problem at or before screening leaves it unknown, which is not offered either.
+ */
+export interface GateAtSupport {
+  taken: boolean;
+  reason: string;
+}
+
+export function gateAtSupport(problems: Problem[]): GateAtSupport {
+  const refused = fieldRefusal(problems, "policy.gate_at");
+  if (refused) return { taken: false, reason: refused };
+  const before = problemsAt("application", "screening", problems);
+  if (before.length) return { taken: false, reason: `whether the service takes it could not be checked: ${before[0].error}` };
+  return { taken: true, reason: "" };
+}
+
+/**
+ * The draft as it is checked and submitted: a new use case not named takes the workload's name, and an application's
+ * approval threshold is dropped unless the service was seen to take it (a kept draft may still hold one).
+ */
+export function finalDraft(d: Draft, appGateAtTaken: boolean): Draft {
+  return { ...d, useCaseName: newCaseName(d), ...(d.kind === "application" && !appGateAtTaken ? { gateAt: "" as const } : {}) };
 }
 
 /** `POST /api/use-cases`: the use case bound to the workload just created. */
@@ -484,52 +577,20 @@ export interface UseCaseGateWire {
   escalate_to?: string;
 }
 
-/* ═══════════════════ approvals and who can give them ═══════════════════ */
-
-export interface Person {
-  email: string;
-  name: string;
-  permissions: string[];
-  disabled: boolean;
-}
-
-export interface ApprovalNeed {
-  what: string;
-  permission: Permission;
-  /** The rule on who may give it, in one line. */
-  rule: string;
-  /** False when the service approves it as it is made (the second-person control is off) or does not ask for one. */
-  needed: boolean;
-}
+/* ═══════════════════ what a new key may do ═══════════════════ */
 
 /**
- * Every approval the submission will need, as the service enforces them today: the agent's attachment (configure,
- * someone other than whoever attached it) and the use case (approve, someone other than whoever registered it). An
- * application registered on this service has no approval of its own; that is said, not hidden. With the deployment's
- * second-person control off, the service approves an attachment as it is made and lets one person approve a use case.
+ * The one line the result screen and the status page say about a new key. An agent's key works once its attachment is
+ * approved. An application's follows the deployment's `application_approval` control (RW-34): `record`, it works now and
+ * its approval is recorded; `enforce`, it is refused until approved; unknown (the service does not list the control),
+ * the line says so instead of guessing.
  */
-export function approvalsNeeded(d: Draft, secondPerson: boolean | null): ApprovalNeed[] {
-  const second = secondPerson !== false;
-  const other = second ? "someone other than you" : "anyone with it, you included (second-person control is off)";
-  const out: ApprovalNeed[] = [];
-  if (d.kind === "agent") {
-    out.push({
-      what: "Attachment of the agent at its policy digest",
-      permission: "configure",
-      rule: second ? `${other}; its key works from then` : "approved as it is made (second-person control is off)",
-      needed: second,
-    });
-  } else {
-    out.push({ what: "Registration of the application", permission: "configure", rule: "this service asks no approval: its key works once registered", needed: false });
-  }
-  if (d.useCase === NEW_USE_CASE) out.push({ what: "Use case, sent for approval", permission: "approve", rule: `${other}; runs wait until then`, needed: true });
-  return out;
-}
-
-/** Who can give an approval: people seen here who hold the permission and are not held out, without the proposer while a second person is required. */
-export function eligible(people: Person[], permission: Permission, proposer: string, secondPerson: boolean | null): Person[] {
-  const me = proposer.toLowerCase();
-  return people.filter((p) => !p.disabled && p.permissions.includes(permission) && (secondPerson === false || p.email.toLowerCase() !== me));
+export function keyLine(kind: Kind, approvedNow: boolean, appApproval: "record" | "enforce" | null): string {
+  if (approvedNow) return "It works now.";
+  if (kind === "agent") return "It works once the attachment is approved.";
+  if (appApproval === "record") return "It works now; its approval is recorded and shown until someone gives it.";
+  if (appApproval === "enforce") return "It is refused until the application is approved.";
+  return "Whether it works before approval is the deployment's application_approval control, which this service does not list.";
 }
 
 /* ═══════════════════ the service's answers ═══════════════════ */
@@ -566,10 +627,7 @@ export interface ProgressRow {
 /** A service time (`...Z`) as the console shows it: minutes, marked UTC. */
 export const utc = (t: string | null | undefined): string => (t ? `${t.slice(0, 16).replace("T", " ")} UTC` : "");
 
-/**
- * An onboarded workload's approval as the service answers it: from the workload register when served (both kinds), else
- * from the attachment (agents) or the application, whose service asks no approval (`asked: false`).
- */
+/** An onboarded workload's approval as the workload register answers it (both kinds). */
 export interface WorkloadRead {
   id: string;
   name: string;
@@ -577,9 +635,7 @@ export interface WorkloadRead {
   blocked: boolean;
   key_prefix: string | null;
   policy_digest: string | null;
-  /** Whether the service asks for an approval of this workload at all. */
-  asked: boolean;
-  /** Where an approval is given: the register's address, or the attachment's. */
+  /** Where an approval is given: the register's address. */
   approve_path: string;
   /** Awaiting: `{state: "awaiting", digest, proposed_by}`; approved: `{state: "approved", by, at, digest}`. */
   approval: { state: string; digest?: string | null; by?: { email?: string; name?: string; sub?: string } | null; at?: string | null; proposed_by?: string[] } | null;
@@ -603,9 +659,6 @@ export function progressOf(kind: Kind, workload: WorkloadRead | null, useCase: U
   const noun = kind === "agent" ? "Agent" : "Application";
   if (!workload) {
     rows.push({ what: `${noun} ${kind === "agent" ? "attached" : "registered"}`, state: "failed", line: "not found on this service" });
-  } else if (!workload.asked) {
-    rows.push({ what: `${noun} registered`, state: "done", line: "" });
-    rows.push({ what: `${noun} approval`, state: "not_needed", line: "this service asks none: the key works once registered" });
   } else {
     const approved = workload.approval?.state === "approved";
     const proposers = workload.approval?.proposed_by ?? [];
@@ -650,6 +703,9 @@ export interface BundleStep {
   /** The address the step is taken at, as `METHOD /path`, and the body it takes. */
   address: string;
   body: Record<string, unknown>;
+  /** Who took a step that is done, and when, when the service says (api/workloads.md section 6, requested of workloads). */
+  by?: string;
+  at?: string;
 }
 
 export interface BundleRead {
@@ -679,12 +735,15 @@ const STEP_TITLE: Record<string, (kind: Kind) => string> = {
   use_case_approval: () => "Use case approved",
 };
 
-/** The service names a step whose record changed after submission `changed` (as served) or `changes_requested` (as its spec words it). */
-const STEP_STATE: Record<string, StepState> = { approved: "done", awaiting: "waiting", changed: "failed", changes_requested: "failed" };
+/**
+ * A step's state as the service reads it now. A step whose record changed after submission is `changes_requested`; the
+ * service computes the word on every read (workloads/onboarding.py `_status`), so no stored bundle carries another one.
+ */
+const STEP_STATE: Record<string, StepState> = { approved: "done", awaiting: "waiting", changes_requested: "failed" };
 
 /**
- * The rows of a bundle's progress, read from the steps the service answers: who did each, or who may. `by` names who
- * gave a step that is done, per step, when the records say so (the bundle itself does not).
+ * The rows of a bundle's progress, read from the steps the service answers: who did each, or who may. A done step names
+ * who took it from the step itself when the service says so, else from `by` (the records' own reading, keyed by step).
  */
 export function bundleProgress(kind: Kind, b: BundleRead, by: Record<string, string> = {}): ProgressRow[] {
   const rows: ProgressRow[] = [{ what: kind === "agent" ? "Agent proposed" : "Application proposed", state: "done", line: [b.proposed_by.email || b.proposed_by.sub, utc(b.created_at)].filter(Boolean).join(" · ") }];
@@ -692,7 +751,7 @@ export function bundleProgress(kind: Kind, b: BundleRead, by: Record<string, str
     const state = STEP_STATE[s.state] ?? "waiting";
     const line =
       state === "done"
-        ? by[s.step] || "approved"
+        ? (s.by ? [`by ${s.by}`, utc(s.at)].filter(Boolean).join(" · ") : by[s.step]) || "approved"
         : state === "failed"
           ? "changed since it was submitted: the submitted version can no longer be approved"
           : s.eligible.length
@@ -702,6 +761,9 @@ export function bundleProgress(kind: Kind, b: BundleRead, by: Record<string, str
   }
   return rows;
 }
+
+/** Whether every done step of a bundle already says who took it, so the register need not be read for it (one round trip fewer). */
+export const bundleSaysWho = (b: BundleRead): boolean => b.steps.every((s) => s.state !== "approved" || Boolean(s.by));
 
 /** The steps still waiting, as actions for the signed-in person. */
 export function bundleActions(kind: Kind, b: BundleRead, me: string): BundleAction[] {
@@ -723,6 +785,9 @@ export function stepAddress(s: BundleStep): { method: string; path: string } | n
 }
 
 /* ═══════════════════ the draft kept in the browser tab ═══════════════════ */
+
+/** A stable identity for a row of an editor's list. */
+export const newUid = (): string => crypto.randomUUID();
 
 /** Where the unsent draft is kept (session storage: this tab only, gone when it closes). */
 export const DRAFT_STORE = "saros.onboarding.draft";
@@ -746,7 +811,11 @@ export function keptOf(raw: string | null): Kept | null {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
   const d = o?.draft && typeof o.draft === "object" ? (o.draft as Partial<Draft>) : null;
   if (!o || !d || (d.kind !== "agent" && d.kind !== "application") || typeof o.clientKey !== "string" || typeof o.at !== "number") return null;
-  return { draft: { ...emptyDraft(d.kind), ...d }, at: Math.max(0, Math.floor(o.at)), clientKey: o.clientKey };
+  const draft: Draft = { ...emptyDraft(d.kind), ...d };
+  // Rows written before their editor kept a stable identity get one now, so removing one never moves another's values.
+  draft.gates = (Array.isArray(draft.gates) ? draft.gates : []).map((g) => (g.uid ? g : { ...g, uid: newUid() }));
+  draft.issuers = (Array.isArray(draft.issuers) ? draft.issuers : []).map((x) => ({ ...x, issuer: typeof x.issuer === "string" ? x.issuer : "", environment: x.environment === "high" || x.environment === "low" ? x.environment : "", uid: x.uid || newUid() }));
+  return { draft, at: Math.max(0, Math.floor(o.at)), clientKey: o.clientKey };
 }
 
 /**

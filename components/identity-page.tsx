@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { sendJson } from "@/lib/api/http";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
-import { Figures } from "./section";
+import { Figures, PageHeader } from "./section";
 import { ConfirmModal, DrillLink, DrillModal } from "./drill";
 import { useDoor } from "./pending";
 import { IssuerDetail } from "./authorization-parts";
@@ -91,9 +92,8 @@ function TeamLine({ sub, who, team, from }: { sub: string; who: string; team: st
     setBusy(true);
     setError("");
     try {
-      const r = await fetch("/api/iam/users", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub, team: draft.trim() }) });
-      const d = (await r.json().catch(() => ({}))) as { user?: { team?: string | null; team_from?: string | null }; error?: string };
-      if (!r.ok || !d.user) throw new Error(d.error || `the platform answered ${r.status}`);
+      const d = await sendJson<{ user?: { team?: string | null; team_from?: string | null } }>("PATCH", "/api/iam/users", { sub, team: draft.trim() });
+      if (!d?.user) throw new Error("PATCH /api/iam/users answered without the user");
       setShown({ team: d.user.team ?? null, from: d.user.team_from ?? null });
       setEditing(false);
     } catch (e) {
@@ -337,11 +337,11 @@ export function IdentityPage({
   return (
     <div className="flex flex-col gap-4">
       {confirmModal}
+      {!compact && <PageHeader title={entryName(entry)} />}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         {!compact && <KindGlyph entry={entry} size="size-11 text-[15px]" />}
         <div className="flex min-w-0 grow basis-[320px] flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-2">
-            {!compact && <h1 className="min-w-0 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] break-words">{entryName(entry)}</h1>}
             <Tag>{kindLabel(entry)}</Tag>
             <Status tone={st.tone}>{st.label}</Status>
             {self && <Tag>you</Tag>}

@@ -325,7 +325,7 @@ function Overview() {
             footer={
               <>
                 <FootNote>{agents.top.length ? `${agents.top.length} of ${plural(agents.of, "agent")}` : "By runs or spend"}</FootNote>
-                <Button size="sm" href="/agents">
+                <Button size="sm" href="/workloads">
                   View all
                 </Button>
               </>

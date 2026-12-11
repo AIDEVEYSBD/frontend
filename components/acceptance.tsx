@@ -8,11 +8,12 @@ import { Banner, EmptyState } from "./overlays";
 import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { DigestChip } from "./digest-chip";
-import { SeverityTag, acceptanceStatusMeta, count, shortWhen, workloadName } from "./finding-marks";
+import { SeverityTag, acceptanceStatusMeta, count, shortWhen, useWorkloadName } from "./finding-marks";
 import { CloseIssueDialog, CriteriaDialog, DIRECTION_WORDS, IssueDialog, ResultDialog, SignDialog } from "./acceptance-dialogs";
 import { hueFor } from "@/lib/hue";
 import { useSession } from "@/lib/use-session";
-import { WORKLOADS, type Acceptance, type AcceptanceCriterion, type AcceptanceIssue, type AcceptanceList, type AcceptanceSignoff, type UseCaseList } from "@/lib/api/pending";
+import { useWorkloadOffers } from "@/lib/workloads";
+import { type Acceptance, type AcceptanceCriterion, type AcceptanceIssue, type AcceptanceList, type AcceptanceSignoff, type UseCaseList } from "@/lib/api/pending";
 
 /**
  * Acceptance (feature 12.5): the record of each use case's acceptance.
@@ -44,6 +45,31 @@ const SIGNOFF_HEAD = ["Role", "Signed by", "Decision", ""];
 const figure = (v: unknown): string => (typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("en-GB", { maximumFractionDigits: 4 }) : "");
 const who = (p: { email: string; name?: string } | undefined): string => (p ? p.name || p.email : "");
 const same = (a: string | undefined, b: string | undefined): boolean => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+
+/** The signed-in person as the service knows them: `sub` is the platform user id. */
+export interface Signer {
+  sub: string;
+  email: string;
+}
+
+/**
+ * Whether the signed-in person signs a role, by identity, never by email (approvals G-approvals-20): the service's
+ * `can_sign` when it says, else the role's bound platform user against the session's user id. A role matched only by
+ * email is not offered the Sign button; the service decides when its binding lands.
+ */
+export function signerOf(s: AcceptanceSignoff, me: Signer): { mine: boolean; why: string } {
+  if (s.can_sign === true) return { mine: true, why: "" };
+  if (s.can_sign === false) return { mine: false, why: s.why_not ?? "" };
+  if (s.person?.user_id && me.sub && s.person.user_id === me.sub) return { mine: true, why: "" };
+  return { mine: false, why: "" };
+}
+
+/** The measured value of a criterion: the eval standing's `value`, else an entered `result`; null when nothing was measured. */
+export function measured(c: AcceptanceCriterion): number | null {
+  if (typeof c.value === "number" && Number.isFinite(c.value)) return c.value;
+  if (typeof c.result === "number" && Number.isFinite(c.result)) return c.result;
+  return null;
+}
 
 /** The tables' widths as classes, not an inline style, so a phone's stacked rows can drop them. */
 const MIN_WIDTH = { 0: "", 560: "min-w-[560px]", 640: "min-w-[640px]" } as const;
@@ -87,11 +113,11 @@ function Block({ title, meta, action, children }: { title: string; meta?: ReactN
 }
 
 /** Whether a criterion is met, as the record says: met, not met, or why there is no verdict. */
-function Met({ c }: { c: AcceptanceCriterion }) {
+export function Met({ c }: { c: AcceptanceCriterion }) {
   if (c.met === true) return <Status tone="ok">Met</Status>;
   if (c.met === false) return <Status tone="err">Not met</Status>;
+  if (measured(c) === null) return <Status tone="neutral">No result</Status>;
   if (typeof c.threshold !== "number") return <Status tone="neutral">No threshold set</Status>;
-  if (typeof c.result !== "number") return <Status tone="neutral">No result yet</Status>;
   return <Status tone="neutral">Not stated</Status>;
 }
 
@@ -174,7 +200,8 @@ function SignoffDecision({ s }: { s: AcceptanceSignoff }) {
 type Open = { kind: "criteria" } | { kind: "result"; criterion: AcceptanceCriterion } | { kind: "issue" } | { kind: "close"; issue: AcceptanceIssue } | { kind: "sign"; signoff: AcceptanceSignoff } | null;
 
 /** One use case's record, with the writes a person may make on it. `me` is the signed-in person's email: the roles naming it can be signed. */
-export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acceptance; name?: string; me: string; onChanged: () => void }) {
+export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acceptance; name?: string; me: Signer; onChanged: () => void }) {
+  const workloadName = useWorkloadName();
   const r = record;
   const [open, setOpen] = useState<Open>(null);
   const criteria = Array.isArray(r.criteria) ? r.criteria : [];
@@ -240,7 +267,7 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
                       <span className="text-faint">none</span>
                     )}
                   </td>
-                  <td className="tnum px-3 py-2 text-right font-medium text-fg">{figure(c.result) || <span className="font-normal text-faint">none</span>}</td>
+                  <td className="tnum px-3 py-2 text-right font-medium text-fg">{figure(measured(c)) || <span className="font-normal text-faint">no result</span>}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <Met c={c} />
                   </td>
@@ -309,7 +336,7 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
             ) : (
               <Rows head={SIGNOFF_HEAD} min={560}>
                 {signoffs.map((s, i) => {
-                  const mine = same(s.person?.email, me);
+                  const { mine, why } = signerOf(s, me);
                   const counts = Boolean(s.decision) && !s.stale;
                   return (
                     <tr key={`${s.role}-${i}`} className="border-b border-line align-top last:border-0">
@@ -337,7 +364,7 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
                             {counts ? "Sign again" : "Sign"}
                           </Button>
                         ) : (
-                          <span className="text-[11px] break-words text-faint">{counts ? `signed by ${s.person?.email ?? ""}` : s.decision ? `to be signed again by ${s.person?.email ?? ""}` : `to be signed by ${s.person?.email ?? ""}`}</span>
+                          <span className="text-[11px] break-words text-faint">{why || (counts ? `signed by ${who(s.person)}` : s.decision ? `to be signed again by ${who(s.person)}` : `to be signed by ${who(s.person)}`)}</span>
                         )}
                       </td>
                     </tr>
@@ -363,6 +390,7 @@ export function AcceptanceRecord({ record, name, me, onChanged }: { record: Acce
  * `/acceptance#<use case>`): the record as `GET /api/acceptance` returns it, with the same writes as on its page.
  */
 export function AcceptanceRecordModal({ useCase, name, onClose }: { useCase: string; name?: string; onClose: () => void }) {
+  const workloadName = useWorkloadName();
   const { answer, reload } = useDoor<AcceptanceList>("acceptance");
   const { session } = useSession();
   const record = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? (answer.data.use_cases.find((r) => r.use_case === useCase) ?? null) : null;
@@ -373,7 +401,7 @@ export function AcceptanceRecordModal({ useCase, name, onClose }: { useCase: str
         {answer?.state === "error" && <Banner tone="err" title="Could not read the acceptance records">{answer.message}</Banner>}
         {answer?.state === "pending" && <NotConnected door={answer.door} />}
         {answer?.state === "ok" && !record && <p className="text-[12px] text-faint">{name || useCase} has no acceptance record yet.</p>}
-        {record && <AcceptanceRecord record={record} name={name} me={session?.email ?? ""} onChanged={reload} />}
+        {record && <AcceptanceRecord record={record} name={name} me={{ sub: session?.sub ?? "", email: session?.email ?? "" }} onChanged={reload} />}
       </div>
     </DrillModal>
   );
@@ -381,7 +409,20 @@ export function AcceptanceRecordModal({ useCase, name, onClose }: { useCase: str
 
 /* ═══════════════════ the page ═══════════════════ */
 
+/**
+ * Acceptance records in the workload register's order (contracts/16 section 11.14); a use case of a workload the
+ * register does not list comes last, and ties go by id.
+ */
+export function inRegisterOrder<T extends { use_case: string }>(records: readonly T[], offers: readonly { id: string }[]): T[] {
+  const at = (id: string) => {
+    const i = offers.findIndex((w) => w.id === id);
+    return i < 0 ? offers.length : i;
+  };
+  return [...records].sort((a, b) => at(a.use_case) - at(b.use_case) || a.use_case.localeCompare(b.use_case));
+}
+
 export function AcceptanceView() {
+  const workloadName = useWorkloadName();
   const { answer, reload } = useDoor<AcceptanceList>("acceptance");
   // A record is opened for a registered use case: the register says which exist, by the workload each uses.
   const { answer: registered } = useDoor<UseCaseList>("useCases");
@@ -389,14 +430,9 @@ export function AcceptanceView() {
   const [opening, setOpening] = useState(false);
   const [opened, setOpened] = useState("");
 
-  const order = (id: string) => {
-    const i = WORKLOADS.findIndex((w) => w.id === id);
-    return i < 0 ? WORKLOADS.length : i;
-  };
-  const records = useMemo(
-    () => (answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? [...answer.data.use_cases].sort((a, b) => order(a.use_case) - order(b.use_case) || a.use_case.localeCompare(b.use_case)) : []),
-    [answer],
-  );
+  // Re-sorted when the register arrives after the records, so the order always follows it.
+  const offers = useWorkloadOffers().data;
+  const records = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? inRegisterOrder(answer.data.use_cases, offers ?? []) : []), [answer, offers]);
   const useCases = registered?.state === "ok" && Array.isArray(registered.data?.use_cases) ? registered.data.use_cases : null;
   const nameOf = (key: string) => useCases?.find((u) => u.workload === key)?.name;
   const choices = useMemo(() => {
@@ -500,7 +536,7 @@ export function AcceptanceView() {
         ))}
 
       {records.map((r) => (
-        <AcceptanceRecord key={r.use_case} record={r} name={nameOf(r.use_case)} me={session?.email ?? ""} onChanged={reload} />
+        <AcceptanceRecord key={r.use_case} record={r} name={nameOf(r.use_case)} me={{ sub: session?.sub ?? "", email: session?.email ?? "" }} onChanged={reload} />
       ))}
 
       {opening && (

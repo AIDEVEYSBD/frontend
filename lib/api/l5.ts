@@ -1,5 +1,6 @@
+import { request } from "./shell";
 import { errorText, type RunRow, type Schemas } from "./client";
-import { PUBLIC_ORIGIN } from "../site";
+import { publicOrigin } from "../site";
 
 /**
  * The L5 doors (backend/CONTRACT.md, "L5: gates as interfaces, and operating
@@ -169,7 +170,15 @@ export type DecisionAnswer = { approved: boolean };
 export type FormAnswer = Record<string, unknown>;
 /** Item id → verdict. */
 export type VerdictsAnswer = { verdicts: Record<string, string> };
-export type Answer = DecisionAnswer | FormAnswer | VerdictsAnswer;
+/** Stop the run at its gate instead of answering it: the door ends the run, with the reason when one is given. */
+export type AbortAnswer = { aborted: true; reason?: string };
+export type Answer = DecisionAnswer | FormAnswer | VerdictsAnswer | AbortAnswer;
+
+/** The answer that stops a run at its gate, with the reason only when there is one (a blank reason is left out). */
+export function abortAnswer(reason?: string): AbortAnswer {
+  const why = reason?.trim();
+  return why ? { aborted: true, reason: why } : { aborted: true };
+}
 
 /** One run's outcome, from the single door or one row of the batch. */
 export interface AnswerResult {
@@ -254,8 +263,19 @@ export class DoorError extends Error {
  * kinds an earlier platform raised, kept so a row of one still reads.
  */
 export type AttentionKind = "gate" | "run" | "fleet" | "lockdown" | "refusal" | "budget" | "dead_letter" | "health" | "drift" | "guardian" | "side_channel" | "breaker" | "override" | "rollback" | "policy_rollback" | "attestation" | "injection" | "retrieval";
-/** `injection` and `retrieval`: one caller's repeated injection hits, or refused retrievals, within the alert window (Configuration, Deployment, Controls). */
-const ATTENTION_KINDS: AttentionKind[] = ["gate", "run", "fleet", "lockdown", "refusal", "budget", "dead_letter", "health", "drift", "guardian", "side_channel", "breaker", "override", "rollback", "policy_rollback", "attestation", "injection", "retrieval"];
+/**
+ * Every kind the integrated backend's `GET /api/attention` names (agentfactory/control/attention.py), read as given.
+ * `retrieval`: one caller's refused retrievals within the alert window. Wave 2 (screening): `alert`, an open alert of a
+ * detection family (its door `POST /api/alerts/{id}/acknowledge`, then `/resolve`); `review`, an enforced block waiting
+ * to be read and cleared; `approval_request`, a run-less approval request; `delivery`, an export or callback that
+ * failed. No backend names `injection` any more (repeated injection hits are an `alert` of family `injection`), so it
+ * is not read (W-approvals-ui-15).
+ *
+ * The four wave 2 kinds are read at run time but not yet in the exported `AttentionKind`: approvals-ui's I1 files in
+ * this tree key a `Record<AttentionItem["kind"], ...>` by it, and their wave 2 files compare `kind as string`. The union
+ * gains them, and loses `injection`, when approvals-ui's files land (W-shell-V2-08).
+ */
+const READ_KINDS: readonly string[] = ["gate", "run", "fleet", "lockdown", "refusal", "budget", "dead_letter", "health", "drift", "guardian", "side_channel", "breaker", "override", "rollback", "policy_rollback", "attestation", "retrieval", "alert", "review", "approval_request", "delivery"];
 /** The kinds L7 added: the fleet read as a system (drift per agent, the guardian's verdicts, two agents coordinating through a shared store, an estate breaker that opened). */
 export const L7_ATTENTION_KINDS: AttentionKind[] = ["drift", "guardian", "side_channel", "breaker"];
 /** The kinds L8 added: a deploy an administrator passed past the promotion gate, and a rollback with the runs it flagged (each 7 days). */
@@ -734,7 +754,8 @@ function l7Action(kind: AttentionKind, method: string, path: string, agent: stri
 export function attentionOf(v: unknown): AttentionItem {
   const o = obj(v);
   const a = obj(o.action);
-  const kind: AttentionKind = ATTENTION_KINDS.includes(str(o.kind) as AttentionKind) ? (str(o.kind) as AttentionKind) : "health";
+  const raw = str(o.kind);
+  const kind = (READ_KINDS.includes(raw) ? raw : "health") as AttentionKind;
   const method = str(a.method).toUpperCase();
   const path = str(a.path);
   const page = path.startsWith("/") && !path.startsWith("/api/");
@@ -745,7 +766,11 @@ export function attentionOf(v: unknown): AttentionItem {
   const l7 = L7_ATTENTION_KINDS.includes(kind) || L8_ATTENTION_KINDS.includes(kind) || L9_ATTENTION_KINDS.includes(kind) ? l7Action(kind, method, path, str(o.agent), body, data) : null;
   // A held agent and the lockdown name the Control page; the queue is on it, so the row carries the lever (an agent's resume needs the agent).
   const operator: AttentionActionKind | null = kind === "fleet" && str(o.agent) ? "resume" : kind === "lockdown" ? "lift" : null;
-  const actionKind: AttentionActionKind = l7
+  // A run-less approval request names its answer door with no body: it is answered on the Approvals page, never posted empty.
+  const request = raw === "approval_request" ? { kind: "open" as const, href: "/approvals" } : null;
+  const actionKind: AttentionActionKind = request
+    ? request.kind
+    : l7
     ? l7.kind
     : operator ?? (kind === "gate" ? "answer" : !method || page ? "open" : kind === "dead_letter" && method === "POST" ? "replay" : method === "GET" ? "check" : "open");
   const since = str(o.since);
@@ -771,7 +796,7 @@ export function attentionOf(v: unknown): AttentionItem {
       path,
       body,
       says: str(a.says),
-      href: l7?.href ?? (actionKind === "open" && page ? path : undefined),
+      href: request?.href ?? l7?.href ?? (actionKind === "open" && page ? path : undefined),
     },
     agents: strs(o.agents),
     runs: strs(o.runs),
@@ -931,7 +956,7 @@ function guardianNoteOf(title: string, detail: string, d: Record<string, unknown
 /* ═══════════════════ calls ═══════════════════ */
 
 async function call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, parse: (v: unknown) => T = (v) => v as T): Promise<T> {
-  const res = await fetch(path, {
+  const res = await request(path, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -951,15 +976,18 @@ async function call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: u
   return parse(json);
 }
 
+/** The answer of `GET /api/approvals`, read defensively (a reader for `useResource` as for `listGates`). */
+export function inboxOf(j: unknown): Inbox {
+  const o = obj(j);
+  const pending = (Array.isArray(o.pending) ? o.pending : []).map(gateOf);
+  const closed = Array.isArray(o.closed) ? o.closed : [];
+  const not_built = Array.isArray(o.not_built) ? o.not_built.filter((x): x is string => typeof x === "string") : [];
+  return { count: typeof o.count === "number" ? o.count : pending.length, pending, closed, not_built };
+}
+
 /** `GET /api/approvals`: every gate waiting, laid out for a reviewer. */
 export async function listGates(): Promise<Inbox> {
-  return call("GET", "/api/approvals", undefined, (j) => {
-    const o = obj(j);
-    const pending = (Array.isArray(o.pending) ? o.pending : []).map(gateOf);
-    const closed = Array.isArray(o.closed) ? o.closed : [];
-    const not_built = Array.isArray(o.not_built) ? o.not_built.filter((x): x is string => typeof x === "string") : [];
-    return { count: typeof o.count === "number" ? o.count : pending.length, pending, closed, not_built };
-  });
+  return call("GET", "/api/approvals", undefined, inboxOf);
 }
 
 function resultOf(v: unknown, run: string): AnswerResult {
@@ -1016,7 +1044,7 @@ export async function answerGates(runs: string[], answer: Answer, note: string):
 /** The answer page's address in full: an absolute `url` as the backend gave it, else this console's public origin before the path. */
 export function absoluteLink(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
-  return url.startsWith("/") ? `${PUBLIC_ORIGIN}${url}` : url;
+  return url.startsWith("/") ? `${publicOrigin()}${url}` : url;
 }
 
 /**
@@ -1072,13 +1100,16 @@ export interface AttentionList {
  * A repeated id keeps its first, highest-ranked, row.
  */
 export async function readAttention(): Promise<AttentionList> {
-  return call("GET", "/api/attention", undefined, (j) => {
-    const o = obj(j);
-    const seen = new Set<string>();
-    const items = (Array.isArray(o.items) ? o.items : []).map(attentionOf).filter((item) => !seen.has(item.id) && Boolean(seen.add(item.id)));
-    const not_built = Array.isArray(o.not_built) ? o.not_built.filter((x): x is string => typeof x === "string" && x !== "") : [];
-    return { items, not_built, truncated: o.truncated === true };
-  });
+  return call("GET", "/api/attention", undefined, attentionListOf);
+}
+
+/** The answer of `GET /api/attention`, read defensively (a reader for `useResource` as for `readAttention`). */
+export function attentionListOf(j: unknown): AttentionList {
+  const o = obj(j);
+  const seen = new Set<string>();
+  const items = (Array.isArray(o.items) ? o.items : []).map(attentionOf).filter((item) => !seen.has(item.id) && Boolean(seen.add(item.id)));
+  const not_built = Array.isArray(o.not_built) ? o.not_built.filter((x): x is string => typeof x === "string" && x !== "") : [];
+  return { items, not_built, truncated: o.truncated === true };
 }
 
 /** The rows of `GET /api/attention` alone, for a reader that needs only them (the overview's counts). */

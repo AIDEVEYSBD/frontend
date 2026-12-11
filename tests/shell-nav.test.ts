@@ -34,15 +34,15 @@ describe("the navigation map", () => {
   });
 
   it("does not take a path for its prefix", () => {
-    expect(label("/agents")).toBe("outside › Agents");
-    expect(label("/agent")).toBe("outside › Agent configuration");
+    expect(label("/agents")).toBe("outside › Agents (retired)");
+    expect(label("/agent")).toBe("outside › Agent configuration (retired)");
     expect(label("/accessibility")).toBe("none");
   });
 
   it("matches a query view and lets it win over the bare path", () => {
     expect(label("/explore")).toBe("Runs and activity › Activity");
     expect(label("/explore", "view=tools")).toBe("Runs and activity › Activity");
-    expect(label("/explore", "view=security&window=all")).toBe("Security › Security events");
+    expect(label("/explore", "view=security&window=all")).toBe("Security › Detections");
   });
 
   it("places each Configuration tab in its area, from ?tab= or the hash", () => {
@@ -52,22 +52,25 @@ describe("the navigation map", () => {
     expect(label("/configuration", "tab=connections")).toBe("Workloads › Attached agents");
     expect(label("/configuration", "tab=access")).toBe("Identity and access › Keys and credentials");
     expect(label("/configuration", "tab=deployment")).toBe("Settings › Settings");
-    expect(label("/configuration", "", "#peers")).toBe("Workloads › Attached agents");
-    expect(label("/configuration", "", "#peer-abc")).toBe("Workloads › Attached agents");
+    expect(label("/configuration", "tab=sources")).toBe("Tools › Sources and peers");
+    expect(label("/configuration", "", "#agents")).toBe("Workloads › Attached agents");
+    expect(label("/configuration", "", "#peers")).toBe("Tools › Sources and peers");
+    expect(label("/configuration", "", "#peer-abc")).toBe("Tools › Sources and peers");
+    expect(label("/configuration", "", "#egress")).toBe("Tools › Sources and peers");
     expect(label("/configuration", "", "#models")).toBe("Models and cost › Models");
     expect(label("/configuration", "", "#controls")).toBe("Settings › Settings");
     expect(configurationTab(new URLSearchParams("tab=tools"), "#peers")).toBe("tools");
   });
 
-  it("keeps native agent development out of the areas", () => {
-    for (const p of ["/builder", "/templates", "/evals", "/drift", "/lifecycle", "/bom", "/agents", "/datasets", "/dashboards"]) expect(at(p).kind, p).toBe("outside");
+  it("keeps native agent development and the keep-list pages out of the areas", () => {
+    for (const p of ["/builder", "/templates", "/evals", "/drift", "/lifecycle", "/bom", "/agents", "/datasets"]) expect(at(p).kind, p).toBe("outside");
   });
 
   it("shows only the pages a person may open, and names the one they may not", () => {
     const auditorWithoutIdentity = (p: Permission) => p === "view";
     const areas = visibleAreas(auditorWithoutIdentity);
     const access = areas.find((a) => a.id === "access");
-    expect(access?.pages.map((p) => p.id)).toEqual(["keys"]);
+    expect(access?.pages.map((p) => p.id)).toEqual(["me", "keys"]);
     expect(barredPage("/iam", null, "", auditorWithoutIdentity)?.label).toBe("People and agents");
     expect(barredPage("/runs", null, "", auditorWithoutIdentity)).toBeNull();
     // Unread session: everything shown; the service still decides each request.
@@ -92,7 +95,8 @@ describe("approvals badge eligibility", () => {
 
   it("matches the Access log exactly, leaving pages beneath /access to their own nav lines", () => {
     expect(label("/access")).toBe("Identity and access › Access log");
-    expect(at("/access/me").kind).toBe("none");
+    expect(label("/access/decisions")).toBe("Identity and access › Decisions");
+    expect(label("/access/me")).toBe("Identity and access › My access");
     expect(barredPage("/access/me", null, "", () => false)).toBeNull();
   });
 });

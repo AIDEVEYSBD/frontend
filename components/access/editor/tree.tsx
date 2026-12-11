@@ -7,7 +7,7 @@ import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
 import { ALL_ROWS_CAP, changeRow, readAllRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type ScopeValue } from "@/lib/api/access-ui";
 import { Answered, Problem } from "../parts";
-import { flatten, scopeForest, scopePath, type ScopeNode } from "../logic";
+import { flatten, scopeForest, scopePath, typeGroups } from "../logic";
 import { asScopeValues, may, refId, reparentChoices, rowLabel } from "./logic";
 import { ReasonField, useReason } from "./reason";
 
@@ -19,8 +19,16 @@ import { ReasonField, useReason } from "./reason";
 
 const TOP = "__top__";
 
-export function ScopeTreePane({ table, parentColumn, tick, onChanged }: { table: EditorTable; parentColumn: EditorColumn; tick: number; onChanged: (text: string) => void }) {
+export function ScopeTreePane({ table, types, parentColumn, tick, onChanged }: { table: EditorTable; types?: EditorTable; parentColumn: EditorColumn; tick: number; onChanged: (text: string) => void }) {
   const [read, setRead] = useState<Read<{ rows: EditorRow[]; complete: boolean }> | null>(null);
+  const [typeNames, setTypeNames] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (types) readAllRows(types).then((r) => live && r.state === "ok" && setTypeNames(scopeTypeNames(r.data.rows)));
+    return () => {
+      live = false;
+    };
+  }, [types, tick]);
   const [moving, setMoving] = useState<EditorRow | null>(null);
   const typeColumn = table.columns.find((c) => (c.reference && /(^|_)scope_types$/.test(c.reference.table)) || c.name === "type")?.name ?? null;
   useEffect(() => {
@@ -41,7 +49,7 @@ export function ScopeTreePane({ table, parentColumn, tick, onChanged }: { table:
             return (
               <>
                 {!page.complete && <p className="px-1 pb-1 text-[11px] text-err">Only the first {ALL_ROWS_CAP} values are drawn.</p>}
-                <Tree values={values} rows={live} canMove={may(table, "update") && parentColumn.editable} onMove={setMoving} />
+                <Tree types={typeNames} values={values} rows={live} canMove={may(table, "update") && parentColumn.editable} onMove={setMoving} />
               </>
             );
           }}
@@ -68,20 +76,22 @@ export function ScopeTreePane({ table, parentColumn, tick, onChanged }: { table:
   );
 }
 
-function Tree({ values, rows, canMove, onMove }: { values: ScopeValue[]; rows: EditorRow[]; canMove: boolean; onMove: (r: EditorRow) => void }) {
+/** The names of live scope types from the `scope_types` rows (the `name` column, else the row's ref). */
+export function scopeTypeNames(rows: readonly EditorRow[]): string[] {
+  return rows.filter((r) => !r.retiredAt).map((r) => (typeof r.values.name === "string" && r.values.name ? r.values.name : r.ref)).filter(Boolean);
+}
+
+export function Tree({ types = [], values, rows, canMove, onMove }: { types?: readonly string[]; values: ScopeValue[]; rows: EditorRow[]; canMove: boolean; onMove: (r: EditorRow) => void }) {
   const { roots, broken } = useMemo(() => scopeForest(values), [values]);
-  const byType = useMemo(() => {
-    const m = new Map<string, ScopeNode[]>();
-    for (const r of roots) m.set(r.value.type, [...(m.get(r.value.type) ?? []), r]);
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [roots]);
+  const byType = useMemo(() => typeGroups(types, roots), [types, roots]);
   const rowOf = new Map(rows.map((r) => [r.ref, r]));
-  if (!values.length) return <p className="px-2 py-1 text-[12px] text-dim">No scope value is defined.</p>;
+  if (!values.length && !types.length) return <p className="px-2 py-1 text-[12px] text-dim">No scope value is defined.</p>;
   return (
     <div className="flex flex-col gap-2">
       {byType.map(([type, nodes]) => (
         <div key={type} className="flex flex-col">
           <span className="px-1 py-1 text-[10.5px] font-semibold tracking-wide text-faint uppercase">{type}</span>
+          {!nodes.length && <span className="px-2 text-[11.5px] text-dim">no values yet</span>}
           {flatten(nodes).map((n) => {
             const row = rowOf.get(n.value.id);
             const locked = Boolean(row?.protectedReason);

@@ -3,7 +3,7 @@
 import { Button } from "../ui";
 import { Field, Input } from "../forms";
 import { Pick } from "../select";
-import { gateFieldProblems, type GateDraft } from "@/components/onboarding/logic";
+import { gateFieldProblems, newUid, type GateDraft } from "@/components/onboarding/logic";
 
 /**
  * A use case's gates: where a run of it waits for a person, who answers, what sends a run there, how long it waits
@@ -16,7 +16,7 @@ const ON_TIMEOUT: { value: GateDraft["on_timeout"]; label: string }[] = [
   { value: "stop", label: "Stop the run" },
 ];
 
-export const newGate = (): GateDraft => ({ uid: crypto.randomUUID(), name: "", approver_role: "", threshold: "", timeout: "", on_timeout: "escalate", escalate_to: "" });
+export const newGate = (): GateDraft => ({ uid: newUid(), name: "", approver_role: "", threshold: "", timeout: "", on_timeout: "escalate", escalate_to: "" });
 
 /**
  * `showErrors`: mark each field a gate still needs (the use-case dialog and the wizard's step both pass it once the

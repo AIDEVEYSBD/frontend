@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useResource, type Resource, type ResourceOptions } from "@/components/shell/resource";
+import { startNavigation } from "@/lib/api/shell";
 
 /**
  * useResource mounted for real (react-dom's client renderer, timers faked), against a stub of the few DOM parts a
@@ -189,5 +190,84 @@ describe("useResource, mounted", () => {
     expect(seen.data).toEqual([2]);
     expect(seen.refreshing).toBe(false);
     expect(calls).toHaveLength(2);
+  });
+
+  it("a failed re-ask keeps the rows it had, marked stale, until an ask succeeds (W-shell-34)", async () => {
+    let n = 0;
+    mount("/api/zz/stale", () => (++n === 2 ? answer(500, { error: "the database did not answer" }) : answer(200, [n])), { pollMs: 10_000 });
+    await wait(0);
+    expect(seen.data).toEqual([1]);
+    expect(seen.stale).toBe(false);
+    await wait(10_000);
+    expect(seen.status).toBe("error");
+    expect(seen.error?.text).toBe("the database did not answer");
+    expect(seen.data).toEqual([1]);
+    expect(seen.stale).toBe(true);
+    await wait(10_000);
+    expect(seen.status).toBe("ready");
+    expect(seen.data).toEqual([3]);
+    expect(seen.stale).toBe(false);
+  });
+
+  it("passes the list answer's scoped flag through (W-shell-28)", async () => {
+    mount("/api/zz/scoped", () => answer(200, { items: [], scoped: true }));
+    await wait(0);
+    expect(seen.scoped).toBe(true);
+  });
+});
+
+describe("a read cancelled from outside (W-shell-62)", () => {
+  /** A fetch that hangs until its signal aborts, then rejects with AbortError; later calls answer at once. */
+  function hangFirst(body: unknown) {
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push(String(url));
+        n += 1;
+        if (n > 1) return Promise.resolve(answer(200, body));
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        });
+      }),
+    );
+  }
+
+  it("a page read aborted by a page change, its component still mounted, asks again and reaches ready", async () => {
+    startNavigation("/w62-first");
+    hangFirst({ rows: [1] });
+    function Probe() {
+      seen = useResource<unknown>("/api/w62", undefined, {});
+      return null;
+    }
+    root = createRoot(new StubElement(doc) as unknown as HTMLElement);
+    act(() => root.render(createElement(Probe)));
+    await wait(0);
+    expect(seen.status).toBe("loading");
+    act(() => startNavigation("/w62-second"));
+    await wait(0);
+    await wait(0);
+    expect(calls).toEqual(["/api/w62", "/api/w62"]);
+    expect(seen.status).toBe("ready");
+    expect(seen.data).toEqual({ rows: [1] });
+  });
+
+  it("a hook that cancelled its own read (its address changed) does not ask the old address again", async () => {
+    startNavigation("/w62-third");
+    hangFirst({ rows: [2] });
+    let path = "/api/w62-old";
+    function Probe() {
+      seen = useResource<unknown>(path, undefined, {});
+      return null;
+    }
+    root = createRoot(new StubElement(doc) as unknown as HTMLElement);
+    act(() => root.render(createElement(Probe)));
+    await wait(0);
+    path = "/api/w62-new";
+    act(() => root.render(createElement(Probe)));
+    await wait(0);
+    await wait(0);
+    expect(calls).toEqual(["/api/w62-old", "/api/w62-new"]);
+    expect(seen.status).toBe("ready");
   });
 });

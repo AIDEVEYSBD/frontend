@@ -8,8 +8,8 @@ import { effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 import type { AttachedRow } from "@/lib/attached";
 import { soon } from "@/lib/soon";
 import { Button } from "./ui";
-import { MODE_LABEL, MONITOR_RULE, MODE_HIDDEN_FROM_REVIEW, SCREENING_MODES, modeNotApplied, modeOf, reviewShowsMode, type ScreeningMode } from "@/lib/api/security-ui";
-import { useServed } from "./security/area";
+import { MODE_LABEL, MONITOR_RULE, MODE_HIDDEN_FROM_REVIEW, OUTSIDE_BLOCKS_LINE, SCREENING_MODES, modeNotApplied, modeOf, reviewShowsMode, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
+import { useResource } from "@/components/shell/resource";
 import { Failure } from "./pending";
 import { ChangeLink, ProposalNote } from "./policy";
 
@@ -36,11 +36,48 @@ const PRESET = "security_testing";
 const flagsOnly = (s: Screening): Screening => Object.fromEntries(Object.entries(s).filter(([, a]) => a === "flag").sort(([a], [b]) => a.localeCompare(b))) as Screening;
 const same = (a: Screening, b: Screening) => JSON.stringify(flagsOnly(a)) === JSON.stringify(flagsOnly(b));
 
+/** What a reviewed screening change carries: the profile and the legacy switch together, the mode on its own. */
+export type ScreeningChanges = Pick<AttachedPatch, "screening" | "screening_off"> & { screening_mode?: ScreeningMode };
+
+/**
+ * File a reviewed screening change for an approved agent. The profile part (and the legacy switch) is one proposal;
+ * the mode is a proposal of its own, so a reviewer always sees the mode in the diff of the change they approve, and a
+ * mode the reviewer's diff does not show is a failure, never "proposed". `onFiled` is called once per proposal filed,
+ * so the caller drops that part from its draft at once: a retry after the mode failed cannot file the profile again.
+ * Returns the last proposal filed; throws naming what was filed when the mode was not.
+ */
+export async function proposeScreening(
+  base: { target: { kind: "attached"; id: string }; effective_at: string | null; reason: string },
+  changes: ScreeningChanges,
+  propose: (body: Parameters<typeof proposePolicyChange>[0]) => Promise<PolicyChange>,
+  onFiled: (made: PolicyChange, part: "profile" | "mode") => void,
+): Promise<PolicyChange | null> {
+  const { screening_mode: askedMode, ...rest } = changes;
+  let last: PolicyChange | null = null;
+  let filed = "";
+  if (Object.keys(rest).length) {
+    last = await propose({ ...base, proposed: rest });
+    filed = last.id;
+    onFiled(last, "profile");
+  }
+  if (askedMode) {
+    try {
+      const made = await propose({ ...base, proposed: { screening_mode: askedMode } });
+      if (!reviewShowsMode(made)) throw new Error(`${MODE_HIDDEN_FROM_REVIEW} (${made.id})`);
+      last = made;
+      onFiled(made, "mode");
+    } catch (e) {
+      throw new Error(filed ? `The profile change was proposed as ${filed}; the mode change was not: ${(e as Error).message}` : (e as Error).message);
+    }
+  }
+  return last;
+}
+
 export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored = useMemo(() => screeningOf((agent as AttachedRow & { screening?: unknown }).screening), [agent]);
   const storedOff = agent.screening_off === true;
-  const registered = useServed<{ screening_mode?: unknown }>("registerOne", {}, { id: agent.id });
-  const storedMode = registered.served?.state === "ok" ? modeOf(registered.served.data?.screening_mode) : null;
+  const registered = useResource<{ screening_mode?: unknown }>(securityPath("registerOne", { params: { id: agent.id } }));
+  const storedMode = registered.status === "ready" ? modeOf(registered.data?.screening_mode) : null;
   /** The mode as edited; null follows the stored policy. */
   const [modeDraft, setModeDraft] = useState<ScreeningMode | null>(null);
   const mode = modeDraft ?? storedMode;
@@ -91,7 +128,7 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
     setError("");
     setSaved(false);
     // Only what changed is sent.
-    const changes: Pick<AttachedPatch, "screening" | "screening_off"> & { screening_mode?: ScreeningMode } = {};
+    const changes: ScreeningChanges = {};
     if (profileDirty) changes.screening = flagsOnly(draft);
     if (offDirty) changes.screening_off = off;
     if (modeDirty && mode) changes.screening_mode = mode;
@@ -107,27 +144,15 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
         setSaved(true);
       } else {
         if (!reason.trim()) throw new Error("A change to screening goes to review: say why.");
-        // The mode goes to review on its own, so a reviewer always sees it in the diff of the change they approve.
-        const { screening_mode: askedMode, ...rest } = changes;
         const base = { target: { kind: "attached" as const, id: agent.id }, effective_at: effectiveAt(effective), reason: reason.trim() };
-        let filed = "";
-        if (Object.keys(rest).length) {
-          const made = await proposePolicyChange({ ...base, proposed: rest });
+        await proposeScreening(base, changes, proposePolicyChange, (made, part) => {
           setProposed(made);
           // Filed: the profile part leaves the draft, so a retry of the mode cannot file it a second time.
-          setDraft(stored);
-          setOffDraft(null);
-          filed = made.id;
-        }
-        if (askedMode) {
-          try {
-            const made = await proposePolicyChange({ ...base, proposed: { screening_mode: askedMode } });
-            if (!reviewShowsMode(made)) throw new Error(`${MODE_HIDDEN_FROM_REVIEW} (${made.id})`);
-            setProposed(made);
-          } catch (e) {
-            throw new Error(filed ? `The profile change was proposed as ${filed}; the mode change was not: ${(e as Error).message}` : (e as Error).message);
+          if (part === "profile") {
+            setDraft(stored);
+            setOffDraft(null);
           }
-        }
+        });
         // Proposed is not applied: the profile shows the policy as it stands, read again in case it applied at once.
         undo();
         setReason("");
@@ -185,12 +210,12 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
         </div>
       )}
       {storedMode && <span className="px-3 text-[11px] text-faint">{MONITOR_RULE}</span>}
-      {registered.served?.state === "error" && (
+      {registered.status === "error" && registered.error && (
         <div className="px-3">
-          <Failure inline what="The screening mode could not be read" message={registered.served.message} />
+          <Failure inline what="The screening mode could not be read" message={registered.error.text} />
         </div>
       )}
-      {registered.served && registered.served.state !== "error" && !storedMode && !storedOff && <span className="px-3 text-[11px] text-faint">Monitoring mode is not available on this service yet: every block refuses the call.</span>}
+      {registered.status !== "loading" && registered.status !== "error" && !storedMode && !storedOff && <span className="px-3 text-[11px] text-faint">Monitoring mode is not available on this service yet: every block refuses the call.</span>}
       {!storedMode && storedOff && (
         <span className="flex flex-wrap items-center gap-2 px-3 text-[11px] text-err">
           {off ? "screening_off is set: this service asks no screener for this agent, so nothing is detected or alerted on." : "Screening goes back on when this is saved."}
@@ -250,6 +275,9 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
       )}
       {agent.injection === "flag" && !off && <span className="border-t border-line px-3 pt-2 text-[11px] text-warn">The injection filter is on record and continue, so prompt injection is flagged whatever this says.</span>}
       {!off && <span className="border-t border-line px-3 pt-2 text-[11px] text-faint">Child safety always blocks.</span>}
+      <span className="px-3 text-[11px] text-faint" data-outside-blocks>
+        {OUTSIDE_BLOCKS_LINE}
+      </span>
       {!awaiting && dirty && (
         <div className="px-3">
           <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />

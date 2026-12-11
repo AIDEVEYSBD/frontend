@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { api, errorText, type RunRow, type Schemas } from "./client";
 
 /**
@@ -172,7 +173,7 @@ export async function approveAttached(id: string, digest: string): Promise<Schem
   const path = `/api/attached/${encodeURIComponent(id)}/approve`;
   let response: Response;
   try {
-    response = await fetch(path, { method: "POST", credentials: "include", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ digest }) });
+    response = await request(path, { method: "POST", credentials: "include", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ digest }) });
   } catch (e) {
     throw new Error(`POST ${path} could not be reached: ${(e as Error).message || "the request did not reach the server"}`);
   }

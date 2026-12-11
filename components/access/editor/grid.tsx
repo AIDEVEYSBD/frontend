@@ -3,14 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Mono, Tag } from "../../ui";
 import { Checkbox, Input, Switch } from "../../forms";
-import { changeRow, createRow, exportRows, fieldOf, isStale, readAllRows, readRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type RowPage } from "@/lib/api/access-ui";
-import { NotAvailable, Problem } from "../parts";
+import { changeRow, createRow, pendingOf, exportRows, fieldOf, isStale, readAllRows, readRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type RowPage, type User } from "@/lib/api/access-ui";
+import { NotAvailable, Problem, useUsers } from "../parts";
 import { GrantDialog } from "../grants";
-import { ENV_SEED_LINE, isEnvSeedGrant } from "../logic";
+import { ENV_SEED_LINE, NOT_A_USER, WAITING_LINE, isEnvSeedGrant, sentText, whoIs } from "../logic";
 import { CellEditor, ListField, RefPicker } from "./cells";
 import { AddColumnDialog, DeleteDialog, HistoryDialog, ImportDialog, RevokeDialog } from "./dialogs";
-import { endedGrantScope, fieldColumn, filterQuery, formatCell, isFieldColumn, isLiveGrant, listOf, may, nextSort, parseCell, refLabel, rowLabel, selfReference, shownColumns, writable, type Sort } from "./logic";
+import { NOT_SORTABLE, SET_ONCE, emptyText, sortable, endedGrantScope, fieldColumn, filterQuery, formatCell, isFieldColumn, isLiveGrant, listOf, may, nextSort, onceLocked, parseCell, readOnlyLine, refLabel, rowLabel, selfReference, shownColumns, writable, type Sort } from "./logic";
 import { ReasonInline, useReason } from "./reason";
+import { useSession } from "@/lib/use-session";
 import { ScopeTreePane } from "./tree";
 
 /**
@@ -75,6 +76,15 @@ function useRefLabels(table: EditorTable, tables: readonly EditorTable[], tick: 
   return labels;
 }
 
+/** A grant's recorded actors, shown as the person (raw subject on hover via the cell's title). */
+const ACTOR_COLUMNS = new Set(["granted_by", "reviewed_by", "revoked_by"]);
+
+/** An actor cell's text: the user's name, or the raw subject with "not a Saros user" when no user row matches. */
+export function actorText(subject: string, users: readonly User[] | null): string {
+  const w = whoIs(subject, users);
+  return w.known === false ? `${w.raw} · ${NOT_A_USER}` : w.text;
+}
+
 export function TableView({ table, tables, onSchema }: { table: EditorTable; tables: readonly EditorTable[]; onSchema: () => void }) {
   const { reason, setReason, used } = useReason();
   const columnsBox = useRef<HTMLSpanElement>(null);
@@ -100,6 +110,9 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
   const df = useDebounced(filters);
 
   const canWrite = writable(table);
+  const users = useUsers();
+  const { session } = useSession();
+  const readOnly = readOnlyLine(table, session ? session.permissions.includes("iam") : null);
   const canUpdate = may(table, "update");
   const fieldCols = useMemo(() => table.fields.map((f) => fieldColumn(f, canUpdate, may(table, "create"))), [table, canUpdate]);
   const allCols = useMemo(() => [...table.columns.filter((c) => c.name !== "attributes"), ...fieldCols], [table.columns, fieldCols]);
@@ -141,6 +154,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
 
   const shownText = (row: EditorRow, col: EditorColumn): string => {
     const v = valueOf(row, col);
+    if (isGrants(table) && ACTOR_COLUMNS.has(col.name) && typeof v === "string" && v) return actorText(v, users);
     if (col.reference && v !== null && v !== undefined && typeof v !== "object" && !Array.isArray(v)) return refLabels.get(col.name)?.get(String(v)) ?? String(v);
     if (col.reference && v && typeof v === "object" && !Array.isArray(v)) return refLabel(v, col.reference.display) ?? "";
     return formatCell(v, col.type);
@@ -158,7 +172,9 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
       setCell({ busy: false, problem: null });
       setEditing(null);
       const answered = r.data.row && typeof r.data.row === "object" ? (r.data.row as Record<string, unknown>) : null;
-      if (answered && answered.id !== undefined && String(answered.id) !== row.id) setBanner({ tone: "ok", text: "Reissued the grant with the new scopes; the old one is revoked." });
+      const waiting = pendingOf(r.data);
+      if (waiting) setBanner({ tone: "ok", text: sentText(waiting) });
+      else if (answered && answered.id !== undefined && String(answered.id) !== row.id) setBanner({ tone: "ok", text: "Reissued the grant with the new scopes; the old one is revoked." });
       reload();
       return;
     }
@@ -190,7 +206,8 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
     setDraftBusy(false);
     if (r.state === "ok") {
       setDraft(null);
-      done(`Added a row to ${table.label}.`);
+      const waiting = pendingOf(r.data);
+      done(waiting ? sentText(waiting) : `Added a row to ${table.label}.`);
     } else setDraftProblem({ col: fieldOf(r), text: sentenceOf(r) });
   };
 
@@ -281,7 +298,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
           </Button>
         )}
       </div>
-      {!canWrite && <p className="text-[11.5px] text-faint">Read only: changing access data needs the iam permission.</p>}
+      {readOnly && <p className="text-[11.5px] text-faint">{readOnly}</p>}
       {banner && (
         <div className={`flex flex-wrap items-center gap-2 rounded-md border bg-surface px-3 py-2 text-[12px] ${banner.tone === "err" ? "border-err/40 text-err" : "border-line text-fg"}`} role={banner.tone === "err" ? "alert" : "status"}>
           <span className="grow">{banner.text}</span>
@@ -305,7 +322,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
         </div>
       )}
       <div className={tree ? "grid min-w-0 gap-3 lg:grid-cols-[300px_minmax(0,1fr)]" : "min-w-0"}>
-        {tree && <ScopeTreePane table={table} parentColumn={tree} tick={tick} onChanged={done} />}
+        {tree && <ScopeTreePane table={table} types={tables.find((t) => t.name === "scope_types")} parentColumn={tree} tick={tick} onChanged={done} />}
         <section className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface elev-1">
           {!read && <p className="px-4 py-3 text-[12px] text-faint">Reading…</p>}
           {read?.state === "unavailable" && (
@@ -326,8 +343,8 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                     <th className="px-3 py-2 font-medium">Row</th>
                     {cols.map((c) => (
                       <th key={c.name} className="px-3 py-2 font-medium whitespace-nowrap">
-                        {isFieldColumn(c.name) ? (
-                          <span className="inline-flex items-center gap-1" title="Custom field: descriptive only">
+                        {!sortable(c) ? (
+                          <span className="inline-flex items-center gap-1" title={isFieldColumn(c.name) ? `Custom field: descriptive only; ${NOT_SORTABLE}` : NOT_SORTABLE}>
                             {c.label}
                             {c.required && <span className="text-err">*</span>}
                           </span>
@@ -443,7 +460,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                     </tr>
                   )}
                   {ordered.map((row) => {
-                    const locked = row.protectedReason;
+                    const locked = row.protectedReason ?? (isGrants(table) && row.values.state === "pending" ? WAITING_LINE : null);
                     const off = Boolean(row.retiredAt);
                     return (
                       <tr key={row.id} className={`border-b border-line align-top last:border-0 ${off ? "opacity-60" : ""}`} data-row={row.id} data-protected={locked ? "yes" : undefined} data-retired={off ? "yes" : undefined}>
@@ -484,7 +501,8 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                         </td>
                         {cols.map((c) => {
                           const isEditing = editing?.row === row.id && editing.col === c.name;
-                          const canEdit = canUpdate && c.editable && !SYSTEM.has(c.name) && (!off || c.name === "retired") && (!locked || isFieldColumn(c.name)) && !(isGrants(table) && isEnvSeedGrant(row.values.granted_via) && ENV_SEED_FIXED.has(c.name));
+                          const canEdit = canUpdate && c.editable && !SYSTEM.has(c.name) && (!off || c.name === "retired") && (!locked || isFieldColumn(c.name)) && !(isGrants(table) && isEnvSeedGrant(row.values.granted_via) && ENV_SEED_FIXED.has(c.name)) && !onceLocked(c, valueOf(row, c));
+                          const setOnce = !isEditing && canUpdate && onceLocked(c, valueOf(row, c));
                           if (isEditing)
                             return (
                               <td key={c.name} className="px-2 py-1">
@@ -519,13 +537,13 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                                     setCell({ busy: false, problem: null });
                                   }}
                                 >
-                                  <span className="block max-w-[260px] truncate">{text || <span className="text-faint">empty</span>}</span>
+                                  <span className="block max-w-[260px] truncate">{text || <span className="text-faint">{emptyText(c.name)}</span>}</span>
                                 </button>
                               ) : c.type === "id" ? (
                                 <Mono className="block max-w-[200px] truncate text-[11px] text-dim">{text}</Mono>
                               ) : (
-                                <span className="block max-w-[260px] truncate text-fg" title={text || undefined}>
-                                  {text || <span className="text-faint">empty</span>}
+                                <span className="block max-w-[260px] truncate text-fg" title={setOnce ? `${text} · ${SET_ONCE}` : isGrants(table) && ACTOR_COLUMNS.has(c.name) && typeof valueOf(row, c) === "string" ? String(valueOf(row, c)) : text || undefined}>
+                                  {text || <span className="text-faint">{emptyText(c.name)}</span>}
                                 </span>
                               )}
                             </td>

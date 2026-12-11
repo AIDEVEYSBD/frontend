@@ -1,5 +1,6 @@
 "use client";
 
+import { ShellPageHeader } from "@/components/shell/header";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, IconButton } from "./ui";
 import { NavIcon, type NavIconName } from "./nav-icons";
@@ -35,7 +36,7 @@ interface Topic {
 const TOPICS: Topic[] = [
   { title: "What is running", icon: "activity", colour: "var(--ask-cat-1, var(--t-ab-blue))", pages: ["/control", "/runs", "/approvals", "/overview"] },
   { title: "Findings and results", icon: "file-check", colour: "var(--ask-cat-2, var(--t-ab-amber))", pages: ["/findings", "/workloads", "/outcomes", "/deliverables"] },
-  { title: "Agents", icon: "bot", colour: "var(--ask-cat-3, var(--t-ab-teal))", pages: ["/agents", "/evals", "/lifecycle"] },
+  { title: "Agents", icon: "bot", colour: "var(--ask-cat-3, var(--t-ab-teal))", pages: ["/chat", "/evals", "/dashboards"] },
   { title: "Security and policy", icon: "shield", colour: "var(--ask-cat-4, var(--t-ab-violet))", pages: ["/policy", "/guardian", "/guardrails", "/breakers"] },
   { title: "Costs and models", icon: "wallet", colour: "var(--ask-cat-5, var(--t-ab-olive))", pages: ["/finops", "/configuration"] },
   { title: "Saros and its records", icon: "badge-check", colour: "var(--ask-cat-6, var(--t-ab-magenta))", pages: ["/ask", "/iam", "/evidence", "/knowledge"] },
@@ -125,13 +126,13 @@ export function AskPage() {
   return (
     <div className="flex h-full min-h-0 flex-col" style={{ background: WELL }} data-page="ask">
       {/* Below lg the console's own top bar names the page: no second bar, and "New conversation" sits by the composer. */}
-      <h1 className="sr-only lg:hidden">Assistant</h1>
+      <ShellPageHeader title="Assistant" srOnly />
       <header className="relative flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-6 max-lg:hidden">
         <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: `linear-gradient(90deg, ${ASK.accent} 0%, ${ASK.accent} 35%, ${ASK.cat(1)} 70%, ${ASK.cat(3)} 100%)` }} aria-hidden />
         <span className="grid size-8 shrink-0 place-items-center rounded-lg text-white" style={MARK}>
           <SparkIcon size={15} />
         </span>
-        <h1 className="min-w-0 grow text-[15px] font-semibold tracking-[-0.01em] text-fg">Assistant</h1>
+        <span className="min-w-0 grow text-[15px] font-semibold tracking-[-0.01em] text-fg" aria-hidden>Assistant</span>
         <Button variant="solid" tone="neutral" size="md" onClick={fresh} disabled={empty && !draft} title="Start again; the record of this conversation is kept">
           <NavIcon name="plus" size={14} />
           New conversation

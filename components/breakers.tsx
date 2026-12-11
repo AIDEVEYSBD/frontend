@@ -1,7 +1,7 @@
 "use client";
 import { Failure } from "./pending";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { PeerRow, meOf, usePeers } from "./peers";
@@ -10,9 +10,9 @@ import { GroupHeader } from "./page-tabs";
 import { RunSourceTag } from "./run-source";
 import { useNow } from "./gate-form";
 import { hueFor } from "@/lib/hue";
-import { soon } from "@/lib/soon";
+import { useResource, type Resource } from "@/lib/data/resource";
 import { looksLikeRecordId } from "@/lib/api/l5";
-import { closeBreaker, getBreakers, type BreakerOpening, type BreakerOpeningMore, type BreakersRead } from "@/lib/api/l7b";
+import { BREAKERS, breakersOf, closeBreaker, type BreakerOpening, type BreakerOpeningMore, type BreakersRead } from "@/lib/api/l7b";
 import { breakerTarget, closesText, endedText, openBreakers, openingLine, spanText, thresholdsLine, whyText, type OpenBreaker } from "@/lib/breakers";
 
 /**
@@ -269,27 +269,25 @@ export function BreakersBody({ view, now, onClosed, onRefresh }: { view: Breaker
 }
 
 
+/** How often the breakers view asks again while the tab is visible (CONTRACTS.md section 4 row 12: live views every 5 s). */
+export const BREAKERS_POLL_MS = 5000;
+
+/**
+ * The breakers view through the shell's read hook: read on load, then every 5 s while the tab is visible, paused while
+ * it is hidden and read once when it is visible again; the timer goes with the page.
+ */
+export function useBreakersView(): Resource<BreakersRead> {
+  return useResource<BreakersRead>(BREAKERS.view().path, breakersOf, { pollMs: BREAKERS_POLL_MS });
+}
+
 export function Breakers() {
   const now = useNow();
-  const [view, setView] = useState<BreakersRead | null>(null);
-  const [error, setError] = useState("");
+  const read = useBreakersView();
+  const view = read.data ?? null;
+  // A failed read, or an address this service does not serve: the service's own sentence, never an empty view.
+  const error = read.status === "error" || read.status === "unavailable" ? (read.error?.text ?? "") : "";
+  const load = read.reload;
   const [notice, setNotice] = useState("");
-  const load = useCallback(() => {
-    getBreakers()
-      .then((v) => {
-        setView(v);
-        setError("");
-      })
-      .catch((e) => setError((e as Error).message));
-  }, []);
-  useEffect(() => {
-    const cancel = soon(load);
-    const id = setInterval(load, 5000);
-    return () => {
-      cancel();
-      clearInterval(id);
-    };
-  }, [load]);
   const open = view ? Object.keys(view.open).length : 0;
   return (
     <div className="mx-auto w-full max-w-[1520px] px-5 py-7" data-hue="red">

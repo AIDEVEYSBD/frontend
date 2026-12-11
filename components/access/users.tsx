@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Field, Input } from "../forms";
 import { Pick } from "../select";
+import { ReasonField, useReason } from "./editor/reason";
 import { ConfirmModal, DrillModal } from "../drill";
 import { SearchBox } from "../filters";
 import {
   changeUser,
   createUser,
+  readSignInCutoff,
   readUserById,
   readUsers,
   type Grant,
@@ -28,7 +30,7 @@ import {
   writeOutcome,
 } from "./parts";
 import { GrantDetail, GrantDialog } from "./grants";
-import { day } from "./logic";
+import { day, signInLine } from "./logic";
 
 /**
  * Users: the people Saros knows, each keyed by a platform id and matched at sign-in by their Entra object id or
@@ -37,6 +39,14 @@ import { day } from "./logic";
  * sign-in, so a ticket's grant can be made at once.
  */
 export function UsersView() {
+  const [cutoff, setCutoff] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    readSignInCutoff().then((t) => live && setCutoff(t), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   const [now] = useState(() => Date.now());
   const [q, setQ] = useState("");
   const [state, setState] = useState("");
@@ -118,6 +128,7 @@ export function UsersView() {
           </Answered>
         </div>
       </section>
+      <CutoffLine text={cutoff} />
       {open && (
         <UserModal
           user={open}
@@ -139,7 +150,12 @@ export function UsersView() {
   );
 }
 
-function UserTable({
+/** The deployment's sign-in cut-off sentence, once, under the users table. */
+export function CutoffLine({ text }: { text: string | null }) {
+  return text ? <p className="text-[11.5px] text-dim" data-cutoff>{text}</p> : null;
+}
+
+export function UserTable({
   users,
   searched,
   onOpen,
@@ -163,6 +179,7 @@ function UserTable({
             <th className="px-4 py-2 font-medium">Email</th>
             <th className="px-4 py-2 font-medium">Entra object id</th>
             <th className="px-4 py-2 font-medium">Last seen</th>
+            <th className="px-4 py-2 font-medium">Sign-in</th>
             <th className="px-4 py-2 font-medium">State</th>
           </tr>
         </thead>
@@ -188,6 +205,9 @@ function UserTable({
               </td>
               <td className="tnum px-4 py-2 whitespace-nowrap text-dim">
                 {u.lastSeenAt ? day(u.lastSeenAt) : "never"}
+              </td>
+              <td className="px-4 py-2 whitespace-nowrap text-dim" data-sign-in>
+                {signInLine(u.signIn)}
               </td>
               <td className="px-4 py-2">
                 <UserFlags user={u} />
@@ -227,6 +247,7 @@ function UserModal({
   onClose: () => void;
   onChanged: (text: string) => void;
 }) {
+  const { reason, used } = useReason();
   const { read, reload } = useRead(() => readUserById(user.id), [user.id]);
   const { session } = useSession();
   const [grant, setGrant] = useState<Grant | null>(null);
@@ -263,9 +284,12 @@ function UserModal({
   ) => {
     setBusy(label);
     setProblem("");
-    const out = writeOutcome(await changeUser(u.id, body), ok);
+    const out = writeOutcome(await changeUser(u.id, body, reason), ok);
     setBusy("");
-    if (out.tone === "ok") changed(out.text);
+    if (out.tone === "ok") {
+      used();
+      changed(out.text);
+    }
     else {
       setDisabling(false);
       setProblem(out.text);
@@ -351,6 +375,7 @@ function UserModal({
       }
     >
       <div className="flex flex-col gap-4 p-4">
+        <ReasonField />
         {problem && <Problem message={problem} />}
         <div>
           <Fact k="State">
@@ -379,6 +404,7 @@ function UserModal({
             <Mono className="text-[11px]">{u.id}</Mono>
           </Fact>
           <Fact k="Known since">{day(u.createdAt)}</Fact>
+          <Fact k="Sign-in">{signInLine(u.signIn)}</Fact>
           <Fact k="Last seen">
             {u.lastSeenAt ? day(u.lastSeenAt) : "never"}
           </Fact>
@@ -469,6 +495,7 @@ function LinkEntra({
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
+  const { reason, used } = useReason();
   const [oid, setOid] = useState("");
   const [tid, setTid] = useState("");
   const [busy, setBusy] = useState(false);
@@ -484,11 +511,15 @@ function LinkEntra({
         tid.trim()
           ? { entra_oid: oid.trim(), entra_tid: tid.trim() }
           : { entra_oid: oid.trim() },
+        reason,
       ),
       `${u.name} is linked to their Entra identity.`,
     );
     setBusy(false);
-    if (out.tone === "ok") onDone(out.text);
+    if (out.tone === "ok") {
+      used();
+      onDone(out.text);
+    }
     else setProblem(out.text);
   };
   return (
@@ -518,6 +549,7 @@ function LinkEntra({
         >
           <Input value={tid} onChange={setTid} mono />
         </Field>
+        <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
           <Button
@@ -553,6 +585,7 @@ function AddPerson({
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
+  const { reason, used } = useReason();
   const [oid, setOid] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -568,11 +601,14 @@ function AddPerson({
     if (email.trim()) body.email = email.trim();
     if (name.trim()) body.name = name.trim();
     const out = writeOutcome(
-      await createUser(body),
+      await createUser(body, reason),
       `${name.trim() || email.trim() || oid.trim()} is recorded; grants can be made now.`,
     );
     setBusy(false);
-    if (out.tone === "ok") onDone(out.text);
+    if (out.tone === "ok") {
+      used();
+      onDone(out.text);
+    }
     else setProblem(out.text);
   };
   return (
@@ -597,6 +633,7 @@ function AddPerson({
             <Input value={email} onChange={setEmail} type="email" />
           </Field>
         </div>
+        <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
           <Button

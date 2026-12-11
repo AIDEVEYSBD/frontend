@@ -1,5 +1,6 @@
 "use client";
 
+import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Failure } from "./pending";
@@ -23,7 +24,7 @@ import {
 import { fmtMs } from "@/lib/run-fold";
 import { agentHref } from "@/lib/agent-link";
 import { WindowPick, winMs, type Win } from "./window-pick";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, Tag, useGate } from "./ui";
 import { CAT, Donut, RankBar } from "./charts";
 import { DrillModal, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
@@ -265,12 +266,16 @@ export function ApplicationDashboard({ id }: { id: string }) {
               <span>/</span>
               <Mono className="text-[10.5px]">{app.id}</Mono>
             </span>
-            <span className="flex flex-wrap items-center gap-3">
-              <h1 className="text-[21px] font-semibold tracking-[-0.02em] break-words text-fg sm:text-[22px]">{app.name}</h1>
-              <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
-              <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
-              {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
-            </span>
+            <ShellPageHeader
+              title={app.name}
+              meta={
+                <>
+                  <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
+                  <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
+                  {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+                </>
+              }
+            />
             <p className="max-w-[86ch] text-[12.5px] leading-[1.55] text-dim">
               Owner {app.owner || "not recorded"} · key {app.key_prefix}… · {policyLine(app.policy)} · models {app.policy.models.join(", ")}
               {app.class === "chatbot" ? (app.policy.system_prompt ? " · a registered system prompt" : " · no registered system prompt") : ""}
@@ -544,6 +549,8 @@ function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { row
  */
 function AnswerSetting({ app, onChanged }: { app: Application; onChanged: (a: Application) => void }) {
   const [want, setWant] = useState<AnswerMode>(app.policy.answers);
+  /** The setting changes the application: without `configure` the field is read-only with the reason (QJ-F8). */
+  const gate = useGate("configure");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const save = async () => {
@@ -562,13 +569,13 @@ function AnswerSetting({ app, onChanged }: { app: Application; onChanged: (a: Ap
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-medium text-fg">Answers in the console&rsquo;s chat</span>
         <span className="w-44">
-          <Pick value={want} onChange={setWant} options={ANSWER_OPTIONS} aria-label="Answers in the console's chat" />
+          <Pick value={want} onChange={setWant} options={ANSWER_OPTIONS} aria-label="Answers in the console's chat" disabled={gate.off} />
         </span>
         <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={want === app.policy.answers} onClick={save}>
           Save
         </Button>
       </span>
-      <span className="text-[11.5px] leading-[1.5] text-faint">{ANSWERS_HINT}</span>
+      <span className="text-[11.5px] leading-[1.5] text-faint">{gate.off && gate.why ? gate.why : ANSWERS_HINT}</span>
       {error && (
         <span role="alert" className="text-[11.5px] leading-[1.5] text-err">
           Not changed: {error}

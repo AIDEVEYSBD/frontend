@@ -44,7 +44,7 @@ export function spanText(seconds: number): string {
 export const WHY_TEXT: Record<string, string> = {
   calls: "too many calls across the estate",
   failures: "failures in a row",
-  probe: "the first call after its cooldown failed",
+  probe: "failed again after its cooldown",
 };
 
 export const whyText = (why: string): string => WHY_TEXT[why] ?? (why || "opened");
@@ -54,15 +54,23 @@ export function openingLine(o: Pick<BreakerOpening, "why" | "count" | "calls" | 
   if (o.why_words) return o.why_words;
   if (o.why === "calls") return `${o.count} calls within ${spanText(o.window_s)}, past the ${o.calls} allowed`;
   if (o.why === "failures") return `${o.count} calls failed in a row (it opens at ${o.failures})`;
-  if (o.why === "probe") return "the first call after its cooldown failed";
+  if (o.why === "probe") return "the one call let through after the cooldown failed";
   return o.count ? `${o.count} (${o.why || "opened"})` : o.why || "opened";
 }
 
-/** The thresholds in a short line: a rule of 0 is off, a window of 0 turns the calls rule off, a cooldown of 0 turns breakers off. */
+/**
+ * The thresholds in a short line: a rule of 0 is off, a window of 0 turns the calls rule off, a cooldown of 0 turns
+ * breakers off. Breakers guard tools that act outside (agentfactory/control/breakers.py); peers have none, so the line
+ * names a tool only. After the cooldown the first call is a probe, which the line says.
+ */
 export function thresholdsLine(t: BreakerThresholds): string {
   if (!t.cooldown_s) return "Breakers are off: the cooldown is 0.";
-  const rules = [t.calls && t.window_s ? `past ${t.calls} calls in ${spanText(t.window_s)}` : "", t.failures ? `at ${t.failures} failures in a row` : ""].filter(Boolean);
-  return rules.length ? `Opens ${rules.join(", or ")}.` : "Never opens: both rules are off.";
+  const rules = [
+    t.calls && t.window_s ? `on more than ${t.calls} calls to one tool that acts outside within ${spanText(t.window_s)}, across every run` : "",
+    t.failures ? `on ${t.failures} failed calls in a row` : "",
+  ].filter(Boolean);
+  const head = rules.length ? `Opens ${rules.join(", or ")}` : "Never opens: both the call and the failure thresholds are off";
+  return `${head}; stays open ${spanText(t.cooldown_s)}, then lets one call through.`;
 }
 
 /** Seconds until `until`, from `now` (epoch ms); 0 once it has passed or when it cannot be read. */

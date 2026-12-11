@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+import { LIMIT_ACTIONS, LIMIT_METRIC_LABEL, limitFigure, limitPatch, limitScope, limitsOf, readOr, type LimitView } from "@/lib/api/security-ui";
+import { ApiError, sendJson } from "@/lib/api/shell";
+import { useResource } from "@/components/shell/resource";
+import { DrillModal } from "../drill";
+import { Checkbox, Field, Input } from "../forms";
+import { Pick } from "../select";
+import { Button, Mono, Tag } from "../ui";
+import { ReadState } from "./area";
+
+/**
+ * Run limits (`/guardian`): every limit on the one limits table (pipeline, `GET /api/limits`, contracts/05 §2.4 and
+ * contracts/16 §4) with its standing. A use the service could not count reads "unknown", never 0. A tool budget is a
+ * limit that names its tool. An edit opens a modal and sends only what changed (`PATCH /api/limits/{id}`, configure);
+ * a person without "configure" sees the edit disabled, with the reason. Limits from a workload's approved policy are
+ * not rows here: changing them is a reviewed policy change on the workload.
+ */
+
+const readLimits = readOr(limitsOf, "GET /api/limits", "a list of limits");
+
+export function LimitsPanel() {
+  const r = useResource("/api/limits", readLimits);
+  const [editing, setEditing] = useState<LimitView | null>(null);
+  return (
+    <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface" aria-label="Limits">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
+        <span className="text-[12px] font-semibold">Limits</span>
+        <span className="text-[11px] text-faint">every limit on the deployment, with what it has used in its window</span>
+      </div>
+      {r.status !== "ready" || !r.data ? (
+        <ReadState resource={r} what="The limits" rows={3} />
+      ) : (
+        <LimitsList items={r.data.items} scoped={r.data.scoped} onEdit={setEditing} />
+      )}
+      {editing && (
+        <LimitEditModal
+          limit={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            r.reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** The list itself, from an answer already read. */
+export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scoped: boolean; onEdit: (l: LimitView) => void }) {
+  if (items.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">{scoped ? "None you can see." : "No limit is set."}</p>;
+  return (
+    <div className="af-scroll-x af-stack">
+      <table className="w-full min-w-[720px] border-collapse text-[12px]">
+        <thead>
+          <tr className="border-b border-line text-left text-[10.5px] text-faint">
+            <th className="px-4 py-1.5 font-medium">Scope</th>
+            <th className="px-3 py-1.5 font-medium">Metric</th>
+            <th className="px-3 py-1.5 font-medium">Window</th>
+            <th className="px-3 py-1.5 font-medium">Used / limit</th>
+            <th className="px-3 py-1.5 font-medium">At the limit</th>
+            <th className="px-3 py-1.5 font-medium" />
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((l) => (
+            <tr key={l.id} className="border-b border-line align-top last:border-b-0" data-limit={l.id}>
+              <td className="px-4 py-2" data-label="Scope">
+                <span className="text-fg">{limitScope(l)}</span>
+                {l.disabled && (
+                  <span className="ml-2">
+                    <Tag>off</Tag>
+                  </span>
+                )}
+              </td>
+              <td className="px-3 py-2" data-label="Metric">
+                {LIMIT_METRIC_LABEL[l.metric] ?? l.metric}
+                {l.tool ? (
+                  <span className="ml-1.5" data-tool={l.tool}>
+                    · tool <Mono className="text-[11px]">{l.tool}</Mono>
+                  </span>
+                ) : l.metric.startsWith("tool") ? (
+                  <span className="ml-1.5 text-faint">· every tool</span>
+                ) : null}
+              </td>
+              <td className="px-3 py-2 text-dim" data-label="Window">
+                {l.window_type === "per_run" ? "per run" : `${l.window_type} ${l.window}`.trim()}
+              </td>
+              <td className="tnum px-3 py-2" data-label="Used / limit">
+                <span className={l.standing?.used === null || !l.standing ? "text-faint" : "text-fg"}>{limitFigure(l.metric, l.standing ? l.standing.used : null)}</span>
+                <span className="text-faint"> / </span>
+                {limitFigure(l.metric, l.amount)}
+              </td>
+              <td className="px-3 py-2 text-dim" data-label="At the limit">
+                {l.action}
+              </td>
+              <td className="px-3 py-2 text-right">
+                <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onEdit(l)}>
+                  Edit
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Send a limit's edit; only the fields that changed. A refusal is the service's sentence with its door. */
+export async function saveLimit(l: LimitView, draft: { amount: string; action: string; disabled: boolean }): Promise<"saved" | "unchanged"> {
+  const patch = limitPatch(l, draft);
+  if (Object.keys(patch).length === 0) return "unchanged";
+  await sendJson("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, patch);
+  return "saved";
+}
+
+/** The edit, in the shell's modal. */
+export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; onClose: () => void; onSaved: () => void }) {
+  const [draft, setDraft] = useState({ amount: limit.amount === null ? "" : String(limit.amount), action: limit.action, disabled: limit.disabled });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const changed = Object.keys(limitPatch(limit, draft)).length > 0;
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await saveLimit(limit, draft);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof ApiError ? `${e.text} (${e.status || "no answer"} from PATCH /api/limits/${limit.id})` : (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <DrillModal title="Edit the limit" subtitle={`${LIMIT_METRIC_LABEL[limit.metric] ?? limit.metric}${limit.tool ? ` of ${limit.tool}` : ""} for ${limitScope(limit)}`} size="md" onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <Field label="Limit">
+          <Input type="number" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-label="Limit" disabled={busy} />
+        </Field>
+        <Field label="At the limit">
+          <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: a }))} aria-label="At the limit" disabled={busy} />
+        </Field>
+        <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
+        {error && <p className="text-[11.5px] text-err">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!changed} onClick={save}>
+            Save
+          </Button>
+        </div>
+      </div>
+    </DrillModal>
+  );
+}

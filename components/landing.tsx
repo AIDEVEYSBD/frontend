@@ -60,7 +60,7 @@ export function Hero() {
             AI-powered security.<br /><span className="text-dim">Human-led control.</span>
           </h1>
           <p className="mt-7 max-w-[47ch] text-[17px] leading-[1.65] text-dim">
-            Saros brings four security workloads together, with approvals and evidence.
+            Saros brings security workloads together, with approvals and evidence.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-5">
             <OpenConsole primary />
@@ -88,6 +88,11 @@ export function Hero() {
   );
 }
 
+/**
+ * Examples of the workloads Saros runs, on the pre-sign-in page. This page is drawn before anyone is signed in, so it
+ * cannot read the register (GET /api/workloads needs `view`): these four are named as examples, not as the list, and
+ * the page never counts them. Inside the console every workload comes from the register.
+ */
 interface Workload { name: string; icon: NavIconName; summary: string; input: string; review: string; output: string }
 const WORKLOADS: Workload[] = [
   { name: "Static code analysis", icon: "file-code", summary: "Identify vulnerabilities in source code and assess potential attack paths.", input: "Source code submitted for analysis.", review: "Validate findings and resolve false positives.", output: "Prioritised findings with remediation guidance." },
@@ -100,7 +105,7 @@ export function Workloads() {
   return (
     <section id="workloads" className="border-t border-line bg-surface">
       <div className={`${WRAP} flex flex-col gap-12 py-20 lg:py-24`}>
-        <Head title="Four workloads. One coordinated approach.">Define the scope, review the findings and retain the evidence.</Head>
+        <Head title="Security workloads. One coordinated approach.">Define the scope, review the findings and retain the evidence.</Head>
         <div className="grid gap-5 md:grid-cols-2">
           {WORKLOADS.map((w, i) => (
             <article key={w.name} data-reveal data-reveal-delay={i % 2 * 90} className="landing-workload flex flex-col border border-line p-6 sm:p-8">
@@ -141,7 +146,7 @@ const AREAS: Area[] = [
     line: "Configure agents with clear boundaries.",
     pages: [
       { href: "/workloads", label: "Workloads", what: "Configure security workloads and access their findings and reports." },
-      { href: "/agents", label: "Agents", what: "Define execution steps, approval roles and resource limits." },
+      { href: "/chat", label: "Chat", what: "Talk to a registered chatbot or ask a security workload in plain words." },
       { href: "/evals", label: "Evaluations", what: "Run benchmark cases against an agent version before release." },
       { href: "/acceptance", label: "Acceptance", what: "Review acceptance criteria, results and accountable sign-off." },
     ],

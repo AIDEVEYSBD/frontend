@@ -1,48 +1,80 @@
 "use client";
 
 import { useState } from "react";
-import { MODE_LABEL, MONITOR_RULE, SCREENING_MODES, MODE_HIDDEN_FROM_REVIEW, detectionCountsOf, modeChange, modeNotApplied, reviewShowsMode, type ScreeningMode, type WorkloadMode } from "@/lib/api/security-ui";
+import {
+  MODE_LABEL,
+  MONITOR_RULE,
+  OUTSIDE_BLOCKS_LINE,
+  SCREENING_MODES,
+  MODE_HIDDEN_FROM_REVIEW,
+  changedFamilyModes,
+  emptyLine,
+  familyModeRows,
+  modeNotApplied,
+  policyDoorFor,
+  reviewShowsMode,
+  screeningChange,
+  securityPath,
+  workloadCount,
+  type ModeFields,
+  type ScreeningMode,
+  type WorkloadMode,
+} from "@/lib/api/security-ui";
 import { setAttachedPolicy } from "@/lib/api/l2";
-import { proposePolicyChange } from "@/lib/api/l9";
+import { proposePolicyChange, targetKindsOf } from "@/lib/api/l9";
+import { useResource } from "@/components/shell/resource";
 import { Button, Status } from "../ui";
 import { Textarea } from "../forms";
 import { DrillModal } from "../drill";
 import { Failure } from "../pending";
-import { LIST_POLL_MS, SecurityHeader, SecurityPage, ServedFailure, useServed } from "./area";
+import { LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
 import { useWorkloads } from "./use-workloads";
+import { useDetectionCounts } from "./watch";
+import { WorkloadControls } from "./workload-controls";
 
 /**
  * The screening mode of every agent and application (GET /api/workloads/register): enforce (a verdict that blocks
- * refuses the call) or monitor (it is applied as a flag; detection, recording and alerting are unchanged). A change
- * to an agent awaiting approval applies at once; to an approved one it is a reviewed policy change. Detections per
- * workload over the last 24 hours come from GET /api/detections/counts. Both are read again every 30 seconds while
- * the tab is visible. A change goes through the console's one agent-policy path (`setAttachedPolicy`,
- * `proposePolicyChange`), the same as the agent's Policy modal.
+ * refuses the call) or monitor (it is applied as a flag; detection, recording and alerting are unchanged), and the
+ * families whose mode the policy sets on its own (`screening_modes`; child safety always enforce). A workload opens
+ * in a modal with its family modes and the controls in force for it (GET /api/controls/workload/{id}). A change to an
+ * agent awaiting approval applies at once; to an approved one it is a reviewed policy change, in either direction. An
+ * application's mode changes only through a reviewed door the service lists (GET /api/policy/targets, read only when an
+ * application states a mode). Detections per workload over the last 24 hours come from GET /api/detections/counts.
  */
+
+/** Why "Change mode" is off for a workload, or "" when it may be changed. */
+export function changeBlocked(x: Pick<WorkloadMode, "kind" | "mode">, applicationDoor: boolean): string {
+  if (x.mode === null) return "This service states no screening mode for this workload yet";
+  if (x.kind === "application" && !applicationDoor) return "Changing an application's mode is not available on this service yet: it lists no reviewed door for it";
+  return "";
+}
 
 export function ScreeningModes() {
   const w = useWorkloads(LIST_POLL_MS);
-  const counts = useServed<unknown>("detectionCounts", {}, {}, LIST_POLL_MS);
+  const counts = useDetectionCounts();
   const [changing, setChanging] = useState<WorkloadMode | null>(null);
-  const totals = counts.served?.state === "ok" ? detectionCountsOf(counts.served.data) : null;
-  const byWorkload = new Map((totals?.workloads ?? []).map((x) => [x.workload, x.total]));
+  const [opened, setOpened] = useState<WorkloadMode | null>(null);
+  const totals = counts.status === "ready" ? (counts.data ?? null) : null;
   const live = w.all.filter((x) => !x.retired);
+  // The reviewed door for an application's mode is asked only when an application states one.
+  const targets = useResource(live.some((x) => x.kind === "application" && x.mode !== null) ? securityPath("policyTargets") : null, targetKindsOf);
+  const applicationDoor = policyDoorFor(targets.data, "application", "screening_mode");
 
   return (
     <SecurityPage>
       <SecurityHeader page="screening">{MONITOR_RULE}</SecurityHeader>
 
-      {w.served && w.served.state !== "ok" && <ServedFailure served={w.served} what="The workload register" compact={false} />}
-      {w.served?.state === "ok" && (
+      <ReadState resource={w.register} what="The workload register" />
+      {w.register.status === "ready" && (
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Workloads">
           <div className="flex flex-wrap items-baseline gap-2 border-b border-line px-4 py-2.5">
             <span className="text-[13px] font-semibold">Agents and applications</span>
             <span className="tnum text-[11.5px] text-faint">{live.length}</span>
             <span className="grow" />
-            {counts.served && counts.served.state !== "ok" && <span className="text-[11px] text-faint">Detections per workload: {counts.served.state === "unavailable" ? "not available on this service yet" : "could not be read"}</span>}
+            {(counts.status === "unavailable" || counts.status === "error") && <span className="text-[11px] text-faint">Detections per workload: {counts.status === "unavailable" ? "not available on this service yet" : "could not be read"}</span>}
           </div>
           {live.length === 0 ? (
-            <p className="px-4 py-5 text-[12px] text-dim">No agent or application is registered on this deployment.</p>
+            <p className="px-4 py-5 text-[12px] text-dim">{emptyLine(w.register.data?.scoped, "No agent or application is registered on this deployment.")}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-[12px]">
@@ -58,23 +90,27 @@ export function ScreeningModes() {
                 </thead>
                 <tbody>
                   {live.map((x) => {
-                    const why = x.mode === null ? "This service states no screening mode for this kind of workload yet" : x.kind !== "agent" ? "Changing an application's mode is not available on this service yet" : undefined;
+                    const why = changeBlocked(x, applicationDoor);
+                    const own = x.modes ? Object.keys(x.modes).length : 0;
                     return (
                       <tr key={`${x.kind}:${x.id}`} className="border-b border-line last:border-0">
                         <td className="px-4 py-2">
-                          <span className="flex flex-col">
+                          <button type="button" aria-haspopup="dialog" onClick={() => setOpened(x)} className="focusable flex flex-col rounded-sm text-left hover:underline">
                             <span className="font-medium text-fg">{x.name}</span>
                             <span className="font-mono text-[10.5px] text-faint">{x.id}</span>
-                          </span>
+                          </button>
                         </td>
                         <td className="px-3 py-2 text-dim">{x.kind}</td>
-                        <td className="px-3 py-2">{x.mode ? <Status tone={x.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[x.mode]}</Status> : <Status tone="warn">not stated</Status>}</td>
+                        <td className="px-3 py-2">
+                          {x.mode ? <Status tone={x.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[x.mode]}</Status> : <Status tone="warn">not stated</Status>}
+                          {own > 0 && <span className="ml-1.5 text-[10.5px] text-faint">{own} famil{own === 1 ? "y" : "ies"} set apart</span>}
+                        </td>
                         <td className="px-3 py-2">
                           {x.blocked ? <Status tone="err">blocked</Status> : x.approved === true ? <Status tone="neutral">approved</Status> : x.approved === false ? <Status tone="warn">awaiting approval</Status> : <Status tone="neutral">not stated</Status>}
                         </td>
-                        <td className="tnum px-3 py-2 text-dim">{totals ? String(byWorkload.get(x.id) ?? 0) : "—"}</td>
+                        <td className="tnum px-3 py-2 text-dim">{totals ? (workloadCount(totals, x.id) ?? "unknown") : "—"}</td>
                         <td className="px-3 py-2 text-right">
-                          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(why)} title={why} onClick={() => setChanging(x)}>
+                          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(why)} title={why || undefined} onClick={() => setChanging(x)}>
                             Change mode
                           </Button>
                         </td>
@@ -87,15 +123,16 @@ export function ScreeningModes() {
           )}
         </section>
       )}
-      {!w.served && <p className="text-[12px] text-faint">Reading the workload register…</p>}
 
+      {opened && <WorkloadModal w={opened} blocked={changeBlocked(opened, applicationDoor)} onClose={() => setOpened(null)} onChange={() => (setOpened(null), setChanging(opened))} />}
       {changing && (
         <ModeDialog
           w={changing}
+          applicationDoor={applicationDoor}
           onClose={() => setChanging(null)}
           onDone={() => {
             setChanging(null);
-            w.reload();
+            w.register.reload();
           }}
         />
       )}
@@ -103,15 +140,75 @@ export function ScreeningModes() {
   );
 }
 
-/** Set an agent's mode: applied at once before approval, proposed for review after. */
-function ModeDialog({ w, onClose, onDone }: { w: WorkloadMode; onClose: () => void; onDone: () => void }) {
-  const [mode, setMode] = useState<ScreeningMode>(w.mode === "monitor" ? "enforce" : "monitor");
+/** One workload: its mode, each family's mode, and the controls in force for it. */
+function WorkloadModal({ w, blocked, onClose, onChange }: { w: WorkloadMode; blocked: string; onClose: () => void; onChange: () => void }) {
+  return (
+    <DrillModal
+      title={w.name}
+      subtitle={`${w.kind} · ${w.id}`}
+      size="lg"
+      onClose={onClose}
+      actions={
+        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(blocked)} title={blocked || undefined} onClick={onChange}>
+          Change mode
+        </Button>
+      }
+    >
+      <ScreeningCard w={w} />
+      <div className="border-t border-line">
+        <span className="block px-4 pt-3 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Controls in force for this workload</span>
+        <WorkloadControls id={w.id} />
+      </div>
+    </DrillModal>
+  );
+}
+
+/** A workload's screening card: its mode, each family's mode (child safety fixed), and the one outside-blocks line. */
+export function ScreeningCard({ w }: { w: Pick<WorkloadMode, "mode" | "modes"> }) {
+  const rows = familyModeRows(w.mode, w.modes ?? {});
+  return (
+    <section aria-label="Screening" className="flex flex-col">
+      <p className="px-4 py-2.5 text-[12px] text-dim">
+        Mode: {w.mode ? <span className="font-medium text-fg">{MODE_LABEL[w.mode]}</span> : "not stated by this service"}
+      </p>
+      {w.modes === null && <p className="px-4 pb-2 text-[11.5px] text-faint">Per-family modes: not stated by this service yet.</p>}
+      <ul className="flex flex-col border-t border-line" aria-label="Mode per family">
+        {rows.map((r) => (
+          <li key={r.family} className="flex flex-wrap items-center gap-x-3 border-b border-line px-4 py-1.5 last:border-0" data-family={r.family}>
+            <span className="min-w-0 grow text-[12px] text-fg">{r.label}</span>
+            {r.mode ? <Status tone={r.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[r.mode]}</Status> : <Status tone="warn">not stated</Status>}
+            <span className="w-[150px] text-right text-[10.5px] text-faint">{r.fixed ? "always enforce" : r.own ? "set for this family" : "follows the workload"}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-line px-4 py-2 text-[11px] text-faint" data-outside-blocks>
+        {OUTSIDE_BLOCKS_LINE}
+      </p>
+    </section>
+  );
+}
+
+/** What the dialog sends: only the fields that changed (the mode, and the families whose mode changed). */
+export function modeFieldsOf(w: Pick<WorkloadMode, "mode" | "modes">, mode: ScreeningMode, families: Record<string, ScreeningMode>): ModeFields {
+  const out: ModeFields = {};
+  if (mode !== w.mode) out.screening_mode = mode;
+  const changed = changedFamilyModes(w.modes ?? {}, families);
+  if (Object.keys(changed).length) out.screening_modes = changed;
+  return out;
+}
+
+/** Set a workload's mode and its families' modes: applied at once before approval, proposed for review after. */
+function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; applicationDoor: boolean; onClose: () => void; onDone: () => void }) {
+  const [mode, setMode] = useState<ScreeningMode>(w.mode ?? "enforce");
+  const [families, setFamilies] = useState<Record<string, ScreeningMode>>({});
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const [proposed, setProposed] = useState("");
-  const reviewed = w.approved !== false;
-  const change = modeChange(w, mode, reason.trim());
+  const reviewed = w.kind === "application" || w.approved !== false;
+  const fields = modeFieldsOf(w, mode, { ...(w.modes ?? {}), ...families });
+  const change = Object.keys(fields).length ? screeningChange(w, fields, reason.trim(), applicationDoor) : null;
+  const rows = familyModeRows(mode, { ...(w.modes ?? {}), ...families });
   const go = async () => {
     if (!change) return;
     setBusy(true);
@@ -120,12 +217,13 @@ function ModeDialog({ w, onClose, onDone }: { w: WorkloadMode; onClose: () => vo
       if (change.via === "now") {
         await setAttachedPolicy(change.body);
         // Applied at once: read it back, so a change the service accepted but did not keep is said, not assumed.
-        const notApplied = await modeNotApplied(w.id, mode);
+        const notApplied = fields.screening_mode ? await modeNotApplied(w.id, fields.screening_mode) : "";
         if (notApplied) throw new Error(notApplied);
         return onDone();
       }
       const made = await proposePolicyChange(change.body);
-      if (!reviewShowsMode(made)) throw new Error(`${MODE_HIDDEN_FROM_REVIEW} (${made.id})`);
+      const hidden = (["screening_mode", "screening_modes"] as const).filter((f) => f in fields && !reviewShowsMode(made, f));
+      if (hidden.length) throw new Error(`${MODE_HIDDEN_FROM_REVIEW} (${made.id})`);
       setProposed(`Proposed for review as ${made.id} (${made.state}). Someone else approves it.`);
     } catch (e) {
       setFailed((e as Error).message);
@@ -136,22 +234,22 @@ function ModeDialog({ w, onClose, onDone }: { w: WorkloadMode; onClose: () => vo
   return (
     <DrillModal title={`Screening mode: ${w.name}`} subtitle={MONITOR_RULE} size="md" onClose={() => !busy && (proposed ? onDone() : onClose())}>
       <div className="flex flex-col gap-3 p-4">
-        <span role="radiogroup" aria-label="Screening mode" className="inline-flex w-fit gap-px rounded-md border border-line bg-raise p-px">
-          {SCREENING_MODES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={mode === m}
-              onClick={() => setMode(m)}
-              className={`focusable cursor-pointer rounded-sm px-3 py-1 text-[12.5px] font-medium ${mode === m ? (m === "monitor" ? "bg-queue text-on-solid" : "bg-ink text-on-ink") : "bg-surface text-dim hover:text-fg"}`}
-            >
-              {MODE_LABEL[m]}
-              {w.mode === m ? " (now)" : ""}
-            </button>
-          ))}
-        </span>
-        <p className="text-[12px] text-dim">{reviewed ? "Approved: the change goes to review and applies once someone else approves it." : "Not approved yet: the change applies at once."}</p>
+        <ModeSwitch label="Screening mode" value={mode} now={w.mode} onChange={setMode} />
+        {w.modes !== null && (
+          <div className="flex flex-col rounded-md border border-line" aria-label="Mode per family">
+            {rows.map((r) => (
+              <div key={r.family} className="flex flex-wrap items-center gap-x-3 border-b border-line px-3 py-1.5 last:border-0">
+                <span className="min-w-0 grow text-[12px] text-fg">{r.label}</span>
+                {r.fixed ? (
+                  <span className="text-[11px] text-faint">always enforce</span>
+                ) : (
+                  <ModeSwitch label={r.label} value={r.mode ?? mode} now={w.modes?.[r.family] ?? null} onChange={(m) => setFamilies((f) => ({ ...f, [r.family]: m }))} compact />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="text-[12px] text-dim">{reviewed ? "Approved: the change goes to review and applies once someone else approves it, in either direction." : "Not approved yet: the change applies at once."}</p>
         {reviewed && (
           <label className="flex flex-col gap-1">
             <span className="text-[11.5px] font-medium text-fg">Why</span>
@@ -170,13 +268,33 @@ function ModeDialog({ w, onClose, onDone }: { w: WorkloadMode; onClose: () => vo
               <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
                 Cancel
               </Button>
-              <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!change || mode === w.mode || (reviewed && !reason.trim())} onClick={go}>
-                {reviewed ? "Propose for review" : `Set to ${MODE_LABEL[mode]}`}
+              <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!change || (reviewed && !reason.trim())} onClick={go}>
+                {reviewed ? "Propose for review" : "Save"}
               </Button>
             </>
           )}
         </span>
       </div>
     </DrillModal>
+  );
+}
+
+function ModeSwitch({ label, value, now, onChange, compact = false }: { label: string; value: ScreeningMode; now: ScreeningMode | null; onChange: (m: ScreeningMode) => void; compact?: boolean }) {
+  return (
+    <span role="radiogroup" aria-label={label} className="inline-flex w-fit gap-px rounded-md border border-line bg-raise p-px">
+      {SCREENING_MODES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={value === m}
+          onClick={() => onChange(m)}
+          className={`focusable cursor-pointer rounded-sm ${compact ? "px-2.5 py-0.5 text-[11.5px]" : "px-3 py-1 text-[12.5px]"} font-medium ${value === m ? (m === "monitor" ? "bg-queue text-on-solid" : "bg-ink text-on-ink") : "bg-surface text-dim hover:text-fg"}`}
+        >
+          {MODE_LABEL[m]}
+          {now === m ? " (now)" : ""}
+        </button>
+      ))}
+    </span>
   );
 }

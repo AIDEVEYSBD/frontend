@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText } from "./client";
 import { DoorError } from "./l5";
 
@@ -39,7 +40,7 @@ function url(path: string, query: Record<string, string | number | undefined>): 
 
 async function answered(path: string, query: Record<string, string | number | undefined>): Promise<Response> {
   try {
-    return await fetch(url(path, query), { cache: "no-store" });
+    return await request(url(path, query), { cache: "no-store" });
   } catch (e) {
     throw new DoorError(`GET ${path} could not be reached: ${(e as Error).message || "the request did not reach the server"}`, 0, {});
   }

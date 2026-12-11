@@ -12,7 +12,8 @@ import { killRefusalOf, killRun, rateLimitOfError } from "@/lib/api/l7";
 import { closeBreaker } from "@/lib/api/l7b";
 import { breakerOfAttention, breakerTarget } from "@/lib/breakers";
 import {
-  ATTENTION_LABEL,
+  attentionLabel,
+  attentionWorkload,
   HOLDS_LABEL,
   URGENT_SEVERITY,
   attentionVerb,
@@ -86,7 +87,7 @@ import { stamp } from "@/lib/when";
  * the diff before attesting.
  */
 
-const KIND_TONE: Record<AttentionItem["kind"], "warn" | "err" | "queue" | "run"> = {
+const KIND_TONE: Record<string, "warn" | "err" | "queue" | "run"> = {
   gate: "warn",
   run: "err",
   fleet: "warn",
@@ -103,7 +104,7 @@ const KIND_TONE: Record<AttentionItem["kind"], "warn" | "err" | "queue" | "run">
   rollback: "warn",
   policy_rollback: "err",
   attestation: "warn",
-  injection: "err",
+  alert: "err",
   retrieval: "warn",
 };
 
@@ -200,8 +201,8 @@ function AttentionDetail({ item: it }: { item: AttentionItem }) {
   const dl = countdown(it.deadline, now);
   return (
     <div className="flex flex-col">
-      <Fact k="Kind" v={<Status tone={KIND_TONE[it.kind]}>{ATTENTION_LABEL[it.kind]}</Status>} />
-      <Fact k="Agent" v={it.agent || "—"} />
+      <Fact k="Kind" v={<Status tone={KIND_TONE[it.kind] ?? "warn"}>{attentionLabel(it.kind)}</Status>} />
+      <Fact k={(it.kind as string) === "alert" ? "Workload" : "Agent"} v={attentionWorkload(it) || "—"} />
       <Fact k="Run" v={it.run ? <RunLink run={it.run} /> : "—"} />
       {it.job && <Fact k="Job" v={<Mono className="text-[11px]">{it.job}</Mono>} />}
       {budgetFigures(it) ? (
@@ -284,7 +285,7 @@ export function AttentionPanel({
     }
     drill.open(<AttentionDetail item={item} />, {
       title: item.title || `${item.kind} on ${item.agent}`,
-      subtitle: [ATTENTION_LABEL[item.kind], item.agent].filter(Boolean).join(" · "),
+      subtitle: [attentionLabel(item.kind), attentionWorkload(item)].filter(Boolean).join(" · "),
       href: href ?? undefined,
       size: "md",
     });
@@ -549,7 +550,7 @@ export function AttentionPanel({
           return (
             <div key={it.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-3 py-2 last:border-b-0 sm:flex-nowrap">
               <span className="tnum w-5 shrink-0 text-right font-mono text-[10px] text-ghost">{i + 1}</span>
-              <Status tone={KIND_TONE[it.kind]}>{ATTENTION_LABEL[it.kind]}</Status>
+              <Status tone={KIND_TONE[it.kind] ?? "warn"}>{attentionLabel(it.kind)}</Status>
               {/* On a phone: how old and how severe, beside the kind (the columns on the right are hidden there). */}
               <span className="tnum flex min-w-0 grow items-center gap-2 font-mono text-[10px] text-faint sm:hidden">
                 {it.deadline && <span className={dl.overdue ? "text-err" : dl.soon ? "text-warn" : ""}>{dl.overdue ? dl.text : `${dl.text} left`}</span>}
@@ -572,9 +573,9 @@ export function AttentionPanel({
                   {/* An ID is never cut on a phone: the line wraps to two lines (the agent and run come first), and the full line is the tooltip. */}
                   <span
                     className="truncate font-mono text-[9.5px] text-faint max-sm:line-clamp-2 max-sm:break-all max-sm:whitespace-normal"
-                    title={[it.agent, it.run ?? (it.job ? `job ${it.job}` : ""), it.detail].filter(Boolean).join(" · ")}
+                    title={[attentionWorkload(it), it.run ?? (it.job ? `job ${it.job}` : ""), it.detail].filter(Boolean).join(" · ")}
                   >
-                    {[it.agent, it.run ?? (it.job ? `job ${it.job}` : ""), budgetFigures(it) || it.detail].filter(Boolean).join(" · ")}
+                    {[attentionWorkload(it), it.run ?? (it.job ? `job ${it.job}` : ""), budgetFigures(it) || it.detail].filter(Boolean).join(" · ")}
                   </span>
                   {checked[it.id] && (
                     <span className={`truncate text-[10.5px] ${checked[it.id].ok === true ? "text-ok" : checked[it.id].ok === false ? "text-err" : "text-faint"}`} title={JSON.stringify(checked[it.id].detail)}>

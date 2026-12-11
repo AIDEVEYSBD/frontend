@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { errorText } from "@/lib/api/client";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import {
   approveConnection,
   checkConnection,
+  connectionOf,
   checkModel,
   listConnections,
-  proposeConnection,
   rejectConnection,
   removeConnection,
   type Connection,
@@ -28,6 +27,9 @@ import { Text } from "./builder/controls";
 import { ConfirmModal, DrillModal } from "./drill";
 import { Failure } from "./pending";
 import { announceConfig } from "./providers";
+import { EMPTY_EGRESS, egressFrom, egressProblem, egressRefusal, saveModelSettings, writeFailure, type EgressDraft, type SentForApproval } from "@/lib/api/security-ui";
+import { sendJson, getJson } from "@/lib/api/shell";
+import { SentForApprovalLine } from "./security/sent-for-approval";
 
 /**
  * Configuration → Models → Connections: where model calls can go.
@@ -190,37 +192,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
               <Status tone={st.tone}>{st.label}</Status>
               {c.source === "deployment" && <span className="text-[11px] text-faint">from deployment settings</span>}
               <span className="grow" />
-              <span className="flex flex-wrap items-center gap-1.5">
-                {c.state !== "rejected" && (
-                  <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setModal({ kind: "check", c })}>
-                    Check
-                  </Button>
-                )}
-                {pending && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="solid"
-                      tone="ok"
-                      permission="configure"
-                      disabled={mine}
-                      loading={busy === c.id}
-                      title={mine ? "You proposed this; another platform admin approves it" : undefined}
-                      onClick={() => approve(c)}
-                    >
-                      {c.state === "removal_proposed" ? "Approve removal" : "Approve"}
-                    </Button>
-                    <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setModal({ kind: "reject", c })}>
-                      Reject
-                    </Button>
-                  </>
-                )}
-                {c.source === "console" && c.state === "active" && (
-                  <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setModal({ kind: "remove", c })}>
-                    Remove
-                  </Button>
-                )}
-              </span>
+              <ConnectionActions c={c} mine={mine} busy={busy === c.id} onOpen={(kind) => setModal({ kind, c })} onApprove={() => approve(c)} />
             </div>
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-[11px]">
               <Mono className="min-w-0 break-all text-[11px] text-dim">{addressOf(c)}</Mono>
@@ -299,6 +271,47 @@ function VaultLine({ vault }: { vault: VaultState }) {
   );
 }
 
+/**
+ * A connection's actions (W-security-ui-44): each needs configure, so a person without it sees every one disabled
+ * with the reason. The proposer of what waits cannot approve it.
+ */
+export function ConnectionActions({ c, mine, busy, onOpen, onApprove }: { c: Connection; mine: boolean; busy: boolean; onOpen: (kind: "check" | "reject" | "remove") => void; onApprove: () => void }) {
+  const pending = c.state === "proposed" || c.state === "removal_proposed";
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {c.state !== "rejected" && (
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onOpen("check")}>
+          Check
+        </Button>
+      )}
+      {pending && (
+        <>
+          <Button
+            size="sm"
+            variant="solid"
+            tone="ok"
+            permission="configure"
+            disabled={mine}
+            loading={busy}
+            title={mine ? "You proposed this; another platform admin approves it" : undefined}
+            onClick={onApprove}
+          >
+            {c.state === "removal_proposed" ? "Approve removal" : "Approve"}
+          </Button>
+          <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => onOpen("reject")}>
+            Reject
+          </Button>
+        </>
+      )}
+      {c.source === "console" && c.state === "active" && (
+        <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => onOpen("remove")}>
+          Remove
+        </Button>
+      )}
+    </span>
+  );
+}
+
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="flex min-w-0 flex-col gap-1">
@@ -325,6 +338,58 @@ function Foot({ go, onGo, onClose, loading, disabled, tone = "ink", title }: { g
 
 /* ═══════════════════ Add connection ═══════════════════ */
 
+/**
+ * Propose a connection with its egress (`egress` left out when nothing is set). Through the shell's sendJson, so a refusal is an
+ * ApiError whose sentence and `field` stay apart: the egress refusal is shown beside its fields without the "(400 from …)" tail.
+ */
+export async function proposeWithEgress(p: ConnectionProposal, egress: Record<string, unknown> | null): Promise<Connection> {
+  const body = await sendJson("POST", "/api/models/connections", egress ? { ...p, egress } : p);
+  const c = connectionOf(body && typeof body === "object" ? (body as { connection?: unknown }).connection : null);
+  if (!c) throw new Error("POST /api/models/connections answered without a connection");
+  return c;
+}
+
+/**
+ * The connection's egress: extra header rows and the firewall rule only. The base address, proxy and CA bundle decide where
+ * the call and its credentials go, so only the deployment sets them (MODEL_EGRESS); the save check refuses them here.
+ */
+export function EgressSection({ draft, onChange, error, disabled }: { draft: EgressDraft; onChange: (d: EgressDraft) => void; error: string; disabled: boolean }) {
+  const setRow = (i: number, patch: Partial<{ name: string; value: string }>) => onChange({ ...draft, headers: draft.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5" data-egress="">
+      <legend className="px-1 text-[11px] text-faint">Egress (optional)</legend>
+      <span className="text-[11px] font-medium text-dim">Extra headers</span>
+      {draft.headers.map((h, i) => (
+        <span key={i} className="flex items-center gap-2">
+          <Text value={h.name} onChange={(v) => setRow(i, { name: v })} placeholder="Header name" mono aria-label={`Header ${i + 1} name`} />
+          <Text value={h.value} onChange={(v) => setRow(i, { value: v })} placeholder="Value" mono aria-label={`Header ${i + 1} value`} />
+          <Button size="sm" variant="solid" tone="err" disabled={disabled} onClick={() => onChange({ ...draft, headers: draft.headers.filter((_, j) => j !== i) })}>
+            Remove
+          </Button>
+        </span>
+      ))}
+      <span>
+        <Button size="sm" variant="solid" tone="neutral" disabled={disabled} onClick={() => onChange({ ...draft, headers: [...draft.headers, { name: "", value: "" }] })}>
+          Add a header
+        </Button>
+      </span>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Firewall refusal statuses" hint="Comma-separated, e.g. 403. 2xx statuses are refused.">
+          <Text value={draft.statuses} onChange={(v) => onChange({ ...draft, statuses: v })} placeholder="403" mono aria-label="Firewall refusal statuses" />
+        </Field>
+        <Field label="Firewall refusal text" hint="Plain text, matched as written; not a regular expression.">
+          <Text value={draft.pattern} onChange={(v) => onChange({ ...draft, pattern: v })} placeholder="blocked by policy" mono aria-label="Firewall refusal text" />
+        </Field>
+      </div>
+      {error && (
+        <p role="alert" className="text-[11.5px] text-err">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose: () => void; onDone: (c: Connection) => void }) {
   const [kind, setKind] = useState<ConnectionKind>("vertex");
   const [label, setLabel] = useState("");
@@ -335,6 +400,8 @@ function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose:
   const [auth, setAuth] = useState<ConnectionAuth>("bearer");
   const [key, setKey] = useState("");
   const [names, setNames] = useState("");
+  const [egress, setEgress] = useState<EgressDraft>(EMPTY_EGRESS);
+  const [egressError, setEgressError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -352,7 +419,7 @@ function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose:
               ? "Give the key."
               : keyed && !vault.ok
                 ? "The vault is not working, so a key cannot be stored."
-                : "";
+                : egressProblem(egress);
 
   const submit = async () => {
     setBusy(true);
@@ -363,14 +430,18 @@ function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose:
         : kind === "openai"
           ? { kind, label: label.trim(), base_url: baseUrl.trim(), auth, ...(auth !== "none" ? { secret_value: key } : {}), model_names: csv(names) }
           : { kind, label: label.trim(), secret_value: key };
+    setEgressError("");
     try {
-      const c = await proposeConnection(p);
+      const c = await proposeWithEgress(p, egressFrom(egress));
       setKey("");
       onDone(c);
     } catch (e) {
       // The key is never kept in the form after a send, taken or not.
       setKey("");
-      setError((e as Error).message);
+      // The save check's refusal of the egress is shown beside the egress fields; any other refusal under the form.
+      const onEgress = egressRefusal(e);
+      if (onEgress) setEgressError(onEgress);
+      else setError(writeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -446,6 +517,7 @@ function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose:
             The vault is not working{vault.store ? ` (${vault.store})` : ""}: {vault.reason ?? "it gave no reason"}
           </p>
         )}
+        <EgressSection draft={egress} onChange={setEgress} error={egressError} disabled={busy} />
         {error && <Failure inline message={error} />}
         <Foot go="Propose" onGo={submit} onClose={onClose} loading={busy} disabled={Boolean(problem)} title={problem || undefined} />
         {problem && <span className="text-right text-[11px] text-faint">{problem}</span>}
@@ -520,17 +592,20 @@ function RejectConnection({ c, onClose, onDone }: { c: Connection; onClose: () =
 function ConnectionCheckModal({ c, onClose }: { c: Connection; onClose: () => void }) {
   const [result, setResult] = useState<ConnectionCheck | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const run = useCallback(() => {
-    setBusy(true);
-    setError("");
+  // Opened by the person's click on Check: the check starts at once, so the modal opens busy.
+  const [busy, setBusy] = useState(true);
+  const ask = useCallback(() => {
     checkConnection(c.id)
       .then(setResult)
       .catch((e) => setError((e as Error).message))
       .finally(() => setBusy(false));
   }, [c.id]);
-  // Opened by the person's click on Check: the read happens once, here.
-  useEffect(run, [run]);
+  useEffect(ask, [ask]);
+  const run = () => {
+    setBusy(true);
+    setError("");
+    ask();
+  };
   return (
     <DrillModal
       title={`Check ${c.label}`}
@@ -612,10 +687,9 @@ function CheckAccess({ connections, onClose, onConfirmed }: { connections: Conne
 
   useEffect(() => {
     let live = true;
-    fetch("/api/config", { cache: "no-store" })
-      .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as { models?: unknown } | null;
-        if (!r.ok || !d || !Array.isArray(d.models)) throw new Error(errorText(d, r, "GET", "/api/config"));
+    getJson<{ models?: unknown } | null>("/api/config")
+      .then((d) => {
+        if (!d || !Array.isArray(d.models)) throw new Error("GET /api/config answered without the model settings.");
         return d.models as Record<string, unknown>[];
       })
       .then((list) => {
@@ -697,6 +771,65 @@ function CheckAccess({ connections, onClose, onConfirmed }: { connections: Conne
 
 /* ═══════════════════ Add a model by name ═══════════════════ */
 
+/** The add-model modal after a 202: the model is not offered; the request waits for a second person. */
+export function OfferSent({ model, sent, onClose }: { model: string; sent: SentForApproval; onClose: () => void }) {
+  return (
+    <DrillModal title="Add a model by name" size="md" onClose={onClose}>
+      <OfferSentBody model={model} sent={sent} onClose={onClose} />
+    </DrillModal>
+  );
+}
+
+/** The modal's body, apart so it renders on its own. */
+export function OfferSentBody({ model, sent, onClose }: { model: string; sent: SentForApproval; onClose: () => void }) {
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <p className="text-[12px] text-dim">
+        <Mono className="text-[12px] text-fg">{model}</Mono> is not offered yet.
+      </p>
+      <SentForApprovalLine sent={sent} what="Offering the model" />
+      <span className="flex justify-end">
+        <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+          Close
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Offer a model by name: read the model settings afresh and post the whole list as stored, each row untouched, plus the new
+ * one, so nothing another panel saved is lost. Answers the model offered, or the request it was sent for approval as (202,
+ * `second_person_admin` on: not offered yet). A read or write that fails rejects with the service's sentence.
+ */
+export async function offerModel(m: { id: string; connection: string; price_in: number | null; price_out: number | null; cleared_for: DataClass[] }): Promise<{ offered: { id: string; provider: string }; sent: null } | { offered: null; sent: SentForApproval }> {
+  const d = await getJson<{ models?: unknown; default_model?: unknown } | null>("/api/config");
+  if (!d || !Array.isArray(d.models)) throw new Error("GET /api/config answered without the model settings.");
+  const rows = d.models as Record<string, unknown>[];
+  if (rows.some((x) => x?.id === m.id)) throw new Error(`${m.id} is already offered.`);
+  const row = { id: m.id, label: m.id, class: "medium", provider: m.connection, price_in: m.price_in, price_out: m.price_out, cleared_for: m.cleared_for };
+  const default_model = typeof d.default_model === "string" && d.default_model ? d.default_model : m.id;
+  const saved = await saveModelSettings({ models: [...rows, row], default_model });
+  return saved.sent ? { offered: null, sent: saved.sent } : { offered: { id: m.id, provider: m.connection }, sent: null };
+}
+
+/** The steps the add-model dialog takes with an offer's outcome, passed in so the branch is tested as the dialog runs it. */
+export interface OfferSteps {
+  setSent: (sent: SentForApproval) => void;
+  setOffered: (offered: { id: string; provider: string }) => void;
+  onOffered: () => void;
+}
+
+/** Sent for approval: nothing is offered until a second person approves, so no offered state and no re-read of the list. Offered: both. */
+export function applyOfferOutcome(out: Awaited<ReturnType<typeof offerModel>>, to: OfferSteps): void {
+  if (out.sent) {
+    to.setSent(out.sent);
+    return;
+  }
+  to.setOffered(out.offered);
+  to.onOffered();
+}
+
 function AddModel({ connections, onClose, onOffered }: { connections: Connection[]; onClose: () => void; onOffered: () => void }) {
   const usable = connections.filter((c) => c.state === "active" || c.state === "removal_proposed");
   const [conn, setConn] = useState(usable[0]?.id ?? "");
@@ -707,6 +840,7 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offered, setOffered] = useState<{ id: string; provider: string } | null>(null);
+  const [sent, setSent] = useState<SentForApproval | null>(null);
   const [access, setAccess] = useState<ModelCheck | { failed: string } | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -717,26 +851,11 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
   const submit = async () => {
     setBusy(true);
     setError("");
-    const model = id.trim();
+    setSent(null);
     try {
-      // Read afresh and post the whole list as stored, each row untouched, so nothing another panel saved is lost.
-      const r = await fetch("/api/config", { cache: "no-store" });
-      const d = (await r.json().catch(() => null)) as { models?: unknown; default_model?: unknown } | null;
-      if (!r.ok || !d || !Array.isArray(d.models)) throw new Error(errorText(d, r, "GET", "/api/config"));
-      const rows = d.models as Record<string, unknown>[];
-      if (rows.some((m) => m?.id === model)) throw new Error(`${model} is already offered.`);
-      const row = { id: model, label: model, class: "medium", provider: conn, price_in: price(priceIn), price_out: price(priceOut), cleared_for: cleared };
-      const models = [...rows, row];
-      const default_model = typeof d.default_model === "string" && d.default_model ? d.default_model : model;
-      const w = await fetch("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ models, default_model }) });
-      if (!w.ok) {
-        const e = await w.json().catch(() => null);
-        throw new Error(errorText(e, w, "POST", "/api/config"));
-      }
-      setOffered({ id: model, provider: conn });
-      onOffered();
+      applyOfferOutcome(await offerModel({ id: id.trim(), connection: conn, price_in: price(priceIn), price_out: price(priceOut), cleared_for: cleared }), { setSent, setOffered, onOffered });
     } catch (e) {
-      setError((e as Error).message);
+      setError(writeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -755,6 +874,8 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
       setChecking(false);
     }
   };
+
+  if (sent) return <OfferSent model={id.trim()} sent={sent} onClose={onClose} />;
 
   if (offered)
     return (

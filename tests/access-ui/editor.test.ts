@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+/** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
+const JSON_TYPE = { "content-type": "application/json" };
 import {
   call,
   deleteRow,
@@ -256,18 +259,18 @@ describe("the remembered reason", () => {
 describe("the editor's doors on the wire", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("keeps a refusal's body so the counts reach the dialog", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "in use", references: { grants: 1 } }), { status: 409 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "in use", references: { grants: 1 } }), { status: 409, headers: JSON_TYPE })));
     const r = await deleteRow("scope_values", "r1", { version: 2, reason: "RITM1" });
     expect(referencesOf(r)).toEqual({ grants: 1 });
   });
   it("sends the delete's version, reason and retire on the query", async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ retired: true }), { status: 200 }));
+    const f = vi.fn(async () => new Response(JSON.stringify({ retired: true }), { status: 200, headers: JSON_TYPE }));
     vi.stubGlobal("fetch", f);
     await deleteRow("scope_values", "r1", { version: 2, reason: "RITM1", retire: true });
     expect(String((f.mock.calls[0] as unknown[])[0])).toBe("/api/authz/tables/scope_values/rows/r1?version=2&reason=RITM1&retire=true");
   });
   it("uploads a CSV as text/csv with the dry-run flag", async () => {
-    const f = vi.fn(async (..._a: unknown[]) => new Response(JSON.stringify({ rows: [], applied: false }), { status: 200 }));
+    const f = vi.fn(async (..._a: unknown[]) => new Response(JSON.stringify({ rows: [], applied: false }), { status: 200, headers: JSON_TYPE }));
     vi.stubGlobal("fetch", f);
     await importRows("scope_values", "type,value\ncountry,FR\n", { dryRun: true });
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
@@ -276,11 +279,11 @@ describe("the editor's doors on the wire", () => {
     expect(init.body).toBe("type,value\ncountry,FR\n");
   });
   it("reads a not-served editor door as not available, from the router's own 404", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "this service has no address GET /api/authz/tables" }), { status: 404 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "this service has no address GET /api/authz/tables" }), { status: 404, headers: JSON_TYPE })));
     expect((await call("tables", readTables)).state).toBe("unavailable");
   });
   it("never downloads an error page as the export", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs the identity permission" }), { status: 403 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs the identity permission" }), { status: 403, headers: JSON_TYPE })));
     const r = await exportRows("users");
     expect(r.state).toBe("error");
   });

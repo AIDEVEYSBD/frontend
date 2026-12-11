@@ -1,5 +1,6 @@
 "use client";
 
+import { ShellPageHeader } from "@/components/shell/header";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -481,10 +482,7 @@ function TemplatesPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7" data-hue="blue">
-      <header className="flex flex-col gap-1.5">
-        <h1 className="text-[21px] font-semibold tracking-[-0.02em] sm:text-[24px]">Templates</h1>
-        <p className="max-w-[760px] text-[13.5px] leading-relaxed text-dim">Certified agent documents; agents cut from them keep their lineage.</p>
-      </header>
+      <ShellPageHeader title="Templates">Certified agent documents; agents cut from them keep their lineage.</ShellPageHeader>
       {error && (
         <Banner tone="err" title="Could not read the templates">
           {error}

@@ -28,12 +28,15 @@ Files:
 
 | Variable | When | Meaning |
 |---|---|---|
-| `NEXT_PUBLIC_ORIGIN` | build | The address people open the console at, in full, no trailing slash. Compiled into the pages (links, approval links, exported records). Required: the build stops without it. |
-| `BACKEND_ORIGIN` | run | The service's address as the console's server reaches it: scheme, host and port. Required: without it every request is answered 503. |
+| `PUBLIC_ORIGIN` | run | The address people open the console at, in full, no trailing slash (links, approval links, exported records, and the one origin writes are accepted from). Required: without it every request is answered 503 naming it. |
+| `BACKEND_ORIGIN` | run | The service's address as the console's server reaches it: scheme, host and port. Required: without it every request is answered 503 naming it. |
+| `NODE_EXTRA_CA_CERTS` | process start | Optional: the path of a PEM certificate file to trust besides the public ones, for an `https://` `BACKEND_ORIGIN` signed by a private authority (mount the file, set the path). Certificate checks are never turned off. |
+
+Both origins are read on every request: the image holds no address, so one image digest serves the sandbox and every ABB environment.
 
 The image sets `PORT=8080` (Cloud Run sets its own) and `HOSTNAME=0.0.0.0`. Next.js caches the images it optimises in `/app/.next/cache`. On a read-only root file system, mount a writable folder there (an `emptyDir` on GKE): without one the pages still load, and the log shows "Failed to write image to cache" for every image it optimises.
 
-`NEXT_PUBLIC_ORIGIN` is the address exactly as people type it, scheme and port included. To try both images on one machine before Google Cloud, the service's `README.md` ("A local trial") runs them behind its IAP stand-in, which is for that trial only.
+`PUBLIC_ORIGIN` is the address exactly as people type it, scheme and port included. To try both images on one machine before Google Cloud, the service's `README.md` ("A local trial") runs them behind its IAP stand-in, which is for that trial only.
 
 These are the service's settings, not the console's. Set them on the service:
 
@@ -62,7 +65,7 @@ ORIGIN=https://$SERVICE-$PROJECT_NUMBER.$REGION.run.app     # or your own domain
 
 ```
 IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/REPOSITORY/agentfactory-console:TAG
-docker build -t $IMAGE --build-arg NEXT_PUBLIC_ORIGIN=$ORIGIN .
+docker build -t $IMAGE .
 docker push $IMAGE
 ```
 
@@ -70,14 +73,14 @@ Or with Cloud Build, from the repository root:
 
 ```
 gcloud builds submit . --config deploy/console/cloudbuild.yaml \
-  --substitutions _IMAGE=$IMAGE,_ORIGIN=$ORIGIN
+  --substitutions _IMAGE=$IMAGE
 ```
 
 The build downloads npm packages and the Inter and JetBrains Mono fonts, so it needs outbound access to `registry.npmjs.org`, `fonts.googleapis.com` and `fonts.gstatic.com`. The running console needs neither.
 
 ### 2. Deploy with IAP on the service
 
-Put the service's address in `deploy/console/env.cloudrun.yaml`, then:
+Put the service's address and `$ORIGIN` in `deploy/console/env.cloudrun.yaml`, then:
 
 ```
 gcloud run deploy $SERVICE \
@@ -135,9 +138,10 @@ Anyone else IAP lets through holds no role and no permission; there is no defaul
 |---|---|
 | Google's own "You don't have access" page | The person lacks `roles/iap.httpsResourceAccessor` on the console. |
 | A Cloud Run 403 "Forbidden" page | IAP's service agent lacks `roles/run.invoker` on the console, or IAP is not enabled on it. |
-| Plain text: "This console has no service to talk to: BACKEND_ORIGIN is not set on this deployment." | `BACKEND_ORIGIN` is not set on the console. |
+| Plain text: "BACKEND_ORIGIN is not set: …" or "PUBLIC_ORIGIN is not set: …" | That setting is missing on the console. |
 | "This console is reached through Google sign-in" | The request reached the service without IAP's header: IAP is not on the console. |
 | "Your Google sign-in could not be verified" | The service's `IAP_AUDIENCE` does not match the console's IAP resource, or the service cannot reach Google's keys (see `IAP_JWKS_URL`). |
 | "A role is required to access Saros" | Google signed the person in, but the service's `IAP_ROLE_MAP` gives them no role that may open the console. |
-| Every page shows its reads failing with status 500 ("Internal Server Error") | The console could not connect to `BACKEND_ORIGIN`. The console's log has the reason (for example `connect ECONNREFUSED` with the address it tried). |
-| A button answers "cross-origin writes are refused" | The image was built with a `NEXT_PUBLIC_ORIGIN` that is not the address being used. Rebuild with the right one. |
+| Every read fails with "The service at BACKEND_ORIGIN did not answer (ECONNREFUSED)" (502) | The console could not connect to `BACKEND_ORIGIN`. |
+| Every read fails with "… presented a certificate this console does not trust" (502) | `BACKEND_ORIGIN` is `https://` with a certificate from a private authority: set `NODE_EXTRA_CA_CERTS` to its certificate file and restart. |
+| A button answers "cross-origin writes are refused" | `PUBLIC_ORIGIN` is not the address being used. Set it to the address in the browser's bar. |

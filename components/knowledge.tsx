@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getJson, isAbort, sendJson } from "@/lib/api/http";
 import { Button, Meter, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
 import { Field, Input } from "./forms";
@@ -20,6 +21,8 @@ import { NotConnectedNote, Failure } from "./pending";
 import { usePageFacts } from "./assistant";
 import { DATA_CLASSES, DOORS, ask, type DataClass, type Door, type DoorId } from "@/lib/api/pending";
 import { useDoorBuilt } from "@/lib/use-doors";
+import { StoreDomain } from "./access/knowledge-domains";
+import { WorkloadSearches } from "./access/workload-searches";
 import { proofLine, readRowSecurity, removeSource, rollBack, rowSecurityLine, type RowSecurity } from "@/lib/api/knowledge";
 import {
   DEFAULT_NAMESPACE,
@@ -222,6 +225,8 @@ export function Knowledge() {
   /** The source whose record is open. */
   const [openSource, setOpenSource] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** The workloads' searches modal (api/knowledge.md §9.6). */
+  const [searchesOpen, setSearchesOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   /** The source being added to or removed from the register. */
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -240,15 +245,15 @@ export function Knowledge() {
 
   const load = useCallback(() => {
     if (!namespace) return;
-    fetch(`/api/knowledge?namespace=${encodeURIComponent(namespace)}`, { cache: "no-store" })
-      .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as (Data & { error?: string }) | null;
-        if (!r.ok || !d) throw new Error(d?.error || `the server answered ${r.status}`);
+    getJson<Data>(`/api/knowledge?namespace=${encodeURIComponent(namespace)}`)
+      .then((d) => {
+        if (!d || typeof d !== "object") throw new Error("GET /api/knowledge answered in a shape the console cannot read");
         setData(d);
         setFailed("");
         if (Array.isArray(d.namespaces) && d.namespaces.length) setNamespaces(d.namespaces);
       })
       .catch((e: Error) => {
+        if (isAbort(e)) return;
         setData(null);
         setFailed(e.message || "the request did not reach the server");
       });
@@ -298,9 +303,7 @@ export function Knowledge() {
     if (!namespace) return;
     setReembed("busy");
     try {
-      const r = await fetch("/api/knowledge/reembed", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ namespace }) });
-      const j = (await r.json().catch(() => ({}))) as { error?: string; note?: string; needsReembed?: string[] };
-      if (!r.ok) throw new Error(j.error ?? `the server answered ${r.status}`);
+      const j = (await sendJson<{ note?: string; needsReembed?: string[] } | null>("POST", "/api/knowledge/reembed", { namespace })) ?? {};
       setNotice({ ok: true, text: `Re-embedded${j.needsReembed?.length ? `; still on another model: ${j.needsReembed.join(", ")}` : ""}.` });
       load();
     } catch (e) {
@@ -329,9 +332,7 @@ export function Knowledge() {
         load();
         return true;
       } else {
-        const r = await fetch("/api/knowledge", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: s.id, namespace, enabled }) });
-        const j = (await r.json().catch(() => ({}))) as { error?: string };
-        if (!r.ok) throw new Error(j.error ?? `the server answered ${r.status}`);
+        await sendJson("POST", "/api/knowledge", { id: s.id, namespace, enabled });
       }
       setNotice({ ok: true, text: `${s.name} was added to the "${namespace}" corpus.` });
       load();
@@ -437,7 +438,13 @@ export function Knowledge() {
         </GroupHeader>
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-2.5 elev-1">
           <NamespacePicker value={ns} options={namespaces} loading={!namespace} onChange={pickNamespace} />
+          <StoreDomain store={ns} />
+          <span className="grow" />
+          <Button size="sm" variant="solid" tone="neutral" permission="view" onClick={() => setSearchesOpen(true)}>
+            Workload searches
+          </Button>
         </div>
+        {searchesOpen && <WorkloadSearches onClose={() => setSearchesOpen(false)} />}
 
         {failed && <Failure what="The knowledge base could not be read" message={failed} />}
         {retrievalOff && (
@@ -1128,19 +1135,17 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
 
   useEffect(() => {
     let stop = false;
-    fetch(`/api/knowledge/document?id=${encodeURIComponent(id)}&namespace=${encodeURIComponent(namespace)}`)
-      .then(async (r) => {
-        // A page in place of an answer is no message: the status alone is the reason.
-        const d = await r.json().catch(() => null);
-        if (!d) throw new Error(`the server answered ${r.status}`);
+    getJson<Record<string, unknown>>(`/api/knowledge/document?id=${encodeURIComponent(id)}&namespace=${encodeURIComponent(namespace)}`)
+      .then((d) => {
+        if (!d || typeof d !== "object") throw new Error("GET /api/knowledge/document answered in a shape the console cannot read");
         return d;
       })
       .then((d) => {
         if (stop) return;
         if (d.error) setFailed(String(d.error));
-        else setDoc(d as Doc);
+        else setDoc(d as unknown as Doc);
       })
-      .catch((e) => !stop && setFailed((e as Error).message));
+      .catch((e) => !stop && !isAbort(e) && setFailed((e as Error).message));
     return () => {
       stop = true;
     };
@@ -1163,8 +1168,7 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
     setBusy(admit ? "admit" : "refuse");
     setError("");
     try {
-      const res = await fetch("/api/knowledge/admit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ document: doc.id, namespace, admit, by, note: note.trim() }) });
-      const d = await res.json().catch(() => ({ error: `the server answered ${res.status}` }));
+      const d = (await sendJson<{ error?: string } | null>("POST", "/api/knowledge/admit", { document: doc.id, namespace, admit, by, note: note.trim() })) ?? {};
       if (d.error) setError(d.error);
       else onDone(`${doc.title} was ${admit ? "admitted and indexed" : "refused"}.`, true);
     } catch (e) {
@@ -1933,11 +1937,9 @@ const OBJECT_STATES: ObjectState[] = ["ingested", "queued", "failed", "refused",
 const whoName = (w: ConnectorWho | null | undefined) => (w ? w.name || w.email || w.sub : "someone");
 
 /** One fetch of a connector address: the JSON it answered, or an Error carrying the service's own sentence. */
-async function connectorCall<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "content-type": "application/json" } : undefined });
-  const j = (await r.json().catch(() => null)) as (T & { error?: string; phase?: number }) | null;
-  if (!r.ok || !j) throw new Error(j?.error ? `${j.error}${j.error === "not built" && j.phase ? ` (phase ${j.phase})` : ""}` : `the server answered ${r.status}`);
-  return j;
+async function connectorCall<T>(path: string, init?: { method?: "POST" | "PATCH" | "PUT" | "DELETE"; body?: string }): Promise<T> {
+  const method = init?.method;
+  return method ? sendJson<T>(method, path, init?.body === undefined ? undefined : JSON.parse(init.body)) : getJson<T>(path);
 }
 
 /**
@@ -1969,12 +1971,17 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
         setFailed(e.message || "the request did not reach the server");
       });
   }, [namespace]);
-  useEffect(() => {
-    setData(null);
-    setNotice(null);
-    setShown(null);
-    load();
-  }, [load]);
+  // Another namespace is read from nothing: the last one's rows, notice and selection are cleared before its read starts.
+  useEffect(
+    () =>
+      soon(() => {
+        setData(null);
+        setNotice(null);
+        setShown(null);
+        load();
+      }),
+    [load],
+  );
   const working = Boolean(data?.connectors.some((c) => c.health.objects.queued > 0 || c.sync_running));
   useEffect(() => {
     if (!working) return;

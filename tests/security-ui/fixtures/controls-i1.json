@@ -1,0 +1,191 @@
+{
+ "about": "The control catalogue as I1 serves it on GET /api/controls (ids, families, titles, journal keys), read from agentfactory/guard/catalogue.py of the I1 tree. Enforcement states are set per test.",
+ "controls": [
+  {
+   "id": "AF-AC-01",
+   "family": "AC",
+   "title": "Capability restriction",
+   "journal": "capability"
+  },
+  {
+   "id": "AF-AC-02",
+   "family": "AC",
+   "title": "Scope limitation",
+   "journal": "scope"
+  },
+  {
+   "id": "AF-AC-03",
+   "family": "AC",
+   "title": "Prohibited actions",
+   "journal": "injection.action"
+  },
+  {
+   "id": "AF-AC-04",
+   "family": "AC",
+   "title": "Egress restriction",
+   "journal": "egress"
+  },
+  {
+   "id": "AF-AC-05",
+   "family": "AC",
+   "title": "Argument limit",
+   "journal": "limit"
+  },
+  {
+   "id": "AF-AC-06",
+   "family": "AC",
+   "title": "Delegation ceiling",
+   "journal": "delegation"
+  },
+  {
+   "id": "AF-DP-01",
+   "family": "DP",
+   "title": "Untrusted content marking",
+   "journal": "taint"
+  },
+  {
+   "id": "AF-DP-02",
+   "family": "DP",
+   "title": "Sink protection",
+   "journal": "taint"
+  },
+  {
+   "id": "AF-DP-03",
+   "family": "DP",
+   "title": "Durable memory protection",
+   "journal": "taint"
+  },
+  {
+   "id": "AF-DP-04",
+   "family": "DP",
+   "title": "Content screening",
+   "journal": "injection.input"
+  },
+  {
+   "id": "AF-HO-01",
+   "family": "HO",
+   "title": "Authorisation gate",
+   "journal": "gate"
+  },
+  {
+   "id": "AF-HO-02",
+   "family": "HO",
+   "title": "Attributable authorisation",
+   "journal": "gate"
+  },
+  {
+   "id": "AF-HO-03",
+   "family": "HO",
+   "title": "Corpus admission",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-HO-04",
+   "family": "HO",
+   "title": "Two-person tool admission",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-DP-05",
+   "family": "DP",
+   "title": "Retrieval scope enforcement",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-DP-06",
+   "family": "DP",
+   "title": "Data class ceiling",
+   "journal": "data_class"
+  },
+  {
+   "id": "AF-ID-01",
+   "family": "ID",
+   "title": "Ingress authentication",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-ID-02",
+   "family": "ID",
+   "title": "Credential reference, never embedding",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-ID-03",
+   "family": "ID",
+   "title": "Agent identity assertion",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-IN-01",
+   "family": "IN",
+   "title": "Typed interface enforcement",
+   "journal": "contract.breach"
+  },
+  {
+   "id": "AF-IN-02",
+   "family": "IN",
+   "title": "Design-time validation",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-IN-03",
+   "family": "IN",
+   "title": "Version integrity",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-IN-04",
+   "family": "IN",
+   "title": "Execution isolation requirement",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-IN-05",
+   "family": "IN",
+   "title": "Tool supply-chain pinning",
+   "journal": "supply_chain"
+  },
+  {
+   "id": "AF-RS-01",
+   "family": "RS",
+   "title": "Execution budget",
+   "journal": "budget"
+  },
+  {
+   "id": "AF-RS-02",
+   "family": "RS",
+   "title": "Delegation depth limit",
+   "journal": "depth"
+  },
+  {
+   "id": "AF-RS-03",
+   "family": "RS",
+   "title": "Operator termination",
+   "journal": "kill"
+  },
+  {
+   "id": "AF-RS-04",
+   "family": "RS",
+   "title": "Mass-action gate",
+   "journal": "mass_action"
+  },
+  {
+   "id": "AF-AU-01",
+   "family": "AU",
+   "title": "Decision record",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-AU-02",
+   "family": "AU",
+   "title": "Nothing silently dropped",
+   "journal": "\u2014"
+  },
+  {
+   "id": "AF-AU-03",
+   "family": "AU",
+   "title": "Inter-agent authentication",
+   "journal": "taint"
+  }
+ ]
+}

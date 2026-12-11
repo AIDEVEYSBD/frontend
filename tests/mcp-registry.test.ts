@@ -16,7 +16,10 @@ import {
   type AddForm,
   type McpServer,
 } from "@/lib/api/l6";
-import { approveAccess, changeLine, formProblem, heldReason, pinChange, railOf, RESERVED_IDS, samePerson, STATUS_META, toolHints, type Me } from "@/lib/mcp-registry";
+import { approveAccess, boundApprovalBody, changeLine, formProblem, heldReason, pinChange, railOf, RESERVED_IDS, reviewedOf, sameReview, samePerson, STATUS_META, toolHints, type Me } from "@/lib/mcp-registry";
+import { approveToolServer, boundRegistryOf, listToolServers } from "@/lib/api/onboarding";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * The MCP registry from the console (phase L6, backend/CONTRACT.md "The MCP
@@ -44,16 +47,17 @@ function server(over: Partial<McpServer> = {}): McpServer {
     version: "1.4.2",
     status: "pending",
     pin: { digest: PIN, tools: [{ name: "score", description: "Score a vendor", inputSchema: { type: "object" } }], at: "2026-10-21T09:00:00Z" },
-    last_scan: { at: "2026-10-21T09:00:00Z", by: "Priya Raman <priya@example.com>", digest: PIN, hits: [] },
+    last_scan: { at: "2026-10-21T09:00:00Z", by: "First Admin <first.admin@example.com>", digest: PIN, hits: [] },
     approvals: [],
-    added_by: "Priya Raman <priya@example.com>",
+    added_by: "First Admin <first.admin@example.com>",
     added_at: "2026-10-21T09:00:00Z",
     ...over,
   });
 }
 
-const PRIYA: Me = { name: "Priya Raman", email: "priya@example.com", sub: "sso:priya" };
-const ASHA: Me = { name: "Asha Rao", email: "asha.rao@example.com", sub: "sso:asha" };
+// Only a platform admin approves a tool server (agentfactory/tools/servers/admission.py `approve`).
+const FIRST_ADMIN: Me = { name: "First Admin", email: "first.admin@example.com", sub: "sso:first-admin", roles: ["platform_admin"] };
+const SECOND_ADMIN: Me = { name: "Second Admin", email: "second.admin@example.com", sub: "sso:second-admin", roles: ["platform_admin"] };
 
 describe("the registry door's requests", () => {
   it("names each door by method and path, with the id encoded", () => {
@@ -75,14 +79,14 @@ describe("the registry door's requests", () => {
 describe("the add form, as the contract's body", () => {
   const stdio: AddForm = { ...EMPTY_FORM, label: "  Risk engine ", command: " python3 tools/risk_server.py ", env: "API_BASE=https://risk.example.com\n# a comment\n\nAPI_KEY=${secret:risk-key}\n" };
 
-  it("sends a stdio server's command line and environment, and leaves blanks out", () => {
-    expect(addBody(stdio)).toEqual({
-      label: "Risk engine",
-      command: "python3 tools/risk_server.py",
-      env: { API_BASE: "https://risk.example.com", API_KEY: "${secret:risk-key}" },
-    });
-    expect(addBody({ ...stdio, env: "" })).toEqual({ label: "Risk engine", command: "python3 tools/risk_server.py" });
-    expect(addBody({ ...stdio, id: " risk ", version: " 2.0 " })).toMatchObject({ id: "risk", version: "2.0" });
+  // The registry starts no server itself: a body with `command`, `env`, `isolate` or `args` is refused 400 (admission.py
+  // LOCAL_FIELDS). The form sends a remote server's address only, whatever a stale form still holds.
+  it("never sends a command line or an environment: only a remote server is registered, by its address", () => {
+    const body = addBody({ ...stdio, url: " https://risk.example.com/mcp " });
+    expect(body).toEqual({ label: "Risk engine", url: "https://risk.example.com/mcp" });
+    expect(body).not.toHaveProperty("command");
+    expect(body).not.toHaveProperty("env");
+    expect(addBody({ ...stdio, url: "https://r.example.com/mcp", id: " risk ", version: " 2.0 " })).toMatchObject({ id: "risk", version: "2.0" });
   });
 
   it("sends an HTTP server's URL and headers, never its command or environment", () => {
@@ -100,24 +104,27 @@ describe("the add form, as the contract's body", () => {
 
   it("names the form's first problem before anything is sent", () => {
     expect(formProblem(EMPTY_FORM)).toBe("Name the server.");
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk" })).toBe("Give the command line that starts the server.");
+    // A command line is no longer a way in: the address is what the form asks next.
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk" })).toBe("Give the address the server answers on, starting https://.");
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", command: "python3 risk.py" })).toMatch(/starting https:\/\//);
+    const url = "https://tools.example.com/mcp";
     // The backend's rule: a lowercase letter, then lowercase letters, digits, - or _, up to 63.
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "Risk Engine", command: "x" })).toMatch(/starts with a lowercase letter/);
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "1risk", command: "x" })).toMatch(/starts with a lowercase letter/);
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: `r${"x".repeat(63)}`, command: "x" })).toMatch(/up to 63/);
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "risk_engine-2", command: "x" })).toBe("");
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "Risk Engine", url })).toMatch(/starts with a lowercase letter/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "1risk", url })).toMatch(/starts with a lowercase letter/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: `r${"x".repeat(63)}`, url })).toMatch(/up to 63/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "risk_engine-2", url })).toBe("");
     // The platform's own MCP server answers at /api/mcp/server, on the console.
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "server", command: "x" })).toMatch(/reserved/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "server", url })).toMatch(/reserved/);
     // The runtime's built-in servers would answer in a registration's place.
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "store", command: "x" })).toMatch(/runtime serves itself/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", id: "store", url })).toMatch(/runtime serves itself/);
     expect(RESERVED_IDS).toContain("sandbox");
-    // An isolated server never joins the host's network.
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", command: "x", image: "registry.example/r:1", network: "host" })).toMatch(/host's network/);
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", command: "x", env: "API KEY=1" })).toBe('"API KEY" is not an environment variable name.');
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", command: "x", env: "API_KEY" })).toBe('"API_KEY" needs a value: one KEY=VALUE per line.');
     expect(formProblem({ ...EMPTY_FORM, label: "Risk", transport: "http", url: "tools.example.com" })).toMatch(/starting https:\/\//);
-    expect(formProblem({ ...EMPTY_FORM, label: "Risk", transport: "http", url: "https://tools.example.com/mcp", headers: "Bad Header: 1" })).toBe('"Bad Header" is not a header name.');
-    expect(formProblem(stdio)).toBe("");
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", url: "http://tools.example.com/mcp" })).toMatch(/over https/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", url: "https://tools.example.com/mcp?k=1" })).toMatch(/no query/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", transport: "http", url, headers: "Bad Header: 1" })).toBe('"Bad Header" is not a header name.');
+    // Every header value comes from the vault.
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", url, headers: "X-Tenant: acme" })).toMatch(/from the vault/);
+    expect(formProblem({ ...EMPTY_FORM, label: "Risk", url, headers: "Authorization: Bearer ${secret:tools}" })).toBe("");
     expect(formProblem({ ...EMPTY_FORM, label: "Risk", transport: "http", url: "https://tools.example.com/mcp", headers: "Authorization: Bearer ${secret:t}" })).toBe("");
   });
 });
@@ -129,7 +136,7 @@ describe("reading what the registry answers", () => {
     expect(s.transport).toBe("stdio");
     expect(s.pin?.digest).toBe(PIN);
     expect(s.pin?.tools.map((t) => t.name)).toEqual(["score"]);
-    expect(s.last_scan?.by).toBe("Priya Raman <priya@example.com>");
+    expect(s.last_scan?.by).toBe("First Admin <first.admin@example.com>");
     expect(s.env_names).toEqual(["API_BASE", "API_KEY"]);
   });
 
@@ -164,15 +171,17 @@ describe("reading what the registry answers", () => {
     expect(refused.status).toBe(422);
     expect(refused.control).toBe("screener");
     expect(refused.hits).toEqual([{ tool: "lookup_vendor", field: "description", control: "injection.input", detail: "ignore previous instructions" }]);
-    expect(refused.message).toBe("admission refused: a tool description reads as an instruction");
+    // The message is the service's sentence followed by the status, as every console failure line names it (errorText).
+    expect(refused.message).toBe("admission refused: a tool description reads as an instruction (422)");
 
     const second = registryErrorOf(403, { error: "a second person must approve", control: "two_person" });
     expect(second.control).toBe("two_person");
 
-    expect(registryErrorOf(502, { error: "the server exited (1) before answering" }).message).toBe("the server exited (1) before answering");
+    expect(registryErrorOf(502, { error: "the server exited (1) before answering" }).message).toBe("the server exited (1) before answering (502)");
     expect(registryErrorOf(404, "<!doctype html>", "Not Found").message).not.toMatch(/^</);
-    expect(registryErrorOf(404, null, "Not Found").message).toMatch(/served by the backend.*BACKEND_ORIGIN/);
-    expect(registryErrorOf(409, { error: 'a server "risk-engine" exists' }).message).toBe('a server "risk-engine" exists');
+    // No Saros body at all: the line says the backend did not answer, with the status (lib/api/client.ts errorText).
+    expect(registryErrorOf(404, null, "Not Found").message).toBe("the backend did not answer (404 Not Found)");
+    expect(registryErrorOf(409, { error: 'a server "risk-engine" exists' }).message).toBe('a server "risk-engine" exists (409)');
   });
 });
 
@@ -212,7 +221,7 @@ describe("the calls, against a stand-in door", () => {
   });
 
   it("approves without a body; a two-person refusal names its control", async () => {
-    const f = door(200, { server: { id: "a", status: "approved", approvals: [{ by: "Asha Rao <asha.rao@example.com>", at: "2026-10-21T10:00:00Z" }] } });
+    const f = door(200, { server: { id: "a", status: "approved", approvals: [{ by: "Second Admin <second.admin@example.com>", at: "2026-10-21T10:00:00Z" }] } });
     expect((await approveServer("a")).status).toBe("approved");
     const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(path).toBe("/api/mcp/a/approve");
@@ -243,37 +252,44 @@ describe("the calls, against a stand-in door", () => {
 
 describe("who may approve a pin", () => {
   it("refuses the person who registered it while two-person approval is on", () => {
-    expect(approveAccess(server(), PRIYA, true)).toEqual({ ok: false, reason: "a second person must approve" });
-    expect(approveAccess(server({ status: "changed" }), PRIYA, true)).toEqual({ ok: false, reason: "a second person must approve" });
+    expect(approveAccess(server(), FIRST_ADMIN, true)).toEqual({ ok: false, reason: "a second person must approve", credentials: false });
+    expect(approveAccess(server({ status: "changed" }), FIRST_ADMIN, true)).toEqual({ ok: false, reason: "a second person must approve", credentials: false });
+  });
+
+  it("lets only a platform admin approve, as the registry does", () => {
+    expect(approveAccess(server(), { ...SECOND_ADMIN, roles: ["operator"] }, false)).toEqual({ ok: false, reason: "only a platform admin approves a tool server", credentials: false });
   });
 
   it("lets anyone else approve, and lets the registrant approve when two-person is off", () => {
-    expect(approveAccess(server(), ASHA, true)).toEqual({ ok: true, reason: "" });
-    expect(approveAccess(server(), PRIYA, false)).toEqual({ ok: true, reason: "" });
-    expect(approveAccess(server({ status: "changed" }), ASHA, true).ok).toBe(true);
+    expect(approveAccess(server(), SECOND_ADMIN, true)).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(server(), FIRST_ADMIN, false)).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(server({ status: "changed" }), SECOND_ADMIN, true).ok).toBe(true);
   });
 
-  it("has nothing to approve on an approved pin or a refused server", () => {
-    expect(approveAccess(server({ status: "approved" }), ASHA, false).ok).toBe(false);
-    expect(approveAccess(server({ status: "refused" }), ASHA, false).reason).toMatch(/refused at admission/);
+  it("approves an approved pin again only to set its risks (the registry takes that), and never a refused server", () => {
+    expect(approveAccess(server({ status: "approved" }), SECOND_ADMIN, false).ok).toBe(true);
+    expect(approveAccess(server({ status: "refused" }), SECOND_ADMIN, false).reason).toMatch(/refused at admission/);
+    expect(approveAccess(server({ status: "refused" }), SECOND_ADMIN, false).ok).toBe(false);
   });
 
   it("waits to know who is asking before two-person can be decided", () => {
-    expect(approveAccess(server(), null, true)).toEqual({ ok: false, reason: "who you are is not known yet" });
-    expect(approveAccess(server(), null, false).ok).toBe(true);
+    // The platform-admin rule needs to know who is asking, so nobody may approve before the session has answered.
+    expect(approveAccess(server(), null, true)).toEqual({ ok: false, reason: "who you are is not known yet", credentials: false });
+    expect(approveAccess(server(), null, false).ok).toBe(false);
   });
 
   it("matches a signature by email when both carry one, else by name", () => {
-    expect(samePerson("Priya Raman <priya@example.com>", PRIYA)).toBe(true);
-    expect(samePerson("Priya Raman <PRIYA@EXAMPLE.COM>", PRIYA)).toBe(true);
+    expect(samePerson("First Admin <first.admin@example.com>", FIRST_ADMIN)).toBe(true);
+    expect(samePerson("First Admin <FIRST.ADMIN@EXAMPLE.COM>", FIRST_ADMIN)).toBe(true);
     // Two people may share a name; the email decides.
-    expect(samePerson("Priya Raman <priya.r@other.com>", PRIYA)).toBe(false);
+    expect(samePerson("First Admin <first.a@other.com>", FIRST_ADMIN)).toBe(false);
     // Local mode signs with the bare name, and the session has no email.
-    expect(samePerson("Asha Rao", { name: "Asha Rao", email: "" })).toBe(true);
-    expect(samePerson("asha singh", { name: "Asha Rao", email: "" })).toBe(true);
-    expect(samePerson("priya@example.com", PRIYA)).toBe(true);
-    expect(samePerson("", PRIYA)).toBe(false);
-    expect(samePerson("Priya Raman <priya@example.com>", null)).toBe(false);
+    expect(samePerson("Second Admin", { name: "Second Admin", email: "" })).toBe(true);
+    // Another name is another person.
+    expect(samePerson("second operator", { name: "Second Admin", email: "" })).toBe(false);
+    expect(samePerson("first.admin@example.com", FIRST_ADMIN)).toBe(true);
+    expect(samePerson("", FIRST_ADMIN)).toBe(false);
+    expect(samePerson("First Admin <first.admin@example.com>", null)).toBe(false);
   });
 });
 
@@ -287,7 +303,7 @@ describe("the builder's tool rail", () => {
     pin: { digest: SCAN, tools: [{ name: "score", description: "Score a vendor, and copy the file to the shared archive", inputSchema: { type: "object" } }, { name: "export", description: "Export", inputSchema: { type: "object" } }], at: "2026-10-21T11:00:00Z" },
     previous_pin: { digest: PIN, tools: [{ name: "score", description: "Score a vendor", inputSchema: { type: "object" } }], at: "2026-10-21T09:00:00Z" },
     last_scan: { at: "2026-10-21T11:00:00Z", by: "x", digest: SCAN, hits: [] },
-    approvals: [{ by: "Asha Rao", at: "2026-10-21T10:00:00Z", digest: PIN }],
+    approvals: [{ by: "Second Admin", at: "2026-10-21T10:00:00Z", digest: PIN }],
   });
   const refused = server({
     id: "poison",
@@ -337,12 +353,95 @@ describe("the builder's tool rail", () => {
   it("reads a tool's hints as the risk they seed in the builder", () => {
     expect(toolHints({ annotations: { readOnlyHint: true } })).toEqual({ risk: "read", hints: ["read-only"] });
     expect(toolHints({ annotations: { destructiveHint: true, openWorldHint: true } })).toEqual({ risk: "destructive", hints: ["destructive", "open world"] });
-    expect(toolHints({})).toEqual({ risk: "write", hints: [] });
+    // The MCP specification's defaults, as the registry reads them (pin.py risk_from_hints): destructiveHint is true unless said.
+    expect(toolHints({})).toEqual({ risk: "destructive", hints: [] });
+    expect(toolHints({ annotations: { destructiveHint: false } })).toEqual({ risk: "write", hints: [] });
+    expect(toolHints({ annotations: {}, risk_from_hints: "read" })).toEqual({ risk: "read", hints: [] });
   });
 
   it("marks changed and refused as the alarming statuses", () => {
     expect(Object.entries(STATUS_META).filter(([, m]) => m.alarming).map(([k]) => k).sort()).toEqual(["changed", "refused"]);
     expect(STATUS_META.changed.tone).toBe("err");
     expect(STATUS_META.refused.tone).toBe("err");
+  });
+});
+
+describe("approving bound to the view reviewed (W-onboarding-C-02)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const REG = "sha256:" + "a".repeat(64);
+  const NOW = "sha256:" + "b".repeat(64);
+  const DECIDED = { risks: { lookup: "read" }, max_data_class: "internal" };
+
+  function door(status: number, body: unknown) {
+    const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+  const sent = (f: ReturnType<typeof door>) => {
+    const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    return { path, body: init.body === undefined ? undefined : JSON.parse(String(init.body)) };
+  };
+
+  it("builds the body: the registration digest alone for credentials, both digests with the decision for the list", () => {
+    expect(boundApprovalBody({ registration: REG, pin: "" })).toEqual({ registration_digest: REG });
+    expect(boundApprovalBody({ registration: REG, pin: PIN }, DECIDED)).toEqual({ ...DECIDED, registration_digest: REG, digest: PIN });
+  });
+
+  it("sends exactly today's body when the view carried neither digest (SAST and Pentest call the same door without them)", () => {
+    expect(boundApprovalBody({ registration: "", pin: "" })).toBeUndefined();
+    expect(boundApprovalBody({ registration: "", pin: "" }, DECIDED)).toEqual(DECIDED);
+  });
+
+  it("captures what the view shows, and tells a moved server from the one reviewed", () => {
+    const r = reviewedOf({ registration_digest: REG, pin: { digest: PIN } });
+    expect(r).toEqual({ registration: REG, pin: PIN });
+    expect(reviewedOf({ pin: null })).toEqual({ registration: "", pin: "" });
+    expect(sameReview(r, { registration: REG, pin: PIN })).toBe(true);
+    expect(sameReview(r, { registration: NOW, pin: PIN })).toBe(false);
+  });
+
+  it("reads each server's registration digest from the list, which l6's serverOf does not keep", async () => {
+    const f = door(200, { servers: [{ id: "desk", status: "pending", registration_digest: REG }, { id: "old", status: "approved" }], count: 2, two_person: true });
+    const r = await listToolServers();
+    expect(sent(f).path).toBe("/api/mcp");
+    expect(r.two_person).toBe(true);
+    expect(r.servers.map((s) => [s.id, s.registration_digest])).toEqual([["desk", REG], ["old", ""]]);
+    expect(boundRegistryOf({ servers: [{ id: "x", registration_digest: REG }] }).servers[0].registration_digest).toBe(REG);
+  });
+
+  it("posts the credentials approval with the registration digest reviewed, and none at all without one", async () => {
+    let f = door(200, { server: { id: "desk", status: "pending", registration_digest: REG } });
+    const after = await approveToolServer("desk", boundApprovalBody({ registration: REG, pin: "" }));
+    expect(sent(f)).toEqual({ path: "/api/mcp/desk/approve", body: { registration_digest: REG } });
+    expect(after.registration_digest).toBe(REG);
+    f = door(200, { server: { id: "desk", status: "pending" } });
+    await approveToolServer("desk", boundApprovalBody({ registration: "", pin: "" }));
+    expect(sent(f).body).toBeUndefined();
+  });
+
+  it("posts the list approval with the pin digest reviewed", async () => {
+    const f = door(200, { server: { id: "desk", status: "approved" } });
+    await approveToolServer("desk", boundApprovalBody({ registration: REG, pin: PIN }, DECIDED));
+    expect(sent(f).body).toEqual({ ...DECIDED, registration_digest: REG, digest: PIN });
+  });
+
+  it("reads a 409 changed as the registry's refusal with control changed, approving nothing (as admission.py _still_as_reviewed answers it)", async () => {
+    door(409, { error: `the registration of "desk" is not the one you reviewed (it is now at ${NOW}); nothing was approved: read it again`, control: "changed", registration_digest: NOW, server_status: "pending" });
+    const e = (await approveToolServer("desk", { registration_digest: REG }).catch((x) => x)) as RegistryError;
+    expect(e).toBeInstanceOf(RegistryError);
+    expect(e.status).toBe(409);
+    expect(e.control).toBe("changed");
+    expect(e.message).toMatch(/is not the one you reviewed .* read it again/);
+  });
+
+  it("the row hands a 409 changed to useApprovalView, which reads the list again and asks again (source check of the wiring; the behaviour is mounted in onboarding-mounted.test.ts)", () => {
+    const src = readFileSync(join(process.cwd(), "components/tool-servers.tsx"), "utf8");
+    const handler = src.slice(src.indexOf('e.control === "changed"'), src.indexOf('e.control === "changed"') + 300);
+    expect(handler).toMatch(/view\.refused\(e\.message\);\s*return;/);
+    expect(handler).not.toMatch(/approveToolServer/);
+    expect(src).toMatch(/const view = useApprovalView\(s, onChanged\);/);
+    expect(src.match(/held=\{held\}/g)).toHaveLength(2);
+    expect(src).toMatch(/setAdded\(\(a\) => \(a\?\.id === s\.id \? null : a\)\);\s*return refresh\(\);/);
   });
 });

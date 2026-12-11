@@ -26,7 +26,8 @@
  * frameworks — is described here once.
  */
 
-import { PUBLIC_ORIGIN } from "./site";
+import { request } from "./api/shell";
+import { publicOrigin } from "./site";
 import { errorText } from "./api/client";
 
 export type AttachMode = "sdk" | "a2a";
@@ -126,7 +127,7 @@ export const PATHS = {
  * names under A2A_PUBLIC_URL, or null with the platform's reason when that setting is not set. A refusal is thrown.
  */
 export async function readA2AOrigin(): Promise<{ origin: string | null; problem: string }> {
-  const r = await fetch("/api/a2a", { cache: "no-store" });
+  const r = await request("/api/a2a", { cache: "no-store" });
   const j = (await r.json().catch(() => null)) as { endpoint?: unknown; endpoint_problem?: unknown } | null;
   if (!r.ok || !j) throw new Error(errorText(j, r, "GET", "/api/a2a"));
   const endpoint = typeof j.endpoint === "string" ? j.endpoint : "";
@@ -201,9 +202,9 @@ export const A2A_STEPS: A2AStep[] = [
     title: "Attach the agent, and have it approved",
     body: "Attach it, set its policy, and have a second person approve it.",
     // People attach and approve, through the console and its sign-in: these are the console's addresses.
-    snippet: (c) => `POST ${PUBLIC_ORIGIN}/api/attached                      { "name": "…", "mode": "a2a", "grants": ["<tool>"], "gate_at": "write" }
+    snippet: (c) => `POST ${publicOrigin()}/api/attached                      { "name": "…", "mode": "a2a", "grants": ["<tool>"], "gate_at": "write" }
 →    { "agent": { "id": "${c.agent}", "policy_digest": "sha256:…" }, "key": "${KEY(c)}" }
-POST ${PUBLIC_ORIGIN}/api/attached/${c.agent}/approve   { "digest": "sha256:…" }      (someone else)`,
+POST ${publicOrigin()}/api/attached/${c.agent}/approve   { "digest": "sha256:…" }      (someone else)`,
     lang: "http",
   },
   {

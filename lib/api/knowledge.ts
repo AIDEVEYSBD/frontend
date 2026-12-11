@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText } from "./client";
 import type { StaleReport } from "../knowledge-stale";
 
@@ -10,7 +11,7 @@ import type { StaleReport } from "../knowledge-stale";
 /** `GET /api/knowledge/stale`: the admitted documents stale against their source, in the namespaces named. */
 export async function readStaleDocuments(namespaces: readonly string[]): Promise<StaleReport> {
   const qs = namespaces.map((n) => `namespace=${encodeURIComponent(n)}`).join("&");
-  const res = await fetch(`/api/knowledge/stale${qs ? `?${qs}` : ""}`, { cache: "no-store", credentials: "include" });
+  const res = await request(`/api/knowledge/stale${qs ? `?${qs}` : ""}`, { cache: "no-store", credentials: "include" });
   const body = (await res.json().catch(() => null)) as StaleReport | { error?: string } | null;
   if (!res.ok || !body || !("stale" in body)) throw new Error(errorText(body, res));
   return body;
@@ -41,7 +42,7 @@ export interface RowSecurity {
 }
 
 export async function readRowSecurity(): Promise<RowSecurity> {
-  const res = await fetch("/api/knowledge/row-security", { cache: "no-store", credentials: "include" });
+  const res = await request("/api/knowledge/row-security", { cache: "no-store", credentials: "include" });
   const body = (await res.json().catch(() => null)) as RowSecurity | { error?: string } | null;
   if (!res.ok || !body || !("tables" in body)) throw new Error(errorText(body, res));
   return body;
@@ -93,7 +94,7 @@ export function proofLine(proof: RemovalProof, of?: string): string {
 }
 
 async function sendKnowledge<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+  const res = await request(path, { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
   const said = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok || !said) throw new Error(errorText(said, res));
   return said;

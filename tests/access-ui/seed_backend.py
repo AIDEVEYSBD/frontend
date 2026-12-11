@@ -77,7 +77,14 @@ def main() -> None:
         {"principal": {"user": second}, "app": "sast", "role": "scanner", "granted_via": "RITM0012401"},
     )
     for g in grants:
-        ask("POST", "/api/authz/grants", g)
+        made = ask("POST", "/api/authz/grants", g, ok=(200, 201, 403, 409))
+        if isinstance(made, dict) and made.get("code") == "groups_unknown":
+            # authz's wave 2 tree refuses group grants from a person signed in through IAP (no Entra groups reach Saros);
+            # country:IN still needs a grant on it (retire-referenced), so the auditor holds scanner there instead.
+            ask("POST", "/api/authz/grants", {**g, "principal": {"user": auditor}})
+        elif isinstance(made, dict) and made.get("error"):
+            sys.stdout.write(json.dumps(made)[:600] + "\n")
+            raise SystemExit(1)
     sys.stdout.write(json.dumps({"seeded": True}) + "\n")
 
 

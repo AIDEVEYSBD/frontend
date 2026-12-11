@@ -729,6 +729,9 @@ function Glyph({ row, live }: { row: Row; live: boolean }) {
   return <span className="size-[5px] rounded-full bg-line-strong" />;
 }
 
+/** What a tainted mark means, on hover. */
+export const TAINTED_TITLE = "Carries untrusted content that entered this run earlier";
+
 function lineText(row: Row): { main: React.ReactNode; sub?: string; cls: string } {
   switch (row.kind) {
     case "tool":
@@ -747,7 +750,7 @@ function lineText(row: Row): { main: React.ReactNode; sub?: string; cls: string 
     case "answer":
       return { main: row.title, sub: row.detail, cls: "text-fg" };
     case "taint":
-      return { main: "untrusted content", sub: row.detail, cls: "text-warn" };
+      return { main: "untrusted content entered", sub: row.sources?.length ? `from ${row.sources.join(", ")}` : row.detail, cls: "text-warn" };
     default:
       return { main: row.title, sub: row.detail, cls: "text-dim" };
   }
@@ -811,6 +814,11 @@ function LedgerModal({ visit: v, live, maxT, initial, onClose }: { visit: Visit;
                   {t.main}
                   {t.sub && !isOpen && <span className="text-faint"> · {t.sub}</span>}
                 </span>
+                {r.members.some((m) => m.tainted) && (
+                  <span className="shrink-0 rounded-sm border border-warn/40 px-1 font-mono text-[9.5px] leading-[15px] text-warn" title={TAINTED_TITLE} data-tainted>
+                    tainted
+                  </span>
+                )}
                 {r.control && <ControlMark control={r.control} />}
                 <span className={`tnum shrink-0 font-mono text-[10px] ${r.kind === "tool" && !r.allDone && live ? "text-run" : "text-ghost"}`}>
                   {r.kind === "tool" && !r.allDone && live ? fmtMs(maxT - r.t) : r.allDone && r.ms !== undefined ? fmtMs(r.ms) : ""}

@@ -30,7 +30,9 @@ spec:
             # Service "agentfactory" in namespace "agentfactory", port 80) that is the address below; the container port
             # 8080 is not the Service's port.
             - {name: BACKEND_ORIGIN, value: "http://agentfactory.agentfactory.svc.cluster.local"}
-          # /login is served by the console itself and always answers 200 once BACKEND_ORIGIN is set; without it, 503.
+            # The address people open the console at (the Ingress host), in full, no trailing slash.
+            - {name: PUBLIC_ORIGIN, value: "https://CONSOLE_HOST"}
+          # /login is served by the console itself and always answers 200 once BACKEND_ORIGIN and PUBLIC_ORIGIN are set; without either, 503.
           startupProbe:
             httpGet: {path: /login, port: http}
             periodSeconds: 5

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { errorText } from "@/lib/api/client";
-import { listAttention, listGates, type AttentionItem, type Gate } from "@/lib/api/l5";
+import { useEffect, useMemo, useState } from "react";
+import { attentionListOf, inboxOf, type AttentionItem, type Gate } from "@/lib/api/l5";
+import { useResource } from "@/components/shell/resource";
 import { listRuns } from "@/lib/api/l2";
 import type { RunRow } from "@/lib/api/client";
 import { agentHref } from "@/lib/agent-link";
@@ -114,20 +114,11 @@ export const spendText = (s: Spend) => (s.cost_usd === null ? "Not priced" : fmt
 
 /* ═══════════════════ the figures, read ═══════════════════ */
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** `GET /api/estate?window=`: the answer, or a thrown error carrying the platform's own words. */
-async function readFigures(win: Win): Promise<EstateFigures> {
-  const path = `/api/estate?window=${win}`;
-  let res: Response;
-  try {
-    res = await fetch(path, { cache: "no-store" });
-  } catch (e) {
-    throw new Error(`the backend did not answer GET /api/estate (${message(e)})`);
-  }
-  const body = (await res.json().catch(() => null)) as (EstateFigures & { error?: string }) | null;
-  if (!res.ok || !body || typeof body.runs !== "object" || body.runs === null) throw new Error(errorText(body, res, "GET", "/api/estate"));
-  return body;
+/** `GET /api/estate?window=` read defensively: an answer without its run figures is no answer. */
+function figuresOf(body: unknown): EstateFigures {
+  const b = body as (EstateFigures & { error?: string }) | null;
+  if (!b || typeof b !== "object" || typeof b.runs !== "object" || b.runs === null) throw new Error("GET /api/estate answered without the estate's figures");
+  return b;
 }
 
 export interface Figures {
@@ -137,63 +128,30 @@ export interface Figures {
   at: number;
 }
 
-/** The estate's figures for one window, read again every `everyMs`. A changed window is read at once, and an answer for an older window is dropped. */
+/**
+ * The estate's figures for one window, read again every `everyMs` while the tab is visible (useResource: no request
+ * while the tab is hidden, QJ-P2). A changed window is read at once and never shows the older window's figures.
+ */
 export function useFigures(win: Win, everyMs = 15_000): Figures {
-  const [figures, setFigures] = useState<Figures>({ data: null, error: "", at: 0 });
-  const asked = useRef(win);
-  const load = useCallback(async () => {
-    const w = win;
-    asked.current = w;
-    try {
-      const data = await readFigures(w);
-      if (asked.current === w) setFigures({ data, error: "", at: Date.now() });
-    } catch (e) {
-      if (asked.current === w) setFigures((prev) => ({ data: prev.data && prev.data.window === w ? prev.data : null, error: message(e), at: prev.at }));
-    }
-  }, [win]);
-
-  useEffect(() => {
-    setFigures((prev) => (prev.data && prev.data.window !== win ? { data: null, error: "", at: 0 } : prev));
-    const cancel = soon(load);
-    const id = setInterval(load, everyMs);
-    return () => {
-      cancel();
-      clearInterval(id);
-    };
-  }, [load, everyMs, win]);
-
-  return figures;
+  // Each answer is stamped with the moment it was read, so a later failure can say "shown as of" that time.
+  const res = useResource(`/api/estate?window=${win}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
+  return { data: res.data?.figures ?? null, error: res.error?.text ?? "", at: res.data?.at ?? 0 };
 }
 
-/** What waits on a person: the attention queue and the approvals inbox, read again every `everyMs`. */
-export function useWaiting(everyMs = 15_000): { gates: Gate[] | null; gatesError: string; attention: AttentionItem[] | null; attentionError: string } {
-  const [state, setState] = useState<{ gates: Gate[] | null; gatesError: string; attention: AttentionItem[] | null; attentionError: string }>({
-    gates: null,
-    gatesError: "",
-    attention: null,
-    attentionError: "",
-  });
-  const load = useCallback(async () => {
-    const [inbox, queue] = await Promise.allSettled([listGates(), listAttention()]);
-    setState((prev) => ({
-      gates: inbox.status === "fulfilled" ? inbox.value.pending : prev.gates,
-      gatesError: inbox.status === "rejected" ? message(inbox.reason) : "",
-      attention: queue.status === "fulfilled" ? orderAttention(queue.value) : prev.attention,
-      attentionError: queue.status === "rejected" ? message(queue.reason) : "",
-    }));
-  }, []);
-  useEffect(() => {
-    const cancel = soon(load);
-    const id = setInterval(load, everyMs);
-    return () => {
-      cancel();
-      clearInterval(id);
-    };
-  }, [load, everyMs]);
-  return state;
+/**
+ * What waits on a person, read again every `everyMs` while the tab is visible: the approvals inbox, and the attention
+ * queue unless the caller draws none of it (`attention: false`, the dashboards). A failed re-ask keeps the last rows.
+ */
+export function useWaiting(everyMs = 15_000, want: { attention?: boolean } = {}): { gates: Gate[] | null; gatesError: string; attention: AttentionItem[] | null; attentionError: string } {
+  const inbox = useResource("/api/approvals", inboxOf, { pollMs: everyMs });
+  const queue = useResource(want.attention === false ? null : "/api/attention", attentionListOf, { pollMs: everyMs });
+  const attention = useMemo(() => (queue.data ? orderAttention(queue.data.items) : null), [queue.data]);
+  return { gates: inbox.data?.pending ?? null, gatesError: inbox.error?.text ?? "", attention, attentionError: queue.error?.text ?? "" };
 }
 
 /* ═══════════════════ the run ledger, for a drill-down ═══════════════════ */
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** `GET /api/runs`, read once when a drill-down that lists runs opens: the rows, or the ledger's own words when it could not be read. */
 export function useRunLedger(): { runs: RunRow[] | null; error: string } {
@@ -289,7 +247,8 @@ export interface Need {
   run: string;
 }
 
-const NEED_TONE: Record<AttentionItem["kind"], Tone> = {
+/** By the kind as the service names it: the wave 2 kinds are read before AttentionKind names them (lib/api/l5.ts). */
+const NEED_TONE: Record<string, Tone> = {
   gate: "warn",
   run: "err",
   fleet: "warn",
@@ -306,8 +265,11 @@ const NEED_TONE: Record<AttentionItem["kind"], Tone> = {
   rollback: "warn",
   policy_rollback: "err",
   attestation: "warn",
-  injection: "err",
   retrieval: "warn",
+  alert: "err",
+  review: "warn",
+  approval_request: "warn",
+  delivery: "err",
 };
 
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);

@@ -260,8 +260,9 @@ describe("GET /api/runs/{id}/tree", () => {
     expect(text).toContain("$0 · 0 tokens · 2 tool calls with 6 under it: $0.0039 · 1.2k tokens · 3 refusals in the runs list: $0.00035 · 110 tokens · 2 tool calls · 2 refusals");
     // A record whose row says what its own figures say is not repeated.
     expect(text.match(/in the runs list:/g)).toHaveLength(1);
-    expect(text).toContain("Rolled up to the orchestrator · as the runs list shows them $0.0039 · 1.2k tokens · 3 tool calls · 3 refusals 3 refusals: 2 in sub-runs, 1 in a child run");
-    expect(html).toContain(`title="${t.how}"`.replace(/'/g, "&#x27;"));
+    expect(text).toContain("Rolled up to the orchestrator $0.0039 · 1.2k tokens · 3 tool calls · 3 refusals 3 refusals: 2 in sub-runs, 1 in a child run");
+    // The service's "how" prose is kept in the API and not drawn (no walls of text, 2026-11-26).
+    expect(html).not.toContain(t.how.slice(0, 60).replace(/'/g, "&#x27;"));
     expect(text).toContain("delegation: records.write is granted by this agent's spec");
     expect(hrefs(html).sort()).toEqual([ROOT, CHILD, SDK, EXT].map((r) => `/runs?id=${r}`).sort());
   });
@@ -272,7 +273,7 @@ describe("GET /api/runs/{id}/tree", () => {
     expect([t.root, t.asked, t.count]).toEqual([ROOT, SDK, 7]);
     expect(treeRows(t).filter((r) => r.asked).map((r) => r.node.run)).toEqual([SDK]);
     const text = textOf(renderToStaticMarkup(createElement(RunTreeBody, { tree: t })));
-    expect(text).toContain(`This run is part of a larger tree: the orchestrator is triage · ${ROOT} (this one sits 2 levels below it).`);
+    expect(text).toContain(`Orchestrator: triage · ${ROOT} · this run is 2 levels below`);
     expect(text).toContain("this run");
   });
 
@@ -286,9 +287,9 @@ describe("GET /api/runs/{id}/tree", () => {
       [SDK, "run", CHILD, 1],
     ]);
     const e403 = await refused(l7.getRunTree(ROOT));
-    expect([e403.status, e403.message]).toEqual([403, 'this key is scoped to "vetting"']);
+    expect([e403.status, e403.message]).toEqual([403, `this key is scoped to "vetting" (403 from GET /api/runs/${ROOT}/tree)`]);
     const e404 = await refused(l7.getRunTree("no-such-run"));
-    expect([e404.status, e404.message]).toEqual([404, 'no run "no-such-run"']);
+    expect([e404.status, e404.message]).toEqual([404, 'no run "no-such-run" (404 from GET /api/runs/no-such-run/tree)']);
   });
 
   it("in flight, then killed: what a kill reaches, and the sub-run killed on its parent's cancel", async () => {
@@ -346,13 +347,13 @@ describe("POST /api/runs/{id}/kill reaches the tree", () => {
       ["queue", ["5ece12c5-3a85-40e3-becf-5a6b04905fc8"]],
     ]);
     expect(killSummary(r)).toBe(
-      "Kill requested by Asha Rao: the run stopped here; 1 sub-run on its cancel, 1 worker run on its next heartbeat, 2 SDK runs on their next control poll, 1 queued job dead-lettered.",
+      "Kill requested by Asha Rao: the run stopped at once; 1 sub-run on its cancel, 1 worker run on its next heartbeat, 2 SDK runs on their next control poll, 1 queued job dead-lettered.",
     );
     // The receipt the Runs page shows: every run reached, how, and a link only for a record.
     const html = renderToStaticMarkup(createElement(KillReceiptView, { receipt: r }));
     const text = textOf(html);
-    expect(text).toContain("Kill reached 6");
-    for (const s of ["an in-process sub-run, stopped with the run it runs in", "a queued child job: dead-lettered, so it never starts", "an attached agent's run: its SDK takes the kill on its next control poll", "a worker's run: the kill waits on its row and lands on its next heartbeat", "job 5ece12c5-3a85-40e3-becf-5a6b04905fc8", "reason: runaway tree", "dead-lettered, now failed"]) expect(text, s).toContain(s);
+    expect(text).toContain("Kill requested");
+    for (const s of ["stopped with its parent run", "dead-lettered, never starts", "its SDK takes the kill on its next poll", "its worker stops it at the next step", "job 5ece12c5-3a85-40e3-becf-5a6b04905fc8", "reason: runaway tree", "dead-lettered, now failed"]) expect(text, s).toContain(s);
     // The first kill of a tree stops nothing twice: nothing was already stopping.
     expect([r.already, r.reached.every((x) => x.kill === null)]).toEqual([[], true]);
     expect(hrefs(html).sort()).toEqual([KROOT, "vendor-desk-k1", "vendor-desk-k2", "vetting-2026-10-21T11-41-14-b6fec2"].map((x) => `/runs?id=${x}`).sort());
@@ -362,7 +363,7 @@ describe("POST /api/runs/{id}/kill reaches the tree", () => {
     serve("kill_again_already_409");
     const e = await refused(l7.killRun(KROOT, "again"));
     const refusal = l7.killRefusalOf(e);
-    expect(refusal?.error).toBe(`run "${KROOT}" was already killed by Asha Rao (runaway tree) and stops at its next checkpoint; 3 more runs in its tree are stopping on an earlier kill too`);
+    expect(refusal?.error).toBe(`run "${KROOT}" was already killed by Asha Rao (runaway tree) and stops at its next checkpoint; 3 more runs in its tree are stopping on an earlier kill too (409 from POST /api/runs/${KROOT}/kill)`);
     expect(refusal?.already.map((x) => [x.run, x.kind, x.delivery, x.state, x.kill?.reason, x.kill?.by])).toEqual([
       [KROOT, "run", "in-process", "running", "runaway tree", "Asha Rao"],
       ["casework-sub-0652fb2dd3", "sub_run", "shared-cancel", "running", "runaway tree", "Asha Rao"],
@@ -371,7 +372,7 @@ describe("POST /api/runs/{id}/kill reaches the tree", () => {
       ["vendor-desk-k2", "run", "sdk", "running", "runaway tree", "Asha Rao"],
     ]);
     expect(alreadySummary(refusal!)).toBe(
-      "Already being stopped: an earlier kill by Asha Rao (runaway tree) reached 4 runs and 1 sub-run in this tree, still stopping at their next checkpoint. Nothing new to reach, so nothing was sent again.",
+      "An earlier kill by Asha Rao (runaway tree) is stopping 4 runs and 1 sub-run; nothing sent again.",
     );
     const html = renderToStaticMarkup(createElement(KillAlreadyView, { refusal: refusal! }));
     const text = textOf(html);
@@ -391,19 +392,19 @@ describe("POST /api/runs/{id}/kill reaches the tree", () => {
       ["vendor-desk-k2", "sdk", "runaway tree"],
     ]);
     expect(killSummary(r)).toBe(
-      "The run itself had already ended (killed); the kill by Asha Rao reached what it set off: 1 SDK run on its next control poll. 3 more are already stopping on an earlier kill by Asha Rao (runaway tree), and were not sent another.",
+      "Run already killed; the kill by Asha Rao reached what it set off: 1 SDK run on its next control poll. 3 more already stopping on an earlier kill by Asha Rao (runaway tree).",
     );
     expect(r.already.map(reachedStateText)).toEqual(["still running", "still running", "still running"]);
     const text = textOf(renderToStaticMarkup(createElement(KillReceiptView, { receipt: r })));
-    for (const s of ["Kill reached 1", "Already stopping on an earlier kill, not sent another", "vendor-desk-k3", "stopping on the kill by Asha Rao (runaway tree)"]) expect(text, s).toContain(s);
+    for (const s of ["Kill requested", "Already stopping on an earlier kill", "vendor-desk-k3", "stopping on the kill by Asha Rao (runaway tree)"]) expect(text, s).toContain(s);
   });
 
   it("once nothing is in flight: 409 with nothing already stopping, the backend's own sentence", async () => {
     serve("kill_409");
     const e = await refused(l7.killRun(KROOT, "third"));
     const refusal = l7.killRefusalOf(e);
-    expect(refusal).toEqual({ error: `run "${KROOT}" is killed, not in flight`, already: [] });
-    expect(alreadySummary(refusal!)).toBe(`run "${KROOT}" is killed, not in flight`);
+    expect(refusal).toEqual({ error: `run "${KROOT}" is killed, not in flight (409 from POST /api/runs/${KROOT}/kill)`, already: [] });
+    expect(alreadySummary(refusal!)).toBe(`run "${KROOT}" is killed, not in flight (409 from POST /api/runs/${KROOT}/kill)`);
   });
 
   it("a worker's run: delivered on its heartbeat, with its child by parent link", async () => {
@@ -416,7 +417,7 @@ describe("POST /api/runs/{id}/kill reaches the tree", () => {
         ["vetting-2026-10-21T11-41-14-6f9c1a", "worker", 1],
       ],
     ]);
-    expect(killSummary(r)).toBe("Kill requested by Asha Rao: the run on its worker's next heartbeat; 1 worker run on its next heartbeat.");
+    expect(killSummary(r)).toBe("Kill requested by Asha Rao: the run stops at its next step; 1 worker run on its next heartbeat.");
   });
 });
 
@@ -427,7 +428,7 @@ describe("429 where runs and triggers start", () => {
     expect([response.status, response.headers.get("retry-after")]).toEqual([429, "60"]);
     const rl = l7.rateLimitOf(response.status, error, response.headers.get("retry-after"));
     expect(rl).toEqual({
-      error: "rate limit: 2 runs started for tiny in the last minute, 2 allowed (run_starts_per_minute); retry in 60s",
+      error: "rate limit: 2 runs started for tiny in the last minute, 2 allowed (run_starts_per_minute); retry in 60s (429)",
       scope: "agent",
       limit: "run_starts_per_minute",
       used: 2,
@@ -539,7 +540,7 @@ describe("GET /api/dependencies", () => {
   it("a bad window is a 400 naming the field; a scoped key sees its agent's neighbourhood", async () => {
     serve("deps_400", "deps_scoped");
     const e = await refused(l7.getDependencies("7 days"));
-    expect([e.status, e.field, e.message]).toEqual([400, "window", "window is a number and a unit: 30m, 24h, 7d"]);
+    expect([e.status, e.field, e.message]).toEqual([400, "window", "window is a number and a unit: 30m, 24h, 7d (400 from GET /api/dependencies)"]);
     const scoped = await l7.getDependencies();
     expect(scoped.nodes.map((n) => n.id)).toEqual(["agent:alpha", "agent:beta", "model:gpt-4o", "tool:casedesk.lookup"]);
   });
@@ -604,19 +605,19 @@ describe("GET /api/dependencies/{node}/blast-radius", () => {
     // Raw, %2F-encoded and by its bare name, the backend answers the same.
     for (const name of ["blast_slash_raw", "blast_slash_bare_encoded"]) expect((fx(name).body as { node: { id: string } }).node.id, name).toBe("model:meta/llama-3-70b");
     const e = await refused(l7.getBlastRadius("model:meta/nothing"));
-    expect([e.status, e.message]).toEqual([404, 'no node "model:meta/nothing" in the dependency map; ids are <kind>:<name>, e.g. tool:casedesk.lookup']);
+    expect([e.status, e.message]).toEqual([404, 'no node "model:meta/nothing" in the dependency map; ids are <kind>:<name>, e.g. tool:casedesk.lookup (404 from GET /api/dependencies/model%3Ameta/nothing/blast-radius)']);
     expect(calls[1].url).toBe("/api/dependencies/model%3Ameta/nothing/blast-radius?window=7d");
   });
 
   it("refusals: 404, 409 with its candidates, 403 for a key scoped to one agent", async () => {
     serve("blast_404", "blast_409", "blast_scoped_403");
     const e404 = await refused(l7.getBlastRadius("tool:nothing"));
-    expect(blastRefusalText(e404.status, e404.message)).toBe('no node "tool:nothing" in the dependency map; ids are <kind>:<name>, e.g. tool:casedesk.lookup. The map may have moved since it was read; read it again.');
+    expect(blastRefusalText(e404.status, e404.message)).toBe('no node "tool:nothing" in the dependency map; ids are <kind>:<name>, e.g. tool:casedesk.lookup (404 from GET /api/dependencies/tool%3Anothing/blast-radius); read the map again.');
     const e409 = await refused(l7.getBlastRadius("casedesk"));
     expect([e409.status, l7.candidatesOf(e409)]).toEqual([409, ["agent:casedesk", "server:casedesk"]]);
     const e403 = await refused(l7.getBlastRadius("server:casedesk"));
-    expect(e403.message).toBe('this key is scoped to "alpha"; the blast radius reaches every agent');
-    expect(blastRefusalText(403, e403.message)).toMatch(/^A blast radius reaches every agent, so a key scoped to one agent cannot ask for it\./);
+    expect(e403.message).toBe('this key is scoped to "alpha"; the blast radius reaches every agent (403 from GET /api/dependencies/server%3Acasedesk/blast-radius)');
+    expect(blastRefusalText(403, e403.message)).toBe("A key scoped to one agent cannot read a blast radius.");
   });
 });
 
@@ -680,7 +681,7 @@ describe("GET /api/drift", () => {
     const one = await l7.getDrift("scribe");
     expect([calls[0].url, one.agents.map((a) => a.agent)]).toEqual(["/api/drift?agent=scribe", ["scribe"]]);
     const e = await refused(l7.getDrift("Not An Id"));
-    expect([e.status, e.field, e.message]).toEqual([400, "agent", "agent must be an agent id"]);
+    expect([e.status, e.field, e.message]).toEqual([400, "agent", "agent must be an agent id (400 from GET /api/drift)"]);
   });
 });
 
@@ -719,12 +720,16 @@ describe("GET /api/attention: drift, the guardian and side channels", () => {
     const triage = by("drift:triage");
     // First seen three hours before the reading (the backend keeps the sighting on its `drift_seen` row).
     expect([triage.since, triage.data?.first_seen, driftFirstSeen(triage)]).toEqual(["2026-10-21T08:41:14.274Z", "2026-10-21T08:41:14.274Z", "2026-10-21T08:41:14.274Z"]);
-    expect([Math.round(triage.age_s / 60), triage.rank, l5.rankOf(triage.severity, triage.age_s)]).toEqual([180, 5.63, 5.63]);
+    expect([Math.round(triage.age_s / 60), triage.rank]).toEqual([180, 5.63]);
+    // The recorded rank came from a backend whose rule was "severity × (1 + min(h, 48) / 24)" (the fixture's `how`).
+    // Today's service ranks "severity + min(h, 48) / 49" (agentfactory/control/attention.py), and rankOf, used only for
+    // a row that carries no rank, follows the service of today: 5 + 3.0002 / 49.
+    expect(l5.rankOf(triage.severity, triage.age_s)).toBe(5.0612);
     // One seen for the first time at this reading is new.
     expect([by("drift:intake").age_s, by("drift:intake").rank]).toEqual([0, 5]);
     // The window is still the window: the last day before the reading.
     expect(String((triage.data?.recent as { since: string }).since) > triage.since).toBe(false);
-    expect(textOf(renderToStaticMarkup(createElement(AttentionLinks, { item: triage })))).toBe("drifting since first seen 2026-10-21 08:41:14 UTC");
+    expect(textOf(renderToStaticMarkup(createElement(AttentionLinks, { item: triage })))).toBe("drifting since first seen 21 Oct 2026, 08:41 UTC");
     expect([driftFirstSeen(by("refusal:intake-refused-1")), driftFirstSeen({ kind: "drift", data: null })]).toEqual([null, null]);
   });
 

@@ -168,7 +168,7 @@ describe("rollback and retirement", () => {
 
 describe("drafts", () => {
   it("what a save did; the version the builder edits; the banner over a draft", () => {
-    expect(savedLine({ draft: true, version: 4 }, null)).toBe("Saved version 4 as a draft. Production keeps running the deployed version until a deploy.");
+    expect(savedLine({ draft: true, version: 4 }, null)).toBe("Saved version 4 as a draft; production still runs the deployed version.");
     expect(gatedSaveLine({ draft: false, version: 1 })).toBe("Version 1 is saved, and is what runs until the agent's first deploy passes the gate.");
     expect([draftToLoad({ version: 2, spec_version: 1 }), draftToLoad({ version: 2, spec_version: 2 }), draftToLoad({ version: null, spec_version: null }), draftToLoad({ version: 3 })]).toEqual([2, null, null, 3]);
     expect([draftBanner({ version: 2, deployed_version: 2 }), draftBanner({ version: 2, deployed_version: null })]).toEqual(["", ""]);
@@ -346,8 +346,8 @@ describe("a guardian note in the journal", () => {
 describe("a job's taint and its cancel, a peer's answer", () => {
   it("a taint's parts and its sentence; a job in a line", () => {
     expect([taintOf(null), taintOf(" "), taintOf("upload")]).toEqual([null, null, { source: "upload", kind: "upload", from: "" }]);
-    expect(taintLine(taintOf("a2a:")!)).toBe("Untrusted input: an A2A task (taint a2a:). Its input is marked tainted, so a sink it reaches is gated as any outside text is.");
-    expect(taintLine(taintOf("upload")!)).toBe("Untrusted input (taint upload): a sink it reaches is gated as any outside text is.");
+    expect(taintLine(taintOf("a2a:")!)).toBe("Untrusted input: an A2A task (taint a2a:).");
+    expect(taintLine(taintOf("upload")!)).toBe("Untrusted input (taint upload).");
     expect(jobLine({ status: "failed", source: "api", attempts: 3, max_attempts: 3, error: "boom", dead: true, taint: "x:y" })).toBe("dead letters · from api · attempt 3 of 3 · boom · tainted (x:y)");
     expect(JOB_STATUS_META.cancelled.means).toMatch(/retired/);
   });

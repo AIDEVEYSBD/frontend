@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTHZ, call, classify, doorUrl, grantBody, readDecision, readDecisionPage, readGrant, readMe, readReviews, readScopeTree, readUser, readUserDetail, readUsers } from "@/lib/api/access-ui";
 import { endOfDay, flatten, grantLive, grantProblems, grantState, scopeForest, scopePath } from "@/components/access/logic";
 
+/** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
+const JSON_TYPE = { "content-type": "application/json" };
+
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const DAY = 86_400_000;
 const iso = (offsetDays: number) => new Date(NOW + offsetDays * DAY).toISOString();
@@ -35,8 +38,10 @@ describe("classify", () => {
   it("reads the router's own 404 as not served", () => {
     expect(classify(404, { error: "this service has no address GET /api/authz/users" }, door)).toEqual({ state: "unavailable", method: "GET", path: "/api/authz/users", status: 404 });
   });
-  it("reads FastAPI's default 404 body as not served", () => {
-    expect(classify(404, { detail: "Not Found" }, door)?.state).toBe("unavailable");
+  // W-access-ui-18 (c): Saros's router always writes its "no address" sentence (api/app.py), so a bare FastAPI 404 is
+  // not the router: it reads as an error naming its status, the shell's rule for the whole console.
+  it("reads a bare FastAPI 404 as an error naming its status, not as not served", () => {
+    expect(classify(404, { detail: "Not Found" }, door)).toEqual({ state: "error", status: 404, message: "the service did not answer GET /api/authz/users (404)", body: { detail: "Not Found" } });
   });
   it("reads 501 as not served", () => {
     expect(classify(501, { error: "not built", phase: 9 }, door)?.state).toBe("unavailable");
@@ -45,15 +50,20 @@ describe("classify", () => {
     expect(classify(405, { error: "/api/authz/grants does not take POST" }, AUTHZ.grantCreate)?.state).toBe("unavailable");
   });
   it("reads a record-level 404 as an error with the service's sentence", () => {
-    expect(classify(404, { error: "no grant 9" }, AUTHZ.grantRevoke)).toEqual({ state: "error", status: 404, message: "no grant 9 (404 from POST /api/authz/grants/{id}/revoke)" });
+    expect(classify(404, { error: "no grant 9" }, AUTHZ.grantRevoke)).toEqual({ state: "error", status: 404, message: "no grant 9 (404 from POST /api/authz/grants/{id}/revoke)", body: { error: "no grant 9" } });
   });
   it("reads refusals (403 self-grant, 409 last admin) as errors with the reason, never as unavailable", () => {
     const self = classify(403, { error: "you cannot grant to yourself" }, AUTHZ.grantCreate);
-    expect(self).toEqual({ state: "error", status: 403, message: "you cannot grant to yourself (403 from POST /api/authz/grants)" });
+    expect(self).toEqual({ state: "error", status: 403, message: "you cannot grant to yourself (403 from POST /api/authz/grants)", body: { error: "you cannot grant to yourself" } });
     expect(classify(409, { error: "the last live global platform_admin grant" }, AUTHZ.grantRevoke)?.state).toBe("error");
   });
-  it("names the status when the body has no sentence", () => {
-    expect(classify(500, "<html>", door)).toEqual({ state: "error", status: 500, message: "the service did not answer GET /api/authz/users (500)" });
+  it("names the status when Saros answered without a sentence", () => {
+    expect(classify(500, { request_id: "r1" }, door)).toEqual({ state: "error", status: 500, message: "the service did not answer GET /api/authz/users (500)", body: { request_id: "r1" } });
+  });
+  // W-access-ui-18 (d): an answer with none of Saros's error shape (a proxy's page, an empty 405) was refused on the way.
+  it("reads an answer without Saros's error shape as refused before reaching Saros", () => {
+    expect(classify(500, "<html>", door)).toEqual({ state: "error", status: 500, message: "Refused before reaching Saros (status 500) on GET /api/authz/users." });
+    expect(classify(405, "", AUTHZ.grantCreate)).toEqual({ state: "error", status: 405, message: "Refused before reaching Saros (status 405) on POST /api/authz/grants." });
   });
   it("passes a success", () => {
     expect(classify(201, {}, door)).toBeNull();
@@ -69,7 +79,7 @@ describe("doorUrl", () => {
 
 describe("call", () => {
   afterEach(() => vi.unstubAllGlobals());
-  const answer = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status })));
+  const answer = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: typeof body === "string" ? { "content-type": "text/html" } : JSON_TYPE })));
   it("maps a served answer", async () => {
     answer(200, { users: [{ id: "u1", email: "a@example.com", name: "A", state: "active" }] });
     const r = await readUsers();
@@ -96,14 +106,14 @@ describe("call", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.startsWith("/api/authz/scope-types") ? new Response(JSON.stringify({ types: [{ name: "country" }] })) : new Response(JSON.stringify({ error: "this service has no address GET /api/authz/scopes" }), { status: 404 }),
+        url.startsWith("/api/authz/scope-types") ? new Response(JSON.stringify({ types: [{ name: "country" }] }), { headers: JSON_TYPE }) : new Response(JSON.stringify({ error: "this service has no address GET /api/authz/scopes" }), { status: 404, headers: JSON_TYPE }),
       ),
     );
     const r = await readScopeTree();
     expect(r.state === "unavailable" && r.path).toBe("/api/authz/scopes");
   });
   it("sends the request body as JSON", async () => {
-    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(GRANT), { status: 201 }));
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(GRANT), { status: 201, headers: JSON_TYPE }));
     vi.stubGlobal("fetch", f);
     await call("grantCreate", readGrant, { body: { a: 1 } });
     expect(f.mock.calls[0][1]?.method).toBe("POST");

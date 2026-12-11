@@ -5,7 +5,9 @@ import { Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { Pick } from "./select";
 import { soon } from "@/lib/soon";
-import { listJobs, type JobList, type JobQuery, type JobView } from "@/lib/api/l2";
+import type { JobList, JobQuery, JobView } from "@/lib/api/l2";
+import { doorUrl, readDoor, type Read } from "@/lib/api/access-ui";
+import { NotAvailable } from "./access/parts";
 import { JOB_STATUSES, JOB_STATUS_META, canaryArmOf, taintOf } from "@/lib/queue";
 import { whenText } from "@/lib/lifecycle";
 
@@ -17,8 +19,21 @@ import { whenText } from "@/lib/lifecycle";
  * an error; a dead letter says it failed for good; a shadow job says which
  * production job it mirrors; a job claimed while a canary stood says which
  * arm it ran on; a job an A2A caller sent says its input is untrusted. Read
- * through the generated client (lib/api/l2.ts listJobs).
+ * through the access data layer (`readJobs`): no route serves the queue's jobs
+ * on the rebuilt service yet (REQ-385), and its no-address 404 reads as not
+ * available, with no polling, never as an error.
  */
+
+const JOBS = "/api/queue/jobs";
+
+/** `GET /api/queue/jobs`: the newest jobs matching the query, or why there are none to show. */
+export function readJobs(query: JobQuery = {}): Promise<Read<JobList>> {
+  return readDoor(JOBS, doorUrl({ method: "GET", path: JOBS }, {}, { status: query.status, agent: query.agent, limit: query.limit }), (b) => {
+    const d = (b ?? {}) as { jobs?: JobView[]; count?: number };
+    if (!Array.isArray(d.jobs)) throw new Error("no jobs list");
+    return { jobs: d.jobs, count: typeof d.count === "number" ? d.count : d.jobs.length };
+  });
+}
 
 const TONE: Record<string, "warn" | "run" | "ok" | "err" | "neutral"> = { warn: "warn", run: "run", ok: "ok", err: "err", neutral: "neutral" };
 
@@ -130,31 +145,37 @@ export function JobsListView({ jobs, onOpen }: { jobs: JobView[]; onOpen?: (job:
   );
 }
 
-/** The jobs list with its filters, re-read on each change and every `everyMs`. */
+/** The jobs read's state as the list shows it: reading, not available, the error, or the jobs. */
+export function JobsAnswer({ read, onOpen }: { read: Read<JobList> | null; onOpen?: (job: JobView) => void }) {
+  if (!read) return <p className="px-3 pb-2 text-[11px] text-faint">Reading the jobs…</p>;
+  if (read.state === "unavailable") return <div className="px-3 pb-2"><NotAvailable read={read} compact /></div>;
+  if (read.state === "error") return <p className="px-3 pb-2 text-[11px] text-err">{read.message}</p>;
+  return <JobsListView jobs={read.data.jobs} onOpen={onOpen} />;
+}
+
+/** The jobs list with its filters, re-read on each change and every `everyMs` while the service serves it. */
 export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs?: number }) {
   const [status, setStatus] = useState<string>("");
   const [agent, setAgent] = useState("");
-  const [list, setList] = useState<JobList | null>(null);
-  const [error, setError] = useState("");
+  const [read, setRead] = useState<Read<JobList> | null>(null);
+  const list = read?.state === "ok" ? read.data : null;
   /** The job open in a modal: drawn from the latest read while the list still holds it, else as it was last read. */
   const [opened, setOpened] = useState<JobView | null>(null);
   const shown = opened ? (list?.jobs.find((j) => j.job === opened.job) ?? opened) : null;
   const load = useCallback(async () => {
-    try {
-      const q: JobQuery = { limit: 50 };
-      if (status) q.status = status as JobQuery["status"];
-      if (agent) q.agent = agent;
-      setList(await listJobs(q));
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    const q: JobQuery = { limit: 50 };
+    if (status) q.status = status as JobQuery["status"];
+    if (agent) q.agent = agent;
+    setRead(await readJobs(q));
   }, [status, agent]);
   useEffect(() => soon(load), [load]);
+  const unserved = read?.state === "unavailable";
   useEffect(() => {
+    // A door the service does not serve is not asked again every few seconds.
+    if (unserved) return;
     const id = setInterval(() => void load(), everyMs);
     return () => clearInterval(id);
-  }, [load, everyMs]);
+  }, [load, everyMs, unserved]);
   return (
     <div className="flex flex-col border-t border-line">
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2 pb-1.5">
@@ -166,9 +187,10 @@ export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs
               key={s || "all"}
               type="button"
               onClick={() => setStatus(s)}
+              disabled={unserved}
               aria-pressed={status === s}
               title={s ? JOB_STATUS_META[s as keyof typeof JOB_STATUS_META]?.means : "every status"}
-              className={`focusable cursor-pointer rounded-sm border px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors max-sm:min-h-8 max-sm:px-2.5 ${status === s ? "border-transparent bg-ink text-on-ink" : "border-line bg-surface text-dim hover:bg-raise hover:text-fg"}`}
+              className={`focusable cursor-pointer rounded-sm border px-1.5 disabled:cursor-not-allowed disabled:opacity-50 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors max-sm:min-h-8 max-sm:px-2.5 ${status === s ? "border-transparent bg-ink text-on-ink" : "border-line bg-surface text-dim hover:bg-raise hover:text-fg"}`}
             >
               {s ? (JOB_STATUS_META[s as keyof typeof JOB_STATUS_META]?.label ?? s) : "all"}
             </button>
@@ -176,12 +198,11 @@ export function JobsList({ agents, everyMs = 8000 }: { agents: string[]; everyMs
         </span>
         {agents.length > 0 && (
           <div className="w-36">
-            <Pick value={agent} onChange={setAgent} options={[{ value: "", label: "every agent" }, ...agents.map((a) => ({ value: a, label: a }))]} />
+            <Pick value={agent} onChange={setAgent} disabled={unserved} options={[{ value: "", label: "every agent" }, ...agents.map((a) => ({ value: a, label: a }))]} />
           </div>
         )}
       </div>
-      {error && <p className="px-3 pb-2 text-[11px] text-err">{error}</p>}
-      {list ? <JobsListView jobs={list.jobs} onOpen={setOpened} /> : !error && <p className="px-3 pb-2 text-[11px] text-faint">Reading the jobs…</p>}
+      <JobsAnswer read={read} onOpen={setOpened} />
       {shown && <JobModal job={shown} onClose={() => setOpened(null)} />}
     </div>
   );

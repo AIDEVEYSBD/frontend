@@ -77,6 +77,35 @@ export function refLabel(v: unknown, display: string | null): string | null {
   return null;
 }
 
+/**
+ * Why a table offers no write, in one line, or null when it offers some. Only a session that lacks `iam` is told it
+ * lacks `iam` (unknown counts as lacking it); a holder reads that the service keeps these rows itself (`machines`).
+ */
+export function readOnlyLine(t: EditorTable, holdsIam: boolean | null): string | null {
+  if (writable(t)) return null;
+  return holdsIam ? "Read only: the service keeps these rows itself." : "Read only: changing access data needs the iam permission.";
+}
+
+/** A `once` column already holding a value: set once, never changed here (the service answers 409 `link_set`). */
+export const SET_ONCE = "Set once: a link already set cannot be changed here.";
+export function onceLocked(col: { once?: boolean }, v: unknown): boolean {
+  return col.once === true && v !== null && v !== undefined && v !== "";
+}
+
+/**
+ * Whether the grid offers a sort on a column: the service's `sortable` flag when it sends one; otherwise the client rule
+ * (custom fields are descriptive, kept in `attributes`, and the rows door sorts by columns only).
+ */
+export function sortable(col: { name: string; sortable?: boolean | null }): boolean {
+  return typeof col.sortable === "boolean" ? col.sortable : !isFieldColumn(col.name);
+}
+export const NOT_SORTABLE = "not sortable";
+
+/** What an empty cell says: a null `retired_at` means not retired; anything else is empty. */
+export function emptyText(colName: string): string {
+  return colName === "retired_at" ? "not retired" : "empty";
+}
+
 /** A cell as text on screen; empty for a value the row does not have. */
 export function formatCell(v: unknown, type: string): string {
   if (v === null || v === undefined || v === "") return "";
@@ -232,6 +261,8 @@ export function fieldColumn(f: CustomField, editable: boolean, creatable: boolea
     required: f.required,
     reference: null,
     choices: f.choices ? f.choices.map((c) => ({ value: c, label: c })) : null,
+    once: false,
+    sortable: false,
   };
 }
 

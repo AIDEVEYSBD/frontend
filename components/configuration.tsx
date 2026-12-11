@@ -1,7 +1,8 @@
 "use client";
-import { ask, type Answer } from "@/lib/api/pending";
-import { errorText } from "@/lib/api/client";
-import { Failure, AnswerFailure, NotBuiltValue } from "./pending";
+import { getJson, isAbort, type ApiError } from "@/lib/api/client";
+import { useResource } from "@/components/shell/resource";
+import { DataState } from "@/components/shell/states";
+import { Failure, NotBuiltValue } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 
 import { VertexDetected, useVertex } from "./vertex-detected";
@@ -46,11 +47,14 @@ import { peerCounts } from "@/lib/peers";
  * deployment with no workflow shows no connection, and a read that fails
  * shows an error and no rows.
  *
- * The panels sit on five tabs (TABS below; the tab row is the
+ * The panels sit on seven tabs (TABS below; the tab row is the
  * `configuration` group of lib/page-groups.ts, drawn by GroupHeader), and
- * the address carries the open one as `?tab=`. Every tab stays mounted, so
- * a panel keeps what it read, and a form half filled in, while another tab
- * is looked at; only the open tab is shown.
+ * the address carries the open one as `?tab=`. Only the open tab is mounted,
+ * and each read belongs to the tab whose panels show it: a tab asks the
+ * service only for what it draws (contracts/11 P8: six requests or fewer on
+ * a first load, the frame's own included). An address with no `?tab=` mounts
+ * no tab until the browser has read the panel after `#`, so /peers
+ * (`/configuration#peers`) never reads the Models tab on its way to Peers.
  *
  * Most panels are read. Four are where their subject is managed, and each
  * reads and writes its own door: Providers and Models (components/
@@ -179,14 +183,19 @@ function registeredToolOf(v: unknown): RegisteredTool | null {
   };
 }
 
-type TabId = "models" | "tools" | "connections" | "access" | "deployment";
+type TabId = "providers" | "models" | "tools" | "connections" | "sources" | "access" | "deployment";
 
-/** The five tabs: the panels each holds, in order, and one short line on it. The row itself, with each tab's label and address, is in lib/page-groups.ts. */
+/** The seven tabs: the panels each holds, in order, and one short line on it. The row itself, with each tab's label and address, is in lib/page-groups.ts. */
 const TABS: { id: TabId; panels: string[]; about: string }[] = [
   {
+    id: "providers",
+    panels: ["vertex", "model-connections", "providers"],
+    about: "Where model calls go: connections, providers, and what Vertex AI shows this deployment.",
+  },
+  {
     id: "models",
-    panels: ["vertex", "model-connections", "providers", "models"],
-    about: "Model endpoints, the models teams may pick, and their prices.",
+    panels: ["models"],
+    about: "The models teams may pick, with tier, price, data clearance and fallbacks.",
   },
   {
     id: "tools",
@@ -194,9 +203,15 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
     about: "Tool servers, the tools workflows hold, and this deployment's MCP server.",
   },
   {
+    // The attached-agent register on its own (Workloads › Attached agents); sources, peers and allowed hosts are the next tab.
     id: "connections",
-    panels: ["sources", "peers", "agents", "egress"],
-    about: "Sources, peers, attached agents and allowed hosts.",
+    panels: ["agents"],
+    about: "Agents built elsewhere and attached over the SDK or A2A.",
+  },
+  {
+    id: "sources",
+    panels: ["sources", "peers", "egress"],
+    about: "Connected sources, peers and allowed hosts.",
   },
   {
     id: "access",
@@ -235,6 +250,15 @@ const TITLES: Record<string, string> = {
 function tabOf(panel: string): TabId {
   return TABS.find((t) => t.panels.includes(panel))?.id ?? "models";
 }
+
+/** The tabs that draw the configuration record (`GET /api/configuration`); the others never ask for it. */
+const RECORD_TABS = new Set<TabId>(["tools", "sources", "access", "deployment"]);
+
+/** The platform's own MCP server, as `GET /api/mcp/server` describes it. */
+type McpDescription = { endpoint: string; transport: string; auth: string; tools: { name: string; description: string; action: boolean }[]; client: Record<string, unknown> };
+
+/** What a tab's own reads add to the assistant's page facts: lifted from the tab while it is open, "not read on this tab" otherwise. */
+type TabFacts = { registry?: ReturnType<typeof useMcp>; peers?: ReturnType<typeof usePeers>; mcp?: McpDescription | null; vertexShown?: boolean };
 
 /** What an address names after `#`: the element to bring into view, and the panel that holds it. A row of Peers is `peer-<id>`. */
 function hashTarget(): { id: string; panel: string } | null {
@@ -325,31 +349,36 @@ export function Configuration() {
 function ConfigurationTabs() {
   const params = useSearchParams();
   const asked = params.get("tab");
-  const tab: TabId = TABS.find((t) => t.id === asked)?.id ?? "models";
+  const named = TABS.find((t) => t.id === asked)?.id ?? null;
+  /** With no `?tab=`, the tab the panel after `#` names, read in the browser; null until then (no tab is mounted). */
+  const [fromHash, setFromHash] = useState<TabId | null>(null);
+  const tab: TabId | null = named ?? fromHash;
   const [data, setData] = useState<Data | null>(null);
   /** Why the configuration record was not read, when it was not: shown with its status and address. */
   const [failed, setFailed] = useState("");
   const [agent, setAgent] = useState<string>("");
   const [q, setQ] = useState("");
-  /** The platform's own MCP server description (GET /api/mcp/server), as asked; null until it answers. */
-  const [mcpAnswer, setMcpAnswer] = useState<Answer<unknown> | null>(null);
-  const [mcp, setMcp] = useState<{ endpoint: string; transport: string; auth: string; tools: { name: string; description: string; action: boolean }[]; client: Record<string, unknown> } | null>(null);
+  /** What the open tab's own reads (tool servers, peers, the MCP description, Vertex AI) give the page facts. */
+  const [facts, setFacts] = useState<TabFacts>({});
+  /** The tabs' panels hand their reads up through these; stable, so a panel's effect runs only when its read changes. */
+  const lift = useMemo(
+    () => ({
+      registry: (registry: ReturnType<typeof useMcp>) => setFacts((f) => ({ ...f, registry })),
+      peers: (peers: ReturnType<typeof usePeers>) => setFacts((f) => ({ ...f, peers })),
+      mcp: (mcp: McpDescription | null) => setFacts((f) => ({ ...f, mcp })),
+      vertexShown: (vertexShown: boolean) => setFacts((f) => ({ ...f, vertexShown })),
+    }),
+    [],
+  );
   const [folded, setFolded] = useState<Record<string, boolean>>({});
-  const [attached, setAttached] = useState<AttachedAgent[]>([]);
+  /** The attached agents as their panel read them; null until the Attached agents tab has been open. */
+  const [attached, setAttached] = useState<AttachedAgent[] | null>(null);
   /** The element an address named after `#`, kept in view while the page above it fills in. */
   const [arrival, setArrival] = useState<{ id: string; panel: string } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
-  // The MCP registry is the backend's (phase L6); read once for the panel and the page facts.
-  const registry = useMcp();
-  // The peer registry (phase L7): read here so the panel's heading and the page facts carry its counts.
-  const peers = usePeers();
-  const { session } = useSession();
   // The address MCP clients connect to: beneath the machine origin the session answers, never the console's own.
   const machine = useMachineOrigin();
   const mcpEndpoint = machineAddress(machine, MCP_PATH);
-  const mcpUnreachable = "MCP clients cannot reach it";
-  // What the deployment's own Google identity can see on Vertex AI: its panel is drawn only when there is something to show.
-  const vertex = useVertex();
 
   /** The address names a panel after `#`: open its tab and the panel, whatever fold is remembered for it, and bring it into view. Acts once per address. */
   const lastHash = useRef("");
@@ -378,6 +407,8 @@ function ConfigurationTabs() {
       // address is looked at again whenever it changes: a link that only
       // changes what follows `#` raises no event of its own.
       soon(() => {
+        // No ?tab= in the address: the panel after # names the tab (Models when it names none).
+        if (!named) setFromHash(tabOf(hashTarget()?.panel ?? ""));
         if (!foldsRead.current) {
           foldsRead.current = true;
           try {
@@ -389,15 +420,11 @@ function ConfigurationTabs() {
         }
         arrive();
       }),
-    [params, arrive],
+    [params, arrive, named],
   );
 
   useEffect(() => {
     window.addEventListener("hashchange", arrive);
-    ask<NonNullable<typeof mcp>>("mcpServer").then((a) => {
-      setMcpAnswer(a);
-      if (a.state === "ok") setMcp(a.data);
-    });
     return () => {
       window.removeEventListener("hashchange", arrive);
     };
@@ -445,30 +472,38 @@ function ConfigurationTabs() {
       return next;
     });
   };
+  /** Whether the record has been asked for on this visit: once it has, a change made on any tab reads it again. */
+  const recordAsked = useRef(false);
   /** Read the record. Read again after a panel below wrote something, a failure leaves the record already shown as it is. */
   const read = useCallback((again: boolean) => {
-    let stop = false;
-    fetch("/api/configuration")
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (stop) return;
-        // A refusal or a fault answers without the record: say so, with the status and the address, and show no rows.
-        if (!r.ok || !d || !Array.isArray(d.sources)) return void (again || setFailed(errorText(d, r, "GET", "/api/configuration")));
+    recordAsked.current = true;
+    getJson<Data>("/api/configuration", {
+      read: (d) => {
+        // An answer without the record is no record: said with the address, and no rows are shown.
+        if (!d || typeof d !== "object" || !Array.isArray((d as Data).sources)) throw new Error("GET /api/configuration answered without the configuration record");
+        return d as Data;
+      },
+    })
+      .then((d) => {
         setData(d);
         setFailed("");
       })
-      .catch((e) => !stop && !again && setFailed(`the backend did not answer GET /api/configuration (${(e as Error).message})`));
-    return () => {
-      stop = true;
-    };
+      // A refusal or a fault: its sentence, with the status and the address. A page change cancels the read; that is no failure.
+      .catch((e: ApiError | Error) => !isAbort(e) && !again && setFailed("text" in e ? e.text : e.message));
   }, []);
-  useEffect(() => read(false), [read]);
+  /** Only the tabs that draw the record ask for it, once per visit. */
+  const wantsRecord = tab !== null && RECORD_TABS.has(tab);
+  useEffect(() => {
+    if (wantsRecord && !recordAsked.current) read(false);
+  }, [wantsRecord, read]);
   // The Providers, Models and Credentials panels write through their own doors; the page facts and the
   // figures on the other panels are this record's, so it is read again shortly after the last change.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Bumped when the Models panel's clearances and fallbacks are saved: the offered list is mounted again and reads the settings afresh. */
   const [modelsRead, setModelsRead] = useState(0);
   const changed = useCallback(() => {
+    // A record never asked for is read fresh when a tab that draws it opens.
+    if (!recordAsked.current) return;
     if (pending.current) clearTimeout(pending.current);
     pending.current = setTimeout(() => read(true), 700);
   }, [read]);
@@ -494,8 +529,13 @@ function ConfigurationTabs() {
   const used = sources.filter((s) => typeof s.calls === "number" && s.calls > 0).length;
   /** The fields the platform names as not built on this read: an empty list among them reads "not built", never "none". */
   const unbuilt = notBuiltOf(data);
-  const peerCount = peerCounts(peers.peers ?? []);
-  const vertexShown = Boolean(vertex.answer || vertex.error);
+  // Each tab's facts are its own: a closed tab's last reads are never told to the assistant.
+  const registry = tab === "tools" ? facts.registry : undefined;
+  const mcp = tab === "tools" ? facts.mcp : undefined;
+  const peers = tab === "sources" ? facts.peers : undefined;
+  const vertexShown = tab === "providers" ? facts.vertexShown : undefined;
+  const peerCount = peerCounts(peers?.peers ?? []);
+  const notRead = "not read on this tab";
   /** A panel's fold, as remembered in this browser. */
   const fold = (id: string) => ({ folded: Boolean(folded[id]), onToggle: () => toggle(id) });
 
@@ -537,29 +577,33 @@ function ConfigurationTabs() {
 
   // What the in-console assistant is told about this page: the record as read, and nothing derived from a catalogue.
   usePageFacts(
-    data
+    tab
       ? {
-          // The page is five tabs of folding panels; a panel's id after # in the address opens its tab and the panel.
-          tabs: { open: tab, panels: Object.fromEntries(TABS.map((t) => [t.id, t.panels.filter((p) => p !== "vertex" || vertexShown).map((p) => TITLES[p])])) },
-          deployment: data.deployment,
-          egressAllowlist: data.deployment.egress,
-          connections: { total: rows.length, calledAtLeastOnce: used, offline: rows.filter((r) => r.mode === "offline").length, live: rows.filter((r) => r.mode === "live").length },
-          connectionList: rows.map((r) => ({ name: r.name, kind: r.kindLabel, mode: r.mode ?? "not stated", heldBy: r.heldBy, calls: r.calls })),
-          tools: notBuilt(unbuilt, "tools") ? "not built" : registered.map((t) => ({ name: t.name, workflow: t.agentName, from: t.server, registered: t.registered, registeredRisk: t.risk, effectiveRisk: t.effectiveRisk, actsOutside: t.sink, untrustedOutput: t.untrusted, calls: t.calls })),
-          gates: data.gates,
-          models: data.models.map((m) => m.id),
-          defaultModel: data.defaultModel,
-          sarosMcp: { endpoint: machineLine(machine, MCP_PATH, mcpUnreachable), tools: mcp ? mcp.tools.map((t) => t.name) : mcpEndpoint ? "described at the endpoint" : "not listed: the server answers no description while no machine address is set" },
-          toolServers: registry.servers
+          // The page is seven tabs of folding panels; a panel's id after # in the address opens its tab and the panel.
+          tabs: { open: tab, panels: Object.fromEntries(TABS.map((t) => [t.id, t.panels.filter((p) => p !== "vertex" || vertexShown !== false).map((p) => TITLES[p])])) },
+          ...(data
+            ? {
+                deployment: data.deployment,
+                egressAllowlist: data.deployment.egress,
+                connections: { total: rows.length, calledAtLeastOnce: used, offline: rows.filter((r) => r.mode === "offline").length, live: rows.filter((r) => r.mode === "live").length },
+                connectionList: rows.map((r) => ({ name: r.name, kind: r.kindLabel, mode: r.mode ?? "not stated", heldBy: r.heldBy, calls: r.calls })),
+                tools: notBuilt(unbuilt, "tools") ? "not built" : registered.map((t) => ({ name: t.name, workflow: t.agentName, from: t.server, registered: t.registered, registeredRisk: t.risk, effectiveRisk: t.effectiveRisk, actsOutside: t.sink, untrustedOutput: t.untrusted, calls: t.calls })),
+                gates: data.gates,
+                models: data.models.map((m) => m.id),
+                defaultModel: data.defaultModel,
+              }
+            : { record: wantsRecord ? "reading the configuration record" : "not read on this tab (the Tools, Sources, Access and Deployment tabs read it)" }),
+          sarosMcp: { endpoint: machineLine(machine, MCP_PATH, MCP_UNREACHABLE), tools: mcp ? mcp.tools.map((t) => t.name) : mcp === undefined ? notRead : mcpEndpoint ? "described at the endpoint" : "not listed: the server answers no description while no machine address is set" },
+          toolServers: !registry ? notRead : registry.servers
             ? {
                 twoPersonApproval: registry.twoPerson,
                 servers: registry.servers.map((s) => ({ id: s.id, label: s.label, status: STATUS_META[s.status].label, tools: s.pin?.tools.length ?? 0, pin: s.pin?.digest ?? null, lastScan: s.last_scan?.at ?? null, hits: s.last_scan?.hits.length ?? 0 })),
               }
             : "reading the registry",
           // As the peer registry answers: the other parties' agents this deployment may call, and may hear from.
-          peers: peers.peers && !peers.error ? { registered: peers.peers.length, ...peerCount, twoPersonApproval: peers.twoPerson, list: peers.peers.map((p) => ({ id: p.id, label: p.label, status: p.status })) } : "not read",
+          peers: !peers ? notRead : peers.peers && !peers.error ? { registered: peers.peers.length, ...peerCount, twoPersonApproval: peers.twoPerson, list: peers.peers.map((p) => ({ id: p.id, label: p.label, status: p.status })) } : "not read",
           // As the attached-agents door answers: the figures are the backend's, measured from the run record.
-          thirdPartyAgents: {
+          thirdPartyAgents: !attached ? "not read on this tab (the Attached agents tab reads them)" : {
             total: attached.length,
             overSdk: attached.filter((a) => a.mode === "sdk").length,
             overA2a: attached.filter((a) => a.mode === "a2a").length,
@@ -583,39 +627,30 @@ function ConfigurationTabs() {
     </span>
   );
 
-  /** One tab's panels. Every tab stays mounted; only the open one is shown. */
-  const pane = (id: TabId, panels: React.ReactNode) => (
-    <div data-tab={id} hidden={id !== tab} className="flex flex-col gap-5">
-      {panels}
-    </div>
-  );
+  /** One tab's panels. Only the open tab is mounted, so a closed tab's panels ask the service nothing (W-shell-06). */
+  const pane = (id: TabId, panels: React.ReactNode) =>
+    id === tab ? (
+      <div data-tab={id} className="flex flex-col gap-5">
+        {panels}
+      </div>
+    ) : null;
 
   return (
     <div className="min-h-full">
       {/* The same frame as the control pane: full width to the same cap, the same gutter, so the two pages line up at every size. */}
       <div ref={frame} className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
-        <GroupHeader group="configuration" tab={tab}>
+        <GroupHeader group="configuration" tab={tab ?? "models"}>
           {TABS.find((t) => t.id === tab)?.about}
         </GroupHeader>
 
         {failed && <Failure what="The configuration could not be read" message={failed} />}
 
-        {/* ═══════════════════ models ═══════════════════ */}
+        {/* ═══════════════════ providers ═══════════════════ */}
         {pane(
-          "models",
+          "providers",
           <>
             {/* ── what the deployment's own Google identity can see on Vertex AI: the one place it is shown ── */}
-            {vertexShown && (
-              <Panel
-                id="vertex"
-                {...fold("vertex")}
-                title={TITLES.vertex}
-                caption="Models this deployment's Google identity can see."
-                className="has-[#vertex-body:empty]:hidden"
-              >
-                <VertexDetected />
-              </Panel>
-            )}
+            <VertexPanel fold={fold("vertex")} onShown={lift.vertexShown} />
             {/* ── connections: the deployment's own, and those added here after a second admin approves ── */}
             <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="Where model calls go; one added here waits for a second admin unless Controls turn that off.">
               <ModelConnections onModelsChanged={() => { setModelsRead((n) => n + 1); changed(); }} />
@@ -629,6 +664,13 @@ function ConfigurationTabs() {
             >
               <Providers />
             </Panel>
+          </>,
+        )}
+
+        {/* ═══════════════════ models ═══════════════════ */}
+        {pane(
+          "models",
+          <>
             {/* ── models: the short list every model choice in the console shows ── */}
             <Panel
               id="models"
@@ -653,23 +695,7 @@ function ConfigurationTabs() {
           "tools",
           <>
             {/* ── the MCP registry: tool servers, admitted, pinned and approved ── */}
-            <Panel
-              id="registry"
-              {...fold("registry")}
-              title={TITLES.registry}
-              caption="A server's tools reach runs once an admin approves its tool list."
-              meta={
-                registry.servers && registry.servers.some((x) => STATUS_META[x.status].alarming) ? (
-                  <Tag tone="err" solid>
-                    {registry.servers.filter((x) => STATUS_META[x.status].alarming).length} need attention
-                  </Tag>
-                ) : (
-                  <Tag tone="ok" solid>MCP</Tag>
-                )
-              }
-            >
-              <ToolServers servers={registry.servers} twoPerson={registry.twoPerson} error={registry.error} refresh={registry.refresh} />
-            </Panel>
+            <RegistryPanel fold={fold("registry")} onRead={lift.registry} />
             {/* ── tools: what the deployed workflows name, beside the registry ── */}
             <Panel
               id="tools"
@@ -749,60 +775,36 @@ function ConfigurationTabs() {
               </TableScroll>
             </Panel>
             {/* ── the platform as an MCP server ── */}
+            <McpPanel fold={fold("mcp")} machine={machine} onRead={lift.mcp} />
+          </>,
+        )}
+
+        {/* ═══════════════════ attached agents ═══════════════════ */}
+        {pane(
+          "connections",
+          <>
+            {/* ── third-party agents: attached over the SDK or A2A ── */}
             <Panel
-              id="mcp"
-              {...fold("mcp")}
-              title={TITLES.mcp}
-              caption="Other agents and tools read this deployment over MCP."
-              meta={mcp ? <Tag tone="neutral">MCP</Tag> : undefined}
+              id="agents"
+              {...fold("agents")}
+              title={TITLES.agents}
+              caption="Agents built elsewhere, run under this deployment's journal and guardrails."
+              meta={
+                <>
+                  <Tag tone="run" solid>SDK</Tag>
+                  <Tag tone="queue" solid>A2A</Tag>
+                </>
+              }
             >
-              {!mcp &&
-                (machine === null ? (
-                  <p className="px-4 py-3 text-[11.5px] leading-[1.55] text-warn">
-                    {machineLine(machine, MCP_PATH, mcpUnreachable)}
-                  </p>
-                ) : mcpAnswer && mcpAnswer.state !== "ok" ? (
-                  <AnswerFailure className="p-4" answer={mcpAnswer} what="The MCP server description could not be read" />
-                ) : (
-                  <span className="block px-4 py-3 text-[11.5px] text-faint">Reading the server description…</span>
-                ))}
-              {mcp && <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-                <div className="flex flex-col bg-surface">
-                  <div className="grid gap-px border-b border-line bg-line sm:grid-cols-3">
-                    {[
-                      { k: "Endpoint", v: machineLine(machine, MCP_PATH, mcpUnreachable), mono: Boolean(mcpEndpoint) },
-                      { k: "Transport", v: mcp.transport || "—", faint: !mcp.transport },
-                      { k: "Authentication", v: mcp.auth || "—" },
-                    ].map((f) => (
-                      <div key={f.k} className="flex flex-col gap-0.5 bg-surface px-4 py-2.5">
-                        <span className="text-[10.5px] text-ghost">{f.k}</span>
-                        <span title={f.v} className={`min-w-0 text-[12px] [overflow-wrap:anywhere] ${f.faint ? "text-faint" : "text-fg"} ${f.mono ? "font-mono text-[11px]" : ""}`}>{f.v}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Tools exposed</span>
-                  {(mcp?.tools ?? []).map((t) => (
-                    <span key={t.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2 last:border-0 sm:grid-cols-[180px_minmax(0,1fr)_auto]">
-                      <Mono className="min-w-0 pt-px text-[11px] text-fg">{t.name}</Mono>
-                      <span className="col-span-2 row-start-2 min-w-0 text-[11px] leading-[1.5] text-faint sm:col-span-1 sm:col-start-2 sm:row-start-1">{t.description}</span>
-                      <span className="col-start-2 row-start-1 sm:col-start-3"><Tag tone={t.action ? "warn" : "neutral"}>{t.action ? "action" : "read"}</Tag></span>
-                    </span>
-                  ))}
-                </div>
-                <div className="flex flex-col bg-surface">
-                  <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Connect a client</span>
-                  <pre className="m-0 overflow-x-auto px-4 py-3 font-mono text-[10.5px] leading-[1.6] text-dim">
-                    {JSON.stringify((mcp.client as { claude?: unknown } | undefined)?.claude ?? mcp.client ?? {}, null, 2)}
-                  </pre>
-                </div>
-              </div>}
+              <AttachedAgents onLoaded={(agents) => setAttached(agents)} />
+              <VendorConnectors />
             </Panel>
           </>,
         )}
 
-        {/* ═══════════════════ connections ═══════════════════ */}
+        {/* ═══════════════════ sources, peers, allowed hosts ═══════════════════ */}
         {pane(
-          "connections",
+          "sources",
           <>
             {/* ── sources: the load-bearing table ── */}
             <Panel
@@ -923,31 +925,7 @@ function ConfigurationTabs() {
               )}
             </Panel>
             {/* ── the peer registry: other parties' agents, admitted the way a tool server is ── */}
-            <Panel
-              id="peers"
-              {...fold("peers")}
-              title={TITLES.peers}
-              caption="Other parties' agents spoken with over A2A, once a second person approves."
-              meta={peers.peers && !peers.error && peerCount.changed > 0 ? <Tag tone="err" solid>{peerCount.changed} changed</Tag> : undefined}
-            >
-              <PeerList peers={peers.peers} twoPerson={peers.twoPerson} me={meOf(session)} error={peers.error} refresh={peers.refresh} />
-            </Panel>
-            {/* ── third-party agents: attached over the SDK or A2A ── */}
-            <Panel
-              id="agents"
-              {...fold("agents")}
-              title={TITLES.agents}
-              caption="Agents built elsewhere, run under this deployment's journal and guardrails."
-              meta={
-                <>
-                  <Tag tone="run" solid>SDK</Tag>
-                  <Tag tone="queue" solid>A2A</Tag>
-                </>
-              }
-            >
-              <AttachedAgents onLoaded={(agents) => setAttached(agents)} />
-              <VendorConnectors />
-            </Panel>
+            <PeersPanel fold={fold("peers")} onRead={lift.peers} />
             {/* ── egress: the hosts outbound requests may reach (9.6) ── */}
             <Panel
               id="egress"
@@ -1126,6 +1104,131 @@ function ConfigurationTabs() {
 
       </div>
     </div>
+  );
+}
+
+/** A panel's fold, as the page remembers it. */
+type Fold = { folded: boolean; onToggle: () => void };
+
+/** What MCP clients are told when no machine address is set. */
+const MCP_UNREACHABLE = "MCP clients cannot reach it";
+
+/** `GET /api/mcp/server` read defensively: an answer without a tool list is no description. */
+function mcpDescriptionOf(body: unknown): McpDescription {
+  const d = body && typeof body === "object" ? (body as Partial<McpDescription>) : null;
+  if (!d || !Array.isArray(d.tools)) throw new Error("GET /api/mcp/server answered without a tool list");
+  return { endpoint: String(d.endpoint ?? ""), transport: String(d.transport ?? ""), auth: String(d.auth ?? ""), tools: d.tools, client: d.client && typeof d.client === "object" ? d.client : {} };
+}
+
+/** Vertex AI's view (Providers tab): drawn only when there is something to show; tells the page whether it is. */
+function VertexPanel({ fold, onShown }: { fold: Fold; onShown: (shown: boolean) => void }) {
+  const vertex = useVertex();
+  const shown = Boolean(vertex.answer || vertex.error);
+  useEffect(() => onShown(shown), [shown, onShown]);
+  if (!shown) return null;
+  return (
+    <Panel id="vertex" {...fold} title={TITLES.vertex} caption="Models this deployment's Google identity can see." className="has-[#vertex-body:empty]:hidden">
+      <VertexDetected />
+    </Panel>
+  );
+}
+
+/** The MCP registry (Tools tab): tool servers, admitted, pinned and approved. Read only while the tab is open. */
+function RegistryPanel({ fold, onRead }: { fold: Fold; onRead: (registry: ReturnType<typeof useMcp>) => void }) {
+  const { servers, twoPerson, error, refresh } = useMcp();
+  useEffect(() => onRead({ servers, twoPerson, error, refresh }), [servers, twoPerson, error, refresh, onRead]);
+  const alarming = (servers ?? []).filter((x) => STATUS_META[x.status].alarming).length;
+  return (
+    <Panel
+      id="registry"
+      {...fold}
+      title={TITLES.registry}
+      caption="A server's tools reach runs once an admin approves its tool list."
+      meta={alarming ? <Tag tone="err" solid>{alarming} need attention</Tag> : <Tag tone="ok" solid>MCP</Tag>}
+    >
+      <ToolServers servers={servers} twoPerson={twoPerson} error={error} refresh={refresh} />
+    </Panel>
+  );
+}
+
+/** The platform as an MCP server (Tools tab): its description, read only while the tab is open. */
+function McpPanel({ fold, machine, onRead }: { fold: Fold; machine: string | null | undefined; onRead: (mcp: McpDescription | null) => void }) {
+  const res = useResource<McpDescription>("/api/mcp/server", mcpDescriptionOf);
+  const mcp = res.status === "ready" && res.data ? res.data : null;
+  const mcpEndpoint = machineAddress(machine, MCP_PATH);
+  useEffect(() => onRead(mcp), [mcp, onRead]);
+  return (
+    <Panel
+      id="mcp"
+      {...fold}
+      title={TITLES.mcp}
+      caption="Other agents and tools read this deployment over MCP."
+      meta={mcp ? <Tag tone="neutral">MCP</Tag> : undefined}
+    >
+      {!mcp &&
+        (machine === null ? (
+          <p className="px-4 py-3 text-[11.5px] leading-[1.55] text-warn">
+            {machineLine(machine, MCP_PATH, MCP_UNREACHABLE)}
+          </p>
+        ) : res.status === "unavailable" || res.status === "error" ? (
+          <div className="p-4">
+            <DataState resource={res} what="The MCP server description">
+              {() => null}
+            </DataState>
+          </div>
+        ) : (
+          <span className="block px-4 py-3 text-[11.5px] text-faint">Reading the server description…</span>
+        ))}
+      {mcp && <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="flex flex-col bg-surface">
+          <div className="grid gap-px border-b border-line bg-line sm:grid-cols-3">
+            {[
+              { k: "Endpoint", v: machineLine(machine, MCP_PATH, MCP_UNREACHABLE), mono: Boolean(mcpEndpoint) },
+              { k: "Transport", v: mcp.transport || "—", faint: !mcp.transport },
+              { k: "Authentication", v: mcp.auth || "—" },
+            ].map((f) => (
+              <div key={f.k} className="flex flex-col gap-0.5 bg-surface px-4 py-2.5">
+                <span className="text-[10.5px] text-ghost">{f.k}</span>
+                <span title={f.v} className={`min-w-0 text-[12px] [overflow-wrap:anywhere] ${f.faint ? "text-faint" : "text-fg"} ${f.mono ? "font-mono text-[11px]" : ""}`}>{f.v}</span>
+              </div>
+            ))}
+          </div>
+          <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Tools exposed</span>
+          {(mcp?.tools ?? []).map((t) => (
+            <span key={t.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2 last:border-0 sm:grid-cols-[180px_minmax(0,1fr)_auto]">
+              <Mono className="min-w-0 pt-px text-[11px] text-fg">{t.name}</Mono>
+              <span className="col-span-2 row-start-2 min-w-0 text-[11px] leading-[1.5] text-faint sm:col-span-1 sm:col-start-2 sm:row-start-1">{t.description}</span>
+              <span className="col-start-2 row-start-1 sm:col-start-3"><Tag tone={t.action ? "warn" : "neutral"}>{t.action ? "action" : "read"}</Tag></span>
+            </span>
+          ))}
+        </div>
+        <div className="flex flex-col bg-surface">
+          <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Connect a client</span>
+          <pre className="m-0 overflow-x-auto px-4 py-3 font-mono text-[10.5px] leading-[1.6] text-dim">
+            {JSON.stringify((mcp.client as { claude?: unknown } | undefined)?.claude ?? mcp.client ?? {}, null, 2)}
+          </pre>
+        </div>
+      </div>}
+    </Panel>
+  );
+}
+
+/** The peer registry (Sources tab): other parties' agents, admitted the way a tool server is. Read only while the tab is open. */
+function PeersPanel({ fold, onRead }: { fold: Fold; onRead: (peers: ReturnType<typeof usePeers>) => void }) {
+  const { peers, twoPerson, error, refresh } = usePeers();
+  const { session } = useSession();
+  useEffect(() => onRead({ peers, twoPerson, error, refresh }), [peers, twoPerson, error, refresh, onRead]);
+  const changed = peers && !error ? peerCounts(peers).changed : 0;
+  return (
+    <Panel
+      id="peers"
+      {...fold}
+      title={TITLES.peers}
+      caption="Other parties' agents spoken with over A2A, once a second person approves."
+      meta={changed > 0 ? <Tag tone="err" solid>{changed} changed</Tag> : undefined}
+    >
+      <PeerList peers={peers} twoPerson={twoPerson} me={meOf(session)} error={error} refresh={refresh} />
+    </Panel>
   );
 }
 

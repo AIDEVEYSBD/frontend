@@ -6,9 +6,9 @@ import { Field, Input } from "../forms";
 import { Pick, PickMany } from "../select";
 import { ConfirmModal, DrillModal } from "../drill";
 import { Chips, type Chip } from "../filters";
-import { changeGrant, createGrant, readApps, readGrants, readMachines, readScopeTree, readUsers, revokeGrant, unavailableText, type Grant, type PrincipalRef, type Read } from "@/lib/api/access-ui";
-import { AccessPage, Answered, DateInput, Fact, GrantStateTag, GrantTable, Notice, Problem, ScopeChips, Unserved, useRead, writeOutcome } from "./parts";
-import { day, endOfDay, ENV_SEED_LINE, flatten, grantProblems, grantState, isEnvSeedGrant, scopeForest } from "./logic";
+import { changeGrant, createGrant, readApps, readGrants, readMachines, readScopeTree, readUsers, revokeGrant, unavailableText, type Grant, type GrantFilter, type PrincipalRef, type Read } from "@/lib/api/access-ui";
+import { AccessPage, Answered, DateInput, Fact, GrantStateTag, GrantTable, Notice, Problem, ScopeChips, Unserved, WhenBy, useRead, useUsers, writeOutcome } from "./parts";
+import { APPROVALS_HREF, WAITING_LINE, day, isBreakGlassGrant, endOfDay, ENV_SEED_LINE, flatten, grantProblems, grantState, isEnvSeedGrant, scopeForest } from "./logic";
 
 /**
  * Grants: a role of an app, held by a person, a machine or an Entra group, at some scopes (none means global),
@@ -16,13 +16,22 @@ import { day, endOfDay, ENV_SEED_LINE, flatten, grantProblems, grantState, isEnv
  * a row opens the grant in a modal with what can be done to it. "Grant access" opens the form in a modal.
  */
 
-type StateFilter = "live" | "expired" | "revoked" | "all";
-const FILTERS: { id: StateFilter; label: string }[] = [
+type StateFilter = GrantFilter;
+/** Pending: a grant sent for a second person's approval (second_person_admin on), which the default `live` view leaves out. */
+export const FILTERS: { id: StateFilter; label: string }[] = [
   { id: "live", label: "Live" },
+  { id: "pending", label: "Pending" },
   { id: "expired", label: "Expired" },
   { id: "revoked", label: "Revoked" },
   { id: "all", label: "All" },
 ];
+
+/** What an empty answer of each filter says: there are none of that standing. */
+export function grantsEmptyLine(filter: StateFilter): string {
+  if (filter === "live") return "No grant is live.";
+  if (filter === "pending") return "No grant is waiting for a second person.";
+  return `No ${filter === "all" ? "" : `${filter} `}grant.`;
+}
 
 export function GrantsView() {
   const [now] = useState(() => Date.now());
@@ -50,7 +59,7 @@ export function GrantsView() {
         </div>
         <div className={read?.state === "ok" ? "" : "p-3"}>
           <Answered read={read} what="The grants could not be read" compact>
-            {(grants) => <GrantTable grants={grants} now={now} onOpen={setOpen} empty={filter === "live" ? "No grant is live." : `No ${filter === "all" ? "" : `${filter} `}grant.`} />}
+            {(grants) => <GrantTable grants={grants} now={now} onOpen={setOpen} empty={grantsEmptyLine(filter)} />}
           </Answered>
         </div>
       </section>
@@ -82,15 +91,45 @@ export function GrantsView() {
 
 /* ═══════════════════ one grant ═══════════════════ */
 
+/**
+ * What a grant's modal offers: a pending grant (contract 16 section 7.1) gets "Go to page" to the inbox and no edit or
+ * Revoke; an ended one gets neither; any other gets both.
+ */
+export function grantModal(g: Grant, now: number): { pending: boolean; ended: boolean; editable: boolean; href: string | undefined } {
+  const s = grantState(g, now);
+  const pending = s === "pending";
+  const ended = s === "revoked" || s === "expired";
+  return { pending, ended, editable: !pending && !ended, href: pending ? APPROVALS_HREF : undefined };
+}
+
+/** A break-glass grant's reason, as a fact of its modal (its expiry is the Expires fact). Nothing for another grant. */
+export function BreakGlassFact({ grant: g }: { grant: Grant }) {
+  if (!isBreakGlassGrant(g.ticket)) return null;
+  return <Fact k="Break-glass reason">{g.breakGlassReason ?? "none recorded"}</Fact>;
+}
+
+/** The inbox request a pending grant waits on, as a fact of its modal. */
+export function PendingFact({ grant: g }: { grant: Grant }) {
+  return <Fact k="Inbox request">{g.requestId ? <Mono className="text-[11px]">{g.requestId}</Mono> : "not named by the service"}</Fact>;
+}
+
+export function PendingLine() {
+  return (
+    <p className="text-[12px] text-dim" data-pending>
+      {WAITING_LINE}: it decides nothing until approved in the inbox.
+    </p>
+  );
+}
+
 export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Grant; now: number; onClose: () => void; onChanged: (text: string) => void }) {
+  const users = useUsers();
   const [expires, setExpires] = useState(g.expiresAt?.slice(0, 10) ?? "");
   const [review, setReview] = useState(g.reviewDueAt?.slice(0, 10) ?? "");
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [revoking, setRevoking] = useState(false);
   const [reason, setReason] = useState("");
-  const s = grantState(g, now);
-  const ended = s === "revoked" || s === "expired";
+  const { ended, pending, href } = grantModal(g, now);
   const patch: { expires_at?: string; review_due_at?: string } = {};
   if (expires && expires !== g.expiresAt?.slice(0, 10)) patch.expires_at = endOfDay(expires) ?? undefined;
   if (review && review !== g.reviewDueAt?.slice(0, 10)) patch.review_due_at = endOfDay(review) ?? undefined;
@@ -117,27 +156,30 @@ export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Gran
   };
 
   return (
-    <DrillModal title={`${g.role} on ${g.app}`} subtitle={`${g.principal.label} · ${g.principal.kind}`} size="md" onClose={onClose}>
+    <DrillModal title={`${g.role} on ${g.app}`} subtitle={`${g.principal.label} · ${g.principal.kind}`} size="md" href={href} onClose={onClose}>
       <div className="flex flex-col gap-4 p-4">
         <div>
           <Fact k="State">
             <GrantStateTag grant={g} now={now} />
           </Fact>
+          {pending && <PendingFact grant={g} />}
+          <BreakGlassFact grant={g} />
           <Fact k="Scopes">
             <ScopeChips grant={g} />
           </Fact>
           {g.actions && <Fact k="Actions">{g.actions.length ? g.actions.join(", ") : "none"}</Fact>}
           <Fact k="Ticket">{g.ticket ? <Mono>{g.ticket}</Mono> : "none recorded"}</Fact>
-          <Fact k="Granted">{g.grantedAt ? `${day(g.grantedAt)}${g.grantedBy ? ` by ${g.grantedBy}` : ""}` : "unknown"}</Fact>
+          <Fact k="Granted"><WhenBy at={g.grantedAt} by={g.grantedBy} users={users} /></Fact>
           <Fact k="Expires">{g.expiresAt ? day(g.expiresAt) : "no expiry"}</Fact>
           <Fact k="Review due">{g.reviewDueAt ? day(g.reviewDueAt) : "none set"}</Fact>
-          {g.reviewedAt && <Fact k="Last reviewed">{`${day(g.reviewedAt)}${g.reviewedBy ? ` by ${g.reviewedBy}` : ""}`}</Fact>}
-          {g.revokedAt && <Fact k="Revoked">{`${day(g.revokedAt)}${g.revokedBy ? ` by ${g.revokedBy}` : ""}${g.revokeReason ? `: ${g.revokeReason}` : ""}`}</Fact>}
+          {g.reviewedAt && <Fact k="Last reviewed"><WhenBy at={g.reviewedAt} by={g.reviewedBy} users={users} /></Fact>}
+          {g.revokedAt && <Fact k="Revoked"><WhenBy at={g.revokedAt} by={g.revokedBy} users={users} tail={g.revokeReason ? `: ${g.revokeReason}` : undefined} /></Fact>}
           <Fact k="Grant id">
             <Mono className="text-[11px]">{g.id}</Mono>
           </Fact>
         </div>
-        {!ended && (
+        {pending && <PendingLine />}
+        {!ended && !pending && (
           <div className="flex flex-col gap-3 rounded-md border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               {!isEnvSeedGrant(g.ticket) && (

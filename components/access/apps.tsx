@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input } from "../forms";
 import { Pick } from "../select";
+import { ReasonField, useReason } from "./editor/reason";
 import { ConfirmModal, DrillModal } from "../drill";
 import { APP_NAME, bindClient, changeRole, createAction, createApp, createRole, readAppByName, readApps, unavailableText, unbindClient, type App, type Machine, type Read, type Role } from "@/lib/api/access-ui";
 import { AccessPage, Answered, Notice, Problem, useRead, writeOutcome } from "./parts";
@@ -195,19 +196,23 @@ function Clients({ app, onDialog }: { app: App; onDialog: (d: Dialog) => void })
 function useSend(onDone: (text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const { reason, used } = useReason();
   const send = async (fn: () => Promise<Read<unknown>>, ok: string) => {
     setBusy(true);
     setProblem("");
     const out = writeOutcome(await fn(), ok);
+    if (out.tone === "ok") used();
     setBusy(false);
     if (out.tone === "ok") onDone(out.text);
     else setProblem(out.text);
   };
-  return { busy, problem, send };
+  return { busy, problem, send, reason };
 }
 
 function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose: () => void; onGo: () => void; go: string; disabled?: boolean }) {
   return (
+    <>
+    <ReasonField />
     <span className="flex flex-wrap justify-end gap-2">
       <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
         Cancel
@@ -216,6 +221,7 @@ function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose:
         {go}
       </Button>
     </span>
+    </>
   );
 }
 
@@ -225,7 +231,7 @@ function AppDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: st
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [workload, setWorkload] = useState("");
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   const bad = name !== "" && !APP_NAME.test(name);
   return (
     <DrillModal title="Add app" size="md" onClose={() => !busy && onClose()}>
@@ -242,7 +248,7 @@ function AppDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: st
           <Input value={workload} onChange={setWorkload} mono />
         </Field>
         {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Add app" disabled={!name || bad} onGo={() => send(() => createApp({ name, label: opt(label), workload_id: opt(workload) }), `Added ${name}.`)} />
+        <Footer busy={busy} onClose={onClose} go="Add app" disabled={!name || bad} onGo={() => send(() => createApp({ name, label: opt(label), workload_id: opt(workload) }, reason), `Added ${name}.`)} />
       </div>
     </DrillModal>
   );
@@ -251,7 +257,7 @@ function AppDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: st
 function ActionDialog({ app, onClose, onDone }: { app: App; onClose: () => void; onDone: (text: string) => void }) {
   const [name, setName] = useState("");
   const [means, setMeans] = useState("");
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   return (
     <DrillModal title={`Add an action to ${app.label ?? app.name}`} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -262,7 +268,7 @@ function ActionDialog({ app, onClose, onDone }: { app: App; onClose: () => void;
           <Input value={means} onChange={setMeans} />
         </Field>
         {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Add action" disabled={!name.trim()} onGo={() => send(() => createAction(app.name, { name: name.trim(), means: opt(means) }), `Added ${name.trim()} to ${app.name}.`)} />
+        <Footer busy={busy} onClose={onClose} go="Add action" disabled={!name.trim()} onGo={() => send(() => createAction(app.name, { name: name.trim(), means: opt(means) }, reason), `Added ${name.trim()} to ${app.name}.`)} />
       </div>
     </DrillModal>
   );
@@ -283,7 +289,7 @@ function RoleDialog({ app, onClose, onDone }: { app: App; onClose: () => void; o
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   return (
     <DrillModal title={`Add a role to ${app.label ?? app.name}`} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -299,7 +305,7 @@ function RoleDialog({ app, onClose, onDone }: { app: App; onClose: () => void; o
           <ActionChecks app={app} chosen={chosen} setChosen={setChosen} />
         </Field>
         {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Add role" disabled={!name.trim()} onGo={() => send(() => createRole(app.name, { name: name.trim(), label: opt(label), actions: chosen }), `Added ${name.trim()} to ${app.name}.`)} />
+        <Footer busy={busy} onClose={onClose} go="Add role" disabled={!name.trim()} onGo={() => send(() => createRole(app.name, { name: name.trim(), label: opt(label), actions: chosen }, reason), `Added ${name.trim()} to ${app.name}.`)} />
       </div>
     </DrillModal>
   );
@@ -307,7 +313,7 @@ function RoleDialog({ app, onClose, onDone }: { app: App; onClose: () => void; o
 
 function RoleActionsDialog({ app, role, onClose, onDone }: { app: App; role: Role; onClose: () => void; onDone: (text: string) => void }) {
   const [chosen, setChosen] = useState<string[]>(role.actions);
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   return (
     <DrillModal title={`${role.label ?? role.name} on ${app.label ?? app.name}`} subtitle={role.builtIn ? "Built in: its actions are fixed." : undefined} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -320,7 +326,7 @@ function RoleActionsDialog({ app, role, onClose, onDone }: { app: App; role: Rol
             </Button>
           </span>
         ) : (
-          <Footer busy={busy} onClose={onClose} go="Save actions" onGo={() => send(() => changeRole(app.name, role.name, { actions: chosen }), `${role.name} now carries ${chosen.length} action${chosen.length === 1 ? "" : "s"}.`)} />
+          <Footer busy={busy} onClose={onClose} go="Save actions" onGo={() => send(() => changeRole(app.name, role.name, { actions: chosen }, reason), `${role.name} now carries ${chosen.length} action${chosen.length === 1 ? "" : "s"}.`)} />
         )}
       </div>
     </DrillModal>
@@ -330,7 +336,7 @@ function RoleActionsDialog({ app, role, onClose, onDone }: { app: App; role: Rol
 function BindDialog({ app, onClose, onDone }: { app: App; onClose: () => void; onDone: (text: string) => void }) {
   const [kind, setKind] = useState<"api_key" | "service">("api_key");
   const [ref, setRef] = useState("");
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   return (
     <DrillModal title={`Bind a client to ${app.label ?? app.name}`} subtitle="It may then ask the external doors about this app only." size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -351,17 +357,18 @@ function BindDialog({ app, onClose, onDone }: { app: App; onClose: () => void; o
           </Field>
         </div>
         {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Bind" disabled={!ref.trim()} onGo={() => send(() => bindClient(app.name, { kind, ref: ref.trim() }), `Bound ${ref.trim()} to ${app.name}.`)} />
+        <Footer busy={busy} onClose={onClose} go="Bind" disabled={!ref.trim()} onGo={() => send(() => bindClient(app.name, { kind, ref: ref.trim() }, reason), `Bound ${ref.trim()} to ${app.name}.`)} />
       </div>
     </DrillModal>
   );
 }
 
 function UnbindDialog({ app, client, onClose, onDone }: { app: App; client: Machine; onClose: () => void; onDone: (text: string) => void }) {
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   return (
-    <ConfirmModal title={`Unbind ${client.name} from ${app.label ?? app.name}?`} go="Unbind now" loading={busy} permission="iam" onClose={onClose} onGo={() => send(() => unbindClient(app.name, client.id), `Unbound ${client.name} from ${app.name}.`)}>
+    <ConfirmModal title={`Unbind ${client.name} from ${app.label ?? app.name}?`} go="Unbind now" loading={busy} permission="iam" onClose={onClose} onGo={() => send(() => unbindClient(app.name, client.id, reason), `Unbound ${client.name} from ${app.name}.`)}>
       <p className="text-[12.5px] text-dim">Its checks against this app are refused from then on.</p>
+      <ReasonField />
       {problem && <Problem message={problem} />}
     </ConfirmModal>
   );

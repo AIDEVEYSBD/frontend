@@ -54,13 +54,30 @@ import {
  * under both views, the transcript and the agents board.
  */
 
+/**
+ * One read of a run's tree shared by every panel that asks within `SHARE_MS` (the limits strip and the tree itself open
+ * together on the run page): one request instead of one per panel. A failed read is not kept.
+ */
+const SHARE_MS = 1500;
+const shared = new Map<string, { at: number; read: ReturnType<typeof getRunTree> }>();
+
+export function sharedRunTree(runId: string, now = Date.now()): ReturnType<typeof getRunTree> {
+  const hit = shared.get(runId);
+  if (hit && now - hit.at < SHARE_MS) return hit.read;
+  const read = getRunTree(runId);
+  shared.set(runId, { at: now, read });
+  read.catch(() => shared.get(runId)?.read === read && shared.delete(runId));
+  return read;
+}
+
 export function useRunTree(runId: string | undefined, live: boolean) {
   const [tree, setTree] = useState<RunTree | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState(0);
-  const load = useCallback(() => {
+  /** `fresh`: a read asked for after a change (a kill), never answered from another panel's read. */
+  const load = useCallback((fresh = false) => {
     if (!runId) return;
-    getRunTree(runId)
+    (fresh ? getRunTree(runId) : sharedRunTree(runId))
       .then((t) => {
         setTree(t);
         setError("");
@@ -76,15 +93,16 @@ export function useRunTree(runId: string | undefined, live: boolean) {
   const moving = !notBuilt && (live || (tree ? inFlightNodes(tree).length > 0 : false));
   useEffect(() => {
     if (!runId) return;
-    const first = setTimeout(load, 0);
+    const first = setTimeout(() => load(), 0);
     // While anything in the tree moves, read it again; a settled tree is read once.
-    const id = moving ? setInterval(load, 3000) : undefined;
+    const id = moving ? setInterval(() => load(), 3000) : undefined;
     return () => {
       clearTimeout(first);
       if (id) clearInterval(id);
     };
   }, [runId, moving, load]);
-  return { tree, error, status, reload: load };
+  const reload = useCallback(() => load(true), [load]);
+  return { tree, error, status, reload };
 }
 
 const STATE_TONE = (s: string): Tone => RUN_STATE[s]?.tone ?? (s === "starting" ? "run" : s === "completed" ? "ok" : s === "failed" || s === "refused" ? "err" : s === "working" || s === "submitted" ? "run" : "neutral");

@@ -110,9 +110,10 @@ describe("the rollup in words", () => {
     ]);
   });
 
-  it("in flight: running records and starting sub-runs, never a peer leaf or a run at a gate", () => {
+  // A run at a gate is in flight: the service counts it so (agentfactory/control/fleet.py IN_FLIGHT) and a kill stops it.
+  it("in flight: running records, starting sub-runs and runs at a gate, never a peer leaf or an ended run", () => {
     const t = tree([node("r", null, { state: "killed" }), node("s", "r", { kind: "sub_run", state: "starting" }), node("p", "r", { kind: "peer", state: "running" }), node("g", "r", { state: "suspended" }), node("w", "r", { state: "running" })]);
-    expect(inFlightNodes(t).map((n) => n.run)).toEqual(["s", "w"]);
+    expect(inFlightNodes(t).map((n) => n.run)).toEqual(["s", "g", "w"]);
   });
 
   it("dollars at the precision a run needs", () => {
@@ -123,7 +124,7 @@ describe("the rollup in words", () => {
 describe("the kill's receipt", () => {
   it("a lone run: nothing else in flight; delivered to an SDK", () => {
     const r = killReceiptOf({ run: "x", state: "running", kill: { reason: "stop", by: "Ann", at: "t" }, delivery: "sdk", reached: [{ run: "x", agent: "a", kind: "run", delivery: "sdk", depth: 0, state: "running" }] });
-    expect(killSummary(r)).toBe("Kill requested by Ann: the run on its SDK's next control poll; nothing else in flight in its tree.");
+    expect(killSummary(r)).toBe("Kill requested by Ann: the run stops on its SDK's next poll.");
   });
 
   it("a delivery a newer backend names is counted, shown last, in its own words", () => {
@@ -138,7 +139,7 @@ describe("the kill's receipt", () => {
         { run: "q", agent: "a", kind: "job", delivery: "queue", depth: 1 },
       ],
     });
-    expect(killSummary(r)).toBe("Kill requested: the run stopped here; 1 queued job dead-lettered, 1 more.");
+    expect(killSummary(r)).toBe("Kill requested: the run stopped at once; 1 queued job dead-lettered, 1 more.");
     expect(reachedGroups(r).map((g) => g.delivery)).toEqual(["in-process", "queue", "a2a-cancel"]);
     expect(deliveryText("a2a-cancel")).toBe("delivered: a2a-cancel");
   });
@@ -156,8 +157,8 @@ describe("the kill's receipt", () => {
       ],
     });
     const peer = r.reached[1];
-    expect([isRecordReached(peer), reachedKindLabel(peer), deliveryText(peer.delivery)]).toEqual([false, "peer task", "a peer's task: the cancel could not be delivered, or the peer said no"]);
-    expect(killSummary(r)).toBe("Kill requested by Ann: the run stopped here; 1 peer task the cancel did not reach.");
+    expect([isRecordReached(peer), reachedKindLabel(peer), deliveryText(peer.delivery)]).toEqual([false, "peer task", "cancel not delivered, or the peer said no"]);
+    expect(killSummary(r)).toBe("Kill requested by Ann: the run stopped at once; 1 peer task the cancel did not reach.");
     expect(reachedGroups(r).map((g) => g.delivery)).toEqual(["in-process", "a2a-refused"]);
   });
 
@@ -258,7 +259,7 @@ describe("the blast radius in words", () => {
   it("any id is asked, slashes and all, encoded as a path; refusals in the reader's words", () => {
     expect([nodePath("model:openai/gpt-4o"), nodePath("server:casedesk"), nodePath("tool:a b/c?d")]).toEqual(["model%3Aopenai/gpt-4o", "server%3Acasedesk", "tool%3Aa%20b/c%3Fd"]);
     expect(blastRefusalText(500, "the backend answered 500")).toBe("the backend answered 500");
-    expect(blastRefusalText(404, "")).toBe("No such node. The map may have moved since it was read; read it again.");
+    expect(blastRefusalText(404, "")).toBe("No such node; read the map again.");
   });
 });
 

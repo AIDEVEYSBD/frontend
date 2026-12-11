@@ -16,8 +16,17 @@ import { FindingDetail, hasFindingDetail } from "./finding-detail";
 import {
   FINDING_STATUSES,
   FINDING_STATUS_META,
+  EvidenceMark,
   FindingStatusMark,
+  NOT_FOUND_LINE,
   RunLink,
+  VerificationMark,
+  confirmNeedsCheck,
+  emptyListTitle,
+  findingRun,
+  isNotFound,
+  missingChecksLine,
+  servesEvidenceFilter,
   SEVERITIES,
   SEVERITY_META,
   SeverityTag,
@@ -25,10 +34,11 @@ import {
   count,
   countBySeverity,
   findingStatusMeta,
-  workloadName,
+  useWorkloadName,
 } from "./finding-marks";
 import { listAgents } from "@/lib/api/l2";
-import { WORKLOADS, ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
+import { useWorkloadOffers } from "@/lib/workloads";
+import { ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
 
 /**
@@ -66,6 +76,31 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 
 const findingHref = (id: string) => `/findings?id=${encodeURIComponent(id)}`;
 
+export const EVIDENCE_OPTIONS = [
+  { value: "", label: "Any evidence" },
+  { value: "none", label: "No evidence cited" },
+];
+
+/** What the detail says where the evidence list is empty. */
+export const noEvidenceLine = (f: Pick<Finding, "evidence_cited">): string => (f.evidence_cited === false ? "The finding cites no evidence." : "No journal entry is linked to this finding.");
+
+/** Where a refused status change is shown: the service's 400 is about the note, so it shows at the field; anything else under the button. */
+export function triageRefusal(a: { state: string; status?: number; message?: string }): { at: "note" | "line"; message: string } | null {
+  if (a.state !== "error") return null;
+  return { at: a.status === 400 ? "note" : "line", message: a.message ?? "" };
+}
+
+/** The marks a row carries under its title: verification state and no evidence cited. */
+export function RowMarks({ finding }: { finding: Finding }) {
+  if (!finding.verification && finding.evidence_cited !== false) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1.5">
+      <VerificationMark finding={finding} />
+      <EvidenceMark finding={finding} />
+    </div>
+  );
+}
+
 /** A labelled filter. On a phone the filters sit two to a row (`wide` takes a whole row); from 640px up each has its `width`. */
 function Filter({ label, width = "sm:w-44", wide = false, children }: { label: string; width?: string; wide?: boolean; children: ReactNode }) {
   return (
@@ -102,18 +137,23 @@ function Triage({ finding, disabled = false, onChanged }: { finding: Finding | n
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** A 400 from the service is about the note (G-approvals-21: confirming an unverified finding names the check). */
+  const [noteError, setNoteError] = useState("");
   const [pending, setPending] = useState<Door | null>(null);
   const options = FINDING_STATUSES.filter((s) => s !== finding?.status);
+  const needsCheck = confirmNeedsCheck(finding, to);
   const ready = Boolean(finding && to && note.trim());
 
   const submit = async () => {
     if (!finding || !to || !note.trim()) return;
     setBusy(true);
     setError("");
+    setNoteError("");
     const a = await ask<unknown>("findingTriage", { params: { id: finding.id }, body: { status: to, note: note.trim() } });
     setBusy(false);
     if (a.state === "pending") return setPending(a.door);
-    if (a.state === "error") return setError(a.message);
+    const refused = triageRefusal(a);
+    if (refused) return refused.at === "note" ? setNoteError(refused.message) : setError(refused.message);
     setTo("");
     setNote("");
     onChanged();
@@ -130,8 +170,13 @@ function Triage({ finding, disabled = false, onChanged }: { finding: Finding | n
             options={[{ value: "", label: "Choose a status" }, ...options.map((s) => ({ value: s, label: FINDING_STATUS_META[s].label }))]}
           />
         </Field>
-        <Field label="Note" hint="Required. Kept in the finding's history.">
-          <Textarea value={note} onChange={setNote} rows={2} disabled={disabled || busy} placeholder="Why the status changes" />
+        <Field label="Note" hint={needsCheck ? "Required: name the check that confirms it. The finding is unverified." : "Required. Kept in the finding's history."} error={noteError || undefined}>
+          <Textarea
+            value={note}
+            onChange={(v) => {
+              setNote(v);
+              setNoteError("");
+            }} rows={2} disabled={disabled || busy} placeholder="Why the status changes" />
         </Field>
         <span className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={disabled || !ready} loading={busy} onClick={submit}>
@@ -149,6 +194,7 @@ function Triage({ finding, disabled = false, onChanged }: { finding: Finding | n
 
 /** One finding in full. Presentational, apart from the triage control. */
 export function FindingView({ finding, onChanged, partial = false }: { finding: Finding; onChanged: () => void; /** Only the list's row is known; the finding's own door has not answered. */ partial?: boolean }) {
+  const workloadName = useWorkloadName();
   const f = finding;
   const evidence = Array.isArray(f.evidence) ? f.evidence : [];
   const history = Array.isArray(f.history) ? f.history : [];
@@ -159,12 +205,15 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
         <div className="flex flex-wrap items-center gap-2">
           <SeverityTag severity={f.severity} />
           <FindingStatusMark status={f.status} />
+          <VerificationMark finding={f} />
+          <EvidenceMark finding={f} />
           {confidence && (
             <span className="text-[11px] text-faint" title="As the run recorded it">
               Confidence <span className="tnum font-medium text-dim">{confidence}</span>
             </span>
           )}
         </div>
+        {missingChecksLine(f) && <p className="text-[11.5px] text-dim">{missingChecksLine(f)}</p>}
         {f.summary && (
           <Block title="Summary">
             <p className="max-w-[86ch] text-[12.5px] leading-[1.55] break-words whitespace-pre-wrap text-mist">{f.summary}</p>
@@ -192,7 +241,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg">{f.agent}</dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
           <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
-            <RunLink run={f.run} />
+            <RunLink run={findingRun(f)} />
           </dd>
           {f.owner?.name && (
             <>
@@ -219,7 +268,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
 
         <Block title="Evidence" meta={evidence.length || undefined}>
           {evidence.length === 0 ? (
-            <p className="text-[12px] text-faint">{partial ? "—" : "No journal entry is linked to this finding."}</p>
+            <p className="text-[12px] text-faint">{partial ? "—" : noEvidenceLine(f)}</p>
           ) : (
             <ul className="flex flex-col overflow-hidden rounded-md border border-line">
               {evidence.map((e, i) => (
@@ -297,7 +346,8 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
         </span>
       }
     >
-      {answer?.state === "error" && (
+      {isNotFound(answer) && <p className="px-5 pt-5 text-[12px] text-dim">{NOT_FOUND_LINE}</p>}
+      {answer?.state === "error" && !isNotFound(answer) && (
         <div className="px-5 pt-5">
           <Banner tone="err" title="Could not read this finding">
             {answer.message}
@@ -315,7 +365,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
         </div>
       )}
       {!answer && !shown && <p className="p-5 text-[12px] text-faint">Reading the finding…</p>}
-      {shown && <FindingView finding={shown} partial={!full} onChanged={changed} />}
+      {shown && !isNotFound(answer) && <FindingView finding={shown} partial={!full} onChanged={changed} />}
     </DrillModal>
   );
 }
@@ -323,6 +373,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
 /* ═══════════════════ the list ═══════════════════ */
 
 function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: string | null; onOpen: (id: string) => void }) {
+  const workloadName = useWorkloadName();
   return (
     // Below 1024px each row is a card: the title on top, then a line per column. The list then scrolls with the page.
     // From 1024px to 1440px, beside the sidebar, the Agent and Run columns step out (the agent mostly repeats the
@@ -361,11 +412,10 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                   {f.title || f.id}
                 </Link>
                 <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
-                {f.run && (
-                  <div className="mt-0.5 hidden text-[10.5px] lg:max-[1440px]:block">
-                    <RunLink run={f.run} />
-                  </div>
-                )}
+                <RowMarks finding={f} />
+                <div className="mt-0.5 hidden text-[10.5px] lg:max-[1440px]:block">
+                  <RunLink run={findingRun(f)} />
+                </div>
               </td>
               <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>
               <td className="px-3 py-2">
@@ -373,7 +423,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
               </td>
               <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden">{f.agent}</td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
-                <RunLink run={f.run} />
+                <RunLink run={findingRun(f)} />
               </td>
               <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
                 {stamp(f.created_at)}
@@ -386,7 +436,15 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
   );
 }
 
+/** The workload filter's choices: each workload the register lists, by name. */
+export function workloadOptions(offers: readonly { id: string; name: string }[]): { value: string; label: string }[] {
+  return offers.map((w) => ({ value: w.id, label: w.name }));
+}
+
 function FindingsPage() {
+  const workloadName = useWorkloadName();
+  // The workload filter offers what the register lists (contracts/16 section 11.14), never a fixed list.
+  const offers = useWorkloadOffers().data ?? [];
   const params = useSearchParams();
   const router = useRouter();
   const run = params.get("run") ?? "";
@@ -394,6 +452,8 @@ function FindingsPage() {
   const severity = params.get("severity") ?? "";
   const status = params.get("status") ?? "";
   const agent = params.get("agent") ?? "";
+  /** `none`: only findings that cite no evidence (served by the service as `?evidence=none`). */
+  const evidence = params.get("evidence") === "none" ? "none" : "";
   const scopeParam = params.get("scope");
   // `mine`, `team` (the platform answers a person with no team their own) or every finding.
   const scope: Scope = scopeParam === "mine" || scopeParam === "team" ? scopeParam : "all";
@@ -413,13 +473,13 @@ function FindingsPage() {
 
   const hrefWith = useCallback(
     (next: Record<string, string | null>) => {
-      const merged: Record<string, string | null> = { run, workload, severity, status, agent, scope: scope === "all" ? null : scope, ...next };
+      const merged: Record<string, string | null> = { run, workload, severity, status, agent, evidence, scope: scope === "all" ? null : scope, ...next };
       const query = new URLSearchParams();
       for (const [k, v] of Object.entries(merged)) if (v) query.set(k, v);
       const s = query.toString();
       return `/findings${s ? `?${s}` : ""}`;
     },
-    [run, workload, severity, status, agent, scope],
+    [run, workload, severity, status, agent, evidence, scope],
   );
   /** Filters replace the address and keep the scroll. */
   const filter = useCallback((next: Record<string, string | null>) => router.replace(hrefWith(next), { scroll: false }), [router, hrefWith]);
@@ -429,7 +489,7 @@ function FindingsPage() {
     if (urlId) router.replace(hrefWith({}), { scroll: false });
   }, [urlId, router, hrefWith]);
 
-  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, scope, limit: LIMIT } });
+  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, evidence, scope, limit: LIMIT } });
 
   useEffect(() => {
     let live = true;
@@ -454,14 +514,14 @@ function FindingsPage() {
   const searched = useMemo(() => {
     const needle = q.trim().toLowerCase();
     if (!needle) return rows;
-    return rows.filter((f) => [f.title, f.id, f.run, f.agent, f.summary ?? "", workloadName(f.workload)].some((x) => x.toLowerCase().includes(needle)));
-  }, [rows, q]);
+    return rows.filter((f) => [f.title, f.id, findingRun(f) ?? "", f.agent, f.summary ?? "", workloadName(f.workload)].some((x) => x.toLowerCase().includes(needle)));
+  }, [rows, q, workloadName]);
   const counts = useMemo(() => countBySeverity(searched), [searched]);
   const shown = useMemo(() => searched.filter((f) => !severity || f.severity === severity).sort(bySeverityThenRecent), [searched, severity]);
 
   // Agents to filter by: the registry's, and any the findings name that it does not.
   const agentOptions = useMemo(() => [...new Set([...agents, ...rows.map((f) => f.agent), agent].filter(Boolean))].sort(), [agents, rows, agent]);
-  const set = [workload, severity, status, agent, run].filter(Boolean).length + (scope === "all" ? 0 : 1) + (q.trim() ? 1 : 0);
+  const set = [workload, severity, status, agent, run, evidence].filter(Boolean).length + (scope === "all" ? 0 : 1) + (q.trim() ? 1 : 0);
   const selectedRow = selected ? (rows.find((f) => f.id === selected) ?? null) : null;
 
   return (
@@ -495,7 +555,7 @@ function FindingsPage() {
             </span>
           </span>
           <Filter label="Workload" width="sm:w-44">
-            <Pick value={workload} onChange={(v) => filter({ workload: v || null })} aria-label="Workload" options={[{ value: "", label: "Every workload" }, ...WORKLOADS.map((w) => ({ value: w.id as string, label: w.name }))]} />
+            <Pick value={workload} onChange={(v) => filter({ workload: v || null })} aria-label="Workload" options={[{ value: "", label: "Every workload" }, ...workloadOptions(offers)]} />
           </Filter>
           <Filter label="Severity" width="sm:w-36">
             <Pick value={severity} onChange={(v) => filter({ severity: v || null })} aria-label="Severity" options={[{ value: "", label: "Every severity" }, ...SEVERITIES.map((s) => ({ value: s as string, label: SEVERITY_META[s].label }))]} />
@@ -512,6 +572,11 @@ function FindingsPage() {
             <Pick value={agent} onChange={(v) => filter({ agent: v || null })} aria-label="Agent" options={[{ value: "", label: "Every agent" }, ...agentOptions.map((a) => ({ value: a, label: a }))]} />
             {agentsError && <span className="text-[10.5px] leading-[1.4] text-err" title={agentsError}>The agents could not be read.</span>}
           </Filter>
+          {(evidence || servesEvidenceFilter(rows)) && (
+            <Filter label="Evidence" width="sm:w-40">
+              <Pick value={evidence} onChange={(v) => filter({ evidence: v || null })} aria-label="Evidence" options={EVIDENCE_OPTIONS} />
+            </Filter>
+          )}
           <Filter label="Search" width="sm:w-52" wide>
             <span className="flex h-9 items-center sm:h-8">
               <SearchBox value={q} onChange={setQ} placeholder="Title, id, run or agent" width="w-full" />
@@ -578,7 +643,7 @@ function FindingsPage() {
             {rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? (
               <EmptyState title="Not built" />
             ) : rows.length === 0 ? (
-              <EmptyState title={set > 0 ? "No finding matches these filters" : "No findings yet"} />
+              <EmptyState title={emptyListTitle(answer.data?.scoped, set > 0, "finding")} />
             ) : (
               <EmptyState title="No finding matches" />
             )}
@@ -613,15 +678,17 @@ function FindingsPage() {
  * does, and a row opens the finding in a modal above, with its status control.
  */
 export function FindingsDrill({ href }: { href: string }) {
+  const workloadName = useWorkloadName();
   const q = new URLSearchParams(href.split("?")[1] ?? "");
   const run = q.get("run") ?? "";
   const workload = q.get("workload") ?? "";
   const severity = q.get("severity") ?? "";
   const status = q.get("status") ?? "";
   const agent = q.get("agent") ?? "";
+  const evidence = q.get("evidence") === "none" ? "none" : "";
   const scopeParam = q.get("scope");
   const scope: Scope = scopeParam === "mine" || scopeParam === "team" ? scopeParam : "all";
-  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, scope, limit: LIMIT } });
+  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, evidence, scope, limit: LIMIT } });
   const drill = useDrill();
   const rows = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : []), [answer]);
   const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
@@ -644,7 +711,7 @@ export function FindingsDrill({ href }: { href: string }) {
         </div>
       )}
       {answer?.state === "ok" && shown.length === 0 && (
-        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title="No finding matches" />}</div>
+        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && answer.data?.scoped === true ? "None you can see" : "No finding matches"} />}</div>
       )}
       {shown.length > 0 && (
         // Below 1024px each finding is a card of "label: value" lines. From 1024px, in the modal's width, the Agent and
@@ -683,11 +750,10 @@ export function FindingsDrill({ href }: { href: string }) {
                       {f.title || f.id}
                     </Link>
                     <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
-                    {f.run && (
-                      <div className="mt-0.5 hidden text-[10.5px] lg:block">
-                        <RunLink run={f.run} />
-                      </div>
-                    )}
+                    <RowMarks finding={f} />
+                    <div className="mt-0.5 hidden text-[10.5px] lg:block">
+                      <RunLink run={findingRun(f)} />
+                    </div>
                   </td>
                   {!workload && <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>}
                   <td className="px-3 py-2">
@@ -695,7 +761,7 @@ export function FindingsDrill({ href }: { href: string }) {
                   </td>
                   <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim lg:hidden">{f.agent}</td>
                   <td className="px-3 py-2 whitespace-nowrap lg:hidden">
-                    <RunLink run={f.run} />
+                    <RunLink run={findingRun(f)} />
                   </td>
                   <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
                     {stamp(f.created_at)}

@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText } from "./client";
 import { DoorError } from "./l5";
 import { rateLimitOf, type RateLimit } from "./l7";
@@ -283,10 +284,12 @@ export function rateLimitedOf(v: unknown): EvalRateLimited | null {
   if (!isObj(v)) return null;
   const o = obj(v);
   const limit = obj(o.limit);
-  // The figures are a 429's body's, under `limit`; the door's sentence is `text`.
-  const rl = rateLimitOf(429, { ...limit, error: str(o.text) || str(limit.error) });
+  // The figures are a 429's body's, under `limit`; the door's sentence is `text`. It is the runner's record of an
+  // answer, not an answer this request got, so it is kept as recorded: no status is appended to it (W-shell-53).
+  const said = str(o.text) || str(limit.error);
+  const rl = rateLimitOf(429, { ...limit, error: said });
   if (!rl) return null;
-  return { index: num(o.index), id: str(o.id), model: str(o.model), attempt: num(o.attempt), of: num(o.of), wait_s: num(o.wait_s, rl.retry_after_s), text: str(o.text), limit: rl };
+  return { index: num(o.index), id: str(o.id), model: str(o.model), attempt: num(o.attempt), of: num(o.of), wait_s: num(o.wait_s, rl.retry_after_s), text: str(o.text), limit: { ...rl, error: said } };
 }
 
 export function progressOf(v: unknown): EvalProgress {
@@ -1067,7 +1070,7 @@ export const L8 = {
  * answered the door.
  */
 async function call<T>(req: DoorRequest, parse: (v: unknown) => T, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(req.path, {
+  const res = await request(req.path, {
     method: req.method,
     headers: req.body === undefined ? undefined : { "content-type": "application/json" },
     body: req.body === undefined ? undefined : JSON.stringify(req.body),

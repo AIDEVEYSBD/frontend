@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { CONTROLS } from "@/lib/guardrails";
-import { enforcementOf, inForceGroups, useControls, type ControlStatus, type ControlsRead, type InForceGroup } from "@/lib/controls-status";
+import { enforcementOf, inForceGroups, useControlsResource, type ControlStatus, type ControlsRead, type InForceGroup } from "@/lib/controls-status";
 import { Button, Mono, Status, Tag } from "../ui";
 import { DrillModal } from "../drill";
 import { AnswerFailure } from "../pending";
-import { LIST_POLL_MS, SecurityHeader, SecurityPage, usePoll } from "./area";
+import { LIST_POLL_MS, SecurityHeader, SecurityPage } from "./area";
 
 /**
  * Which controls this deployment enforces now, read only from the service (GET /api/controls): a control is shown as
@@ -17,11 +17,8 @@ import { LIST_POLL_MS, SecurityHeader, SecurityPage, usePoll } from "./area";
  */
 
 export function InForce() {
-  const [tick, setTick] = useState(0);
-  const refresh = () => setTick((t) => t + 1);
-  const read = useControls(tick);
-  // A service that answers "not built" is not asked again on the clock; Refresh still asks.
-  usePoll(read?.state === "pending" ? 0 : LIST_POLL_MS, refresh);
+  // A service that answers "not built" is not asked again on the clock (useResource stops); Refresh still asks.
+  const { read, reload: refresh } = useControlsResource(LIST_POLL_MS);
   const [open, setOpen] = useState<string | null>(null);
   const ok = read?.state === "ok" ? read : null;
   const groups = ok ? inForceGroups(ok.byId, CONTROLS.map((c) => c.id)) : null;
@@ -30,7 +27,7 @@ export function InForce() {
   return (
     <SecurityPage>
       <SecurityHeader
-        page="enforcement"
+        page="inforce"
         actions={
           <Button size="sm" variant="solid" tone="neutral" onClick={refresh}>
             Refresh
@@ -75,7 +72,7 @@ function Group({ g, read, titleOf, onOpen }: { g: InForceGroup; read: ControlsRe
           const e = enforcementOf(read, id);
           return (
             <li key={id} className="border-b border-line last:border-0">
-              <button type="button" onClick={() => onOpen(id)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2 text-left hover:bg-raise/50">
+              <button type="button" onClick={() => onOpen(id)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 bg-surface px-4 py-2 text-left hover:bg-raise/50">
                 <Mono className="w-[86px] shrink-0 text-[11px] text-faint">{id}</Mono>
                 <span className="min-w-0 grow basis-[240px] text-[12.5px] font-medium text-fg">{titleOf(id) || id}</span>
                 <span className="min-w-0 basis-full truncate pl-[98px] text-[11px] text-faint max-sm:pl-0" title={e?.why}>{e?.why}</span>

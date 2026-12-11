@@ -185,7 +185,7 @@ export function WorkloadSetup({
 
   const lines: Record<SetupStep, string> = {
     inputs: !form.open ? (reading.attached ? "Taken by the agent itself" : "Not open yet") : required.length ? `${count(given)} of ${count(required.length)} required given` : form.inputs.length ? "Nothing required" : "Takes no input",
-    gates: `${gates.gates.length === 0 ? "No gate" : gates.gates.length === 1 ? "1 gate" : `${count(gates.gates.length)} gates`}${gates.from === "default" ? ", from the requirements" : ""}`,
+    gates: `${gates.gates.length === 0 ? "No gate" : gates.gates.length === 1 ? "1 gate" : `${count(gates.gates.length)} gates`}${gates.from === "none" ? ", not listed by the control plane" : ""}`,
     limits: reading.agent ? `The limits of ${reading.agent}` : reading.attached ? `The policy of ${reading.attached}` : "Agent not named yet",
     review: canStart ? "Ready to start" : "Not ready to start",
     "first-run": run ? "Following a run" : "No run started yet",
@@ -210,8 +210,8 @@ export function WorkloadSetup({
     }
   };
 
-  // The gate that approves scope and methods: the requirements' own, or the one the control plane lists under that name.
-  const approvalGate = !profile.approval ? "" : gates.from === "default" ? profile.approval.gate : (gates.gates.find((g) => /scope|method/i.test(g.name))?.name ?? "");
+  // The gate that approves scope and methods: the one the control plane lists under that name, when it describes such an approval.
+  const approvalGate = !profile.approval ? "" : (gates.gates.find((g) => /scope|method/i.test(g.name))?.name ?? "");
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-5">
@@ -219,7 +219,7 @@ export function WorkloadSetup({
 
       <div className="flex min-w-0 flex-col gap-4">
         {step === "inputs" && (
-          <Card title="What it runs on" hue="source" meta={form.from === "door" ? "as the control plane names them" : "the default set-up"}>
+          <Card title="What it runs on" hue="source" meta={form.from === "door" ? "as the control plane names them" : "not listed by the control plane"}>
             {!form.open && <WhyDefault reading={reading} />}
             {form.inputs.length === 0 ? (
               <p className="text-[12.5px] leading-[1.6] text-dim">{form.from === "door" ? "This workload takes no input." : "The control plane has not named what this workload takes."}</p>
@@ -236,7 +236,7 @@ export function WorkloadSetup({
 
         {step === "gates" && (
           <>
-            <Card title="Who decides" hue="gate" meta={gates.from === "door" ? "as the control plane lists them" : "from the requirements"}>
+            <Card title="Who decides" hue="gate" meta={gates.from === "door" ? "as the control plane lists them" : "not listed by the control plane"}>
               <p className="max-w-[86ch] text-[12.5px] leading-[1.6] text-dim">
                 A waiting gate is answered in <TextLink href="/approvals">Approvals</TextLink>.
               </p>
@@ -248,7 +248,7 @@ export function WorkloadSetup({
                     ? "Its policy holds no tool call for a person."
                     : gates.from === "door"
                       ? "No gate: a run does not wait for a person."
-                      : "The requirements name no gate for this workload."}
+                      : "The control plane does not list this workload, so its gates are not known."}
                 </p>
               )}
               {profile.afterwards && (
@@ -338,10 +338,9 @@ export function WorkloadSetup({
                     ? "Its policy holds no tool call for a person."
                     : gates.from === "door"
                       ? "No gate: the run does not wait for a person."
-                      : "The requirements name no gate for this workload."}
+                      : "The control plane does not list this workload, so its gates are not known."}
                 </Note>
               )}
-              {gates.from === "default" && gates.gates.length > 0 && <Note>From the workload&rsquo;s requirements.</Note>}
             </div>
 
             <div className="flex flex-col gap-2">

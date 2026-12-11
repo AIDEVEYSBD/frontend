@@ -197,7 +197,8 @@ function ControlRow({ c, p, byId, isOpen, firstGrouped }: { c: Control; p: Matri
 
 const LABEL = "text-[11px] font-semibold text-dim";
 
-function Opened({ c, p, byId }: { c: Control; p: MatrixProps; byId: Map<string, IclControl> }) {
+/** One control opened: statement, references, its ICL mapping and this deployment's changes (rendered inside the drill modal). */
+export function Opened({ c, p, byId }: { c: Control; p: MatrixProps; byId: Map<string, IclControl> }) {
   const custom = tidyCustom(p.customOf(c.id));
   const mapped = p.mappingOf(c.id);
   const fired = p.firedOf(c);
@@ -335,7 +336,7 @@ function Edit({ c, p, byId }: { c: Control; p: MatrixProps; byId: Map<string, Ic
                     id={id}
                     known={byId.get(id)}
                     action={
-                      <Button size="sm" variant="solid" tone="err" onClick={() => p.onMapping(c.id, mapped.filter((x) => x !== id))}>
+                      <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => p.onMapping(c.id, mapped.filter((x) => x !== id))}>
                         Remove
                       </Button>
                     }
@@ -361,7 +362,7 @@ function Edit({ c, p, byId }: { c: Control; p: MatrixProps; byId: Map<string, Ic
                           </span>
                         </span>
                         <span className="shrink-0 self-center">
-                          <Button size="sm" variant="solid" tone="ink" onClick={() => p.onMapping(c.id, [...mapped, x.id])}>
+                          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => p.onMapping(c.id, [...mapped, x.id])}>
                             Add
                           </Button>
                         </span>

@@ -1,4 +1,5 @@
 "use client";
+import { FailureOrUnserved, failureText } from "./observability-shared";
 import { Failure } from "./pending";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -215,7 +216,7 @@ function HealthPage() {
           setHealth(h);
           setError("");
         })
-        .catch((e) => setError((e as Error).message))
+        .catch((e) => setError(failureText(e, "GET", "/api/observability/health")))
         .finally(() => (dependencies ? setChecking : setBusy)(false));
     },
     [hours],
@@ -239,7 +240,7 @@ function HealthPage() {
       >
         Failures, queue, calls, controls and alerts, counted when you ask.
       </GroupHeader>
-      {error && <Failure what="Platform health could not be read" message={error} />}
+      {error && <FailureOrUnserved what="Platform health could not be read" message={error} />}
       {health ? <HealthView h={health} /> : !error && <p className="text-[12px] text-faint">Counting…</p>}
       <Section
         title="Dependencies"

@@ -1,3 +1,4 @@
+import { request } from "./shell";
 import { errorText, type Schemas } from "./client";
 import { DoorError } from "./l5";
 
@@ -334,7 +335,7 @@ export const BREAKERS = {
  * with no body of the backend's means no backend answered the door.
  */
 async function call<T>(req: DoorRequest, parse: (v: unknown) => T): Promise<T> {
-  const res = await fetch(req.path, {
+  const res = await request(req.path, {
     method: req.method,
     headers: req.body === undefined ? undefined : { "content-type": "application/json" },
     body: req.body === undefined ? undefined : JSON.stringify(req.body),

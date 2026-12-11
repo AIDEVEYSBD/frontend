@@ -11,8 +11,11 @@ import { useDrill } from "./drill";
 import { Facts } from "./workload-parts";
 import { WorkloadLink } from "./workload-tabs";
 import { DATA_CLASS_TONE } from "@/lib/bom";
-import { otherOffers } from "@/lib/workloads";
-import { WORKLOADS, ask, type Answer, type Door, type UseCase, type UseCaseChange, type UseCaseGate, type UseCaseList, type UseCaseState, type WorkloadList } from "@/lib/api/pending";
+import { offersOf } from "@/lib/workloads";
+import { ask, type Answer, type Door, type UseCase, type UseCaseChange, type UseCaseGate, type UseCaseList, type UseCaseState, type WorkloadList } from "@/lib/api/pending";
+import { useResource } from "@/lib/data/resource";
+import { useSession } from "@/lib/use-session";
+import { readSecondPerson, REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboarding";
 
 /**
  * Use cases: the register, and a use case for a workload this page lists.
@@ -105,13 +108,48 @@ function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadN
   );
 }
 
-export function UseCases({ workloads, calm }: { /** The workloads door's answer, for the names of the workloads a use case can use. */ workloads: Answer<WorkloadList> | null; /** The page already says nothing is connected: say what will appear, and no more. */ calm: boolean }) {
+/**
+ * The workloads a use case can name: every workload on the register that is not retired (agents and applications
+ * onboarded with no console address included), else, on a service without the register, every workload the workloads
+ * door offers. No workload is named by the console itself.
+ */
+export function workloadChoicesOf(register: RegisterRow[] | undefined, offers: Answer<WorkloadList> | null): { value: string; label: string }[] {
+  if (register) return register.filter((w) => !w.retired).map((w) => ({ value: w.id, label: w.name || w.id }));
+  return offersOf(offers).map((o) => ({ value: o.id, label: o.name || o.id }));
+}
+
+/**
+ * Why this person may not approve a use case: they registered it while a second person must approve. "" when they may
+ * (the service still decides). Unknown control (not read) counts as on, the service's default.
+ */
+export function approveBar(u: UseCase, me: string, secondPerson: boolean | null): string {
+  if (secondPerson === false || !me) return "";
+  const by = (u.registered_by?.email || "").toLowerCase();
+  return by && by === me.toLowerCase() ? "You registered this use case, so someone else approves it" : "";
+}
+
+export function UseCases({
+  workloads,
+  calm,
+  register: given,
+}: {
+  /** The workloads door's answer, for the names of the workloads a use case can use (unused when the register answered). */
+  workloads: Answer<WorkloadList> | null;
+  /** The page already says nothing is connected: say what will appear, and no more. */
+  calm: boolean;
+  /** The register rows the page already read; given, this section does not read the register again. */
+  register?: RegisterRow[];
+}) {
   const { answer, reload } = useDoor<UseCaseList>("useCases");
   const [registering, setRegistering] = useState(false);
   const [moving, setMoving] = useState<{ useCase: UseCase; to: UseCaseState } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const drill = useDrill();
+  const { session } = useSession();
+  const own = useResource<RegisterRow[]>(given ? null : REGISTER_PATH, registerOf);
+  const registerRows = given ?? own.data;
+  const [secondPerson, setSecondPerson] = useState<boolean | null>(null);
   // The section mounts after the page's own reads, so a link to `#use-cases` lands here once the list has answered.
   const landed = useRef(false);
   useEffect(() => {
@@ -125,7 +163,18 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
     const list = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? answer.data.use_cases : [];
     return [...list].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
   }, [answer]);
-  const workloadChoices = useMemo(() => [...WORKLOADS.map((w) => ({ value: w.id as string, label: w.name })), ...otherOffers(workloads).map((o) => ({ value: o.id, label: o.name || o.id }))], [workloads]);
+  // Whether a second person must approve matters only to a use case awaiting approval: read it once there is one
+  // (until then, and when it cannot be read, a person is barred from approving their own).
+  const awaiting = rows.some((u) => u.state === "awaiting_approval");
+  useEffect(() => {
+    if (!awaiting) return;
+    let live = true;
+    void readSecondPerson().then((r) => live && setSecondPerson(r.value));
+    return () => {
+      live = false;
+    };
+  }, [awaiting]);
+  const workloadChoices = useMemo(() => workloadChoicesOf(registerRows, workloads), [registerRows, workloads]);
   const workloadName = (id: string) => workloadChoices.find((w) => w.value === id)?.label ?? id;
 
   const move = async () => {
@@ -209,7 +258,9 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                 <th className={th}>Workload</th>
                 <th className={th}>Gates</th>
                 <th className={th}>State</th>
-                <th className={`${th} pr-4`} />
+                <th className={`${th} pr-4`}>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -287,11 +338,7 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
                           Send for approval
                         </Button>
                       )}
-                      {u.state === "awaiting_approval" && (
-                        <Button size="sm" variant="solid" tone="ink" permission="approve" onClick={() => setMoving({ useCase: u, to: "approved" })}>
-                          Approve
-                        </Button>
-                      )}
+                      {u.state === "awaiting_approval" && <ApproveCell u={u} bar={approveBar(u, session?.email ?? "", secondPerson)} onApprove={() => setMoving({ useCase: u, to: "approved" })} />}
                     </td>
                   </tr>
                 );
@@ -332,5 +379,17 @@ export function UseCases({ workloads, calm }: { /** The workloads door's answer,
         </Dialog>
       )}
     </Section>
+  );
+}
+
+/** A use case's Approve: disabled with the reason for the person who registered it while a second person must approve. */
+export function ApproveCell({ u, bar, onApprove }: { u: UseCase; bar: string; onApprove: () => void }) {
+  return (
+    <span className="flex flex-col items-end gap-0.5">
+      <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={Boolean(bar)} title={bar || `Approve the use case ${u.name}`} onClick={onApprove}>
+        Approve
+      </Button>
+      {bar && <span className="text-[10.5px] whitespace-normal text-faint">{bar}.</span>}
+    </span>
   );
 }

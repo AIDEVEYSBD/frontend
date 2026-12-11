@@ -72,13 +72,15 @@ export const PAGE_GROUPS = {
       { id: "health", label: "Platform health", href: "/observability/health" },
     ],
   },
-  /** One page, five views of it (components/configuration.tsx): the address carries the open one as `?tab=`. */
+  /** One page, seven views of it (components/configuration.tsx): the address carries the open one as `?tab=`. */
   configuration: {
     title: "Configuration",
     tabs: [
+      { id: "providers", label: "Providers", href: "/configuration?tab=providers" },
       { id: "models", label: "Models", href: "/configuration?tab=models" },
       { id: "tools", label: "Tools", href: "/configuration?tab=tools" },
-      { id: "connections", label: "Connections", href: "/configuration?tab=connections" },
+      { id: "connections", label: "Attached agents", href: "/configuration?tab=connections" },
+      { id: "sources", label: "Sources and peers", href: "/configuration?tab=sources" },
       { id: "access", label: "Access", href: "/configuration?tab=access" },
       { id: "deployment", label: "Deployment", href: "/configuration?tab=deployment" },
     ],

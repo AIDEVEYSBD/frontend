@@ -1,0 +1,36 @@
+"use client";
+
+import { readOr, securityPath, sourceWords, workloadControlsOf, type WorkloadControl } from "@/lib/api/security-ui";
+import { useResource } from "@/components/shell/resource";
+import { Mono } from "../ui";
+import { ReadState } from "./area";
+
+const readWorkloadControls = readOr(workloadControlsOf, "GET /api/controls/workload/{id}", "a list of controls");
+
+/**
+ * The controls and limits in force for one workload, attached agent or application alike, and where each value comes
+ * from: the code default, the deployment default (`CONTROL_DEFAULTS`), a value set on this deployment, or the
+ * workload's own policy (GET /api/controls/workload/{id}, screening). Read only: a control is changed on Settings or
+ * through the workload's policy, never here. An address the service does not serve shows one "not available" line.
+ */
+export function WorkloadControls({ id }: { id: string }) {
+  const r = useResource(securityPath("workloadControls", { params: { id } }), readWorkloadControls);
+  if (r.status !== "ready" || !r.data) return <ReadState resource={r} what="Controls in force for this workload" rows={4} />;
+  return <WorkloadControlsList controls={r.data.controls} />;
+}
+
+/** The list itself, from an answer already read. */
+export function WorkloadControlsList({ controls }: { controls: WorkloadControl[] }) {
+  if (controls.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">The service lists no control for this workload.</p>;
+  return (
+    <ul className="flex flex-col" aria-label="Controls in force for this workload">
+      {controls.map((c) => (
+        <li key={c.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0">
+          <span className="min-w-0 grow basis-[220px] text-[12.5px] text-fg">{c.label}</span>
+          <Mono className="text-[11.5px] text-fg">{c.value ?? "not stated"}</Mono>
+          <span className="basis-full text-[11px] text-faint sm:basis-auto">{sourceWords(c.source)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

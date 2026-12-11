@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "./ui";
 import { GroupHeader } from "./page-tabs";
+import { RegistersExport } from "./security/registers-export";
 import { Chips, FilterBar } from "./filters";
 import { Pick } from "./select";
 import { CAT } from "./charts";
@@ -37,12 +38,20 @@ import { ask, type Compliance, type ComplianceSave, type ControlCustom, type Doo
 
 const BAR = CAT[1];
 
+/** Whether GET /api/controls answered with the platform's firing counts (at least one control counted); if not, the firing record is read. */
+export function controlsCarryFirings(read: ReturnType<typeof useControls>): boolean {
+  return read?.state === "ok" && CONTROLS.some((c) => (read.byId.get(c.id)?.fired ?? null) !== null);
+}
+
 export function ComplianceView() {
   const { answer, reload } = useDoor<Compliance>("compliance");
   const { session, loaded, can } = useSession();
-  const firings = useFirings();
   // The standards' columns come from the service's mapping; none while it is not read.
   const controlsRead = useControls();
+  // The platform's firing counts come with GET /api/controls. The firing record (GET /api/guardrails) is the fallback, read only
+  // once that answer failed or carries no count, so the page's first load is one read fewer (W-security-ui-55).
+  const controlsFired = controlsCarryFirings(controlsRead);
+  const firings = useFirings(controlsRead !== null && !controlsFired);
   const cols = useMemo(() => standardColsOf(controlsRead?.state === "ok" ? controlsRead.frameworks : null), [controlsRead]);
   const colsWhy = !controlsRead
     ? "Reading the standards from the platform…"
@@ -213,12 +222,14 @@ export function ComplianceView() {
   const iclSays = !list ? noList : `${cover.icl?.mapped ?? 0} of ${cover.applying.length}`;
   /** A control's firing count as the Catalogue tab reads it: the platform's own figure once GET /api/controls answers, else the record's sum. */
   const firedOf = (c: (typeof CONTROLS)[number]): number | null => (controlsRead?.state === "ok" ? (controlsRead.byId.get(c.id)?.fired ?? null) : firings.fired(c));
-  const totalFired = firings.record ? FAMILIES.reduce((n, f) => n + familyFired(f.id), 0) : 0;
+  const showFirings = controlsFired || firings.record !== null;
+  const totalFired = showFirings ? FAMILIES.reduce((n, f) => n + familyFired(f.id), 0) : 0;
+  /** " over N runs" when the firing record was read (it counts the runs); the controls' answer counts firings only. */
+  const overRuns = firings.record && !controlsFired ? ` over ${plural(firings.record.runs, "run")}` : "";
   function familyFired(id: string): number {
     return CONTROLS.filter((c) => c.family === id).reduce((n, c) => n + (firedOf(c) ?? 0), 0);
   }
   const lead = Math.max(0, ...FAMILIES.map((f) => familyFired(f.id)));
-  const showFirings = firings.record !== null && !firings.noRecord;
 
   usePageFacts({
     controls: CONTROLS.length,
@@ -239,11 +250,14 @@ export function ComplianceView() {
         group="controls"
         tab="compliance"
         actions={
+          <>
+          <RegistersExport />
           <span title={whyNot || undefined}>
             <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!connected} onClick={() => setLoading(true)}>
               Load the {ICL}
             </Button>
           </span>
+          </>
         }
       >
         The catalogue&rsquo;s {CONTROLS.length} controls against the standards and the {ICL}.
@@ -289,14 +303,14 @@ export function ComplianceView() {
           <Card
             title="Firings by control family"
             hue="controls"
-            meta={showFirings && firings.record ? `${plural(totalFired, "firing")} over ${plural(firings.record.runs, "run")} on record` : undefined}
+            meta={showFirings ? `${plural(totalFired, "firing")}${overRuns} on record` : undefined}
           >
             {firings.failed && firings.answer ? (
               <AnswerFailure className="px-4 py-4" answer={firings.answer} what="The record of control firings could not be read" />
-            ) : !firings.record ? (
+            ) : !showFirings ? (
               <div className="h-14" />
             ) : totalFired === 0 ? (
-              <Nothing>No control has fired in the {plural(firings.record.runs, "run")} on record.</Nothing>
+              <Nothing>No control has fired{overRuns ? ` in the${overRuns.replace(" over", "")}` : ""} on record.</Nothing>
             ) : (
               <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_auto] gap-x-3 px-4 py-1">
                 {FAMILIES.map((f) => {

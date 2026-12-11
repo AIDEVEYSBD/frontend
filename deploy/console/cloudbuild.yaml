@@ -1,13 +1,13 @@
 # Builds the console image with Cloud Build, for a machine without Docker:
 #
 #   gcloud builds submit . --config deploy/console/cloudbuild.yaml \
-#     --substitutions _IMAGE=REGION-docker.pkg.dev/PROJECT_ID/REPOSITORY/agentfactory-console:TAG,_ORIGIN=https://HOST
+#     --substitutions _IMAGE=REGION-docker.pkg.dev/PROJECT_ID/REPOSITORY/agentfactory-console:TAG
 #
-# Run it from the repository root. _ORIGIN is the address people will open
-# the console at; it is compiled into the pages.
+# Run it from the repository root. The image holds no address: PUBLIC_ORIGIN
+# and BACKEND_ORIGIN are run-time settings (env.cloudrun.yaml).
 steps:
   - name: gcr.io/cloud-builders/docker
-    args: ["build", "-t", "${_IMAGE}", "--build-arg", "NEXT_PUBLIC_ORIGIN=${_ORIGIN}", "."]
+    args: ["build", "-t", "${_IMAGE}", "."]
 images: ["${_IMAGE}"]
 options:
   machineType: E2_HIGHCPU_8

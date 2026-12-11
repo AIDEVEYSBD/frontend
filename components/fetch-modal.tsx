@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getJson, sendJson } from "@/lib/api/http";
 import { Button, Status } from "./ui";
 import { BrandMark } from "./brand";
 import { SafeLink } from "./safe-link";
@@ -94,14 +95,11 @@ export function FetchModal({
     const tick = setInterval(() => setElapsed((e) => e + 1), 1000);
     (async () => {
       try {
-        const res = await fetch("/api/knowledge/fetch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ source: sourceId, namespace }) });
-        // A page in place of an answer is no message: the status alone is the reason.
-        const d = (await res.json().catch(() => ({ error: `the server answered ${res.status}` }))) as Staged;
+        const d = await sendJson<Staged>("POST", "/api/knowledge/fetch", { source: sourceId, namespace });
         if (stop) return;
         if (d.error) throw new Error(d.error);
         setStaged(d);
-        const r = await fetch(`/api/knowledge/document?id=${encodeURIComponent(d.document)}&namespace=${encodeURIComponent(namespace)}`);
-        const full = (await r.json().catch(() => ({ error: `the server answered ${r.status}` }))) as Doc & { error?: string };
+        const full = await getJson<Doc & { error?: string }>(`/api/knowledge/document?id=${encodeURIComponent(d.document)}&namespace=${encodeURIComponent(namespace)}`, { scope: "app" });
         if (stop) return;
         if (full.error) throw new Error(full.error);
         setDoc(full);
@@ -154,8 +152,7 @@ export function FetchModal({
     setBusy(admit ? "admit" : "refuse");
     setDecideError("");
     try {
-      const res = await fetch("/api/knowledge/admit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ document: doc.id, namespace, admit, by, note: note.trim() }) });
-      const d = await res.json().catch(() => ({ error: `the server answered ${res.status}` }));
+      const d = (await sendJson<{ error?: string } | null>("POST", "/api/knowledge/admit", { document: doc.id, namespace, admit, by, note: note.trim() })) ?? {};
       if (d.error) setDecideError(d.error);
       else onDone(`${doc.title} was ${admit ? "admitted and indexed" : "refused"}.`, true);
     } catch (e) {

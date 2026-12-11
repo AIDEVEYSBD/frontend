@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Field, Input } from "../forms";
 import { Pick, PickMany } from "../select";
+import { ReasonField, useReason } from "./editor/reason";
 import { DrillModal } from "../drill";
-import { createScope, createScopeType, readResourceScopes, readScopeTree, setResourceScopes, type Read, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
+import { createScope, createScopeType, readResourceScopes, readScopeTree, sentenceOf, setResourceScopes, type Read, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
 import { AccessPage, Answered, NotAvailable, Notice, Problem, useRead, writeOutcome } from "./parts";
 import { flatten, scopeForest, scopePath } from "./logic";
 
@@ -20,6 +21,11 @@ const RESOURCE_KINDS = ["workload", "use_case", "app", "knowledge_store", "tool_
 
 type Dialog = { kind: "type" } | { kind: "value"; parent: ScopeValue | null } | { kind: "tag" };
 
+/** The disabled buttons' hover while the tree is not read: the one sentence every screen shows (door and status). */
+export function offTitle(read: Read<unknown> | null): string | undefined {
+  return read && read.state !== "ok" ? sentenceOf(read) : undefined;
+}
+
 export function ScopesView() {
   const { read, reload } = useRead(() => readScopeTree());
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -30,7 +36,7 @@ export function ScopesView() {
     reload();
   };
   const ready = read?.state === "ok";
-  const off = read && read.state !== "ok" ? (read.state === "unavailable" ? "Not available on this service yet." : "The scopes could not be read.") : undefined;
+  const off = offTitle(read);
   return (
     <AccessPage
       title="Scopes"
@@ -92,6 +98,8 @@ function ScopeTree({ scopes, onAddUnder }: { scopes: Scopes; onAddUnder: (v: Sco
 
 function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose: () => void; onGo: () => void; go: string; disabled?: boolean }) {
   return (
+    <>
+    <ReasonField />
     <span className="flex flex-wrap justify-end gap-2">
       <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
         Cancel
@@ -100,27 +108,30 @@ function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose:
         {go}
       </Button>
     </span>
+    </>
   );
 }
 
 function useSend(onDone: (text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const { reason, used } = useReason();
   const send = async (fn: () => Promise<Read<unknown>>, ok: string) => {
     setBusy(true);
     setProblem("");
     const out = writeOutcome(await fn(), ok);
+    if (out.tone === "ok") used();
     setBusy(false);
     if (out.tone === "ok") onDone(out.text);
     else setProblem(out.text);
   };
-  return { busy, problem, send };
+  return { busy, problem, send, reason };
 }
 
 function TypeDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   return (
     <DrillModal title="Add scope type" size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
@@ -133,7 +144,7 @@ function TypeDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: s
           </Field>
         </div>
         {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Add type" disabled={!name.trim()} onGo={() => send(() => createScopeType(label.trim() ? { name: name.trim(), label: label.trim() } : { name: name.trim() }), `Added the scope type ${name.trim()}.`)} />
+        <Footer busy={busy} onClose={onClose} go="Add type" disabled={!name.trim()} onGo={() => send(() => createScopeType(label.trim() ? { name: name.trim(), label: label.trim() } : { name: name.trim() }, reason), `Added the scope type ${name.trim()}.`)} />
       </div>
     </DrillModal>
   );
@@ -143,7 +154,7 @@ function ValueDialog({ scopes, parent, onClose, onDone }: { scopes: Scopes; pare
   const [type, setType] = useState(scopes.types[0]?.name ?? "");
   const [value, setValue] = useState("");
   const [label, setLabel] = useState("");
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   const body = () => {
     const b: { type: string; value: string; label?: string; parent?: string } = { type, value: value.trim() };
     if (label.trim()) b.label = label.trim();
@@ -165,7 +176,7 @@ function ValueDialog({ scopes, parent, onClose, onDone }: { scopes: Scopes; pare
           </Field>
         </div>
         {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Add scope" disabled={!type || !value.trim()} onGo={() => send(() => createScope(body()), `Added ${type}:${value.trim()}.`)} />
+        <Footer busy={busy} onClose={onClose} go="Add scope" disabled={!type || !value.trim()} onGo={() => send(() => createScope(body(), reason), `Added ${type}:${value.trim()}.`)} />
       </div>
     </DrillModal>
   );
@@ -178,7 +189,7 @@ function TagDialog({ scopes, onClose, onDone }: { scopes: Scopes; onClose: () =>
   const [current, setCurrent] = useState<Read<ScopeValue[]> | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [looking, setLooking] = useState(false);
-  const { busy, problem, send } = useSend(onDone);
+  const { busy, problem, send, reason } = useSend(onDone);
   const look = async () => {
     setLooking(true);
     const r = await readResourceScopes(kind, id.trim());
@@ -224,7 +235,7 @@ function TagDialog({ scopes, onClose, onDone }: { scopes: Scopes; onClose: () =>
               <PickMany size="md" values={chosen} onChange={setChosen} options={options} placeholder="None" />
             </Field>
             {problem && <Problem message={problem} />}
-            <Footer busy={busy} onClose={onClose} go="Save scopes" onGo={() => send(() => setResourceScopes(kind, id.trim(), chosen), `${kind} ${id.trim()} now carries ${chosen.length} scope${chosen.length === 1 ? "" : "s"}.`)} />
+            <Footer busy={busy} onClose={onClose} go="Save scopes" onGo={() => send(() => setResourceScopes(kind, id.trim(), chosen, reason), `${kind} ${id.trim()} now carries ${chosen.length} scope${chosen.length === 1 ? "" : "s"}.`)} />
           </>
         )}
       </div>

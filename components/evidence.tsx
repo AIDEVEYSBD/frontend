@@ -1,5 +1,6 @@
 "use client";
 
+import { FailureOrUnserved, failureText } from "./observability-shared";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, TableScroll, Tag } from "./ui";
@@ -12,9 +13,8 @@ import { Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { ChainStatus } from "./chain";
 import { DrillLink } from "./drill";
-import { Failure } from "./pending";
 import { soon } from "@/lib/soon";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type ControlsCatalogue } from "@/lib/api/l9";
 import { downloadEvidence, getEvidence, listFrameworks, type EvidencePack, type FrameworkInfo } from "@/lib/api/assurance";
 import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packChainLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
@@ -324,7 +324,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
     const cancel = soon(() =>
       getEvidence(JSON.parse(query))
         .then((p) => !stop && setPack(p))
-        .catch((e) => !stop && setError((e as Error).message)),
+        .catch((e) => !stop && setError(failureText(e, "GET", "/api/evidence"))),
     );
     return () => {
       stop = true;
@@ -347,7 +347,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
   return (
     <div className="flex flex-col gap-4 p-4">
       {error ? (
-        <Failure what="The pack could not be built" message={error} />
+        <FailureOrUnserved what="The pack could not be built" message={error} />
       ) : pack ? (
         <>
           <span className="flex flex-wrap items-center gap-2">
@@ -370,9 +370,6 @@ function EvidencePage() {
   const params = useSearchParams();
   const [catalogue, setCatalogue] = useState<ControlsCatalogue | null>(null);
   const [frameworkList, setFrameworkList] = useState<FrameworkInfo[] | null>(null);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
-  const [agentsError, setAgentsError] = useState("");
   const [form, setForm] = useState<PackForm>(() => ({ ...EMPTY_PACK_FORM, control: params.get("control") ?? "", framework: params.get("framework") ?? "", agent: params.get("agent") ?? "" }));
   const [pack, setPack] = useState<EvidencePack | null>(null);
   const [busy, setBusy] = useState(false);
@@ -403,15 +400,6 @@ function EvidencePage() {
     listFrameworks()
       .then(setFrameworkList)
       .catch((e) => setLoadError((e as Error).message));
-    listAgents()
-      .then((a) => {
-        setAgents(a);
-        setAgentsError("");
-      })
-      .catch((e) => {
-        setAgents([]);
-        setAgentsError((e as Error).message);
-      });
   }, []);
   // A link names what it wants: read it once.
   useEffect(() => {
@@ -464,9 +452,7 @@ function EvidencePage() {
           <Field label="To" hint="default: now">
             <Input type="datetime-local" value={form.to} onChange={(v) => edit({ to: v })} />
           </Field>
-          <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-            <Pick value={form.agent} onChange={(v) => edit({ agent: v })} options={[{ value: "", label: "The whole estate" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
-          </Field>
+          <AgentPick value={form.agent} onChange={(v) => edit({ agent: v })} all="The whole estate" />
         </div>
         <span className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="solid" tone="ink" disabled={Boolean(problem)} loading={busy} onClick={() => build(form)}>

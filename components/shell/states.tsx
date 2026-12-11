@@ -16,6 +16,9 @@ import { Button } from "../ui";
  *                       (components/shell/resource.ts), then Try again; anything else Try again
  *   UnavailableBlock  "Not available on this service yet", with the address that answered 404 or 501
  *
+ * A re-ask that fails over rows already shown keeps the rows, marked out of date, under the failure line. An empty
+ * list the service filtered to what this person may see (`scoped: true`) reads "None you can see".
+ *
  *   <DataState resource={r} empty="No workloads are registered.">{(rows) => <Table rows={rows} />}</DataState>
  *
  * `isEmpty` decides emptiness; the default treats only an empty array as empty, so pass it for any other shape.
@@ -63,9 +66,14 @@ function Countdown({ at }: { at: number }) {
   return <span className="tnum shrink-0 text-[12.5px] text-dim">{left > 0 ? `Busy, retrying in ${left} s` : "Busy, retrying now"}</span>;
 }
 
-/** Back where the person came from, or to the overview when this page was opened directly. */
+/**
+ * Back where the person came from, or to the overview when this page was opened directly. A page opened directly has
+ * no client-side state to keep, so a full load of the overview costs nothing a router push would save, and the block
+ * needs no router context (it is drawn inside dialogs and in tests too).
+ */
 function goBack() {
   if (window.history.length > 1) window.history.back();
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- opened directly: a full load is the same, and needs no router
   else window.location.assign("/overview");
 }
 
@@ -104,6 +112,18 @@ export function UnavailableBlock({ error, what }: { error: Pick<ApiError, "metho
 
 const plainEmpty = (data: unknown): boolean => Array.isArray(data) && data.length === 0;
 
+/** What an empty list the service filtered by the person's scopes says: there may be others, not visible to them. */
+export const NONE_YOU_CAN_SEE = "None you can see.";
+
+/** The one line a live view shows once its stream went quiet and it fell back to asking on an interval. */
+export function LiveLine({ pollMs }: { pollMs: number }) {
+  return (
+    <span role="status" className="text-[12px] text-dim" data-live="polling">
+      Live updates stopped; checking every {Math.round(pollMs / 1000)} s.
+    </span>
+  );
+}
+
 export function DataState<T>({
   resource,
   empty,
@@ -124,11 +144,23 @@ export function DataState<T>({
   rows?: number;
   children: (data: T) => ReactNode;
 }) {
-  const { status, data, error, reload, retryAt = null, refreshing } = resource;
+  const { status, data, error, reload, retryAt = null, refreshing, scoped } = resource;
   if (status === "loading") return <LoadingBlock rows={rows} />;
   if (status === "unavailable" && error) return <UnavailableBlock error={error} what={what} />;
-  if (status === "error" && error) return <ErrorBlock error={error} onRetry={reload} retryAt={retryAt} asking={refreshing} />;
+  if (status === "error" && error && data === undefined) return <ErrorBlock error={error} onRetry={reload} retryAt={retryAt} asking={refreshing} />;
   if (data === undefined) return <LoadingBlock rows={rows} />;
-  if (empty !== undefined && isEmpty(data)) return <EmptyBlock action={emptyAction}>{empty}</EmptyBlock>;
-  return <>{children(data)}</>;
+  const shown = empty !== undefined && isEmpty(data) ? <EmptyBlock action={emptyAction}>{scoped === true ? NONE_YOU_CAN_SEE : empty}</EmptyBlock> : children(data);
+  if (status === "error" && error) {
+    // A failed re-ask: the failure line, then the rows it held, marked out of date.
+    return (
+      <div className="flex flex-col gap-2" data-state="stale">
+        <ErrorBlock error={error} onRetry={reload} retryAt={retryAt} asking={refreshing} />
+        <div data-stale="" className="opacity-60">
+          <span className="sr-only">Out of date: the last answer before this failure.</span>
+          {shown}
+        </div>
+      </div>
+    );
+  }
+  return <>{shown}</>;
 }

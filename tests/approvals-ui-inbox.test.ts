@@ -1,44 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   answeredItems,
-  attachmentItems,
-  attachmentReading,
+  attachmentFacts,
   batchCheck,
   batchRejectable,
   byUrgency,
-  connectionItems,
-  connectionReading,
+  connectionFacts,
   counts,
   emailOf,
-  gateItems,
-  gateReading,
-  holdReading,
-  isMe,
+  gateFacts,
+  itemKey,
   pageHref,
-  peerItems,
-  peerReading,
+  peerFacts,
   personOf,
-  policyChangeItems,
-  policyChangeReading,
-  requestItems,
+  policyChangeFacts,
+  requestFacts,
   serviceItems,
-  toolServerItems,
-  toolServerReading,
-  useCaseItems,
-  useCaseReading,
+  toolServerFacts,
+  useCaseFacts,
   viewOf,
   withFacts,
   type InboxItem,
-  type Me,
-  type Switches,
 } from "@/components/inbox/model";
-
-const ADMIN: Me = { sub: "accounts.google.com:admin", email: "admin@example.com", roles: ["platform_admin"], appRoles: ["platform_admin"], groups: [], permissions: ["view", "run", "approve", "deploy", "configure", "iam", "identity"] };
-const SECOND: Me = { ...ADMIN, sub: "accounts.google.com:second", email: "second.admin@example.com" };
-const AUDITOR: Me = { sub: "accounts.google.com:auditor", email: "auditor@example.com", roles: ["auditor"], appRoles: ["auditor"], groups: [], permissions: ["view"] };
-const ON: Switches = { secondPerson: true, mcpTwoPerson: true };
-const OFF: Switches = { secondPerson: false, mcpTwoPerson: true };
-const UNREAD: Switches = { secondPerson: null, mcpTwoPerson: true };
 
 describe("reading people", () => {
   it("takes the email out of a signature, and keeps a bare address", () => {
@@ -46,72 +29,10 @@ describe("reading people", () => {
     expect(emailOf("admin@example.com")).toBe("admin@example.com");
     expect(emailOf("Admin")).toBe("");
   });
-  it("reads every shape the services use and matches by subject or email", () => {
+  it("reads every shape the services use", () => {
     expect(personOf("Admin <admin@example.com>")).toEqual({ email: "admin@example.com", name: "Admin" });
-    expect(isMe(personOf({ sub: "accounts.google.com:admin", email: "" }), ADMIN)).toBe(true);
-    expect(isMe(personOf("ADMIN@example.com"), ADMIN)).toBe(true);
-    expect(isMe(personOf("Second Admin <second.admin@example.com>"), ADMIN)).toBe(false);
+    expect(personOf({ sub: "accounts.google.com:admin", email: "" })).toEqual({ sub: "accounts.google.com:admin", email: "", name: "" });
     expect(personOf("")).toBeNull();
-  });
-});
-
-describe("who may answer", () => {
-  const gate = { started_by: { sub: "attached:ticket-router", email: "", name: "Ticket router" }, authors: [{ sub: "accounts.google.com:admin", email: "admin@example.com" }], approvers: ["platform_admin"] };
-  it("a run gate refuses an author, takes a second admin, and refuses someone without approve", () => {
-    expect(gateReading(ADMIN, gate)).toEqual({ can: false, why: expect.stringContaining("changed this agent") });
-    expect(gateReading(SECOND, gate).can).toBe(true);
-    expect(gateReading(AUDITOR, gate)).toEqual({ can: false, why: "You do not hold approve." });
-  });
-  it("a run gate refuses the person who started the run", () => {
-    expect(gateReading(SECOND, { ...gate, started_by: { sub: SECOND.sub, email: "" } }).why).toBe("You started this run, so a second person answers its gate.");
-  });
-  it("a run gate checks every author, not only the first", () => {
-    expect(gateReading(SECOND, { ...gate, authors: [{ email: "x@example.com" }, { email: "second.admin@example.com" }] }).can).toBe(false);
-  });
-  it("a run gate names the role a non-admin lacks", () => {
-    const reviewer: Me = { ...AUDITOR, roles: ["reviewer"], appRoles: ["reviewer"], permissions: ["view", "approve"] };
-    expect(gateReading(reviewer, { ...gate, approvers: ["claims_lead"] })).toEqual({ can: false, why: "It needs claims_lead." });
-    expect(gateReading(reviewer, { ...gate, approvers: ["reviewer"] }).can).toBe(true);
-  });
-  it("a budget hold refuses the run's starter", () => {
-    expect(holdReading(ADMIN, { owner: { sub: ADMIN.sub } }).can).toBe(false);
-    expect(holdReading(SECOND, { owner: { sub: ADMIN.sub } }).can).toBe(true);
-  });
-  it("an attachment follows the second_person switch: on refuses, off allows, unread is not known", () => {
-    const a = { proposed_by: [{ email: "admin@example.com" }] };
-    expect(attachmentReading(ADMIN, a, ON).can).toBe(false);
-    expect(attachmentReading(ADMIN, a, OFF).can).toBe(true);
-    expect(attachmentReading(ADMIN, a, UNREAD).can).toBeNull();
-    expect(attachmentReading(SECOND, a, ON).can).toBe(true);
-    expect(attachmentReading(AUDITOR, a, ON).why).toContain("configure");
-  });
-  it("a policy change on an attached agent also refuses whoever attached the agent", () => {
-    const c = { proposed_by: personOf("Second Admin <second.admin@example.com>"), attached_by: personOf({ sub: ADMIN.sub, email: ADMIN.email }) };
-    expect(policyChangeReading(SECOND, c, ON).why).toContain("You proposed this change");
-    expect(policyChangeReading(ADMIN, c, ON).why).toContain("You attached this agent");
-    expect(policyChangeReading({ ...SECOND, sub: "x", email: "third@example.com" }, c, ON).can).toBe(true);
-  });
-  it("a use case is not known for anyone but its registrant, whose answer is no", () => {
-    expect(useCaseReading(ADMIN, { registered_by: { sub: ADMIN.sub } }, ON).can).toBe(false);
-    expect(useCaseReading(SECOND, { registered_by: { sub: ADMIN.sub } }, ON).can).toBeNull();
-    expect(useCaseReading(SECOND, { registered_by: { sub: ADMIN.sub } }, OFF).can).toBe(true);
-  });
-  it("a tool server needs a platform admin who did not register it, and something to approve", () => {
-    const t = { added_by: personOf("Admin <admin@example.com>"), status: "pending", pinned: false, credentials_waiting: true };
-    expect(toolServerReading(ADMIN, t, ON).can).toBe(false);
-    expect(toolServerReading(SECOND, t, ON).can).toBe(true);
-    expect(toolServerReading({ ...SECOND, roles: ["operator"], appRoles: ["operator"] }, t, ON).why).toBe("Only a platform admin approves a tool server.");
-    expect(toolServerReading(SECOND, { ...t, credentials_waiting: false }, ON).can).toBe(false);
-    expect(toolServerReading(SECOND, { ...t, status: "refused" }, ON).can).toBe(false);
-  });
-  it("a peer is never approved by its registrar, nor without a signed card", () => {
-    expect(peerReading(ADMIN, { added_by: personOf("Admin <admin@example.com>"), has_card: true, signed: true }).can).toBe(false);
-    expect(peerReading(SECOND, { added_by: personOf("Admin <admin@example.com>"), has_card: false, signed: false }).why).toContain("no agent card");
-    expect(peerReading(SECOND, { added_by: personOf("Admin <admin@example.com>"), has_card: true, signed: true }).can).toBe(true);
-  });
-  it("a model connection refuses its proposer while second_person is on", () => {
-    expect(connectionReading(SECOND, { proposed_by: personOf("Second Admin <second.admin@example.com>") }, ON).can).toBe(false);
-    expect(connectionReading(ADMIN, { proposed_by: personOf("Second Admin <second.admin@example.com>") }, ON).can).toBe(true);
   });
 });
 
@@ -127,25 +48,27 @@ const AGENTS = [
   { id: "ticket-router", name: "Ticket router", created_at: "2026-12-10T03:07:56.517Z", approval: { state: "approved", by: { sub: "accounts.google.com:second", email: "second.admin@example.com", name: "Second Admin" }, at: "2026-12-10T03:07:56.530Z", digest: "sha256:201d" }, attached_by: { sub: "accounts.google.com:admin", name: "Admin", email: "admin@example.com" } },
 ];
 const CHANGE = { id: "pc-cc733577cea5", target: { kind: "attached", id: "ticket-router" }, state: "pending", diff: { summary: ['limits: none to {"requests_per_minute": 120}'] }, reason: "Allow more runs an hour during the migration", effective_at: null, proposed_by: "Second Admin <second.admin@example.com>", proposed_at: "2026-12-10T03:08:00.797Z" };
-const SERVER = { id: "ticket-tools", label: "Ticket tools", url: "http://127.0.0.1:8621/mcp", status: "pending", pin: null, approvals: [], added_by: "Admin <admin@example.com>", added_at: "2026-12-10T03:07:56.573Z", credentials: ["standin_mcp_token"], credentials_waiting: true, last_scan: { note: "not read" } };
-const PEER = { id: "partner-echo", label: "Partner echo agent", url: "https://127.0.0.1:8622", status: "pending", card: null, approvals: [], added_by: "Admin <admin@example.com>", added_at: "2026-12-10T03:07:56.588Z", last_fetch: { ok: false, error: "the peer's agent card: '127.0.0.1' answered HTTP 404" }, signed_by: null };
+const SERVER = { id: "ticket-tools", label: "Ticket tools", url: "http://tools.example.test:8621/mcp", status: "pending", pin: null, approvals: [], added_by: "Admin <admin@example.com>", added_at: "2026-12-10T03:07:56.573Z", credentials: ["standin_mcp_token"], credentials_waiting: true, last_scan: { note: "not read" } };
+const PEER = { id: "partner-echo", label: "Partner echo agent", url: "https://tools.example.test:8622", status: "pending", card: null, approvals: [], added_by: "Admin <admin@example.com>", added_at: "2026-12-10T03:07:56.588Z", last_fetch: { ok: false, error: "the peer's agent card: 'tools.example.test' answered HTTP 404" }, signed_by: null };
 const CONNECTIONS = [
   { id: "default", source: "deployment", state: "active", label: "Development endpoint" },
   { id: "conn-3c4c298870c2", kind: "openai", label: "Second regional endpoint", source: "console", state: "proposed", proposed_by: "Second Admin <second.admin@example.com>", proposed_at: "2026-12-10T03:07:56.601Z", approved_by: null, approved_at: null, base_url: "https://models.example.com/v1", model_names: ["gpt-4.1-mini"] },
 ];
 const USE_CASE = { id: "uc-80fef69d44bd", name: "Ticket routing for IT service desk", owner: { name: "Admin", email: "admin@example.com" }, data_classes: ["internal"], autonomy: "L1", workload: "ticket-router", gates: [], state: "awaiting_approval", registered_at: "2026-12-10T03:08:00.908Z", registered_by: { sub: "accounts.google.com:admin", name: "Admin", email: "admin@example.com" } };
 
-describe("items from the existing lists", () => {
-  it("lists only what waits, each with the address its answer goes to", () => {
-    const attachers = { "ticket-router": personOf(AGENTS[1].attached_by) };
-    const all: InboxItem[] = [
-      ...gateItems([PENDING_GATE], SECOND),
-      ...attachmentItems(AGENTS, SECOND, ON),
-      ...policyChangeItems([CHANGE, { ...CHANGE, id: "pc-done", state: "applied" }], attachers, SECOND, ON),
-      ...useCaseItems([USE_CASE, { ...USE_CASE, id: "uc-draft", state: "draft" }], SECOND, ON),
-      ...toolServerItems([SERVER], SECOND, ON),
-      ...peerItems([PEER], SECOND),
-      ...connectionItems(CONNECTIONS, SECOND, ON),
+/** A waiting item as the service's inbox sends it. */
+const served = (kind: string, id: string, extra: Record<string, unknown> = {}): InboxItem => serviceItems([{ kind, id, title: id, can_answer: true, ...extra }])[0];
+
+describe("facts from the existing lists", () => {
+  it("each list gives the facts of what waits, never who may answer", () => {
+    const all = [
+      ...gateFacts([PENDING_GATE]),
+      ...attachmentFacts(AGENTS),
+      ...policyChangeFacts([CHANGE, { ...CHANGE, id: "pc-done", state: "applied" }]),
+      ...useCaseFacts([USE_CASE, { ...USE_CASE, id: "uc-draft", state: "draft" }]),
+      ...toolServerFacts([SERVER]),
+      ...peerFacts([PEER]),
+      ...connectionFacts(CONNECTIONS),
     ];
     expect(all.map((i) => `${i.kind}:${i.id}`)).toEqual([
       "run_gate:ticket-router-2026-12-10T03-07-56-wgil4y",
@@ -156,48 +79,41 @@ describe("items from the existing lists", () => {
       "peer:partner-echo",
       "model_connection:conn-3c4c298870c2",
     ]);
+    for (const f of all) expect(Object.keys(f).sort()).toEqual(["asked_by", "detail", "id", "kind"]);
     const by = Object.fromEntries(all.map((i) => [i.kind, i]));
-    expect(by.run_gate.can_answer).toBe(true);
-    expect(by.run_gate.deadline).toBe("2026-12-10T05:07:56Z");
-    expect(by.attachment.can_answer).toBe(false);
     expect(by.attachment.detail.digest).toBe("sha256:201d");
-    expect(by.policy_change.can_answer).toBe(false);
-    expect(by.use_case.can_answer).toBeNull();
-    expect(by.tool_server.can_answer).toBe(true);
-    expect(by.peer.can_answer).toBe(false);
-    expect(by.model_connection.can_answer).toBe(false);
-    expect(by.model_connection.decisions).toEqual(["approve", "reject"]);
-    expect(by.use_case.decisions).toEqual(["approve"]);
-    expect(by.policy_change.answer_path).toBe("/api/policy/changes/pc-cc733577cea5/approve");
-    expect(pageHref(by.peer)).toBe("/configuration?tab=connections#peer-partner-echo");
-    expect(viewOf(by.use_case)).toBe("mine");
-    expect(viewOf(by.peer)).toBe("others");
+    expect(by.policy_change.detail).toMatchObject({ target_kind: "attached", target_id: "ticket-router" });
+    expect(by.model_connection.detail.models).toEqual(["gpt-4.1-mini"]);
   });
   it("orders overdue first, then the nearest deadline, then the longest wait", () => {
-    const a = gateItems([{ ...PENDING_GATE, run: "a", deadline: "2026-12-10T05:00:00Z" }], ADMIN)[0];
-    const b = gateItems([{ ...PENDING_GATE, run: "b", deadline: "2026-12-10T04:00:00Z" }], ADMIN)[0];
-    const c = attachmentItems(AGENTS, ADMIN, ON)[0];
+    const a = served("run_gate", "a", { deadline: "2026-12-10T05:00:00Z" });
+    const b = served("run_gate", "b", { deadline: "2026-12-10T04:00:00Z" });
+    const c = served("attachment", "contract-reader", { can_answer: false, asked_at: "2026-12-10T03:07:56Z" });
+    const d = served("peer", "p", { can_answer: false });
     expect([c, a, b].sort(byUrgency).map((i) => i.id)).toEqual(["b", "a", "contract-reader"]);
-    expect(counts([a, b, c], Date.parse("2026-12-10T04:30:00Z"))).toEqual({ mine: 1, others: 2, overdue: 1, soon: 1 });
+    expect(counts([a, b, c, d], Date.parse("2026-12-10T04:30:00Z"))).toEqual({ mine: 2, others: 2, overdue: 1, soon: 1 });
+    expect(viewOf(d)).toBe("others");
+    expect(viewOf(served("use_case", "u", { can_answer: undefined }))).toBe("mine");
   });
 });
 
 describe("answering together", () => {
-  const gate = gateItems([PENDING_GATE], SECOND)[0];
-  const gate2 = gateItems([{ ...PENDING_GATE, run: "r2" }], SECOND)[0];
-  const formGate = gateItems([{ ...PENDING_GATE, run: "r3", shape: "form" }], SECOND)[0];
-  const change = policyChangeItems([CHANGE], {}, ADMIN, ON)[0];
-  const server = toolServerItems([SERVER], SECOND, ON)[0];
-  it("takes decision gates and plain-yes kinds that are yours", () => {
-    expect(batchCheck([gate, gate2]).ok).toBe(true);
-    expect(batchCheck([gate, change]).ok).toBe(true);
+  const gate = served("run_gate", "r1", { detail: { shape: "decision" }, decisions: ["approve", "reject"] });
+  const gate2 = served("run_gate", "r2", { detail: { shape: "decision" }, decisions: ["approve", "reject"] });
+  const formGate = served("run_gate", "r3", { detail: { shape: "form" } });
+  const change = served("policy_change", "pc-1", { decisions: ["approve", "reject", "request_changes"] });
+  const server = served("tool_server", "t1");
+  const opened = new Set([itemKey(gate)]);
+  it("takes decision gates and plain-yes kinds that are yours, once one was opened", () => {
+    expect(batchCheck([gate, gate2], opened).ok).toBe(true);
+    expect(batchCheck([gate, change], opened).ok).toBe(true);
     expect(batchRejectable([gate, change])).toBe(true);
   });
   it("refuses a lone item, a form gate, a tool server, and anything not yours", () => {
-    expect(batchCheck([gate]).ok).toBe(false);
-    expect(batchCheck([gate, formGate]).reason).toContain("form answer");
-    expect(batchCheck([gate, server]).reason).toContain("answered on its own");
-    expect(batchCheck([gate, gateItems([PENDING_GATE], ADMIN)[0]]).ok).toBe(false);
+    expect(batchCheck([gate], opened).ok).toBe(false);
+    expect(batchCheck([gate, formGate], opened).reason).toContain("form answer");
+    expect(batchCheck([gate, server], opened).reason).toContain("answered on its own");
+    expect(batchCheck([gate, served("run_gate", "r9", { can_answer: false, why_not: "You started this run." })], opened).reason).toContain("You started this run.");
   });
 });
 
@@ -226,33 +142,25 @@ const REQUEST = {
 const HOLD_REQUEST = { ...REQUEST, id: "ar-hold", kind: "budget_hold", prompt: "", hold: { code: "over_budget", metric: "cost_per_day", limit: 25, used: 25.4, window: "day", message: "Claims bot reached its daily cost limit" } };
 
 describe("approval requests (application gates, workload budget holds)", () => {
-  it("lists waiting requests with the service's own reading of who may answer", () => {
-    const out = requestItems([REQUEST, HOLD_REQUEST, { ...REQUEST, id: "ar-done", state: "answered" }], {
-      "ar-3f9a0c41b7e2": { can_answer: false, why_not: "you are behind the workload claims-bot" },
-      "ar-hold": { failed: "GET /api/approvals/requests/ar-hold answered 500" },
-    });
-    expect(out.map((i) => [i.kind, i.id, i.can_answer])).toEqual([
-      ["approval_request", "ar-3f9a0c41b7e2", false],
-      ["workload_budget_hold", "ar-hold", null],
+  it("the requests list adds the shape's fields and the evidence; the asker is the workload", () => {
+    const out = requestFacts([REQUEST, HOLD_REQUEST, { ...REQUEST, id: "ar-done", state: "answered" }]);
+    expect(out.map((i) => [i.kind, i.id])).toEqual([
+      ["approval_request", "ar-3f9a0c41b7e2"],
+      ["workload_budget_hold", "ar-hold"],
     ]);
-    expect(out[0].why_not).toBe("you are behind the workload claims-bot");
-    expect(out[0].decisions).toEqual(["approve", "reject"]);
-    expect(out[0].deadline).toBe("2026-12-11T09:00:00Z");
-    expect(out[0].answer_path).toBe("/api/approvals/requests/ar-3f9a0c41b7e2/answer");
-    expect(pageHref(out[0])).toBe("/applications/claims-bot");
-    expect(out[1].title).toBe("Claims bot reached its daily cost limit");
-    expect(out[1].decisions).toEqual(["raise", "keep"]);
-    expect(out[1].why_not).toContain("could not be read");
+    expect(out[0].asked_by).toEqual({ name: "application Claims bot" });
+    expect(out[0].detail.evidence).toEqual({ claim: "8812", amount: 14200 });
   });
-  it("a request not read one by one is not known, never yes", () => {
-    expect(requestItems([REQUEST], {})[0].can_answer).toBeNull();
+  it("its Go to page is the workload's own page", () => {
+    expect(pageHref(served("approval_request", "ar-1", { subject: { type: "workload", id: "claims-bot", name: "Claims bot" } }))).toBe("/workloads/claims-bot");
   });
   it("a form request takes an answer in its shape, and is not batched", () => {
-    const form = requestItems([{ ...REQUEST, id: "ar-form", shape: "form" }], { "ar-form": { can_answer: true, why_not: null } })[0];
-    const yes = requestItems([REQUEST], { "ar-3f9a0c41b7e2": { can_answer: true, why_not: null } })[0];
-    expect(form.decisions).toEqual(["answer"]);
-    expect(batchCheck([yes, form]).reason).toContain("form answer");
-    expect(batchCheck([yes, gateItems([PENDING_GATE], SECOND)[0]]).ok).toBe(true);
+    const form = served("approval_request", "ar-form", { detail: { shape: "form" }, decisions: ["answer"] });
+    const yes = served("approval_request", "ar-1", { detail: { shape: "decision" } });
+    const g = served("run_gate", "r1", { detail: { shape: "decision" } });
+    const opened = new Set([itemKey(yes)]);
+    expect(batchCheck([yes, form], opened).reason).toContain("form answer");
+    expect(batchCheck([yes, g], opened).ok).toBe(true);
   });
 });
 
@@ -283,11 +191,16 @@ describe("the service's inbox", () => {
     expect(i.answer_path).toBe("/api/inbox/workload/w-1/answer");
   });
   it("lays the lists' facts under the service's item without changing who may answer", () => {
-    const listed = attachmentItems(AGENTS, SECOND, ON);
-    const [i] = withFacts(serviceItems([SERVED]), listed);
+    const [i] = withFacts(serviceItems([SERVED]), attachmentFacts(AGENTS));
     expect(i.detail.mode).toBe("sdk");
     expect(i.detail.digest).toBe("sha256:201d");
     expect(i.can_answer).toBe(false);
+  });
+  it("borrows the list's asker only where the service names none", () => {
+    const [named] = withFacts(serviceItems([SERVED]), [{ kind: "attachment", id: "contract-reader", asked_by: { name: "Someone else" }, detail: {} }]);
+    expect(named.asked_by?.name).toBe("Second Admin");
+    const [unnamed] = withFacts(serviceItems([{ ...SERVED, asked_by: null }]), [{ kind: "attachment", id: "contract-reader", asked_by: { name: "Second Admin" }, detail: {} }]);
+    expect(unnamed.asked_by?.name).toBe("Second Admin");
   });
 });
 

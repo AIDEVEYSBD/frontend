@@ -7,7 +7,9 @@ import { Pick } from "./select";
 import { CURRENT_USER } from "@/lib/user";
 import { useSession, signerName } from "@/lib/use-session";
 import { answerGate, answerGates, deliveredText, DoorError, listGates, mintLink, refusedResult, type Answer, type AnswerResult, type Gate, type MintedLink } from "@/lib/api/l5";
-import { SAMPLE_SIZE, batchCount, batchable, declaresNote, emptyForm, gateAccess, nextSample, refusalErrors, sampleGates, validateForm, validateVerdicts, type Access, type FormState } from "@/lib/gates";
+import { SAMPLE_SIZE, batchCount, declaresNote, emptyForm, nextSample, refusalErrors, sampleGates, servedAccess, validateForm, validateVerdicts, type FormState, type GateAccess, type ServedReadings } from "@/lib/gates";
+import { readGateReadings, type GateReading } from "@/lib/api/approvals-ui";
+import { isAbort } from "@/lib/api/http";
 import { Deadline, EvidencePanel, GateFields, GateMeta, ShapeTag, SignerLine, VerdictTable, useNow } from "./gate-form";
 import { ReportGateDeliverables } from "./deliverables";
 import { NotConnectedNote } from "./pending";
@@ -104,12 +106,18 @@ function settle(g: Gate, d: Draft, decision?: boolean): { answer?: Answer; error
 
 export function ApproveDialog({
   gates,
+  readings,
   href,
   onClose,
   onAnswered,
 }: {
   /** One gate, or several of one agent and shape to answer together. */
   gates: Gate[];
+  /**
+   * The service's reading of who may answer each gate, by run, when the caller holds it (the inbox). Without it the
+   * dialog reads it itself from `GET /api/inbox?kind=run_gate`; it never decides from the person's roles.
+   */
+  readings?: Record<string, GateReading>;
   /** The page the gate's run has, for the modal's secondary "Go to page"; none when opened from that page. */
   href?: string;
   onClose: () => void;
@@ -118,9 +126,23 @@ export function ApproveDialog({
   const gate = gates[0];
   const batch = gates.length > 1;
   const now = useNow();
-  const { session: me, loaded } = useSession();
+  const { session: me } = useSession();
   const by = signerName(me, CURRENT_USER.name);
-  const who = useMemo(() => (loaded && me ? { roles: me.roles, appRoles: me.appRoles, groups: me.groups ?? [] } : null), [loaded, me]);
+  const [served, setServed] = useState<ServedReadings>(() => (readings ? { state: "ok", readings } : { state: "reading" }));
+  useEffect(() => {
+    if (readings) {
+      setServed({ state: "ok", readings });
+      return;
+    }
+    let live = true;
+    readGateReadings().then(
+      (r) => live && setServed({ state: "ok", readings: r }),
+      (e) => live && !isAbort(e) && setServed({ state: "failed", message: (e as Error).message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [readings]);
 
   const [draft, setDraft] = useState<Draft>(() => draftFor(gate));
   // Batch: which gates answer on their own, and how.
@@ -155,10 +177,7 @@ export function ApproveDialog({
   const [linkError, setLinkError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  const access: Access = useMemo(() => {
-    if (!loaded) return { ok: true, reason: "" };
-    return batch ? batchable(gates, who) : gateAccess(who, gate.approvers);
-  }, [loaded, batch, gates, gate.approvers, who]);
+  const access: GateAccess = useMemo(() => servedAccess(gates, served), [gates, served]);
 
   const done = Boolean(results?.some((r) => r.ok || r.state === "closed"));
   const word = (approved: boolean) => (approved ? "Approved" : "Refused");
@@ -507,7 +526,13 @@ export function ApproveDialog({
               )}
             </>
           )}
-          {!access.ok && <span className="min-w-0 text-[11px] leading-[1.4] text-err">{access.reason}</span>}
+          {access.lines.length > 0 && (
+            <span className={`flex min-w-0 flex-col text-[11px] leading-[1.4] ${access.tone === "err" ? "text-err" : access.tone === "warn" ? "text-warn" : "text-dim"}`}>
+              {access.lines.map((l) => (
+                <span key={l}>{l}</span>
+              ))}
+            </span>
+          )}
           {draft.errors.decision && <span className="text-[11px] text-err">{draft.errors.decision}</span>}
         </div>
       </div>

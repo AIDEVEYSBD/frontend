@@ -12,7 +12,7 @@ import { DOMAINS, EXECUTIVE_TAKEAWAY, GUARDRAILS } from "@/lib/data-guardrails";
 import { CLIENT_RESPONSIBILITIES, CONTROLS, FAMILIES, RESIDUAL_RISK, type Control } from "@/lib/guardrails";
 import type { WatchEvent } from "@/lib/guardrails-watch";
 import { GroupHeader } from "./page-tabs";
-import { enforcementOf, servedReferences, useControls, type ServedFramework } from "@/lib/controls-status";
+import { enforcementOf, servedReferences, useControls, type ServedFramework, NOT_FOR_EXTERNAL, nativeOnly } from "@/lib/controls-status";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 
 /**
@@ -199,7 +199,7 @@ export function Guardrails() {
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => { setView(v); setOpen(null); }}
-                className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${view === v ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
+                className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${view === v ? "bg-surface text-fg elev-1" : "bg-canvas text-faint hover:text-fg"}`}
               >
                 {VIEW_LABEL[v]}
               </button>
@@ -271,7 +271,7 @@ export function Guardrails() {
               <span className="text-[13px] font-semibold tracking-[-0.005em]">Where these controls come from</span>
               <span className="text-[11.5px] text-faint">pick one to filter</span>
               <span className="grow" />
-              {std && <button type="button" onClick={() => setStd("")} className="focusable rounded-sm px-1.5 py-0.5 text-[11px] text-faint hover:text-fg max-sm:py-1.5">clear</button>}
+              {std && <button type="button" onClick={() => setStd("")} className="focusable rounded-sm border border-line bg-raise px-1.5 py-0.5 text-[11px] text-dim hover:text-fg max-sm:py-1.5">clear</button>}
             </div>
             <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] md:grid-cols-5">
               {mapWhy && <p className="col-span-full bg-surface px-4 py-3 text-[11.5px] leading-[1.55] text-faint">{mapWhy}</p>}
@@ -299,7 +299,7 @@ export function Guardrails() {
                   key={g.id}
                   type="button"
                   onClick={() => { setGroupBy(g.id); setOpen(null); }}
-                  className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${groupBy === g.id ? "bg-surface text-fg elev-1" : "text-faint hover:text-fg"}`}
+                  className={`focusable shrink-0 rounded-[5px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors max-sm:grow max-sm:py-2 ${groupBy === g.id ? "bg-surface text-fg elev-1" : "bg-canvas text-faint hover:text-fg"}`}
                 >
                   {g.short}
                 </button>
@@ -317,7 +317,7 @@ export function Guardrails() {
             const unknownHere = rows.filter(firedUnknown).length;
             return (
               <section key={f.id} className="flex flex-col gap-3">
-                <button type="button" onClick={() => toggleFold(f.id)} aria-expanded={!isFolded} className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md px-1 py-1 text-left hover:bg-raise/40">
+                <button type="button" onClick={() => toggleFold(f.id)} aria-expanded={!isFolded} className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md bg-surface px-1 py-1 text-left hover:bg-raise/40">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 self-center text-faint transition-transform ${isFolded ? "-rotate-90" : ""}`}>
                     <path d="M6 9l6 6 6-6" />
                   </svg>
@@ -337,7 +337,7 @@ export function Guardrails() {
                     const isOpen = open === c.id;
                     return (
                       <article key={c.id} id={`control-${c.id}`} className={`flex flex-col rounded-lg border bg-surface md:max-xl:last:odd:col-span-2 transition-[border-color,box-shadow] elev-1 ${isOpen ? "border-line-strong" : "border-line hover:border-line-strong"}`}>
-                        <button type="button" onClick={() => setOpen(c.id)} aria-haspopup="dialog" className="focusable flex grow flex-col gap-2 p-4 text-left">
+                        <button type="button" onClick={() => setOpen(c.id)} aria-haspopup="dialog" className="focusable flex grow flex-col gap-2 bg-surface p-4 text-left hover:bg-raise/50">
                           <span className="flex items-center gap-2">
                             <Mono className="text-[10.5px] text-faint">{c.id}</Mono>
                             <span className="grow" />
@@ -426,9 +426,9 @@ export function Guardrails() {
           </p>
 
           <div className="flex flex-wrap items-center gap-1">
-            <button type="button" onClick={() => setDomain("")} className={`focusable rounded-sm px-2 py-1 text-[11px] max-sm:py-2 ${domain === "" ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}>every domain</button>
+            <button type="button" onClick={() => setDomain("")} className={`focusable rounded-sm px-2 py-1 text-[11px] max-sm:py-2 ${domain === "" ? "bg-raise text-fg" : "bg-surface text-faint hover:text-fg"}`}>every domain</button>
             {DOMAINS.map((d) => (
-              <button key={d} type="button" onClick={() => setDomain(domain === d ? "" : d)} className={`focusable rounded-sm px-2 py-1 text-[11px] max-sm:py-2 ${domain === d ? "bg-raise text-fg" : "text-faint hover:text-fg"}`}>{d}</button>
+              <button key={d} type="button" onClick={() => setDomain(domain === d ? "" : d)} className={`focusable rounded-sm px-2 py-1 text-[11px] max-sm:py-2 ${domain === d ? "bg-raise text-fg" : "bg-surface text-faint hover:text-fg"}`}>{d}</button>
             ))}
           </div>
 
@@ -439,7 +439,7 @@ export function Guardrails() {
             const isFolded = folded.has(`domain:${d}`);
             return (
               <section key={d} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-                <button type="button" onClick={() => toggleFold(`domain:${d}`)} aria-expanded={!isFolded} className={`focusable flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-raise/40 ${isFolded ? "" : "border-b border-line"}`}>
+                <button type="button" onClick={() => toggleFold(`domain:${d}`)} aria-expanded={!isFolded} className={`focusable flex w-full flex-wrap items-center gap-3 bg-surface px-4 py-3 text-left hover:bg-raise/40 ${isFolded ? "" : "border-b border-line"}`}>
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 text-faint transition-transform ${isFolded ? "-rotate-90" : ""}`}>
                     <path d="M6 9l6 6 6-6" />
                   </svg>
@@ -455,7 +455,7 @@ export function Guardrails() {
                   const isOpen = open === g.id;
                   return (
                     <div key={g.id} className="border-b border-line last:border-0">
-                      <button type="button" onClick={() => setOpen(g.id)} aria-haspopup="dialog" className={`focusable flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-raise/40 ${isOpen ? "bg-raise/50" : ""}`}>
+                      <button type="button" onClick={() => setOpen(g.id)} aria-haspopup="dialog" className={`focusable flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-raise/40 ${isOpen ? "bg-raise/50" : "bg-surface"}`}>
                         <span className="mt-1.5 size-1.5 shrink-0 rounded-[2px]" style={{ background: RESP_COLOR[g.responsibility] }} />
                         <Mono className="w-[48px] shrink-0 pt-0.5 text-[10.5px] text-faint">{g.id}</Mono>
                         <span className="flex min-w-0 grow flex-col gap-0.5">
@@ -522,6 +522,11 @@ export function Guardrails() {
                 k="Implemented by"
                 v={
                   <span className="flex flex-wrap gap-1.5">
+                    {nativeOnly(openGuardrail.implementedBy) && (
+                      <span className="basis-full text-[11px] text-warn" data-external="not-enforced">
+                        Native agents only: {NOT_FOR_EXTERNAL}.
+                      </span>
+                    )}
                     {openGuardrail.implementedBy.map((id) => {
                       const c = CONTROLS.find((x) => x.id === id);
                       // The control opens above the guardrail; the page behind stays as it is.

@@ -1,5 +1,6 @@
 "use client";
 
+import { ShellPageHeader } from "@/components/shell/header";
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { GroupHeader } from "./page-tabs";
@@ -82,10 +83,7 @@ export function ChooseAgentHeader({ title, children }: { title: string; children
   return (
     <div className="flex flex-col gap-1.5">
       <BackToAgents />
-      <header className="flex flex-col gap-3">
-        <h1 className="text-[20px] font-semibold tracking-[-0.02em] break-words text-fg sm:text-[22px]">{title}</h1>
-        <p className="max-w-[92ch] text-[12.5px] leading-[1.6] text-dim">{children}</p>
-      </header>
+      <ShellPageHeader title={title}>{children}</ShellPageHeader>
     </div>
   );
 }

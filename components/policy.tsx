@@ -3,7 +3,7 @@ import { useDoorOff } from "@/lib/use-doors";
 import { Failure } from "./pending";
 
 import { PolicyBaseline } from "./policy-baseline";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
@@ -25,7 +25,6 @@ import {
   getPolicyChange,
   getPolicyTarget,
   listPolicyChanges,
-  listPolicyTargets,
   proposePolicyChange,
   rejectPolicyChange,
   rollbackPolicyChange,
@@ -38,7 +37,10 @@ import {
   type SimulationResult,
   type TargetKind,
   type TargetKinds,
+  targetKindsOf,
 } from "@/lib/api/l9";
+import { failureLine, readPolicyTargets, type NotBuiltTarget } from "@/lib/api/security-ui";
+import { ApiError } from "@/lib/api/shell";
 import {
   CHANGE_STATE_META,
   RULING_META,
@@ -69,6 +71,7 @@ import {
   type Who,
 } from "@/lib/policy";
 import { whenText } from "@/lib/lifecycle";
+import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /**
  * Policy as reviewed change.
@@ -584,7 +587,7 @@ function ProposalFields({ target, id, current, inherits, onProposed }: { target:
   );
 }
 
-function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialId = "estate", onProposed }: { targets: TargetKind[]; agents: AgentSummary[]; agentsError?: string; kind: string; onKind: (k: string) => void; initialId?: string; onProposed: (c: PolicyChange) => void }) {
+function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialId = "estate", onProposed }: { targets: TargetKind[]; agents: AgentSummary[] | null; agentsError?: string; kind: string; onKind: (k: string) => void; initialId?: string; onProposed: (c: PolicyChange) => void }) {
   const target = targets.find((t) => t.kind === kind) ?? targets[0];
   const [id, setId] = useState(initialId);
   const [current, setCurrent] = useState<{ key: string; rules: Record<string, unknown> | null; inherits: Record<string, unknown> | null } | null>(null);
@@ -593,9 +596,9 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
   const needs = target?.ids ?? "estate";
   const options =
     needs === "agent"
-      ? agents.map((a) => ({ value: a.id, label: a.name }))
+      ? (agents ?? []).map((a) => ({ value: a.id, label: a.name }))
       : needs === "estate_or_agent"
-        ? [{ value: "estate", label: "The estate" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]
+        ? [{ value: "estate", label: "The estate" }, ...(agents ?? []).map((a) => ({ value: a.id, label: a.name }))]
         : needs === "attached"
           ? Object.keys(target?.by_id ?? {}).map((a) => ({ value: a, label: a }))
           : [];
@@ -625,7 +628,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
           <Pick value={kind} onChange={onKind} options={targets.map((t) => ({ value: t.kind, label: targetLabel(t.kind) }))} />
         </Field>
         {needs !== "estate" && (
-          <Field label={needs === "estate_or_agent" ? "The estate, or one agent" : "Agent"} hint={options.length ? undefined : agentsError ? `the agents could not be read: ${agentsError}` : "none on record"}>
+          <Field label={needs === "estate_or_agent" ? "The estate, or one agent" : "Agent"} hint={options.length ? undefined : agentsError ? `the agents could not be read: ${agentsError}` : agents === null ? "the agents are being read" : "none on record"}>
             <Pick value={picked} onChange={setId} options={options} disabled={!options.length} />
           </Field>
         )}
@@ -935,6 +938,11 @@ function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targ
 /** A change's modal title and its one quiet line. */
 const changeHead = (c: PolicyChange) => ({ id: c.id, title: targetLine(c.target), subtitle: `${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}` });
 
+/** Whether the policy page reads the agents: only for the simulator's or the proposal dialog's pickers. */
+export function agentsWanted(simulatorOpen: boolean, proposing: boolean): boolean {
+  return simulatorOpen || proposing;
+}
+
 function PolicyPage() {
   const params = useSearchParams();
   const selected = params.get("change");
@@ -944,7 +952,7 @@ function PolicyPage() {
   /** Why the agents were not read: the pickers say so instead of "none on record". */
   const [agentsError, setAgentsError] = useState("");
   /** Targets later phases own, as the targets door names them (the typed read leaves them out). */
-  const [notBuilt, setNotBuilt] = useState<{ kind: string; what: string; why: string }[]>([]);
+  const [notBuilt, setNotBuilt] = useState<NotBuiltTarget[]>([]);
   const [list, setList] = useState<PolicyChangeList | null>(null);
   const [agents, setAgents] = useState<AgentSummary[] | null>(null);
   const [state, setState] = useState("");
@@ -957,37 +965,45 @@ function PolicyPage() {
   const [targetOpen, setTargetOpen] = useState<PolicyTarget | null>(null);
   /** The proposal dialog, on the target it starts from. */
   const [proposing, setProposing] = useState<{ kind: string; id: string } | null>(null);
+  /** Whether the simulator is open: arriving with ?simulate= opens it; otherwise it (and the agents it picks from) is read on request. */
+  const [simOpen, setSimOpen] = useState(Boolean(preset));
 
   const load = useCallback(() => {
-    listPolicyChanges({ state: (state || undefined) as ChangeState | undefined, target: target || undefined })
-      .then((l) => {
-        setList(l);
-        setError("");
-      })
-      .catch((e) => setError((e as Error).message));
-    listPolicyTargets()
-      .then((t) => {
+    // Arriving with ?change=, the change opens over the page: the list behind it is read once that change is closed
+    // (closing takes ?change= off the address), so a link to one change asks for that change, not every change.
+    if (!selected)
+      listPolicyChanges({ state: (state || undefined) as ChangeState | undefined, target: target || undefined })
+        .then((l) => {
+          setList(l);
+          setError("");
+        })
+        .catch((e) => setError((e as Error).message));
+    // One read of the targets door gives both what may be proposed and what is not built; a failure is shown, never read as "none".
+    readPolicyTargets(targetKindsOf)
+      .then(({ targets: t, notBuilt: nb }) => {
         setTargets(t);
+        setNotBuilt(nb ?? []);
         setTargetsError("");
       })
       .catch((e) => {
-        setError((e as Error).message);
-        setTargetsError((e as Error).message);
+        const why = e instanceof ApiError ? failureLine(e) : (e as Error).message;
+        setError(why);
+        setTargetsError(why);
       });
-    fetch("/api/policy/targets", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setNotBuilt(Array.isArray(d?.not_built) ? d.not_built : []))
-      .catch(() => setNotBuilt([]));
-  }, [state, target]);
+  }, [state, target, selected]);
   useEffect(() => {
     const cancel = soon(load);
-    const id = setInterval(load, 10000);
+    const stop = everyWhileVisible(load, 10000);
     return () => {
       cancel();
-      clearInterval(id);
+      stop();
     };
   }, [load]);
+  // The agents are for the simulator's and the proposal dialog's pickers: read once either opens, not on the page's first load.
+  const agentsAsked = useRef(false);
   useEffect(() => {
+    if (agentsAsked.current || !agentsWanted(simOpen, Boolean(proposing))) return;
+    agentsAsked.current = true;
     listAgents()
       .then((a) => {
         setAgents(a);
@@ -997,7 +1013,7 @@ function PolicyPage() {
         setAgents([]);
         setAgentsError((e as Error).message);
       });
-  }, []);
+  }, [simOpen, proposing]);
   // Arriving with ?change= (a link from another page, or the attention queue): that change opens over the page.
   useEffect(() => {
     if (!selected) return;
@@ -1043,9 +1059,9 @@ function PolicyPage() {
       <Section
         title="Changes"
         hue="approvals"
-        meta={list ? `${list.count} shown · ${pending} awaiting review · ${waiting} approved, not yet effective` : error ? "not read" : "reading…"}
+        meta={list ? `${list.count} shown · ${pending} awaiting review · ${waiting} approved, not yet effective` : error ? "not read" : selected ? "read when the open change is closed" : "reading…"}
         action={
-          <Button size="sm" variant="solid" tone="ink" disabled={!targets?.targets.length} title={targets ? undefined : quietDown ? "The targets were not read" : "Reading the targets"} onClick={() => targets?.targets[0] && startProposal(targets.targets[0].kind)}>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!targets?.targets.length} title={targets ? undefined : quietDown ? "The targets were not read" : "Reading the targets"} onClick={() => targets?.targets[0] && startProposal(targets.targets[0].kind)}>
             Propose a change
           </Button>
         }
@@ -1066,13 +1082,25 @@ function PolicyPage() {
           <ChangesListView list={list} selected={opened?.id ?? null} onSelect={(c) => setOpened(changeHead(c))} onTarget={(c) => setTargetOpen(c.target)} filtered={Boolean(state || target)} />
         ) : error ? (
           <p className="text-[12px] text-faint">Not read.</p>
+        ) : selected ? (
+          <p className="text-[12px] text-faint">The history is read when the change open above is closed.</p>
         ) : (
           <p className="text-[12px] text-faint">Reading the history…</p>
         )}
       </Section>
 
-      <Section id="simulate" title="Simulate" hue="run" meta="rule what already happened under what is proposed">
-        <SimulatePanel key={preset ?? ""} agents={agents} agentsError={agentsError} preset={preset} quiet={quietDown} />
+      <Section
+        id="simulate"
+        title="Simulate"
+        hue="run"
+        meta="rule what already happened under what is proposed"
+        action={
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setSimOpen((o) => !o)} aria-expanded={simOpen}>
+            {simOpen ? "Close the simulator" : "Open the simulator"}
+          </Button>
+        }
+      >
+        {simOpen ? <SimulatePanel key={preset ?? ""} agents={agents} agentsError={agentsError} preset={preset} quiet={quietDown} /> : <p className="text-[12px] text-faint">Opens on request; it reads the agents and the one you pick.</p>}
       </Section>
 
       <Section title="The rules now" hue="guardrail">
@@ -1118,7 +1146,7 @@ function PolicyPage() {
           <div className="p-4">
             <ProposeForm
               targets={targets.targets}
-              agents={agents ?? []}
+              agents={agents}
               agentsError={agentsError}
               kind={proposing.kind}
               onKind={(k) => setProposing((p) => (p ? { ...p, kind: k } : p))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "./api/shell";
 import { useEffect, useState } from "react";
 
 /**
@@ -30,8 +31,7 @@ let cached: Map<string, boolean> | null = null;
 let inflight: Promise<Map<string, boolean> | null> | null = null;
 
 function read(): Promise<Map<string, boolean> | null> {
-  inflight ??= globalThis
-    .fetch("/api/doors", { cache: "no-store" })
+  inflight ??= request("/api/doors", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
     .then((d: { doors?: unknown } | null) => {
       if (!d || !Array.isArray(d.doors)) return null;

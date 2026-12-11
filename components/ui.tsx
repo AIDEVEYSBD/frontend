@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type AriaAttributes, type MouseEvent, type ReactNode } from "react";
 import { useSession } from "@/lib/use-session";
 import type { Permission } from "@/lib/permissions";
 
@@ -98,9 +98,21 @@ const SIZES = {
   lg: "h-11 gap-2 px-5 text-[14px] rounded-md",
 };
 
+/**
+ * Whether a field that changes something is open to this person: off until the session is read (so it never looks
+ * usable while the console does not yet know who is asking) and off without the permission, with the sentence to show.
+ */
+export function useGate(permission: Permission): { off: boolean; why: string } {
+  const { session, loaded } = useSession();
+  if (!loaded) return { off: true, why: "Reading your permissions…" };
+  if (session && session.permissions.includes(permission)) return { off: false, why: "" };
+  return { off: true, why: `Read-only: changing this needs the "${permission}" permission. Your roles: ${session?.appRoles.join(", ") || "none"}.` };
+}
+
 export function Button({
   children,
   tone = "neutral",
+  variant = "solid",
   size = "md",
   disabled = false,
   loading = false,
@@ -111,10 +123,11 @@ export function Button({
   href,
   permission,
   title,
-}: {
+  ...aria
+}: AriaAttributes & {
   children: ReactNode;
   tone?: Tone;
-  /** Kept so older callers compile: every variant draws the same solid button. */
+  /** Solid by default. Kept so older callers compile: every variant draws the same solid button. */
   variant?: "solid" | "outline" | "quiet";
   size?: keyof typeof SIZES;
   disabled?: boolean;
@@ -133,6 +146,8 @@ export function Button({
   // Role-based access: an action the signed-in person may not take is shown
   // disabled with the reason, and the API refuses it regardless.
   const { session, loaded } = useSession();
+  const reasonId = useId();
+  void variant;
   const denied = Boolean(permission && loaded && session && !session.permissions.includes(permission));
   const why = denied ? `Needs the "${permission}" permission. Your roles: ${session?.appRoles.join(", ") || "none"}.` : title;
   if (denied) disabled = true;
@@ -140,7 +155,9 @@ export function Button({
   // transparent (the owner's console rule), cancel and delete are solid red (`tone="err"`). `outline` and `quiet`
   // are kept as names so older callers compile; they draw the same solid button. The neutral fill keeps a hairline
   // so it stays visible on a raised surface.
-  const look = `${SOLID[tone]} border ${tone === "neutral" ? "border-line-strong" : "border-transparent"} hover:brightness-[1.08] active:brightness-95`;
+  // The neutral fill is a light step on white, so its edge carries the 3:1 non-text contrast (WCAG 1.4.11): the
+  // ghost ink (#6b665f on #ffffff), not the hairline.
+  const look = `${SOLID[tone]} border ${tone === "neutral" ? "border-ghost" : "border-transparent"} hover:brightness-[1.08] active:brightness-95`;
   const base = `focusable inline-flex cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-[background-color,border-color,filter,opacity] duration-100 ease-[var(--ease-out)] select-none ${SIZES[size]} ${look} ${full ? "w-full" : ""} ${className}`;
 
   if (href) {
@@ -155,9 +172,29 @@ export function Button({
       );
     }
     return (
-      <Link href={href} className={base}>
+      <Link href={href} className={base} {...aria}>
         {children}
       </Link>
+    );
+  }
+
+  // Off with a reason (a missing permission, a caller's title): the button stays focusable and hoverable so the reason
+  // shows (a disabled element takes no pointer or focus), is marked aria-disabled, does nothing when pressed, and
+  // carries the reason as its accessible description. Off without one (loading, nothing to say): plainly disabled.
+  if (disabled && !loading && why) {
+    return (
+      <button
+        type="button"
+        aria-disabled="true"
+        aria-describedby={reasonId}
+        title={why}
+        onClick={(e) => e.preventDefault()}
+        className={`${base} cursor-not-allowed opacity-40 hover:brightness-100 active:brightness-100`}
+        {...aria}
+      >
+        {children}
+        <span id={reasonId} className="sr-only">{why}</span>
+      </button>
     );
   }
 
@@ -169,6 +206,7 @@ export function Button({
       aria-busy={loading || undefined}
       title={why}
       className={`${base} disabled:pointer-events-none disabled:opacity-40`}
+      {...aria}
     >
       {loading && <Spinner size={size === "sm" ? 11 : 13} />}
       {children}

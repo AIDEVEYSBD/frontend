@@ -40,6 +40,10 @@ import {
 import { IdentityRoster, NO_FILTER, keyToReview, type RosterFilter } from "./identity-roster";
 import { IdentityPage, OwnerDialog, type IamActions, type OwnerDraft } from "./identity-page";
 import { DrillModal, RecordModal } from "./drill";
+import { PageHeader } from "./section";
+
+/** The page's name, as the shell's navigation labels it. */
+export const IAM_TITLE = "People and agents";
 
 /**
  * Identity and access: who may use this platform, and every identity that
@@ -507,20 +511,18 @@ function IamPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
-      <header className="flex flex-col gap-1.5">
-        <span className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Identity and access</h1>
-          {people && (people.sso.configured ? <Tag tone="ok">Signed in through Identity-Aware Proxy</Tag> : <Tag tone="err">Sign-in is not set up on the service</Tag>)}
-          <span className="grow" />
+      <PageHeader
+        title={IAM_TITLE}
+        meta={people && (people.sso.configured ? <Tag tone="ok">Signed in through Identity-Aware Proxy</Tag> : <Tag tone="err">Sign-in is not set up on the service</Tag>)}
+        action={
           <Button size="sm" variant="solid" tone="ink" href="/iam/data">
             Access data
           </Button>
-        </span>
-        <p className="max-w-[86ch] text-[13.5px] leading-relaxed text-dim">People and non-human identities that can act on this deployment.</p>
-        {people && !people.sso.configured && (
-          <p className="max-w-[86ch] text-[12px] leading-[1.55] text-err">Set IAP_AUDIENCE on the service; until then every person is refused.</p>
-        )}
-      </header>
+        }
+      >
+        People and non-human identities that can act on this deployment.
+      </PageHeader>
+      {people && !people.sso.configured && <p className="max-w-[86ch] text-[12px] leading-[1.55] text-err">Set IAP_AUDIENCE on the service; until then every person is refused.</p>}
 
       {/* Who the proxy lets in: read from Google IAP itself, so it stands whether or not the control plane is connected. */}
       <IapAccess />

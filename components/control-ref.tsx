@@ -76,6 +76,53 @@ function Cell({ k, v }: { k: string; v: ReactNode }) {
   );
 }
 
+type Fact = { fact: string; holds: boolean | null; said: string; unused: boolean };
+
+/** One fact's verdict. A fact on a path nobody is on was not judged: its "holds" holds for nobody, so it is never green. */
+export function factVerdict(f: Fact): { word: string; tone: "text-ok" | "text-err" | "text-warn" | "text-faint" } {
+  if (f.unused) return { word: "not judged", tone: "text-faint" };
+  return f.holds === true ? { word: "holds", tone: "text-ok" } : f.holds === false ? { word: "does not hold", tone: "text-err" } : { word: "not known", tone: "text-warn" };
+}
+
+/** The one line counting a control's checks; green only when every judged check holds and none is unknown or unjudged. */
+export function factCountLine(facts: Fact[]): { line: string; tone: string } {
+  const judged = facts.filter((f) => !f.unused);
+  const held = judged.filter((f) => f.holds === true).length;
+  const broken = judged.filter((f) => f.holds === false).length;
+  const unknown = judged.length - held - broken;
+  const unjudged = facts.length - judged.length;
+  const line = [
+    `${held} of ${facts.length} check${facts.length === 1 ? "" : "s"} hold${held === 1 && facts.length === 1 ? "s" : ""}`,
+    broken ? `${broken} do${broken === 1 ? "es" : ""} not` : "",
+    unknown ? `${unknown} not known` : "",
+    unjudged ? `${unjudged} not judged` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { line, tone: broken ? "text-err" : unknown ? "text-warn" : unjudged || !held ? "text-faint" : "text-ok" };
+}
+
+/** The checks behind "On this deployment now": one counting line, the engine's own sentences folded away. */
+export function FactChecks({ facts }: { facts: Fact[] }) {
+  if (!facts.length) return null;
+  const { line, tone } = factCountLine(facts);
+  return (
+    <details className="text-[10.5px]">
+      <summary className={`focusable w-fit cursor-pointer rounded-sm leading-4 select-none max-sm:py-2 ${tone}`}>{line}</summary>
+      <span className="mt-1 flex max-h-40 flex-col gap-0.5 overflow-y-auto text-dim">
+        {facts.map((f, i) => {
+          const v = factVerdict(f);
+          return (
+            <span key={i} className="line-clamp-2" title={f.said || f.fact}>
+              <span className={v.tone}>{v.word}</span> · {f.said || f.fact}
+            </span>
+          );
+        })}
+      </span>
+    </details>
+  );
+}
+
 /**
  * One register control in full: the standards it cites, whether this
  * deployment enforces it now, its firings, implementation, evidence, family,
@@ -118,24 +165,7 @@ export function ControlDetail({ id, status, record, recordAnswer }: { id: string
                   <span className="flex flex-col gap-1">
                     <span>{`${enf.label[0].toUpperCase()}${enf.label.slice(1)}`}</span>
                     {/* One line counts the checks; the engine's own sentences stay folded away. */}
-                    {facts.length > 0 && (() => {
-                      const held = facts.filter((f) => f.holds === true).length;
-                      const broken = facts.filter((f) => f.holds === false).length;
-                      const unknown = facts.length - held - broken;
-                      const line = [`${held} of ${facts.length} check${facts.length === 1 ? "" : "s"} hold${held === 1 && facts.length === 1 ? "s" : ""}`, broken ? `${broken} do${broken === 1 ? "es" : ""} not` : "", unknown ? `${unknown} not known` : ""].filter(Boolean).join(" · ");
-                      return (
-                        <details className="text-[10.5px]">
-                          <summary className={`focusable w-fit cursor-pointer rounded-sm leading-4 select-none max-sm:py-2 ${broken ? "text-err" : unknown ? "text-warn" : "text-ok"}`}>{line}</summary>
-                          <span className="mt-1 flex max-h-40 flex-col gap-0.5 overflow-y-auto text-dim">
-                            {facts.map((f, i) => (
-                              <span key={i} className="line-clamp-2" title={f.said || f.fact}>
-                                <span className={f.holds === true ? "text-ok" : f.holds === false ? "text-err" : "text-warn"}>{f.holds === true ? "holds" : f.holds === false ? "does not hold" : "not known"}</span> · {f.said || f.fact}
-                              </span>
-                            ))}
-                          </span>
-                        </details>
-                      );
-                    })()}
+                    <FactChecks facts={facts} />
                   </span>
                 );
               })()

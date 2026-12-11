@@ -1,40 +1,37 @@
 /**
- * The onboarding wizard's addresses.
+ * The onboarding wizard's addresses, read and written through the shell's client (`lib/api/http.ts`: one GET shared
+ * while in flight, every failure an `ApiError` carrying the service's own sentence).
  *
- * Addresses other pages already read go through their existing functions: the tools an agent can be granted, the
- * attachments, attaching and approving an attachment, and the people (`lib/api/l2.ts`); registering and reading an
- * application (`lib/api/l4.ts`); the screening presets and the second-person control (`lib/api/connections.ts`); the
- * use cases and the knowledge stores (`ask`, `lib/api/pending.ts`); the model catalogue (the shared `useModels` hook,
- * read through `catalogueOf`). Each read settles on its own: one that fails says so beside the step that needs it, and
- * the others still load.
+ * Addresses other pages already read go through their existing functions: the tools an agent can be granted
+ * (`lib/api/l2.ts`), the screening presets and the deployment's controls (`lib/api/connections.ts`), the use cases and
+ * the knowledge stores (`ask`, `lib/api/pending.ts`), the model catalogue (the shared `useModels` hook, read through
+ * `catalogueOf`). Each read settles on its own: one that fails says so beside the step that needs it, and the others
+ * still load.
  *
- * The addresses only this wizard uses are called here: the onboarding bundle (`POST /api/onboarding`, its dry run, and
- * `GET /api/onboarding/{id}`, abb-tools/rebuild/api/workloads.md section 6), the workload register (section 2) and the
- * approvals inbox's change requests (api/approvals.md section 4). Until the bundle is served, a submission goes
- * through the existing addresses in sequence, every write real; a failure part-way stops there and the answer names
- * what was already created.
+ * The addresses only this console area uses are called here: the onboarding bundle (`POST /api/onboarding`, its dry
+ * run, and `GET /api/onboarding/{id}`, abb-tools/rebuild/api/workloads.md section 6), the workload register (sections 2
+ * and 4), the approvals inbox (api/approvals.md section 4), the controls in force for one workload (contracts/16
+ * section 11.20) and the allowed egress hosts (contracts/16 section 9). A submission is the bundle and nothing else:
+ * when the service does not serve it, the wizard says so and writes nothing.
  */
 
-import { DATA_CLASSES, ask, type Answer as DoorAnswer, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
-import { errorText } from "./client";
-import { approveAttached, attachAgent, attachableTools, listAttached, readUsers, type AttachRequest } from "./l2";
-import { createApplication, getApplication, type NewApplication } from "./l4";
+import { DATA_CLASSES, ask, type Answer as DoorAnswer, type AuthServerList, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
+import { ApiError, getJson, sendJson } from "./http";
+import { attachableTools } from "./l2";
 import { listScreeningControls, readDeploymentControls } from "./connections";
+import { REGISTRY, registryErrorOf, registryOf, serverOf, type RegisteredServer } from "./l6";
 import {
-  applicationBody,
-  attachBody,
   bundleBody,
-  fieldRefusal,
+  gateAtSupport,
   isNotServed,
   joinRefusal,
-  registrationBody,
   stepAddress,
   type BundleRead,
   type BundleStep,
   type WorkloadRead,
   type CatalogueModel,
   type Draft,
-  type Person,
+  type GateAtSupport,
   type Problem,
   type StepId,
   type UseCaseChoice,
@@ -43,6 +40,8 @@ import {
 
 /** The onboarding bundle (api/workloads.md section 6). */
 export const BUNDLE_PATH = "/api/onboarding";
+/** The workload register (api/workloads.md section 2). */
+export const REGISTER_PATH = "/api/workloads/register";
 
 /** An address the service does not serve: what the console shows as "not available on this service yet". */
 export class NotServed extends Error {
@@ -60,40 +59,37 @@ export class Refused extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly field: string = "",
   ) {
     super(message);
   }
 }
 
-interface Answer {
-  status: number;
-  ok: boolean;
-  body: unknown;
+/** A shell `ApiError` as this area reads it: an address not served, or a refusal in the service's words. Anything else passes through. */
+function asOurs(e: unknown, method: string, path: string): unknown {
+  if (!(e instanceof ApiError)) return e;
+  const bare = path.split("?")[0];
+  if (e.status !== 0 && (e.unavailable || isNotServed(e.status, e.body))) return new NotServed(method, bare, e.status);
+  const field = e.body && typeof e.body === "object" ? str((e.body as Record<string, unknown>).field) : "";
+  return new Refused(e.text, e.status, field);
 }
 
-async function call(method: string, path: string, body?: unknown): Promise<Answer> {
-  let r: Response;
+/** A GET through the shell's client: `NotServed` for an address the service lacks, `Refused` for any other failure. */
+async function read<T = unknown>(path: string, parse?: (b: unknown) => T): Promise<T> {
   try {
-    r = await fetch(path, {
-      method,
-      credentials: "include",
-      cache: "no-store",
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    return await getJson<T>(path, parse ? { read: parse } : {});
   } catch (e) {
-    throw new Error(`${method} ${path} could not be reached: ${(e as Error).message || "the request did not reach the server"}`);
+    throw asOurs(e, "GET", path);
   }
-  const parsed = await r.json().catch(() => null);
-  return { status: r.status, ok: r.ok, body: parsed };
 }
 
-/** The body of a good answer; a refusal is thrown in the service's words, a route it does not serve as `NotServed`. */
-async function want<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const a = await call(method, path, body);
-  if (a.ok && a.body !== null) return a.body as T;
-  if (isNotServed(a.status, a.body)) throw new NotServed(method, path.split("?")[0], a.status);
-  throw new Refused(errorText(a.body, { status: a.status }, method, path.split("?")[0]), a.status);
+/** A write through the shell's client, with the same reading of its failures. */
+async function write<T = unknown>(method: "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<T> {
+  try {
+    return await sendJson<T>(method, path, body);
+  } catch (e) {
+    throw asOurs(e, method, path);
+  }
 }
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -124,19 +120,31 @@ export type Read<T> = { value: T; error: "" } | { value: null; error: string };
 
 const settle = <T>(p: Promise<T>): Promise<Read<T>> => p.then((value) => ({ value, error: "" as const })).catch((e: Error) => ({ value: null, error: e.message }));
 
+/** The day after which a model is withdrawn, as a time; null when it has none or the date cannot be read. */
+const until = (v: unknown): number | null => {
+  const t = typeof v === "string" && v ? Date.parse(v) : Number.NaN;
+  return Number.isFinite(t) ? t : null;
+};
+
 /**
  * The catalogue's models as the wizard needs them, from what the shared `useModels` hook read (`GET /api/config`): the
- * hook passes each model through as the service answers it, so its clearances are read here, unknown ones as none.
+ * hook passes each model through as the service answers it, so its clearances are read here, unknown ones as none. A
+ * model the service would refuse by name (contracts/16 section 3: past its `available_until`, or `admission` other than
+ * `ok`) carries why in `withdrawn`, and the step shows it disabled with that reason.
  */
-export function catalogueOf(models: readonly unknown[]): CatalogueModel[] {
+export function catalogueOf(models: readonly unknown[], now: number = Date.now()): CatalogueModel[] {
   return models.map((x) => {
     const m = rec(x);
+    const end = until(m.available_until);
+    const admission = str(m.admission);
+    const withdrawn = end !== null && end <= now ? `withdrawn on ${str(m.available_until).slice(0, 10)}` : admission && admission !== "ok" ? `admission ${admission.replace(/_/g, " ")}` : "";
     return {
       id: str(m.id),
       label: str(m.label) || str(m.id),
       cleared_for: classes(m.cleared_for),
       price_in: typeof m.price_in === "number" ? m.price_in : null,
       price_out: typeof m.price_out === "number" ? m.price_out : null,
+      withdrawn,
     };
   });
 }
@@ -156,6 +164,31 @@ const useCasesOf = (d: UseCaseList): UseCaseChoice[] =>
 
 export const readUseCases = (): Promise<Read<UseCaseChoice[]>> => settle(ask<UseCaseList>("useCases").then(answered).then(useCasesOf));
 
+/** A workload issuer registered at Access: the authorization server a worker's token is signed by (contracts/16 section 5). */
+export interface WorkloadIssuer {
+  id: string;
+  name: string;
+  issuer: string;
+  /** The subjects it admits, each exact or a prefix ending in `*`. */
+  subjects: string[];
+}
+
+/**
+ * The workload issuers a worker identity may name: Access's authorization servers of purpose `workload`
+ * (`GET /api/authorization-servers`, permission `identity`, through the door reader the Access pages use).
+ */
+export const readWorkloadIssuers = (): Promise<Read<WorkloadIssuer[]>> =>
+  settle(
+    ask<AuthServerList>("authServers")
+      .then(answered)
+      .then((d) =>
+        list(d.servers)
+          .map(rec)
+          .filter((x) => x.purpose === "workload")
+          .map((x) => ({ id: str(x.id), name: str(x.name) || str(x.issuer), issuer: str(x.issuer), subjects: list(x.subjects).map(String) })),
+      ),
+  );
+
 export const readTools = (): Promise<Read<Tool[]>> =>
   settle(attachableTools().then((tools) => tools.map((t) => ({ name: t.name, server: t.server, label: t.label, tool: t.tool, description: t.description ?? "", risk: t.risk }))));
 
@@ -165,7 +198,7 @@ export const readPresets = (): Promise<Read<Preset[]>> =>
 export const readStores = (): Promise<Read<string[]>> =>
   settle(ask<RetrievalAccess>("retrievalAccess").then(answered).then((d) => list(d.stores).map((s) => str(rec(s).id)).filter(Boolean)));
 
-/** Whether a second person must approve (`second_person` control): true, false, or an error when it cannot be read. */
+/** Whether a second person must approve (`second_person` control, default on): true, false, or an error when it cannot be read. */
 export const readSecondPerson = (): Promise<Read<boolean>> =>
   settle(
     readDeploymentControls().then((d) => {
@@ -175,8 +208,17 @@ export const readSecondPerson = (): Promise<Read<boolean>> =>
     }),
   );
 
-export const readPeople = (): Promise<Read<Person[]>> =>
-  settle(readUsers().then((d) => d.users.map((u) => ({ email: u.email, name: u.name, permissions: u.permissions, disabled: Boolean(u.disabled_at) }))));
+/**
+ * The deployment's `application_approval` control (RW-34): `record` (an application's key works at once; its approval is
+ * recorded and shown) or `enforce` (its key is refused until approved); null when the service does not list it.
+ */
+export const readApplicationApproval = (): Promise<Read<"record" | "enforce" | null>> =>
+  settle(
+    readDeploymentControls().then((d) => {
+      const v = d.controls.find((c) => c.key === "application_approval")?.value;
+      return v === "record" || v === "enforce" ? v : null;
+    }),
+  );
 
 /* ═══════════════════ submitting ═══════════════════ */
 
@@ -186,21 +228,18 @@ export interface Created {
 }
 
 export interface Submitted {
-  /** "bundle" when the service took the whole submission at once; "sequence" when it went through the existing addresses. */
-  via: "bundle" | "sequence";
   kind: Draft["kind"];
   workload: string;
   created: Created[];
-  /** The step that failed and the service's reason; null when everything was written. */
+  /** Why nothing was written (the bundle is one transaction): the service's refusal, or that it does not serve the bundle; null on success. */
   failed: { what: string; message: string } | null;
   /** The workload's key, shown once; null when none was minted, or when this answer replays an earlier submission. */
   key: string | null;
   /** When the service had already shown the key (a replay of the same submission), its time; else null. */
   keyShown: string | null;
-  /** The onboarding bundle's id when the service took a bundle; null on the sequence path. */
   bundleId: string | null;
-  /** Whether the workload's key works now (its approval is already given), as the service's answer says. */
-  keyWorksNow: boolean;
+  /** Whether the workload's approval step is already approved (the second-person control is off). */
+  approvedNow: boolean;
 }
 
 /** One approval the bundle's plan names, with who can give it (`steps` of the dry run). */
@@ -208,6 +247,7 @@ export interface PlanStep {
   step: string;
   what: string;
   permission: string;
+  second_person: boolean;
   eligible: string[] | null;
   blocked_by: string;
 }
@@ -228,7 +268,7 @@ const planOf = (b: Record<string, unknown>): Plan => ({
   problems: problemsOf(b),
   steps: list(b.steps)
     .map(rec)
-    .map((x) => ({ step: str(x.step), what: str(x.what), permission: str(x.permission), eligible: Array.isArray(x.eligible) ? x.eligible.map(str) : null, blocked_by: str(x.blocked_by) })),
+    .map((x) => ({ step: str(x.step), what: str(x.what), permission: str(x.permission), second_person: x.second_person !== false, eligible: Array.isArray(x.eligible) ? x.eligible.map(str) : null, blocked_by: str(x.blocked_by) })),
 });
 
 /**
@@ -236,98 +276,45 @@ const planOf = (b: Record<string, unknown>): Plan => ({
  * not serve the bundle.
  */
 export async function planBundle(d: Draft, presets: Preset[], clientKey: string, upTo: StepId = "review"): Promise<Plan> {
-  return planOf(rec(await want<unknown>("POST", BUNDLE_PATH, bundleBody(d, presets, clientKey, true, upTo))));
+  return planOf(rec(await write<unknown>("POST", BUNDLE_PATH, bundleBody(d, presets, clientKey, true, upTo))));
 }
 
 /**
- * The bundle, when served: `null` when the service does not serve it (the caller then goes through the existing
- * addresses); its refusal is returned in the service's words, with nothing written (the bundle is one transaction).
+ * One dry run of an application's draft up to its screening step with an approval threshold set, read by
+ * `gateAtSupport`: whether the service takes `policy.gate_at` for an application. Asked once per wizard session, when
+ * the screening step first opens for someone who may submit; separate from `probeBundle`, which needs no draft.
  */
-async function viaBundle(d: Draft, presets: Preset[], clientKey: string): Promise<Submitted | null> {
-  const a = await call("POST", BUNDLE_PATH, bundleBody(d, presets, clientKey, false));
-  if (isNotServed(a.status, a.body)) return null;
-  const out: Submitted = { via: "bundle", kind: d.kind, workload: "", created: [], failed: null, key: null, keyShown: null, bundleId: null, keyWorksNow: false };
-  if (!a.ok) return { ...out, failed: { what: "Submit the bundle", message: errorText(a.body, { status: a.status }, "POST", BUNDLE_PATH) } };
-  const b = rec(a.body);
-  const plan = planOf(b);
-  if (!plan.valid && plan.problems.length) return { ...out, failed: { what: "Submit the bundle", message: plan.problems.map((p) => `${p.field}: ${p.error}`).join("; ") } };
-  out.workload = str(b.workload_id);
-  out.key = str(b.key) || null;
-  out.keyShown = out.key ? null : str(b.key_shown) || null;
-  out.bundleId = str(b.bundle_id) || null;
-  const workloadStep = plan.steps.find((s) => s.step === "workload_approval");
-  out.keyWorksNow = rec(list(b.steps).map(rec).find((s) => s.step === "workload_approval")).state === "approved";
-  const noun = d.kind === "agent" ? "Agent" : "Application";
-  out.created.push({ what: workloadStep && !out.keyWorksNow ? `${noun} (awaiting approval)` : noun, id: out.workload });
-  if (str(b.use_case_id)) out.created.push({ what: "Use case (awaiting approval)", id: str(b.use_case_id) });
-  out.created.push({ what: b.replayed === true ? "Onboarding bundle (already submitted)" : "Onboarding bundle", id: str(b.bundle_id) });
-  return out;
-}
-
-/**
- * The existing addresses in order: the workload (its key minted in that answer), its use case, then the use case
- * sent for approval. Each write is real; the first failure stops the sequence and is returned with what came before.
- */
-async function inSequence(d: Draft, presets: Preset[], useCases: UseCaseChoice[] | null): Promise<Submitted> {
-  // On this path an attachment waits for its approval; an application has none on a service without the bundle.
-  const out: Submitted = { via: "sequence", kind: d.kind, workload: "", created: [], failed: null, key: null, keyShown: null, bundleId: null, keyWorksNow: d.kind === "application" };
-  const step = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => {
-    try {
-      return await run();
-    } catch (e) {
-      out.failed = { what, message: (e as Error).message };
-      return null;
-    }
-  };
-  if (d.useCase) {
-    out.failed = { what: "Join the existing use case", message: `not available on this service yet: a use case names one workload, and joining one needs the onboarding bundle (${BUNDLE_PATH})` };
-    return out;
-  }
-  if (d.scopes.trim()) {
-    out.failed = { what: "Set the scopes", message: `not available on this service yet: scopes are a field of the onboarding bundle (${BUNDLE_PATH}); clear them to submit here` };
-    return out;
-  }
-  // The use case is written after the workload: a name already registered is refused here, before anything is written.
-  const name = d.useCaseName.trim().toLowerCase();
-  const clash = useCases?.find((u) => u.name.trim().toLowerCase() === name);
-  if (clash) {
-    out.failed = { what: "Register the use case", message: `a use case named '${clash.name}' is already registered; choose another name` };
-    return out;
-  }
-  if (d.kind === "agent") {
-    const made = await step("Attach the agent", () => attachAgent(attachBody(d, presets) as unknown as AttachRequest));
-    if (!made) return out;
-    out.workload = made.agent.id;
-    out.key = made.key;
-    out.created.push({ what: "Attached agent (awaiting approval)", id: made.agent.id });
-  } else {
-    const made = await step("Register the application", () => createApplication(applicationBody(d) as unknown as NewApplication));
-    if (!made) return out;
-    out.workload = made.application.id;
-    out.key = made.key;
-    out.created.push({ what: "Registered application", id: made.application.id });
-  }
-  const uc = await step("Register the use case", () => ask<{ id: string }>("useCaseRegister", { body: registrationBody(d, out.workload) }).then(answered));
-  if (!uc) return out;
-  out.created.push({ what: "Use case (draft)", id: uc.id });
-  const sent = await step("Send the use case for approval", () => ask<unknown>("useCase", { params: { id: uc.id }, body: { state: "awaiting_approval" } }).then(answered));
-  if (sent === null) return out;
-  out.created[out.created.length - 1] = { what: "Use case (awaiting approval)", id: uc.id };
-  return out;
-}
-
-/**
- * Submit the draft: the bundle when served, else the existing addresses in sequence. `clientKey` makes a retry a replay.
- * `useCases` (the list the wizard read) lets the sequence refuse a taken use-case name before its first write.
- */
-export async function submit(d: Draft, presets: Preset[], clientKey: string, useCases: UseCaseChoice[] | null): Promise<Submitted> {
+export async function checkAppGateAt(d: Draft, presets: Preset[], clientKey: string): Promise<GateAtSupport> {
   try {
-    const bundled = await viaBundle(d, presets, clientKey);
-    if (bundled) return bundled;
+    return gateAtSupport((await planBundle({ ...d, gateAt: "write" }, presets, clientKey, "screening")).problems);
   } catch (e) {
-    return { via: "bundle", kind: d.kind, workload: "", created: [], failed: { what: "Submit the bundle", message: (e as Error).message }, key: null, keyShown: null, bundleId: null, keyWorksNow: false };
+    return { taken: false, reason: `whether the service takes it could not be checked: ${(e as Error).message}` };
   }
-  return inSequence(d, presets, useCases);
+}
+
+const failedWith = (d: Draft, message: string): Submitted => ({ kind: d.kind, workload: "", created: [], failed: { what: "Submit the bundle", message }, key: null, keyShown: null, bundleId: null, approvedNow: false });
+
+/**
+ * Submit the draft as one bundle (one transaction: everything is written or nothing). `clientKey` makes a retry, even
+ * after a reload, a replay. A service that does not serve the bundle writes nothing and the answer says so.
+ */
+export async function submit(d: Draft, presets: Preset[], clientKey: string): Promise<Submitted> {
+  let body: Record<string, unknown>;
+  try {
+    body = rec(await write<unknown>("POST", BUNDLE_PATH, bundleBody(d, presets, clientKey, false)));
+  } catch (e) {
+    return failedWith(d, (e as Error).message);
+  }
+  const plan = planOf(body);
+  if (!plan.valid && plan.problems.length) return failedWith(d, plan.problems.map((p) => `${p.field}: ${p.error}`).join("; "));
+  const out: Submitted = { kind: d.kind, workload: str(body.workload_id), created: [], failed: null, key: str(body.key) || null, keyShown: null, bundleId: str(body.bundle_id) || null, approvedNow: false };
+  out.keyShown = out.key ? null : str(body.key_shown) || null;
+  out.approvedNow = rec(list(body.steps).map(rec).find((s) => s.step === "workload_approval")).state === "approved";
+  const noun = d.kind === "agent" ? "Agent" : "Application";
+  out.created.push({ what: out.approvedNow ? noun : `${noun} (awaiting approval)`, id: out.workload });
+  if (str(body.use_case_id)) out.created.push({ what: d.useCase ? "Use case (joined)" : "Use case (awaiting approval)", id: str(body.use_case_id) });
+  out.created.push({ what: body.replayed === true ? "Onboarding bundle (already submitted)" : "Onboarding bundle", id: out.bundleId ?? "" });
+  return out;
 }
 
 /* ═══════════════════ status ═══════════════════ */
@@ -347,67 +334,40 @@ const person = (v: unknown): string => {
   return str(p.name) || str(p.email) || (typeof v === "string" ? v : "");
 };
 
-/** The workload from the register (api/workloads.md section 2): null when it holds no such workload, `NotServed` when the register is not served. */
-async function fromRegister(id: string): Promise<WorkloadRead | null> {
-  const path = `/api/workloads/register/${encodeURIComponent(id)}`;
-  const a = await call("GET", path);
-  if (isNotServed(a.status, a.body)) throw new NotServed("GET", "/api/workloads/register/{id}", a.status);
-  if (a.status === 404) return null;
-  if (!a.ok) throw new Error(errorText(a.body, { status: a.status }, "GET", path));
-  const w = rec(a.body);
+/** A workload's record as the status page's approval reads it, from the register's one parser (`pageOf`). */
+export function workloadReadOf(w: WorkloadPage): WorkloadRead {
   return {
-    id: str(w.id),
-    name: str(w.name) || str(w.id),
-    owner: person(w.owner),
+    id: w.id,
+    name: w.name,
+    owner: w.owner,
     blocked: Boolean(w.blocked),
-    key_prefix: str(rec(w.key).prefix) || null,
-    policy_digest: str(w.policy_digest) || null,
-    asked: true,
-    approve_path: `${path}/approve`,
-    approval: w.approval ? (rec(w.approval) as WorkloadRead["approval"]) : null,
+    key_prefix: w.key?.prefix || null,
+    policy_digest: w.policy_digest || null,
+    approve_path: `${REGISTER_PATH}/${encodeURIComponent(w.id)}/approve`,
+    approval: w.approval ? { state: w.approval.state, digest: w.approval.digest || null, by: w.approval.by ? { name: w.approval.by } : null, at: w.approval.at || null, proposed_by: w.approval.proposed_by } : null,
   };
 }
 
-/** The workload from its own register, for a service without the workload register. */
-async function fromRecords(kind: Draft["kind"], id: string): Promise<WorkloadRead | null> {
-  if (kind === "agent") {
-    const d = await listAttached();
-    const a = list(rec(d).agents).map(rec).find((x) => x.id === id);
-    if (!a) return null;
-    return {
-      id: str(a.id),
-      name: str(a.name) || id,
-      owner: str(a.owner),
-      blocked: Boolean(a.blocked),
-      key_prefix: str(a.key_prefix) || null,
-      policy_digest: str(a.policy_digest) || null,
-      asked: true,
-      approve_path: `/api/attached/${encodeURIComponent(id)}/approve`,
-      approval: a.approval ? (rec(a.approval) as WorkloadRead["approval"]) : null,
-    };
-  }
-  const app = await getApplication(id);
-  if (!app) return null;
-  return { id: app.id, name: app.name || id, owner: app.owner, blocked: app.blocked, key_prefix: app.key_prefix || null, policy_digest: null, asked: false, approve_path: "", approval: null };
+/** The use cases answer (`GET /api/use-cases`) as the status page reads it. */
+export const useCasesReadOf = (d: unknown): UseCaseRead[] => list(rec(d).use_cases).map(useCaseOf);
+
+/** The use cases' path. */
+export const USE_CASES_PATH = "/api/use-cases";
+
+/** An onboarded workload and its use case as the service answers them now; `workload` null when the register holds no such workload. */
+export async function readStatus(id: string): Promise<Status> {
+  const [page, cases] = await Promise.all([readWorkload(id), ask<UseCaseList>("useCases").then(answered).then((d) => list(d.use_cases).map(useCaseOf))]);
+  return { workload: page ? workloadReadOf(page) : null, useCase: cases.find((u) => u.workload === id) ?? null };
 }
 
-/** An onboarded workload and its use case as the service answers them now: the register when served, else the records. */
-export async function readStatus(kind: Draft["kind"], id: string): Promise<Status> {
-  const [workload, cases] = await Promise.all([
-    fromRegister(id).catch((e: Error) => (e instanceof NotServed ? fromRecords(kind, id) : Promise.reject(e))),
-    ask<UseCaseList>("useCases").then(answered).then((d) => list(d.use_cases).map(useCaseOf)),
-  ]);
-  return { workload, useCase: cases.find((u) => u.workload === id) ?? null };
-}
-
-/** Approve a workload exactly at the digest the approver read: at the register's address when served, else the attachment's. */
-export const approveWorkload = (w: WorkloadRead, digest: string): Promise<unknown> =>
-  w.approve_path.startsWith("/api/workloads/register/") ? want<unknown>("POST", w.approve_path, { digest }) : approveAttached(w.id, digest);
+/** Approve a workload exactly at the digest the approver read (api/workloads.md section 3). */
+export const approveWorkload = (w: WorkloadRead, digest: string): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest });
 
 /** Approve a use case as it stands (an approval carries no edits). */
 export const approveUseCase = (id: string): Promise<unknown> => ask<unknown>("useCase", { params: { id }, body: { state: "approved" } }).then(answered);
 
-const bundleOf = (x: unknown): BundleRead => {
+/** The bundle as the service reads it now; `by` and `at` per step when the service says who took it. */
+export function bundleOf(x: unknown): BundleRead {
   const b = rec(x);
   return {
     bundle_id: str(b.bundle_id),
@@ -431,64 +391,53 @@ const bundleOf = (x: unknown): BundleRead => {
         state: str(s.state),
         address: str(s.address),
         body: rec(s.body),
+        ...(s.by ? { by: person(s.by) } : {}),
+        ...(str(s.at) ? { at: str(s.at) } : {}),
       })),
   };
-};
+}
 
-/** An onboarding bundle as the service reads it now (`GET /api/onboarding/{id}`). */
-export const readBundle = async (bundleId: string): Promise<BundleRead> => bundleOf(await want<unknown>("GET", `${BUNDLE_PATH}/${encodeURIComponent(bundleId)}`));
+/** The path of an onboarding bundle as the service reads it (`GET /api/onboarding/{id}`). */
+export const bundlePath = (bundleId: string): string => `${BUNDLE_PATH}/${encodeURIComponent(bundleId)}`;
+
+/** An onboarding bundle as the service reads it now. */
+export const readBundle = async (bundleId: string): Promise<BundleRead> => read(bundlePath(bundleId), bundleOf);
 
 /** Take a bundle's step at the address and with the body the service named for it (the digest it was submitted at). */
 export async function takeStep(s: BundleStep): Promise<unknown> {
   const at = stepAddress(s);
   if (!at) throw new Error(`the service names no address this step can be taken at ("${s.address}")`);
-  return want<unknown>(at.method, at.path, s.body);
+  return write<unknown>(at.method as "POST" | "PUT" | "PATCH", at.path, s.body);
 }
 
-
 /**
- * What the service's bundle takes, from its own dry runs (nothing is written). `served` false: the bundle is not served
- * (`reason` is the not-available sentence) or could not be checked (`reason` says why). Each other field is "" when the
- * service takes it, else its own sentence: `join` a use case picked by id, `riskTier` a workload's risk tier, `access`
- * the workload's own users authorized by Saros (contracts/12 section 3, steps 1 and 7).
+ * What the service's bundle takes, from one dry run (nothing is written). `served` false: the bundle is not served
+ * (`reason` is the not-available sentence) or could not be checked (`reason` says why). `join` is "" when the service
+ * takes a use case picked by id, else its own sentence.
  */
 export interface BundleSupport {
   served: boolean;
   reason: string;
   join: string;
-  riskTier: string;
-  access: string;
 }
 
 const PROBE_KEY = "console-probe-0000";
 
 /**
- * Ask the bundle's dry run what it takes. A dry run stops at its first problem, so each field is probed on its own, in
- * a bundle with nothing else that the field's check comes after. `useCaseId` is a registered use case's id (the join
- * probe is skipped when there is none to pick). A person without `configure` is refused the dry run: the address is
- * served, and what it takes is unknown (`reason`).
+ * One dry run per wizard load: whether the bundle is served and, when a registered use case can be picked, whether the
+ * service takes one by id (`useCaseId`). The dry run needs `configure`; the wizard asks it only for people who hold it.
  */
 export async function probeBundle(owner: string, useCaseId: string | null): Promise<BundleSupport> {
-  const base = { client_key: PROBE_KEY, dry_run: true, owner: owner || "probe" };
-  /** The dry run's problems; `NotServed` when the address is not served, an error in the service's words when it refuses. */
-  const probe = async (body: Record<string, unknown>): Promise<Problem[]> => {
-    const a = await call("POST", BUNDLE_PATH, { ...base, ...body });
-    if (isNotServed(a.status, a.body)) throw new NotServed("POST", BUNDLE_PATH, a.status);
-    if (!a.ok) throw new Error(errorText(a.body, { status: a.status }, "POST", BUNDLE_PATH));
-    return problemsOf(rec(a.body));
-  };
   try {
-    const [join, tier, access] = await Promise.all([
-      probe({ workload: { kind: "agent" }, ...(useCaseId ? { use_case: { id: useCaseId } } : {}) }),
-      probe({ workload: { kind: "agent", risk_tier: "high" } }),
-      probe({ workload: { kind: "agent" }, access: {} }),
-    ]);
-    return { served: true, reason: "", join: useCaseId ? joinRefusal(join) : "", riskTier: fieldRefusal(tier, "workload.risk_tier"), access: fieldRefusal(access, "access") };
+    const b = rec(await write<unknown>("POST", BUNDLE_PATH, { client_key: PROBE_KEY, dry_run: true, owner: owner || "probe", workload: { kind: "agent" }, ...(useCaseId ? { use_case: { id: useCaseId } } : {}) }));
+    return { served: true, reason: "", join: useCaseId ? joinRefusal(problemsOf(b)) : "" };
   } catch (e) {
     const why = e instanceof NotServed ? e.message : `what the onboarding bundle takes could not be checked: ${(e as Error).message}`;
-    return { served: false, reason: why, join: why, riskTier: why, access: why };
+    return { served: false, reason: why, join: why };
   }
 }
+
+/* ═══════════════════ the approvals inbox ═══════════════════ */
 
 /** An item the approver can send back: the inbox's kind and the item's id there. */
 export type ChangeItem = { kind: "workload" | "use_case"; id: string };
@@ -499,16 +448,45 @@ export interface ChangeRequest {
   at: string;
 }
 
-/** The change requests already made against an item; `NotServed` when the inbox does not serve them. */
-export async function readChangeRequests(item: ChangeItem): Promise<ChangeRequest[]> {
-  const d = await want<unknown>("GET", `/api/approvals/change-requests?kind=${item.kind}&id=${encodeURIComponent(item.id)}`);
-  return list(rec(d).change_requests)
-    .map(rec)
-    .map((c) => ({ note: str(c.note), by: str(rec(c.by).name) || str(rec(c.by).email), at: str(c.at) }));
+/** What the inbox says about one waiting item: whether it lists it, whether it takes a change request, and those already made. */
+export interface InboxReading {
+  /** "" when a change request can be sent for the item now; else the inbox's own reason (or that it does not list the item). */
+  noChange: string;
+  changes: ChangeRequest[];
 }
 
+const changesOf = (v: unknown): ChangeRequest[] =>
+  list(v)
+    .map(rec)
+    .map((c) => ({ note: str(c.note), by: person(c.by), at: str(c.at) }));
+
+/**
+ * The inbox's own answer for each item (`GET /api/inbox`, one read for every item on the page): an item is offered a
+ * change request only when the inbox lists it with `request_changes` among its decisions and says this person can answer
+ * it. An item it does not list is not offered one, so no control promises an action the service cannot take.
+ */
+export function inboxReadings(body: unknown, items: ChangeItem[]): Record<string, InboxReading> {
+  const listed = list(rec(body).items).map(rec);
+  const out: Record<string, InboxReading> = {};
+  for (const it of items) {
+    const row = listed.find((x) => (str(x.kind) === it.kind || (it.kind === "workload" && str(x.kind) === "attachment")) && str(x.id) === it.id);
+    const key = `${it.kind}:${it.id}`;
+    if (!row) {
+      out[key] = { noChange: "the approvals inbox does not list this item, so a change request cannot be sent for it", changes: [] };
+      continue;
+    }
+    const decisions = list(row.decisions).map(str);
+    const noChange = !decisions.includes("request_changes") ? "the inbox takes no change request for this item" : row.can_answer === false ? str(row.why_not) || "the inbox says you cannot answer this item" : "";
+    out[key] = { noChange, changes: changesOf(row.changes_requested) };
+  }
+  return out;
+}
+
+/** The inbox's waiting items, for `inboxReadings`. */
+export const INBOX_PATH = "/api/inbox";
+
 /** Send an item back to its proposer with a note: the approver never edits it, so they stay eligible to approve. */
-export const requestChanges = (item: ChangeItem, note: string) => want<unknown>("POST", `/api/inbox/${item.kind}/${encodeURIComponent(item.id)}/request-changes`, { note });
+export const requestChanges = (item: ChangeItem, note: string) => write<unknown>("POST", `/api/inbox/${item.kind}/${encodeURIComponent(item.id)}/request-changes`, { note });
 
 /* ═══════════════════ the workload register (api/workloads.md section 2) ═══════════════════ */
 
@@ -524,12 +502,20 @@ export interface RegisterRow {
   team: string;
   /** Resource scopes, `type:value`; empty means global grants only. */
   scopes: string[];
-  approval: { state: string; by: string; at: string; basis: string; proposed_by: string[] } | null;
+  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[] } | null;
   /** `live`: how many keys work now; null when the service does not say. */
   key: { prefix: string; live: number | null } | null;
   use_case: { id: string; name: string; state: string } | null;
   /** null when the kind's policy holds no screening mode yet. */
   screening_mode: string | null;
+  /** The approved version number; null when the service does not say or none is approved. */
+  version: number | null;
+  /** The latest run; null when it has none or the service does not say (shown as "no run yet"). */
+  last_run: { id: string; at: string; state: string } | null;
+  /** `high` | `low` | `unset`; null when the service does not answer the field (contracts/16 section 5). */
+  risk_tier: string | null;
+  /** Empty: any environment. null when the service does not answer the field. */
+  allowed_environments: string[] | null;
   blocked: string;
   retired: string;
   console_url: string;
@@ -537,10 +523,11 @@ export interface RegisterRow {
 }
 
 /** One register row from the service's `WorkloadView`. */
-function rowOf(w: Record<string, unknown>): RegisterRow {
+export function rowOf(w: Record<string, unknown>): RegisterRow {
   const a = w.approval ? rec(w.approval) : null;
   const k = w.key ? rec(w.key) : null;
   const u = w.use_case ? rec(w.use_case) : null;
+  const r = w.last_run ? rec(w.last_run) : null;
   return {
     id: str(w.id),
     kind: str(w.kind),
@@ -551,10 +538,14 @@ function rowOf(w: Record<string, unknown>): RegisterRow {
     owner: person(w.owner),
     team: str(w.team),
     scopes: list(w.scopes).map(str).filter(Boolean),
-    approval: a ? { state: str(a.state), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str) } : null,
+    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str) } : null,
     key: k ? { prefix: str(k.prefix), live: typeof k.live === "number" ? k.live : null } : null,
     use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state) } : null,
     screening_mode: typeof w.screening_mode === "string" ? w.screening_mode : null,
+    version: typeof w.version === "number" ? w.version : null,
+    last_run: r && str(r.id) ? { id: str(r.id), at: str(r.at), state: str(r.state) } : null,
+    risk_tier: typeof w.risk_tier === "string" ? w.risk_tier : null,
+    allowed_environments: Array.isArray(w.allowed_environments) ? w.allowed_environments.map(str).filter(Boolean) : null,
     blocked: w.blocked ? str(rec(w.blocked).reason) || "blocked" : "",
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
@@ -562,11 +553,11 @@ function rowOf(w: Record<string, unknown>): RegisterRow {
   };
 }
 
-/** Every workload on the register (agents, applications and declared workloads in one list); `NotServed` when the register is not served. */
-export async function readWorkloads(): Promise<RegisterRow[]> {
-  const d = await want<unknown>("GET", "/api/workloads/register");
-  return list(rec(d).workloads).map(rec).map(rowOf);
-}
+/** The register's list answer as rows (agents, applications and declared workloads in one list). */
+export const registerOf = (d: unknown): RegisterRow[] => list(rec(d).workloads).map(rec).map(rowOf);
+
+/** Every workload on the register; `NotServed` when the register is not served. */
+export const readWorkloads = (): Promise<RegisterRow[]> => read(REGISTER_PATH, registerOf);
 
 /** One key of a workload, as its record lists it (only the prefix is ever shown again). */
 export interface KeyRead {
@@ -587,23 +578,26 @@ export interface VersionRead {
   basis: string;
 }
 
-/** A workload's own record: its register row plus its digests, keys and approved versions. */
+/** A worker identity of a workload (RW-25): an issuer subject with its label and the environment it was registered for. */
+export interface IssuerRead {
+  subject: string;
+  label: string;
+  environment: string;
+}
+
+/** A workload's own record: its register row plus its digests, keys, approved versions and worker identities. */
 export interface WorkloadPage extends RegisterRow {
   policy_digest: string;
   approved_digest: string;
   runner: string;
   keys: KeyRead[];
   versions: VersionRead[];
+  issuers: IssuerRead[];
 }
 
-/** A workload's record (`GET /api/workloads/register/{id}`): null when there is no such workload, `NotServed` when the register is not served. */
-export async function readWorkload(id: string): Promise<WorkloadPage | null> {
-  const path = `/api/workloads/register/${encodeURIComponent(id)}`;
-  const a = await call("GET", path);
-  if (isNotServed(a.status, a.body)) throw new NotServed("GET", "/api/workloads/register/{id}", a.status);
-  if (a.status === 404) return null;
-  if (!a.ok) throw new Refused(errorText(a.body, { status: a.status }, "GET", path), a.status);
-  const w = rec(a.body);
+/** The one parser of `GET /api/workloads/register/{id}`: the record page and the status page both read through it. */
+export function pageOf(body: unknown): WorkloadPage {
+  const w = rec(body);
   return {
     ...rowOf(w),
     policy_digest: str(w.policy_digest),
@@ -615,5 +609,243 @@ export async function readWorkload(id: string): Promise<WorkloadPage | null> {
     versions: list(w.versions)
       .map(rec)
       .map((v) => ({ number: typeof v.number === "number" ? v.number : null, digest: str(v.digest), approved_at: str(v.approved_at), approved_by: person(v.approved_by), basis: str(v.basis) })),
+    issuers: list(w.issuers)
+      .map(rec)
+      .map((i) => ({ subject: str(i.subject), label: str(i.label), environment: str(i.environment) })),
   };
 }
+
+/** A workload's record path. */
+export const recordPath = (id: string): string => `${REGISTER_PATH}/${encodeURIComponent(id)}`;
+
+/** A workload's record: null when there is no such workload (the platform's 404), `NotServed` when the register is not served. */
+export async function readWorkload(id: string): Promise<WorkloadPage | null> {
+  try {
+    return await read(recordPath(id), pageOf);
+  } catch (e) {
+    if (e instanceof Refused && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** What a key rotation answered: the new key, shown once, and until when the keys it replaces keep working. */
+export interface Rotated {
+  key: string;
+  prefix: string;
+  overlapUntil: string;
+}
+
+/**
+ * Rotate a workload's key (`POST /api/workloads/register/{id}/keys/rotate`, api/workloads.md section 4): a new key, shown
+ * once; every live key keeps working for `overlapHours` (0-168, the service's default 24).
+ */
+export async function rotateKey(id: string, overlapHours: number): Promise<Rotated> {
+  const b = rec(await write<unknown>("POST", `${recordPath(id)}/keys/rotate`, { overlap_hours: overlapHours }));
+  const overlapping = list(b.overlapping).map(rec);
+  return { key: str(b.key), prefix: str(rec(b.minted).prefix), overlapUntil: overlapping.map((k) => str(k.expires_at)).filter(Boolean).sort()[0] ?? "" };
+}
+
+/* ═══════════════════ controls in force for one workload (contracts/16 section 11.20) ═══════════════════ */
+
+/** One value in force for a workload: what it is, its value as text, and where it comes from in words. */
+export interface ControlInForce {
+  key: string;
+  label: string;
+  value: string;
+  source: string;
+}
+
+/**
+ * The controls in force for one workload, as the screening door answers them (`controls.py` for_workload): its screening
+ * mode, the mode of each detection family, the policy fields its doors decide on (only those set), and every
+ * deployment control. Each group is empty, and the mode null, when the answer leaves it out.
+ */
+export interface WorkloadControls {
+  mode: ControlInForce | null;
+  families: ControlInForce[];
+  policy: ControlInForce[];
+  controls: ControlInForce[];
+}
+
+/** The door's source names in words (`controls.py` _SOURCE_NAMES and for_workload); an unknown one is shown as it is. */
+const SOURCE_WORDS: Record<string, string> = {
+  stored: "set on this deployment",
+  CONTROL_DEFAULTS: "this deployment's defaults (CONTROL_DEFAULTS)",
+  "code default": "code default",
+  "workload policy": "the workload's policy",
+  "workload mode": "the workload's screening mode",
+  "code (always enforced)": "always enforced",
+};
+
+/** A key or field in words: first letter capital, underscores as spaces (the door sends no label). */
+const words = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ");
+
+/** A value as one line of text: text as it is, a list joined, an object as compact JSON; "" when unset. */
+const valueText = (v: unknown): string =>
+  typeof v === "string" ? v : v === undefined || v === null ? "" : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+const inForce = (key: string, label: string, v: unknown): ControlInForce => {
+  const o = rec(v);
+  return { key, label, value: valueText(o.value), source: SOURCE_WORDS[str(o.source)] ?? str(o.source) };
+};
+
+export function workloadControlsOf(body: unknown, familyLabel: (family: string) => string = words): WorkloadControls {
+  const b = rec(body);
+  const mode = rec(b.screening_mode);
+  return {
+    mode: "value" in mode ? inForce("screening_mode", "Screening mode", mode) : null,
+    families: Object.entries(rec(b.screening_modes)).map(([f, v]) => inForce(f, familyLabel(f), v)),
+    policy: Object.entries(rec(b.policy)).map(([f, v]) => inForce(f, words(f), v)),
+    controls: list(b.controls)
+      .map(rec)
+      .filter((c) => str(c.key))
+      .map((c) => inForce(str(c.key), words(str(c.key)), c)),
+  };
+}
+
+export const controlsPath = (id: string): string => `/api/controls/workload/${encodeURIComponent(id)}`;
+
+/* ═══════════════════ the tool server registry, bound to the view reviewed (api/tools.md section 2) ═══════════════════ */
+
+/** A registered tool server with its `registration_digest`, which `lib/api/l6.ts` `serverOf` does not keep. */
+export type BoundServer = RegisteredServer & { registration_digest: string };
+
+export interface BoundRegistry {
+  servers: BoundServer[];
+  count: number;
+  two_person: boolean;
+}
+
+const boundServerOf = (v: unknown): BoundServer => ({ ...serverOf(v), registration_digest: str(rec(v).registration_digest) });
+
+/** `GET /api/mcp` as `registryOf` reads it, each server with its registration digest. */
+export function boundRegistryOf(v: unknown): BoundRegistry {
+  const r = registryOf(v);
+  const digests = new Map(list(rec(v).servers).map((s) => [str(rec(s).id), str(rec(s).registration_digest)]));
+  return { ...r, servers: r.servers.map((s) => ({ ...s, registration_digest: digests.get(s.id) ?? "" })) };
+}
+
+/** A registry call through the shell's client; a refusal becomes the registry's own error (status, control, hits, the server it names). */
+async function registryCall<T>(method: "GET" | "POST", path: string, body: unknown, parse: (v: unknown) => T): Promise<T> {
+  try {
+    return parse(method === "GET" ? await getJson<unknown>(path) : await sendJson<unknown>(method, path, body));
+  } catch (e) {
+    if (e instanceof ApiError) throw registryErrorOf(e.status, e.body ?? e.text, "", method, path);
+    throw e;
+  }
+}
+
+/** Every registered tool server, with the digest a credentials approval is bound to. */
+export const listToolServers = (): Promise<BoundRegistry> => registryCall("GET", REGISTRY.list().path, undefined, boundRegistryOf);
+
+/**
+ * Approve a tool server with the body `boundApprovalBody` built from the view reviewed. A 409 with control `changed`
+ * means it moved since that view and nothing was approved; read it again.
+ */
+export const approveToolServer = (id: string, body: Record<string, unknown> | undefined): Promise<BoundServer> =>
+  registryCall("POST", REGISTRY.approve(id).path, body, (j) => boundServerOf(rec(j).server ?? j));
+
+/* ═══════════════════ tool gateways (api/tools.md section 1) ═══════════════════ */
+
+export const GATEWAYS_PATH = "/api/tool-gateways";
+
+/** A tool gateway as `tools/servers/gateways.py` `view()` answers it: credential names only, never values. */
+export interface ToolGateway {
+  id: string;
+  label: string;
+  base_url: string;
+  /** `none` | `bearer` | `header` | `oauth2`, with the header name for `header`. */
+  auth: { kind: string; header: string };
+  /** Extra header names it sends (values may be vault references; only the names are shown). */
+  headers: string[];
+  /** Its own egress proxy, or "" for the deployment's. */
+  proxy: string;
+  /** The digest of base_url, auth, headers and proxy: what an approval is bound to. */
+  digest: string;
+  status: "approved" | "pending";
+  credentials: string[];
+  saved_by: string;
+  saved_at: string;
+  /** The approval in force, with the digest it was given at; null while pending. */
+  approval: { by: string; at: string; digest: string } | null;
+  servers: string[];
+}
+
+export function gatewayOf(v: unknown): ToolGateway {
+  const g = rec(v);
+  const auth = rec(g.auth);
+  const approval = rec(g.approval);
+  return {
+    id: str(g.id),
+    label: str(g.label) || str(g.id),
+    base_url: str(g.base_url),
+    auth: { kind: str(auth.kind) || "none", header: str(auth.header) },
+    headers: Object.keys(rec(g.headers)),
+    proxy: str(g.proxy),
+    digest: str(g.digest),
+    status: g.status === "approved" ? "approved" : "pending",
+    credentials: list(g.credentials).map(str).filter(Boolean),
+    saved_by: person(g.saved_by),
+    saved_at: str(g.saved_at),
+    approval: g.approval && typeof g.approval === "object" ? { by: person(approval.by), at: str(approval.at), digest: str(approval.digest) } : null,
+    servers: list(g.servers).map(str).filter(Boolean),
+  };
+}
+
+export const gatewaysOf = (body: unknown): ToolGateway[] => list(rec(body).gateways).map(gatewayOf).filter((g) => g.id);
+
+/** The gateway moved since the view the approver reviewed (409 `changed`): nothing was approved; `gateway` is how it is now. */
+export class GatewayChanged extends Error {
+  constructor(
+    message: string,
+    readonly gateway: ToolGateway,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Approve a gateway at the digest of the view reviewed (`configure` and the platform_admin role; never the person who
+ * saved it). `GatewayChanged` carries the gateway from the 409's own answer, so the console shows it as it is now and
+ * asks again; any other refusal is `Refused` in the service's words.
+ */
+export async function approveGateway(id: string, digest: string): Promise<ToolGateway> {
+  const path = `${GATEWAYS_PATH}/${encodeURIComponent(id)}/approve`;
+  try {
+    return gatewayOf(rec(await sendJson<unknown>("POST", path, { digest })).gateway);
+  } catch (e) {
+    const body = e instanceof ApiError ? rec(e.body) : {};
+    if (e instanceof ApiError && e.status === 409 && body.control === "changed" && body.gateway) throw new GatewayChanged(e.text, gatewayOf(body.gateway));
+    throw asOurs(e, "POST", path);
+  }
+}
+
+/* ═══════════════════ allowed egress hosts (contracts/16 section 9) ═══════════════════ */
+
+export const EGRESS_HOSTS_PATH = "/api/tools/egress-hosts";
+
+/**
+ * The allowed egress hosts in force, as the tools door answers them (`guard/egress.py` hosts_view): the list, where it
+ * comes from (`stored` by a platform admin, or `environment`: the deployment's EGRESS_HOSTS seed, nothing stored yet),
+ * who stored it and when (both "" for the seed), and the seed itself. An unknown `source` reads as "".
+ */
+export interface EgressHosts {
+  hosts: string[];
+  source: "stored" | "environment" | "";
+  set_by: string;
+  set_at: string;
+  seed: string[];
+}
+
+export const egressHostsOf = (body: unknown): EgressHosts => {
+  const b = rec(body);
+  const source = b.source === "stored" || b.source === "environment" ? b.source : "";
+  const hosts = (v: unknown) => list(v).map(str).filter(Boolean);
+  return { hosts: hosts(b.hosts), source, set_by: person(b.set_by), set_at: str(b.set_at), seed: hosts(b.seed) };
+};
+
+/** Replace the allowed hosts (`configure`; the service audits the change). A refusal names its field in `Refused.field`. */
+export const saveEgressHosts = async (hosts: string[]): Promise<EgressHosts> => egressHostsOf(await write<unknown>("PUT", EGRESS_HOSTS_PATH, { hosts }));
+
+/** The hosts typed in the editor: one per line or separated by commas, each once, blanks left out. */
+export const hostsOf = (text: string): string[] => [...new Set(text.split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter(Boolean))];

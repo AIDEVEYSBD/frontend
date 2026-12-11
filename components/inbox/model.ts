@@ -1,15 +1,10 @@
 /**
- * The approval inbox, as data: one item shape over every approval surface, who may answer each item, and the
- * filters and order the page draws. Pure: nothing here reads the network (lib/api/approvals-ui.ts does).
+ * The approval inbox, as data: the service's inbox item, the facts each surface's own list adds, and the filters,
+ * order and batches the page draws. Pure: nothing here reads the network (lib/api/approvals-ui.ts does).
  *
- * The item shape is the service's own `InboxItem` (`GET /api/inbox`), so the page reads the same thing whether the
- * service serves the inbox or the console assembles it from the existing lists. Two extensions: `can_answer` may be
- * null, "not known", when the console cannot tell (the service always says yes or no), and `reading_by` says whose
- * reading `can_answer` is.
- *
- * The console's reading of who may answer mirrors each surface's own rule (the permission its address needs, then
- * its second-person rule, with the deployment's `second_person` control where that surface reads it). It is a
- * reading only: the answer path checks everything itself, and its refusal is what the dialog shows.
+ * Who may answer is the service's reading alone (`can_answer`, `why_not`, `nobody_can_answer`, `nobody_why` from
+ * `GET /api/inbox`); the console computes no eligibility of its own. The answer path checks everything again, and its
+ * refusal is what the dialog shows.
  */
 import type { Permission } from "@/lib/permissions";
 
@@ -30,6 +25,8 @@ export const KINDS = [
   "authz_catalogue",
   "gate",
   "onboarding_bundle",
+  "routing",
+  "dataset",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -50,6 +47,8 @@ export const KIND_LABEL: Record<Kind, string> = {
   authz_catalogue: "Authorization catalogue",
   gate: "Application gate",
   onboarding_bundle: "Onboarding bundle",
+  routing: "Routing notice",
+  dataset: "Dataset version",
 };
 
 /** A kind's label; a kind this console does not know yet is shown in the service's own word. */
@@ -73,10 +72,8 @@ export interface InboxItem {
   asked_at: string | null;
   deadline: string | null;
   state: string;
-  /** Yes, no (with `why_not`), or null when the console cannot tell. */
+  /** The service's reading: yes, no (with `why_not`), or null when the service did not say. */
   can_answer: boolean | null;
-  /** Whose reading `can_answer` is: the service's own (verified), or this console's from the lists (unverified). */
-  reading_by: "service" | "console";
   why_not: string | null;
   nobody_can_answer: boolean | null;
   nobody_why: string | null;
@@ -85,6 +82,10 @@ export interface InboxItem {
   answer_path: string;
   source_path: string;
   changes_requested: { by: PersonRef; at: string; note: string }[];
+  /** `platform_admin_override` when a platform admin answered past a named workload role (contracts/16 section 11.10). */
+  answered_as: string | null;
+  /** How your answer would be recorded, read before answering (`platform_admin_override` or null; approvals' inbox). */
+  answers_as: string | null;
   detail: Record<string, unknown>;
 }
 
@@ -99,22 +100,8 @@ export interface AnsweredItem {
   by: string;
   at: string;
   note: string;
-}
-
-/** The person looking, as the session names them. */
-export interface Me {
-  sub: string;
-  email: string;
-  roles: readonly string[];
-  appRoles: readonly string[];
-  groups: readonly string[];
-  permissions: readonly string[];
-}
-
-/** The switches the rules read: the deployment's `second_person` control (null when not read), and the two-person flag the tool-server list carries. Peers are always two-person. */
-export interface Switches {
-  secondPerson: boolean | null;
-  mcpTwoPerson: boolean;
+  /** The answer was a platform admin's override of a named workload role. */
+  override: boolean;
 }
 
 /* ═══════════════════ reading people ═══════════════════ */
@@ -153,128 +140,13 @@ export function personOf(v: unknown): PersonRef | null {
   return null;
 }
 
-/** Whether a recorded person is the person looking: the same subject, or the same email. */
-export function isMe(p: PersonRef | null | undefined, me: Pick<Me, "sub" | "email"> | null): boolean {
-  if (!p || !me) return false;
-  if (p.sub && me.sub && p.sub === me.sub) return true;
-  return Boolean(p.email && me.email && lower(p.email) === lower(me.email));
-}
-
 /** A person as one short label. */
 export function personLabel(p: PersonRef | null | undefined): string {
   if (!p) return "";
   return p.name || p.email || p.sub || "";
 }
 
-/* ═══════════════════ who may answer ═══════════════════ */
-
-export interface Reading {
-  can: boolean | null;
-  why: string | null;
-}
-
-const YES: Reading = { can: true, why: null };
-const no = (why: string): Reading => ({ can: false, why });
-
-/** The permission a surface's address needs, checked against the session. */
-function holds(me: Me, permission: Permission): Reading {
-  return me.permissions.includes(permission) ? YES : no(`You do not hold ${permission}.`);
-}
-
-const isAdmin = (me: Me): boolean => me.appRoles.includes("platform_admin") || me.roles.includes("platform_admin");
-
-/** A run gate: approve; never the run's starter nor an author of its version; one of its approver roles, or a platform admin. No switch. */
-export function gateReading(me: Me, g: { started_by: PersonRef | null; authors: PersonRef[]; approvers: readonly string[] }): Reading {
-  const p = holds(me, "approve");
-  if (!p.can) return p;
-  if (isMe(g.started_by, me)) return no("You started this run, so a second person answers its gate.");
-  if (g.authors.some((a) => isMe(a, me))) return no("You wrote or changed this agent's approved version, so a second person answers.");
-  if (!g.approvers.length || isAdmin(me)) return YES;
-  const mine = new Set([...me.roles, ...me.appRoles, ...me.groups]);
-  return g.approvers.some((r) => mine.has(r)) ? YES : no(`It needs ${g.approvers.join(" or ")}.`);
-}
-
-/** A budget hold: approve; never the run's starter. No switch. */
-export function holdReading(me: Me, h: { owner: PersonRef | null }): Reading {
-  const p = holds(me, "approve");
-  if (!p.can) return p;
-  return isMe(h.owner, me) ? no("You started this run, so another person decides its budget hold.") : YES;
-}
-
-/**
- * An attachment, or an application waiting for approval: configure; not someone who attached or registered it or
- * changed its policy before approval, while `second_person` is on.
- */
-export function attachmentReading(me: Me, a: { proposed_by: PersonRef[] }, s: Switches, what: "agent" | "application" = "agent"): Reading {
-  const p = holds(me, "configure");
-  if (!p.can) return p;
-  if (!a.proposed_by.some((x) => isMe(x, me))) return YES;
-  const on = s.secondPerson;
-  if (on === false) return YES;
-  const who = what === "application" ? "You registered this application or changed its policy" : "You attached this agent or changed its policy";
-  if (on === null) return { can: null, why: `${who}; whether a second person must approve was not read.` };
-  return no(`${who}, so a second person approves it.`);
-}
-
-/** A policy change: configure; not its proposer, nor (for an attached agent's policy) the person who attached the agent, while `second_person` is on. */
-export function policyChangeReading(me: Me, c: { proposed_by: PersonRef | null; attached_by: PersonRef | null }, s: Switches): Reading {
-  const p = holds(me, "configure");
-  if (!p.can) return p;
-  const proposer = isMe(c.proposed_by, me);
-  const attacher = isMe(c.attached_by, me);
-  if (!proposer && !attacher) return YES;
-  const on = s.secondPerson;
-  if (on === false) return YES;
-  const who = proposer ? "You proposed this change" : "You attached this agent";
-  if (on === null) return { can: null, why: `${who}; whether a second person must approve was not read.` };
-  return no(proposer ? `${who}, so someone else approves it.` : `${who}, so someone else approves a change to its policy.`);
-}
-
-/**
- * A use case: approve; not the person who registered it nor its last editor, while `second_person` is on. The list
- * does not name the last editor, so for anyone else the reading is "not known" rather than yes.
- */
-export function useCaseReading(me: Me, u: { registered_by: PersonRef | null }, s: Switches): Reading {
-  const p = holds(me, "approve");
-  if (!p.can) return p;
-  const on = s.secondPerson;
-  if (on === false) return YES;
-  if (isMe(u.registered_by, me)) return on === null ? { can: null, why: "You registered this use case; whether a second person must approve was not read." } : no("You registered this use case, so a second person approves it.");
-  return { can: null, why: "Unless you last edited it: the list does not name the last editor." };
-}
-
-/** A tool server: configure and the platform admin role; not its registrar while two-person approval is on; only a server with something to approve. */
-export function toolServerReading(me: Me, t: { added_by: PersonRef | null; status: string; pinned: boolean; credentials_waiting: boolean }, s: Switches): Reading {
-  const p = holds(me, "configure");
-  if (!p.can) return p;
-  if (!isAdmin(me)) return no("Only a platform admin approves a tool server.");
-  if (s.mcpTwoPerson && isMe(t.added_by, me)) return no("You registered this tool server, so another platform admin approves it.");
-  if (t.status === "refused") return no("The screener refused this server; it is fixed and rescanned before anyone approves it.");
-  if (!t.pinned && !t.credentials_waiting) return no("It has no tool list to approve yet; rescan it first.");
-  return YES;
-}
-
-/** A peer: approve; never its registrar; only a peer with a signed card pinned. */
-export function peerReading(me: Me, x: { added_by: PersonRef | null; has_card: boolean; signed: boolean }): Reading {
-  const p = holds(me, "approve");
-  if (!p.can) return p;
-  if (isMe(x.added_by, me)) return no("You registered this peer, so a second person approves it.");
-  if (!x.has_card) return no("It has no agent card pinned yet; rescan it once it answers.");
-  if (!x.signed) return no("Its agent card is not signed, so nothing it sends could be verified.");
-  return YES;
-}
-
-/** A model connection: configure; not its proposer (or the proposer of its removal), while `second_person` is on. */
-export function connectionReading(me: Me, c: { proposed_by: PersonRef | null }, s: Switches): Reading {
-  const p = holds(me, "configure");
-  if (!p.can) return p;
-  if (!isMe(c.proposed_by, me)) return YES;
-  const on = s.secondPerson;
-  if (on === false) return YES;
-  return on === null ? { can: null, why: "You proposed this; whether a second person must approve was not read." } : no("You proposed this, so another platform admin approves it.");
-}
-
-/* ═══════════════════ building items from the existing lists ═══════════════════ */
+/* ═══════════════════ the facts the lists add ═══════════════════ */
 
 type Raw = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -282,66 +154,29 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const objOf = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
 const enc = encodeURIComponent;
 
-function item(base: Omit<InboxItem, "can_answer" | "reading_by" | "why_not" | "nobody_can_answer" | "nobody_why" | "changes_requested" | "detail">, r: Reading, detail: Raw, by: InboxItem["reading_by"] = "console"): InboxItem {
-  return { ...base, can_answer: r.can, reading_by: by, why_not: r.can ? null : r.why, nobody_can_answer: null, nobody_why: null, changes_requested: [], detail };
+/**
+ * What one surface's own list says about a waiting item that the service's inbox item does not carry yet: who asked
+ * (where the inbox names nobody) and the facts a person approves. Never who may answer: that is the service's alone.
+ * Each list stays read only until the inbox carries the same facts (patch requests in lib/api/approvals-ui.ts).
+ */
+export interface ListedFacts {
+  kind: Kind;
+  id: string;
+  asked_by: PersonRef | null;
+  detail: Raw;
 }
 
-/** Run gates from `GET /api/approvals` (`pending`). */
-export function gateItems(pending: unknown[], me: Me | null): InboxItem[] {
-  return pending.map((v) => {
-    const g = objOf(v);
-    const authors = [...arr(g.authors), g.author].map(personOf).filter((p): p is PersonRef => p !== null);
-    const approvers = arr(g.approvers).map(str).filter(Boolean);
-    const started = personOf(g.started_by);
-    const reading = me ? gateReading(me, { started_by: started, authors, approvers }) : { can: null, why: null };
-    const run = str(g.run);
-    return item(
-      {
-        kind: "run_gate",
-        id: run,
-        subject: { type: "agent", id: str(g.agent), name: str(g.agent) },
-        title: str(g.asks) || `Paused at ${str(g.node)}`,
-        asked_by: started,
-        asked_at: str(g.waiting_since) || null,
-        deadline: str(g.deadline) || null,
-        state: "waiting",
-        permission: "approve",
-        decisions: str(g.shape) === "decision" ? ["approve", "reject"] : ["answer"],
-        answer_path: `/api/approvals/${enc(run)}`,
-        source_path: `/runs?id=${enc(run)}`,
-      },
-      reading,
-      { shape: str(g.shape) || "decision", approvers, node: str(g.node) },
-    );
-  });
+/** Run gates from `GET /api/approvals` (`pending`): the node and shape (the full gate record goes to the gate dialog). */
+export function gateFacts(pending: unknown[]): ListedFacts[] {
+  return pending.map(objOf).map((g) => ({ kind: "run_gate", id: str(g.run), asked_by: personOf(g.started_by), detail: { shape: str(g.shape) || "decision", approvers: arr(g.approvers).map(str).filter(Boolean), node: str(g.node) } }));
 }
 
-/** Budget holds from `GET /api/budget/holds` that wait. */
-export function holdItems(list: unknown[], me: Me | null): InboxItem[] {
+/** Budget holds from `GET /api/budget/holds` that wait: the run, the measure and the ceiling. */
+export function holdFacts(list: unknown[]): ListedFacts[] {
   return list
     .map(objOf)
     .filter((h) => str(h.state) === "waiting")
-    .map((h) => {
-      const owner = personOf(h.owner);
-      return item(
-        {
-          kind: "budget_hold",
-          id: str(h.id),
-          subject: { type: "agent", id: str(h.agent), name: str(h.agent_name) || str(h.agent) },
-          title: `Run ${str(h.run)} paused at its ${str(h.measure).replace(/_/g, " ")} ceiling`,
-          asked_by: owner,
-          asked_at: str(h.paused_at) || null,
-          deadline: str(h.expires_at) || null,
-          state: "waiting",
-          permission: "approve",
-          decisions: ["continue", "stop"],
-          answer_path: `/api/budget/holds/${enc(str(h.id))}/decide`,
-          source_path: `/runs?id=${enc(str(h.run))}`,
-        },
-        me ? holdReading(me, { owner }) : { can: null, why: null },
-        { run: str(h.run), measure: str(h.measure), limit: h.limit, used: h.used },
-      );
-    });
+    .map((h) => ({ kind: "budget_hold", id: str(h.id), asked_by: personOf(h.owner), detail: { run: str(h.run), measure: str(h.measure), limit: h.limit, used: h.used } }));
 }
 
 /**
@@ -355,199 +190,99 @@ export function gateRules(gates: unknown[]): string[] {
     .map((g) => [`${str(g.at_or_above)} and above`, arr(g.approvers).map(str).filter(Boolean).join(" or "), str(g.when) && `when ${str(g.when)}`].filter(Boolean).join(" · "));
 }
 
-/** Attached agents awaiting their first approval, from `GET /api/attached`. */
-export function attachmentItems(agents: unknown[], me: Me | null, s: Switches): InboxItem[] {
+/** Attached agents awaiting their first approval, from `GET /api/attached`: the digest, mode, tools, gate rules and owner. */
+export function attachmentFacts(agents: unknown[]): ListedFacts[] {
   return agents
     .map(objOf)
     .filter((a) => str(objOf(a.approval).state) === "awaiting")
     .map((a) => {
       const approval = objOf(a.approval);
       const proposed = arr(approval.proposed_by).map(personOf).filter((p): p is PersonRef => p !== null);
-      const by = personOf(a.attached_by) ?? proposed[0] ?? null;
-      return item(
-        {
-          kind: "attachment",
-          id: str(a.id),
-          subject: { type: "workload", id: str(a.id), name: str(a.name) || str(a.id) },
-          title: `Attach ${str(a.name) || str(a.id)} with its policy as shown`,
-          asked_by: by,
-          asked_at: str(a.created_at) || null,
-          deadline: null,
-          state: "awaiting",
-          permission: "configure",
-          decisions: ["approve"],
-          answer_path: `/api/attached/${enc(str(a.id))}/approve`,
-          source_path: `/api/attached`,
-        },
-        me ? attachmentReading(me, { proposed_by: proposed.length ? proposed : by ? [by] : [] }, s) : { can: null, why: null },
-        { digest: str(approval.digest), grants: arr(a.grants).map(str).filter(Boolean), gates: gateRules(arr(a.gates)), mode: str(a.mode), owner: str(a.owner) },
-      );
+      const detail = { digest: str(approval.digest), grants: arr(a.grants).map(str).filter(Boolean), gates: gateRules(arr(a.gates)), mode: str(a.mode), owner: str(a.owner) };
+      return { kind: "attachment", id: str(a.id), asked_by: personOf(a.attached_by) ?? proposed[0] ?? null, detail };
     });
 }
 
-/** Pending policy changes from `GET /api/policy/changes`; `attachers` maps an attached agent's id to who attached it. */
-export function policyChangeItems(changes: unknown[], attachers: Record<string, PersonRef | null>, me: Me | null, s: Switches): InboxItem[] {
+/** Pending policy changes from `GET /api/policy/changes`: what changes, why, when it takes effect, and what it targets. */
+export function policyChangeFacts(changes: unknown[]): ListedFacts[] {
   return changes
     .map(objOf)
     .filter((c) => str(c.state) === "pending")
     .map((c) => {
       const target = objOf(c.target);
-      const kind = str(target.kind);
-      const tid = str(target.id);
-      const proposer = personOf(c.proposed_by);
-      const attacher = kind === "attached" ? (attachers[tid] ?? null) : null;
       const summary = arr(objOf(c.diff).summary).map(str).filter(Boolean);
-      return item(
-        {
-          kind: "policy_change",
-          id: str(c.id),
-          subject: { type: kind === "attached" ? "workload" : kind, id: tid, name: tid || kind },
-          title: `Policy change on ${tid || kind}${summary.length ? `: ${summary[0]}` : ""}`,
-          asked_by: proposer,
-          asked_at: str(c.proposed_at) || null,
-          deadline: null,
-          state: "pending",
-          permission: "configure",
-          decisions: ["approve", "reject"],
-          answer_path: `/api/policy/changes/${enc(str(c.id))}/approve`,
-          source_path: `/api/policy/changes/${enc(str(c.id))}`,
-        },
-        me ? policyChangeReading(me, { proposed_by: proposer, attached_by: attacher }, s) : { can: null, why: null },
-        { summary, reason: str(c.reason), effective_at: str(c.effective_at) || null, target_kind: kind },
-      );
+      return { kind: "policy_change", id: str(c.id), asked_by: personOf(c.proposed_by), detail: { summary, reason: str(c.reason), effective_at: str(c.effective_at) || null, target_kind: str(target.kind), target_id: str(target.id) } };
     });
 }
 
-/** Use cases awaiting approval, from `GET /api/use-cases`. */
-export function useCaseItems(cases: unknown[], me: Me | null, s: Switches): InboxItem[] {
+/** Use cases awaiting approval, from `GET /api/use-cases`: workload, autonomy, data classes, gates, accountable owner. */
+export function useCaseFacts(cases: unknown[]): ListedFacts[] {
   return cases
     .map(objOf)
     .filter((u) => str(u.state) === "awaiting_approval")
-    .map((u) => {
-      const by = personOf(u.registered_by);
-      return item(
-        {
-          kind: "use_case",
-          id: str(u.id),
-          subject: { type: "use_case", id: str(u.id), name: str(u.name) || str(u.id) },
-          title: `Approve use case ${str(u.name) || str(u.id)} for ${str(u.workload) || "its workload"}`,
-          asked_by: by,
-          asked_at: str(u.registered_at) || null,
-          deadline: null,
-          state: "awaiting_approval",
-          permission: "approve",
-          decisions: ["approve"],
-          answer_path: `/api/use-cases/${enc(str(u.id))}`,
-          source_path: `/api/use-cases`,
-        },
-        me ? useCaseReading(me, { registered_by: by }, s) : { can: null, why: null },
-        { workload: str(u.workload), autonomy: str(u.autonomy), data_classes: arr(u.data_classes).map(str), gates: arr(u.gates).length, owner: personLabel(personOf(u.owner)) },
-      );
-    });
+    .map((u) => ({
+      kind: "use_case",
+      id: str(u.id),
+      asked_by: personOf(u.registered_by),
+      detail: { workload: str(u.workload), autonomy: str(u.autonomy), data_classes: arr(u.data_classes).map(str), gates: arr(u.gates).length, owner: personLabel(personOf(u.owner)) },
+    }));
 }
 
-/** Tool servers waiting for a person, from `GET /api/mcp`: pending, changed, or with credentials not yet cleared. */
-export function toolServerItems(servers: unknown[], me: Me | null, s: Switches): InboxItem[] {
+/**
+ * Tool servers waiting for a person, from `GET /api/mcp` (pending, changed, or credentials not yet cleared): the pinned
+ * tools with each risk, outbound mark and hint, the data class and the last approval's outbound marks, which the
+ * approval binds (without them an approval would drop each tool's risk).
+ */
+export function toolServerFacts(servers: unknown[]): ListedFacts[] {
   return servers
     .map(objOf)
     .filter((t) => ["pending", "changed"].includes(str(t.status)) || t.credentials_waiting === true)
     .map((t) => {
-      const by = personOf(t.added_by);
       const pin = objOf(t.pin);
-      const tools = arr(pin.tools).map(objOf);
-      const waiting = t.credentials_waiting === true;
       const last = objOf(arr(t.approvals).slice(-1)[0]);
-      return item(
-        {
-          kind: "tool_server",
-          id: str(t.id),
-          subject: { type: "tool_server", id: str(t.id), name: str(t.label) || str(t.id) },
-          title: waiting
-            ? `Clear the credentials of tool server ${str(t.label) || str(t.id)}`
-            : str(t.status) === "changed"
-              ? `Approve the changed tool list of ${str(t.label) || str(t.id)}`
-              : `Approve tool server ${str(t.label) || str(t.id)}`,
-          asked_by: by,
-          asked_at: str(t.added_at) || null,
-          deadline: null,
-          state: str(t.status),
-          permission: "configure",
-          decisions: ["approve"],
-          answer_path: `/api/mcp/${enc(str(t.id))}/approve`,
-          source_path: `/api/mcp`,
-        },
-        me ? toolServerReading(me, { added_by: by, status: str(t.status), pinned: tools.length > 0 || Boolean(pin.digest), credentials_waiting: waiting }, s) : { can: null, why: null },
-        {
+      return {
+        kind: "tool_server",
+        id: str(t.id),
+        asked_by: personOf(t.added_by),
+        detail: {
           url: str(t.url),
           credentials: arr(t.credentials).map(str),
-          credentials_waiting: waiting,
+          credentials_waiting: t.credentials_waiting === true,
+          registration_digest: str(t.registration_digest),
           digest: str(pin.digest),
-          tools: tools.map((x) => ({ name: str(x.name), description: str(x.description), risk: str(x.risk), risk_from_hints: str(x.risk_from_hints), outbound: x.outbound === true })),
+          tools: arr(pin.tools)
+            .map(objOf)
+            .map((x) => ({ name: str(x.name), description: str(x.description), risk: str(x.risk), risk_from_hints: str(x.risk_from_hints), outbound: x.outbound === true })),
           max_data_class: str(t.max_data_class),
           last_outbound: arr(last.outbound).map(str).filter(Boolean),
           note: str(objOf(t.last_scan).note),
         },
-      );
+      };
     });
 }
 
-/** Peers waiting for a person, from `GET /api/peers`. */
-export function peerItems(peers: unknown[], me: Me | null): InboxItem[] {
+/** Peers waiting for a person, from `GET /api/peers`: the address, the pinned card's digest and the last fetch error. */
+export function peerFacts(peers: unknown[]): ListedFacts[] {
   return peers
     .map(objOf)
     .filter((x) => ["pending", "changed"].includes(str(x.status)))
     .map((x) => {
-      const by = personOf(x.added_by);
-      const card = objOf(x.card);
       const fetch = objOf(x.last_fetch);
-      return item(
-        {
-          kind: "peer",
-          id: str(x.id),
-          subject: { type: "peer", id: str(x.id), name: str(x.label) || str(x.id) },
-          title: str(x.status) === "changed" ? `Approve the changed agent card of ${str(x.label) || str(x.id)}` : `Approve peer ${str(x.label) || str(x.id)}`,
-          asked_by: by,
-          asked_at: str(x.added_at) || null,
-          deadline: null,
-          state: str(x.status),
-          permission: "approve",
-          decisions: ["approve"],
-          answer_path: `/api/peers/${enc(str(x.id))}/approve`,
-          source_path: `/api/peers`,
-        },
-        me ? peerReading(me, { added_by: by, has_card: x.card !== null && x.card !== undefined, signed: x.signed_by !== null && x.signed_by !== undefined }) : { can: null, why: null },
-        { url: str(x.url), digest: str(card.digest), fetch_error: fetch.ok === false ? str(fetch.error) : "" },
-      );
+      return { kind: "peer", id: str(x.id), asked_by: personOf(x.added_by), detail: { url: str(x.url), digest: str(objOf(x.card).digest), fetch_error: fetch.ok === false ? str(fetch.error) : "" } };
     });
 }
 
-/** Model connections proposed, or proposed for removal, from `GET /api/models/connections`. */
-export function connectionItems(connections: unknown[], me: Me | null, s: Switches): InboxItem[] {
+/** Model connections proposed, or proposed for removal, from `GET /api/models/connections`: kind, address, project, models. */
+export function connectionFacts(connections: unknown[]): ListedFacts[] {
   return connections
     .map(objOf)
     .filter((c) => ["proposed", "removal_proposed"].includes(str(c.state)))
-    .map((c) => {
-      const removal = str(c.state) === "removal_proposed";
-      const by = personOf(removal ? c.removal_proposed_by : c.proposed_by);
-      return item(
-        {
-          kind: "model_connection",
-          id: str(c.id),
-          subject: { type: "model_connection", id: str(c.id), name: str(c.label) || str(c.id) },
-          title: removal ? `Remove model connection ${str(c.label) || str(c.id)}` : `Add model connection ${str(c.label) || str(c.id)}`,
-          asked_by: by,
-          asked_at: str(removal ? c.removal_proposed_at : c.proposed_at) || null,
-          deadline: null,
-          state: str(c.state),
-          permission: "configure",
-          decisions: ["approve", "reject"],
-          answer_path: `/api/models/connections/${enc(str(c.id))}/approve`,
-          source_path: `/api/models/connections`,
-        },
-        me ? connectionReading(me, { proposed_by: by }, s) : { can: null, why: null },
-        { kind: str(c.kind), base_url: str(c.base_url), models: arr(c.model_names).map(str), project: str(c.project), location: str(c.location) },
-      );
-    });
+    .map((c) => ({
+      kind: "model_connection",
+      id: str(c.id),
+      asked_by: personOf(str(c.state) === "removal_proposed" ? c.removal_proposed_by : c.proposed_by),
+      detail: { kind: str(c.kind), base_url: str(c.base_url), models: arr(c.model_names).map(str), project: str(c.project), location: str(c.location) },
+    }));
 }
 
 /** A person named in a workload's `approval.proposed_by`: an email, or a subject id. */
@@ -556,92 +291,49 @@ function proposerOf(v: unknown): PersonRef | null {
   return personOf(v);
 }
 
-/**
- * Applications waiting for approval of their policy digest, from `GET /api/workloads/register?kind=application&state=proposed`.
- * Agents waiting for approval stay under `attachment` (from `GET /api/attached`), so one agent is never listed twice.
- * The rule is the attachment's: configure; not a proposer while `second_person` is on.
- */
-export function workloadItems(workloads: unknown[], me: Me | null, s: Switches): InboxItem[] {
+/** Workloads waiting for approval of their digest, from `GET /api/workloads/register?state=proposed`: owner, team, proposers, the digest approved before. */
+export function workloadFacts(workloads: unknown[]): ListedFacts[] {
   return workloads
     .map(objOf)
     .filter((w) => str(w.state) === "proposed" && str(objOf(w.approval).state) !== "approved")
     .map((w) => {
-      const approval = objOf(w.approval);
-      const proposed = arr(approval.proposed_by).map(proposerOf).filter((p): p is PersonRef => p !== null);
-      const id = str(w.id);
-      const name = str(w.name) || id;
-      return item(
-        {
-          kind: "workload",
-          id,
-          subject: { type: "workload", id, name },
-          title: `Approve ${str(w.kind) || "workload"} ${name} at its policy as it stands`,
-          asked_by: proposed[0] ?? null,
-          asked_at: str(w.updated_at) || str(w.created_at) || null,
-          deadline: null,
-          state: "proposed",
-          permission: "configure",
-          decisions: ["approve"],
-          answer_path: `/api/workloads/register/${enc(id)}/approve`,
-          source_path: `/api/workloads/register/${enc(id)}`,
-        },
-        me ? attachmentReading(me, { proposed_by: proposed }, s, str(w.kind) === "agent" ? "agent" : "application") : { can: null, why: null },
-        { digest: str(w.policy_digest), workload_kind: str(w.kind), approved_digest: str(w.approved_digest), owner: personLabel(personOf(w.owner)), team: str(w.team), proposed_by: proposed.map(personLabel) },
-      );
+      const proposed = arr(objOf(w.approval).proposed_by).map(proposerOf).filter((p): p is PersonRef => p !== null);
+      return {
+        kind: "workload",
+        id: str(w.id),
+        asked_by: proposed[0] ?? null,
+        detail: { digest: str(w.policy_digest), workload_kind: str(w.kind), approved_digest: str(w.approved_digest), owner: personLabel(personOf(w.owner)), team: str(w.team), proposed_by: proposed.map(personLabel) },
+      };
     });
 }
 
-/** The service's reading of one approval request (`GET /api/approvals/requests/{id}`), or why it could not be read. */
-export type RequestReading = { can_answer: boolean; why_not: string | null } | { failed: string };
-
 /**
- * Waiting run-less approval requests from `GET /api/approvals/requests`: application gates (`approval_request`) and
- * workload budget holds (`workload_budget_hold`). Who may answer is the service's own reading of each request, read
- * one by one (`readings`); the list does not carry it.
+ * Waiting run-less approval requests from `GET /api/approvals/requests`: the shape's fields, items and verdicts and the
+ * evidence a workload sent, which an application gate's dialog needs to take an answer in its shape. The asker is the
+ * workload itself.
  */
-export function requestItems(requests: unknown[], readings: Record<string, RequestReading>): InboxItem[] {
+export function requestFacts(requests: unknown[]): ListedFacts[] {
   return requests
     .map(objOf)
     .filter((r) => str(r.state) === "waiting")
     .map((r) => {
-      const id = str(r.id);
-      const hold = str(r.kind) === "budget_hold";
       const w = objOf(r.workload);
-      const h = r.hold && typeof r.hold === "object" ? objOf(r.hold) : null;
-      const got = readings[id];
-      const reading: Reading = !got ? { can: null, why: null } : "failed" in got ? { can: null, why: `Whether you may answer could not be read: ${got.failed}` } : { can: got.can_answer, why: got.why_not };
-      const readBy: InboxItem["reading_by"] = got && !("failed" in got) ? "service" : "console";
-      return item(
-        {
-          kind: hold ? "workload_budget_hold" : "approval_request",
-          id,
-          subject: { type: "workload", id: str(w.id), name: str(w.name) || str(w.id) },
-          title: hold ? str(h?.message) || str(r.prompt) || `Budget hold on ${str(w.name) || str(w.id)}` : str(r.prompt) || `${str(w.name) || str(w.id)} asks for a decision`,
-          asked_by: { name: `${str(w.kind) || "workload"} ${str(w.name) || str(w.id)}` },
-          asked_at: str(r.created_at) || null,
-          deadline: str(r.deadline) || null,
-          state: "waiting",
-          permission: "approve",
-          decisions: hold ? ["raise", "keep"] : str(r.shape) === "decision" || !str(r.shape) ? ["approve", "reject"] : ["answer"],
-          answer_path: `/api/approvals/requests/${enc(id)}/answer`,
-          source_path: `/api/approvals/requests/${enc(id)}`,
-        },
-        reading,
-        {
-          workload_kind: str(w.kind),
-          correlation_id: str(r.correlation_id),
-          shape: str(r.shape) || "decision",
+      return {
+        kind: str(r.kind) === "budget_hold" ? "workload_budget_hold" : "approval_request",
+        id: str(r.id),
+        asked_by: { name: `${str(w.kind) || "workload"} ${str(w.name) || str(w.id)}` },
+        detail: {
           fields: arr(r.fields),
           items: arr(r.items),
           verdicts: arr(r.verdicts),
           transitions: objOf(r.transitions),
           evidence: objOf(r.evidence),
-          approvers: arr(r.approvers).map(str),
           on_timeout: str(r.on_timeout),
-          hold: h,
+          ...(r.stage ? { stage: str(r.stage) } : {}),
+          ...(Array.isArray(r.recipients) ? { recipients: arr(r.recipients) } : {}),
+          ...(r.requested_for ? { requested_for: r.requested_for } : {}),
         },
-        readBy,
-      );
+      };
     });
 }
 
@@ -656,19 +348,23 @@ const PERMISSION_OF: Record<string, Permission> = {
   authz_catalogue: "iam",
 };
 
-/** The decisions each kind takes (api/approvals.md section 4), for a service item that does not list them; any other kind is offered approve only. */
+/** The decisions each kind takes (api/approvals.md section 4, contracts/16 section 4), for a service item that does not list them; any other kind is offered approve only. */
 const DECISIONS_OF: Partial<Record<Kind, string[]>> = {
   run_gate: ["approve", "reject"],
   approval_request: ["approve", "reject"],
   budget_hold: ["continue", "stop"],
-  workload_budget_hold: ["raise", "keep"],
+  workload_budget_hold: ["raise", "keep", "stop"],
   policy_change: ["approve", "reject"],
   model_connection: ["approve", "reject"],
+  grant: ["approve", "reject"],
+  routing: ["approve", "reject"],
+  dataset: ["approve", "reject"],
 };
 
 /**
- * Items from the service's `GET /api/inbox`, read defensively: the published inbox item shape, with the contract's alternative names (`workload`, `created.by`, `created.at`) accepted where the first are
- * missing. `can_answer` is the service's own reading; anything it does not say stays unknown, never yes.
+ * Items from the service's `GET /api/inbox`, read defensively: the published inbox item shape, with the contract's
+ * alternative names (`workload`, `created.by`, `created.at`) accepted where the first are missing. `can_answer` is the
+ * service's own reading; anything it does not say stays unknown, never yes.
  */
 export function serviceItems(raw: unknown[]): InboxItem[] {
   return raw.map(objOf).map((r) => {
@@ -689,38 +385,44 @@ export function serviceItems(raw: unknown[]): InboxItem[] {
       deadline: str(r.deadline) || null,
       state: str(r.state),
       can_answer: typeof r.can_answer === "boolean" ? r.can_answer : null,
-      reading_by: "service",
       why_not: str(r.why_not) || null,
       nobody_can_answer: typeof r.nobody_can_answer === "boolean" ? r.nobody_can_answer : null,
       nobody_why: str(r.nobody_why) || null,
-      permission: ((str(r.permission) || PERMISSION_OF[kind] || "approve") as Permission),
+      permission: (str(r.permission) || PERMISSION_OF[kind] || "approve") as Permission,
       decisions: decisions.length ? decisions : (DECISIONS_OF[kind] ?? ["approve"]),
       answer_path: str(r.answer_path) || `/api/inbox/${enc(kind)}/${enc(id)}/answer`,
       source_path: str(r.source_path),
       changes_requested: arr(r.changes_requested)
         .map(objOf)
         .map((c) => ({ by: personOf(c.by) ?? {}, at: str(c.at), note: str(c.note) })),
+      answered_as: str(r.answered_as) || null,
+      answers_as: str(r.answers_as) || null,
       detail: objOf(r.detail),
     };
   });
 }
 
 /**
- * The service's items, each with the facts the console read for the same item from its own list laid underneath
- * (the service's detail is short; the lists say what is being approved), and the list's asker where the service names
- * none (an application gate's asker is its workload). Who may answer, the decisions and the answer path stay the
- * service's.
+ * The service's items, each with the facts its surface's own list adds laid underneath (the service's detail wins
+ * where both say something), and the list's asker where the service names none. Who may answer, the decisions and
+ * the answer path stay the service's.
  */
-export function withFacts(served: readonly InboxItem[], read: readonly InboxItem[]): InboxItem[] {
-  const listed = new Map(read.map((i) => [`${i.kind}:${i.id}`, i]));
+export function withFacts(served: readonly InboxItem[], listed: readonly ListedFacts[]): InboxItem[] {
+  const by = new Map(listed.map((l) => [`${l.kind}:${l.id}`, l]));
   return served.map((i) => {
     // `workload` and `attachment` name the same approval of an agent: the attachment list's facts serve either.
-    const l = listed.get(`${i.kind}:${i.id}`) ?? (i.kind === "workload" ? listed.get(`attachment:${i.id}`) : i.kind === "attachment" ? listed.get(`workload:${i.id}`) : undefined);
+    const l = by.get(`${i.kind}:${i.id}`) ?? (i.kind === "workload" ? by.get(`attachment:${i.id}`) : i.kind === "attachment" ? by.get(`workload:${i.id}`) : undefined);
     return l ? { ...i, asked_by: i.asked_by ?? l.asked_by, detail: { ...l.detail, ...i.detail } } : i;
   });
 }
 
 /* ═══════════════════ answered ═══════════════════ */
+
+/** How the service marks an answer a platform admin gave past a named workload role (contracts/16 section 11.10). */
+export const OVERRIDE = "platform_admin_override";
+
+/** Whether answering this waiting item would be recorded as a platform-admin override: the service's `answers_as`, or `answered_as` where it names it on the item. */
+export const answersAsOverride = (i: Pick<InboxItem, "answers_as" | "answered_as">): boolean => i.answers_as === OVERRIDE || i.answered_as === OVERRIDE;
 
 /** Recently answered items across the lists, newest first. Each list keeps only what it keeps: the gates' last 100 decisions, the rest their current rows. */
 export function answeredItems(src: {
@@ -734,7 +436,8 @@ export function answeredItems(src: {
   connections?: unknown[];
   requests?: unknown[];
 }): AnsweredItem[] {
-  const out: AnsweredItem[] = [];
+  const out: (Omit<AnsweredItem, "override"> & { override?: boolean })[] = [];
+  const overridden = (...v: unknown[]): boolean => v.some((x) => str(x) === OVERRIDE);
   for (const v of src.closed ?? []) {
     const d = objOf(v);
     const aborted = d.aborted === true;
@@ -750,6 +453,7 @@ export function answeredItems(src: {
       by: str(d.by_name) || personLabel(personOf(d.by)),
       at: str(d.at),
       note: str(d.note),
+      override: overridden(d.answered_as),
     });
   }
   for (const h of (src.holds ?? []).map(objOf)) {
@@ -815,9 +519,13 @@ export function answeredItems(src: {
       by: str(by.kind) === "deadline" ? "the deadline" : str(by.name) || str(by.email),
       at: str(r.answered_at) || str(objOf(arr(r.history).slice(-1)[0]).at),
       note: str(a.note) || str(a.reason),
+      override: overridden(r.answered_as, by.answered_as),
     });
   }
-  return out.filter((a) => a.at).sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+  return out
+    .filter((a) => a.at)
+    .map((a) => ({ ...a, override: a.override === true }))
+    .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
 }
 
 /* ═══════════════════ filters, order, batches ═══════════════════ */
@@ -853,31 +561,60 @@ export function matches(i: InboxItem, term: string): boolean {
   return [kindLabel(i.kind), i.subject.name, i.subject.id, i.title, i.id, personLabel(i.asked_by), i.asked_by?.email ?? ""].some((x) => x.toLowerCase().includes(t));
 }
 
-/** The kinds answered together by one "approve" in the batch dialog: a yes or no is all they take. */
-const BATCH_APPROVE: ReadonlySet<Kind> = new Set<Kind>(["attachment", "workload", "policy_change", "use_case", "peer", "model_connection"]);
+/** `POST /api/inbox/answer-many` takes 1 to this many ids of one kind per call (contracts/16 section 7.6). */
+export const BATCH_MAX = 50;
 
 /**
- * Whether ticked items can be approved together. Run gates and application gates of the decision shape and the
- * governance kinds that take a plain yes; never a budget hold (it takes a new ceiling), a form or verdicts gate (they
- * take an answer in their shape), or a tool server (its approval binds each tool's risk). Every item must be yours to
- * answer.
+ * Kinds never answered together: a budget hold takes a new limit, a tool server binds each tool's risk, and an agent's
+ * or application's approval binds its policy digest, which `answer-many` (`{kind, ids, decision, note}`) cannot carry.
  */
-export function batchCheck(items: readonly InboxItem[]): { ok: boolean; reason: string } {
+const ALONE: ReadonlySet<string> = new Set(["budget_hold", "workload_budget_hold", "tool_server", "workload", "attachment"]);
+
+/** The key an item is ticked and opened under. */
+export const itemKey = (i: Pick<InboxItem, "kind" | "id">): string => `${i.kind}:${i.id}`;
+
+/**
+ * Whether ticked items can be answered together: at least two, each the service says is yours, each taking a plain yes
+ * or no (a gate of the decision shape, never a kind in `ALONE`), and at least one of them opened in this selection, so
+ * nobody approves a batch without having read one of its items (contracts/16 section 7.6).
+ */
+export function batchCheck(items: readonly InboxItem[], opened: ReadonlySet<string>): { ok: boolean; reason: string } {
   if (items.length < 2) return { ok: false, reason: "Tick at least two items to answer them together." };
   for (const i of items) {
-    if (i.can_answer !== true) return { ok: false, reason: `${kindLabel(i.kind)} ${i.subject.name}: ${i.can_answer === false ? (i.why_not ?? "not yours to answer") : "whether you may answer it is not known; open it on its own"}.` };
-    if (i.kind === "run_gate" || i.kind === "approval_request") {
-      if (i.detail.shape !== "decision") return { ok: false, reason: `${kindLabel(i.kind)} ${i.id} takes a ${String(i.detail.shape)} answer; open it on its own.` };
-      continue;
-    }
-    if (!BATCH_APPROVE.has(i.kind)) return { ok: false, reason: `A ${kindLabel(i.kind).toLowerCase()} is answered on its own.` };
+    if (i.can_answer !== true) return { ok: false, reason: `${kindLabel(i.kind)} ${i.subject.name}: ${i.can_answer === false ? (i.why_not ?? "not yours to answer") : "the service did not say whether you may answer it; open it on its own"}.` };
+    if ((i.kind === "run_gate" || i.kind === "approval_request") && i.detail.shape !== "decision") return { ok: false, reason: `${kindLabel(i.kind)} ${i.id} takes a ${String(i.detail.shape)} answer; open it on its own.` };
+    if (ALONE.has(i.kind)) return { ok: false, reason: `A ${kindLabel(i.kind).toLowerCase()} is answered on its own.` };
   }
+  if (!items.some((i) => opened.has(itemKey(i)))) return { ok: false, reason: "Open one of the ticked items first, to read what you approve." };
   return { ok: true, reason: "" };
 }
 
-/** Whether every ticked item takes a refusal: decision gates, policy changes (with a reason) and model connections. */
+/** Whether every ticked item takes a refusal (the service lists `reject` among its decisions). */
 export function batchRejectable(items: readonly InboxItem[]): boolean {
   return items.length > 0 && items.every((i) => i.decisions.includes("reject"));
+}
+
+/** One `POST /api/inbox/answer-many` body. */
+export interface BatchCall {
+  kind: Kind;
+  ids: string[];
+  decision: "approve" | "reject";
+  note: string;
+}
+
+/**
+ * The calls a batch answer takes: one per kind, each with at most `BATCH_MAX` ids. An approval keeps the note only for
+ * kinds whose path records one; a refusal sends it as its reason.
+ */
+export function batchCalls(items: readonly InboxItem[], decision: "approve" | "reject", note: string): BatchCall[] {
+  const byKind = new Map<Kind, string[]>();
+  for (const i of items) byKind.set(i.kind, [...(byKind.get(i.kind) ?? []), i.id]);
+  const calls: BatchCall[] = [];
+  for (const [kind, ids] of byKind) {
+    const kept = decision === "reject" || carries(kind).note ? note : "";
+    for (let n = 0; n < ids.length; n += BATCH_MAX) calls.push({ kind, ids: ids.slice(n, n + BATCH_MAX), decision, note: kept });
+  }
+  return calls;
 }
 
 /** Counts per view, for the chips and the figures. */
@@ -895,43 +632,63 @@ export function counts(items: readonly InboxItem[], now: number): { mine: number
   return { mine, others, overdue, soon };
 }
 
-/** The console page where an item's subject is managed: the dialog's "Go to page". */
+/** The page that manages each policy-change target (contracts/16 section 7: catalogue rules and models, controls, releases). */
+const TARGET_PAGE: Record<string, string> = {
+  catalogue_route: "/configuration?tab=models",
+  catalogue_model: "/configuration?tab=models",
+  control: "/guardrails",
+  release: "/control",
+};
+
+/**
+ * The console page where an item's subject is managed: the dialog's "Go to page". Routes follow the navigation
+ * (`api/console-ia.md` section 3 and `components/shell/nav.ts`); every one is a page under `app/`.
+ */
 export function pageHref(i: Pick<InboxItem, "kind" | "id" | "detail" | "subject">): string {
   const id = encodeURIComponent(i.id);
+  const workload = `/workloads/${encodeURIComponent(i.subject.id || i.id)}`;
   switch (i.kind) {
     case "run_gate":
       return `/runs?id=${id}`;
     case "budget_hold":
       return `/runs?id=${encodeURIComponent(String(i.detail.run ?? ""))}`;
     case "attachment":
-      return "/configuration?tab=connections#agents";
     case "workload":
       return `/workloads/${id}`;
     case "policy_change":
-      return "/policy";
+      return TARGET_PAGE[String(i.detail.target_kind ?? "")] ?? "/policy";
     case "use_case":
       return "/workloads#use-cases";
     case "tool_server":
-      return "/configuration?tab=tools#mcp";
+      return "/configuration?tab=tools";
     case "peer":
-      return `/configuration?tab=connections#peer-${id}`;
+      return "/peers";
     case "model_connection":
-      return "/configuration?tab=models#model-connections";
+      return "/configuration?tab=models";
     case "approval_request":
     case "workload_budget_hold":
-      return i.detail.workload_kind === "application" ? `/applications/${encodeURIComponent(i.subject.id)}` : "/workloads";
+    case "routing":
+      return workload;
+    case "grant":
+      return "/access/grants";
+    case "dataset":
+      return "/datasets";
     default:
       return "/approvals";
   }
 }
 
-/** The kinds whose answer path keeps a note with the answer: run gates, approval requests, workload budget holds, policy change approvals. */
-const KEEPS_NOTE: ReadonlySet<string> = new Set(["run_gate", "approval_request", "workload_budget_hold", "policy_change"]);
+/**
+ * The kinds whose answer path keeps a note with the answer: run gates and every stored approval request (application
+ * gates, workload budget holds, grants, routing notices), and policy change approvals. Mirrors the service's dispatch
+ * (`api/routes/approvals.py`) until the service states it per item (patch request to approvals).
+ */
+const KEEPS_NOTE: ReadonlySet<string> = new Set(["run_gate", "approval_request", "workload_budget_hold", "policy_change", "grant", "routing"]);
 
 /**
- * What an answer carries beside the decision: a note with an approval, a reason with a refusal. The same in both
- * modes, because the service's inbox hands each answer to the surface's own path, which keeps a note only for the
- * kinds above; a policy change refusal needs a reason, and a model connection refusal may give one.
+ * What an answer carries beside the decision: a note with an approval, a reason with a refusal. The service's inbox
+ * hands each answer to the surface's own path, which keeps a note only for the kinds above; a policy change refusal
+ * needs a reason, and a model connection refusal may give one.
  */
 export function carries(kind: Kind): { note: boolean; reason: "required" | "optional" | "none" } {
   const reason = kind === "policy_change" ? "required" : kind === "model_connection" ? "optional" : "none";
@@ -957,6 +714,20 @@ export function digestOf(i: Pick<InboxItem, "kind" | "detail">): string {
 }
 
 /* ═══════════════════ a tool server's approval ═══════════════════ */
+
+/**
+ * What a tool server's approval binds to, from the item shown: the registration digest (address, headers, gateway)
+ * always, and the pinned list's digest when the list itself is approved (not while its credentials wait). The service
+ * refuses with 409 when either no longer matches the server as stored, so nothing is approved that was not reviewed.
+ * Null when the registration digest was not read.
+ */
+export function toolBindingOf(i: Pick<InboxItem, "kind" | "detail">): { registration_digest: string; digest?: string } | null {
+  if (i.kind !== "tool_server") return null;
+  const registration = str(i.detail.registration_digest);
+  if (!registration) return null;
+  const pin = i.detail.credentials_waiting === true ? "" : str(i.detail.digest);
+  return { registration_digest: registration, ...(pin ? { digest: pin } : {}) };
+}
 
 export const TOOL_RISKS = ["read", "write", "risky", "destructive"] as const;
 export const DATA_CLASSES = ["public", "internal", "confidential", "restricted"] as const;
@@ -1010,4 +781,40 @@ export function toolApprovalBody(d: ToolDecision): { risks: Record<string, strin
   const risks = Object.fromEntries(Object.entries(d.risks).filter(([, v]) => v));
   const outbound = Object.entries(d.outbound).filter(([name, on]) => on && risks[name] === "read").map(([name]) => name);
   return { risks, max_data_class: d.max_data_class, ...(outbound.length ? { outbound } : {}) };
+}
+
+/* ═══════════════════ who may answer, as the service says ═══════════════════ */
+
+/** The line under "Who may answer": a headline in a tone, and the person's own reason when nobody can answer. */
+export interface Answerable {
+  tone: "ok" | "warn" | "err" | "neutral";
+  head: string;
+  /** The person's own reason (`why_not`), shown as a second line when the headline is "Nobody can answer this". */
+  own: string;
+}
+
+/**
+ * The service's reading in words. "Nobody can answer this" keeps the person's own `why_not` as a second line (the run's
+ * starter still reads that they started it). A reading the service did not send is said so, never taken as yes.
+ */
+export function answerable(i: Pick<InboxItem, "can_answer" | "why_not" | "nobody_can_answer">): Answerable {
+  if (i.nobody_can_answer === true) return { tone: "err", head: "Nobody can answer this", own: i.why_not ?? "" };
+  if (i.can_answer === true) return { tone: "ok", head: "Yours to answer", own: "" };
+  if (i.can_answer === false) return { tone: "warn", head: i.why_not || "Not yours to answer.", own: "" };
+  return { tone: "neutral", head: "The service did not say whether you may answer; it checks when you do.", own: "" };
+}
+
+/** Whether the answer buttons are off: the service says you may not answer, or that nobody can. */
+export function barred(i: Pick<InboxItem, "can_answer" | "nobody_can_answer">): boolean {
+  return i.can_answer === false || i.nobody_can_answer === true;
+}
+
+/** An application gate's stage in words: an `output` stage is a release review of what the workload produced (RW-01). */
+export function stageLabel(detail: Record<string, unknown>): string {
+  return detail.stage === "output" ? "Output review: approving releases it to the recipients below" : detail.stage === "scope" ? "Scope decision" : "";
+}
+
+/** A person, or list of people, from an item's detail in one short label each. */
+export function peopleOf(v: unknown): string[] {
+  return (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).map((x) => personLabel(personOf(x)) || (typeof x === "string" ? x : "")).filter(Boolean);
 }

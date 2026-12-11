@@ -10,6 +10,7 @@ import { notBuilt, readConfiguration } from "@/lib/not-built";
 import { callOutcomes } from "@/lib/tool-calls";
 import { useDoorBuilt } from "@/lib/use-doors";
 import { controlLabel } from "@/lib/guardrails";
+import { runMarkLine, type RunMark } from "@/lib/run-fold";
 
 /**
  * The trust boundary of one run, stated in one place: where it executed and
@@ -171,11 +172,26 @@ function toolCallLine(entries: LimitEntry[]): string {
 }
 
 /** The statement itself. Presentational, but for the egress read. */
+/**
+ * What the panel says about untrusted content: the record's run-level marks when it was read, else the journal's taint
+ * entries (where untrusted content entered, and from which sources), which a run followed live shows as they arrive.
+ */
+export function untrustedLines(marks: RunMark[] | undefined, entries: LimitEntry[]): string[] {
+  if (marks?.length) return marks.map(runMarkLine);
+  return entries
+    .filter((e) => e.kind === "taint")
+    .map((e) => {
+      const sources = arr(e.data?.sources).filter((x): x is string => typeof x === "string" && x !== "");
+      return `untrusted content entered${sources.length ? ` from ${sources.join(", ")}` : ""} (journal entry ${e.id})`;
+    });
+}
+
 export function RunBoundaryPanel({
   spec,
   facts,
   entries,
   source,
+  marks,
   onShowRefusals,
   open: asked = null,
   onToggle,
@@ -183,6 +199,9 @@ export function RunBoundaryPanel({
   spec: RunSpec;
   facts: RunFacts;
   entries: LimitEntry[];
+  /** The run record's run-level marks (`record.marks`): where untrusted content landed in the run's values, and from where.
+   * Undefined when no record was read (a run started on this page): then only the journal's taint entries are known. */
+  marks?: RunMark[];
   /** Where the run came from: "" or `console` for the platform's own, `worker`, `sdk`, `a2a`, `gateway`. */
   source: string;
   /** Show the refused calls in the activity list. */
@@ -207,6 +226,7 @@ export function RunBoundaryPanel({
   const isolators = [...new Set(isolated.map((r) => r.isolator))];
   const models = [...new Set(entries.filter((e) => e.kind === "model.call").map((e) => str(e.data?.model) || str(e.title)).filter(Boolean))];
   const from = specLine(spec);
+  const untrusted = untrustedLines(marks, entries);
 
   const body = spec.body;
   const stepCeilings = grants.filter((g) => g.maxDataClass);
@@ -225,7 +245,7 @@ export function RunBoundaryPanel({
       summary={
         spec.loading
           ? "reading the spec…"
-          : `${!spec.body && grants.length === 0 ? "grants not known: no spec" : `${granted.size} tool${granted.size === 1 ? "" : "s"} granted to ${holding.length} step${holding.length === 1 ? "" : "s"}${grants.length && grants[0].from === "journal" ? " (as journalled)" : ""}`} · ${isolated.length ? `sandbox: ${isolators.join(", ")}` : "no sandboxed execution"} · ${refusals} refused`
+          : `${!spec.body && grants.length === 0 ? "grants not known: no spec" : `${granted.size} tool${granted.size === 1 ? "" : "s"} granted to ${holding.length} step${holding.length === 1 ? "" : "s"}${grants.length && grants[0].from === "journal" ? " (as journalled)" : ""}`} · ${isolated.length ? `sandbox: ${isolators.join(", ")}` : "no sandboxed execution"} · ${refusals} refused${untrusted.length ? " · untrusted content received" : ""}`
       }
     >
       <div className="max-h-[320px] overflow-y-auto border-t border-line">
@@ -239,6 +259,21 @@ export function RunBoundaryPanel({
             <Fact k="Executed in">
               {SOURCE[source] ?? source}
               {source && <span className="block font-mono text-[10px] text-ghost">source: {source}</span>}
+            </Fact>
+            <Fact k="Untrusted content">
+              {untrusted.length ? (
+                <span className="flex flex-col gap-0.5" data-run-marks={untrusted.length}>
+                  {untrusted.map((line, i) => (
+                    <span key={i} className="text-warn">
+                      {line}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-faint" data-run-marks={marks === undefined ? "unread" : 0}>
+                  {marks === undefined ? "None in the journal so far; the record's run-level marks are not read here." : "The record marks none."}
+                </span>
+              )}
             </Fact>
             <Fact k="Model provider">
               {facts.provider ? <span className="font-mono text-[11px] text-fg">{facts.provider}</span> : <span className="text-faint">Not recorded on this run</span>}

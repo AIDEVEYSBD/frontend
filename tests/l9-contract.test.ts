@@ -235,8 +235,8 @@ describe("the changes", () => {
     expect(c.before).toBeNull();
     expect(c.audit_id).toEqual(expect.any(Number));
     expect(diffCells(c.diff.changes[0])).toEqual({ from: "10", to: "15" });
-    expect(changeLine(c)).toBe("Waiting for someone other than Ada <ada@example.com> to review it; applied at once on approval.");
-    expect(proposedLine(c)).toContain("Someone other than you reviews it");
+    expect(changeLine(c)).toBe("Waiting for review by someone other than Ada <ada@example.com>.");
+    expect(proposedLine(c)).toContain("someone other than you reviews it");
     expect(targetLine(c.target)).toBe("Guardian");
     expect(targetQuery(c.target)).toBe("guardian");
   });
@@ -264,7 +264,7 @@ describe("the changes", () => {
     expect(diffCells(att.diff.changes.find((c) => c.field === "gate_at") as l9.DiffChange).from).toBe("none");
     const eff = l9.policyChangeOf(body("propose.pending.effective"));
     expect(eff.effective_at).toBeTruthy();
-    expect(changeLine(eff)).toContain("once approved");
+    expect(changeLine(eff)).toContain("; effective ");
     const mixed = l9.policyChangeListOf(body("changes.mixed"));
     expect(mixed.states.pending).toBe(mixed.count);
     expect(html(createElement(ChangesListView, { list: mixed, selected: mixed.changes[0].id }))).toContain(mixed.changes[0].id);
@@ -321,7 +321,7 @@ describe("the changes", () => {
     const held = await l9.approvePolicyChange("pc-2");
     expect(held.state).toBe("approved");
     expect(held.applied_at).toBeNull();
-    expect(changeLine(held)).toContain("the scheduler applies it at");
+    expect(changeLine(held)).toContain("; applies ");
     const applied = l9.policyChangeOf(body("change.applied_by_scheduler"));
     expect(applied.applied_by).toBe("scheduler");
     expect(applied.approved_by).toBe("Ben <ben@example.com>");
@@ -389,7 +389,7 @@ describe("the changes", () => {
     expect(signedBy(pending.proposed_by, ADA)).toBe(true);
     expect(signedBy(pending.proposed_by, BEN)).toBe(false);
     expect(signedBy(pending.proposed_by, null)).toBe(false);
-    expect(movesOf(pending, ADA).approve).toEqual({ open: false, why: "you proposed it: its proposer may not approve it; another administrator does" });
+    expect(movesOf(pending, ADA).approve).toEqual({ open: false, why: "You proposed it; another administrator approves" });
     expect(movesOf(pending, BEN).approve.open).toBe(true);
     expect(movesOf(pending, BEN).rollback.open).toBe(false);
     const applied = l9.policyChangeOf(body("approve.applied"));
@@ -403,7 +403,8 @@ describe("the changes", () => {
   it("renders a viewer's moves disabled, and an administrator's enabled", () => {
     const pending = l9.policyChangeOf(body("propose.pending"));
     const button = (out: string, name: string) => new RegExp(`<button[^>]*>${name}`).exec(out)?.[0] ?? "";
-    const off = 'disabled=""';
+    // Off with a reason (W-shell-39): aria-disabled, still focusable, the reason as title and description.
+    const off = 'aria-disabled="true"';
     me.session = viewer;
     const asViewer = html(createElement(ChangeDetail, { change: pending, who: { name: "Owen", email: "owen@example.com" } }));
     expect(button(asViewer, "Approve")).toContain(off);
@@ -414,8 +415,10 @@ describe("the changes", () => {
     expect(button(asAdmin, "Approve")).not.toContain(off);
     expect(button(asAdmin, "Reject")).not.toContain(off);
     const asProposer = html(createElement(ChangeDetail, { change: pending, who: ADA }));
-    expect(button(asProposer, "Approve")).toContain(off);
-    expect(asProposer).toContain("its proposer may not approve it");
+    // The proposer's Approve is off with no reason handed to the Button (the reason is the line beside it), so it is a
+    // plain disabled button; a Button given its reason turns aria-disabled (W-shell-39).
+    expect(button(asProposer, "Approve")).toContain(' disabled=""');
+    expect(asProposer).toContain("You proposed it; another administrator approves");
     const applied = html(createElement(ChangeDetail, { change: l9.policyChangeOf(body("approve.applied")), who: BEN }));
     expect(button(applied, "Emergency rollback")).toContain("bg-err");
     expect(button(applied, "Emergency rollback")).toContain("text-on-solid");
@@ -454,9 +457,11 @@ describe("the direct writes the door replaced", () => {
     expect(row.grants).toEqual([]);
     const draft = { grants: ["crm.lookup"], gate_at: "write", injection: "block", secret_name: "" };
     const split = attachedSplit(row, draft);
-    expect(split.reviewed).toEqual({ grants: ["crm.lookup"], gate_at: "write" });
-    expect(split.direct).toEqual({ injection: "block" });
-    await l2.setAttachedPolicy({ id: row.id, ...split.direct } as l2.PolicyPatch);
+    // The injection action is reviewed like the screening profile it aliases (lib/policy.ts attachedSplit, brief 66);
+    // the attached door still takes it, as the capture's direct PATCH shows.
+    expect(split.reviewed).toEqual({ grants: ["crm.lookup"], gate_at: "write", injection: "block" });
+    expect(split.direct).toEqual({});
+    await l2.setAttachedPolicy({ id: row.id, injection: "block" } as l2.PolicyPatch);
     expect(Object.keys(sent[1].body as object).sort()).toEqual(["id", "injection"]);
     expect(attachedSplit(row, { grants: [], gate_at: "", injection: row.injection, secret_name: "" })).toEqual({ reviewed: {}, direct: {} });
     expect(attachedSplit(row, { grants: [], gate_at: "", injection: row.injection, secret_name: VAULT.x }).direct).toEqual({ secret_name: VAULT.x });
@@ -471,7 +476,9 @@ describe("the direct writes the door replaced", () => {
     expect(src("components/guardian.tsx")).not.toMatch(/setGuardian/);
     expect(src("components/guardian.tsx")).toContain("proposePolicyChange");
     expect(src("components/attached-agents.tsx")).toContain("attachedSplit");
-    expect(src("lib/attached.ts")).toContain("/api/policy/changes");
+    // The attached editor proposes through the one policy door (lib/api/l9.ts proposePolicyChange).
+    expect(src("components/attached-agents.tsx")).toMatch(/proposePolicyChange\(\{ target: \{ kind: "attached"/);
+    expect(src("lib/api/l9.ts")).toContain("/api/policy/changes");
     expect(src("lib/attached.ts")).not.toMatch(/PATCH[^\n]*"grants"/);
   });
 });
@@ -523,7 +530,7 @@ describe("simulation", () => {
 
   it("names what it left out", () => {
     const r = l9.simulationOf({ ...body<Record<string, unknown>>("simulate.nothing"), excluded: { shadow: 1, no_spec: 2, no_journal: 1 }, truncated: true, skipped: [{ tool: "x" }] });
-    expect(simulationGaps(r)).toEqual(["1 shadow run left out: a mirror executes nothing above read", "2 runs left out: the spec it ran under is not on record", "1 run left out: its journal is gone", "1 call could not be ruled again", "The limit left older runs out; widen it, or narrow the window"]);
+    expect(simulationGaps(r)).toEqual(["1 shadow run left out", "2 runs left out: spec not on record", "1 run left out: journal gone", "1 call could not be ruled again", "Older runs left out at the limit; narrow the window"]);
   });
 
   it("refuses by name: a target that decides nothing per call, a bad window, a proposal that does not load", async () => {
@@ -681,7 +688,7 @@ describe("the ledger", () => {
   it("names the field of a bad walk", async () => {
     serve("ledger.bad_from", "ledger.bad_order", "ledger.bad_agent");
     expect((await refused(l9.verifyLedger({ from: "soon" }))).field).toBe("from");
-    expect((await refused(l9.verifyLedger({ from: "b", to: "a" }))).message).toBe("from is before to");
+    expect((await refused(l9.verifyLedger({ from: "b", to: "a" }))).message).toBe("from is before to (400)");
     expect((await refused(l9.verifyLedger({ agent: "Not An Agent" }))).field).toBe("agent");
   });
 });
@@ -876,6 +883,8 @@ describe("evidence packs", () => {
   it("carries a report gate's approval in the authorisation gate's pack, read from the chain", () => {
     const p = l9.evidencePackOf(body("evidence.report_in_gate_pack"));
     expect(p.decisions[0]).toMatchObject({ controls: ["report"], control_ids: ["AF-HO-01"], chained: true });
+    // A decision read from the hash chain says so (access-ui's lib/evidence.ts now says "Recorded on the run" for
+    // chained: true, which drops the claim the decision is chain-verified: asked of access-ui, verify-1 D6).
     expect(stampLine(p.decisions[0])).toBe("Read from the hash chain");
     expect(p.firings.some((f) => f.key === "report" && f.label === "A deliverable held for a person's review")).toBe(true);
   });
@@ -900,7 +909,7 @@ describe("evidence packs", () => {
     expect((await refused(l9.getEvidence({ framework: "nope" }))).field).toBe("framework");
     expect((await refused(l9.getEvidence({ control: "not a control!" }))).field).toBe("control");
     expect((await refused(l9.getEvidence({ control: "gate", from: "soon" }))).field).toBe("from");
-    expect((await refused(l9.getEvidence({ control: "gate", from: "b", to: "a" }))).message).toBe("from is before to");
+    expect((await refused(l9.getEvidence({ control: "gate", from: "b", to: "a" }))).message).toBe("from is before to (400)");
     expect((await refused(l9.getEvidence({ control: "gate" }))).field).toBe("format");
     expect((await refused(l9.getEvidence({ control: "kill" }))).status).toBe(401);
   });
@@ -985,7 +994,7 @@ describe("attestations", () => {
     const go = () => refused(l9.attestAgent("triage", { statement: "yes", digest: "d" }));
     const other = await go();
     expect(other.control).toBe("attestation_owner");
-    expect(other.message).toBe("only triage's owner (owen@example.com) or an administrator attests it");
+    expect(other.message).toBe("only triage's owner (owen@example.com) or an administrator attests it (403)");
     expect((await go()).field).toBe("digest");
     expect((await go()).field).toBe("statement");
     expect((await go()).message).toContain("an API key cannot give it");
@@ -1114,7 +1123,7 @@ describe("a spec's L9 fields", () => {
     expect(agents[0]).toMatchObject({ id: "triage", version: 2 });
     // The agents door carries the tier, so the Lifecycle index asks nothing per agent.
     expect(agents[0].autonomy).toBe("L1");
-    expect(declaredTierLabel(agents[0].autonomy)).toBe("Tier L1");
+    expect(declaredTierLabel(agents[0].autonomy)).toBe("Tier L1 (label only)");
     expect(sent).toHaveLength(1);
     expect(html(createElement(LifecycleIndexView, { agents }))).toContain("Tier L1");
     const v = await l2.listVersions("boxed");
@@ -1405,7 +1414,8 @@ describe("a door nobody answers", () => {
   it("says the backend has not named it, rather than printing a page", async () => {
     vi.stubGlobal("fetch", async () => new Response("<!doctype html><title>404</title>", { status: 404, headers: { "content-type": "text/html" } }));
     const e = await refused(l9.listPolicyChanges());
-    expect(e.message).toContain("this door is served by the backend");
+    // The intermediary rule (CONTRACTS §6.1): an HTML 404 with no request id was refused before reaching Saros.
+    expect(e.message).toContain("refused before reaching Saros (status 404)");
     expect(e.message).not.toContain("<!doctype");
   });
 });
@@ -1445,12 +1455,16 @@ describe("the pages of this phase", () => {
       expect(s, f).not.toMatch(/variant="outline"/);
       expect(s, f).not.toMatch(/<Button(?![^>]*variant=)[^>]*>/);
     }
-    expect(src("components/section.tsx")).toContain('font-semibold text-fg">{x.v}');
+    // The KPI figure is drawn in the ink: its class list carries font-semibold and text-fg (it also wraps and is tabular).
+    expect(src("components/section.tsx")).toMatch(/className="[^"]*\bfont-semibold\b[^"]*\btext-fg\b[^"]*">\{x\.v\}/);
   });
 
+  // The map lives in components/shell/nav.ts (chrome.tsx re-exports the frame). /bom is a CONTRACTS §2.17 keep-list
+  // page outside the ABB navigation until its owner's external half is built (OUTSIDE), still reachable by address.
   it("are reached from the navigation", () => {
-    const chrome = src("components/chrome.tsx");
-    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks", "/ledger", "/bom"]) expect(chrome).toContain(`href: "${p}"`);
+    const nav = src("components/shell/nav.ts");
+    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks", "/ledger"]) expect(nav).toContain(`href: "${p}"`);
+    expect(nav).toContain(`{ path: "/bom", label: "Bill of materials" }`);
   });
 });
 

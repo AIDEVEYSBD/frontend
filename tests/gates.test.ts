@@ -145,7 +145,7 @@ describe("who may answer", () => {
   it("nobody else does, and the reason names the approvers and the roles held", () => {
     const a = gateAccess({ roles: ["analyst"], appRoles: ["operator"] }, ["legal-counsel", "vp-procurement"]);
     expect(a.ok).toBe(false);
-    expect(a.reason).toBe("Only legal-counsel, vp-procurement may answer this gate (or an administrator). Your roles: analyst, operator.");
+    expect(a.reason).toBe("Only legal-counsel, vp-procurement may answer this gate (or a platform admin). Your roles: analyst, operator.");
     expect(gateAccess({ roles: [], appRoles: [] }, ["legal-counsel"]).reason).toContain("Your roles: none.");
   });
 

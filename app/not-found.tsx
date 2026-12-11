@@ -1,3 +1,4 @@
+import { ShellPageHeader } from "@/components/shell/header";
 import { Button } from "@/components/ui";
 
 export const metadata = { title: "Not found — Saros" };
@@ -10,7 +11,7 @@ export const metadata = { title: "Not found — Saros" };
 export default function NotFound() {
   return (
     <div data-page-not-found="" className="flex min-w-0 flex-col items-start gap-3 px-4 py-7 sm:px-5">
-      <h1 className="text-[15px] font-semibold text-fg">This page could not be found.</h1>
+      <ShellPageHeader title="This page could not be found." />
       <Button size="md" variant="solid" tone="ink" href="/overview">Go to overview</Button>
     </div>
   );

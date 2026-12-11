@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, getJson, isAbort } from "@/lib/api/shell";
+import { asApiError, getJson, isAbort, openStream, type ApiError } from "@/lib/api/shell";
+import { KeepaliveWatch, readEvents } from "@/lib/api/sse";
 
 /**
  * One read of the service, as a page component holds it.
@@ -22,15 +23,24 @@ import { ApiError, getJson, isAbort } from "@/lib/api/shell";
  * `pollMs` asks again on that interval while the tab is visible, pauses while it is hidden, and asks once when it
  * becomes visible again (a live operational view; CONTRACTS.md: 5 s live views, 10 s inbox, 30 s lists). A poll
  * never asks before a busy answer's `Retry-After` has passed, and stops for good once the address answers that it is
- * not served (`unavailable`). A poll that fails shows its failure like the first read did.
+ * not served (`unavailable`). A poll that fails shows its failure like the first read did, above the rows it already
+ * had, which stay on screen marked out of date (`stale`) until an ask succeeds.
  */
 
 export type ResourceStatus = "loading" | "ready" | "error" | "unavailable";
 
 export interface Resource<T> {
   status: ResourceStatus;
+  /** The last answer. After a failed re-ask it is still the earlier answer (`stale`), shown under the failure line. */
   data: T | undefined;
   error: ApiError | null;
+  /** The last ask failed while an earlier answer is held: `data` is that earlier answer, out of date. */
+  stale?: boolean;
+  /**
+   * The list answer's `scoped` field (contracts/16 section 6): true when the service filtered it to what this person may
+   * see, so an empty list reads "None you can see"; false or absent (null) for an unfiltered answer.
+   */
+  scoped?: boolean | null;
   /** A reload is in flight while the last data stays on screen. */
   refreshing: boolean;
   /** When the one automatic retry of a busy answer will ask (ms since epoch), or null when none is due. */
@@ -61,6 +71,7 @@ interface Held<T> {
   status: ResourceStatus;
   data: T | undefined;
   error: ApiError | null;
+  scoped: boolean | null;
   retryAt: number | null;
   /** The path this state answers, so a new path starts from "loading" instead of showing the old path's data. */
   path: string | null;
@@ -71,14 +82,8 @@ interface Held<T> {
 /** One ask of a path: the path and the hook's ask counter. */
 const askKey = (path: string, tick: number) => `${tick}:${path}`;
 
-function asApiError(e: unknown, path: string): ApiError {
-  if (e instanceof ApiError) return e;
-  const why = (e as Error)?.message || "unknown";
-  return new ApiError({ status: 0, method: "GET", path, text: `The answer from GET ${path.split("?")[0]} could not be read (${why}).`, unavailable: false });
-}
-
 export function useResource<T = unknown>(path: string | null, read?: (body: unknown) => T, opts: ResourceOptions = {}): Resource<T> {
-  const [held, setHeld] = useState<Held<T>>(() => ({ status: "loading", data: undefined, error: null, retryAt: null, path, key: null }));
+  const [held, setHeld] = useState<Held<T>>(() => ({ status: "loading", data: undefined, error: null, scoped: null, retryAt: null, path, key: null }));
   const [tick, setTick] = useState(0);
   // The latest reader, without making each render's new function a reason to ask again.
   const reader = useRef(read);
@@ -111,8 +116,14 @@ export function useResource<T = unknown>(path: string | null, read?: (body: unkn
     const wasAuto = autoNext.current;
     autoNext.current = false;
     const key = askKey(path, tick);
-    getJson<T>(path, { signal: ctl.signal, scope, read: (b) => (reader.current ? reader.current(b) : (b as T)) }).then(
-      (data) => setHeld({ status: "ready", data, error: null, retryAt: null, path, key }),
+    let scoped: boolean | null = null;
+    const read = (b: unknown): T => {
+      const flag = b && typeof b === "object" && !Array.isArray(b) ? (b as { scoped?: unknown }).scoped : undefined;
+      scoped = typeof flag === "boolean" ? flag : null;
+      return reader.current ? reader.current(b) : (b as T);
+    };
+    getJson<T>(path, { signal: ctl.signal, scope, read }).then(
+      (data) => setHeld({ status: "ready", data, error: null, scoped, retryAt: null, path, key }),
       (e: unknown) => {
         if (isAbort(e)) {
           // Cancelled by something other than this hook (a page change, while this component stays on screen):
@@ -120,10 +131,15 @@ export function useResource<T = unknown>(path: string | null, read?: (body: unkn
           if (!ctl.signal.aborted) setTick((t) => t + 1);
           return;
         }
-        const err = asApiError(e, path);
+        const err = asApiError(e, "GET", path);
         if (err.retryAfterS !== undefined) quietUntil.current = Date.now() + err.retryAfterS * 1000;
         const due = autoRetryAt(err, wasAuto, Date.now());
-        setHeld({ status: err.unavailable ? "unavailable" : "error", data: undefined, error: err, retryAt: due, path, key });
+        // A failed re-ask keeps the earlier answer (shown stale under the failure line); an address that is no longer
+        // served keeps nothing.
+        setHeld((prev) => {
+          const keep = !err.unavailable && prev.path === path;
+          return { status: err.unavailable ? "unavailable" : "error", data: keep ? prev.data : undefined, error: err, scoped: keep ? prev.scoped : null, retryAt: due, path, key };
+        });
       },
     );
     return () => ctl.abort();
@@ -174,6 +190,48 @@ export function useResource<T = unknown>(path: string | null, read?: (body: unkn
     };
   }, [path, pollMs, reload]);
 
-  if (!samePath) return { status, data: undefined, error: null, refreshing: false, retryAt: null, reload };
-  return { status, data: held.data, error: held.error, refreshing, retryAt, reload };
+  if (!samePath) return { status, data: undefined, error: null, stale: false, scoped: null, refreshing: false, retryAt: null, reload };
+  return { status, data: held.data, error: held.error, stale: status === "error" && held.data !== undefined, scoped: held.scoped, refreshing, retryAt, reload };
+}
+
+/* ═══════════════════ live views: a stream, with polling when it goes quiet ═══════════════════ */
+
+export interface LiveResource<T> extends Resource<T> {
+  /** "stream": the event stream is open; "polling": it went quiet (no keepalive for 30 s) or was lost, so the view asks every `pollMs`. */
+  live: "stream" | "polling";
+  pollMs: number;
+}
+
+/**
+ * A view kept current by a server-sent event stream (the inbox, a run): `path` is read with useResource, and each
+ * event on `streamPath` asks it again. The service sends a keepalive comment every 15 s of silence; when nothing at
+ * all arrives for 30 s (two missed keepalives: a buffering or refusing proxy in between) or the stream ends, the view
+ * switches to polling `path` every `pollMs` (paused while the tab is hidden, as every poll is) and says so in one line
+ * (`LiveLine` in components/shell/states.tsx). It stays on polling until the page is opened again.
+ */
+export function useLive<T = unknown>(path: string | null, streamPath: string | null, read: ((body: unknown) => T) | undefined, opts: { pollMs: number; scope?: "page" | "app" }): LiveResource<T> {
+  const [live, setLive] = useState<"stream" | "polling">("stream");
+  const resource = useResource<T>(path, read, { scope: opts.scope, pollMs: live === "polling" ? opts.pollMs : undefined });
+  const { reload } = resource;
+  useEffect(() => {
+    if (live !== "stream" || path === null || streamPath === null) return;
+    const ctl = new AbortController();
+    const fallBack = () => {
+      if (ctl.signal.aborted) return;
+      ctl.abort();
+      setLive("polling");
+    };
+    const watch = new KeepaliveWatch(fallBack);
+    openStream(streamPath, { signal: ctl.signal })
+      .then((body) => readEvents(body, () => reload(), () => watch.touch()))
+      .then(fallBack, (e: unknown) => {
+        if (!isAbort(e)) fallBack();
+      })
+      .finally(() => watch.stop());
+    return () => {
+      watch.stop();
+      ctl.abort();
+    };
+  }, [live, path, streamPath, reload]);
+  return { ...resource, live, pollMs: opts.pollMs };
 }

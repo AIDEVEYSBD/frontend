@@ -1,5 +1,7 @@
 "use client";
 import { Failure } from "./pending";
+import { PageHeader } from "./section";
+import { LimitsPanel } from "./security/limits";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Status, Tag } from "./ui";
@@ -11,11 +13,12 @@ import { DrillLink } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
-import { errorText } from "@/lib/api/client";
+import { getJson } from "@/lib/api/shell";
 import { listAgents } from "@/lib/api/l2";
 import { DoorError } from "@/lib/api/l5";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { effectiveAt, effectiveProblem, proposedField, proposedLine } from "@/lib/policy";
+import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /**
  * The guardian: a watcher that holds runs in flight to limits a person set
@@ -114,11 +117,55 @@ function actionOf(v: unknown): Action {
            action: act(o.action), outcome, why: str(o.why), change: str(o.change) };
 }
 
+/** A read through shell's layer: a refusal or a 501 is its ApiError; an empty body or a 2xx carrying an error is a failed read too. */
 async function read<T>(path: string, parse: (v: unknown) => T): Promise<T> {
-  const res = await fetch(path, { cache: "no-store" });
-  const d: unknown = await res.json().catch(() => null);
-  if (!res.ok || !d || obj(d).error) throw new Error(errorText(d, res, "GET", path.split("?")[0]));
+  const d = await getJson<unknown>(path);
+  if (!d || typeof d !== "object") throw new Error(`GET ${path.split("?")[0]} answered with no record.`);
+  if (obj(d).error) throw new Error(str(obj(d).error) || `GET ${path.split("?")[0]} answered with an error.`);
   return parse(d);
+}
+
+/**
+ * What the guardian did (`GET /api/guardian/actions`), read only while the section is open: asked when it opens, again every
+ * 5 s while it stays open and the tab is visible, and never on the page's first load (W-security-ui-55).
+ */
+export function useGuardianActions(open: boolean): { actions: Action[] | null; error: string } {
+  const [actions, setActions] = useState<Action[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const load = () =>
+      read("/api/guardian/actions?limit=200", (d) => (Array.isArray(obj(d).actions) ? (obj(d).actions as unknown[]) : []).map(actionOf))
+        .then((a) => {
+          if (!live) return;
+          setActions(a);
+          setError("");
+        })
+        .catch((e) => live && setError((e as Error).message));
+    void load();
+    const stop = everyWhileVisible(() => void load(), 5000);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [open]);
+  return { actions, error };
+}
+
+/** The agents offered as "add" buttons, read once the watch list is edited agent by agent (not on the page's first load). */
+export function useKnownAgents(wanted: boolean): { known: string[]; error: string } {
+  const [known, setKnown] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!wanted || asked.current) return;
+    asked.current = true;
+    listAgents()
+      .then((rows) => setKnown(rows.map((a) => a.id)))
+      .catch((e) => setError(`The agents could not be read: ${(e as Error).message}`));
+  }, [wanted]);
+  return { known, error };
 }
 
 /** What the form holds: text for the numbers until sent, so a half-typed value is not lost. */
@@ -171,16 +218,24 @@ function ago(iso: string | null): string {
 
 type Filter = "all" | "acted" | "attention";
 
+/** The run limits page's header: shell's one page header, titled "Run limits", with the limits' state beside it. */
+export function GuardianHeader({ view }: { view: { enabled: boolean } | null }) {
+  return (
+    <PageHeader title="Run limits" meta={view && <Status tone={view.enabled ? "ok" : "neutral"}>{view.enabled ? "watching" : "no limit set"}</Status>}>
+      Holds runs in flight to the limits set here.
+    </PageHeader>
+  );
+}
 export function Guardian() {
   const { can, loaded } = useSession();
   const editable = !loaded || can("configure");
   const [view, setView] = useState<View | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [actions, setActions] = useState<Action[] | null>(null);
-  const [known, setKnown] = useState<string[]>([]);
   const [error, setError] = useState("");
-  const [actionsError, setActionsError] = useState("");
+  /** Whether "What it did" is open: its record is read only then. */
+  const [showActions, setShowActions] = useState(false);
+  const { actions, error: actionsError } = useGuardianActions(showActions);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<PolicyChange | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -199,24 +254,17 @@ export function Guardian() {
         setForm((f) => (f && dirtyRef.current ? f : formOf(v.rules)));
       })
       .catch((e) => setError((e as Error).message));
-    read("/api/guardian/actions?limit=200", (d) => (Array.isArray(obj(d).actions) ? (obj(d).actions as unknown[]) : []).map(actionOf))
-      .then((a) => {
-        setActions(a);
-        setActionsError("");
-      })
-      .catch((e) => setActionsError((e as Error).message));
   }, []);
   useEffect(() => {
     const cancel = soon(load);
-    const id = setInterval(load, 5000);
-    listAgents()
-      .then((rows) => setKnown(rows.map((a) => a.id)))
-      .catch((e) => setError(`The agents could not be read: ${(e as Error).message}`));
+    const stop = everyWhileVisible(load, 5000);
     return () => {
       cancel();
-      clearInterval(id);
+      stop();
     };
   }, [load]);
+  // The "add" buttons name the agents; they are read once the watch list is edited agent by agent.
+  const { known, error: knownError } = useKnownAgents(editable && Boolean(form) && form?.every === false);
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
@@ -263,18 +311,15 @@ export function Guardian() {
 
   return (
     <div className="mx-auto w-full max-w-[1520px] px-5 py-7" data-hue="red">
-      <header className="flex flex-wrap items-end gap-4">
-        <div className="flex max-w-[86ch] flex-col gap-1.5">
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-fg sm:text-[22px]">Guardian</h1>
-            {view && <Status tone={view.enabled ? "ok" : "neutral"}>{view.enabled ? "watching" : "no limit set"}</Status>}
-          </span>
-          <p className="text-[12.5px] leading-[1.6] text-dim">Holds runs in flight to the limits set here.</p>
-        </div>
-      </header>
+      <GuardianHeader view={view} />
 
       {error && <Failure className="mt-4" what="The guardian could not be read" message={error} />}
-      {actionsError && <Failure className="mt-2" what="The guardian's actions could not be read" message={actionsError} />}
+      {knownError && <Failure className="mt-2" what="The agents could not be read" message={knownError} />}
+
+      {/* Every limit on the one limits table, with its standing (pipeline, GET /api/limits). */}
+      <div className="mt-5">
+        <LimitsPanel />
+      </div>
 
       <div className="mt-5 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
@@ -292,7 +337,8 @@ export function Guardian() {
             <div className="flex flex-col gap-4 px-4 py-4">
               {!editable && <p className="text-[11.5px] text-warn">Proposing needs the configure permission.</p>}
               {editable && <p className="text-[11px] text-faint">Changes go to review on the Policy page.</p>}
-              <OpenChanges target={{ kind: "guardian", id: "estate" }} tick={proposals} />
+              {/* What already waits on review is read once the person starts a change (or has proposed one), before the click that would duplicate it. */}
+              {(dirty || proposals > 0) && <OpenChanges target={{ kind: "guardian", id: "estate" }} tick={proposals} />}
               {LIMITS.map((l) => (
                 <div key={l.name} className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
                   <Field label={l.label} error={problemOf(l.name)} hint={l.hint}>
@@ -384,9 +430,12 @@ export function Guardian() {
       <section className="mt-4 flex flex-col overflow-hidden rounded-md border border-line bg-surface">
         <div data-hue={hueFor("guardrail")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
           <span className="text-[12px] font-semibold">What it did</span>
-          <span className="text-[11px] text-faint">{actions ? `${actions.length} on record, newest first` : actionsError ? "not read" : "reading…"}</span>
+          <span className="text-[11px] text-faint">{!showActions ? "read when shown" : actions ? `${actions.length} on record, newest first` : actionsError ? "not read" : "reading…"}</span>
           <span className="grow" />
-          <span role="radiogroup" aria-label="Show" className="af-no-scrollbar inline-flex max-w-full items-center gap-px overflow-x-auto rounded-md border border-line bg-raise p-px">
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setShowActions((s) => !s)} aria-expanded={showActions}>
+            {showActions ? "Hide" : "Show"}
+          </Button>
+          {showActions && <span role="radiogroup" aria-label="Show" className="af-no-scrollbar inline-flex max-w-full items-center gap-px overflow-x-auto rounded-md border border-line bg-raise p-px">
             {(["all", "acted", "attention"] as Filter[]).map((x) => (
               <button
                 key={x}
@@ -399,13 +448,14 @@ export function Guardian() {
                 {x === "all" ? "All" : x === "acted" ? "Acted" : "Raised, or could not act"}
               </button>
             ))}
-          </span>
+          </span>}
         </div>
-        <div className="af-scroll-x af-sticky-first">
+        {showActions && <div className="af-scroll-x af-sticky-first">
+          {actionsError && <Failure className="m-3" what="The guardian's actions could not be read" message={actionsError} />}
           {shown.length > 0 && <GuardianActionsTable actions={shown} />}
           {!actions && actionsError && <p className="px-4 py-4 text-[12px] text-faint">Not read.</p>}
           {actions && shown.length === 0 && <p className="px-4 py-4 text-[12px] text-faint">{actions.length ? "None of this kind." : "The guardian has not acted on any run yet."}</p>}
-        </div>
+        </div>}
       </section>
     </div>
   );

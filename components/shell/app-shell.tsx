@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { ShellPageHeader } from "@/components/shell/header";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { CURRENT_USER } from "@/lib/user";
 import { useSession } from "@/lib/use-session";
 import { isOpenPage } from "@/lib/route-policy";
@@ -20,6 +21,7 @@ import { HoldScroll } from "../scroll";
 import { applyAccent } from "../appearance";
 import { ShellHere } from "./context";
 import { useResource } from "./resource";
+import { LoadingBlock } from "./states";
 
 /**
  * The application shell: the sidebar of areas, the header band with the breadcrumb and the open area's pages as
@@ -112,20 +114,44 @@ type Badge = { kind: "count"; n: number } | { kind: "failed"; text: string } | n
  * guessed number. Only asked for a person who holds a write permission, everywhere or at some scope: someone who may
  * only read can answer nothing.
  */
-const BADGE_POLL_MS = 10_000;
+export const BADGE_POLL_MS = 10_000;
 
-const readCount = (b: unknown): number | null => {
-  const o = (b ?? {}) as { can_answer?: unknown; total?: unknown };
-  return typeof o.can_answer === "number" ? o.can_answer : typeof o.total === "number" ? o.total : null;
+/** The badge's number: `can_answer`, the items this person may answer. `total` counts items they cannot, so it is never shown. */
+export const readCount = (b: unknown): number | null => {
+  const o = (b ?? {}) as { can_answer?: unknown };
+  return typeof o.can_answer === "number" ? o.can_answer : null;
 };
 
-function useInboxBadge(enabled: boolean): Badge {
+export function useInboxBadge(enabled: boolean): Badge {
   const r = useResource<number | null>(enabled ? "/api/inbox/counts" : null, readCount, { scope: "app", pollMs: BADGE_POLL_MS });
   if (!enabled) return null;
   if (r.status === "error" && r.error) return { kind: "failed", text: r.error.text || "The approvals count could not be read." };
   if (r.status !== "ready" || r.data === undefined) return null;
-  return r.data === null ? { kind: "failed", text: "The approvals count answer had no number in it." } : { kind: "count", n: r.data };
+  return r.data === null ? { kind: "failed", text: "The approvals count answer had no can_answer number in it." } : { kind: "count", n: r.data };
 }
+
+/**
+ * The failed badge's sentence, drawn as a note beside the marker. It shows while the area link holds keyboard focus or
+ * the pointer (a title alone never shows on focus), and Escape hides it until the link is left (`data-note-hidden`).
+ * Screen readers get the sentence from the link's own text (the sr-only line), so the note is aria-hidden.
+ */
+export function BadgeNote({ text }: { text: string }) {
+  return (
+    <span
+      aria-hidden
+      data-badge-note=""
+      className="pointer-events-none absolute top-full left-2 z-40 mt-1 hidden w-max max-w-[196px] rounded-md bg-ink px-2.5 py-1.5 text-[11.5px] leading-[1.4] font-medium whitespace-normal text-on-ink elev-3 group-hover:block group-focus-visible:block group-data-[note-hidden]:!hidden"
+    >
+      {text}
+    </span>
+  );
+}
+
+/** Escape on an area link hides the badge note; leaving the link shows it again next time. */
+export function noteKeys(e: { key: string; currentTarget: { setAttribute(n: string, v: string): void } }): void {
+  if (e.key === "Escape") e.currentTarget.setAttribute("data-note-hidden", "");
+}
+const noteReset = (e: { currentTarget: { removeAttribute(n: string): void } }) => e.currentTarget.removeAttribute("data-note-hidden");
 
 function BadgeMark({ badge }: { badge: Badge }) {
   if (!badge) return null;
@@ -169,12 +195,15 @@ function AreaLinks({ areas, here, badge, onNavigate }: { areas: Area[]; here: He
             href={areaHref(a)}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            className={`${SIDE_FOCUS} ${ROW} ${active ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/8 hover:text-white"}`}
+            onKeyDown={a.id === "approvals" ? noteKeys : undefined}
+            onBlur={a.id === "approvals" ? noteReset : undefined}
+            className={`group ${SIDE_FOCUS} ${ROW} ${active ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/8 hover:text-white"}`}
           >
             {active && <span aria-hidden className="absolute inset-y-2 -left-2.5 w-[3px] rounded-r-[2px] bg-brand" />}
             <NavIcon name={a.icon} />
             <span className="grow truncate">{a.label}</span>
             {a.id === "approvals" && <BadgeMark badge={badge} />}
+            {a.id === "approvals" && badge?.kind === "failed" && <BadgeNote text={badge.text} />}
           </NavLink>
         );
       })}
@@ -370,14 +399,7 @@ function AreaTabs({ area, page }: { area: Area; page: NavPage }) {
   );
 }
 
-/* ── Address: the query and hash the map needs, read inside a Suspense boundary so pages still prerender ── */
-
-function SearchWatcher({ onChange }: { onChange: (search: string) => void }) {
-  const params = useSearchParams();
-  const s = params?.toString() ?? "";
-  useEffect(() => onChange(s), [s, onChange]);
-  return null;
-}
+/* ── Address: the hash the map needs (the query is read on the first render: every page is rendered per request) ── */
 
 function useHash(pathname: string, search: string): string {
   const [hash, setHash] = useState("");
@@ -396,7 +418,7 @@ function NoPermission({ page, needs, roles }: { page: string; needs: Permission;
   return (
     <div className="mx-auto flex max-w-[560px] flex-col gap-3 px-6 py-16">
       <span className="text-[11px] font-medium tracking-[0.08em] text-faint uppercase">Not available to you</span>
-      <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-fg">{page} needs the &ldquo;{needs}&rdquo; permission.</h1>
+      <ShellPageHeader title={<>{page} needs the &ldquo;{needs}&rdquo; permission.</>} />
       <p className="text-[12.5px] leading-[1.6] text-faint">Your roles: {roles.length ? roles.map(roleName).join(", ") : "none assigned"}.</p>
     </div>
   );
@@ -406,10 +428,39 @@ function NoRole({ roles }: { roles: string[] }) {
   return (
     <div className="mx-auto flex max-w-[560px] flex-col gap-3 px-6 py-16">
       <span className="text-[11px] font-medium tracking-[0.08em] text-faint uppercase">Not available to you</span>
-      <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-fg">This console is open to the platform admin and the auditor.</h1>
+      <ShellPageHeader title="This console is open to the platform admin and the auditor." />
       <p className="text-[13px] leading-[1.6] text-dim">{roles.length ? `Your roles: ${roles.map(roleName).join(", ")}.` : "You hold no role on this console."}</p>
     </div>
   );
+}
+
+/* ── Appearance ── */
+
+/**
+ * Appearance is a server-side setting, applied once the session is read. A session answer that carries `accent`
+ * saves the separate GET /api/ui (contracts/11-performance.md P8: at most 6 requests on first load). Without it the
+ * frame reads GET /api/ui once. If that read fails the console keeps its default look, and the failure is shown where
+ * the setting lives: Configuration's Appearance panel (components/appearance.tsx) reads the same address and shows the
+ * service's sentence. The frame only decorates, so it has nothing of its own to show.
+ */
+export function useAccent(ready: boolean, sessionAccent: boolean | undefined): void {
+  useEffect(() => {
+    if (!ready) return;
+    if (sessionAccent !== undefined) {
+      applyAccent(sessionAccent);
+      return;
+    }
+    // The page was rendered with the setting already read on the server (app/layout.tsx): keep it, and mirror it.
+    const html = document.documentElement;
+    if (html.dataset.accentKnown === "server") {
+      applyAccent(html.dataset.accent === "on");
+      return;
+    }
+    getJson<{ accent?: unknown }>("/api/ui", { scope: "app" }).then(
+      (d) => applyAccent(Boolean(d?.accent)),
+      () => applyAccent(false),
+    );
+  }, [ready, sessionAccent]);
 }
 
 /* ── The shell ── */
@@ -441,7 +492,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 function Frame({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { session, loaded, failure, can, signOut } = useSession();
-  const [search, setSearch] = useState("");
+  // Read on the first render, on the server and in the browser alike (the root layout renders every page per request),
+  // so the breadcrumb and tabs of a `?tab=` or `?view=` page are right on first paint and hydrate without a mismatch.
+  const searchParams = useSearchParams();
+  const search = searchParams?.toString() ?? "";
   const hash = useHash(pathname, search);
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const here = useMemo(() => resolve(pathname, params, hash), [pathname, params, hash]);
@@ -536,21 +590,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
     if (drawer) setDrawer(false);
   }
 
-  // Appearance is a server-side setting, applied once the session is read. A session answer that carries `accent`
-  // saves the separate GET /api/ui (contracts/11-performance.md P8: at most 6 requests on first load). Unread, the
-  // console keeps its default look: the accent is decoration, and the appearance setting's own page shows the failure.
-  const sessionAccent = typeof session?.accent === "boolean" ? session.accent : undefined;
-  useEffect(() => {
-    if (!loaded || noRole) return;
-    if (sessionAccent !== undefined) {
-      applyAccent(sessionAccent);
-      return;
-    }
-    getJson<{ accent?: unknown }>("/api/ui", { scope: "app" }).then(
-      (d) => applyAccent(Boolean(d?.accent)),
-      () => {},
-    );
-  }, [loaded, noRole, sessionAccent]);
+  useAccent(loaded && !noRole, typeof session?.accent === "boolean" ? session.accent : undefined);
 
   // Role-based access, the last line: any console API answer of 401 or 403 surfaces here as a notice, whichever page
   // made the call. A 401 that asks for a new sign-in sends the person to it.
@@ -617,9 +657,6 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
         <a href="#main" className="focusable fixed top-2 left-2 z-[60] -translate-y-16 rounded-md bg-ink px-3 py-2 text-[13px] font-medium text-on-ink focus:translate-y-0">
           Skip to the page
         </a>
-        <Suspense fallback={null}>
-          <SearchWatcher onChange={setSearch} />
-        </Suspense>
         <Material />
         <Sidebar areas={areas} here={here} badge={badge} who={me} />
 
@@ -647,7 +684,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
 
           {/* The app never scrolls the document — pages scroll inside main. A canvas page fills it exactly. */}
           <main id="main" ref={mainRef} tabIndex={-1} className="min-h-0 grow overflow-y-auto overscroll-contain outline-none data-[roomy]:pb-24 sm:data-[roomy]:pb-20">
-            {noRole ? <NoRole roles={who.appRoles} /> : barred?.needs ? <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} /> : children}
+            {!loaded ? <LoadingBlock rows={6} label="Reading who you are" /> : noRole ? <NoRole roles={who.appRoles} /> : barred?.needs ? <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} /> : children}
           </main>
           {/* After <main>: a click that changes only the query keeps the page where it is (components/scroll.tsx). */}
           <HoldScroll target={mainRef} />

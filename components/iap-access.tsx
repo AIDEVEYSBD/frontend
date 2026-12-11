@@ -14,9 +14,9 @@ export interface IapPrincipal {
   member: string;
   kind: "person" | "group" | "domain" | "service_account" | "other";
   name: string;
-  /** Where the grant sits. */
-  level: "service" | "kind" | "project";
-  /** The console role the mapping gives this entry; null when it gives none, and for a group, where it is decided per person at sign-in. */
+  /** Where the grant sits: an IAP level, or `saros` for a Saros grant (direct Entra sign-in, `via: "oidc"`). */
+  level: "service" | "kind" | "project" | "saros";
+  /** The Saros roles this entry holds ("a, b"): from its live grants (G-authz-13), else what the mapping seeds; null when none, and for an IAP group, decided per person at sign-in. */
   role: string | null;
   /** True when the role is the default because the mapping names no role for this entry. */
   defaulted: boolean;
@@ -45,14 +45,16 @@ export interface IapAccessAnswer {
   enabled: boolean;
   /** The access lists were read. */
   readable: boolean;
-  /** The IAP resource this console sits behind, as IAP names it. */
-  resource: string;
+  /** The IAP resource this console sits behind, as IAP names it; null under direct Entra sign-in. */
+  resource: string | null;
   /** Which levels answered; a level that did not says why. */
   levels: IapLevel[];
   principals: IapPrincipal[];
   /** Entries the role mapping names that IAP does not let through at any level read. */
   mappedOnly: string[];
   checkedAt: string;
+  /** `oidc`: no IAP in front; the list is the users and Entra groups holding live global Saros grants (authz `from_grants`). */
+  via?: "oidc";
 }
 
 /**
@@ -67,13 +69,18 @@ export interface IapAccessAnswer {
 
 const KIND: Record<IapPrincipal["kind"], string> = { person: "Person", group: "Group", domain: "Domain", service_account: "Service account", other: "Other" };
 
+/** Where an entry's access comes from, for the "Granted on" column. */
+function grantedOn(answer: IapAccessAnswer, p: IapPrincipal): string {
+  if (p.level === "saros") return "Saros grant";
+  return answer.levels.find((l) => l.level === p.level)?.label ?? p.level;
+}
+
+/** Reads `GET /api/auth/access` and draws it; a failed read is one line in its own card and never holds the rest of `/iam`. */
 export function IapAccess() {
   const [answer, setAnswer] = useState<IapAccessAnswer | null>(null);
   const [failed, setFailed] = useState<Answer<unknown> | null>(null);
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
-  /** The full reason a read failed, opened from the card's one line. */
-  const [why, setWhy] = useState(false);
   useEffect(() => {
     let live = true;
     ask<IapAccessAnswer>("authAccess", { query: tick ? { fresh: 1 } : {} })
@@ -90,6 +97,13 @@ export function IapAccess() {
     };
   }, [tick]);
 
+  return <IapAccessCard answer={answer} failed={failed} busy={busy} onReread={() => { setBusy(true); setTick((t) => t + 1); }} />;
+}
+
+/** The card for what `GET /api/auth/access` answered (`answer`) or why it could not be read (`failed`). */
+export function IapAccessCard({ answer, failed, busy = false, onReread }: { answer: IapAccessAnswer | null; failed: Answer<unknown> | null; busy?: boolean; onReread: () => void }) {
+  /** The full reason a read failed, opened from the card's one line. */
+  const [why, setWhy] = useState(false);
   if (failed && !answer) {
     // The platform's own reason, and what its service account would need: never read as "nobody".
     const needs = refusalField(failed, "needs") as Needs | undefined;
@@ -106,16 +120,15 @@ export function IapAccess() {
             </Button>
           }
         >
-          <div className="flex flex-col gap-1 px-4 py-3 text-[12px] leading-[1.55]">
-            <p className="text-err" role="alert">
-              The IAP access list could not be read.
-            </p>
-            {needs.role && (
-              <p className="text-dim">
-                The service account needs <span className="font-mono text-[11.5px] break-all text-fg">{needs.role}</span>
-              </p>
-            )}
-          </div>
+          <p className="px-4 py-3 text-[12px] leading-[1.55] text-err" role="alert">
+            The IAP access list could not be read{failedStatus(failed) ? ` (${failedStatus(failed)})` : ""}
+            {needs.role ? (
+              <>
+                ; the service account needs <span className="font-mono text-[11.5px] break-all text-fg">{needs.role}</span>
+              </>
+            ) : null}
+            .
+          </p>
           {why && (
             <DrillModal title="Why the access list was not read" subtitle="Who can open this console" size="md" onClose={() => setWhy(false)}>
               <div className="flex flex-col gap-3 p-4">
@@ -170,19 +183,20 @@ export function IapAccess() {
 
   const rows = answer.principals;
   const unread = answer.levels.filter((l) => !l.read);
+  const oidc = answer.via === "oidc";
   return (
     <Card
       id="iap-access"
       title="Who can open this console"
-      meta={`${rows.length} ${rows.length === 1 ? "entry" : "entries"} on IAP's access list`}
+      meta={oidc ? `${rows.length} ${rows.length === 1 ? "user or group holds" : "users and groups hold"} a Saros grant (Entra sign-in)` : `${rows.length} ${rows.length === 1 ? "entry" : "entries"} on IAP's access list`}
       action={
-        <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={() => { setBusy(true); setTick((t) => t + 1); }}>
+        <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={onReread}>
           Read again
         </Button>
       }
     >
       {rows.length === 0 ? (
-        <p className="px-4 py-4 text-[12.5px] text-dim">Nobody is on the access list at the levels read.</p>
+        <p className="px-4 py-4 text-[12.5px] text-dim">{oidc ? "No user or Entra group holds a live global Saros grant." : "Nobody is on the access list at the levels read."}</p>
       ) : (
         <TableScroll stack>
           <table className="w-full min-w-[640px] border-collapse text-[12px]">
@@ -216,7 +230,7 @@ export function IapAccess() {
                       <span className="text-[11.5px] text-faint">does not sign in to the console</span>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-dim">{answer.levels.find((l) => l.level === p.level)?.label ?? p.level}</td>
+                  <td className="px-3 py-2.5 text-dim">{grantedOn(answer, p)}</td>
                 </tr>
               ))}
             </tbody>
@@ -254,6 +268,14 @@ export function IapAccess() {
 }
 
 /** The levels whose access list could not be read, each with the platform's reason. A grant made at one of them would also let someone in. */
+/** The status a failed read answered ("answered 502"), from the answer or its sentence; "" when neither says. */
+function failedStatus(failed: Answer<unknown>): string {
+  const status = (failed as { status?: unknown }).status;
+  if (typeof status === "number") return `answered ${status}`;
+  const said = failed.state === "error" ? statusOf(failed.message) : "";
+  return said ? `answered ${said}` : "";
+}
+
 /** The HTTP status the service's sentence names ("… answered 401: …"), or "" when it names none. */
 function statusOf(text: string): string {
   return /\banswered ([45]\d\d)\b/.exec(text)?.[1] ?? "";

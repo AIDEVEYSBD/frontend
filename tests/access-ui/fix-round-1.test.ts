@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { changeField, exportRows, grantBody, isStale, readAllRows, readColumn, readField, readTables, unavailableText, type EditorTable, type Read } from "@/lib/api/access-ui";
 import { acceptsWithin, addToList, choicesOf, fieldPatch, isLiveGrant, listOf, removeFromList, sameList, withinOf } from "@/components/access/editor/logic";
 
+/** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
+const JSON_TYPE = { "content-type": "application/json" };
+
 /* Fix round 1 (reports/w1-access-ui-verify-1.md): list cells keep their elements, `within` limits a picker, field
  * definitions can change, only a real stale 409 offers Reload, whole-table views page to the end, one request path. */
 
@@ -68,7 +71,7 @@ describe("custom field definitions (M1)", () => {
   describe("PATCH /api/authz/fields/{id}", () => {
     afterEach(() => vi.unstubAllGlobals());
     it("sends the change with its version and reason", async () => {
-      const fetch = vi.fn(async (..._a: unknown[]) => new Response(JSON.stringify({ id: "f1", table: "apps", name: "owner", label: "Business owner", type: "text", required: true, version: 4 }), { status: 200 }));
+      const fetch = vi.fn(async (..._a: unknown[]) => new Response(JSON.stringify({ id: "f1", table: "apps", name: "owner", label: "Business owner", type: "text", required: true, version: 4 }), { status: 200, headers: JSON_TYPE }));
       vi.stubGlobal("fetch", fetch);
       const r = await changeField("f1", { label: "Business owner", required: true, version: 3, reason: "RITM1" });
       expect(r.state).toBe("ok");
@@ -108,10 +111,10 @@ describe("one sentence and one request path (M3)", () => {
     expect(unavailableText({ method: "GET", path: "/api/authz/tables", status: 404 })).toBe("Not available on this service yet: GET /api/authz/tables answered 404.");
   });
   it("export reads a refusal as any other answer", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "this service has no address GET /api/authz/tables/x/export.csv" }), { status: 404 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "this service has no address GET /api/authz/tables/x/export.csv" }), { status: 404, headers: JSON_TYPE })));
     const r = await exportRows("x");
     expect(r.state).toBe("unavailable");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs identity" }), { status: 403 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs identity" }), { status: 403, headers: JSON_TYPE })));
     const r2 = await exportRows("x");
     expect(r2.state === "error" && r2.status === 403 && (r2.body as { error: string }).error).toBe("needs identity");
   });
@@ -128,7 +131,7 @@ describe("whole-table reads (L2)", () => {
   it("pages until every row is read", async () => {
     const fetch = vi.fn(async (url: unknown) => {
       const offset = Number(new URL(String(url), "http://x").searchParams.get("offset") ?? 0);
-      return new Response(JSON.stringify(page(offset, Math.min(500, 1200 - offset), 1200)), { status: 200 });
+      return new Response(JSON.stringify(page(offset, Math.min(500, 1200 - offset), 1200)), { status: 200, headers: JSON_TYPE });
     });
     vi.stubGlobal("fetch", fetch);
     const r = await readAllRows(table);
@@ -139,14 +142,14 @@ describe("whole-table reads (L2)", () => {
   it("says when it stopped at the cap", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
       const offset = Number(new URL(String(url), "http://x").searchParams.get("offset") ?? 0);
-      return new Response(JSON.stringify(page(offset, 500, 50_000)), { status: 200 });
+      return new Response(JSON.stringify(page(offset, 500, 50_000)), { status: 200, headers: JSON_TYPE });
     }));
     const r = await readAllRows(table);
     expect(r.state === "ok" && r.data.complete).toBe(false);
     expect(r.state === "ok" && r.data.rows.length).toBe(10_000);
   });
   it("a failed page is the answer, never a partial table", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "boom" }), { status: 500 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "boom" }), { status: 500, headers: JSON_TYPE })));
     expect((await readAllRows(table)).state).toBe("error");
   });
 });

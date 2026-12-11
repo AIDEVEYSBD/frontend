@@ -1,8 +1,10 @@
 "use client";
 
+import { request } from "./api/shell";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { pageFor } from "./assistant";
+import { ASSISTANT_ATTRIBUTE } from "./site";
 import { answerOf, type Answer } from "./answer-blocks";
 
 /**
@@ -62,6 +64,8 @@ export interface AssistantChat {
   retry: () => void;
   /** Start a new conversation (the service keeps the record of this one). */
   reset: () => void;
+  /** Take up an earlier exchange from the history: its question and answer become the conversation, and the next question follows them. */
+  resume: (exchange: PastExchange) => void;
   /**
    * Draw a card for `href` under the answer at `turnIndex`. Opening the same href again keeps the one card: it takes
    * the new label (a gate's run, a use case) and is brought into view (`focus`).
@@ -102,6 +106,66 @@ export const TOOL_LABEL: Record<string, string> = {
 
 export function toolLabel(name: string): string {
   return TOOL_LABEL[name] ?? name.replace(/_/g, " ");
+}
+
+/* ── the history: the person's own earlier exchanges ── */
+
+/**
+ * `GET /api/assistant/history`: the signed-in person's own exchanges, newest first, as the service keeps them in
+ * `assistant_exchanges` (contracts/16 section 6: a person's own only; W-pipeline-30 serves it). Until the service
+ * serves it the read answers 404/501 and the history says it is not available.
+ */
+export const HISTORY_PATH = "/api/assistant/history";
+
+/** One earlier exchange: what was asked, on which page, and what came back (or why nothing did). */
+export interface PastExchange {
+  id: string;
+  at: string;
+  page: string;
+  question: string;
+  answer: string;
+  outcome: "answered" | "declined" | "failed";
+  /** Why it was declined or failed; "" when it was answered. */
+  reason: string;
+}
+
+/** The history answer, read defensively: `{exchanges: [...]}`; a row without a question is left out, never invented. */
+export function historyOf(body: unknown): PastExchange[] {
+  const rows = body && typeof body === "object" && Array.isArray((body as { exchanges?: unknown }).exchanges) ? (body as { exchanges: unknown[] }).exchanges : null;
+  if (!rows) throw new Error(`GET ${HISTORY_PATH} answered without a list of exchanges`);
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return rows.flatMap((r): PastExchange[] => {
+    const o = r && typeof r === "object" ? (r as Record<string, unknown>) : null;
+    if (!o || !text(o.question).trim()) return [];
+    const outcome = o.outcome === "declined" || o.outcome === "failed" ? o.outcome : "answered";
+    return [{ id: String(o.id ?? ""), at: text(o.at), page: text(o.page), question: text(o.question), answer: text(o.answer), outcome, reason: text(o.reason) }];
+  });
+}
+
+/**
+ * The questions offered while a person types: their own earlier questions first (newest first), then the page's
+ * suggested ones, each holding what was typed (case aside) and not already the same text; at most `limit`, none for
+ * fewer than two characters.
+ */
+export function suggestionsFor(draft: string, earlier: string[], suggested: string[], limit = 3): string[] {
+  const q = draft.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of [...earlier, ...suggested]) {
+    const key = s.trim().toLowerCase();
+    if (!key || key === q || seen.has(key) || !key.includes(q)) continue;
+    seen.add(key);
+    out.push(s.trim());
+    if (out.length === limit) break;
+  }
+  return out;
+}
+
+/** An earlier exchange as the two turns of a conversation: the question, and the answer or the reason there was none. */
+export function turnsOf(x: PastExchange): Turn[] {
+  const reply: Turn = x.outcome === "answered" ? { role: "assistant", content: x.answer } : { role: "assistant", content: "", error: x.reason || (x.outcome === "declined" ? "The assistant declined this question." : "This question was not answered.") };
+  return [{ role: "user", content: x.question }, reply];
 }
 
 /* ── the store ── */
@@ -228,27 +292,49 @@ function load(): void {
   state = { ...state, turns };
 }
 
+/** The availability as `GET /api/assistant` answers it, or null for an answer without one. */
+function availabilityOf(d: (Partial<Availability> & { error?: string }) | null): Availability | null {
+  if (!d || typeof d.available !== "boolean") return null;
+  return {
+    checked: true,
+    available: d.available,
+    model: d.model ?? null,
+    reason: d.available ? null : d.reason || "The assistant cannot answer on this deployment.",
+    reads: Array.isArray(d.reads) ? d.reads : [],
+  };
+}
+
+/**
+ * The availability the page was rendered with, taken once: the first check of a page load reads it instead of asking
+ * (contracts/11 P8). Later checks (the window comes back while the assistant cannot answer) ask the service.
+ */
+function renderedAvailability(): Availability | null {
+  if (typeof document === "undefined") return null;
+  const root = document.documentElement;
+  const raw = root?.getAttribute(ASSISTANT_ATTRIBUTE);
+  if (!raw) return null;
+  root.removeAttribute(ASSISTANT_ATTRIBUTE);
+  try {
+    return availabilityOf(JSON.parse(raw) as Partial<Availability>);
+  } catch {
+    return null;
+  }
+}
+
 function check(): void {
   if (checking || (state.availability.checked && state.availability.available)) return;
   lastCheck = Date.now();
-  checking = fetch("/api/assistant", { cache: "no-store", redirect: "manual" })
+  const rendered = renderedAvailability();
+  if (rendered) {
+    set({ availability: rendered }, false);
+    return;
+  }
+  checking = request("/api/assistant", { cache: "no-store", redirect: "manual" })
     .then(async (r) => {
       if (signedOut(r)) throw new Error(SIGNED_OUT);
       const d = (await r.json().catch(() => null)) as (Partial<Availability> & { error?: string; phase?: number }) | null;
       if (!r.ok || !d) throw new Error(d?.error ? `${d.error}${d.error === "not built" && d.phase ? ` (phase ${d.phase})` : ""}` : `the server answered ${r.status}`);
-      const available = d.available === true;
-      set(
-        {
-          availability: {
-            checked: true,
-            available,
-            model: d.model ?? null,
-            reason: available ? null : d.reason || "The assistant cannot answer on this deployment.",
-            reads: Array.isArray(d.reads) ? d.reads : [],
-          },
-        },
-        false,
-      );
+      set({ availability: availabilityOf({ ...d, available: d.available === true })! }, false);
     })
     .catch((e: Error) =>
       set(
@@ -299,7 +385,7 @@ async function send(base: Turn[], text: string, page: { path: string; title: str
   const asked = Date.now();
   let frames = 0;
   try {
-    const res = await fetch("/api/assistant", {
+    const res = await request("/api/assistant", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ messages: history.map((t) => ({ role: t.role, content: t.content })), page }),
@@ -435,6 +521,12 @@ export function useAssistant(): AssistantChat {
     set({ turns: [], busy: false, focus: null });
   }, []);
 
+  const resume = useCallback((exchange: PastExchange) => {
+    controller?.abort();
+    controller = null;
+    set({ turns: turnsOf(exchange), busy: false, focus: null });
+  }, []);
+
   const openCard = useCallback((turnIndex: number, href: string, label?: string) => {
     if (typeof href !== "string" || !href) return;
     const t = state.turns[turnIndex];
@@ -453,7 +545,7 @@ export function useAssistant(): AssistantChat {
   }, []);
 
   return useMemo(
-    () => ({ turns: s.turns, busy: s.busy, availability: s.availability, cannot, ask, retry, reset, openCard, closeCard, focus: s.focus }),
-    [s, cannot, ask, retry, reset, openCard, closeCard],
+    () => ({ turns: s.turns, busy: s.busy, availability: s.availability, cannot, ask, retry, reset, resume, openCard, closeCard, focus: s.focus }),
+    [s, cannot, ask, retry, reset, resume, openCard, closeCard],
   );
 }

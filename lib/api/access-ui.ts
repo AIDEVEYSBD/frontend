@@ -10,11 +10,18 @@
  * Answers are read defensively: a missing list is "not read" (null), never an empty list, and a missing time is
  * unknown, never now.
  *
- * A door the service does not serve yet answers the router's own 404 ("this service has no address ..."), a 405
- * for a method it does not take, or the platform's 501 "not built": all three read as `unavailable`, and the screen
- * says so plainly. A 404 for a record that does not exist, a 403 refusal and every other failure read as `error`
- * with the service's own sentence. (The shell's `lib/api/http.ts` `ApiError.unavailable` applies the same rule.)
+ * Every request goes through the shell's client (`lib/api/http.ts`: `getJson`, `sendJson`, `errorFor`), so a GET is
+ * shared with an identical one in flight and every failure is classified by one rule. Not served (`unavailable`): the
+ * platform's 501, the router's own 404 ("this service has no address ..."), and, here only, the router's 405 ("... does
+ * not take METHOD"), since a door is a method and a path. A bare `{"detail": "Not Found"}` is not Saros's router (its
+ * handler always writes the sentence) and reads as an error with its status, as everywhere else in the console. An
+ * answer with none of Saros's error shape reads "Refused before reaching Saros (status N)". A record-level 404, a 403
+ * and every other failure read as `error` with the service's own sentence.
  */
+
+import type { VersionView } from "@/lib/versions";
+import type { AgentSummary } from "@/lib/api/l2";
+import { ApiError, errorFor, getJson, isAbort, sendJson } from "./http";
 
 /* ═══════════════════ doors ═══════════════════ */
 
@@ -92,30 +99,41 @@ export type Read<T> =
 
 export type Failed = Exclude<Read<never>, { state: "ok" }>;
 
-/** The router's own 404 and 405 sentences (api/app.py): an address or a method the service does not have. */
-const NO_ADDRESS = /^this service has no address /;
+/** The router's own 405 sentence (api/app.py): a method the door does not take, so this door is not served. */
 const NO_METHOD = / does not take (GET|POST|PUT|PATCH|DELETE)$/;
 
 /**
- * What an answer means, from its status and body; null for a success. A record-level 404 (`{"error": "no grant
- * 3f..."}`) is an error, not "unavailable": only the router's own sentences and the platform's 501 say the door is
- * not served.
+ * A failed answer as the access screens hold it, from the shell's `ApiError` (one classification for the console). The
+ * message keeps the service's sentence and names the door's template (`POST /api/authz/grants/{id}/revoke`), not the
+ * filled address, so a refusal reads the same for every row.
+ */
+export function failedOf(e: ApiError, door: AuthzDoor): Failed {
+  const said = errorOf(e.body);
+  if (e.unavailable || (e.status === 405 && !e.intermediary && NO_METHOD.test(said))) return { state: "unavailable", method: door.method, path: door.path, status: e.status };
+  const where = `${door.method} ${door.path}`;
+  const message =
+    e.status === 0 ? `${where} did not reach the service (${e.text})`
+    : e.intermediary ? e.text
+    : said ? `${said} (${e.status} from ${where})`
+    : `the service did not answer ${where} (${e.status})`;
+  const body = e.body !== null && e.body !== undefined && typeof e.body === "object" ? e.body : undefined;
+  return body === undefined ? { state: "error", status: e.status === 0 ? null : e.status, message } : { state: "error", status: e.status, message, body };
+}
+
+/**
+ * What an answer means, from its status and body; null for a success. A pure form of `failedOf` for an answer already
+ * in hand: `body` as parsed JSON, or text for an answer that was not JSON.
  */
 export function classify(status: number, body: unknown, door: AuthzDoor): Failed | null {
   if (status >= 200 && status < 300) return null;
-  const said = errorOf(body);
-  const fastapiDefault = Boolean(body && typeof body === "object" && (body as { detail?: unknown }).detail === "Not Found");
-  if (status === 501 || (status === 404 && (NO_ADDRESS.test(said) || fastapiDefault)) || (status === 405 && (NO_METHOD.test(said) || !said))) {
-    return { state: "unavailable", method: door.method, path: door.path, status };
-  }
-  const where = `${door.method} ${door.path}`;
-  return { state: "error", status, message: said ? `${said} (${status} from ${where})` : `the service did not answer ${where} (${status})` };
+  return failedOf(errorFor(door.method, door.path, status, "", body), door);
 }
 
+/** The service's sentence: its `error`, or the `reason` the session's 401 carries. */
 function errorOf(body: unknown): string {
   if (!body || typeof body !== "object") return "";
-  const e = (body as { error?: unknown }).error;
-  return typeof e === "string" ? e : "";
+  const { error, reason } = body as { error?: unknown; reason?: unknown };
+  return typeof error === "string" && error ? error : typeof reason === "string" ? reason : "";
 }
 
 /** The one sentence for a door the service does not serve yet, used by every screen and picker. */
@@ -123,33 +141,18 @@ export function unavailableText(f: { method: string; path: string; status: numbe
   return `Not available on this service yet: ${f.method} ${f.path} answered ${f.status}.`;
 }
 
-/** A body as JSON when it parses; `parsed` is false for text that is not JSON. */
-async function bodyOf(res: Response): Promise<{ body: unknown; parsed: boolean }> {
-  const text = await res.text().catch(() => "");
-  if (!text) return { body: null, parsed: true };
-  try {
-    return { body: JSON.parse(text), parsed: true };
-  } catch {
-    return { body: null, parsed: false };
-  }
-}
-
 /**
- * The one request path of this file: send, and turn every failure (no answer, a refusal, a door not served) into a
- * `Failed`. A success hands back the response for the caller to read as JSON or as a file. `fetch` is resolved on
- * every call, so the console's guard (components/chrome.tsx) sees a 401 or 403 from here as from any other call.
+ * Ask a door through the shell's client and hand back its parsed answer, or the failure as a `Failed`. A GET joins an
+ * identical GET in flight and is cancelled with the page; an abort is rethrown, never shown (the read hook drops it).
  */
-async function send(door: AuthzDoor, url: string, init: RequestInit = {}): Promise<{ res: Response } | Failed> {
-  let res: Response;
+async function send(door: AuthzDoor, url: string, body?: unknown): Promise<{ state: "answered"; body: unknown } | Failed> {
   try {
-    res = await globalThis.fetch(url, { ...init, method: door.method, cache: "no-store", credentials: "include" });
+    return { state: "answered", body: door.method === "GET" ? await getJson(url) : await sendJson(door.method, url, body) };
   } catch (e) {
-    return { state: "error", status: null, message: `${door.method} ${door.path} did not reach the service (${(e as Error).message || "no answer"})` };
+    if (isAbort(e)) throw e;
+    if (e instanceof ApiError) return failedOf(e, door);
+    throw e;
   }
-  if (res.ok) return { res };
-  const { body, parsed } = await bodyOf(res);
-  const failed = classify(res.status, body, door) ?? { state: "error", status: res.status, message: `${door.method} ${door.path} answered ${res.status}` };
-  return failed.state === "error" && parsed && body !== null ? { ...failed, body } : failed;
 }
 
 /**
@@ -159,37 +162,103 @@ async function send(door: AuthzDoor, url: string, init: RequestInit = {}): Promi
 export async function call<T>(
   id: AuthzDoorId,
   map: (body: unknown) => T,
-  opts: { params?: Record<string, string>; query?: Record<string, string | number | null | undefined>; body?: unknown; raw?: { text: string; type: string } } = {},
+  opts: { params?: Record<string, string>; query?: Record<string, string | number | null | undefined>; body?: unknown } = {},
 ): Promise<Read<T>> {
   const door: AuthzDoor = AUTHZ[id];
-  const init: RequestInit = {};
-  if (opts.raw) {
-    init.body = opts.raw.text;
-    init.headers = { "content-type": opts.raw.type };
-  } else if (opts.body !== undefined) {
-    init.body = JSON.stringify(opts.body);
-    init.headers = { "content-type": "application/json" };
-  }
-  const sent = await send(door, doorUrl(door, opts.params, opts.query), init);
-  if (!("res" in sent)) return sent;
-  const { body, parsed } = await bodyOf(sent.res);
-  if (!parsed) return { state: "error", status: sent.res.status, message: `${door.method} ${door.path} answered ${sent.res.status} with a body that is not JSON` };
-  try {
-    return { state: "ok", data: map(body) };
-  } catch (e) {
-    return { state: "error", status: sent.res.status, message: `${door.method} ${door.path} answered in a shape the console cannot read: ${(e as Error).message}` };
-  }
+  return mapped(door, await send(door, doorUrl(door, opts.params, opts.query), opts.body), map);
 }
 
 /**
- * Whether the service serves a door at all, asked without arguments, before a form is offered for it. Only the
- * router's own 404/405 or a 501 say it is not served, and a call that never reached the service is not an answer;
- * anything else (a 400 for the missing question, a 403) means the door is there.
+ * Read a GET door outside the access set (`template` names it, `/api/agents/{agent}/versions`; `url` is the filled
+ * address) through the same path and rule as `call`: the router's no-address 404, its own 405 and a 501 read as not
+ * available, anything else as the error it is.
+ */
+export async function readDoor<T>(template: string, url: string, map: (body: unknown) => T): Promise<Read<T>> {
+  const door: AuthzDoor = { method: "GET", path: template };
+  return mapped(door, await send(door, url), map);
+}
+
+/**
+ * `GET /api/agents` (native `agents.py`, which I-05 unmounts, CONTRACTS §2.17): the saved agents for the agent picks of
+ * evidence, ledger, frameworks, BOM and attestations. On the router's 404 each pick says not available and offers nothing.
+ */
+export function readAgents(): Promise<Read<AgentSummary[]>> {
+  return readDoor("/api/agents", "/api/agents", (b) => {
+    const v = (b ?? {}) as { agents?: unknown };
+    if (!Array.isArray(v.agents)) throw new Error("no agents list");
+    return v.agents as AgentSummary[];
+  });
+}
+
+/**
+ * `GET /api/agents/{agent}` (native `agents.py`, unmounted at I-05): one agent's definition, which the run launcher
+ * reads for the parts the platform does not carry out.
+ */
+export function readAgent(agent: string): Promise<Read<Record<string, unknown>>> {
+  return readDoor("/api/agents/{agent}", `/api/agents/${encodeURIComponent(agent)}`, (b) => {
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error("no agent document");
+    return b as Record<string, unknown>;
+  });
+}
+
+/**
+ * `GET /api/agents/{agent}/versions` (native `agents.py`, which I-05 unmounts): an agent's saved versions, or why there
+ * are none to show. The BOM's version pick and the Attest dialog read it; on the router's 404 both say not available.
+ */
+export function readVersions(agent: string): Promise<Read<VersionView[]>> {
+  return readDoor("/api/agents/{agent}/versions", `/api/agents/${encodeURIComponent(agent)}/versions`, (b) => {
+    const v = (b ?? {}) as { versions?: unknown };
+    if (!Array.isArray(v.versions)) throw new Error("no versions list");
+    return v.versions as VersionView[];
+  });
+}
+
+/** A sent request's answer mapped to the screen's type; a body the mapper cannot read is an error, never empty. */
+function mapped<T>(door: AuthzDoor, sent: { state: "answered"; body: unknown } | Failed, map: (body: unknown) => T): Read<T> {
+  if (sent.state !== "answered") return sent;
+  if (typeof sent.body === "string") return { state: "error", status: 200, message: `${door.method} ${door.path} answered with a body that is not JSON` };
+  try {
+    return { state: "ok", data: map(sent.body) };
+  } catch (e) {
+    return { state: "error", status: 200, message: `${door.method} ${door.path} answered in a shape the console cannot read: ${(e as Error).message}` };
+  }
+}
+
+/** The refusals of an empty question that prove a door is there: a missing argument (400, 422) or a missing permission (403). */
+const SERVED = new Set([400, 403, 422]);
+
+/**
+ * Whether the service serves a door at all, asked without arguments, before a form is offered for it. A success or a
+ * refusal of the empty question (400, 403, 422) means the door is there; its 404/405/501 mean it is not; anything else
+ * (401, a 5xx, a proxy's page, no answer) is not an answer about the door, and comes back with its sentence.
  */
 export async function probe(id: AuthzDoorId): Promise<{ state: "served" } | Failed> {
   const sent = await send(AUTHZ[id], doorUrl(AUTHZ[id]));
-  if ("res" in sent) return { state: "served" };
-  return sent.state === "unavailable" || sent.status === null ? sent : { state: "served" };
+  if (sent.state === "answered") return { state: "served" };
+  if (sent.state === "error" && sent.status !== null && SERVED.has(sent.status) && sent.body !== undefined) return { state: "served" };
+  return sent;
+}
+
+/**
+ * The one raw request of this file: a CSV upload or download, which the shell's client (JSON only) does not carry yet
+ * (patch request to shell: `sendText` / `getBlob`). Its failure is classified by the same `errorFor` rule.
+ */
+async function sendRaw(door: AuthzDoor, url: string, csv?: string): Promise<{ res: Response } | Failed> {
+  let res: Response;
+  try {
+    res = await globalThis.fetch(url, { method: door.method, cache: "no-store", credentials: "include", ...(csv === undefined ? {} : { body: csv, headers: { "content-type": "text/csv" } }) });
+  } catch (e) {
+    return { state: "error", status: null, message: `${door.method} ${door.path} did not reach the service (${(e as Error).message || "no answer"})` };
+  }
+  if (res.ok) return { res };
+  const text = await res.text().catch(() => "");
+  let body: unknown = text || null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    /* a page or plain text stays text: errorFor reads it as an intermediary's answer */
+  }
+  return failedOf(errorFor(door.method, door.path, res.status, res.statusText, body, res.headers), door);
 }
 
 /* ═══════════════════ reading values ═══════════════════ */
@@ -235,6 +304,8 @@ export interface User {
   held: boolean | null;
   createdAt: string | null;
   lastSeenAt: string | null;
+  /** How and when the person last signed in (contract 16 section 11.17); null when the service does not say. */
+  signIn: { path: string | null; lastAt: string | null } | null;
 }
 
 export interface UserDetail {
@@ -328,8 +399,12 @@ export interface Grant {
   revokedAt: string | null;
   revokedBy: string | null;
   revokeReason: string | null;
-  /** `live`, `expired` or `revoked`, as the service says; null when it does not. */
+  /** `live`, `expired`, `revoked` or `pending` (waiting for a second person), as the service says; null when it does not. */
   state: string | null;
+  /** The inbox request a pending grant waits on (contract 16 section 7.1); null otherwise. */
+  requestId: string | null;
+  /** Why a break-glass grant (`granted_via: "break_glass"`, contract 16 section 11.13) was taken; null otherwise. */
+  breakGlassReason: string | null;
 }
 
 export type ReviewKind = "due" | "flagged" | "expiring";
@@ -395,7 +470,22 @@ export function readUser(x: unknown): User {
     held: bool(o.held),
     createdAt: str(o.created_at),
     lastSeenAt: str(o.last_seen_at),
+    signIn: o.sign_in && typeof o.sign_in === "object" ? { path: str(obj(o.sign_in).path), lastAt: str(obj(o.sign_in).last_at) } : null,
   };
+}
+
+/**
+ * The deployment's one sentence on how its sign-in pattern ends a leaver's access (contract 16 section 11.17), from the
+ * session answer (`signInCutoff`; the same GET the shell makes, shared while in flight). Null when the answer has none.
+ */
+export async function readSignInCutoff(): Promise<string | null> {
+  try {
+    const o = obj(await getJson("/api/auth/session"));
+    return str(o.signInCutoff) ?? str(o.sign_in_cutoff);
+  } catch (e) {
+    if (isAbort(e)) throw e;
+    return null;
+  }
 }
 
 export function readUserDetail(body: unknown): UserDetail {
@@ -458,6 +548,33 @@ function actor(x: unknown): string | null {
   return str(o.name) ?? str(o.sub);
 }
 
+/**
+ * The request id when a write was not applied but sent for a second person (contract 16 section 7.1: the write answers
+ * 202 `{request_id}`; a grid write may answer the stored row with `state: "pending"`). Null for an applied write.
+ */
+export function pendingOf(body: unknown): string | null {
+  const o = obj(body);
+  // authz's answer to a PATCH or a table write: the view plus `pending: [{request_id, op}]`.
+  if (Array.isArray(o.pending)) {
+    const ids = o.pending.map((p) => str(obj(p).request_id)).filter((x): x is string => Boolean(x));
+    if (ids.length) return ids.join(", ");
+  }
+  if (typeof o.pending === "string" && o.pending) return o.pending;
+  const row = obj(o.row);
+  if (row.state === "pending") return str(row.request_id) ?? "not named";
+  // A grant stored pending (the grant's own view, mapped or raw), or a bare 202 `{request_id}`.
+  if (o.state === "pending") return str(o.request_id) ?? str(o.requestId) ?? "not named";
+  // A bare `{request_id}` (nothing else of substance): an applied answer always carries its record.
+  if (str(o.request_id) && o.id === undefined && Object.keys(o).every((k) => k === "request_id" || k === "state" || k === "detail")) return str(o.request_id);
+  return null;
+}
+
+/** A grant write's answer: the grant, or `{pending}` when it waits for a second person. */
+export function readGrantWrite(x: unknown): Grant | { pending: string } {
+  const p = pendingOf(x);
+  return p && obj(x).id === undefined ? { pending: p } : readGrant(x);
+}
+
 export function readGrant(x: unknown): Grant {
   const o = obj(x);
   const scopes = list(o.scopes, readScopeValue) ?? [];
@@ -480,6 +597,8 @@ export function readGrant(x: unknown): Grant {
     revokedAt: str(o.revoked_at),
     revokedBy: actor(o.revoked_by),
     revokeReason: str(o.revoke_reason),
+    requestId: str(o.request_id),
+    breakGlassReason: str(o.break_glass_reason),
     state: str(o.state),
   };
 }
@@ -544,13 +663,19 @@ export const readUserById = (id: string) => call("user", readUserDetail, { param
 export const readMachines = () => call("machines", (b) => rows(b, "machines").map(readMachine));
 export const readApps = () => call("apps", (b) => rows(b, "apps").map(readApp));
 export const readAppByName = (app: string) => call("app", readAppDetail, { params: { app } });
-export const readGrants = (query: { app?: string; principal?: string; role?: string; state?: "live" | "expired" | "revoked" | "all"; review?: string } = {}) =>
+/** The standings `GET /api/authz/grants?state=` filters by (authz `admin.list_grants`); the service defaults to `live`. */
+export type GrantFilter = "live" | "pending" | "expired" | "revoked" | "all";
+export const readGrants = (query: { app?: string; principal?: string; role?: string; state?: GrantFilter; review?: string } = {}) =>
   call("grants", (b) => rows(b, "grants").map(readGrant), { query });
 export const readPendingReviews = (withinDays = 30) => call("reviews", readReviews, { query: { within_days: withinDays } });
 export const readDecisions = (query: { principal?: string; app?: string; action?: string; allowed?: string; via?: string; before?: string; limit?: number } = {}) =>
   call("decisions", readDecisionPage, { query });
 export const readMyAccess = () => call("me", readMe);
-export const explain = (query: { principal: string; app: string; action: string; resource_kind?: string; resource_id?: string }) => call("explain", readExplained, { query });
+/**
+ * Why the service would decide as it would (authz `GET /api/authz/explain`): `principal` is "user:<id>", `scope` a scope
+ * reference ("region:EU") and `resource` "<kind>:<id>"; ask with scope or resource, not both (the service says so).
+ */
+export const explain = (query: { principal: string; app: string; action: string; scope?: string; resource?: string }) => call("explain", readExplained, { query });
 export const readResourceScopes = (kind: string, id: string) => call("resourceScopes", (b) => rows(b, "scopes").map(readScopeValue), { params: { kind, id } });
 
 /** Scope types and values are two doors; one not served makes the whole tree not available (a tree without its types would mislead). */
@@ -581,6 +706,11 @@ export interface GrantDraft {
 }
 
 /** The draft as the service takes it: optional dates left out rather than sent empty. */
+/** A write body with the reason or ticket added when one is given (the audit trail keeps it; empty sends none). */
+export function withReason<T extends object>(body: T, reason: string): T & { reason?: string } {
+  return reason.trim() ? { ...body, reason: reason.trim() } : body;
+}
+
 export function grantBody(d: GrantDraft): Record<string, unknown> {
   const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, granted_via: d.granted_via };
   if (d.scopes.length) body.scopes = d.scopes;
@@ -590,22 +720,22 @@ export function grantBody(d: GrantDraft): Record<string, unknown> {
   return body;
 }
 
-export const createGrant = (d: GrantDraft) => call("grantCreate", readGrant, { body: grantBody(d) });
-export const changeGrant = (id: string, patch: { expires_at?: string; review_due_at?: string; review_flag?: boolean }) => call("grantChange", readGrant, { params: { id }, body: patch });
+export const createGrant = (d: GrantDraft) => call("grantCreate", readGrantWrite, { body: grantBody(d) });
+export const changeGrant = (id: string, patch: { expires_at?: string; review_due_at?: string; review_flag?: boolean }, reason = "") => call("grantChange", readGrant, { params: { id }, body: withReason(patch, reason) });
 export const revokeGrant = (id: string, reason: string) => call("grantRevoke", readGrant, { params: { id }, body: { reason } });
-export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null) =>
-  call("grantReview", readGrant, { params: { id }, body: nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note } });
-export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }) => call("userCreate", readUser, { body });
-export const changeUser = (id: string, patch: { state?: "active" | "disabled"; entra_oid?: string; entra_tid?: string; review_flag?: boolean }) => call("userChange", readUser, { params: { id }, body: patch });
-export const createApp = (body: { name: string; label?: string; workload_id?: string }) => call("appCreate", done, { body });
-export const createAction = (app: string, body: { name: string; means?: string }) => call("actionCreate", done, { params: { app }, body });
-export const createRole = (app: string, body: { name: string; label?: string; actions: string[] }) => call("roleCreate", done, { params: { app }, body });
-export const changeRole = (app: string, role: string, body: { label?: string; actions: string[] }) => call("roleChange", done, { params: { app, role }, body });
-export const bindClient = (app: string, body: { kind: "api_key" | "service"; ref: string }) => call("clientBind", done, { params: { app }, body });
-export const unbindClient = (app: string, machineId: string) => call("clientUnbind", done, { params: { app, machine_id: machineId } });
-export const createScopeType = (body: { name: string; label?: string }) => call("scopeTypeCreate", done, { body });
-export const createScope = (body: { type: string; value: string; label?: string; parent?: string }) => call("scopeCreate", done, { body });
-export const setResourceScopes = (kind: string, id: string, scopes: string[]) => call("resourceScopesSet", (b) => rows(b, "scopes").map(readScopeValue), { params: { kind, id }, body: { scopes } });
+export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
+  call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
+export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }, reason = "") => call("userCreate", readUser, { body: withReason(body, reason) });
+export const changeUser = (id: string, patch: { state?: "active" | "disabled"; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => call("userChange", readUser, { params: { id }, body: withReason(patch, reason) });
+export const createApp = (body: { name: string; label?: string; workload_id?: string }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
+export const createAction = (app: string, body: { name: string; means?: string }, reason = "") => call("actionCreate", done, { params: { app }, body: withReason(body, reason) });
+export const createRole = (app: string, body: { name: string; label?: string; actions: string[] }, reason = "") => call("roleCreate", done, { params: { app }, body: withReason(body, reason) });
+export const changeRole = (app: string, role: string, body: { label?: string; actions: string[] }, reason = "") => call("roleChange", done, { params: { app, role }, body: withReason(body, reason) });
+export const bindClient = (app: string, body: { kind: "api_key" | "service"; ref: string }, reason = "") => call("clientBind", done, { params: { app }, body: withReason(body, reason) });
+export const unbindClient = (app: string, machineId: string, reason = "") => call("clientUnbind", done, { params: { app, machine_id: machineId }, query: reason.trim() ? { reason: reason.trim() } : {} });
+export const createScopeType = (body: { name: string; label?: string }, reason = "") => call("scopeTypeCreate", done, { body: withReason(body, reason) });
+export const createScope = (body: { type: string; value: string; label?: string; parent?: string }, reason = "") => call("scopeCreate", done, { body: withReason(body, reason) });
+export const setResourceScopes = (kind: string, id: string, scopes: string[], reason = "") => call("resourceScopesSet", (b) => rows(b, "scopes").map(readScopeValue), { params: { kind, id }, body: withReason({ scopes }, reason) });
 
 /** The app-name rule the service enforces (api/authz.md: `^[a-z][a-z0-9-]{1,62}$`), checked before asking. */
 export const APP_NAME = /^[a-z][a-z0-9-]{1,62}$/;
@@ -640,6 +770,10 @@ export interface EditorColumn {
     within: string | null;
   } | null;
   choices: { value: string; label: string }[] | null;
+  /** Editable only while empty (`users.entra_oid`, `entra_tid`): a change to a set value answers 409 `link_set`. */
+  once: boolean;
+  /** Whether the service sorts by it, when it says (`sortable`); null when it does not (the grid's own rule then decides). */
+  sortable: boolean | null;
 }
 
 /** An admin-defined descriptive field. Never used in an authorization decision. */
@@ -750,6 +884,8 @@ export function readColumn(x: unknown): EditorColumn {
     required: o.required === true,
     reference: refTable ? { table: refTable, value: str(ref.value) ?? "id", display: str(ref.display), within: str(ref.within) } : null,
     choices: readChoices(o.choices),
+    once: o.once === true,
+    sortable: typeof o.sortable === "boolean" ? o.sortable : null,
   };
 }
 
@@ -982,13 +1118,203 @@ export const changeField = (id: string, patch: { label?: string; choices?: strin
 };
 export const deleteField = (id: string, opts: { dropValues?: boolean; reason?: string }) =>
   call("fieldDelete", answered, { params: { id }, query: { drop_values: opts.dropValues ? "true" : undefined, reason: opts.reason?.trim() || undefined } });
-/** Send a CSV for a dry run (`dryRun`) or to apply it all at once. */
-export const importRows = (table: string, csv: string, opts: { dryRun: boolean; reason?: string }) =>
-  call("tableImport", readImport, { params: { table }, query: { dry_run: opts.dryRun ? "true" : "false", reason: opts.reason?.trim() || undefined }, raw: { text: csv, type: "text/csv" } });
+/** Send a CSV for a dry run (`dryRun`) or to apply it all at once. A refused apply keeps its per-row diff in `body`. */
+export async function importRows(table: string, csv: string, opts: { dryRun: boolean; reason?: string }): Promise<Read<ImportResult>> {
+  const door = AUTHZ.tableImport;
+  const sent = await sendRaw(door, doorUrl(door, { table }, { dry_run: opts.dryRun ? "true" : "false", reason: opts.reason?.trim() || undefined }), csv);
+  if (!("res" in sent)) return sent;
+  try {
+    return { state: "ok", data: readImport(await sent.res.json()) };
+  } catch (e) {
+    return { state: "error", status: sent.res.status, message: `${door.method} ${door.path} answered in a shape the console cannot read: ${(e as Error).message}` };
+  }
+}
 
 /** Fetch a table's CSV. A refusal is read as any other answer, so a failed export never downloads an error page. */
 export async function exportRows(table: string, q: Pick<RowQuery, "filters" | "q" | "retired" | "sort"> = {}): Promise<Read<Blob>> {
   const door = AUTHZ.tableExport;
-  const sent = await send(door, doorUrl(door, { table }, rowsQuery(q)));
+  const sent = await sendRaw(door, doorUrl(door, { table }, rowsQuery(q)));
   return "res" in sent ? { state: "ok", data: await sent.res.blob() } : sent;
 }
+
+/* ═══════════════════ knowledge's console doors (api/knowledge.md §9.2, §9.6, §9.8) ═══════════════════ */
+
+/**
+ * Send a write to a door outside the access set (`template` names it for messages; `url` is the filled address) through the
+ * same path and rule as `call`: not served reads as unavailable, a refusal as an error carrying the service's sentence.
+ */
+export async function sendDoor<T>(method: Exclude<Method, "GET">, template: string, url: string, body: unknown, map: (body: unknown) => T): Promise<Read<T>> {
+  const door: AuthzDoor = { method, path: template };
+  return mapped(door, await send(door, url, body), map);
+}
+
+const txt = (v: unknown): string => (typeof v === "string" ? v : "");
+const who = (v: unknown): { email: string; name: string } | null => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Obj;
+  const email = txt(o.email);
+  return email ? { email, name: txt(o.name) } : null;
+};
+
+export type DatasetVersionState = "draft" | "approved" | "retired";
+
+/** One version of a dataset (`GET /api/datasets/{id}` `versions[]`, §9.8). `accountable` is the owner named at upload, not the uploader. */
+export interface DatasetVersion {
+  version: number;
+  sha256: string;
+  accountable: string;
+  state: DatasetVersionState | string;
+  sizeBytes: number | null;
+  fileName: string;
+  uploadedBy: { email: string; name: string } | null;
+  uploadedAt: string | null;
+  /** The approver; "migration 0203" for a dataset on record before versions were kept. */
+  approvedBy: { email: string; name: string } | null;
+  approvedAt: string | null;
+  note: string;
+}
+
+/** A dataset's versions, grants (`*` = any workload) and latest approved version, from the dataset's own answer. */
+export interface DatasetHistory {
+  versions: DatasetVersion[];
+  grants: string[];
+  latestApproved: number | null;
+}
+
+export function readDatasetVersion(x: unknown): DatasetVersion {
+  const o = (x ?? {}) as Obj;
+  if (typeof o.version !== "number") throw new Error("a version without its number");
+  return {
+    version: o.version,
+    sha256: txt(o.sha256),
+    accountable: txt(o.accountable),
+    state: txt(o.state),
+    sizeBytes: typeof o.size_bytes === "number" ? o.size_bytes : null,
+    fileName: txt(o.file_name),
+    uploadedBy: who(o.uploaded_by),
+    uploadedAt: txt(o.uploaded_at) || null,
+    approvedBy: who(o.approved_by),
+    approvedAt: txt(o.approved_at) || null,
+    note: txt(o.note),
+  };
+}
+
+/**
+ * The history part of `GET /api/datasets/{id}`; null when the answer carries no `versions` list (a service from before §9.8,
+ * which the page then says), never an empty history.
+ */
+export function datasetHistoryOf(body: unknown): DatasetHistory | null {
+  const o = (body ?? {}) as Obj;
+  if (!Array.isArray(o.versions)) return null;
+  return {
+    versions: o.versions.map(readDatasetVersion).sort((a, b) => b.version - a.version),
+    grants: Array.isArray(o.grants) ? o.grants.filter((g): g is string => typeof g === "string") : [],
+    latestApproved: typeof o.latest_approved === "number" ? o.latest_approved : null,
+  };
+}
+
+/** `POST /api/datasets/{id}/versions/{v}/approve` (permission approve): the version as approved, or the service's refusal. */
+export const approveDatasetVersion = (id: string, version: number, note = "") =>
+  sendDoor("POST", "/api/datasets/{id}/versions/{v}/approve", `/api/datasets/${encodeURIComponent(id)}/versions/${version}/approve`, note ? { note } : {}, readDatasetVersion);
+
+/** A knowledge domain (§9.2): stores grouped under an accountable owner and the use cases they serve. */
+export interface KnowledgeDomain {
+  id: string;
+  name: string;
+  owner: string;
+  useCases: string[];
+  stores: string[];
+  workloads: string[];
+  updatedBy: string;
+  updatedAt: string | null;
+}
+
+export function readDomain(x: unknown): KnowledgeDomain {
+  const o = (x ?? {}) as Obj;
+  const id = need(o, "a domain", "id");
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []);
+  return { id, name: txt(o.name), owner: txt(o.owner), useCases: strs(o.use_cases), stores: strs(o.stores), workloads: strs(o.workloads), updatedBy: txt(o.updated_by), updatedAt: txt(o.updated_at) || null };
+}
+
+/** `GET /api/knowledge/domains` (view, scoped). */
+export const readDomains = () =>
+  readDoor("/api/knowledge/domains", "/api/knowledge/domains", (b) => {
+    const v = (b ?? {}) as { domains?: unknown };
+    if (!Array.isArray(v.domains)) throw new Error("no domains list");
+    return v.domains.map(readDomain);
+  });
+
+/** The body `PUT /api/knowledge/domains/{id}` takes: name, accountable owner and the use cases served. */
+export function domainBody(d: { name: string; owner: string; useCases: string[] }): { name: string; owner: string; use_cases: string[] } {
+  return { name: d.name.trim(), owner: d.owner.trim(), use_cases: d.useCases.map((u) => u.trim()).filter(Boolean) };
+}
+
+/** `PUT /api/knowledge/domains/{id}` (configure): create or change a domain. */
+export const putDomain = (id: string, d: { name: string; owner: string; useCases: string[] }) =>
+  sendDoor("PUT", "/api/knowledge/domains/{domain_id}", `/api/knowledge/domains/${encodeURIComponent(id)}`, domainBody(d), readDomain);
+
+/** `PUT /api/knowledge/stores/{id}/domain` (configure): put a store in a domain, or in none (null). */
+export const putStoreDomain = (store: string, domain: string | null) =>
+  sendDoor("PUT", "/api/knowledge/stores/{store_id}/domain", `/api/knowledge/stores/${encodeURIComponent(store)}/domain`, { domain }, (b) => {
+    const o = (b ?? {}) as Obj;
+    return { store: need(o, "the store's domain", "store"), domain: typeof o.domain === "string" ? o.domain : null };
+  });
+
+/** A workload's search (§9.6); the workload is an `agent` or an `application` (CONTRACTS §2.14). */
+export interface WorkloadSearch {
+  id: string;
+  at: string | null;
+  workload: { kind: string; id: string };
+  outcome: string;
+  code: string;
+  returned: number | null;
+  withheld: number | null;
+  stores: string[];
+}
+
+export interface SearchPassage {
+  rank: number;
+  passage: string;
+  store: string;
+  source: string;
+  document: string;
+  version: number | null;
+  section: string;
+}
+
+export function readWorkloadSearch(x: unknown): WorkloadSearch {
+  const o = (x ?? {}) as Obj;
+  const w = (o.workload ?? {}) as Obj;
+  return {
+    id: need(o, "a search", "id"),
+    at: txt(o.at) || null,
+    workload: { kind: txt(w.kind), id: txt(w.id) },
+    outcome: txt(o.outcome),
+    code: txt(o.code),
+    returned: typeof o.returned === "number" ? o.returned : null,
+    withheld: typeof o.withheld === "number" ? o.withheld : null,
+    stores: Array.isArray(o.stores) ? o.stores.filter((s): s is string => typeof s === "string") : [],
+  };
+}
+
+/** `GET /api/knowledge/searches?workload=&limit=` (view, scoped): newest first; every visible workload's when `workload` is "". */
+export const readWorkloadSearches = (workload = "", limit = 50) =>
+  readDoor("/api/knowledge/searches", doorUrl({ method: "GET", path: "/api/knowledge/searches" }, {}, { workload, limit }), (b) => {
+    const v = (b ?? {}) as { searches?: unknown; scoped?: unknown };
+    if (!Array.isArray(v.searches)) throw new Error("no searches list");
+    return { searches: v.searches.map(readWorkloadSearch), scoped: v.scoped === true };
+  });
+
+/** `GET /api/knowledge/searches/{id}`: the search and the passages it handed over, in rank order. */
+export const readWorkloadSearchById = (id: string) =>
+  readDoor("/api/knowledge/searches/{search_id}", `/api/knowledge/searches/${encodeURIComponent(id)}`, (b) => {
+    const v = (b ?? {}) as { search?: unknown; passages?: unknown };
+    if (!Array.isArray(v.passages)) throw new Error("no passages list");
+    return {
+      search: readWorkloadSearch(v.search),
+      passages: v.passages.map((p): SearchPassage => {
+        const o = (p ?? {}) as Obj;
+        return { rank: typeof o.rank === "number" ? o.rank : 0, passage: String(o.passage ?? ""), store: txt(o.store), source: txt(o.source), document: txt(o.document), version: typeof o.version === "number" ? o.version : null, section: txt(o.section) };
+      }),
+    };
+  });

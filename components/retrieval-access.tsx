@@ -12,7 +12,8 @@ import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
 import { agoText, whenFull } from "./dataset-parts";
 import { ChangeDialog, type Act, type Change } from "./retrieval-access-dialog";
-import { EVENT_WORD, RightCell, heldOf, inOrder, namesOf, ownerName, revokedOf, useCasesText } from "./retrieval-access-parts";
+import { WorkloadSearches } from "./access/workload-searches";
+import { EVENT_WORD, RightCell, heldOf, inOrder, namesOf, ownerName, revokedOf, useCasesText as casesText } from "./retrieval-access-parts";
 import { RETRIEVAL_RIGHTS, ask, type Door, type RetrievalAccess, type RetrievalGrant, type RetrievalStore } from "@/lib/api/pending";
 
 /**
@@ -63,6 +64,8 @@ function RetrievalAccessPage() {
   const [storeF, setStoreF] = useState(() => params.get("store") ?? "");
   const [revokedOnly, setRevokedOnly] = useState(false);
   const [act, setAct] = useState<Act | null>(null);
+  /** The agent whose knowledge searches are open (api/knowledge.md §9.6). */
+  const [searchesOf, setSearchesOf] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [historyShown, setHistoryShown] = useState(HISTORY_PAGE);
@@ -291,6 +294,9 @@ function RetrievalAccessPage() {
                   const revoked = grp.all.filter((g) => revokedOf(g).length > 0).length;
                   const actions = (
                     <>
+                      <Button size="sm" variant="solid" tone="neutral" permission="view" onClick={() => setSearchesOf(grp.agent)}>
+                        Searches
+                      </Button>
                       {revoked > 0 && (
                         <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => setAct({ what: "restore-all", agent: grp.agent })}>
                           Restore all access
@@ -385,7 +391,7 @@ function RetrievalAccessPage() {
                         <span className="flex flex-col gap-0.5">
                           <Status tone={word.tone}>{word.label}</Status>
                           {!onStore && <span className="text-[11px] text-dim">{rights.length ? rights.join(", ") : "every right"}</span>}
-                          {e.action === "use_cases" && <span className="text-[11px] break-words text-dim">{useCasesText(e.use_cases)}</span>}
+                          {e.action === "use_cases" && <span className="text-[11px] break-words text-dim">{casesText(e.use_cases)}</span>}
                         </span>
                       </td>
                       <td className="max-sm:max-w-none max-w-[220px] px-3 py-2.5">
@@ -417,6 +423,7 @@ function RetrievalAccessPage() {
         )}
       </Section>
 
+      {searchesOf && <WorkloadSearches workload={{ kind: "agent", id: searchesOf }} name={names.agent(searchesOf)} onClose={() => setSearchesOf(null)} />}
       {act && connected && <ChangeDialog key={JSON.stringify([act.what, "agent" in act ? act.agent : "grant" in act ? [act.grant.agent, act.grant.store] : act.store.id])} act={act} data={data} busy={busy} onConfirm={send} onClose={() => !busy && setAct(null)} />}
     </div>
   );

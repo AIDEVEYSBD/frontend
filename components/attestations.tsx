@@ -15,13 +15,15 @@ import { GroupHeader } from "./page-tabs";
 import { DrillModal } from "./drill";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
-import { api, errorText } from "@/lib/api/client";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import type { AgentSummary } from "@/lib/api/l2";
+import { AgentsNote } from "./access/agent-pick";
 import { attestAgent, listAttestations, listStandings, type Attestation, type AttestationList, type Standing, type Standings } from "@/lib/api/l9";
 import { attestationLine, deployedNote, diffLine, dueLine, mayAttest, ownerLine, standingState } from "@/lib/attestations";
 import { whenText } from "@/lib/lifecycle";
 import { isPlatformAdmin } from "@/lib/permissions";
 import { diffSections, type VersionView } from "@/lib/versions";
+import { readAgents, readVersions, type Read } from "@/lib/api/access-ui";
+import { ReadNote } from "./access/parts";
 
 /**
  * Owner attestations (phase 8). An agent's owner says, on the record, that it
@@ -164,21 +166,16 @@ function versionChoices(versions: VersionView[]): { value: string; label: string
 /** The owner's word, as a dialog: a statement about one version. */
 function AttestDialog({ agent, list, onClose, onDone }: { agent: string; list: AttestationList; onClose: () => void; onDone: (a: Attestation) => void }) {
   const { session } = useSession();
-  const [versions, setVersions] = useState<VersionView[]>([]);
+  /** The agent's versions to attest; the router's 404 (I-05 unmounts `agents.py`) reads as not available, Attest stays off. */
+  const [versionsRead, setVersionsRead] = useState<Read<VersionView[]> | null>(null);
+  const versions = useMemo(() => (versionsRead?.state === "ok" ? versionsRead.data : []), [versionsRead]);
   const [digest, setDigest] = useState("");
   const [statement, setStatement] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     let stop = false;
-    api
-      .GET("/api/agents/{agent}/versions", { params: { path: { agent } } })
-      .then(({ data, error: err, response }) => {
-        if (stop) return;
-        if (!data) return setError(errorText(err, response));
-        setVersions(data.versions);
-      })
-      .catch((e: Error) => !stop && setError(e.message));
+    readVersions(agent).then((r) => !stop && setVersionsRead(r));
     return () => {
       stop = true;
     };
@@ -208,6 +205,7 @@ function AttestDialog({ agent, list, onClose, onDone }: { agent: string; list: A
         <Field label="Version">
           <Pick value={chosen} onChange={setDigest} options={choices} disabled={!choices.length} />
         </Field>
+        <ReadNote read={versionsRead} />
         <Field label="Statement" hint="what you are attesting to; it stays on the record">
           <Textarea rows={3} value={statement} onChange={setStatement} disabled={!may} placeholder="It still does what was approved" />
         </Field>
@@ -296,9 +294,9 @@ function AttestationsPage() {
     if (deep) router.replace("/attestations", { scroll: false });
   };
   const [standings, setStandings] = useState<Standings | null>(null);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
-  const [agentsError, setAgentsError] = useState("");
+  /** The saved agents; a failure (or the router's 404 once I-05 unmounts `agents.py`) is said under the pick, never an empty list. */
+  const [agentsRead, setAgentsRead] = useState<Read<AgentSummary[]> | null>(null);
+  const agents = agentsRead?.state === "ok" ? agentsRead.data : [];
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(() => {
@@ -311,15 +309,11 @@ function AttestationsPage() {
   }, []);
   useEffect(() => soon(load), [load]);
   useEffect(() => {
-    listAgents()
-      .then((a) => {
-        setAgents(a);
-        setAgentsError("");
-      })
-      .catch((e) => {
-        setAgents([]);
-        setAgentsError((e as Error).message);
-      });
+    let stop = false;
+    readAgents().then((r) => !stop && setAgentsRead(r));
+    return () => {
+      stop = true;
+    };
   }, []);
   const rows = (standings?.agents ?? []).filter((r) => !overdueOnly || r.overdue);
   const never = (standings?.agents ?? []).filter((r) => !r.last).length;
@@ -364,9 +358,10 @@ function AttestationsPage() {
         )}
       </Section>
       <div className="w-full max-w-sm">
-        <Field label="An agent" hint="any saved agent, deployed or not" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-          <Pick value={agent} onChange={setPicked} options={[{ value: "", label: "Pick one" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
+        <Field label="An agent" hint="any saved agent, deployed or not">
+          <Pick value={agent} onChange={setPicked} disabled={agentsRead?.state === "unavailable"} options={[{ value: "", label: "Pick one" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
         </Field>
+        <AgentsNote read={agentsRead} />
       </div>
       {agent && (
         <DrillModal key={agent} title={agent} subtitle={standing ? [standingState(standing).label, standing.deployed ? `production runs version ${standing.deployed.version ?? "?"}` : ""].filter(Boolean).join(" · ") : "Owner attestations"} size="lg" onClose={closeAgent}>

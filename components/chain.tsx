@@ -1,4 +1,5 @@
 "use client";
+import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
 import { Failure } from "./pending";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -7,13 +8,12 @@ import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input } from "./forms";
-import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { DrillLink, useDrill } from "./drill";
 import { soon } from "@/lib/soon";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import { AgentPick } from "./access/agent-pick";
 import { getRetention, verifyLedger, verifyRun, type ChainReading, type LedgerBreak, type LedgerRow, type LedgerVerification, type RetentionView, type RunVerification } from "@/lib/api/assurance";
 import { CHAIN_META, ledgerHeadline, ledgerNotes, verifyLine } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
@@ -69,13 +69,13 @@ export function RunChain({ run, tick = 0, ledger = true }: { run: string; tick?:
         setError("");
       })
       .catch((e) => {
-        if (!stop) setError((e as Error).message);
+        if (!stop) setError(failureText(e, "GET", "/api/runs/{run_id}/verify"));
       });
     return () => {
       stop = true;
     };
   }, [run, tick]);
-  if (error) return <Failure inline what="The chain could not be read" message={error} />;
+  if (error) return <FailureOrUnserved inline what="The chain could not be read" message={error} />;
   return reading ? <RunChainView reading={reading} ledger={ledger} /> : null;
 }
 
@@ -329,9 +329,6 @@ const iso = (local: string): string | undefined => (local && !Number.isNaN(Date.
 
 function LedgerPage() {
   const params = useSearchParams();
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
-  const [agentsError, setAgentsError] = useState("");
   const [agent, setAgent] = useState(params.get("agent") ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -348,20 +345,11 @@ function LedgerPage() {
         setLedger(l);
         setError("");
       })
-      .catch((e) => setError((e as Error).message))
+      .catch((e) => setError(failureText(e, "GET", "/api/ledger/verify")))
       .finally(() => setBusy(false));
   }, [agent, from, to]);
   useEffect(() => soon(walk), [walk]);
   useEffect(() => {
-    listAgents()
-      .then((a) => {
-        setAgents(a);
-        setAgentsError("");
-      })
-      .catch((e) => {
-        setAgents([]);
-        setAgentsError((e as Error).message);
-      });
     getRetention()
       .then(setRetention)
       .catch((e) => {
@@ -379,11 +367,11 @@ function LedgerPage() {
       <GroupHeader group="assurance" tab="ledger">
         Checks every run&rsquo;s hash chain and the audit trail.
       </GroupHeader>
-      {error && (
+      {error && (isNotServed(error) ? <FailureOrUnserved what="The record" message={error} /> : (
         <Banner tone="err" title="Could not check the record">
           {error}
         </Banner>
-      )}
+      ))}
       {head && (
         <Banner tone={head.tone} title={head.title}>
           {head.line}
@@ -391,9 +379,7 @@ function LedgerPage() {
       )}
       <Section title="Runs" hue="ledger" action={<Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={walk}>Check again</Button>}>
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-            <Pick value={agent} onChange={setAgent} options={[{ value: "", label: "The whole estate" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
-          </Field>
+          <AgentPick value={agent} onChange={setAgent} all="The whole estate" />
           <Field label="From" hint="runs created at or after it">
             <Input type="datetime-local" value={from} onChange={setFrom} />
           </Field>

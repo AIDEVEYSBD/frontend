@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, isAbort } from "@/lib/api/shell";
+import { ApiError, asApiError, isAbort } from "@/lib/api/shell";
 
 /**
  * A change a person makes from a modal dialog (approve, revoke, save), as the dialog holds it.
@@ -21,11 +21,6 @@ export interface Mutation<A, R> {
   error: ApiError | null;
   /** Clear a shown failure (the dialog was closed or its fields changed). */
   reset: () => void;
-}
-
-function asApiError(e: unknown): ApiError {
-  if (e instanceof ApiError) return e;
-  return new ApiError({ status: 0, method: "", path: "", text: `The change could not be made (${(e as Error)?.message || "unknown"}).`, unavailable: false });
 }
 
 export function useMutation<A, R>(send: (args: A) => Promise<R>): Mutation<A, R> {

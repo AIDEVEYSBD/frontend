@@ -1,7 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { errorText } from "@/lib/api/client";
+import { ApiError, getJson, isAbort } from "@/lib/api/http";
+import { UnavailableBlock } from "./shell/states";
+import { WithheldLine, isWithheld, withheldIn } from "./access/withheld";
 import { PageHeader } from "./section";
 import { Skeleton } from "./loaders";
 import { Button, Mono, Status, TableScroll, type Tone } from "./ui";
@@ -40,7 +42,8 @@ interface Entry {
   actor: string;
   starter: string;
   title: string;
-  detail: string;
+  /** Content: `{"withheld": "needs replay.read"}` when the reader lacks `replay.read` (contracts/16 section 8). */
+  detail: string | { withheld: string };
   tool: string;
   model: string;
   cost_usd: number | null;
@@ -60,6 +63,8 @@ interface ExplorePage {
   visible: string;
   not_included: { what: string; why: string }[];
   basis: string;
+  /** The list was cut to what the reader may see (contracts/16 section 6); absent from a service that does not scope it. */
+  scoped?: boolean;
 }
 
 /* ═══════════════════ words ═══════════════════ */
@@ -115,13 +120,13 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-di
 /* ═══════════════════ the query ═══════════════════ */
 
 /** The kinds read: the address's own, else the view's preset (none for everything). */
-function kindsOf(address: Address, view: ViewId): string[] {
+function kindsOf(address: Pick<Address, "all">, view: ViewId): string[] {
   const asked = address.all("kind");
   return asked.length ? asked : VIEWS.find((v) => v.id === view)!.kinds;
 }
 
 /** The address as the platform's query: the same parameter names, several values joined by commas. */
-function queryOf(address: Address, view: ViewId, win: Win): URLSearchParams {
+export function queryOf(address: Pick<Address, "all" | "one" | "span">, view: ViewId, win: Win): URLSearchParams {
   const q = new URLSearchParams();
   if (address.span) {
     q.set("from", new Date(address.span.from).toISOString());
@@ -137,38 +142,51 @@ function queryOf(address: Address, view: ViewId, win: Win): URLSearchParams {
   return q;
 }
 
-async function readPage(query: URLSearchParams, before: string | null): Promise<ExplorePage> {
+/** One page of `GET /api/explore`, through the shell's client (shared, cancelled with the page). */
+export async function readPage(query: URLSearchParams, before: string | null): Promise<ExplorePage> {
   const q = new URLSearchParams(query);
   if (before) q.set("before", before);
-  let res: Response;
-  try {
-    res = await fetch(`/api/explore?${q.toString()}`, { cache: "no-store" });
-  } catch (e) {
-    throw new Error(`the backend did not answer GET /api/explore (${(e as Error).message})`);
-  }
-  const body = (await res.json().catch(() => null)) as (ExplorePage & { error?: string }) | null;
-  if (!res.ok || !body || !Array.isArray(body.entries)) throw new Error(errorText(body, res, "GET", "/api/explore"));
-  return body;
+  return getJson<ExplorePage>(`/api/explore?${q.toString()}`, {
+    read: (b) => {
+      if (!b || typeof b !== "object" || !Array.isArray((b as ExplorePage).entries)) throw new Error("GET /api/explore answered without its entries list");
+      return b as ExplorePage;
+    },
+  });
+}
+
+/** A failure as the page holds it: the shell's ApiError, or a reader's own error turned into one. */
+function failureOf(e: unknown): ApiError {
+  return e instanceof ApiError ? e : new ApiError({ status: 0, method: "GET", path: "/api/explore", text: (e as Error)?.message || String(e), unavailable: false });
+}
+
+/** The page's title: Activity, or Security events on that view (api/console-ia.md section 1, row 4). */
+export function exploreTitle(view: ViewId): string {
+  return view === "security" ? "Security events" : "Activity";
+}
+
+/** "There are none": the reader's own cut says "None you can see" (contracts/16 section 6), else nothing matched. */
+export function emptyLine(page: Pick<ExplorePage, "scoped">): string {
+  return page.scoped ? "None you can see." : "Nothing recorded matches these filters.";
 }
 
 /** The pages read so far for one query: the first page again on "Read again" and whenever the query changes, the next one on "Show more". */
 function usePages(query: string, tick: number) {
-  const [state, setState] = useState<{ of: string; first: ExplorePage | null; rows: Entry[]; next: string | null; error: string; loading: boolean }>({
+  const [state, setState] = useState<{ of: string; first: ExplorePage | null; rows: Entry[]; next: string | null; error: ApiError | null; loading: boolean }>({
     of: "",
     first: null,
     rows: [],
     next: null,
-    error: "",
+    error: null,
     loading: true,
   });
   const asked = useRef("");
   useEffect(() => {
     const mark = `${query}#${tick}`;
     asked.current = mark;
-    setState((s) => ({ ...s, loading: true, error: "" }));
+    setState((s) => ({ ...s, loading: true, error: null }));
     readPage(new URLSearchParams(query), null).then(
-      (page) => asked.current === mark && setState({ of: query, first: page, rows: page.entries, next: page.next, error: "", loading: false }),
-      (e) => asked.current === mark && setState((s) => ({ ...s, of: query, first: s.of === query ? s.first : null, rows: s.of === query ? s.rows : [], error: (e as Error).message, loading: false })),
+      (page) => asked.current === mark && setState({ of: query, first: page, rows: page.entries, next: page.next, error: null, loading: false }),
+      (e) => !isAbort(e) && asked.current === mark && setState((s) => ({ ...s, of: query, first: s.of === query ? s.first : null, rows: s.of === query ? s.rows : [], error: failureOf(e), loading: false })),
     );
   }, [query, tick]);
   const more = useCallback(async () => {
@@ -177,9 +195,9 @@ function usePages(query: string, tick: number) {
     setState((s) => ({ ...s, loading: true }));
     try {
       const page = await readPage(new URLSearchParams(query), state.next);
-      if (asked.current === mark) setState((s) => ({ ...s, rows: [...s.rows, ...page.entries], next: page.next, loading: false, error: "" }));
+      if (asked.current === mark) setState((s) => ({ ...s, rows: [...s.rows, ...page.entries], next: page.next, loading: false, error: null }));
     } catch (e) {
-      if (asked.current === mark) setState((s) => ({ ...s, loading: false, error: (e as Error).message }));
+      if (!isAbort(e) && asked.current === mark) setState((s) => ({ ...s, loading: false, error: failureOf(e) }));
     }
   }, [query, state.next]);
   return { ...state, more };
@@ -246,7 +264,7 @@ function Explore() {
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
       <PageHeader
-        title="Explore"
+        title={exploreTitle(view)}
         action={
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] text-faint">{address.span ? "Window: the span dragged on the timeline" : "Window"}</span>
@@ -262,7 +280,7 @@ function Explore() {
 
       <ViewSwitch value={view} onChange={address.go} />
 
-      {error && <ErrorLine what={first ? "Explore stopped answering" : "Explore could not be read"} message={error} />}
+      {error?.unavailable ? <UnavailableBlock error={error} what="Activity" /> : error && <ErrorLine what={first ? "Activity stopped answering" : "Activity could not be read"} message={error.text} />}
 
       {!first && !error && (
         <Card title="Entries" meta="reading…">
@@ -295,7 +313,7 @@ function Explore() {
               .join(" · ")}
           >
             {rows.length === 0 ? (
-              <p className="px-4 py-6 text-[12px] text-faint">{first.total === 0 ? "Nothing recorded matches these filters." : "Reading…"}</p>
+              <p className="px-4 py-6 text-[12px] text-faint">{first.total === 0 ? emptyLine(first) : "Reading…"}</p>
             ) : (
               <TableScroll stack stickyFirst className="af-list af-list-tall">
                 <table className="w-full min-w-[740px] border-collapse text-[11.5px]">
@@ -352,8 +370,10 @@ function rowClick(ev: React.MouseEvent): boolean {
 }
 
 /** One entry in full, from the row the page holds: every field the platform answered, "—" where it answered none. */
-function EntryDetail({ e }: { e: Entry }) {
-  const cost = e.cost_usd !== null ? fmtMoney(e.cost_usd) : e.unpriced ? <span className="text-warn">no price set</span> : "—";
+export function EntryDetail({ e }: { e: Entry }) {
+  const cost = e.cost_usd !== null ? fmtMoney(e.cost_usd) : e.unpriced ? <span className="text-warn">no price set</span> : "unknown";
+  const withheld = withheldIn(e);
+  const detail = isWithheld(e.detail) ? "" : e.detail;
   const facts: [string, React.ReactNode][] = [
     ["When", new Date(e.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" })],
     ["Kind", <span key="k" className="inline-flex items-center gap-2"><Status tone={KIND_TONE[e.kind] ?? "neutral"}>{KIND_WORD[e.kind] ?? e.kind}</Status>{e.entry_kind && e.entry_kind !== e.kind && <Mono className="text-[10.5px] text-faint">{e.entry_kind}</Mono>}</span>],
@@ -382,9 +402,10 @@ function EntryDetail({ e }: { e: Entry }) {
   return (
     <div className="flex flex-col gap-4 p-4">
       {/* The title is the modal's; the detail, clamped to two lines in the row, is read here in full. */}
-      {(e.detail || e.tainted) && (
+      {withheld && <WithheldLine />}
+      {(detail || e.tainted) && (
         <div className="flex flex-col gap-1">
-          {e.detail && <p className="text-[12px] leading-[1.55] break-words whitespace-pre-wrap text-mist">{e.detail}</p>}
+          {detail && <p className="text-[12px] leading-[1.55] break-words whitespace-pre-wrap text-mist">{detail}</p>}
           {e.tainted && <p className="text-[11.5px] text-warn">Derived from untrusted content.</p>}
         </div>
       )}
@@ -400,8 +421,10 @@ function EntryDetail({ e }: { e: Entry }) {
   );
 }
 
-function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
-  const what = e.tool || e.model ? `${e.title}${e.detail ? ` — ${e.detail}` : ""}` : e.detail ? `${e.title} — ${e.detail}` : e.title;
+export function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
+  const withheld = withheldIn(e);
+  const detail = isWithheld(e.detail) ? "" : e.detail;
+  const what = detail ? `${e.title} — ${detail}` : e.title;
   const figures = [e.ms !== null ? fmtMs(e.ms) : "", e.cost_usd !== null ? fmtMoney(e.cost_usd) : e.unpriced ? "no price set" : ""].filter(Boolean).join(" · ");
   const who = e.actor || e.starter;
   return (
@@ -435,6 +458,7 @@ function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
         <span className="line-clamp-2 text-mist" title={what}>
           {what}
         </span>
+        {withheld && <WithheldLine compact />}
         {figures && <span className="text-[10.5px] text-faint">{figures}</span>}
         {e.tainted && <span className="ml-1 text-[10.5px] text-warn">derived from untrusted content</span>}
       </td>
@@ -449,6 +473,8 @@ function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
     </tr>
   );
 }
+
+export type { Entry, ExplorePage };
 
 export function ExploreView() {
   return (

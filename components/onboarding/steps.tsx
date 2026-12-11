@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
 import { Pick } from "../select";
@@ -9,9 +9,9 @@ import { TIER_CHOICES } from "../use-cases-dialog";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
-import { agentId, ceilingOf, NEW_USE_CASE, presetHint, unpriced, type Draft, type GateAt, type Kind, type ScreeningMode } from "@/components/onboarding/logic";
-import { planBundle, type BundleSupport, type Preset, type Read, type Tool } from "@/lib/api/onboarding";
-import type { CatalogueModel, Person, UseCaseChoice } from "@/components/onboarding/logic";
+import { agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
+import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
+import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
 
 /** Everything the steps offer, each read on its own: null while it is being read. */
 export interface Choices {
@@ -20,10 +20,14 @@ export interface Choices {
   tools: Read<Tool[]> | null;
   presets: Read<Preset[]> | null;
   stores: Read<string[]> | null;
-  secondPerson: Read<boolean> | null;
-  people: Read<Person[]> | null;
+  /** The deployment's `application_approval` control: what a new application's key may do before approval. */
+  appApproval: Read<"record" | "enforce" | null> | null;
   /** What the service's onboarding bundle takes; undefined while it is asked. */
   bundle: BundleSupport | undefined;
+  /** The workload issuers registered at Access, which a worker identity names. */
+  issuers: Read<WorkloadIssuer[]> | null;
+  /** Whether the service takes an application's approval threshold: "checking", the answer, or undefined when not asked. */
+  appGateAt?: GateAtSupport | "checking";
 }
 
 export interface StepProps {
@@ -32,7 +36,12 @@ export interface StepProps {
   choices: Choices;
   /** The person tried to go on: fields that still need an answer are marked. */
   tried: boolean;
+  /** The person may not submit (no `configure`): every control is shown disabled, the steps can still be read. */
+  readOnly?: boolean;
 }
+
+/** The one line a person without `configure` reads above every step. */
+export const READ_ONLY_LINE = "Read only: submitting needs the configure permission, so every field is disabled.";
 
 /** A read still in flight, failed, or answered: the child renders only the answer. */
 function Loaded<T>({ read, what, children }: { read: Read<T> | null; what: string; children: (value: T) => ReactNode }) {
@@ -59,7 +68,7 @@ interface Card<T extends string> {
  * A radio group drawn as cards: selected is filled, never transparent. One tab stop (the selected card); the arrow
  * keys move the choice to the next card that can be picked, as a radio group does.
  */
-function RadioCards<T extends string>({ label, value, onPick, cards }: { label: string; value: T; onPick: (v: T) => void; cards: Card<T>[] }) {
+function RadioCards<T extends string>({ label, value, onPick, cards, readOnly = false }: { label: string; value: T; onPick: (v: T) => void; cards: Card<T>[]; readOnly?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (e: KeyboardEvent, from: number) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -67,7 +76,7 @@ function RadioCards<T extends string>({ label, value, onPick, cards }: { label: 
     e.preventDefault();
     for (let i = 1; i <= cards.length; i++) {
       const at = (from + step * i + cards.length * i) % cards.length;
-      if (!cards[at].disabled) {
+      if (!cards[at].disabled && !readOnly) {
         onPick(cards[at].value);
         refs.current[at]?.focus();
         return;
@@ -75,7 +84,7 @@ function RadioCards<T extends string>({ label, value, onPick, cards }: { label: 
     }
   };
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-3 md:grid-cols-2">
+    <div role="radiogroup" aria-label={label} aria-readonly={readOnly || undefined} className="grid gap-3 md:grid-cols-2">
       {cards.map((c, i) => {
         const on = c.value === value;
         return (
@@ -88,7 +97,7 @@ function RadioCards<T extends string>({ label, value, onPick, cards }: { label: 
             role="radio"
             aria-checked={on}
             tabIndex={on ? 0 : -1}
-            disabled={c.disabled}
+            disabled={readOnly || c.disabled}
             title={c.why}
             onClick={() => onPick(c.value)}
             onKeyDown={(e) => move(e, i)}
@@ -107,10 +116,11 @@ function RadioCards<T extends string>({ label, value, onPick, cards }: { label: 
 
 /* ═══════════════════ 1 what ═══════════════════ */
 
-export function WhatStep({ draft, set }: StepProps) {
+export function WhatStep({ draft, set, readOnly }: StepProps) {
   return (
     <div className="flex flex-col gap-3">
       <RadioCards<Kind>
+        readOnly={readOnly}
         label="What you are onboarding"
         value={draft.kind}
         onPick={(kind) => set({ kind })}
@@ -126,19 +136,37 @@ export function WhatStep({ draft, set }: StepProps) {
 
 /* ═══════════════════ 2 identity ═══════════════════ */
 
-export function IdentityStep({ draft, set, choices }: StepProps) {
+const TIERS: { value: RiskTier; label: string }[] = [
+  { value: "unset", label: "Not set" },
+  { value: "high", label: "High risk" },
+  { value: "low", label: "Low risk" },
+];
+const ENVIRONMENTS: { value: Environment; label: string }[] = [
+  { value: "high", label: "High-risk environment" },
+  { value: "low", label: "Low-risk environment" },
+];
+
+/** Why no worker identity can be added now, in one line; "" when one can. */
+function noWorkers(read: Read<WorkloadIssuer[]> | null): string {
+  if (!read) return "Reading the workload issuers registered at Access…";
+  if (read.value === null) return `The workload issuers registered at Access could not be read, so no worker can be named: ${read.error}`;
+  return read.value.length ? "" : "No workload issuer is registered at Access; a worker's token must come from one, so register it there first.";
+}
+
+export function IdentityStep({ draft, set, choices, readOnly = false }: StepProps) {
   const frameworks = draft.connect === "sdk" ? FRAMEWORKS.filter((f) => !f.a2aOnly) : FRAMEWORKS;
-  const bundle = choices.bundle;
-  /** Scopes are a bundle field: without the bundle, the field says why it cannot be set (an empty field is still submitted). */
-  const scopesOff = bundle && !bundle.served ? bundle.reason : "";
+  const off = readOnly;
+  const setIssuer = (uid: string | undefined, patch: Partial<Draft["issuers"][number]>) => set({ issuers: draft.issuers.map((x) => (x.uid === uid ? { ...x, ...patch } : x)) });
+  const issuers = choices.issuers?.value ?? [];
+  const blocked = noWorkers(choices.issuers);
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Field label="Name" htmlFor="ob-name">
-        <Input id="ob-name" value={draft.name} onChange={(v) => set({ name: v })} autoComplete="off" />
+        <Input id="ob-name" value={draft.name} onChange={(v) => set({ name: v })} autoComplete="off" disabled={off} />
       </Field>
       {draft.kind === "agent" ? (
         <Field label="Id" htmlFor="ob-id" hint="Taken from the name unless you type one; it never changes.">
-          <Input id="ob-id" value={draft.id} onChange={(v) => set({ id: v })} placeholder={agentId(draft) || "from the name"} mono autoComplete="off" />
+          <Input id="ob-id" value={draft.id} onChange={(v) => set({ id: v })} placeholder={agentId(draft) || "from the name"} mono autoComplete="off" disabled={off} />
         </Field>
       ) : (
         <Field label="Id" hint="The service gives an application its id when it is registered.">
@@ -146,21 +174,16 @@ export function IdentityStep({ draft, set, choices }: StepProps) {
         </Field>
       )}
       <Field label="Owner" htmlFor="ob-owner" hint="The person who answers for it; also the use case's owner.">
-        <Input id="ob-owner" value={draft.owner} onChange={(v) => set({ owner: v })} autoComplete="off" />
+        <Input id="ob-owner" value={draft.owner} onChange={(v) => set({ owner: v })} autoComplete="off" disabled={off} />
       </Field>
       {draft.kind === "agent" && (
         <Field label="Team (optional)" htmlFor="ob-team">
-          <Input id="ob-team" value={draft.team} onChange={(v) => set({ team: v })} autoComplete="off" />
+          <Input id="ob-team" value={draft.team} onChange={(v) => set({ team: v })} autoComplete="off" disabled={off} />
         </Field>
       )}
       <div className="md:col-span-2">
-        <Field
-          label="Scopes (optional)"
-          htmlFor="ob-scopes"
-          hint={scopesOff && !draft.scopes.trim() ? `Scopes are ${scopesOff}.` : "type:value, e.g. business_unit:motion region:eu; with none, only global grants see it."}
-          error={scopesOff && draft.scopes.trim() ? `Scopes are ${scopesOff}; clear them to submit.` : undefined}
-        >
-          <Input id="ob-scopes" value={draft.scopes} onChange={(v) => set({ scopes: v })} disabled={Boolean(scopesOff) && !draft.scopes.trim()} mono autoComplete="off" />
+        <Field label="Scopes (optional)" htmlFor="ob-scopes" hint="type:value, e.g. business_unit:motion region:eu; with none, only global grants see it.">
+          <Input id="ob-scopes" value={draft.scopes} onChange={(v) => set({ scopes: v })} disabled={off} mono autoComplete="off" />
         </Field>
       </div>
       {draft.kind === "agent" && (
@@ -170,36 +193,97 @@ export function IdentityStep({ draft, set, choices }: StepProps) {
               size="md"
               aria-label="Connects through"
               value={draft.connect}
+              disabled={off}
               onChange={(v) => set({ connect: v, framework: v === "sdk" && FRAMEWORKS.find((f) => f.id === draft.framework)?.a2aOnly ? "langgraph" : draft.framework })}
               options={(["sdk", "a2a"] as AttachMode[]).map((m) => ({ value: m, label: MODE_META[m].label }))}
             />
           </Field>
           <Field label="Framework">
-            <Pick size="md" aria-label="Framework" value={draft.framework} onChange={(v) => set({ framework: v })} options={frameworks.map((f) => ({ value: f.id, label: f.label }))} />
+            <Pick size="md" aria-label="Framework" value={draft.framework} onChange={(v) => set({ framework: v })} options={frameworks.map((f) => ({ value: f.id, label: f.label }))} disabled={off} />
           </Field>
           {draft.connect === "sdk" ? (
             <Field label="SDK language">
-              <Pick size="md" aria-label="SDK language" value={draft.language} onChange={(v) => set({ language: v })} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} />
+              <Pick size="md" aria-label="SDK language" value={draft.language} onChange={(v) => set({ language: v })} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} disabled={off} />
             </Field>
           ) : (
             <Field label="Agent card URL (optional)" htmlFor="ob-card">
-              <Input id="ob-card" value={draft.cardUrl} onChange={(v) => set({ cardUrl: v })} placeholder="https://…/.well-known/agent-card.json" mono />
+              <Input id="ob-card" value={draft.cardUrl} onChange={(v) => set({ cardUrl: v })} placeholder="https://…/.well-known/agent-card.json" mono disabled={off} />
             </Field>
           )}
         </>
       )}
-      {bundle?.riskTier && (
-        <p className="text-[11.5px] text-faint md:col-span-2" title={bundle.riskTier}>
-          Risk tier: {offLine(bundle, bundle.riskTier)}.
-        </p>
-      )}
+      <div className="flex flex-col gap-3 border-t border-line pt-4 md:col-span-2" data-part="placement">
+        <span className="text-[12.5px] font-semibold text-fg">Placement</span>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Risk tier" hint="High runs only on the high-risk replicas; changing it later needs a new approval.">
+            <Pick<RiskTier> size="md" aria-label="Risk tier" value={draft.riskTier} onChange={(v) => set({ riskTier: v })} options={TIERS} disabled={off} />
+          </Field>
+          <Field label="Allowed environments" hint="None ticked: any. Checked on calls that carry a platform token; a key's environment is not verified.">
+            <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1">
+              {ENVIRONMENTS.map((e) => (
+                <Checkbox
+                  key={e.value}
+                  label={e.label}
+                  checked={draft.environments.includes(e.value)}
+                  disabled={off}
+                  onChange={() => set({ environments: draft.environments.includes(e.value) ? draft.environments.filter((x) => x !== e.value) : [...draft.environments, e.value] })}
+                />
+              ))}
+            </div>
+          </Field>
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-medium text-fg">Worker identities (optional)</span>
+            <span className="text-[11.5px] text-faint">one per worker; none means it calls with its key</span>
+            <span className="grow" />
+            <Button size="sm" variant="solid" tone="neutral" disabled={off || Boolean(blocked)} onClick={() => set({ issuers: [...draft.issuers, { uid: newUid(), issuer: issuers.length === 1 ? issuers[0].id : "", subject: "", label: "", environment: "" }] })}>
+              Add a worker
+            </Button>
+          </div>
+          {blocked && !off && <p className="text-[12px] text-dim">{blocked}</p>}
+          {draft.issuers.map((x, i) => (
+            <div key={x.uid ?? `worker-${i}`} className="grid gap-3 rounded-md border border-line bg-canvas px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+              <Field label={`Worker ${i + 1}: issuer`}>
+                <Pick
+                  size="md"
+                  aria-label={`Worker ${i + 1} issuer`}
+                  value={x.issuer}
+                  onChange={(v) => setIssuer(x.uid, { issuer: v })}
+                  options={[{ value: "", label: "Pick an issuer" }, ...issuers.map((s) => ({ value: s.id, label: s.name })), ...(x.issuer && !issuers.some((s) => s.id === x.issuer) ? [{ value: x.issuer, label: `${x.issuer} (not registered)` }] : [])]}
+                  disabled={off}
+                />
+              </Field>
+              <Field label="Token subject" htmlFor={`ob-iss-${i}`}>
+                <Input id={`ob-iss-${i}`} value={x.subject} onChange={(v) => setIssuer(x.uid, { subject: v })} mono autoComplete="off" disabled={off} placeholder="system:serviceaccount:team:worker" />
+              </Field>
+              <Field label="Label" htmlFor={`ob-iss-label-${i}`}>
+                <Input id={`ob-iss-label-${i}`} value={x.label} onChange={(v) => setIssuer(x.uid, { label: v })} autoComplete="off" disabled={off} />
+              </Field>
+              <Field label="Issued in">
+                <Pick<"" | Environment>
+                  size="md"
+                  aria-label={`Worker ${i + 1} environment`}
+                  value={x.environment}
+                  onChange={(v) => setIssuer(x.uid, { environment: v })}
+                  options={[{ value: "", label: "any (not verified)" }, { value: "high", label: "high-risk" }, { value: "low", label: "low-risk" }]}
+                  disabled={off}
+                />
+              </Field>
+              <Button size="sm" variant="solid" tone="err" disabled={off} onClick={() => set({ issuers: draft.issuers.filter((y) => y.uid !== x.uid) })}>
+                Remove worker
+              </Button>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
 
 /* ═══════════════════ 3 use case ═══════════════════ */
 
-export function UseCaseStep({ draft, set, choices, tried }: StepProps) {
+export function UseCaseStep({ draft, set, choices, tried, readOnly = false }: StepProps) {
   // A registered use case is offered only when the service's own dry run takes one by id; else its sentence says why.
   const joinOff = choices.bundle === undefined ? "being checked" : choices.bundle.join;
   return (
@@ -211,6 +295,7 @@ export function UseCaseStep({ draft, set, choices, tried }: StepProps) {
               size="md"
               aria-label="Use case"
               value={draft.useCase}
+              disabled={readOnly}
               onChange={(v) => {
                 const u = cases.find((c) => c.id === v);
                 set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy } : {}) });
@@ -227,18 +312,18 @@ export function UseCaseStep({ draft, set, choices, tried }: StepProps) {
         <>
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Use case name" htmlFor="ob-uc" hint="Left blank, it takes the workload's name.">
-              <Input id="ob-uc" value={draft.useCaseName} onChange={(v) => set({ useCaseName: v })} placeholder={draft.name || ""} autoComplete="off" />
+              <Input id="ob-uc" value={draft.useCaseName} onChange={(v) => set({ useCaseName: v })} placeholder={draft.name || ""} autoComplete="off" disabled={readOnly} />
             </Field>
             <Field label="Data-class ceiling" hint="The most sensitive data it handles; models must be cleared for it.">
-              <Pick<DataClass> size="md" aria-label="Data-class ceiling" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} />
+              <Pick<DataClass> size="md" aria-label="Data-class ceiling" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
             </Field>
             <div className="md:col-span-2">
               <Field label="Autonomy level" hint={TIER_CHOICES.find((t) => t.value === draft.autonomy)?.means || "How much it may do without a person."}>
-                <Pick size="md" aria-label="Autonomy level" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} />
+                <Pick size="md" aria-label="Autonomy level" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={readOnly} />
               </Field>
             </div>
           </div>
-          <GatesEditor gates={draft.gates} onChange={(gates) => set({ gates })} showErrors={tried} />
+          <GatesEditor gates={draft.gates} onChange={(gates) => set({ gates })} showErrors={tried} disabled={readOnly} />
         </>
       ) : (
         <p className="text-[12px] text-dim">
@@ -253,7 +338,7 @@ export function UseCaseStep({ draft, set, choices, tried }: StepProps) {
 
 const price = (m: CatalogueModel) => (m.price_in === null || m.price_out === null ? "no price set" : `$${m.price_in} in · $${m.price_out} out per million tokens`);
 
-export function ModelsStep({ draft, set, choices }: StepProps) {
+export function ModelsStep({ draft, set, choices, readOnly = false }: StepProps) {
   // A fallback is one of the agent's other models: dropping a model or making it the default takes it out of the fallbacks.
   const toggle = (id: string) =>
     draft.models.includes(id) ? set({ models: draft.models.filter((x) => x !== id), fallbacks: draft.fallbacks.filter((x) => x !== id) }) : set({ models: [...draft.models, id] });
@@ -273,9 +358,11 @@ export function ModelsStep({ draft, set, choices }: StepProps) {
               {models.map((m) => {
                 const at = draft.models.indexOf(m.id);
                 const cleared = m.cleared_for.includes(draft.ceiling);
+                // A model the service would refuse by name is shown disabled with its reason (it can still be dropped if picked).
+                const refused = Boolean(m.withdrawn);
                 return (
                   <div key={m.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                    <Checkbox checked={at >= 0} onChange={() => toggle(m.id)} disabled={!cleared && at < 0} aria-label={`Allow ${m.label}`} />
+                    <Checkbox checked={at >= 0} onChange={() => toggle(m.id)} disabled={readOnly || ((!cleared || refused) && at < 0)} aria-label={`Allow ${m.label}`} />
                     <span className="flex min-w-0 grow flex-col">
                       <span className="text-[12.5px] text-fg">
                         {m.label}
@@ -284,17 +371,18 @@ export function ModelsStep({ draft, set, choices }: StepProps) {
                       </span>
                       <span className="text-[11px] text-faint">
                         cleared for {m.cleared_for.join(", ") || "nothing"}
-                        {!cleared && <span className="text-warn"> · not cleared for {draft.ceiling}</span>} · {price(m)}
+                        {!cleared && <span className="text-warn"> · not cleared for {draft.ceiling}</span>}
+                        {refused && <span className="text-err"> · refused by the service: {m.withdrawn}</span>} · {price(m)}
                       </span>
                     </span>
                     {at > 0 && draft.kind === "agent" && (
                       <span className="flex items-center gap-2 text-[12px] text-mist">
-                        <Checkbox checked={draft.fallbacks.includes(m.id)} onChange={() => fallback(m.id)} aria-label={`Fall back to ${m.label}`} />
+                        <Checkbox checked={draft.fallbacks.includes(m.id)} onChange={() => fallback(m.id)} aria-label={`Fall back to ${m.label}`} disabled={readOnly} />
                         {draft.fallbacks.includes(m.id) ? `fallback ${draft.fallbacks.indexOf(m.id) + 1}` : "fallback"}
                       </span>
                     )}
                     {at > 0 && (
-                      <Button size="sm" variant="solid" tone="neutral" onClick={() => first(m.id)}>
+                      <Button size="sm" variant="solid" tone="neutral" onClick={() => first(m.id)} disabled={readOnly}>
                         Make default
                       </Button>
                     )}
@@ -319,12 +407,12 @@ const GATE_AT: { value: GateAt; label: string }[] = [
   { value: "destructive", label: "destructive only" },
 ];
 
-export function ToolsStep({ draft, set, choices }: StepProps) {
+export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) {
   const toggle = (name: string) => set({ grants: draft.grants.includes(name) ? draft.grants.filter((g) => g !== name) : [...draft.grants, name] });
   return (
     <div className="flex flex-col gap-4">
       <Field label="A person approves tool calls at" hint="Answered by a platform admin who did not propose this agent.">
-        <Pick<GateAt> size="md" aria-label="Gate at" value={draft.gateAt} onChange={(v) => set({ gateAt: v })} options={GATE_AT} />
+        <Pick<GateAt> size="md" aria-label="Gate at" value={draft.gateAt} onChange={(v) => set({ gateAt: v })} options={GATE_AT} disabled={readOnly} />
       </Field>
       <Loaded read={choices.tools} what="the tools on offer">
         {(tools) => {
@@ -342,7 +430,7 @@ export function ToolsStep({ draft, set, choices }: StepProps) {
                     .filter((t) => t.server === server)
                     .map((t) => (
                       <label key={t.name} className="flex cursor-pointer items-start gap-2 border-b border-line px-3 py-1.5 last:border-0 hover:bg-raise/40">
-                        <input type="checkbox" checked={draft.grants.includes(t.name)} onChange={() => toggle(t.name)} className="mt-0.5 accent-[var(--t-fg)]" aria-label={`Grant ${t.name}`} />
+                        <input type="checkbox" checked={draft.grants.includes(t.name)} onChange={() => toggle(t.name)} disabled={readOnly} className="mt-0.5 accent-[var(--t-fg)]" aria-label={`Grant ${t.name}`} />
                         <span className="flex min-w-0 flex-col">
                           <span className="flex items-center gap-1.5">
                             <Mono className="text-[11px] text-fg">{t.tool}</Mono>
@@ -364,7 +452,7 @@ export function ToolsStep({ draft, set, choices }: StepProps) {
 
 /* ═══════════════════ 5b system prompt (applications) ═══════════════════ */
 
-export function PromptStep({ draft, set, choices }: StepProps) {
+export function PromptStep({ draft, set, choices, readOnly = false }: StepProps) {
   const rag = draft.stores.length > 0;
   return (
     <div className="flex flex-col gap-4">
@@ -374,7 +462,7 @@ export function PromptStep({ draft, set, choices }: StepProps) {
             <Field label="Knowledge stores (optional)" hint="Picking one makes it a RAG app, which answers from the stores instead of a held prompt.">
               <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1">
                 {stores.map((s) => (
-                  <Checkbox key={s} label={s} checked={draft.stores.includes(s)} onChange={() => set({ stores: draft.stores.includes(s) ? draft.stores.filter((x) => x !== s) : [...draft.stores, s] })} />
+                  <Checkbox key={s} label={s} checked={draft.stores.includes(s)} disabled={readOnly} onChange={() => set({ stores: draft.stores.includes(s) ? draft.stores.filter((x) => x !== s) : [...draft.stores, s] })} />
                 ))}
               </div>
             </Field>
@@ -384,10 +472,10 @@ export function PromptStep({ draft, set, choices }: StepProps) {
       {!rag && (
         <>
           <Field label="System prompt (optional)" htmlFor="ob-prompt" hint="Put first on every call; a reply that repeats it is withheld. Every change is a signed version.">
-            <Textarea id="ob-prompt" value={draft.systemPrompt} onChange={(v) => set({ systemPrompt: v })} rows={8} />
+            <Textarea id="ob-prompt" value={draft.systemPrompt} onChange={(v) => set({ systemPrompt: v })} rows={8} disabled={readOnly} />
           </Field>
           <Field label="Answers in the console's chat">
-            <Pick size="md" aria-label="Answers in the console's chat" value={draft.answers} onChange={(v) => set({ answers: v })} options={[{ value: "text" as const, label: "Text" }, { value: "blocks" as const, label: "Text and blocks" }]} />
+            <Pick size="md" aria-label="Answers in the console's chat" disabled={readOnly} value={draft.answers} onChange={(v) => set({ answers: v })} options={[{ value: "text" as const, label: "Text" }, { value: "blocks" as const, label: "Text and blocks" }]} />
           </Field>
         </>
       )}
@@ -398,36 +486,18 @@ export function PromptStep({ draft, set, choices }: StepProps) {
 /* ═══════════════════ 6 screening ═══════════════════ */
 
 /**
- * Whether the service refuses monitor mode for this draft, from its own dry run of the bundle with monitor chosen: the
- * service's sentence when it does, "" when it takes it or cannot say (the bundle not served, or another problem first).
+ * The screening step. Whether the service takes monitor mode for this draft is its own dry run's answer on "Next" (a
+ * refusal of `policy.screening_mode` is shown here in its words), not a separate check per change.
  */
-function useMonitorRefusal(draft: Draft, choices: Choices): string {
-  const [refusal, setRefusal] = useState("");
-  const served = choices.bundle?.served === true;
-  const key = JSON.stringify({ ...draft, screeningMode: "monitor" });
-  useEffect(() => {
-    if (!served) return;
-    let live = true;
-    planBundle(JSON.parse(key) as Draft, choices.presets?.value ?? [], "wizard-monitor-check", "screening")
-      .then((p) => live && setRefusal(p.problems.find((x) => x.field === "policy.screening_mode")?.error ?? ""))
-      .catch(() => live && setRefusal(""));
-    return () => {
-      live = false;
-    };
-  }, [served, key, choices.presets]);
-  return served ? refusal : "";
-}
-
-export function ScreeningStep({ draft, set, choices }: StepProps) {
+export function ScreeningStep({ draft, set, choices, readOnly = false }: StepProps) {
   const pick = (screeningMode: ScreeningMode) => set({ screeningMode });
-  const refusal = useMonitorRefusal(draft, choices);
   return (
     <div className="flex flex-col gap-4">
       {draft.kind === "agent" ? (
         <Loaded read={choices.presets} what="the screening presets">
           {(presets) => (
             <Field label="Screening preset" hint={draft.preset ? presetHint(Object.keys(presets.find((p) => p.name === draft.preset)?.screening ?? {})) : "Every control blocks what it catches; child safety always blocks."}>
-              <Pick size="md" aria-label="Screening preset" value={draft.preset} onChange={(v) => set({ preset: v })} options={[{ value: "", label: "Standard" }, ...presets.map((p) => ({ value: p.name, label: p.label }))]} />
+              <Pick size="md" aria-label="Screening preset" disabled={readOnly} value={draft.preset} onChange={(v) => set({ preset: v })} options={[{ value: "", label: "Standard" }, ...presets.map((p) => ({ value: p.name, label: p.label }))]} />
             </Field>
           )}
         </Loaded>
@@ -435,52 +505,63 @@ export function ScreeningStep({ draft, set, choices }: StepProps) {
         <p className="text-[12px] text-dim">Presets soften an agent&apos;s controls; an application is screened by the deployment&apos;s controls.</p>
       )}
       <RadioCards<ScreeningMode>
+        readOnly={readOnly}
         label="Screening mode"
         value={draft.screeningMode}
         onPick={pick}
         cards={[
           { value: "enforce", title: "Enforce", line: "A verdict that blocks stops the call." },
-          { value: "monitor", title: "Monitor", line: "Blocks become flags; the call goes on.", disabled: Boolean(refusal) && draft.screeningMode !== "monitor", why: refusal || undefined },
+          { value: "monitor", title: "Monitor", line: "Blocks become flags; the call goes on." },
         ]}
       />
-      {refusal ? (
-        <p className="text-[12px] text-err" role="alert" title={refusal}>
-          Monitor is not available for this {draft.kind === "agent" ? "agent" : "application"} on this service yet; the service refuses it.
-        </p>
-      ) : (
-        <p className="text-[12px] text-dim">Monitor never stops detection: every verdict is still screened, logged and alerted, and child safety still blocks.</p>
-      )}
+      <p className="text-[12px] text-dim">Monitor never stops detection: every verdict is still screened, logged and alerted, and child safety still blocks.</p>
+      {draft.kind === "application" && <AppGateAt support={choices.appGateAt} value={draft.gateAt} onChange={(v) => set({ gateAt: v })} readOnly={readOnly} />}
     </div>
+  );
+}
+
+/**
+ * An application's approval threshold (O-32), offered only once the service's dry run took it; until then one line in
+ * the service's words. Not asked for a person who may not submit, so nothing is shown to them.
+ */
+function AppGateAt({ support, value, onChange, readOnly }: { support: Choices["appGateAt"]; value: GateAt; onChange: (v: GateAt) => void; readOnly: boolean }) {
+  if (support === undefined) return null;
+  if (support === "checking") return <p className="text-[12px] text-dim">Checking whether the service takes an approval threshold for an application…</p>;
+  if (!support.taken) return <p className="text-[12px] text-dim">No approval threshold for the application is offered: {support.reason}</p>;
+  return (
+    <Field label="A person approves the application's actions at" hint="Sent only when set; the use case's gates still apply.">
+      <Pick<GateAt> size="md" aria-label="Application gate at" value={value} onChange={onChange} options={GATE_AT} disabled={readOnly} />
+    </Field>
   );
 }
 
 /* ═══════════════════ 7 limits ═══════════════════ */
 
-export function LimitsStep({ draft, set, choices }: StepProps) {
+export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps) {
   const free = unpriced(draft, choices.models?.value ?? null);
   const spending = draft.kind === "agent" ? draft.costPerDay.trim() !== "" : draft.budget.trim() !== "";
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Requests a minute" htmlFor="ob-rpm">
-          <Input id="ob-rpm" value={draft.rpm} onChange={(v) => set({ rpm: v })} placeholder="no limit" mono />
+          <Input id="ob-rpm" value={draft.rpm} onChange={(v) => set({ rpm: v })} placeholder="no limit" mono disabled={readOnly} />
         </Field>
         {draft.kind === "agent" ? (
           <>
             <Field label="Tokens a day" htmlFor="ob-tokens">
-              <Input id="ob-tokens" value={draft.tokensPerDay} onChange={(v) => set({ tokensPerDay: v })} placeholder="no limit" mono />
+              <Input id="ob-tokens" value={draft.tokensPerDay} onChange={(v) => set({ tokensPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
             </Field>
             <Field label="Dollars a day" htmlFor="ob-cost" hint="Over the last 24 hours of its calls.">
-              <Input id="ob-cost" value={draft.costPerDay} onChange={(v) => set({ costPerDay: v })} placeholder="no limit" mono />
+              <Input id="ob-cost" value={draft.costPerDay} onChange={(v) => set({ costPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
             </Field>
           </>
         ) : (
           <>
             <Field label="Budget (USD)" htmlFor="ob-budget">
-              <Input id="ob-budget" value={draft.budget} onChange={(v) => set({ budget: v })} placeholder="none" mono />
+              <Input id="ob-budget" value={draft.budget} onChange={(v) => set({ budget: v })} placeholder="none" mono disabled={readOnly} />
             </Field>
             <Field label="Per" hint="UTC calendar periods; a week starts Monday.">
-              <Pick size="md" aria-label="Budget period" value={draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
+              <Pick size="md" aria-label="Budget period" disabled={readOnly} value={draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
             </Field>
           </>
         )}

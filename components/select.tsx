@@ -470,8 +470,8 @@ export function PickMany<T extends string>({
                 })}
               </div>
               <div className="flex items-center gap-3 border-t border-line px-2.5 py-1.5 text-[11px]">
-                <button type="button" onClick={() => onChange(options.map((o) => o.value))} className="focusable cursor-pointer rounded-sm text-dim hover:text-fg">All</button>
-                <button type="button" onClick={() => onChange(options.filter((o) => o.locked).map((o) => o.value))} className="focusable cursor-pointer rounded-sm text-dim hover:text-fg">None</button>
+                <button type="button" onClick={() => onChange(options.map((o) => o.value))} className="focusable cursor-pointer rounded-sm border border-ghost bg-raise px-1.5 text-fg hover:brightness-[1.08]">All</button>
+                <button type="button" onClick={() => onChange(options.filter((o) => o.locked).map((o) => o.value))} className="focusable cursor-pointer rounded-sm border border-ghost bg-raise px-1.5 text-fg hover:brightness-[1.08]">None</button>
                 <span className="grow" />
                 <span className="text-faint">{chosen.length} of {options.length}</span>
               </div>

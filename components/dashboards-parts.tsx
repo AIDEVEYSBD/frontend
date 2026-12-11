@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BarSpark } from "./data";
 import { Button, Status, TableScroll, Tag } from "./ui";
 import { NavIcon } from "./nav-icons";
-import { useDoor, AnswerFailure } from "./pending";
-import { Card, FootNote, Nothing, ReadError, shortReason } from "./overview-parts";
+import { useResource } from "@/components/shell/resource";
+import { ErrorBlock, UnavailableBlock } from "@/components/shell/states";
+import { Card, FootNote, Nothing } from "./overview-parts";
 import { fmtAge, fmtCount } from "./overview-data";
 import { stamp } from "@/lib/when";
 import { SEVERITIES, type CloudFinding, type CloudFindingList, type Severity } from "@/lib/api/pending";
@@ -115,28 +116,25 @@ const whenText = (iso: string): string => stamp(iso);
  * is ever made up.
  */
 export function CloudFindingsCard({ now }: { /** The board's clock, stamped when its reads land; 0 until then. */ now: number }) {
-  const { answer, reload } = useDoor<CloudFindingList>("cloudFindings");
+  // Read again every minute while the tab is visible; none while it is hidden (QJ-P2).
+  const res = useResource<CloudFindingList>("/api/security/findings", undefined, { pollMs: 60_000 });
+  const data = res.data;
   const [all, setAll] = useState(false);
-  useEffect(() => {
-    const id = setInterval(reload, 60_000);
-    return () => clearInterval(id);
-  }, [reload]);
 
   const findings = useMemo(() => {
-    const list = answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings.filter((f) => f && typeof f.id === "string") : [];
+    const list = data && Array.isArray(data.findings) ? data.findings.filter((f) => f && typeof f.id === "string") : [];
     return [...list].sort(
       (a, b) => rank(FINDING_STATES, a.state) - rank(FINDING_STATES, b.state) || rank(SEVERITIES, a.severity) - rank(SEVERITIES, b.severity) || (Date.parse(b.found_at) || 0) - (Date.parse(a.found_at) || 0) || a.id.localeCompare(b.id),
     );
-  }, [answer]);
+  }, [data]);
   const count = (state: CloudFinding["state"]) => findings.filter((f) => f.state === state).length;
   const active = findings.filter((f) => f.state === "active");
   const worst = SEVERITIES.map((s) => ({ s, n: active.filter((f) => f.severity === s).length })).filter((x) => x.n > 0);
   const shown = all ? findings : findings.slice(0, FINDINGS_SHOWN);
-  const source = answer?.state === "ok" ? answer.data?.source : undefined;
-  const off = answer?.state === "pending";
+  const source = data?.source;
   // The security centre answers one page: when it holds more, every count below is of that page, and says so.
-  const truncated = answer?.state === "ok" && answer.data?.truncated === true;
-  const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : null;
+  const truncated = data?.truncated === true;
+  const total = typeof data?.total === "number" ? data.total : null;
   const partial = truncated ? (total !== null ? ` · first ${fmtCount(findings.length)} of ${fmtCount(total)}` : ` · first ${fmtCount(findings.length)}; more exist`) : "";
 
   return (
@@ -158,14 +156,16 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
         </>
       }
     >
-      {answer === null ? (
+      {res.status === "loading" ? (
         <Nothing>Reading the cloud security findings.</Nothing>
-      ) : answer.state === "pending" ? (
+      ) : res.status === "unavailable" && res.error ? (
         <div className="p-4">
-          <AnswerFailure answer={answer} />
+          <UnavailableBlock error={res.error} what="Cloud security findings" />
         </div>
-      ) : answer.state === "error" ? (
-        <ReadError full={`The cloud security findings could not be read: ${answer.message}`}>Not read: {shortReason(answer.message)}.</ReadError>
+      ) : res.status === "error" && res.error && !data ? (
+        <div className="p-4">
+          <ErrorBlock error={res.error} onRetry={res.reload} retryAt={res.retryAt ?? null} asking={res.refreshing} />
+        </div>
       ) : findings.length === 0 ? (
         <Nothing>No cloud security findings.</Nothing>
       ) : (

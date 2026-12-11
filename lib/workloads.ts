@@ -1,118 +1,85 @@
-import { WORKLOADS, type Answer, type DatasetRef, type Door, type WorkloadList, type WorkloadOffer } from "@/lib/api/pending";
+import type { Answer, DatasetRef, Door, WorkloadList, WorkloadOffer as DoorOffer } from "@/lib/api/pending";
 import { explainControl } from "@/lib/guardrails";
+import { useResource, type Resource } from "@/lib/data/resource";
 
 /**
- * The four security workloads, as the product is structured.
+ * The workloads this deployment offers, as the control plane lists them.
  *
- * Each workload is a deployed agent that a person runs on what they hand
- * over. What a workload takes, where a person decides and what comes out are
- * the client's requirements, so they are written here as the default set-up:
- * the form a person is shown, disabled, until `GET /api/workloads`
- * (lib/api/pending.ts) names the inputs and gates of the agent that is
- * actually deployed. The door's answer always replaces the default.
+ * Every workload, its name, its one-line description, what a person hands over and where a person decides come from
+ * the service (`GET /api/workloads/offers`, api/workloads.md section 2; the register behind it holds the four declared
+ * workloads as data, RW-23). The console names no workload itself (contracts/16 section 11.14): a workload the door
+ * does not list is shown as not listed, never filled in from a list kept here.
  *
- * Nothing here is a record: no target, file, rule or finding is named, and no
- * line says a workload ran or found anything. The second half reads a run's
- * record into the plain words the "First run" step uses.
+ * Nothing here is a record: no target, file, rule or finding is named, and no line says a workload ran or found
+ * anything. The second half reads a run's record into the plain words the "First run" step uses.
  */
 
-export type WorkloadInput = WorkloadOffer["inputs"][number];
-export type WorkloadGate = WorkloadOffer["gates"][number];
+export type WorkloadInput = DoorOffer["inputs"][number];
+export type WorkloadGate = DoorOffer["gates"][number];
 export type WorkloadIcon = "file-code" | "crosshair" | "brick-wall" | "radar" | "shield-check";
+
+/** One workload the deployment offers, as `GET /api/workloads/offers` answers it (contracts/16 section 11.14, pinned). */
+export type WorkloadOffer = { id: string; name: string; kind: "agent" | "application"; line: string; inputs: WorkloadInput[]; gates: WorkloadGate[] };
+
+/** The offers answer as `WorkloadOffer`s: entries without an id are dropped; a missing list is an empty one. */
+export function workloadOffersOf(body: unknown): WorkloadOffer[] {
+  const list = body && typeof body === "object" && Array.isArray((body as { workloads?: unknown }).workloads) ? ((body as { workloads: unknown[] }).workloads as Record<string, unknown>[]) : [];
+  return list
+    .filter((w) => w && typeof w.id === "string" && w.id)
+    .map((w) => ({
+      id: String(w.id),
+      name: typeof w.name === "string" && w.name ? w.name : String(w.id),
+      kind: w.kind === "application" ? "application" : "agent",
+      line: typeof w.line === "string" ? w.line : "",
+      inputs: Array.isArray(w.inputs) ? (w.inputs as WorkloadInput[]).filter((i) => i && typeof i.name === "string") : [],
+      gates: Array.isArray(w.gates) ? (w.gates as WorkloadGate[]).filter((g) => g && typeof g.name === "string") : [],
+    }));
+}
+
+export const OFFERS_PATH = "/api/workloads/offers";
+
+/** The workloads the deployment offers (shell's resource shape). */
+export function useWorkloadOffers(): Resource<WorkloadOffer[]> {
+  return useResource<WorkloadOffer[]>(OFFERS_PATH, workloadOffersOf);
+}
 
 export interface WorkloadProfile {
   id: string;
   name: string;
   line: string;
   icon: WorkloadIcon;
-  /** What a person hands over. */
+  /** What a person hands over: the inputs the door names. */
   handsOver: string[];
-  /** Where a person decides. */
+  /** Where a person decides: the gates the door names. */
   decides: string[];
-  /** What comes out. */
+  /** What comes out: the service does not describe it, so it is empty and says so. */
   produces: string[];
-  /** The default set-up form, shown until the door names the inputs. */
   inputs: WorkloadInput[];
-  /** The gates the requirements name; a role left empty is named by the deployed agent. */
   gates: WorkloadGate[];
-  /** What a person decides once a run has finished. */
+  /** What a person decides once a run has finished ("" when the service does not say). */
   afterwards: string;
-  /** What an approver is asked to approve before anything runs, when the workload has such a gate. */
+  /** What an approver is asked to approve before anything runs, when the service describes such a gate (it does not yet). */
   approval?: { gate: string; scope: string; methods: string };
 }
 
-const TRIAGE = "Each finding is triaged by a person on the Findings page.";
-
-const PROFILES: Record<string, Omit<WorkloadProfile, "id" | "name" | "line">> = {
-  sast: {
-    icon: "file-code",
-    handsOver: ["A code snapshot"],
-    decides: ["On each finding: confirmed, or marked a false positive"],
-    produces: ["Vulnerabilities and candidate attack paths, validated", "Prioritised findings with remediation guidance", "A report"],
-    inputs: [{ name: "code", label: "Code snapshot", kind: "dataset", dataset_kind: "code", required: true, help: "An archive of the repository to analyse." }],
-    gates: [],
-    afterwards: TRIAGE,
-  },
-  pentest: {
-    icon: "crosshair",
-    handsOver: ["Signed rules of engagement", "The allowed targets", "The test window", "The asset and interface inventory"],
-    decides: ["Scope and methods, before anything runs", "Sign-offs on the report"],
-    produces: ["Execution target by target, with evidence", "A risk-ranked report", "Remediation, rollback and retest guidance"],
-    inputs: [
-      { name: "rules_of_engagement", label: "Signed rules of engagement", kind: "dataset", dataset_kind: "document", required: true, help: "The signed document the test is held to." },
-      { name: "targets", label: "Allowed targets", kind: "list", required: true, help: "Nothing outside this list is in scope." },
-      { name: "window", label: "Test window", kind: "date_range", required: true, help: "Testing takes place between these two times." },
-      { name: "inventory", label: "Asset and interface inventory", kind: "dataset", dataset_kind: "document", required: true, help: "The assets and interfaces the targets belong to." },
-    ],
-    gates: [
-      { name: "Scope and methods", role: "", when: "Before anything runs" },
-      { name: "Report sign-offs", role: "", when: "When the report is ready" },
-    ],
-    afterwards: TRIAGE,
-    approval: {
-      gate: "Scope and methods",
-      scope: "The scope is what is handed over on the first step: the rules of engagement, the allowed targets, the test window and the inventory.",
-      methods: "Proposed by the agent within the signed rules; none run before approval.",
-    },
-  },
-  firewall: {
-    icon: "brick-wall",
-    handsOver: ["Approved exports of rules, objects, NAT and topology", "Usage and context, where available"],
-    decides: ["The rule owner, on a proposed change", "A security approver, on a proposed change"],
-    produces: ["Effective policy and rule risks, with evidence", "Narrowed or time-bound changes, as proposals", "Rollback guidance and stated limitations"],
-    inputs: [
-      { name: "export", label: "Approved export", kind: "dataset", dataset_kind: "firewall_export", required: true, help: "Rules, objects, NAT and topology, as approved for review." },
-      { name: "usage", label: "Usage and context", kind: "dataset", required: false, help: "Hit counts, logs or change context, where available." },
-    ],
-    gates: [
-      { name: "Proposed changes: the owner's decision", role: "Rule owner", when: "When the review proposes a change" },
-      { name: "Proposed changes: the security decision", role: "Security approver", when: "When the review proposes a change" },
-    ],
-    afterwards: TRIAGE,
-  },
-  threat_hunt: {
-    icon: "radar",
-    handsOver: ["Security telemetry", "Threat intelligence", "As an offline extract, or through an approved live connection"],
-    decides: ["On each assessment, on the shared review and report screens"],
-    produces: ["An investigation of suspicious activity", "Assessments, on the shared review and report screens"],
-    inputs: [
-      { name: "telemetry", label: "Security telemetry", kind: "dataset", dataset_kind: "telemetry", required: true, help: "An offline extract, or a dataset on an approved live connection." },
-      { name: "threat_intelligence", label: "Threat intelligence", kind: "dataset", required: false, help: "The intelligence the telemetry is investigated against." },
-    ],
-    gates: [],
-    afterwards: "Each assessment is reviewed by a person on Findings and Deliverables.",
-  },
-};
-
-/** A workload's product structure. One the product does not know (the door may list more) has only what the door says. */
-export function profileOf(id: string, offer?: WorkloadOffer | null): WorkloadProfile {
-  const known = WORKLOADS.find((w) => w.id === id);
-  const p = PROFILES[id];
-  if (known && p) return { id, name: known.name, line: known.line, ...p };
-  return { id, name: offer?.name || id, line: "", icon: "shield-check", handsOver: [], decides: [], produces: [], inputs: [], gates: [], afterwards: "" };
+/** A workload as the door lists it; one it does not list has its id and nothing else. */
+export function profileOf(id: string, offer?: DoorOffer | null): WorkloadProfile {
+  const inputs = offer && Array.isArray(offer.inputs) ? offer.inputs.filter((i) => i && typeof i.name === "string") : [];
+  const gates = offer && Array.isArray(offer.gates) ? offer.gates.filter((g) => g && typeof g.name === "string") : [];
+  const line = offer && typeof (offer as { line?: unknown }).line === "string" ? String((offer as { line?: unknown }).line) : "";
+  return {
+    id,
+    name: offer?.name || id,
+    line,
+    icon: "shield-check",
+    handsOver: inputs.map((i) => i.label || i.name),
+    decides: gates.map((g) => [g.name, g.role].filter(Boolean).join(": ")),
+    produces: [],
+    inputs,
+    gates,
+    afterwards: "",
+  };
 }
-
-export const isKnownWorkload = (id: string): boolean => WORKLOADS.some((w) => w.id === id);
 
 /* ═══════════════════ the address ═══════════════════ */
 
@@ -160,7 +127,7 @@ export interface OfferReading {
   why: string;
   /** The same in a few words, for a card. */
   short: string;
-  offer: WorkloadOffer | null;
+  offer: DoorOffer | null;
   agent: string;
   /** The attached agent that runs it, when one does (the door's `attached`); empty otherwise. */
   attached: string;
@@ -200,24 +167,24 @@ export function readOffer(answer: Answer<WorkloadList> | null, id: string): Offe
   return { state: "not_deployed", label: known ? "Not deployed" : words(String(offer.status).replace(/^use_case_/, "use case ")) || "Not available", tone: "queue", why, short: why, offer, agent, attached };
 }
 
-/** The offers the door lists beyond the four the product knows. */
-export function otherOffers(answer: Answer<WorkloadList> | null): WorkloadOffer[] {
+/** Every offer the workloads door lists, in its order. */
+export function offersOf(answer: Answer<WorkloadList> | null): DoorOffer[] {
   if (answer?.state !== "ok" || !Array.isArray(answer.data?.workloads)) return [];
-  return answer.data.workloads.filter((w) => w && typeof w.id === "string" && !isKnownWorkload(w.id));
+  return answer.data.workloads.filter((w) => w && typeof w.id === "string");
 }
 
-/** The form a person fills in: the door's inputs once it names them, the default until then. */
-export function formOf(profile: WorkloadProfile, r: OfferReading): { inputs: WorkloadInput[]; from: "door" | "default"; open: boolean } {
+/** The form a person fills in: the door's inputs once it lists the workload; none ("none") while it does not. */
+export function formOf(profile: WorkloadProfile, r: OfferReading): { inputs: WorkloadInput[]; from: "door" | "none"; open: boolean } {
   const said = r.offer && Array.isArray(r.offer.inputs) ? r.offer.inputs.filter((i) => i && typeof i.name === "string") : null;
-  if (said && (said.length > 0 || r.state === "available")) return { inputs: said, from: "door", open: r.state === "available" };
-  return { inputs: profile.inputs, from: "default", open: false };
+  if (said) return { inputs: said, from: "door", open: r.state === "available" };
+  return { inputs: profile.inputs, from: "none", open: false };
 }
 
-/** The gates: the door's once it names them, the requirements' until then. An attached agent's are its approved policy's. */
-export function gatesOf(profile: WorkloadProfile, r: OfferReading): { gates: WorkloadGate[]; from: "door" | "default" } {
+/** The gates: the door's once it lists the workload; none ("none") while it does not. An attached agent's are its approved policy's. */
+export function gatesOf(profile: WorkloadProfile, r: OfferReading): { gates: WorkloadGate[]; from: "door" | "none" } {
   const said = r.offer && Array.isArray(r.offer.gates) ? r.offer.gates.filter((g) => g && typeof g.name === "string") : null;
-  if (said && (said.length > 0 || r.state === "available" || r.state === "runs_outside")) return { gates: said, from: "door" };
-  return { gates: profile.gates, from: "default" };
+  if (said) return { gates: said, from: "door" };
+  return { gates: profile.gates, from: "none" };
 }
 
 /* ═══════════════════ what a person gives ═══════════════════ */
