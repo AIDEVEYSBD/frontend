@@ -39,25 +39,36 @@ export function ToolSpendButton() {
   );
 }
 
-function ToolSpendModal({ onClose }: { onClose: () => void }) {
+export function ToolSpendModal({ onClose }: { onClose: () => void }) {
+  return (
+    <DrillModal title="Tool prices and usage" subtitle="Per call, by tool or pattern; usage per workload." size="lg" onClose={onClose}>
+      <ToolSpendBody />
+    </DrillModal>
+  );
+}
+
+/** The modal's body: the prices, and one workload's usage read on request. Only GETs; no write control. */
+export function ToolSpendBody() {
   const prices = useResource("/api/tool-budgets", readPrices);
   const [typed, setTyped] = useState("");
   const [workload, setWorkload] = useState("");
   const usage = useResource(workload ? `/api/tool-budgets/usage?workload=${encodeURIComponent(workload)}` : null, readUsage);
   const named = prices.data ? budgetWorkloads(prices.data.budgets) : [];
   return (
-    <DrillModal title="Tool prices and usage" subtitle="Per call, by tool or pattern; usage per workload." size="lg" onClose={onClose}>
+    <>
       {prices.status !== "ready" || !prices.data ? <ReadState resource={prices} what="The tool prices" rows={2} /> : <ToolPricesList prices={prices.data.prices} />}
-      <div className="flex flex-wrap items-end gap-2 border-t border-line px-4 py-3">
+      {/* A read-only filter (W3-security-ui-08): the field and its button only choose whose usage is read (one GET), so they
+          sit in a role="search" region, this team's convention for filters that narrow a read and change nothing. */}
+      <section role="search" aria-label="Usage of one workload" data-filters="tool-usage" className="flex flex-wrap items-end gap-2 border-t border-line px-4 py-3">
         <Field label="Workload" hint={named.length ? `Budgets name: ${named.join(", ")}` : "The workload whose tool budgets to read."}>
           <Input value={typed} onChange={setTyped} aria-label="Workload" mono />
         </Field>
         <Button size="sm" variant="solid" tone="neutral" disabled={!typed.trim()} onClick={() => setWorkload(typed.trim())}>
           Read its usage
         </Button>
-      </div>
+      </section>
       {workload && (usage.status !== "ready" || !usage.data ? <ReadState resource={usage} what="The tool usage" rows={2} /> : <ToolUsageList usage={usage.data.usage} workload={usage.data.workload || workload} />)}
-    </DrillModal>
+    </>
   );
 }
 

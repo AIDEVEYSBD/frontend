@@ -12,6 +12,19 @@ export function tooSmallUsd(v: number): string | null {
   return v < 0 ? "−(under $0.000001)" : "under $0.000001";
 }
 
+/** Dollars as the API states them: below $100 every priced digit is kept (to six places, zeros past the cents dropped), so $0.015 never reads as $0.01. */
+export const fmtUsd = (c: number): string => {
+  if (c === 0) return "$0.00";
+  // The sign goes before the dollar sign ("−$0.50"); an amount too small for six places is said to be so, never "$0.00".
+  const sign = c < 0 ? "−" : "";
+  const a = Math.abs(c);
+  const small = tooSmallUsd(c);
+  if (small) return small;
+  if (a >= 100) return `${sign}$${Math.round(a).toLocaleString("en-GB")}`;
+  const [whole, frac] = a.toFixed(6).split(".");
+  return `${sign}$${whole}.${frac.replace(/0+$/, "").padEnd(2, "0")}`;
+};
+
 /** Dollars to the millionth, trailing zeros dropped ("$0.002", "−$1.5"); 0 is "$0"; an amount below six places says so. */
 export function exactUsd(v: number): string {
   const small = tooSmallUsd(v);
@@ -53,6 +66,8 @@ export const SECURITY_DOORS = {
   screenerHealth: { method: "GET", path: "/api/screener/health", purpose: "Whether the deployment's screener answers now", rows: [] },
   workloadControls: { method: "GET", path: "/api/controls/workload/{id}", purpose: "The controls in force for one workload and where each value comes from", rows: [] },
   policyTargets: { method: "GET", path: "/api/policy/targets", purpose: "What a policy change may target, and its fields", rows: [] },
+  workloadRules: { method: "GET", path: "/api/alerts/rules/workload/{id}", purpose: "Each family's alert rule for one workload, with its override", rows: [] },
+  workloadRulesSave: { method: "PUT", path: "/api/alerts/rules/workload/{id}", purpose: "Changing one workload's alert-rule overrides", rows: [] },
 } as const satisfies Record<string, Door>;
 
 export type SecurityDoorId = keyof typeof SECURITY_DOORS;
@@ -942,6 +957,9 @@ export interface LimitView {
   unpriced: string;
   source: string;
   disabled: boolean;
+  /** The refusal code a call over this limit gets (`over_budget`, `tool_budget`, `token_limit`, ...); "" when the answer names none. */
+  code: string;
+  /** Null for a disabled limit (nothing is counted against it), drawn "disabled", never "unknown" or 0. */
   standing: { used: number | null; amount: number | null; window_start: string | null; resets_at: string | null } | null;
 }
 
@@ -971,6 +989,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; scoped: boolean }
           unpriced: str(l.unpriced),
           source: str(l.source),
           disabled: Boolean(l.disabled_at) || l.disabled === true,
+          code: str(l.code),
           standing: st ? { used: numOr(st.used), amount: numOr(st.amount), window_start: strOrNull(st.window_start), resets_at: strOrNull(st.resets_at) } : null,
         };
       }),
@@ -1430,4 +1449,161 @@ export function toolUsageWords(u: ToolUsage): string {
   if (!u.counted) return u.budget.metric === "call_seconds" ? "a cap on each call, not counted" : "counted per run; ask with a run";
   if (u.unknown || u.used === null) return "unknown: calls with no recorded cost";
   return `${u.used.toLocaleString("en-GB")} of ${u.limit === null ? "no limit stated" : u.limit.toLocaleString("en-GB")}`;
+}
+
+/* ═══════════════════ the batch gate opener's reading (W3-security-ui-03) ═══════════════════ */
+
+/**
+ * The service's reading of one waiting run gate for this person (`GET /api/inbox?kind=run_gate` item fields): whether they
+ * may answer it and why not, and `answers_as`, set when they would answer it as a platform-admin override. The same fields
+ * approvals-ui's `readGateReadings` keeps, plus `answers_as`, so the control room can mark an override.
+ */
+export interface BatchReading {
+  can_answer: boolean | null;
+  why_not: string | null;
+  nobody_can_answer: boolean | null;
+  nobody_why: string | null;
+  answers_as: string | null;
+}
+
+const textOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const flagOrNull = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+
+/** The run-gate readings of an inbox answer, keyed by run id. Items of other kinds are left out. */
+export function batchReadingsOf(body: unknown): Record<string, BatchReading> {
+  const items = body && typeof body === "object" && Array.isArray((body as { items?: unknown }).items) ? ((body as { items: unknown[] }).items as unknown[]) : [];
+  const out: Record<string, BatchReading> = {};
+  for (const x of items) {
+    if (!x || typeof x !== "object") continue;
+    const i = x as Record<string, unknown>;
+    if (i.kind !== "run_gate" || typeof i.id !== "string") continue;
+    out[i.id] = {
+      can_answer: flagOrNull(i.can_answer),
+      why_not: textOrNull(i.why_not),
+      nobody_can_answer: flagOrNull(i.nobody_can_answer),
+      nobody_why: textOrNull(i.nobody_why),
+      answers_as: textOrNull(i.answers_as),
+    };
+  }
+  return out;
+}
+
+/** Read the run-gate readings through shell's data layer. Throws shell's ApiError (its sentence) when they cannot be read. */
+export async function readBatchReadings(): Promise<Record<string, BatchReading>> {
+  return batchReadingsOf(await getJson<unknown>("/api/inbox?kind=run_gate"));
+}
+
+/* ── one workload's alert-rule overrides (W3-security-ui-A-02, api/screening.md section 8.1) ── */
+
+/** A family's rule values as the service states them; null where the answer gives none (unknown). */
+export interface RuleNow {
+  threshold: number | null;
+  windowS: number | null;
+  enabled: boolean | null;
+}
+
+export interface WorkloadRuleRow {
+  family: string;
+  label: string;
+  /** The family can be changed only deployment-wide and never switched off (child safety): no override is offered. */
+  fixed: boolean;
+  /** The workload's override; null when it follows the family's rule. */
+  override: (RuleNow & { changedBy: string; changedAt: string | null }) | null;
+  /** The rule that applies to this workload: the override, else the family's rule. */
+  applies: RuleNow;
+}
+
+export interface WorkloadRules {
+  workload: string;
+  /** Whether a loosening waits for a second administrator (second_person_admin and second_person on); null when not stated. */
+  reviewed: boolean | null;
+  rules: WorkloadRuleRow[];
+}
+
+const ruleNowOf = (v: unknown): RuleNow => {
+  const o = obj(v);
+  return { threshold: numOrNull(o.threshold), windowS: numOrNull(o.window_s), enabled: typeof o.enabled === "boolean" ? o.enabled : null };
+};
+
+/** `GET /api/alerts/rules/workload/{id}` (and the PUT's answer); null when the answer carries no list of rules. */
+export function workloadRulesOf(body: unknown): WorkloadRules | null {
+  const o = obj(body);
+  if (!Array.isArray(o.rules)) return null;
+  return {
+    workload: str(o.workload),
+    reviewed: typeof o.reviewed === "boolean" ? o.reviewed : null,
+    rules: o.rules
+      .map(obj)
+      .filter((r) => str(r.family))
+      .map((r) => {
+        const over = r.override && typeof r.override === "object" ? obj(r.override) : null;
+        return {
+          family: str(r.family),
+          label: familyLabel(str(r.family)),
+          fixed: r.fixed === true,
+          override: over ? { ...ruleNowOf(over), changedBy: str(over.changed_by), changedAt: strOrNull(over.changed_at) } : null,
+          applies: ruleNowOf(r.applies),
+        };
+      }),
+  };
+}
+
+/** A rule's values in words: "3 in 10 min", "off", or "unknown" for a value the answer left out. */
+export function ruleNowText(r: RuleNow): string {
+  if (r.enabled === false) return "off";
+  if (r.threshold === null || r.windowS === null) return "unknown";
+  const w = r.windowS % 3600 === 0 ? `${r.windowS / 3600} h` : r.windowS % 60 === 0 ? `${r.windowS / 60} min` : `${r.windowS} s`;
+  return `${r.threshold} in ${w}`;
+}
+
+/** An override as edited: whether the rule alerts, the count and the window in minutes (as typed; null when not a number). */
+export interface OverrideDraft {
+  enabled: boolean;
+  threshold: number | null;
+  windowMin: number | null;
+}
+
+/** The first problem with a draft as the service checks it (1..10000 detections, 60..604800 s), or "" when it may be sent. */
+export function overrideProblem(d: OverrideDraft): string {
+  if (d.threshold === null || !Number.isInteger(d.threshold) || d.threshold < 1 || d.threshold > 10000) return "The count must be a whole number from 1 to 10000.";
+  if (d.windowMin === null || !Number.isInteger(d.windowMin) || d.windowMin < 1 || d.windowMin > 10080) return "The window must be a whole number of minutes from 1 to 10080 (a week).";
+  return "";
+}
+
+/** A window in the whole minutes the service's alert evaluator counts over (at least one). */
+export const wholeMinutes = (seconds: number): number => Math.max(1, Math.floor(seconds / 60));
+
+/**
+ * Whether a draft loosens what applies now, as the service decides it (screening's `alerts/workload_rules.py` `_looser`):
+ * switching off, a higher count, or a shorter window. An alert opens at the count within the window, so a shorter window
+ * opens fewer alerts. Windows are compared in the evaluator's whole minutes.
+ */
+export function overrideLoosens(now: RuleNow, d: OverrideDraft): boolean {
+  if (now.enabled !== false && !d.enabled) return true;
+  if (now.threshold !== null && d.threshold !== null && d.threshold > now.threshold) return true;
+  return now.windowS !== null && d.windowMin !== null && d.windowMin < wholeMinutes(now.windowS);
+}
+
+/**
+ * Whether removing a workload's override loosens its rule: the family's deployment rule (`GET /api/alerts/rules`) applies
+ * again, judged against what applies now, as the service judges it. Null when the family's rule is not known.
+ */
+export function removalLoosens(now: RuleNow, family: Pick<AlertRule, "enabled" | "threshold" | "windowMin"> | null | undefined): boolean | null {
+  if (!family || family.enabled === null || family.threshold === null || family.windowMin === null) return null;
+  return overrideLoosens(now, { enabled: family.enabled, threshold: family.threshold, windowMin: family.windowMin });
+}
+
+/** The PUT body for one family: the draft, or null to remove the override. */
+export const overrideBody = (family: string, d: OverrideDraft | null): Record<string, { threshold: number; window_s: number; enabled: boolean } | null> => ({
+  [family]: d === null ? null : { threshold: d.threshold ?? 0, window_s: (d.windowMin ?? 0) * 60, enabled: d.enabled },
+});
+
+/**
+ * `PUT /api/alerts/rules/workload/{id}`: the rules as they stand after a write that applied, or the request filed when the
+ * service answers 202 `{change}` (a loosening waiting for a second administrator). A refusal (400, 403, 409 `needs_target`
+ * while review is on and the reviewed path is not offered) rejects with the service's `ApiError` and its sentence.
+ */
+export async function saveWorkloadRules(workload: string, body: Record<string, unknown>): Promise<{ rules: WorkloadRules | null; sent: SentForApproval | null }> {
+  const answer = await sendTo<unknown>("workloadRulesSave", { params: { id: workload }, body });
+  return { rules: workloadRulesOf(answer), sent: sentForApprovalOf(answer) };
 }

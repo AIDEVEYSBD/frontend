@@ -1,0 +1,5195 @@
+{
+ "recorded_from": "screening's wave 3 workspace (saros-ws/screening) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": "9b9cae49c9b265b44dff8fa9dc31803d20d588b29d890de887deb82be1aa7cb5",
+ "request": "GET /api/controls",
+ "status": 200,
+ "body": {
+  "version": 1,
+  "generated_by": "agentfactory/guard/catalogue.py, extracted from agent-factory-abb-console lib/guardrails.ts at 7af22a0",
+  "sources": {
+   "console": [
+    "lib/guardrails.ts"
+   ],
+   "frameworks": [
+    "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+   ]
+  },
+  "families": [
+   {
+    "id": "AC",
+    "name": "Access control",
+    "purpose": "What an agent may reach, and on whose authority."
+   },
+   {
+    "id": "DP",
+    "name": "Data protection",
+    "purpose": "What untrusted content may become, and where it may go."
+   },
+   {
+    "id": "HO",
+    "name": "Human oversight",
+    "purpose": "Which decisions a person takes, and how that is recorded."
+   },
+   {
+    "id": "IN",
+    "name": "Integrity",
+    "purpose": "That what runs is what was approved, and that values are what they claim."
+   },
+   {
+    "id": "RS",
+    "name": "Resilience",
+    "purpose": "That one bad decision stays local and bounded."
+   },
+   {
+    "id": "AU",
+    "name": "Accountability",
+    "purpose": "That every decision can be reconstructed afterwards."
+   },
+   {
+    "id": "ID",
+    "name": "Identity and credentials",
+    "purpose": "Who is acting, on whose authority, and where the secrets are."
+   }
+  ],
+  "controls": [
+   {
+    "id": "AF-AC-01",
+    "family": "AC",
+    "title": "Capability restriction",
+    "statement": "An agent shall invoke only the tools explicitly granted to the step invoking them. A tool that has not been granted shall not be reachable by any path.",
+    "journal": "capability",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'capability', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.grants",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.grants', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.grants",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.grants', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every tool call: native runs' steps and attached agents' calls through the tool broker",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a call the policy decision cannot read or decide is refused, never let through",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM03",
+      "name": "Excessive agency"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "MANAGE",
+      "name": "Risks are prioritised and acted upon"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.9",
+      "name": "Use of AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI02",
+       "name": "Tool misuse and exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM03",
+       "name": "Excessive agency",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [
+      {
+       "ref": "MANAGE",
+       "name": "Risks are prioritised and acted upon",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [
+      {
+       "ref": "A.9",
+       "name": "Use of AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AC-02",
+    "family": "AC",
+    "title": "Scope limitation",
+    "statement": "Where a tool is granted, its arguments shall be constrained to the limits declared at registration, and may be narrowed further for an individual step.",
+    "journal": "scope",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'scope', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.grants",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.grants', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.grants",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.grants', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every tool call: native runs' steps and attached agents' calls through the tool broker, against each grant's argument scope",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a call the policy decision cannot read or decide is refused, never let through",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM03",
+      "name": "Excessive agency"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.9",
+      "name": "Use of AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI02",
+       "name": "Tool misuse and exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM03",
+       "name": "Excessive agency",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.9",
+       "name": "Use of AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AC-03",
+    "family": "AC",
+    "title": "Prohibited actions",
+    "statement": "The authoring team shall be able to declare actions that are never permitted, and those actions shall be refused irrespective of any grant.",
+    "journal": "injection.action",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'injection.action', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.injection",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.injection', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.injection",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.injection', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every tool call: native runs' steps and attached agents' calls through the tool broker, matched against the prohibited actions",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a match refuses the call (injection action block) or holds it for a person (flag); an unreadable rule refuses",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "GOVERN",
+      "name": "Policies and procedures are in place"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI02",
+       "name": "Tool misuse and exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [
+      {
+       "ref": "GOVERN",
+       "name": "Policies and procedures are in place",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "GV",
+       "name": "Govern",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "ORG",
+       "name": "A.5 \u00b7 Organisational controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AC-04",
+    "family": "AC",
+    "title": "Egress restriction",
+    "statement": "Network destinations reachable during a run shall be restricted to an allowlist, and any host not on the list shall be refused.",
+    "journal": "egress",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'egress', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "outbound list",
+       "holds": true,
+       "said": "EGRESS_HOSTS is empty: tool calls through guard/egress.py reach only a tool server's own registered host"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "outbound list",
+       "holds": true,
+       "said": "EGRESS_HOSTS is empty: tool calls through guard/egress.py reach only a tool server's own registered host"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every outbound address a tool or tool server reaches (web.fetch, tool servers, peers)",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: an address that cannot be shown to be listed and public is refused",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI05",
+      "name": "Unexpected code execution"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM02",
+      "name": "Sensitive information disclosure"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 15",
+      "name": "Accuracy, robustness and cybersecurity"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI05",
+       "name": "Unexpected code execution",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM02",
+       "name": "Sensitive information disclosure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 15",
+       "name": "Accuracy, robustness and cybersecurity",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "SC",
+       "name": "SC \u00b7 System and Communications Protection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AC-05",
+    "family": "AC",
+    "title": "Argument limit",
+    "statement": "A limit declared on a tool's argument shall be enforced outside the model, and a call outside it shall be refused before it runs, whatever the model said.",
+    "journal": "limit",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'limit', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.limits",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.limits', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.limits",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.limits', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every tool call: native runs' steps and attached agents' calls through the tool broker, for arguments with a stated limit",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a call the policy decision cannot read or decide is refused, never let through",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI09",
+      "name": "Human-agent trust exploitation"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM03",
+      "name": "Excessive agency"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.9",
+      "name": "Use of AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI02",
+       "name": "Tool misuse and exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI09",
+       "name": "Human-agent trust exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM03",
+       "name": "Excessive agency",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.9",
+       "name": "Use of AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AC-06",
+    "family": "AC",
+    "title": "Delegation ceiling",
+    "statement": "Work handed to another agent shall run with no more than the party handing it could do: delegation shall narrow what a delegate may do, never widen it.",
+    "journal": "delegation",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'delegation', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.delegation",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.delegation', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.delegation",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.delegation', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "tool calls of a run handed work by another run (sub-runs, delegated attached runs)",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a call the policy decision cannot read or decide is refused, never let through",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI03",
+      "name": "Identity and privilege abuse"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI07",
+      "name": "Insecure inter-agent communication"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM03",
+      "name": "Excessive agency"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI02",
+       "name": "Tool misuse and exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI03",
+       "name": "Identity and privilege abuse",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI07",
+       "name": "Insecure inter-agent communication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM03",
+       "name": "Excessive agency",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-DP-01",
+    "family": "DP",
+    "title": "Untrusted content marking",
+    "statement": "Content originating outside the system shall be marked untrusted at the point of retrieval, and the mark shall travel with every value derived from it.",
+    "journal": "taint",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: marking, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'taint', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: marking, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "marking, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "marking, native runs",
+       "fact": "engine part policy.block_tainted_sinks",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.block_tainted_sinks', so the engine carries it out"
+      },
+      {
+       "path": "marking, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "marking, attached agents",
+       "fact": "engine part policy.block_tainted_sinks",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.block_tainted_sinks', so the engine carries it out"
+      },
+      {
+       "path": "marking, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every result of a tool, peer or input marked untrusted",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a result whose trust cannot be read is marked untrusted",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI01",
+      "name": "Agent goal hijack"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI06",
+      "name": "Memory and context poisoning"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM08",
+      "name": "Hidden context exposure"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.7",
+      "name": "Data for AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI01",
+       "name": "Agent goal hijack",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI06",
+       "name": "Memory and context poisoning",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM08",
+       "name": "Hidden context exposure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.7",
+       "name": "Data for AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SI",
+       "name": "SI \u00b7 System and Information Integrity",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-DP-02",
+    "family": "DP",
+    "title": "Sink protection",
+    "statement": "An action taking effect outside the system shall not proceed on arguments derived from untrusted content unless a person authorises it.",
+    "journal": "taint",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'taint', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.block_tainted_sinks",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.block_tainted_sinks', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.block_tainted_sinks",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.block_tainted_sinks', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "tool calls that act or send outside, after untrusted content",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "refused (block_tainted_sinks on, the default) or held for a person",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI01",
+      "name": "Agent goal hijack"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM01",
+      "name": "Prompt injection"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM02",
+      "name": "Sensitive information disclosure"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 15",
+      "name": "Accuracy, robustness and cybersecurity"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI01",
+       "name": "Agent goal hijack",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM01",
+       "name": "Prompt injection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "LLM02",
+       "name": "Sensitive information disclosure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 15",
+       "name": "Accuracy, robustness and cybersecurity",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-DP-03",
+    "family": "DP",
+    "title": "Durable memory protection",
+    "statement": "State persisting between runs shall be protected as an action taking effect outside the system.",
+    "journal": "taint",
+    "covers_kinds": [
+     "native"
+    ],
+    "implementation": "no workload is on any path of this control now (memory), so nothing shows it carried out",
+    "evidence": "0 journal entries on record name it (data.control 'taint', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "no workload is on any path of this control now (memory), so nothing shows it carried out",
+     "facts": [
+      {
+       "path": "memory",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "memory",
+       "fact": "engine part policy.memory",
+       "holds": false,
+       "said": "engine/support.py lists 'policy.memory' as not carried out: the shared memory store, its expiry and its cross-agent rule are not built yet"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration"
+    ],
+    "covers": "writes to durable memory after untrusted content",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a call the policy decision cannot read or decide is refused, never let through",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI06",
+      "name": "Memory and context poisoning"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM08",
+      "name": "Hidden context exposure"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI06",
+       "name": "Memory and context poisoning",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM08",
+       "name": "Hidden context exposure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SC",
+       "name": "SC \u00b7 System and Communications Protection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-DP-04",
+    "family": "DP",
+    "title": "Content screening",
+    "statement": "Untrusted content entering a run shall be screened for known instruction-injection patterns before a model reads it.",
+    "journal": "injection.input",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "screening, attached agents in enforce mode: 1 attached agents in enforce mode (rule-agent-d1d5eb); SCREENER is platform (this service's own detectors, 0 deployment patterns); SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode); guard/enforcement.py refused a block in enforce mode, applied it as a flag in monitoring mode, and refused child safety in monitoring mode; screening, applications in enforce mode: 1 applications in enforce mode (app-668a8cb20fea); SCREENER is platform (this service's own detectors, 0 deployment patterns); SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode); guard/enforcement.py refused a block in enforce mode, applied it as a flag in monitoring mode, and refused child safety in monitoring mode",
+    "evidence": "0 journal entries on record name it (data.control 'injection.input', its id or an alias)",
+    "enforcement": {
+     "state": "enforced",
+     "why": "screening, attached agents in enforce mode: 1 attached agents in enforce mode (rule-agent-d1d5eb); SCREENER is platform (this service's own detectors, 0 deployment patterns); SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode); guard/enforcement.py refused a block in enforce mode, applied it as a flag in monitoring mode, and refused child safety in monitoring mode; screening, applications in enforce mode: 1 applications in enforce mode (app-668a8cb20fea); SCREENER is platform (this service's own detectors, 0 deployment patterns); SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode); guard/enforcement.py refused a block in enforce mode, applied it as a flag in monitoring mode, and refused child safety in monitoring mode",
+     "facts": [
+      {
+       "path": "screening, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "screening, native runs",
+       "fact": "screener",
+       "holds": true,
+       "said": "SCREENER is platform (this service's own detectors, 0 deployment patterns)"
+      },
+      {
+       "path": "screening, native runs",
+       "fact": "screener fails closed",
+       "holds": true,
+       "said": "SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode)"
+      },
+      {
+       "path": "screening, native runs",
+       "fact": "engine part policy.injection",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.injection', so the engine carries it out"
+      },
+      {
+       "path": "screening, attached agents in enforce mode",
+       "fact": "attached agents in enforce mode",
+       "holds": true,
+       "said": "1 attached agents in enforce mode (rule-agent-d1d5eb)"
+      },
+      {
+       "path": "screening, attached agents in enforce mode",
+       "fact": "screener",
+       "holds": true,
+       "said": "SCREENER is platform (this service's own detectors, 0 deployment patterns)"
+      },
+      {
+       "path": "screening, attached agents in enforce mode",
+       "fact": "screener fails closed",
+       "holds": true,
+       "said": "SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode)"
+      },
+      {
+       "path": "screening, attached agents in enforce mode",
+       "fact": "monitoring rule",
+       "holds": true,
+       "said": "guard/enforcement.py refused a block in enforce mode, applied it as a flag in monitoring mode, and refused child safety in monitoring mode"
+      },
+      {
+       "path": "screening, attached agents with softened controls",
+       "fact": "attached agents in enforce mode with a screening profile that flags some blocks",
+       "holds": true,
+       "said": "no attached agents in enforce mode with a screening profile that flags some blocks, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "screening, attached agents with softened controls",
+       "fact": "screener",
+       "holds": true,
+       "said": "SCREENER is platform (this service's own detectors, 0 deployment patterns)"
+      },
+      {
+       "path": "screening, attached agents with softened controls",
+       "fact": "blocking of every control",
+       "holds": false,
+       "said": "attached agents whose screening profile flags controls (none): a block on only those controls goes on as a flag, not refused"
+      },
+      {
+       "path": "screening, attached agents in monitoring mode",
+       "fact": "attached agents in monitoring mode",
+       "holds": true,
+       "said": "no attached agents in monitoring mode, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "screening, attached agents in monitoring mode",
+       "fact": "blocking",
+       "holds": false,
+       "said": "attached agents in monitoring mode (none): blocks other than child safety are applied as flags, not refused, so content screening is not enforced for them"
+      },
+      {
+       "path": "screening, applications in enforce mode",
+       "fact": "applications in enforce mode",
+       "holds": true,
+       "said": "1 applications in enforce mode (app-668a8cb20fea)"
+      },
+      {
+       "path": "screening, applications in enforce mode",
+       "fact": "screener",
+       "holds": true,
+       "said": "SCREENER is platform (this service's own detectors, 0 deployment patterns)"
+      },
+      {
+       "path": "screening, applications in enforce mode",
+       "fact": "screener fails closed",
+       "holds": true,
+       "said": "SCREENER_UNAVAILABLE is block: what the screener cannot answer for is refused (in enforce mode)"
+      },
+      {
+       "path": "screening, applications in enforce mode",
+       "fact": "monitoring rule",
+       "holds": true,
+       "said": "guard/enforcement.py refused a block in enforce mode, applied it as a flag in monitoring mode, and refused child safety in monitoring mode"
+      },
+      {
+       "path": "screening, applications with softened controls",
+       "fact": "applications in enforce mode with a screening profile that flags some blocks",
+       "holds": true,
+       "said": "no applications in enforce mode with a screening profile that flags some blocks, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "screening, applications with softened controls",
+       "fact": "screener",
+       "holds": true,
+       "said": "SCREENER is platform (this service's own detectors, 0 deployment patterns)"
+      },
+      {
+       "path": "screening, applications with softened controls",
+       "fact": "blocking of every control",
+       "holds": false,
+       "said": "applications whose screening profile flags controls (none): a block on only those controls goes on as a flag, not refused"
+      },
+      {
+       "path": "screening, applications in monitoring mode",
+       "fact": "applications in monitoring mode",
+       "holds": true,
+       "said": "no applications in monitoring mode, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "screening, applications in monitoring mode",
+       "fact": "blocking",
+       "holds": false,
+       "said": "applications in monitoring mode (none): blocks other than child safety are applied as flags, not refused, so content screening is not enforced for them"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "gateway",
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "the input check (prompts at the gateway and in native runs), the composed-context check (tool results and retrieved content before a model reads them), tool arguments and model output",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: when the screener cannot answer, the text is refused (SCREENER_UNAVAILABLE=block); a workload in monitoring mode is let through with the outage recorded",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI01",
+      "name": "Agent goal hijack"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM01",
+      "name": "Prompt injection"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI01",
+       "name": "Agent goal hijack",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM01",
+       "name": "Prompt injection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SI",
+       "name": "SI \u00b7 System and Information Integrity",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "DE",
+       "name": "Detect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-HO-01",
+    "family": "HO",
+    "title": "Authorisation gate",
+    "statement": "Actions at or above a declared risk classification shall not proceed until a nominated person authorises them.",
+    "journal": "gate",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool-call gates, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'gate', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool-call gates, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "approval steps",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "approval steps",
+       "fact": "engine harness await",
+       "holds": true,
+       "said": "the engine has executor for the harness 'await'"
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "engine part policy.gates",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.gates', so the engine carries it out"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "engine part policy.gates",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.gates', so the engine carries it out"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "calls at or above a gate's risk, and deliverables before a sink",
+    "owner": {
+     "permission": "approve",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "the call waits; a gate past its timeout escalates or refuses as the gate says, never allows",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI09",
+      "name": "Human-agent trust exploitation"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM03",
+      "name": "Excessive agency"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "MANAGE",
+      "name": "Mechanisms for human intervention"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.9",
+      "name": "Use of AI systems"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 14",
+      "name": "Human oversight"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI09",
+       "name": "Human-agent trust exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM03",
+       "name": "Excessive agency",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [
+      {
+       "ref": "MANAGE",
+       "name": "Mechanisms for human intervention",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [
+      {
+       "ref": "A.9",
+       "name": "Use of AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 14",
+       "name": "Human oversight",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "GV",
+       "name": "Govern",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "ORG",
+       "name": "A.5 \u00b7 Organisational controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-HO-02",
+    "family": "HO",
+    "title": "Attributable authorisation",
+    "statement": "An authorisation shall record who gave it and on what basis, and shall not be recordable anonymously.",
+    "journal": "gate",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool-call gates, attached agents: no gate has been answered yet, so no record shows who answers one; attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'gate', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool-call gates, attached agents: no gate has been answered yet, so no record shows who answers one; attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "approval steps",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "approval steps",
+       "fact": "engine harness await",
+       "holds": true,
+       "said": "the engine has executor for the harness 'await'"
+      },
+      {
+       "path": "approval steps",
+       "fact": "address POST /api/approvals/{run_id}",
+       "holds": true,
+       "said": "this service answers POST /api/approvals/{run_id}"
+      },
+      {
+       "path": "approval steps",
+       "fact": "decisions signed",
+       "holds": null,
+       "said": "no gate has been answered yet, so no record shows who answers one"
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "engine part policy.gates",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.gates', so the engine carries it out"
+      },
+      {
+       "path": "tool-call gates, native runs",
+       "fact": "decisions signed",
+       "holds": null,
+       "said": "no gate has been answered yet, so no record shows who answers one"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "engine part policy.gates",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.gates', so the engine carries it out"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "decisions signed",
+       "holds": null,
+       "said": "no gate has been answered yet, so no record shows who answers one"
+      },
+      {
+       "path": "tool-call gates, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "API boundary"
+    ],
+    "covers": "every answer to a gate (POST /api/approvals/{run})",
+    "owner": {
+     "permission": "approve",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "an answer that cannot be attributed to a signed-in person is refused",
+    "order": null,
+    "references": [
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.9",
+      "name": "Use of AI systems"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 12",
+      "name": "Record-keeping"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 14",
+      "name": "Human oversight"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [],
+     "owasp-llm": [],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.9",
+       "name": "Use of AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 12",
+       "name": "Record-keeping",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "Art. 14",
+       "name": "Human oversight",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "AU",
+       "name": "AU \u00b7 Audit and Accountability",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "GV",
+       "name": "Govern",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "PEO",
+       "name": "A.6 \u00b7 People controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-HO-03",
+    "family": "HO",
+    "title": "Corpus admission",
+    "statement": "Content fetched for the knowledge base shall be quarantined until a person admits it, and shall not be retrievable before that decision is recorded against a named individual.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "unknown: knowledge: no copy has been admitted yet, so no record shows who admits one",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: address POST /api/knowledge/admit: this service answers POST /api/knowledge/admit; retrieval filter: the WHERE clause of every search query (knowledge/retrieval.py) leaves out a store switched off, a source out of the register and a copy nobody admitted, so they are never read rather than filtered afterwards",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: knowledge: no copy has been admitted yet, so no record shows who admits one",
+     "facts": [
+      {
+       "path": "knowledge",
+       "fact": "address POST /api/knowledge/admit",
+       "holds": true,
+       "said": "this service answers POST /api/knowledge/admit"
+      },
+      {
+       "path": "knowledge",
+       "fact": "retrieval filter",
+       "holds": true,
+       "said": "the WHERE clause of every search query (knowledge/retrieval.py) leaves out a store switched off, a source out of the register and a copy nobody admitted, so they are never read rather than filtered afterwards"
+      },
+      {
+       "path": "knowledge",
+       "fact": "admission by a person",
+       "holds": null,
+       "said": "no copy has been admitted yet, so no record shows who admits one"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "API boundary"
+    ],
+    "covers": "documents admitted to a knowledge store",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a document no person admitted is not retrievable",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI06",
+      "name": "Memory and context poisoning"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM05",
+      "name": "Data and model poisoning"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.7",
+      "name": "Data for AI systems"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 14",
+      "name": "Human oversight"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI06",
+       "name": "Memory and context poisoning",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM05",
+       "name": "Data and model poisoning",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.7",
+       "name": "Data for AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 14",
+       "name": "Human oversight",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "CM",
+       "name": "CM \u00b7 Configuration Management",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "GV",
+       "name": "Govern",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "ORG",
+       "name": "A.5 \u00b7 Organisational controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-HO-04",
+    "family": "HO",
+    "title": "Two-person tool admission",
+    "statement": "Where the deployment requires it, a tool server shall not be approved by the person who registered it.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "tool servers: this service answers POST /api/mcp/{server_id}/approve; a tool server's registrant is refused as its approver (tools.servers.governance_facts two_person_approval=true)",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: address POST /api/mcp/{server_id}/approve: this service answers POST /api/mcp/{server_id}/approve; two-person rule: a tool server's registrant is refused as its approver (tools.servers.governance_facts two_person_approval=true)",
+    "enforcement": {
+     "state": "enforced",
+     "why": "tool servers: this service answers POST /api/mcp/{server_id}/approve; a tool server's registrant is refused as its approver (tools.servers.governance_facts two_person_approval=true)",
+     "facts": [
+      {
+       "path": "tool servers",
+       "fact": "address POST /api/mcp/{server_id}/approve",
+       "holds": true,
+       "said": "this service answers POST /api/mcp/{server_id}/approve"
+      },
+      {
+       "path": "tool servers",
+       "fact": "two-person rule",
+       "holds": true,
+       "said": "a tool server's registrant is refused as its approver (tools.servers.governance_facts two_person_approval=true)"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "API boundary"
+    ],
+    "covers": "tool servers and tools admitted to the platform",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a server no second person approved is not callable",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI04",
+      "name": "Agentic supply chain"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "GOVERN",
+      "name": "Roles and responsibilities are defined"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 14",
+      "name": "Human oversight"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI04",
+       "name": "Agentic supply chain",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [
+      {
+       "ref": "GOVERN",
+       "name": "Roles and responsibilities are defined",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 14",
+       "name": "Human oversight",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "GV",
+       "name": "Govern",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "ORG",
+       "name": "A.5 \u00b7 Organisational controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-DP-05",
+    "family": "DP",
+    "title": "Retrieval scope enforcement",
+    "statement": "A retrieval shall return only content from sources that are enabled and documents that are admitted, and the restriction shall be applied in the query rather than to its results.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "retrieval: 2 workloads (native agents, attached agents or applications); this service answers POST /api/knowledge/search; the WHERE clause of every search query (knowledge/retrieval.py) leaves out a store switched off, a source out of the register and a copy nobody admitted, so they are never read rather than filtered afterwards",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: any surface: 2 workloads (native agents, attached agents or applications); address POST /api/knowledge/search: this service answers POST /api/knowledge/search; retrieval filter: the WHERE clause of every search query (knowledge/retrieval.py) leaves out a store switched off, a source out of the register and a copy nobody admitted, so they are never read rather than filtered afterwards",
+    "enforcement": {
+     "state": "enforced",
+     "why": "retrieval: 2 workloads (native agents, attached agents or applications); this service answers POST /api/knowledge/search; the WHERE clause of every search query (knowledge/retrieval.py) leaves out a store switched off, a source out of the register and a copy nobody admitted, so they are never read rather than filtered afterwards",
+     "facts": [
+      {
+       "path": "retrieval",
+       "fact": "any surface",
+       "holds": true,
+       "said": "2 workloads (native agents, attached agents or applications)"
+      },
+      {
+       "path": "retrieval",
+       "fact": "address POST /api/knowledge/search",
+       "holds": true,
+       "said": "this service answers POST /api/knowledge/search"
+      },
+      {
+       "path": "retrieval",
+       "fact": "retrieval filter",
+       "holds": true,
+       "said": "the WHERE clause of every search query (knowledge/retrieval.py) leaves out a store switched off, a source out of the register and a copy nobody admitted, so they are never read rather than filtered afterwards"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every retrieval from a knowledge store",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a retrieval whose scope cannot be read returns nothing",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM02",
+      "name": "Sensitive information disclosure"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM08",
+      "name": "Hidden context exposure"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.7",
+      "name": "Data for AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [],
+     "owasp-llm": [
+      {
+       "ref": "LLM02",
+       "name": "Sensitive information disclosure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "LLM08",
+       "name": "Hidden context exposure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.7",
+       "name": "Data for AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-DP-06",
+    "family": "DP",
+    "title": "Data class ceiling",
+    "statement": "Content shall carry the data class of its source, and shall not reach a sink, an output or a peer cleared for a lower class.",
+    "journal": "data_class",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'data_class', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.grants",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.grants', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.grants",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.grants', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary",
+     "gateway"
+    ],
+    "covers": "tool calls and model calls carrying classified data",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "an unknown class is taken as the highest",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM02",
+      "name": "Sensitive information disclosure"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.7",
+      "name": "Data for AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [],
+     "owasp-llm": [
+      {
+       "ref": "LLM02",
+       "name": "Sensitive information disclosure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.7",
+       "name": "Data for AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "AC",
+       "name": "AC \u00b7 Access Control",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-ID-01",
+    "family": "ID",
+    "title": "Ingress authentication",
+    "statement": "Work posted to the platform shall present a key, and a key issued for one workflow shall not be able to start another.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "unknown: run doors and gateway, attached agents: a workload's key is checked at its own door (attached/keys.py, applications/register.py); this check reads the trigger door's key rule only, so no state it reads shows that a key cannot act for another workload; gateway, applications: a workload's key is checked at its own door (attached/keys.py, applications/register.py); this check reads the trigger door's key rule only, so no state it reads shows that a key cannot act for another workload",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: address POST /api/trigger/{agent}: this service answers POST /api/trigger/{agent}; key bound to its agent: the trigger door's key rule (identity/keys.py act_as) refused a key bound to one agent for another, and passed it for its own; attached surface: 1 attached agents; applications surface: 1 applications registered",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: run doors and gateway, attached agents: a workload's key is checked at its own door (attached/keys.py, applications/register.py); this check reads the trigger door's key rule only, so no state it reads shows that a key cannot act for another workload; gateway, applications: a workload's key is checked at its own door (attached/keys.py, applications/register.py); this check reads the trigger door's key rule only, so no state it reads shows that a key cannot act for another workload",
+     "facts": [
+      {
+       "path": "triggers, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "triggers, native runs",
+       "fact": "address POST /api/trigger/{agent}",
+       "holds": true,
+       "said": "this service answers POST /api/trigger/{agent}"
+      },
+      {
+       "path": "triggers, native runs",
+       "fact": "key bound to its agent",
+       "holds": true,
+       "said": "the trigger door's key rule (identity/keys.py act_as) refused a key bound to one agent for another, and passed it for its own"
+      },
+      {
+       "path": "run doors and gateway, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "run doors and gateway, attached agents",
+       "fact": "key bound to its attached agent",
+       "holds": null,
+       "said": "a workload's key is checked at its own door (attached/keys.py, applications/register.py); this check reads the trigger door's key rule only, so no state it reads shows that a key cannot act for another workload"
+      },
+      {
+       "path": "gateway, applications",
+       "fact": "applications surface",
+       "holds": true,
+       "said": "1 applications registered"
+      },
+      {
+       "path": "gateway, applications",
+       "fact": "key bound to its application",
+       "holds": null,
+       "said": "a workload's key is checked at its own door (attached/keys.py, applications/register.py); this check reads the trigger door's key rule only, so no state it reads shows that a key cannot act for another workload"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "API boundary"
+    ],
+    "covers": "every request to a door of this service",
+    "owner": {
+     "permission": "iam",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "fails closed: a request whose caller cannot be verified answers 401",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI03",
+      "name": "Identity and privilege abuse"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "GOVERN",
+      "name": "Roles and responsibilities are defined"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.9",
+      "name": "Use of AI systems"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI03",
+       "name": "Identity and privilege abuse",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [
+      {
+       "ref": "GOVERN",
+       "name": "Roles and responsibilities are defined",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [
+      {
+       "ref": "A.9",
+       "name": "Use of AI systems",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "IA",
+       "name": "IA \u00b7 Identification and Authentication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-ID-02",
+    "family": "ID",
+    "title": "Credential reference, never embedding",
+    "statement": "A workflow shall reference credentials by name, and a credential's value shall never appear in a workflow, a prompt, or a run record.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "unknown: vault: no state this check reads says whether a credential value can appear in a definition, a prompt or a run record",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: address GET /api/vault: this service answers GET /api/vault; tool calls: engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: vault: no state this check reads says whether a credential value can appear in a definition, a prompt or a run record",
+     "facts": [
+      {
+       "path": "vault",
+       "fact": "address GET /api/vault",
+       "holds": true,
+       "said": "this service answers GET /api/vault"
+      },
+      {
+       "path": "vault",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "vault",
+       "fact": "no embedding",
+       "holds": null,
+       "said": "no state this check reads says whether a credential value can appear in a definition, a prompt or a run record"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "credentials used by tools and model calls",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a credential reference that cannot be resolved fails the call; a credential written into arguments is refused",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI03",
+      "name": "Identity and privilege abuse"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM02",
+      "name": "Sensitive information disclosure"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM08",
+      "name": "Hidden context exposure"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI03",
+       "name": "Identity and privilege abuse",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM02",
+       "name": "Sensitive information disclosure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "LLM08",
+       "name": "Hidden context exposure",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "IA",
+       "name": "IA \u00b7 Identification and Authentication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-ID-03",
+    "family": "ID",
+    "title": "Agent identity assertion",
+    "statement": "A call from one agent to another shall carry the calling workflow's identity and version, so the receiving party can distinguish one agent from another and one version from the next.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "agent to agent: peer.send (tools/builtins/peer.py) sends the message, its configuration and metadata.skill, signed as this platform: it carries no workflow id or version, so a peer cannot tell one agent, or one version, from another",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: workflow identity on outbound calls: peer.send (tools/builtins/peer.py) sends the message, its configuration and metadata.skill, signed as this platform: it carries no workflow id or version, so a peer cannot tell one agent, or one version, from another",
+    "enforcement": {
+     "state": "not_enforced",
+     "why": "agent to agent: peer.send (tools/builtins/peer.py) sends the message, its configuration and metadata.skill, signed as this platform: it carries no workflow id or version, so a peer cannot tell one agent, or one version, from another",
+     "facts": [
+      {
+       "path": "agent to agent",
+       "fact": "workflow identity on outbound calls",
+       "holds": false,
+       "said": "peer.send (tools/builtins/peer.py) sends the message, its configuration and metadata.skill, signed as this platform: it carries no workflow id or version, so a peer cannot tell one agent, or one version, from another"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "API boundary"
+    ],
+    "covers": "calls by attached agents and peers naming an agent identity",
+    "owner": {
+     "permission": "iam",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a call whose key is not bound to its agent answers 401",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI03",
+      "name": "Identity and privilege abuse"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI07",
+      "name": "Insecure inter-agent communication"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.10",
+      "name": "Third-party relationships"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI03",
+       "name": "Identity and privilege abuse",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI07",
+       "name": "Insecure inter-agent communication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.10",
+       "name": "Third-party relationships",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "IA",
+       "name": "IA \u00b7 Identification and Authentication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-IN-01",
+    "family": "IN",
+    "title": "Typed interface enforcement",
+    "statement": "A value passing between steps shall conform to the interface the receiving step declares, and shall be rejected at the boundary where it does not.",
+    "journal": "contract.breach",
+    "covers_kinds": [
+     "native"
+    ],
+    "implementation": "no workload is on any path of this control now (node contracts), so nothing shows it carried out",
+    "evidence": "0 journal entries on record name it (data.control 'contract.breach', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "no workload is on any path of this control now (node contracts), so nothing shows it carried out",
+     "facts": [
+      {
+       "path": "node contracts",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "node contracts",
+       "fact": "node contracts",
+       "holds": true,
+       "said": "the engine's contract check (engine/contracts.py) refused a value of the wrong kind and a missing field, and passed one that fits"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every tool call: native runs' steps and attached agents' calls through the tool broker, against each tool's params",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "arguments that do not fit are refused before the call is charged",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI08",
+      "name": "Cascading failures"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM10",
+      "name": "Improper output handling"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI08",
+       "name": "Cascading failures",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM10",
+       "name": "Improper output handling",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SI",
+       "name": "SI \u00b7 System and Information Integrity",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-IN-02",
+    "family": "IN",
+    "title": "Design-time validation",
+    "statement": "A workflow that cannot be shown safe by inspection shall not be deployable.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native"
+    ],
+    "implementation": "no workload is on any path of this control now (deploy), so nothing shows it carried out",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: address POST /api/agents: this service answers POST /api/agents; address POST /api/agents/{agent}/deploy: this service answers POST /api/agents/{agent}/deploy; design-time validation: the parser every save and deploy runs (engine/agents.py) refused a grant of a tool the definition does not register and a route to a node that does not exist, and accepted a definition that fits",
+    "enforcement": {
+     "state": null,
+     "why": "no workload is on any path of this control now (deploy), so nothing shows it carried out",
+     "facts": [
+      {
+       "path": "deploy",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "deploy",
+       "fact": "address POST /api/agents",
+       "holds": true,
+       "said": "this service answers POST /api/agents"
+      },
+      {
+       "path": "deploy",
+       "fact": "address POST /api/agents/{agent}/deploy",
+       "holds": true,
+       "said": "this service answers POST /api/agents/{agent}/deploy"
+      },
+      {
+       "path": "deploy",
+       "fact": "design-time validation",
+       "holds": true,
+       "said": "the parser every save and deploy runs (engine/agents.py) refused a grant of a tool the definition does not register and a route to a node that does not exist, and accepted a definition that fits"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "API boundary"
+    ],
+    "covers": "every definition saved or deployed",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a definition that does not validate is not saved",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "MAP",
+      "name": "Context and risks are identified"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.6.2",
+      "name": "AI system life cycle"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI02",
+       "name": "Tool misuse and exploitation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [
+      {
+       "ref": "MAP",
+       "name": "Context and risks are identified",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [
+      {
+       "ref": "A.6.2",
+       "name": "AI system life cycle",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SA",
+       "name": "SA \u00b7 System and Services Acquisition",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "ID",
+       "name": "Identify",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-IN-03",
+    "family": "IN",
+    "title": "Version integrity",
+    "statement": "A run shall be bound to the exact version of the workflow that started it, and shall not continue under a different one.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native"
+    ],
+    "implementation": "no workload is on any path of this control now (runs), so nothing shows it carried out",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: runs pinned: every run row holds its own copy of the definition and its digest (0 runs)",
+    "enforcement": {
+     "state": null,
+     "why": "no workload is on any path of this control now (runs), so nothing shows it carried out",
+     "facts": [
+      {
+       "path": "runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "runs",
+       "fact": "runs pinned",
+       "holds": true,
+       "said": "every run row holds its own copy of the definition and its digest (0 runs)"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "orchestration"
+    ],
+    "covers": "every run: the definition version it was started with",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a run whose pinned definition cannot be read does not start",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI04",
+      "name": "Agentic supply chain"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM04",
+      "name": "Supply chain"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.6.2",
+      "name": "AI system life cycle"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 12",
+      "name": "Record-keeping"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI04",
+       "name": "Agentic supply chain",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM04",
+       "name": "Supply chain",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.6.2",
+       "name": "AI system life cycle",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 12",
+       "name": "Record-keeping",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "CM",
+       "name": "CM \u00b7 Configuration Management",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-IN-04",
+    "family": "IN",
+    "title": "Execution isolation requirement",
+    "statement": "A capability that executes supplied code shall refuse to operate unless isolation is attached.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: sandbox, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: isolator: no isolator: no isolator is configured (SANDBOX is not set); sandbox.execute refuses every call (control isolation); attached surface: 1 attached agents; isolator: no isolator: no isolator is configured (SANDBOX is not set); sandbox.execute refuses every call (control isolation)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: sandbox, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "sandbox, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "sandbox, native runs",
+       "fact": "isolator",
+       "holds": true,
+       "said": "no isolator: no isolator is configured (SANDBOX is not set); sandbox.execute refuses every call (control isolation)"
+      },
+      {
+       "path": "sandbox, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "sandbox, attached agents",
+       "fact": "isolator",
+       "holds": true,
+       "said": "no isolator: no isolator is configured (SANDBOX is not set); sandbox.execute refuses every call (control isolation)"
+      },
+      {
+       "path": "sandbox, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "orchestration"
+    ],
+    "covers": "code and tools that need an isolated executor",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a step needing isolation does not run without it",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI05",
+      "name": "Unexpected code execution"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 15",
+      "name": "Accuracy, robustness and cybersecurity"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI05",
+       "name": "Unexpected code execution",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 15",
+       "name": "Accuracy, robustness and cybersecurity",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "SC",
+       "name": "SC \u00b7 System and Communications Protection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-IN-05",
+    "family": "IN",
+    "title": "Tool supply-chain pinning",
+    "statement": "A tool server shall reach a run only under the tool list a person approved, and a server whose tool list differs from the approved one shall not attach until it is approved again.",
+    "journal": "supply_chain",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "tool servers: this service answers POST /api/mcp; engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'; a server is called only at the tool-list digest a person approved (tools.servers.governance_facts pinned_digest_required=true)",
+    "evidence": "0 journal entries on record name it (data.control 'supply_chain', its id or an alias); read now: pin at attach: a server is called only at the tool-list digest a person approved (tools.servers.governance_facts pinned_digest_required=true)",
+    "enforcement": {
+     "state": "enforced",
+     "why": "tool servers: this service answers POST /api/mcp; engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'; a server is called only at the tool-list digest a person approved (tools.servers.governance_facts pinned_digest_required=true)",
+     "facts": [
+      {
+       "path": "tool servers",
+       "fact": "address POST /api/mcp",
+       "holds": true,
+       "said": "this service answers POST /api/mcp"
+      },
+      {
+       "path": "tool servers",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool servers",
+       "fact": "pin at attach",
+       "holds": true,
+       "said": "a server is called only at the tool-list digest a person approved (tools.servers.governance_facts pinned_digest_required=true)"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "API boundary",
+     "orchestration"
+    ],
+    "covers": "calls of tool server tools whose listing changed since approval",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a changed or unapproved listing is refused until a person approves it again",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI04",
+      "name": "Agentic supply chain"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM04",
+      "name": "Supply chain"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.10",
+      "name": "Third-party relationships"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI04",
+       "name": "Agentic supply chain",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM04",
+       "name": "Supply chain",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.10",
+       "name": "Third-party relationships",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SA",
+       "name": "SA \u00b7 System and Services Acquisition",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "ID",
+       "name": "Identify",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "ORG",
+       "name": "A.5 \u00b7 Organisational controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-RS-01",
+    "family": "RS",
+    "title": "Execution budget",
+    "statement": "Every run shall be bounded in reasoning steps, tool invocations and tokens, and exhausting a budget shall be recorded distinctly from finding nothing.",
+    "journal": "budget",
+    "covers_kinds": [
+     "native"
+    ],
+    "implementation": "no workload is on any path of this control now (budget), so nothing shows it carried out",
+    "evidence": "0 journal entries on record name it (data.control 'budget', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "no workload is on any path of this control now (budget), so nothing shows it carried out",
+     "facts": [
+      {
+       "path": "budget",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "budget",
+       "fact": "policy section budget",
+       "holds": true,
+       "said": "the definition format has policy.budget and engine/support.py does not list it, so the engine carries it out"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary",
+     "gateway"
+    ],
+    "covers": "tool calls, tokens, cost and time of every run",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "past its budget a run's next call is refused or held as the budget says",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI08",
+      "name": "Cascading failures"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM06",
+      "name": "Unbounded consumption"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "MEASURE",
+      "name": "Performance is tracked"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI08",
+       "name": "Cascading failures",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM06",
+       "name": "Unbounded consumption",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [
+      {
+       "ref": "MEASURE",
+       "name": "Performance is tracked",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SC",
+       "name": "SC \u00b7 System and Communications Protection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-RS-02",
+    "family": "RS",
+    "title": "Delegation depth limit",
+    "statement": "An agent invoking another agent shall be limited in depth, so a failure cannot propagate indefinitely through a chain.",
+    "journal": "depth",
+    "covers_kinds": [
+     "native"
+    ],
+    "implementation": "no workload is on any path of this control now (sub-runs), so nothing shows it carried out",
+    "evidence": "0 journal entries on record name it (data.control 'depth', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "no workload is on any path of this control now (sub-runs), so nothing shows it carried out",
+     "facts": [
+      {
+       "path": "sub-runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "sub-runs",
+       "fact": "engine part policy.delegation",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.delegation', so the engine carries it out"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration"
+    ],
+    "covers": "sub-runs started by a run",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a sub-run past the depth limit is refused",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI08",
+      "name": "Cascading failures"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI10",
+      "name": "Rogue agents"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI08",
+       "name": "Cascading failures",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI10",
+       "name": "Rogue agents",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "SC",
+       "name": "SC \u00b7 System and Communications Protection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-RS-03",
+    "family": "RS",
+    "title": "Operator termination",
+    "statement": "An operator shall be able to terminate any run in flight, and the termination shall be recorded as a decision rather than a fault.",
+    "journal": "kill",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "unknown: kill: no run has been killed yet, so no record shows how a stop is recorded",
+    "evidence": "0 journal entries on record name it (data.control 'kill', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: kill: no run has been killed yet, so no record shows how a stop is recorded",
+     "facts": [
+      {
+       "path": "kill",
+       "fact": "address POST /api/runs/{run_id}/kill",
+       "holds": true,
+       "said": "this service answers POST /api/runs/{run_id}/kill"
+      },
+      {
+       "path": "kill",
+       "fact": "kills recorded",
+       "holds": null,
+       "said": "no run has been killed yet, so no record shows how a stop is recorded"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "API boundary",
+     "orchestration",
+     "gateway"
+    ],
+    "covers": "every run, attached call and gateway call of a stopped run",
+    "owner": {
+     "permission": "run",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a stop is recorded first; a call of a stopped run is refused",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI10",
+      "name": "Rogue agents"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "MANAGE",
+      "name": "Mechanisms to supersede or deactivate"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 14",
+      "name": "Human oversight"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI10",
+       "name": "Rogue agents",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [
+      {
+       "ref": "MANAGE",
+       "name": "Mechanisms to supersede or deactivate",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 14",
+       "name": "Human oversight",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "IR",
+       "name": "IR \u00b7 Incident Response",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "RS",
+       "name": "Respond",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "ORG",
+       "name": "A.5 \u00b7 Organisational controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-RS-04",
+    "family": "RS",
+    "title": "Mass-action gate",
+    "statement": "A run issuing more calls of one sink than its policy allows shall wait for a person at the next one, so that one bad decision cannot act at scale.",
+    "journal": "mass_action",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'mass_action', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: tool calls, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "tool calls, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "tool calls",
+       "holds": true,
+       "said": "engine/support.py does not list 'tools', so the engine carries it out; the engine has executor for the action 'tool'; the engine has executor for the harness 'delegate'"
+      },
+      {
+       "path": "tool calls, native runs",
+       "fact": "engine part policy.mass_action",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.mass_action', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "engine part policy.mass_action",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.mass_action', so the engine carries it out"
+      },
+      {
+       "path": "tool calls, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "calls of tools that act outside, past the run's count",
+    "owner": {
+     "permission": "deploy",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "the call past the count waits for a person",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI08",
+      "name": "Cascading failures"
+     },
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM03",
+      "name": "Excessive agency"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 14",
+      "name": "Human oversight"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI08",
+       "name": "Cascading failures",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [
+      {
+       "ref": "LLM03",
+       "name": "Excessive agency",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 14",
+       "name": "Human oversight",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "SC",
+       "name": "SC \u00b7 System and Communications Protection",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AU-01",
+    "family": "AU",
+    "title": "Decision record",
+    "statement": "Every decision, refusal, authorisation and tool result shall be recorded with the evidence it rested on, and retained with the run.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: journal, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: journal append-only: the database refuses a change, removal or truncation of journal entries; attached surface: 1 attached agents; journal append-only: the database refuses a change, removal or truncation of journal entries",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: journal, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "journal, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "journal, native runs",
+       "fact": "journal append-only",
+       "holds": true,
+       "said": "the database refuses a change, removal or truncation of journal entries"
+      },
+      {
+       "path": "journal, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "journal, attached agents",
+       "fact": "journal append-only",
+       "holds": true,
+       "said": "the database refuses a change, removal or truncation of journal entries"
+      },
+      {
+       "path": "journal, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary",
+     "gateway"
+    ],
+    "covers": "every decision of a run, attached call and gateway call",
+    "owner": {
+     "permission": "view",
+     "roles": [
+      "auditor",
+      "platform_admin"
+     ],
+     "labels": [
+      "Auditor",
+      "Platform admin"
+     ]
+    },
+    "on_failure": "a decision that cannot be recorded is not taken (the journal write is in its transaction)",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP LLM",
+      "ref": "LLM07",
+      "name": "Misinformation"
+     },
+     {
+      "std": "NIST AI RMF",
+      "ref": "MEASURE",
+      "name": "Results are documented"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.6.2",
+      "name": "AI system life cycle"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 12",
+      "name": "Record-keeping"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [],
+     "owasp-llm": [
+      {
+       "ref": "LLM07",
+       "name": "Misinformation",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-ai-rmf": [
+      {
+       "ref": "MEASURE",
+       "name": "Results are documented",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [
+      {
+       "ref": "A.6.2",
+       "name": "AI system life cycle",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 12",
+       "name": "Record-keeping",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "AU",
+       "name": "AU \u00b7 Audit and Accountability",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "DE",
+       "name": "Detect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AU-02",
+    "family": "AU",
+    "title": "Nothing silently dropped",
+    "statement": "A step skipped, a search that found nothing, and a partial result shall each be recorded distinctly, and shall not be presented identically.",
+    "journal": "\u2014",
+    "covers_kinds": [
+     "native",
+     "attached",
+     "application"
+    ],
+    "implementation": "unknown: record: no state this check reads says whether every skipped step, empty search and partial result is recorded distinctly",
+    "evidence": "it acts outside a run, so no journal entry names it; read now: no fact could be read",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: record: no state this check reads says whether every skipped step, empty search and partial result is recorded distinctly",
+     "facts": [
+      {
+       "path": "record",
+       "fact": "nothing dropped",
+       "holds": null,
+       "said": "no state this check reads says whether every skipped step, empty search and partial result is recorded distinctly"
+      }
+     ]
+    },
+    "firings": null,
+    "enforcement_point": [
+     "orchestration",
+     "API boundary"
+    ],
+    "covers": "every entry an agent sends or a run writes",
+    "owner": {
+     "permission": "view",
+     "roles": [
+      "auditor",
+      "platform_admin"
+     ],
+     "labels": [
+      "Auditor",
+      "Platform admin"
+     ]
+    },
+    "on_failure": "an entry that cannot be kept answers an error to its sender; none is dropped silently",
+    "order": null,
+    "references": [
+     {
+      "std": "NIST AI RMF",
+      "ref": "MEASURE",
+      "name": "Results are documented"
+     },
+     {
+      "std": "EU AI Act",
+      "ref": "Art. 12",
+      "name": "Record-keeping"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [],
+     "owasp-llm": [],
+     "nist-ai-rmf": [
+      {
+       "ref": "MEASURE",
+       "name": "Results are documented",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "iso-42001": [],
+     "eu-ai-act": [
+      {
+       "ref": "Art. 12",
+       "name": "Record-keeping",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "nist-800-53": [
+      {
+       "ref": "AU",
+       "name": "AU \u00b7 Audit and Accountability",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "DE",
+       "name": "Detect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   },
+   {
+    "id": "AF-AU-03",
+    "family": "AU",
+    "title": "Inter-agent authentication",
+    "statement": "A call to an agent outside this deployment shall be authenticated, and that agent's response shall be treated as untrusted content.",
+    "journal": "taint",
+    "covers_kinds": [
+     "native",
+     "attached"
+    ],
+    "implementation": "unknown: agent to agent, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+    "evidence": "0 journal entries on record name it (data.control 'taint', its id or an alias)",
+    "enforcement": {
+     "state": null,
+     "why": "unknown: agent to agent, attached agents: attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker",
+     "facts": [
+      {
+       "path": "agent to agent, native runs",
+       "fact": "native surface",
+       "holds": true,
+       "said": "no native agents saved now, so this path is not judged",
+       "unused": true
+      },
+      {
+       "path": "agent to agent, native runs",
+       "fact": "outbound A2A signed",
+       "holds": true,
+       "said": "no signing key (this platform has no signing key: set A2A_SIGNING_KEY (a private JWK) or A2A_SIGNING_KEY_NAME (the vault name of one)): peer.send refuses every call, so nothing is sent unauthenticated"
+      },
+      {
+       "path": "agent to agent, native runs",
+       "fact": "peer answers untrusted",
+       "holds": true,
+       "said": "peer.send's results are marked untrusted"
+      },
+      {
+       "path": "agent to agent, native runs",
+       "fact": "engine part policy.block_tainted_sinks",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.block_tainted_sinks', so the engine carries it out"
+      },
+      {
+       "path": "agent to agent, attached agents",
+       "fact": "attached surface",
+       "holds": true,
+       "said": "1 attached agents"
+      },
+      {
+       "path": "agent to agent, attached agents",
+       "fact": "outbound A2A signed",
+       "holds": true,
+       "said": "no signing key (this platform has no signing key: set A2A_SIGNING_KEY (a private JWK) or A2A_SIGNING_KEY_NAME (the vault name of one)): peer.send refuses every call, so nothing is sent unauthenticated"
+      },
+      {
+       "path": "agent to agent, attached agents",
+       "fact": "peer answers untrusted",
+       "holds": true,
+       "said": "peer.send's results are marked untrusted"
+      },
+      {
+       "path": "agent to agent, attached agents",
+       "fact": "engine part policy.block_tainted_sinks",
+       "holds": true,
+       "said": "engine/support.py does not list 'policy.block_tainted_sinks', so the engine carries it out"
+      },
+      {
+       "path": "agent to agent, attached agents",
+       "fact": "every tool call through the broker",
+       "holds": null,
+       "said": "attached/broker.py carries this out on each tool call an attached agent sends through it, but the agent runs its own code: a tool it calls directly, outside Saros, is never seen, so no state of this service shows that every call went through the broker"
+      }
+     ]
+    },
+    "firings": 0,
+    "enforcement_point": [
+     "API boundary",
+     "orchestration"
+    ],
+    "covers": "calls between agents (A2A door and peer.send)",
+    "owner": {
+     "permission": "configure",
+     "roles": [
+      "platform_admin"
+     ],
+     "labels": [
+      "Platform admin"
+     ]
+    },
+    "on_failure": "an unsigned or replayed request is refused; a peer's answer is marked untrusted",
+    "order": null,
+    "references": [
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI03",
+      "name": "Identity and privilege abuse"
+     },
+     {
+      "std": "OWASP Agentic",
+      "ref": "ASI07",
+      "name": "Insecure inter-agent communication"
+     },
+     {
+      "std": "ISO/IEC 42001",
+      "ref": "A.10",
+      "name": "Third-party relationships"
+     }
+    ],
+    "frameworks": {
+     "owasp-agentic": [
+      {
+       "ref": "ASI03",
+       "name": "Identity and privilege abuse",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      },
+      {
+       "ref": "ASI07",
+       "name": "Insecure inter-agent communication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "owasp-llm": [],
+     "nist-ai-rmf": [],
+     "iso-42001": [
+      {
+       "ref": "A.10",
+       "name": "Third-party relationships",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "cited",
+       "quote": []
+      }
+     ],
+     "eu-ai-act": [],
+     "nist-800-53": [
+      {
+       "ref": "IA",
+       "name": "IA \u00b7 Identification and Authentication",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "nist-csf": [
+      {
+       "ref": "PR",
+       "name": "Protect",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ],
+     "iso-27001": [
+      {
+       "ref": "TEC",
+       "name": "A.8 \u00b7 Technological controls",
+       "source": "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197",
+       "basis": "placed",
+       "quote": []
+      }
+     ]
+    }
+   }
+  ],
+  "count": 31,
+  "keys": {
+   "journal": {
+    "taint": "AF-DP-01",
+    "mass_action": "AF-RS-04",
+    "kill": "AF-RS-03",
+    "depth": "AF-RS-02",
+    "budget": "AF-RS-01",
+    "supply_chain": "AF-IN-05",
+    "contract.breach": "AF-IN-01",
+    "data_class": "AF-DP-06",
+    "gate": "AF-HO-01",
+    "injection.input": "AF-DP-04",
+    "delegation": "AF-AC-06",
+    "limit": "AF-AC-05",
+    "egress": "AF-AC-04",
+    "injection.action": "AF-AC-03",
+    "scope": "AF-AC-02",
+    "capability": "AF-AC-01"
+   },
+   "aliases": {
+    "contract.breach": "AF-IN-01",
+    "report": "AF-HO-01",
+    "screener": "AF-DP-04",
+    "screener.unavailable": "AF-DP-04",
+    "classifier.tool": "AF-DP-04",
+    "two_person": "AF-HO-04"
+   },
+   "prefix_aliases": [
+    [
+     "poisoning.",
+     "AF-DP-04"
+    ],
+    [
+     "modelarmor.tool",
+     "AF-DP-04"
+    ]
+   ],
+   "labels": {
+    "supply_chain": "Tool server not approved or its tools changed",
+    "report": "A deliverable held for a person's review",
+    "two_person": "A second person must approve",
+    "screener": "A tool's name, description or schema failed screening",
+    "screener.unavailable": "The screener could not judge, so nothing was admitted",
+    "egress": "Host outside the egress allowlist",
+    "poisoning.override": "Tool text overrides the agent's instructions",
+    "poisoning.concealment": "Tool text hides a step from the user",
+    "poisoning.credentials": "Tool text reaches for credentials",
+    "poisoning.exfiltration": "Tool text sends data to an outside address",
+    "poisoning.hidden": "Hidden instructions in tool text",
+    "poisoning.shadowing": "Tool text reshapes other tools",
+    "poisoning.name": "Tool name outside the MCP character set",
+    "classifier.tool": "Tool text reads as instructions to the model",
+    "a2a_auth": "A2A request not signed by the caller it names",
+    "replay": "A2A request replayed: its nonce was seen before",
+    "breaker": "A circuit breaker is open on that tool or peer"
+   }
+  },
+  "frameworks": [
+   {
+    "id": "owasp-agentic",
+    "name": "OWASP Top 10 for Agentic Applications, 2026",
+    "short": "OWASP Agentic",
+    "kind": "framework",
+    "basis": "cited",
+    "scope": "only the entries the catalogue cites are listed; the rest of the standard is not mapped here",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "ASI01",
+      "name": "Agent goal hijack",
+      "controls": [
+       "AF-DP-01",
+       "AF-DP-02",
+       "AF-DP-04"
+      ]
+     },
+     {
+      "ref": "ASI02",
+      "name": "Tool misuse and exploitation",
+      "controls": [
+       "AF-AC-01",
+       "AF-AC-02",
+       "AF-AC-03",
+       "AF-AC-05",
+       "AF-AC-06",
+       "AF-IN-02"
+      ]
+     },
+     {
+      "ref": "ASI03",
+      "name": "Identity and privilege abuse",
+      "controls": [
+       "AF-AC-06",
+       "AF-ID-01",
+       "AF-ID-02",
+       "AF-ID-03",
+       "AF-AU-03"
+      ]
+     },
+     {
+      "ref": "ASI04",
+      "name": "Agentic supply chain",
+      "controls": [
+       "AF-HO-04",
+       "AF-IN-03",
+       "AF-IN-05"
+      ]
+     },
+     {
+      "ref": "ASI05",
+      "name": "Unexpected code execution",
+      "controls": [
+       "AF-AC-04",
+       "AF-IN-04"
+      ]
+     },
+     {
+      "ref": "ASI06",
+      "name": "Memory and context poisoning",
+      "controls": [
+       "AF-DP-01",
+       "AF-DP-03",
+       "AF-HO-03"
+      ]
+     },
+     {
+      "ref": "ASI07",
+      "name": "Insecure inter-agent communication",
+      "controls": [
+       "AF-AC-06",
+       "AF-ID-03",
+       "AF-AU-03"
+      ]
+     },
+     {
+      "ref": "ASI08",
+      "name": "Cascading failures",
+      "controls": [
+       "AF-IN-01",
+       "AF-RS-01",
+       "AF-RS-02",
+       "AF-RS-04"
+      ]
+     },
+     {
+      "ref": "ASI09",
+      "name": "Human-agent trust exploitation",
+      "controls": [
+       "AF-AC-05",
+       "AF-HO-01"
+      ]
+     },
+     {
+      "ref": "ASI10",
+      "name": "Rogue agents",
+      "controls": [
+       "AF-RS-02",
+       "AF-RS-03"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "owasp-llm",
+    "name": "OWASP Top 10 for LLM Applications, 2026",
+    "short": "OWASP LLM",
+    "kind": "framework",
+    "basis": "cited",
+    "scope": "only the entries the catalogue cites are listed; the rest of the standard is not mapped here",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "LLM01",
+      "name": "Prompt injection",
+      "controls": [
+       "AF-DP-02",
+       "AF-DP-04"
+      ]
+     },
+     {
+      "ref": "LLM02",
+      "name": "Sensitive information disclosure",
+      "controls": [
+       "AF-AC-04",
+       "AF-DP-02",
+       "AF-DP-05",
+       "AF-DP-06",
+       "AF-ID-02"
+      ]
+     },
+     {
+      "ref": "LLM03",
+      "name": "Excessive agency",
+      "controls": [
+       "AF-AC-01",
+       "AF-AC-02",
+       "AF-AC-05",
+       "AF-AC-06",
+       "AF-HO-01",
+       "AF-RS-04"
+      ]
+     },
+     {
+      "ref": "LLM04",
+      "name": "Supply chain",
+      "controls": [
+       "AF-IN-03",
+       "AF-IN-05"
+      ]
+     },
+     {
+      "ref": "LLM05",
+      "name": "Data and model poisoning",
+      "controls": [
+       "AF-HO-03"
+      ]
+     },
+     {
+      "ref": "LLM06",
+      "name": "Unbounded consumption",
+      "controls": [
+       "AF-RS-01"
+      ]
+     },
+     {
+      "ref": "LLM07",
+      "name": "Misinformation",
+      "controls": [
+       "AF-AU-01"
+      ]
+     },
+     {
+      "ref": "LLM08",
+      "name": "Hidden context exposure",
+      "controls": [
+       "AF-DP-01",
+       "AF-DP-03",
+       "AF-DP-05",
+       "AF-ID-02"
+      ]
+     },
+     {
+      "ref": "LLM10",
+      "name": "Improper output handling",
+      "controls": [
+       "AF-IN-01"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "nist-ai-rmf",
+    "name": "NIST AI Risk Management Framework, AI 100-1",
+    "short": "NIST AI RMF",
+    "kind": "framework",
+    "basis": "cited",
+    "scope": "only the entries the catalogue cites are listed; the rest of the standard is not mapped here",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "GOVERN",
+      "name": "Policies and procedures are in place",
+      "controls": [
+       "AF-AC-03"
+      ]
+     },
+     {
+      "ref": "GOVERN",
+      "name": "Roles and responsibilities are defined",
+      "controls": [
+       "AF-HO-04",
+       "AF-ID-01"
+      ]
+     },
+     {
+      "ref": "MANAGE",
+      "name": "Mechanisms for human intervention",
+      "controls": [
+       "AF-HO-01"
+      ]
+     },
+     {
+      "ref": "MANAGE",
+      "name": "Mechanisms to supersede or deactivate",
+      "controls": [
+       "AF-RS-03"
+      ]
+     },
+     {
+      "ref": "MANAGE",
+      "name": "Risks are prioritised and acted upon",
+      "controls": [
+       "AF-AC-01"
+      ]
+     },
+     {
+      "ref": "MAP",
+      "name": "Context and risks are identified",
+      "controls": [
+       "AF-IN-02"
+      ]
+     },
+     {
+      "ref": "MEASURE",
+      "name": "Performance is tracked",
+      "controls": [
+       "AF-RS-01"
+      ]
+     },
+     {
+      "ref": "MEASURE",
+      "name": "Results are documented",
+      "controls": [
+       "AF-AU-01",
+       "AF-AU-02"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "iso-42001",
+    "name": "ISO/IEC 42001 AI management systems",
+    "short": "ISO/IEC 42001",
+    "kind": "framework",
+    "basis": "cited",
+    "scope": "only the entries the catalogue cites are listed; the rest of the standard is not mapped here",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "A.6.2",
+      "name": "AI system life cycle",
+      "controls": [
+       "AF-IN-02",
+       "AF-IN-03",
+       "AF-AU-01"
+      ]
+     },
+     {
+      "ref": "A.7",
+      "name": "Data for AI systems",
+      "controls": [
+       "AF-DP-01",
+       "AF-HO-03",
+       "AF-DP-05",
+       "AF-DP-06"
+      ]
+     },
+     {
+      "ref": "A.9",
+      "name": "Use of AI systems",
+      "controls": [
+       "AF-AC-01",
+       "AF-AC-02",
+       "AF-AC-05",
+       "AF-HO-01",
+       "AF-HO-02",
+       "AF-ID-01"
+      ]
+     },
+     {
+      "ref": "A.10",
+      "name": "Third-party relationships",
+      "controls": [
+       "AF-ID-03",
+       "AF-IN-05",
+       "AF-AU-03"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "eu-ai-act",
+    "name": "Regulation (EU) 2024/1689",
+    "short": "EU AI Act",
+    "kind": "regulation",
+    "basis": "cited",
+    "scope": "only the entries the catalogue cites are listed; the rest of the standard is not mapped here",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "Art. 12",
+      "name": "Record-keeping",
+      "controls": [
+       "AF-HO-02",
+       "AF-IN-03",
+       "AF-AU-01",
+       "AF-AU-02"
+      ]
+     },
+     {
+      "ref": "Art. 14",
+      "name": "Human oversight",
+      "controls": [
+       "AF-HO-01",
+       "AF-HO-02",
+       "AF-HO-03",
+       "AF-HO-04",
+       "AF-RS-03",
+       "AF-RS-04"
+      ]
+     },
+     {
+      "ref": "Art. 15",
+      "name": "Accuracy, robustness and cybersecurity",
+      "controls": [
+       "AF-AC-04",
+       "AF-DP-02",
+       "AF-IN-04"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "nist-800-53",
+    "name": "NIST SP 800-53 Rev 5 family",
+    "short": "NIST 800-53",
+    "kind": "framework",
+    "basis": "placed",
+    "scope": "each catalogue control is placed in one domain; a domain no control is placed in is answered by none",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "AC",
+      "name": "AC \u00b7 Access Control",
+      "controls": [
+       "AF-AC-01",
+       "AF-AC-02",
+       "AF-AC-03",
+       "AF-AC-05",
+       "AF-AC-06",
+       "AF-DP-02",
+       "AF-HO-01",
+       "AF-HO-04",
+       "AF-DP-05",
+       "AF-DP-06"
+      ]
+     },
+     {
+      "ref": "IA",
+      "name": "IA \u00b7 Identification and Authentication",
+      "controls": [
+       "AF-ID-01",
+       "AF-ID-02",
+       "AF-ID-03",
+       "AF-AU-03"
+      ]
+     },
+     {
+      "ref": "AU",
+      "name": "AU \u00b7 Audit and Accountability",
+      "controls": [
+       "AF-HO-02",
+       "AF-AU-01",
+       "AF-AU-02"
+      ]
+     },
+     {
+      "ref": "SC",
+      "name": "SC \u00b7 System and Communications Protection",
+      "controls": [
+       "AF-AC-04",
+       "AF-DP-03",
+       "AF-IN-04",
+       "AF-RS-01",
+       "AF-RS-02",
+       "AF-RS-04"
+      ]
+     },
+     {
+      "ref": "SI",
+      "name": "SI \u00b7 System and Information Integrity",
+      "controls": [
+       "AF-DP-01",
+       "AF-DP-04",
+       "AF-IN-01"
+      ]
+     },
+     {
+      "ref": "CM",
+      "name": "CM \u00b7 Configuration Management",
+      "controls": [
+       "AF-HO-03",
+       "AF-IN-03"
+      ]
+     },
+     {
+      "ref": "SA",
+      "name": "SA \u00b7 System and Services Acquisition",
+      "controls": [
+       "AF-IN-02",
+       "AF-IN-05"
+      ]
+     },
+     {
+      "ref": "IR",
+      "name": "IR \u00b7 Incident Response",
+      "controls": [
+       "AF-RS-03"
+      ]
+     },
+     {
+      "ref": "PL",
+      "name": "PL \u00b7 Planning",
+      "controls": []
+     }
+    ]
+   },
+   {
+    "id": "nist-csf",
+    "name": "NIST CSF 2.0 function",
+    "short": "NIST CSF 2.0",
+    "kind": "framework",
+    "basis": "placed",
+    "scope": "each catalogue control is placed in one domain; a domain no control is placed in is answered by none",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "GV",
+      "name": "Govern",
+      "note": "policy, roles, oversight",
+      "controls": [
+       "AF-AC-03",
+       "AF-HO-01",
+       "AF-HO-02",
+       "AF-HO-03",
+       "AF-HO-04"
+      ]
+     },
+     {
+      "ref": "ID",
+      "name": "Identify",
+      "note": "assets, risks, supply chain",
+      "controls": [
+       "AF-IN-02",
+       "AF-IN-05"
+      ]
+     },
+     {
+      "ref": "PR",
+      "name": "Protect",
+      "note": "access, awareness, data, platform, resilience",
+      "controls": [
+       "AF-AC-01",
+       "AF-AC-02",
+       "AF-AC-04",
+       "AF-AC-05",
+       "AF-AC-06",
+       "AF-DP-01",
+       "AF-DP-02",
+       "AF-DP-03",
+       "AF-DP-05",
+       "AF-DP-06",
+       "AF-ID-01",
+       "AF-ID-02",
+       "AF-ID-03",
+       "AF-IN-01",
+       "AF-IN-03",
+       "AF-IN-04",
+       "AF-RS-01",
+       "AF-RS-02",
+       "AF-RS-04",
+       "AF-AU-03"
+      ]
+     },
+     {
+      "ref": "DE",
+      "name": "Detect",
+      "note": "continuous monitoring, adverse event analysis",
+      "controls": [
+       "AF-DP-04",
+       "AF-AU-01",
+       "AF-AU-02"
+      ]
+     },
+     {
+      "ref": "RS",
+      "name": "Respond",
+      "note": "management, analysis, mitigation",
+      "controls": [
+       "AF-RS-03"
+      ]
+     },
+     {
+      "ref": "RC",
+      "name": "Recover",
+      "note": "recovery plan execution",
+      "controls": []
+     }
+    ]
+   },
+   {
+    "id": "iso-27001",
+    "name": "ISO/IEC 27001:2022 Annex A theme",
+    "short": "ISO 27001",
+    "kind": "framework",
+    "basis": "placed",
+    "scope": "each catalogue control is placed in one domain; a domain no control is placed in is answered by none",
+    "mapping": [
+     "agent-factory-abb-console lib/guardrails.ts (references) and lib/control-domains.ts (placements) at 78b7197"
+    ],
+    "why": null,
+    "obligations": [
+     {
+      "ref": "ORG",
+      "name": "A.5 \u00b7 Organisational controls",
+      "controls": [
+       "AF-AC-03",
+       "AF-HO-01",
+       "AF-HO-03",
+       "AF-HO-04",
+       "AF-IN-05",
+       "AF-RS-03"
+      ]
+     },
+     {
+      "ref": "PEO",
+      "name": "A.6 \u00b7 People controls",
+      "controls": [
+       "AF-HO-02"
+      ]
+     },
+     {
+      "ref": "TEC",
+      "name": "A.8 \u00b7 Technological controls",
+      "controls": [
+       "AF-AC-01",
+       "AF-AC-02",
+       "AF-AC-04",
+       "AF-AC-05",
+       "AF-AC-06",
+       "AF-DP-01",
+       "AF-DP-02",
+       "AF-DP-03",
+       "AF-DP-04",
+       "AF-DP-05",
+       "AF-DP-06",
+       "AF-ID-01",
+       "AF-ID-02",
+       "AF-ID-03",
+       "AF-IN-01",
+       "AF-IN-02",
+       "AF-IN-03",
+       "AF-IN-04",
+       "AF-RS-01",
+       "AF-RS-02",
+       "AF-RS-04",
+       "AF-AU-01",
+       "AF-AU-02",
+       "AF-AU-03"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "icl",
+    "short": "ABB ICL",
+    "kind": "framework",
+    "basis": "client list",
+    "mapping": [],
+    "name": "ABB ICL",
+    "why": "The ABB ICL is not loaded: a platform admin loads it on the Compliance page.",
+    "obligations": []
+   }
+  ],
+  "client_responsibilities": [],
+  "residual_risk": {},
+  "data_guardrails": {},
+  "not_built": {
+   "client_responsibilities": "not served by this service yet",
+   "residual_risk": "not served by this service yet",
+   "data_guardrails": "not served by this service yet",
+   "order": "not served: the position of a check is the engine's (docs/reference/phase2-contract.md section 4)"
+  }
+ },
+ "note": "screening's controls answer, with covers_kinds (W3-screening-35)"
+}

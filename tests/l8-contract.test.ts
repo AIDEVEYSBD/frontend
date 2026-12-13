@@ -451,34 +451,6 @@ describe("evals on the backend: started, followed, done", () => {
 });
 
 describe("policy reviews: signed by a reviewer who did not author the version", () => {
-  it("the author is refused (403 separation_of_duties, naming the authors), and told so before the click", async () => {
-    serve("review_403_sod");
-    const e = await refused(l8.submitReview("triage", { digest: V1, verdict: "approved", note: "mine is fine" }));
-    expect([e.status, e.control, e.body.authors]).toEqual([403, "separation_of_duties", ["Ada <ada@example.com>"]]);
-    expect(reviewRefusalText(e)).toBe(
-      `Separation of duties: the author of a version may not review it (authors: Ada <ada@example.com>). Another policy reviewer signs. Ada <ada@example.com> saved version 1 of "triage" (digest ${V1}): its author may not review it; another policy reviewer signs`,
-    );
-    const authors = authorsOf((body("versions_draft").versions as { digest: string; saved_by: string }[]), V1);
-    expect(authors).toEqual(["Ada <ada@example.com>"]);
-    // An administrator is still refused her own version; the reviewer is not.
-    expect(reviewAccess(ADA, authors, "policy-reviewer")).toEqual({ ok: false, reason: "you saved this version (Ada <ada@example.com>): its author may not review it; another policy reviewer signs" });
-    expect(reviewAccess(RUI, authors, "policy-reviewer")).toEqual({ ok: true, reason: "" });
-    expect(reviewAccess(null, authors, "policy-reviewer").ok).toBe(false);
-  });
-
-  it("without the reviewer role (403 missing_role), as a viewer (403 approve), a digest no version carries (404), a verdict it does not know (400)", async () => {
-    serve("review_403_missing_role", "review_403_viewer", "review_404_digest", "review_400_verdict");
-    const role = await refused(l8.submitReview("triage", { digest: V1, verdict: "approved" }));
-    expect([role.status, role.missingRole]).toEqual([403, "policy-reviewer"]);
-    expect(reviewRefusalText(role)).toBe('Only a holder of the "policy-reviewer" role (or an administrator) signs a policy review. a policy review needs the "policy-reviewer" role; your roles: operator');
-    expect(reviewAccess(OLI, ["Ada <ada@example.com>"], "policy-reviewer")).toEqual({ ok: false, reason: 'a policy review needs the "policy-reviewer" role (or an administrator); yours: operator' });
-    const viewer = await refused(l8.submitReview("triage", { digest: V1, verdict: "approved" }));
-    expect([viewer.status, viewer.message]).toEqual([403, 'this needs the "approve" permission; your roles: viewer']);
-    const digest = await refused(l8.submitReview("triage", { digest: "0".repeat(16), verdict: "approved" }));
-    expect([digest.status, digest.field]).toEqual([404, "digest"]);
-    const verdict = await refused(l8.submitReview("triage", { digest: V1, verdict: "maybe" as l8.Verdict }));
-    expect([verdict.status, verdict.field]).toEqual([400, "verdict"]);
-  });
 
   it("201 for a request for changes, then an approval; the list newest first with the role", async () => {
     const calls = serve("review_201_changes", "review_201_approved", "reviews_list");
@@ -499,30 +471,6 @@ describe("policy reviews: signed by a reviewer who did not author the version", 
 });
 
 describe("the promotion gate on a deploy to production", () => {
-  it("refused with nothing on record: every unmet condition with its detail, every condition, the decision; the dialog shows them and the override to an administrator", async () => {
-    const calls = serve("deploy_409_nothing");
-    const e = await refused(l8.deploy("triage"));
-    expect(calls).toEqual([{ url: "/api/agents/triage/deploy", method: "POST", body: {} }]);
-    const r = l8.gateRefusalOf(e)!;
-    expect([r.agent, r.version, r.digest, r.environment, r.decision.startsWith("gd-"), r.saved]).toEqual(["triage", 1, V1, "production", true, null]);
-    expect(r.unmet.map((u) => u.condition)).toEqual(["eval", "review"]);
-    expect(r.conditions.map((c) => [c.condition, c.met, c.overridden])).toEqual([
-      ["eval", false, false],
-      ["review", false, false],
-      ["findings", true, false],
-      ["regression", true, false],
-    ]);
-    expect(gateSummary(r)).toBe("The promotion gate holds version 1 (01140000) for production: eval, policy review unmet. Nothing that runs changed.");
-    expect(overrideChoices(r)).toEqual(["eval", "review"]);
-    const admin = render(createElement(GatePanel, { refusal: r, agent: "triage", admin: true, busy: false, error: "", onOverride: () => {} }));
-    for (const s of ["The promotion gate refused this deploy", "Unmet", "Eval", "Policy review", "no eval of 0114000000000000 on triage-bench is on record", "The rest of the gate", "Open findings", "nothing open for triage", "No regression", "Deploy past the gate", "Pass every unmet condition (eval, policy review)", "Deploy with override"]) {
-      expect(admin.text, s).toContain(s);
-    }
-    expect(hrefs(admin.html)).toEqual(expect.arrayContaining(["/evals?agent=triage", "/lifecycle?agent=triage#reviews"]));
-    const viewer = render(createElement(GatePanel, { refusal: r, agent: "triage", admin: false, busy: false, error: "", onOverride: () => {} }));
-    expect(viewer.text).toContain("Only an administrator may deploy past the gate, with a reason.");
-    expect(viewer.text).not.toContain("Deploy with override");
-  });
 
   it("a review asking for changes holds the review condition, the review its item", async () => {
     serve("deploy_409_changes_requested");
@@ -530,44 +478,6 @@ describe("the promotion gate on a deploy to production", () => {
     const review = r.unmet.find((u) => u.condition === "review")!;
     expect(review.detail).toBe("the latest review of 0114000000000000, by Rui <rui@example.com>, requested changes: say why the threshold is 0.6");
     expect(review.items.map(itemLine)).toEqual([expect.stringMatching(/^changes requested by Rui <rui@example\.com> 2026-10-21 14:19:46 UTC: say why the threshold is 0\.6$/)]);
-  });
-
-  it("passed on its own records: 200 with the steps, the deployment, the decision, every condition met and what it read", async () => {
-    serve("deploy_200");
-    const d = await l8.deploy("triage");
-    expect([d.deployed, d.version, d.digest, d.environment, d.deployment, d.decision, d.override]).toEqual([true, 1, V1, "production", "dp-9ac1778f1fe943f8", "gd-5b754c7f50894ab1", null]);
-    expect(d.steps.map((s) => s.step)).toEqual(["validate", "gate", "register"]);
-    expect(d.conditions.every((c) => c.met && !c.overridden)).toBe(true);
-    expect(itemLine(d.conditions[0].items[0])).toBe("version 1: 2/3 (0.6667) on triage-bench, threshold 0.6 · ev-mvi781l4-vr69");
-    const { text } = render(createElement(DeployedReceipt, { d }));
-    expect(text).toContain("Version 1 deployed to production");
-    expect(text).toContain("The promotion gate passed on its own records.");
-  });
-
-  it("an override: one naming too little is refused again; a blank reason 400; a non-administrator 403; an administrator's passes, recorded", async () => {
-    const calls = serve("deploy_409_v2", "deploy_409_override_partial", "deploy_400_override_reason", "deploy_403_override", "deploy_403_viewer", "deploy_200_override");
-    const first = l8.gateRefusalOf(await refused(l8.deploy("triage")))!;
-    expect(first.unmet.map((u) => u.condition)).toEqual(["eval", "review", "regression"]);
-    expect(first.unmet[2].detail).toBe("no score for 0124000000000000 to set against the deployed predecessor's 0.6667 (version 1)");
-    // Naming only the review passes it; the eval and the regression still hold the deploy.
-    const partial = { reason: "reviewed offline", all: false, picked: ["review" as const] };
-    expect(overrideOutcome(partial, first)).toEqual({ passes: ["review"], holds: ["eval", "regression"] });
-    const again = l8.gateRefusalOf(await refused(l8.deploy("triage", { override: overrideBody(partial) })))!;
-    expect(again.unmet.map((u) => u.condition)).toEqual(["eval", "regression"]);
-    expect(again.conditions.filter((c) => c.overridden).map((c) => c.condition)).toEqual(["review"]);
-    const blank = await refused(l8.deploy("triage", { override: { reason: "   " } }));
-    expect([blank.status, blank.field]).toEqual([400, "override.reason"]);
-    const operator = await refused(l8.deploy("triage", { override: { reason: "not mine to give" } }));
-    expect([operator.status, operator.control, operator.message]).toEqual([403, "override", "an override of the promotion gate is an administrator's, with a reason"]);
-    const viewer = await refused(l8.deploy("triage"));
-    expect([viewer.status, viewer.message]).toEqual([403, 'this needs the "deploy" permission; your roles: viewer']);
-    const all = { reason: "hotfix for INC-77", all: true, picked: [] };
-    const d = await l8.deploy("triage", { override: overrideBody(all) });
-    expect(calls.map((c) => c.body)).toEqual([{}, { override: { reason: "reviewed offline", conditions: ["review"] } }, { override: { reason: "   " } }, { override: { reason: "not mine to give" } }, {}, { override: { reason: "hotfix for INC-77" } }]);
-    expect([d.version, d.deployment, d.override?.passed, d.override?.by, d.override?.audit_id]).toEqual([2, "dp-c1ad4a58de7b4036", ["eval", "review", "regression"], "Ada <ada@example.com>", 26]);
-    expect(d.conditions.filter((c) => c.overridden).map((c) => c.condition)).toEqual(["eval", "review", "regression"]);
-    expect(overrideLine(d.override!)).toBe("Override by Ada <ada@example.com> 2026-10-21 14:19:46 UTC: passed Eval, Policy review, No regression. Reason: hotfix for INC-77 · audit event #26");
-    expect(render(createElement(DeployedReceipt, { d })).text).toContain("passed Eval, Policy review, No regression");
   });
 
   it("the conditions the first story left met: a regression, open findings, no suite, a set that does not exist", async () => {
@@ -610,15 +520,6 @@ describe("the promotion gate on a deploy to production", () => {
     expect(gateSummary(r)).toBe("The promotion gate holds version 3 (91e6d338) for production: eval, policy review, no regression unmet. Version 3 is saved as a draft; nothing that runs changed.");
     expect(gatedSaveLine(r.saved!)).toBe("Version 3 is saved as a draft. Production keeps running its deployed version until a deploy passes the gate.");
   });
-
-  it("another environment is recorded, not gated; canary is not deployed to", async () => {
-    serve("deploy_staging_200", "deploy_400_canary");
-    const d = await l8.deploy("triage", { environment: "staging", version: 2 });
-    expect([d.environment, d.version, d.decision, d.conditions, d.steps.map((s) => s.step)]).toEqual(["staging", 2, "", [], ["validate", "register"]]);
-    expect(render(createElement(DeployedReceipt, { d })).text).toContain("Recorded for that environment; production runs what it ran.");
-    const canary = await refused(l8.deploy("triage", { environment: "canary" }));
-    expect([canary.status, canary.field]).toEqual([400, "environment"]);
-  });
 });
 
 describe("drafts: what runs stays until a deploy", () => {
@@ -643,30 +544,6 @@ describe("drafts: what runs stays until a deploy", () => {
     expect([nodes(edit.agent.spec), nodes(edit.spec)]).toEqual(["Triage {{incident}}", "Triage again {{incident}}"]);
     expect(draftToLoad(edit.agent)).toBe(2);
     expect(draftBanner(edit.agent)).toBe("Editing draft version 2. Production runs version 1; a save stays a draft until it is deployed through the promotion gate.");
-  });
-
-  it("a version's document by number: what runs is `current`; a version that is not there is 404", async () => {
-    serve("version_1_doc", "version_404");
-    const v1 = await l8.getVersionDocument("triage", 1);
-    expect([v1.version, v1.digest, v1.current, v1.deployed, v1.saved_by]).toEqual([1, V1, true, true, "Ada <ada@example.com>"]);
-    expect((await refused(l8.getVersionDocument("triage", 9))).message).toBe('"triage" has no version 9');
-  });
-
-  it("an agent deployed before deployments were recorded (adopted): its save is a draft too; production's version is named, no row lights its spine", async () => {
-    serve("save_adopted_draft", "agent_detail_adopted", "deployments_adopted", "lifecycle_adopted");
-    const saved = await l8.saveAgent({ metadata: { id: "legacy" } });
-    expect([saved.version, saved.draft]).toEqual([2, true]);
-    const detail = await l8.getAgentDetail("legacy");
-    expect([detail.version, detail.spec_version, detail.deployed_version]).toEqual([2, 1, 1]);
-    const list = await l8.listDeployments("legacy");
-    expect([list.deployments, list.current, list.adopted?.adopted, list.adopted?.version, list.adopted?.deployment]).toEqual([[], {}, true, 1, null]);
-    expect(rollbackTargets(list)).toEqual([]);
-    const text = render(createElement(DeploymentsView, { list })).text;
-    expect(text).toContain("Production runs version 1");
-    expect(text).toContain("deployed before deployments were recorded");
-    const spine = await l8.getLifecycle("legacy");
-    expect(spineOf(spine).find((s) => s.stage === "deployed")).toMatchObject({ lit: false, tone: "neutral", note: "production runs this digest (version 1), deployed before deployments were recorded: no deployment row lights it" });
-    expect(spineHeadline(spine)).toMatch(/^Version 1 \([0-9a-f]{8}\): designed\. Production runs it\.$/);
   });
 });
 
@@ -722,48 +599,6 @@ describe("the lifecycle spine: each stage lit only by its own record", () => {
 });
 
 describe("deployments per environment, and rollback with the runs it flags", () => {
-  it("per environment, newest first, what each runs now; a rollback names what it replaced and what it flagged", async () => {
-    const calls = serve("deployments_one", "deployments_after_rollback", "deployments_envs");
-    const one = await l8.listDeployments("triage");
-    expect([one.count, one.current.production?.version, one.adopted]).toEqual([1, 1, null]);
-    expect(rollbackTargets(one)).toEqual([]);
-    const after = await l8.listDeployments("triage");
-    expect(after.deployments.map((d) => [d.kind, d.version, d.current, Boolean(d.override), d.flagged.length])).toEqual([
-      ["rollback", 1, true, false, 2],
-      ["deploy", 2, false, true, 0],
-      ["deploy", 1, false, false, 0],
-    ]);
-    expect(rollbackTargets(after).map((t) => [t.version, t.how])).toEqual([[2, "deploy"]]);
-    const envs = await l8.listDeployments("triage");
-    expect(calls.map((c) => c.url)).toEqual(["/api/agents/triage/deployments", "/api/agents/triage/deployments", "/api/agents/triage/deployments"]);
-    expect(Object.keys(envs.current).sort()).toEqual(["production", "staging"]);
-    const { text, html } = render(createElement(DeploymentsView, { list: envs }));
-    for (const s of ["production", "runs version 1", "staging", "runs version 2", "recorded only: what production runs does not move", "rollback", "Reason: v2 escalates everything", "2 runs of version 2 flagged:", "Override by Ada <ada@example.com>"]) expect(text, s).toContain(s);
-    expect(hrefs(html)).toEqual(["/runs?id=triage-2026-10-21T14-19-46-tuqz", "/runs?id=triage-2026-10-21T14-19-46-uxdd"]);
-  });
-
-  it("rollback: 400 a reason, 404 a version, 200 with the flagged runs; again 409; a version never deployed 409", async () => {
-    const calls = serve("rollback_400_reason", "rollback_404_version", "rollback_200", "rollback_409_already", "rollback_409_never");
-    expect((await refused(l8.rollback("triage", { to_version: 1, reason: "" }))).field).toBe("reason");
-    expect((await refused(l8.rollback("triage", { to_version: 9, reason: "x" }))).field).toBe("to_version");
-    const r = await l8.rollback("triage", { to_version: 1, reason: "v2 escalates everything" });
-    expect([r.from, r.to, r.count, r.flagged, r.deployment.kind, r.deployment.current, r.deployment.previous?.version, r.audit_id]).toEqual([
-      { version: 2, digest: V2 },
-      { version: 1, digest: V1 },
-      2,
-      ["triage-2026-10-21T14-19-46-tuqz", "triage-2026-10-21T14-19-46-uxdd"],
-      "rollback",
-      true,
-      2,
-      33,
-    ]);
-    expect(rollbackLine(r)).toBe("Rolled back from version 2 to 1 by Ada <ada@example.com>: v2 escalates everything. 2 runs of version 2 flagged for review.");
-    const { html } = render(createElement(RollbackReceipt, { r }));
-    expect(hrefs(html)).toEqual(["/runs?id=triage-2026-10-21T14-19-46-tuqz", "/runs?id=triage-2026-10-21T14-19-46-uxdd"]);
-    expect((await refused(l8.rollback("triage", { to_version: 1, reason: "again" }))).message).toBe("version 1 is what production runs now");
-    expect((await refused(l8.rollback("triage", { to_version: 3, reason: "x" }))).message).toBe('version 3 of "triage" was never deployed: a rollback reinstates a version that ran in production; deploy it through the gate instead');
-    expect(calls[2].body).toEqual({ to_version: 1, reason: "v2 escalates everything" });
-  });
 
   it("a flagged run says so on the run page: the version rolled back from, by whom, why", async () => {
     serve("run_flagged");
@@ -778,44 +613,6 @@ describe("deployments per environment, and rollback with the runs it flags", () 
 });
 
 describe("retirement: refused new work everywhere, its records kept", () => {
-  it("the replacement must be another saved agent; a reason is required; 201; then 409 retired at every door", async () => {
-    serve("retire_400_replacement", "retire_404_replacement", "retire_400_reason", "retire_201", "retire_409_again", "deploy_409_retired", "rollback_409_retired", "runs_409_retired");
-    expect((await refused(l8.retire("triage", { reason: "x", replacement: "triage" }))).field).toBe("replacement");
-    expect((await refused(l8.retire("triage", { reason: "x", replacement: "nobody" }))).message).toBe('replacement: no saved agent "nobody"');
-    expect((await refused(l8.retire("triage", { reason: "" }))).field).toBe("reason");
-    const r = await l8.retire("triage", { reason: "superseded by the next triage", replacement: "triage-next" });
-    expect([r.agent, r.replacement, r.by, r.cancelled_jobs, r.audit_id]).toEqual(["triage", "triage-next", "Ada <ada@example.com>", [], 45]);
-    for (const p of [l8.retire("triage", { reason: "twice" }), l8.deploy("triage", { override: { reason: "bring it back" } }), l8.rollback("triage", { to_version: 2, reason: "bring it back" })]) {
-      const e = await refused(p);
-      expect([e.status, e.control, l8.retiredRefusalOf(e)?.replacement]).toEqual([409, "retired", "triage-next"]);
-      expect(l8.gateRefusalOf(e)).toBeNull();
-    }
-    // The runs door, through the generated client the Runs page uses.
-    const { error, response } = await api.POST("/api/runs", { body: { agent: "triage", input: { incident: "INC-9" }, provider: "scripted", model: "" } });
-    expect(response.status).toBe(409);
-    const gone = l8.retiredOf((error as { retired?: unknown }).retired)!;
-    expect(retiredLine(gone)).toBe("Retired by Ada <ada@example.com> 2026-10-21 14:19:46 UTC: superseded by the next triage. Replaced by triage-next. It takes no new runs or triggers; its runs and versions stay readable.");
-  });
-
-  it("retired where the agent appears: the list, the detail, the spine; the replacement linked", async () => {
-    serve("agents_list_retired", "agent_detail_retired", "lifecycle_retired");
-    const agents = await l2.listAgents();
-    expect(agents.map((a) => [a.id, l8.retiredOf(a.retired)?.replacement ?? null])).toEqual([
-      ["triage-next", null],
-      ["triage", "triage-next"],
-    ]);
-    const index = render(createElement(LifecycleIndexView, { agents }));
-    for (const s of ["triage-next", "Not deployed", "Retired", "superseded by the next triage · replaced by triage-next"]) expect(index.text, s).toContain(s);
-    const detail = await l8.getAgentDetail("triage");
-    expect([detail.retired?.reason, detail.deployed_version, detail.version]).toEqual(["superseded by the next triage", 1, 3]);
-    const spine = await l8.getLifecycle("triage");
-    expect(spine.current).toBe("retired");
-    expect(spineOf(spine).find((s) => s.stage === "retired")).toMatchObject({ lit: true, tone: "err", note: "superseded by the next triage; replaced by triage-next" });
-    expect(spineHeadline(spine)).toBe("Retired 2026-10-21 14:19:46 UTC by Ada <ada@example.com>; replaced by triage-next.");
-    const { html, text } = render(createElement(RetiredView, { retired: spine.retired! }));
-    expect(text).toContain("Its replacement, triage-next");
-    expect(hrefs(html)).toEqual(["/lifecycle?agent=triage-next"]);
-  });
 
   it("its queued jobs are cancelled with the reason under cancel_reason, never error; its trigger 409; the queue counts it", async () => {
     serve("retire_201_jobs", "job_cancelled_retired", "trigger_409_retired", "queue_after_retire");

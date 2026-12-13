@@ -8,11 +8,11 @@ import { Banner, EmptyState } from "./overlays";
 import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { DigestChip } from "./digest-chip";
-import { SeverityTag, acceptanceStatusMeta, count, shortWhen, useWorkloadName } from "./finding-marks";
+import { SeverityTag, WorkloadOffersProvider, acceptanceStatusMeta, count, shortWhen, useNameFrom, useWorkloadName } from "./finding-marks";
+import { useWorkloadOffers } from "@/lib/workloads";
 import { CloseIssueDialog, CriteriaDialog, DIRECTION_WORDS, IssueDialog, ResultDialog, SignDialog } from "./acceptance-dialogs";
 import { hueFor } from "@/lib/hue";
 import { useSession } from "@/lib/use-session";
-import { useWorkloadOffers } from "@/lib/workloads";
 import { type Acceptance, type AcceptanceCriterion, type AcceptanceIssue, type AcceptanceList, type AcceptanceSignoff, type UseCaseList } from "@/lib/api/pending";
 
 /**
@@ -422,7 +422,9 @@ export function inRegisterOrder<T extends { use_case: string }>(records: readonl
 }
 
 export function AcceptanceView() {
-  const workloadName = useWorkloadName();
+  // The register, read once and shared with every record on the page (each record names its workload from it).
+  const offered = useWorkloadOffers();
+  const workloadName = useNameFrom(offered.data);
   const { answer, reload } = useDoor<AcceptanceList>("acceptance");
   // A record is opened for a registered use case: the register says which exist, by the workload each uses.
   const { answer: registered } = useDoor<UseCaseList>("useCases");
@@ -431,7 +433,7 @@ export function AcceptanceView() {
   const [opened, setOpened] = useState("");
 
   // Re-sorted when the register arrives after the records, so the order always follows it.
-  const offers = useWorkloadOffers().data;
+  const offers = offered.data;
   const records = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? inRegisterOrder(answer.data.use_cases, offers ?? []) : []), [answer, offers]);
   const useCases = registered?.state === "ok" && Array.isArray(registered.data?.use_cases) ? registered.data.use_cases : null;
   const nameOf = (key: string) => useCases?.find((u) => u.workload === key)?.name;
@@ -453,6 +455,7 @@ export function AcceptanceView() {
           : undefined;
 
   return (
+    <WorkloadOffersProvider value={offered}>
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="amber">
       <GroupHeader
         group="quality"
@@ -552,5 +555,6 @@ export function AcceptanceView() {
         />
       )}
     </div>
+    </WorkloadOffersProvider>
   );
 }

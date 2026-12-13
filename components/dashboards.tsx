@@ -7,7 +7,7 @@ import { DrillLink, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
 import { agentHref } from "@/lib/agent-link";
 import { SEVERITIES } from "@/lib/api/pending";
-import { FindingsDrillLink, findingsFilterLine, workloadName } from "./finding-marks";
+import { FindingsDrillLink, findingsFilterLine, useWorkloadName } from "./finding-marks";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
 import { usePageFacts } from "./assistant";
@@ -736,6 +736,8 @@ const COUNT_LINK = "focusable rounded-sm text-fg underline decoration-line-stron
 export function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
   // In the order the summary answers, which is the register's: no workload is known to the console by name (§11.14).
   const rows = [...summary.workloads].filter(Boolean);
+  // Names come from the workload register (contracts/16 §11.14); until it is read, or for an id it does not hold, the id.
+  const workloadName = useWorkloadName();
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
   const countCell = (w: string, v: unknown, q: string, title: string) =>
     n(v) ? (

@@ -78,6 +78,6 @@ describe("the attention queue", () => {
     // No door named: nothing is called, the row only opens.
     expect(r.action.kind).toBe("open");
     expect(attentionOf({ kind: "gate", run: "r-1", agent: "a" }).action.kind).toBe("answer");
-    expect(attentionOf({ kind: "nonsense", agent: "a" }).kind).toBe("health");
+    expect(attentionOf({ kind: "nonsense", agent: "a" }).kind).toBe("unknown");  // W3-shell-A-01: never a guessed kind
   });
 });

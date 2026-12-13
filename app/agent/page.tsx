@@ -1,14 +1,11 @@
 import { redirect } from "next/navigation";
-import { AgentConfigView } from "@/components/agent-config";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Agent configuration — Saros",
-  description: "One agent's limits, bounds and gates, with the tools each step was granted; a change is saved as a new version and deployed from its Versions tab.",
-};
-
-/** One agent's Configuration tab. With no agent named there is nothing to configure: the address goes to the list. */
-export default async function AgentPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
-  const { id } = await searchParams;
-  if (!(Array.isArray(id) ? id[0] : id)) redirect("/agents");
-  return <AgentConfigView />;
+/**
+ * A retired address: one native agent's configuration left the console in Wave 3 (CONTRACTS §8, §9.6; the backend no longer serves native agent
+ * development). Agents are registered and run as workloads now, so the address lands on the Workloads register with
+ * whatever query it carried, and an old link or bookmark still arrives somewhere real.
+ */
+export default async function RetiredPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/workloads", await searchParams));
 }

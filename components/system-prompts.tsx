@@ -18,22 +18,22 @@ import { setSystemPrompt, systemPrompts, type Application, type PromptHistory } 
  * earlier one; a reply that repeats it is withheld. Changing the prompt here
  * is `PATCH /api/applications` with the prompt alone, and the answer names
  * the version it recorded. A RAG app has no registered prompt.
+ *
+ * The history is read only when a person opens the panel (W3-shell-A-03): the application's page loads with one
+ * request fewer, and nobody pays for prompt versions they did not ask to see.
  */
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "");
 
-export function SystemPromptPanel({ app, onApplication }: { app: Application; onApplication: (a: Application) => void }) {
-  // undefined: reading; null: the row has no prompt history (not a registered chatbot or RAG app).
+/**
+ * The prompt history, read once `open` turns true and again on `load()`. `history` is undefined while reading or before
+ * the first open; null when the row has no prompt history (not a registered chatbot or RAG app).
+ */
+export function usePromptHistory(id: string, open: boolean) {
   const [history, setHistory] = useState<PromptHistory | null | undefined>(undefined);
   const [error, setError] = useState("");
-  const [shown, setShown] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [receipt, setReceipt] = useState("");
-
   const load = useCallback(() => {
-    systemPrompts(app.id)
+    systemPrompts(id)
       .then((h) => {
         setHistory(h);
         setError("");
@@ -42,10 +42,22 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
         setHistory((cur) => (cur === undefined ? null : cur));
         setError(e.message);
       });
-  }, [app.id]);
+  }, [id]);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (open) load();
+  }, [open, load]);
+  return { history, error, setError, load };
+}
+
+export function SystemPromptPanel({ app, onApplication }: { app: Application; onApplication: (a: Application) => void }) {
+  const [open, setOpen] = useState(false);
+  const { history, error, setError, load } = usePromptHistory(app.id, open);
+  const [shown, setShown] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState("");
+
 
   const record = async () => {
     setBusy(true);
@@ -73,6 +85,11 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
           {history?.says ? "none for this application" : history ? `${history.count} version${history.count === 1 ? "" : "s"}` : "the prompt the gateway puts first"}
         </span>
         <span className="grow" />
+        {!open && (
+          <Button size="sm" variant="solid" tone="ink" onClick={() => setOpen(true)} aria-expanded={false}>
+            Show the prompt and its versions
+          </Button>
+        )}
         {history && !history.says && (
           <Button
             size="sm"
@@ -90,7 +107,7 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
         )}
       </div>
 
-      {history === undefined && (
+      {open && history === undefined && (
         <div className="p-4">
           <Skeleton lines={3} />
         </div>

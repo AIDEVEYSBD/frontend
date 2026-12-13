@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { CatalogueModelsList } from "@/components/security/catalogue";
-import { catalogueModelsOf } from "@/lib/api/security-ui";
+import { CatalogueModelsList, DryRunResult, RecommendationsList, RulesList } from "@/components/security/catalogue";
+import { SentForApprovalLine } from "@/components/security/sent-for-approval";
+import { catalogueModelsOf, dryRunOf, recommendationsOf, routingRulesOf, sentForApprovalOf } from "@/lib/api/security-ui";
 import { html, textOf } from "./harness";
 
 /** The catalogue's models (GET /api/catalogue, catalogue's Model.view() shape with the 0151 fields). */
@@ -62,5 +65,44 @@ describe("catalogue models", () => {
 
   it("the auditor is read-only", () => {
     expect(out).not.toMatch(/<button|<input|<select|<textarea/);
+  });
+});
+
+describe("the catalogue screens over answers recorded from the I2 service (W3-security-ui-26)", () => {
+  const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, "fixtures", "i2", `${name}.json`), "utf8")) as { request: string; status: number; body: Record<string, unknown> };
+  const RECORDED_AT = Date.parse("2026-12-11T09:00:00Z");
+
+  it("the rules list draws each recorded rule", () => {
+    const f = fx("rules");
+    const rules = routingRulesOf(f.body)!.rules;
+    expect(rules.length).toBeGreaterThan(0);
+    const text = textOf(html(createElement(RulesList, { rules, onEdit: () => {} })));
+    expect(text).toContain("confidential data stays on the cleared model");
+  });
+
+  it("a rule PATCH answering 202 {change} is sent for approval, never shown as saved", () => {
+    const f = fx("rule-patch-202");
+    expect([f.request.split(" ")[0], f.status]).toEqual(["PATCH", 202]);
+    const sent = sentForApprovalOf(f.body);
+    expect(sent).not.toBeNull();
+    expect(textOf(html(createElement(SentForApprovalLine, { sent: sent!, what: "The rule change" })))).toContain("Sent for approval");
+  });
+
+  it("a dry run and the recommendations read from their recorded answers", () => {
+    const dry = dryRunOf(fx("rules-dry-run").body)!;
+    expect(dry).not.toBeNull();
+    expect(textOf(html(createElement(DryRunResult, { dry })))).toMatch(/1 call|calls/);
+    const rec = recommendationsOf(fx("recommendations").body);
+    expect(rec).not.toBeNull();
+    textOf(html(createElement(RecommendationsList, { data: rec!, onOpen: () => {} })));
+  });
+
+  it("admission pending, admission failed and an available_until in the past each read as such on the catalogue list", () => {
+    const one = (name: string) => (fx(name).body as { model: unknown }).model;
+    const models = catalogueModelsOf({ models: [one("model-held"), one("admission-failed"), one("model-expired")] })!.models;
+    const text = textOf(html(createElement(CatalogueModelsList, { models, now: RECORDED_AT })));
+    expect(text).toContain("pending admission");
+    expect(text).toMatch(/admission failed|failed admission/i);
+    expect(text).toContain("no longer offered");
   });
 });

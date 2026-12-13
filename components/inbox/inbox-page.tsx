@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Status, TableScroll, Tag } from "../ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, TableScroll, Tag } from "../ui";
 import { Banner, EmptyState } from "../overlays";
 import { Checkbox } from "../forms";
 import { Pick } from "../select";
@@ -10,13 +10,17 @@ import { Figures, PageHeader, Section } from "../section";
 import { WindowPick, winMs, type Win } from "../window-pick";
 import { ApproveDialog } from "../approve";
 import { Deadline, useNow } from "../gate-form";
-import { readInbox, type InboxRead } from "@/lib/api/approvals-ui";
-import type { Gate } from "@/lib/api/l5";
-import type { BudgetHold } from "@/lib/api/pending";
+import { ANSWERED_PATH, answeredReadOf, openItem, type Opened } from "@/lib/api/approvals-ui";
+import { useInboxLive } from "./live";
 import { isAbort } from "@/lib/api/http";
 import { stamp } from "@/lib/when";
+import { DrillModal } from "../drill";
+import { useResource } from "../shell/resource";
+import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
-import { batchCheck, byUrgency, counts, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, viewOf, type InboxItem, type Kind, type View } from "./model";
+import { AnsweredTable, RunPathDialog } from "./answered";
+import { ExceptionsView } from "./exceptions";
+import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, viewOf, type InboxItem, type Kind, type View, type Waiting } from "./model";
 
 /**
  * Approvals: one inbox for everything waiting for a person, as the service's `GET /api/inbox` lists it, ordered by
@@ -31,34 +35,14 @@ import { batchCheck, byUrgency, counts, itemKey as key, kindLabel, matches, page
  * the item id as text; its button is named "Answer" or "Open"; the filters sit in a region with `role="search"`.
  */
 
-/** How often the inbox is read while the tab is visible (the inbox's polling interval); the lists behind it follow their own 30 s (lib/api/approvals-ui.ts). */
-const EVERY_MS = 10_000;
+export type { Opened };
 
-/**
- * The item being answered, with the run gate or budget hold it was opened on, kept here rather than looked up in the
- * polled read: once answered, the item leaves the next read, and the dialog must stay to show what the answer did.
- */
-export interface Opened {
-  item: InboxItem;
-  gate?: Gate;
-  hold?: BudgetHold;
-  /** Why a run gate's or hold's own record is missing from the read, when it is. */
-  missing?: string;
-}
+/** The line shown while no worker is alive (`deadlines_paused`): nothing expires, escalates or warns until one runs again. */
+export const DEADLINES_PAUSED_LINE = "Deadlines are paused: no worker is running, so nothing expires, escalates or warns until one is.";
 
-/**
- * What a row opens, taken from the read at the moment it is opened and then kept in the page's state: a run gate with
- * its full record, a budget hold with its record, or, when the gate's record is not in the read, why (the failed
- * list's sentence, or that the gate may have been answered or timed out).
- */
-export function openedFor(i: InboxItem, read: Pick<InboxRead, "gates" | "holds" | "sources">): Opened {
-  if (i.kind === "run_gate") {
-    const gate = read.gates[i.id];
-    const failed = read.sources.find((s) => s.kinds.includes("run_gate") && s.state !== "ok");
-    return gate ? { item: i, gate } : { item: i, missing: failed ? failed.message : "The run gates list did not include this run; it may have been answered or timed out. Read the inbox again." };
-  }
-  if (i.kind === "budget_hold") return { item: i, hold: read.holds[i.id] };
-  return { item: i };
+/** One short line while the service says deadlines are paused; nothing otherwise. */
+export function DeadlinesPausedLine({ paused }: { paused: boolean }) {
+  return paused ? <p className="text-[11.5px] text-warn" data-deadlines-paused="">{DEADLINES_PAUSED_LINE}</p> : null;
 }
 
 /** The ticks still standing after a read: an item that left the inbox (answered elsewhere, timed out) is no longer ticked. The same set comes back when nothing left. */
@@ -86,70 +70,14 @@ function span(ms: number): string {
 }
 
 /** The empty line: "None you can see" when the service filtered the inbox to your scope and nothing is left (contracts/16 section 6). */
-export function emptyTitle(view: Exclude<View, "answered">, scoped: boolean | null, anyWaiting: boolean): string {
+export function emptyTitle(view: Waiting, scoped: boolean | null, anyWaiting: boolean): string {
   if (scoped === true && !anyWaiting) return "None you can see";
   return view === "mine" ? "Nothing is waiting for you" : "Nothing is waiting on others";
 }
 
 export function InboxView() {
-  const [read, setRead] = useState<InboxRead | null>(null);
-  const [error, setError] = useState("");
-  // Reads never overlap, and an older read never lands over a newer one: each read takes a number, and only the latest is kept.
-  const seq = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The last read kept, so the next one skips addresses this service does not serve and reads the lists on their own interval.
-  const last = useRef<InboxRead | null>(null);
-  // A full read asked for after an answer stays asked for until a full read lands, even if a timed read overtakes it.
-  const forced = useRef(false);
-  const load = useCallback(async (force = false): Promise<number> => {
-    if (force) forced.current = true;
-    const full = forced.current;
-    const mine = ++seq.current;
-    try {
-      const r = await readInbox(last.current, { force: full });
-      if (mine === seq.current) {
-        if (full) forced.current = false;
-        last.current = r;
-        setRead(r);
-        setError("");
-      }
-      return r.retryAfterS;
-    } catch (e) {
-      // Leaving the page cancels its reads: that is not a failure anyone needs to read.
-      if (!isAbort(e) && mine === seq.current) setError((e as Error).message);
-      return 0;
-    }
-  }, []);
-  // The next read is scheduled when the last one has finished, at least `Retry-After` later, and not while the tab is hidden.
-  useEffect(() => {
-    let stopped = false;
-    const stop = () => {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = null;
-    };
-    const hidden = () => document.visibilityState === "hidden";
-    let running = false;
-    const cycle = async () => {
-      if (running) return;
-      stop();
-      if (stopped || hidden()) return;
-      running = true;
-      const wait = await load();
-      running = false;
-      if (!stopped && !hidden()) timer.current = setTimeout(cycle, Math.max(EVERY_MS, wait * 1000));
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void cycle();
-      else stop();
-    };
-    void cycle();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      stopped = true;
-      stop();
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [load]);
+  // The inbox kept current: the service's stream, counts polling as the fallback, nothing while the tab is hidden.
+  const { read, error, reload: load } = useInboxLive();
 
   const now = useNow(15_000);
   const [view, setView] = useState<View>("mine");
@@ -158,6 +86,10 @@ export function InboxView() {
   const [win, setWin] = useState<Win>("30d");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Opened | null>(null);
+  // The row being opened while the record its dialog answers on is read (a run gate, a hold, a tool server, a policy change).
+  const [opening, setOpening] = useState<InboxItem | null>(null);
+  const [pathOf, setPathOf] = useState("");
+  const openSeq = useRef(0);
   // Every item opened on this page: answering several together needs one of the ticked items read first.
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const open = opened?.item ?? null;
@@ -170,21 +102,37 @@ export function InboxView() {
       next?.focus({ preventScroll: true });
     });
   const setOpen = (i: InboxItem | null) => {
+    const mine = ++openSeq.current;
     if (!i || !read) {
       setOpened(null);
+      setOpening(null);
       return refocus();
     }
     setSeen((s) => (s.has(key(i)) ? s : new Set(s).add(key(i))));
-    setOpened(openedFor(i, read));
+    setOpening(i);
+    void openItem(i)
+      .then((o) => {
+        if (mine === openSeq.current) setOpened(o);
+      })
+      .catch((e) => {
+        if (!isAbort(e) && mine === openSeq.current) setOpened({ item: i, missing: (e as Error).message });
+      })
+      .finally(() => {
+        if (mine === openSeq.current) setOpening(null);
+      });
   };
   const [batch, setBatch] = useState<InboxItem[] | null>(null);
 
   const items = useMemo(() => [...(read?.items ?? [])].sort(byUrgency), [read]);
   const c = counts(items, now);
-  const waiting = items.filter((i) => view !== "answered" && viewOf(i) === view && sameKind(i.kind, kind) && matches(i, q));
+  const waitingView: Waiting | null = view === "mine" || view === "others" ? view : null;
+  const waiting = items.filter((i) => waitingView !== null && viewOf(i) === waitingView && sameKind(i.kind, kind) && matches(i, q));
   const from = win === "all" ? 0 : now - winMs(win);
-  const answered = (read?.answered ?? []).filter((a) => (Date.parse(a.at) || 0) >= from);
-  const answeredShown = answered.filter((a) => sameKind(a.kind, kind) && (!q.trim() || [a.subject, a.title, a.id, a.by, kindLabel(a.kind)].some((x) => x.toLowerCase().includes(q.trim().toLowerCase()))));
+  // The answered listing is read when its view is shown, not on the page's first load.
+  const answeredRes = useResource(view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
+  const answered = (answeredRes.data?.items ?? []).filter((a) => (Date.parse(a.at) || 0) >= from);
+  const answeredShown = answered.filter((a) => sameKind(a.kind, kind) && (!q.trim() || [a.subject, a.title, a.id, a.by, answeredKindLabel(a.kind)].some((x) => x.toLowerCase().includes(q.trim().toLowerCase()))));
+  const answeredCount = answeredRes.data ? answered.length : undefined;
   const pickedItems = items.filter((i) => picked.has(key(i)));
   // A ticked item that has left the inbox (answered elsewhere, timed out) is no longer ticked.
   useEffect(() => {
@@ -193,24 +141,22 @@ export function InboxView() {
   }, [read]);
   const can = batchCheck(pickedItems, seen);
 
-  // The facts lists only add detail to the service's items: one short line says which could not be read.
-  const unread = read?.sources.filter((s) => s.state === "failed") ?? [];
-  const notServed = read?.sources.filter((s) => s.state === "not_served") ?? [];
   const failed = error || read?.failure || "";
   const kindsShown = read?.kinds ?? [];
 
   const views: Chip[] = [
     { value: "mine", label: "Mine to answer", count: read ? c.mine : undefined, active: view === "mine" },
     { value: "others", label: "Waiting on others", count: read ? c.others : undefined, active: view === "others" },
-    { value: "answered", label: "Answered", count: read ? answered.length : undefined, active: view === "answered" },
+    { value: "answered", label: "Answered", count: answeredCount, active: view === "answered" },
+    { value: "exceptions", label: "Exceptions", active: view === "exceptions" },
   ];
   const dash = "—";
   const answeredDone = () => {
     setPicked(new Set());
-    void load(true);
+    void load();
   };
   // What every answer dialog is given: closing, a taken answer (read everything again), a 409 (read everything again, keep the ticks).
-  const props = { onClose: () => setOpen(null), onAnswered: answeredDone, onReload: () => void load(true) };
+  const props = { onClose: () => setOpen(null), onAnswered: answeredDone, onReload: () => void load() };
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -228,7 +174,7 @@ export function InboxView() {
           { k: "Waiting on others", v: read ? c.others : dash },
           { k: "Overdue", v: read ? c.overdue : dash },
           { k: "Due within the hour", v: read ? c.soon : dash },
-          { k: `Answered · ${win === "all" ? "all time" : win}`, v: read ? answered.length : dash },
+          { k: `Answered · ${win === "all" ? "all time" : win}`, v: answeredCount ?? dash },
         ]}
       />
 
@@ -238,7 +184,7 @@ export function InboxView() {
         hue="approvals"
         meta={read && !read.failure ? (read.scoped ? "What you may see" : undefined) : undefined}
         action={
-          view !== "answered" && pickedItems.length > 0 ? (
+          waitingView !== null && pickedItems.length > 0 ? (
             <span className="flex flex-wrap items-center gap-1.5">
               {!can.ok && <span className="max-w-[52ch] text-[11px] leading-[1.4] text-warn">{can.reason}</span>}
               <Button size="sm" variant="solid" tone="warn" disabled={!can.ok} onClick={() => setBatch(pickedItems)}>
@@ -269,18 +215,13 @@ export function InboxView() {
         </FilterBar>
         </div>
 
-        {unread.length > 0 && (
-          <p className="text-[11.5px] text-warn" title={unread.map((s) => `${s.path}: ${s.message}`).join("\n")}>
-            Details not read: {unread.map((s) => s.label).join(", ")}.
-          </p>
-        )}
-        {notServed.length > 0 && <p className="text-[11.5px] text-faint">Details not available on this service yet: {notServed.map((s) => s.label).join(", ")}.</p>}
+        <DeadlinesPausedLine paused={read?.deadlinesPaused === true} />
 
         {!read && !error && <p className="text-[12px] text-faint">Reading the inbox…</p>}
 
-        {read && !failed && view !== "answered" && waiting.length === 0 && <EmptyState title={emptyTitle(view, read.scoped, items.length > 0)} />}
+        {read && !failed && waitingView !== null && waiting.length === 0 && <EmptyState title={emptyTitle(waitingView, read.scoped, items.length > 0)} />}
 
-        {read && !failed && view !== "answered" && waiting.length > 0 && (
+        {read && !failed && waitingView !== null && waiting.length > 0 && (
           <TableScroll stack className="-mx-4 -mb-4 af-list af-list-tall max-w-none! border-t border-line max-sm:max-h-none!">
             <table className="w-full min-w-[1020px] border-collapse text-[12px]">
               <thead>
@@ -326,6 +267,7 @@ export function InboxView() {
                             <Tag tone={i.kind === "run_gate" || i.kind === "budget_hold" ? "warn" : "neutral"}>{kindLabel(i.kind)}</Tag>
                             <span className="text-[11px] text-dim">{i.subject.name}</span>
                           </span>
+                          {gateName(i.detail) && <span className="text-[11px] text-dim">{gateName(i.detail)}</span>}
                           <span className="line-clamp-2 leading-[1.45] text-fg">{i.title}</span>
                           <span className="font-mono text-[10.5px] break-all text-faint">{i.id}</span>
                         </span>
@@ -342,9 +284,16 @@ export function InboxView() {
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{i.deadline ? <Deadline deadline={i.deadline} now={now} /> : <span className="text-faint">None</span>}</td>
                       <td data-label="" className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap max-sm:order-last max-sm:w-auto!" onClick={(e) => e.stopPropagation()}>
-                        <Button size="sm" variant="solid" tone={i.can_answer === false ? "neutral" : "warn"} className="af-inbox-open" onClick={() => setOpen(i)}>
-                          {i.can_answer === false ? "Open" : "Answer"}
-                        </Button>
+                        <span className="inline-flex gap-1.5">
+                          {i.kind === "run_gate" && (
+                            <Button size="sm" variant="solid" tone="neutral" onClick={() => setPathOf(i.id)}>
+                              Path
+                            </Button>
+                          )}
+                          <Button size="sm" variant="solid" tone={i.can_answer === false ? "neutral" : "warn"} className="af-inbox-open" onClick={() => setOpen(i)}>
+                            {i.can_answer === false ? "Open" : "Answer"}
+                          </Button>
+                        </span>
                       </td>
                     </tr>
                   );
@@ -354,55 +303,21 @@ export function InboxView() {
           </TableScroll>
         )}
 
-        {read && view === "answered" && (
-          <>
-            {read.answeredCut && <p className="text-[11.5px] text-faint">Run gates: the service lists its last 100 answers only.</p>}
-            {answeredShown.length === 0 ? (
-              <EmptyState title="Nothing was answered in this window" />
-            ) : (
-              <TableScroll stack className="-mx-4 -mb-4 af-list af-list-tall max-w-none! border-t border-line max-sm:max-h-none!">
-                <table className="w-full min-w-[900px] border-collapse text-[12px]">
-                  <thead>
-                    <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                      <th className="py-2 pr-3 pl-4 font-medium">Answered</th>
-                      <th className="px-3 py-2 font-medium">What</th>
-                      <th className="px-3 py-2 font-medium">Answer</th>
-                      <th className="px-3 py-2 font-medium">By</th>
-                      <th className="py-2 pr-4 pl-3 font-medium">Note</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {answeredShown.map((a) => (
-                      <tr key={`${a.kind}:${a.id}:${a.at}`} className="border-b border-line align-top last:border-b-0">
-                        <td className="tnum py-2.5 pr-3 pl-4 whitespace-nowrap text-dim">{stamp(a.at)}</td>
-                        <td data-label="" className="max-w-[360px] px-3 py-2.5 max-sm:order-first max-sm:max-w-none">
-                          <span className="flex flex-col gap-1">
-                            <span className="flex flex-wrap items-center gap-1.5">
-                              <Tag>{kindLabel(a.kind)}</Tag>
-                              <span className="font-medium break-words text-fg">{a.subject}</span>
-                            </span>
-                            <span className="font-mono text-[10.5px] break-all text-faint">{a.id}</span>
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">
-                          <span className="flex flex-col items-start gap-1">
-                            <Status tone={a.tone}>{a.outcome}</Status>
-                            {a.override && <Tag tone="warn">Platform-admin override</Tag>}
-                          </span>
-                        </td>
-                        <td className="max-w-[200px] px-3 py-2.5 break-words text-fg max-sm:max-w-none">{a.by || "not recorded"}</td>
-                        <td className="max-w-[360px] py-2.5 pr-4 pl-3 leading-[1.45] text-dim max-sm:max-w-none">{a.note}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </TableScroll>
-            )}
-          </>
+        {view === "exceptions" && <ExceptionsView />}
+        {view === "answered" && (
+          <DataState resource={answeredRes} what="Answered approvals" empty="Nothing was answered yet" isEmpty={(d) => d.items.length === 0}>
+            {() => (answeredShown.length === 0 ? <EmptyState title="Nothing was answered in this window" /> : <AnsweredTable items={answeredShown} />)}
+          </DataState>
         )}
       </Section>
       </div>
 
+      {opening && !opened && (
+        <DrillModal title={opening.title} subtitle={kindLabel(opening.kind)} size="md" onClose={() => setOpen(null)}>
+          <p className="p-4 text-[12px] text-faint">Reading what it answers on…</p>
+        </DrillModal>
+      )}
+      {pathOf && <RunPathDialog run={pathOf} onClose={() => setPathOf("")} />}
       {open && opened?.gate && (
         <ApproveDialog
           gates={[opened.gate]}
@@ -412,8 +327,8 @@ export function InboxView() {
           onAnswered={answeredDone}
         />
       )}
-      {open && opened?.missing !== undefined && <MissingDialog item={open} why={opened.missing} onClose={() => setOpen(null)} />}
-      {open && read && open.kind === "budget_hold" && <HoldDialog item={open} hold={opened?.hold} {...props} />}
+      {open && opened?.missing !== undefined && open.kind === "run_gate" && <MissingDialog item={open} why={opened.missing} onClose={() => setOpen(null)} />}
+      {open && read && open.kind === "budget_hold" && <HoldDialog item={open} hold={opened?.hold} why={opened?.missing} {...props} />}
       {open && read && open.kind === "workload_budget_hold" && <WorkloadHoldDialog item={open} {...props} />}
       {open && read && open.kind === "approval_request" && open.detail.shape !== "decision" && <RequestFormDialog item={open} {...props} />}
       {open && read && !["run_gate", "budget_hold", "workload_budget_hold"].includes(open.kind) && !(open.kind === "approval_request" && open.detail.shape !== "decision") && <GovernanceDialog item={open} {...props} />}

@@ -1,5 +1,5 @@
 "use client";
-import { errorText } from "@/lib/api/client";
+import { errorText, request } from "@/lib/api/client";
 import { Failure } from "./pending";
 
 import { useEffect, useMemo, useState } from "react";
@@ -316,7 +316,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   };
   useEffect(() => {
     let live = true;
-    fetch("/api/config")
+    request("/api/config")
       .then(async (r) => {
         const c = await r.json().catch(() => null);
         if (!r.ok || !c) throw new Error(r.ok ? "the answer could not be read" : errorText(c, r, "GET", "/api/config"));

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -23,10 +23,16 @@ vi.mock("@/lib/use-session", async (orig) => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Configuration's module graph, imported once with its own stated budget, so each test times only its render (W3-shell-05). */
+const IMPORT_BUDGET_MS = 120_000;
+let Configuration: typeof import("@/components/configuration").Configuration;
+beforeAll(async () => {
+  ({ Configuration } = await import("@/components/configuration"));
+}, IMPORT_BUDGET_MS);
+
 async function draw(search: string): Promise<string> {
   nav.search = search;
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-  const { Configuration } = await import("@/components/configuration");
   return renderToStaticMarkup(createElement(Configuration));
 }
 

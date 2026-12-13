@@ -42,7 +42,7 @@
     "spec_digest": "",
     "trace_id": "t-taint-fixture",
     "duration_ms": 0,
-    "anchor": "352bb0bf8ff8b8c76ced44958052adba91647af46066225a883676c427767468",
+    "anchor": "e9224728d056217d47b9abeadc27c3305f7eb971717d10f098269aeaeb018109",
     "entries": [
      {
       "id": "taint-fixture#1",
@@ -60,13 +60,13 @@
       "because": [],
       "tainted": false,
       "prev": "bbf30a049b3f8be992d89559da3525ea9b855885092e4c09fb42d61c513c5013",
-      "hash": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828"
+      "hash": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8"
      },
      {
       "id": "taint-fixture#2",
       "seq": 2,
       "t": 0,
-      "at": "2026-12-10T12:13:00.584Z",
+      "at": "2026-12-10T12:13:00.585Z",
       "kind": "taint",
       "node": "agent",
       "title": "Marked untrusted",
@@ -83,14 +83,14 @@
        "taint-fixture#1"
       ],
       "tainted": true,
-      "prev": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828",
-      "hash": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea"
+      "prev": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8",
+      "hash": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25"
      },
      {
       "id": "taint-fixture#3",
       "seq": 3,
       "t": 0,
-      "at": "2026-12-10T12:13:00.585Z",
+      "at": "2026-12-10T12:13:00.586Z",
       "kind": "model.call",
       "node": "agent",
       "title": "call 1",
@@ -102,14 +102,14 @@
        "taint-fixture#2"
       ],
       "tainted": true,
-      "prev": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea",
-      "hash": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6"
+      "prev": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25",
+      "hash": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104"
      },
      {
       "id": "taint-fixture#4",
       "seq": 4,
       "t": 0,
-      "at": "2026-12-10T12:13:00.586Z",
+      "at": "2026-12-10T12:13:00.587Z",
       "kind": "model.call",
       "node": "agent",
       "title": "call 2",
@@ -121,8 +121,8 @@
        "taint-fixture#2"
       ],
       "tainted": true,
-      "prev": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6",
-      "hash": "352bb0bf8ff8b8c76ced44958052adba91647af46066225a883676c427767468"
+      "prev": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104",
+      "hash": "e9224728d056217d47b9abeadc27c3305f7eb971717d10f098269aeaeb018109"
      }
     ]
    },
@@ -178,13 +178,13 @@
     "because": [],
     "tainted": false,
     "prev": "bbf30a049b3f8be992d89559da3525ea9b855885092e4c09fb42d61c513c5013",
-    "hash": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828"
+    "hash": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8"
    },
    {
     "id": "taint-fixture#2",
     "seq": 2,
     "t": 0,
-    "at": "2026-12-10T12:13:00.584Z",
+    "at": "2026-12-10T12:13:00.585Z",
     "kind": "taint",
     "node": "agent",
     "title": "Marked untrusted",
@@ -201,14 +201,14 @@
      "taint-fixture#1"
     ],
     "tainted": true,
-    "prev": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828",
-    "hash": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea"
+    "prev": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8",
+    "hash": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25"
    },
    {
     "id": "taint-fixture#3",
     "seq": 3,
     "t": 0,
-    "at": "2026-12-10T12:13:00.585Z",
+    "at": "2026-12-10T12:13:00.586Z",
     "kind": "model.call",
     "node": "agent",
     "title": "call 1",
@@ -220,14 +220,14 @@
      "taint-fixture#2"
     ],
     "tainted": true,
-    "prev": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea",
-    "hash": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6"
+    "prev": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25",
+    "hash": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104"
    },
    {
     "id": "taint-fixture#4",
     "seq": 4,
     "t": 0,
-    "at": "2026-12-10T12:13:00.586Z",
+    "at": "2026-12-10T12:13:00.587Z",
     "kind": "model.call",
     "node": "agent",
     "title": "call 2",
@@ -239,8 +239,8 @@
      "taint-fixture#2"
     ],
     "tainted": true,
-    "prev": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6",
-    "hash": "352bb0bf8ff8b8c76ced44958052adba91647af46066225a883676c427767468"
+    "prev": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104",
+    "hash": "e9224728d056217d47b9abeadc27c3305f7eb971717d10f098269aeaeb018109"
    }
   ]
  },
@@ -292,7 +292,7 @@
     "spec_digest": "",
     "trace_id": "t-taint-fixture",
     "duration_ms": 0,
-    "anchor": "352bb0bf8ff8b8c76ced44958052adba91647af46066225a883676c427767468",
+    "anchor": "e9224728d056217d47b9abeadc27c3305f7eb971717d10f098269aeaeb018109",
     "entries": [
      {
       "id": "taint-fixture#1",
@@ -311,13 +311,13 @@
       "because": [],
       "tainted": false,
       "prev": "bbf30a049b3f8be992d89559da3525ea9b855885092e4c09fb42d61c513c5013",
-      "hash": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828"
+      "hash": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8"
      },
      {
       "id": "taint-fixture#2",
       "seq": 2,
       "t": 0,
-      "at": "2026-12-10T12:13:00.584Z",
+      "at": "2026-12-10T12:13:00.585Z",
       "kind": "taint",
       "node": "agent",
       "title": "taint",
@@ -331,33 +331,12 @@
        "taint-fixture#1"
       ],
       "tainted": true,
-      "prev": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828",
-      "hash": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea"
+      "prev": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8",
+      "hash": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25"
      },
      {
       "id": "taint-fixture#3",
       "seq": 3,
-      "t": 0,
-      "at": "2026-12-10T12:13:00.585Z",
-      "kind": "model.call",
-      "node": "agent",
-      "title": "model.call",
-      "detail": {
-       "withheld": "needs replay.read"
-      },
-      "data": {
-       "withheld": "needs replay.read"
-      },
-      "because": [
-       "taint-fixture#2"
-      ],
-      "tainted": true,
-      "prev": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea",
-      "hash": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6"
-     },
-     {
-      "id": "taint-fixture#4",
-      "seq": 4,
       "t": 0,
       "at": "2026-12-10T12:13:00.586Z",
       "kind": "model.call",
@@ -373,8 +352,29 @@
        "taint-fixture#2"
       ],
       "tainted": true,
-      "prev": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6",
-      "hash": "352bb0bf8ff8b8c76ced44958052adba91647af46066225a883676c427767468"
+      "prev": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25",
+      "hash": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104"
+     },
+     {
+      "id": "taint-fixture#4",
+      "seq": 4,
+      "t": 0,
+      "at": "2026-12-10T12:13:00.587Z",
+      "kind": "model.call",
+      "node": "agent",
+      "title": "model.call",
+      "detail": {
+       "withheld": "needs replay.read"
+      },
+      "data": {
+       "withheld": "needs replay.read"
+      },
+      "because": [
+       "taint-fixture#2"
+      ],
+      "tainted": true,
+      "prev": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104",
+      "hash": "e9224728d056217d47b9abeadc27c3305f7eb971717d10f098269aeaeb018109"
      }
     ]
    },
@@ -431,13 +431,13 @@
     "because": [],
     "tainted": false,
     "prev": "bbf30a049b3f8be992d89559da3525ea9b855885092e4c09fb42d61c513c5013",
-    "hash": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828"
+    "hash": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8"
    },
    {
     "id": "taint-fixture#2",
     "seq": 2,
     "t": 0,
-    "at": "2026-12-10T12:13:00.584Z",
+    "at": "2026-12-10T12:13:00.585Z",
     "kind": "taint",
     "node": "agent",
     "title": "taint",
@@ -451,33 +451,12 @@
      "taint-fixture#1"
     ],
     "tainted": true,
-    "prev": "38e4deb673cb11aa630acbf98246090d93ccfa1a172c509fe7c81ad1f6033828",
-    "hash": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea"
+    "prev": "5ba6e07b642bd65b6bb9955fd8f10529091484cc89df0af9aadb810c248962a8",
+    "hash": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25"
    },
    {
     "id": "taint-fixture#3",
     "seq": 3,
-    "t": 0,
-    "at": "2026-12-10T12:13:00.585Z",
-    "kind": "model.call",
-    "node": "agent",
-    "title": "model.call",
-    "detail": {
-     "withheld": "needs replay.read"
-    },
-    "data": {
-     "withheld": "needs replay.read"
-    },
-    "because": [
-     "taint-fixture#2"
-    ],
-    "tainted": true,
-    "prev": "06cb5bb909592dcf4b0363239c986b9ed9736a44a1a3a393e3f4ee222b5495ea",
-    "hash": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6"
-   },
-   {
-    "id": "taint-fixture#4",
-    "seq": 4,
     "t": 0,
     "at": "2026-12-10T12:13:00.586Z",
     "kind": "model.call",
@@ -493,8 +472,29 @@
      "taint-fixture#2"
     ],
     "tainted": true,
-    "prev": "acf86f8d9da966d960df2cc225b56da896b68d8dad2f1ffd509d26f8847e36b6",
-    "hash": "352bb0bf8ff8b8c76ced44958052adba91647af46066225a883676c427767468"
+    "prev": "02404421c915b4701636f343caebe98defa765e990727d962ca8b462a9b03f25",
+    "hash": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104"
+   },
+   {
+    "id": "taint-fixture#4",
+    "seq": 4,
+    "t": 0,
+    "at": "2026-12-10T12:13:00.587Z",
+    "kind": "model.call",
+    "node": "agent",
+    "title": "model.call",
+    "detail": {
+     "withheld": "needs replay.read"
+    },
+    "data": {
+     "withheld": "needs replay.read"
+    },
+    "because": [
+     "taint-fixture#2"
+    ],
+    "tainted": true,
+    "prev": "1b0d9cd21495a340d927aaa13e2faebbca11a1eff5f7e775211791132cf8f104",
+    "hash": "e9224728d056217d47b9abeadc27c3305f7eb971717d10f098269aeaeb018109"
    }
   ]
  }

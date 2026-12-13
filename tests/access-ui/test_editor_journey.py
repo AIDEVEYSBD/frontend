@@ -47,13 +47,15 @@ def _need(*names: str) -> str:
 def _stack_module(backend: Path, scratch: Path):
     """The journey suite's stack.py, loaded from a scratch copy so its `.out` state file is this run's own."""
     source = backend / "tests" / "journeys"
-    for name in ("stack.py", "standin_model.py"):
+    # stack.py alone since I3: it starts the backend tree's own dev/standins/model.py (the one shared model stand-in).
+    for name in ("stack.py",):
         if not (source / name).exists():
             pytest.fail(f"{source / name} is missing: the access journey brings its stack up with the journey suite's stack.py")
         shutil.copy(source / name, scratch / name)
     spec = importlib.util.spec_from_file_location("access_journey_stack", scratch / "stack.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"the journey suite's stack.py cannot be loaded from {scratch}")
     module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
     sys.modules[spec.name] = module  # its dataclasses look their module up while they are made
     spec.loader.exec_module(module)
     return module

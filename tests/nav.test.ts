@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AREAS, DETAILS, FRAMELESS, OUTSIDE, REDIRECTS, RETIRED, keptQuery, resolve, visibleAreas } from "@/components/shell/nav";
+import { AREAS, DETAILS, FRAMELESS, OUTSIDE, REDIRECTS, keptQuery, resolve, visibleAreas } from "@/components/shell/nav";
 import { PAGE_GROUPS } from "@/lib/page-groups";
 
 /**
@@ -32,7 +32,7 @@ const label = (path: string, query = "") => {
   return h.kind === "area" ? `${h.area.label} › ${h.page.label}` : h.kind === "outside" ? `outside › ${h.label}` : "none";
 };
 
-/** The native pages whose backend routers I-05 unmounts (agents.py, templates.py, canary.py, native lifecycle.py): a stub of I-05's list until it lands. */
+/** The native pages whose backend routers I-05 unmounts (agents.py, templates.py, canary.py, native lifecycle.py), deleted in Wave 3 (W3-shell-04). */
 const I05_PAGES = ["/agents", "/agent", "/templates", "/lifecycle"];
 
 describe("every page has one place (W-shell-12, W-shell-15)", () => {
@@ -40,13 +40,12 @@ describe("every page has one place (W-shell-12, W-shell-15)", () => {
   const places: Record<string, Set<string>> = {
     area: areaPaths,
     outside: new Set(OUTSIDE.map((o) => o.path)),
-    retired: new Set(RETIRED.map((o) => o.path)),
     redirect: new Set(REDIRECTS.map((o) => o.path)),
     frameless: new Set(FRAMELESS),
     detail: new Set(DETAILS),
   };
 
-  it("each page under app/ is in exactly one list: an area tab, OUTSIDE, RETIRED, REDIRECTS, FRAMELESS or DETAILS", () => {
+  it("each page under app/ is in exactly one list: an area tab, OUTSIDE, REDIRECTS, FRAMELESS or DETAILS", () => {
     const wrong = appPages()
       .filter((p) => p !== "/")
       .map((p) => ({ p, in: Object.entries(places).filter(([, s]) => s.has(p)).map(([k]) => k) }))
@@ -71,11 +70,10 @@ describe("every page has one place (W-shell-12, W-shell-15)", () => {
     for (const r of REDIRECTS) expect(readFileSync(join(APP, r.path, "page.tsx"), "utf8"), r.path).toMatch(/redirect\(/);
   });
 
-  it("no area tab and no OUTSIDE entry points at a page I-05 unmounts; each is RETIRED and named in the breadcrumb", () => {
+  it("no area tab and no OUTSIDE entry points at a page I-05 unmounts; each is a redirect to the Workloads register", () => {
     for (const p of I05_PAGES) {
       expect(places.area.has(p) || places.outside.has(p), p).toBe(false);
-      expect(places.retired.has(p), p).toBe(true);
-      expect(label(p)).toMatch(/^outside › .+\(retired\)$/);
+      expect(REDIRECTS.find((r) => r.path === p)?.to, p).toBe("/workloads");
     }
   });
 });
@@ -91,7 +89,7 @@ describe("the new pages' lines (W-shell-12, W-shell-13)", () => {
     expect(label("/guardrails/watch")).toBe("Security › Guardrail watch");
     expect(label("/guardrails")).toBe("Security › Controls");
     const ids = AREAS.find((a) => a.id === "security")!.pages.map((p) => p.id);
-    for (const id of ["screening", "detections", "alerts", "watch", "enforcement"]) expect(ids).toContain(id);
+    for (const id of ["screening", "detections", "alerts", "watch", "inforce"]) expect(ids).toContain(id);
   });
 
   it("access-ui's nine lines: each /access page is its own tab, Access log matches /access only, My access needs nothing", () => {
@@ -165,10 +163,9 @@ function componentOf(path: string): string | null {
  * the page's heading is theirs to change.
  */
 export const TITLE_PATCHES: Record<string, string> = {
-  "/guardian": "security-ui, components/guardian.tsx: retitle 'Guardian' to 'Run limits' (or draw PageHeader without its own h1)",
-  "/iam": "access-ui, components/iam.tsx: retitle 'Identity and access' to 'People and agents'",
-  "/onboarding": "onboarding, components/onboarding/wizard.tsx: title 'Onboard an agent or application' to 'Onboarding' (the sentence can stay as the line under it)",
-  "/explore": "access-ui, components/explore.tsx: title 'Explore' to 'Activity' (and 'Detections' is now security-ui's /guardrails/detections)",
+  // Re-checked on the I2 tree (W3-shell-06): /guardian ("Run limits"), /iam and /explore now match their labels and left the
+  // list; /finops/catalogue ("Models and routing") and /datasets ("Datasets") match the lines W3-shell-06 added.
+  // /onboarding matches its line since I3 (components/onboarding/wizard.tsx) and left the list.
 };
 
 describe("a page's heading matches its tab or breadcrumb label (W-shell-20)", () => {

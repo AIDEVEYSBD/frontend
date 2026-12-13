@@ -1,5 +1,6 @@
 "use client";
 import { AnswerFailure } from "./pending";
+import { firingOf } from "@/lib/guardrails-watch";
 import { ask, type Answer } from "@/lib/api/pending";
 
 import { useEffect, useMemo, useState } from "react";
@@ -107,7 +108,8 @@ export function Guardrails() {
         return;
       }
       setAnswer(a);
-      if (a.state === "ok") setData({ ...a.data, recent: Array.isArray(a.data.recent) ? a.data.recent : [] });
+      // A withheld title or detail is drawn "withheld", never as an object (W3-security-ui-24).
+      if (a.state === "ok") setData({ ...a.data, recent: Array.isArray(a.data.recent) ? a.data.recent.map(firingOf) : [] });
     });
     return () => { stop = true; };
   }, []);
@@ -522,7 +524,7 @@ export function Guardrails() {
                 k="Implemented by"
                 v={
                   <span className="flex flex-wrap gap-1.5">
-                    {nativeOnly(openGuardrail.implementedBy) && (
+                    {nativeOnly(openGuardrail.implementedBy, status) && (
                       <span className="basis-full text-[11px] text-warn" data-external="not-enforced">
                         Native agents only: {NOT_FOR_EXTERNAL}.
                       </span>

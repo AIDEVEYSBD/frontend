@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import psycopg
 
@@ -24,6 +25,13 @@ from agentfactory.governance import journal, ledger, runs  # noqa: E402
 from test_attached_record import _open  # noqa: E402  (engine's own way of opening an attached run's row)
 
 RUN = "taint-fixture"
+# The entries' wall-clock instants, pinned (W3-access-ui-24): `at` feeds each entry's hash, so a fixed clock makes the file
+# byte-reproducible. One millisecond apart, in the order written, as the database clock would give them.
+CLOCK = datetime(2026, 12, 10, 12, 13, 0, 584000, tzinfo=timezone.utc)
+
+
+def tick(n: int) -> datetime:
+    return CLOCK + timedelta(milliseconds=n)
 
 
 def write_run() -> None:
@@ -31,11 +39,12 @@ def write_run() -> None:
     with db.tx() as conn:
         row = _open(conn, RUN, trace="t-taint-fixture")
         w = journal.writer(conn, row, ticking=False)
-        call = w.append("tool.call", node="agent", title="web.fetch", data={"tool": "web.fetch", "untrusted": True})
+        call = w.append("tool.call", node="agent", title="web.fetch", data={"tool": "web.fetch", "untrusted": True}, at=tick(0))
         entry = w.append("taint", node="agent", title="Marked untrusted", detail="web.fetch returned content from outside",
-                         data={"control": "taint", "sources": ["web.fetch"], "scope": "run", "via": "broker"}, because=[call], tainted=True)
+                         data={"control": "taint", "sources": ["web.fetch"], "scope": "run", "via": "broker"}, because=[call], tainted=True,
+                         at=tick(1))
         for i in (1, 2):
-            w.append("model.call", node="agent", title=f"call {i}", data={"model": "m"}, because=[entry], tainted=True)
+            w.append("model.call", node="agent", title=f"call {i}", data={"model": "m"}, because=[entry], tainted=True, at=tick(1 + i))
         ledger.update_run(conn, RUN, {"state_doc": {"marks": {"$run": {"received": ["web.fetch"]}}}, **w.seal()})
 
 

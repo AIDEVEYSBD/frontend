@@ -6,8 +6,8 @@ import {
   approveConnection,
   checkConnection,
   connectionOf,
+  connectionsOf,
   checkModel,
-  listConnections,
   rejectConnection,
   removeConnection,
   type Connection,
@@ -30,6 +30,7 @@ import { announceConfig } from "./providers";
 import { EMPTY_EGRESS, egressFrom, egressProblem, egressRefusal, saveModelSettings, writeFailure, type EgressDraft, type SentForApproval } from "@/lib/api/security-ui";
 import { sendJson, getJson } from "@/lib/api/shell";
 import { SentForApprovalLine } from "./security/sent-for-approval";
+import { connectionTermsById, connectionTermsOf, termsLine, type ConnectionTerms } from "@/lib/connections";
 
 /**
  * Configuration → Models → Connections: where model calls can go.
@@ -94,6 +95,8 @@ function useIsMe(): (name: string | null) => boolean {
 
 export function ModelConnections({ onModelsChanged }: { /** An offered model was added or confirmed: the page reads the offered list again. */ onModelsChanged?: () => void }) {
   const [answer, setAnswer] = useState<ConnectionsAnswer | null>(null);
+  /** Each connection's attested terms and warning, read from the same answer (W3-security-ui-26). */
+  const [terms, setTerms] = useState<Record<string, ConnectionTerms>>({});
   const [error, setError] = useState("");
   const [said, setSaid] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState("");
@@ -109,9 +112,11 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
   const isMe = useIsMe();
 
   const load = useCallback(() => {
-    listConnections()
+    getJson<unknown>("/api/models/connections")
       .then((d) => {
-        setAnswer(d);
+        if (!d || typeof d !== "object" || !Array.isArray((d as { connections?: unknown }).connections)) throw new Error("GET /api/models/connections answered without a connections list");
+        setAnswer(connectionsOf(d));
+        setTerms(connectionTermsById(d));
         setError("");
       })
       .catch((e) => setError((e as Error).message));
@@ -217,6 +222,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
                 </span>
               )}
             </div>
+            {terms[c.id] && <ConnectionTermsLine terms={terms[c.id]} />}
             {mine && <span className="text-[11px] text-warn">You proposed this; another platform admin approves it.</span>}
             {c.state === "rejected" && (
               <span className="text-[11px] text-err">
@@ -228,7 +234,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
         );
       })}
 
-      {modal?.kind === "add" && answer && <AddConnection vault={answer.vault} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "proposed" ? `${c.label} proposed; a second platform admin approves it.` : `${c.label} added.`)} />}
+      {modal?.kind === "add" && answer && <AddConnection vault={answer.vault} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "proposed" ? `${c.label} proposed; a second platform admin approves it.${"warning" in c && c.warning ? ` ${c.warning}` : ""}` : `${c.label} added.`)} />}
       {modal?.kind === "add" && !answer && (
         <DrillModal title="Add connection" size="md" onClose={() => setModal(null)}>
           <div className="p-4">
@@ -275,6 +281,23 @@ function VaultLine({ vault }: { vault: VaultState }) {
  * A connection's actions (W-security-ui-44): each needs configure, so a person without it sees every one disabled
  * with the reason. The proposer of what waits cannot approve it.
  */
+/** A connection's attested terms in one short line ("not stated" for a term the answer leaves out), and a proposal's warning. */
+export function ConnectionTermsLine({ terms }: { terms: ConnectionTerms }) {
+  const complete = terms.notAttested.length === 0 && Object.keys(terms.attested).length === 4;
+  return (
+    <>
+      <span className={`text-[11px] ${complete ? "text-faint" : "text-warn"}`} data-attestation={complete ? "complete" : "partial"}>
+        {termsLine(terms)}
+      </span>
+      {terms.warning && (
+        <span className="text-[11px] text-warn" data-warning="">
+          {terms.warning}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function ConnectionActions({ c, mine, busy, onOpen, onApprove }: { c: Connection; mine: boolean; busy: boolean; onOpen: (kind: "check" | "reject" | "remove") => void; onApprove: () => void }) {
   const pending = c.state === "proposed" || c.state === "removal_proposed";
   return (
@@ -342,11 +365,13 @@ function Foot({ go, onGo, onClose, loading, disabled, tone = "ink", title }: { g
  * Propose a connection with its egress (`egress` left out when nothing is set). Through the shell's sendJson, so a refusal is an
  * ApiError whose sentence and `field` stay apart: the egress refusal is shown beside its fields without the "(400 from …)" tail.
  */
-export async function proposeWithEgress(p: ConnectionProposal, egress: Record<string, unknown> | null): Promise<Connection> {
+export async function proposeWithEgress(p: ConnectionProposal, egress: Record<string, unknown> | null): Promise<Connection & { warning: string | null }> {
   const body = await sendJson("POST", "/api/models/connections", egress ? { ...p, egress } : p);
-  const c = connectionOf(body && typeof body === "object" ? (body as { connection?: unknown }).connection : null);
+  const raw = body && typeof body === "object" ? (body as { connection?: unknown }).connection : null;
+  const c = connectionOf(raw);
   if (!c) throw new Error("POST /api/models/connections answered without a connection");
-  return c;
+  // A proposal nobody could approve carries the service's warning (W3-security-ui-26): kept for the notice.
+  return { ...c, warning: connectionTermsOf(raw).warning };
 }
 
 /**
@@ -358,6 +383,9 @@ export function EgressSection({ draft, onChange, error, disabled }: { draft: Egr
   return (
     <fieldset className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5" data-egress="">
       <legend className="px-1 text-[11px] text-faint">Egress (optional)</legend>
+      <p className="text-[11px] text-faint" data-deployment-only="base_url proxy ca_file">
+        Base address, proxy and CA bundle are set by the deployment.
+      </p>
       <span className="text-[11px] font-medium text-dim">Extra headers</span>
       {draft.headers.map((h, i) => (
         <span key={i} className="flex items-center gap-2">

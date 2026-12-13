@@ -13,7 +13,7 @@ import { Field } from "./forms";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
 import { WindowPick, type Win } from "./window-pick";
-import { emptyLine, saveModelSettings, tooSmallUsd, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
+import { emptyLine, fmtUsd, saveModelSettings, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { ToolSpendButton } from "./security/tool-spend";
 
@@ -88,7 +88,33 @@ interface BudgetState { budget_usd: number; period: Period; since: string; spent
 interface BudgetRow { scope: "deployment" | "use_case"; key: string; amount_usd: number; period: Period; spent_usd: number | null; remaining_usd: number | null; exceeded?: boolean | null; since: string; unpriced_calls: number; unknown_why?: string | null; set_by: { name?: string; email?: string; sub?: string } | null; set_at: string }
 interface Data { scoped?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
 interface PlanStep extends Figures { agent: string; node: string; models: string[]; elsewhere: { model: string; label: string; cost_usd: number; difference_usd: number | null; cleared?: boolean | null; why?: string }[] }
-interface Planning { steps: PlanStep[]; unpriced_models: string[]; could_take_it: { built: boolean; why: string }; basis: string }
+/** Whether a part of the plan answers, and why (budgets/planning.py COULD_TAKE_IT). */
+interface PlanPart { built: boolean; why: string }
+/**
+ * GET /api/finops/planning as served at I2 (budgets/planning.py): `could_take_it` says, per part, whether a cheaper model is
+ * named: never for a native step (`steps`), from benchmarks for a workload (`workloads`, each row's own `could_take_it`).
+ */
+export interface Planning { steps: PlanStep[]; unpriced_models: string[]; could_take_it: { steps: PlanPart; workloads: PlanPart }; basis: string }
+
+const planPart = (x: unknown): PlanPart | null => {
+  const o = x && typeof x === "object" ? (x as Record<string, unknown>) : null;
+  return o && typeof o.built === "boolean" && typeof o.why === "string" ? { built: o.built, why: o.why } : null;
+};
+
+/**
+ * The planning answer, or the sentence saying what it lacks. The steps list and the two parts of `could_take_it` are read as
+ * served; an answer in the old `{built, why}` shape alone is refused rather than read as "no part answers" (W3-security-ui-28).
+ */
+export function planningOf(body: unknown): Planning | string {
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  if (!o || !Array.isArray(o.steps)) return "GET /api/finops/planning answered without its list of steps";
+  const c = o.could_take_it && typeof o.could_take_it === "object" ? (o.could_take_it as Record<string, unknown>) : {};
+  const steps = planPart(c.steps);
+  const workloads = planPart(c.workloads);
+  if (!steps || !workloads) return "GET /api/finops/planning answered without what it can say for steps and for workloads (could_take_it)";
+  const unpriced = Array.isArray(o.unpriced_models) ? o.unpriced_models.filter((m): m is string => typeof m === "string") : [];
+  return { steps: o.steps as PlanStep[], unpriced_models: unpriced, could_take_it: { steps, workloads }, basis: typeof o.basis === "string" ? o.basis : "" };
+}
 interface UseCase { name: string; workload: string }
 
 /* ═══════════════════ formatting ═══════════════════ */
@@ -99,18 +125,7 @@ export const scopedOf = (d: { scoped?: unknown }): boolean | null => (typeof d.s
 /** The Models and routing page (components/security/catalogue.tsx), reached from Costs' routing card. */
 export const CATALOGUE_PAGE = "/finops/catalogue";
 
-/** Dollars as the API states them: below $100 every priced digit is kept (to six places, zeros past the cents dropped), so $0.015 never reads as $0.01. */
-export const fmtUsd = (c: number) => {
-  if (c === 0) return "$0.00";
-  // The sign goes before the dollar sign ("−$0.50"); an amount too small for six places is said to be so, never "$0.00".
-  const sign = c < 0 ? "−" : "";
-  const a = Math.abs(c);
-  const small = tooSmallUsd(c);
-  if (small) return small;
-  if (a >= 100) return `${sign}$${Math.round(a).toLocaleString("en-GB")}`;
-  const [whole, frac] = a.toFixed(6).split(".");
-  return `${sign}$${whole}.${frac.replace(/0+$/, "").padEnd(2, "0")}`;
-};
+export { fmtUsd };
 /** A group's cost: its priced sum, or "no price set" when it has calls and none was priced. */
 const groupCost = (f: Pick<Figures, "cost_usd" | "calls">) => (f.cost_usd === null ? (f.calls ? "no price set" : "$0.00") : fmtUsd(f.cost_usd));
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
@@ -214,8 +229,10 @@ export function FinOps() {
         setError("");
       })
       .catch((e: Error) => setError(e.message));
-    read<Planning>(`/api/finops/planning?window=${w}`)
-      .then((p) => {
+    read<unknown>(`/api/finops/planning?window=${w}`)
+      .then((body) => {
+        const p = planningOf(body);
+        if (typeof p === "string") throw new Error(p);
         setPlan({ win: w, p });
         setPlanError("");
       })

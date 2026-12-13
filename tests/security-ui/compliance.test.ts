@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { html } from "./harness";
+import { buttonsOf, html, isOff } from "./harness";
 import { ComplianceView } from "@/components/compliance";
 import { Opened, type MatrixProps } from "@/components/compliance-matrix";
 import { CONTROLS } from "@/lib/guardrails";
@@ -17,8 +17,8 @@ vi.mock("@/lib/use-session", async (importOriginal) => ({
   useSession: () => ({ session: { appRoles: me.permissions.includes("configure") ? ["administrator"] : ["auditor"], permissions: me.permissions, email: "auditor@example.test", sub: "auditor" }, loaded: true, failure: null, can: (x: string) => me.permissions.includes(x), signOut: async () => {} }),
 }));
 
-const buttonsNamed = (h: string, name: string) => (h.match(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>/g) ?? []).filter((b) => b.replace(/<[^>]+>/g, "").includes(name));
-const disabled = (b: string) => b.includes('disabled=""');
+const buttonsNamed = (h: string, name: string) => buttonsOf(h).filter((b) => b.text.includes(name)).map((b) => b.element);
+const disabled = isOff;
 
 const control = CONTROLS[0];
 const opened = (p: MatrixProps) => html(createElement(Opened, { c: control, p, byId: new Map((p.list ?? []).map((x) => [x.id, x])) }));

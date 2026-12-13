@@ -1,10 +1,11 @@
-import { AgentsList } from "@/components/agents-list";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Agents — Saros",
-  description: "Every agent saved on this deployment: what it does, its kind and owner, whether production runs it, its version and last run, and the steps inside it.",
-};
-
-export default function AgentsPage() {
-  return <AgentsList />;
+/**
+ * A retired address: the native agents list left the console in Wave 3 (CONTRACTS §8, §9.6; the backend no longer serves native agent
+ * development). Agents are registered and run as workloads now, so the address lands on the Workloads register with
+ * whatever query it carried, and an old link or bookmark still arrives somewhere real.
+ */
+export default async function RetiredPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/workloads", await searchParams));
 }

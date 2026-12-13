@@ -1,0 +1,1313 @@
+{
+ "create_auditor_refused": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "create_bad_redirect": {
+  "body": {
+   "code": "invalid_field",
+   "error": "redirect_uris[0] must be https; plain http is taken only for localhost, 127.0.0.1 or [::1] in development",
+   "field": "redirect_uris",
+   "problems": [
+    {
+     "field": "redirect_uris",
+     "index": 0,
+     "sentence": "redirect_uris[0] must be https; plain http is taken only for localhost, 127.0.0.1 or [::1] in development"
+    }
+   ]
+  },
+  "status": 400
+ },
+ "create_confidential": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "client_secret_basic",
+   "backchannel_logout_uri": "https://case-desk.test/backchannel",
+   "change_id": null,
+   "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+   "client_secret": "SECRET_SHOWN_ONCE",
+   "created_at": "2026-12-11T14:12:31.933Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "client_secret_basic",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": "https://case-desk.test/backchannel",
+    "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [
+     "https://case-desk.test/bye"
+    ],
+    "redirect_uris": [
+     "https://case-desk.test/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": "https://case-desk.test/",
+   "jwks": null,
+   "jwks_uri": null,
+   "kind": "confidential",
+   "last_sign_in_at": null,
+   "name": "Case desk web",
+   "post_logout_redirect_uris": [
+    "https://case-desk.test/bye"
+   ],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/cb"
+   ],
+   "request_access": "Ask the case desk owners in the service portal.",
+   "retired_at": null,
+   "secret_set": true,
+   "state": "active",
+   "updated_at": "2026-12-11T14:12:31.933Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 1
+  },
+  "status": 201
+ },
+ "create_on_saros": {
+  "body": {
+   "code": "saros_is_not_a_client",
+   "error": "Saros does not sign people in to itself through its own broker: SSO clients belong to the use-case apps"
+  },
+  "status": 400
+ },
+ "create_pending": {
+  "body": {
+   "change": {
+    "id": "ar_sso1",
+    "state": "waiting",
+    "summary": "Waiting for a second person",
+    "waiting": true
+   },
+   "client": {
+    "app": "case-desk",
+    "auth_method": "client_secret_post",
+    "backchannel_logout_uri": null,
+    "change_id": "ar_sso1",
+    "client_id": "sso_c35ns53755in9t0ucg7d29pr",
+    "client_secret": "SECRET_SHOWN_ONCE",
+    "created_at": "2026-12-11T14:12:32.049Z",
+    "created_by": "Sso Admin <sso.admin@example.com>",
+    "for_the_app_team": {
+     "auth_method": "client_secret_post",
+     "authorization_endpoint": "https://testserver/api/sso/authorize",
+     "backchannel_logout_uri": null,
+     "client_id": "sso_c35ns53755in9t0ucg7d29pr",
+     "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+     "end_session_endpoint": "https://testserver/api/sso/logout",
+     "issuer": "https://testserver/api/sdk/sso",
+     "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+     "pkce": "S256",
+     "post_logout_redirect_uris": [],
+     "redirect_uris": [
+      "https://case-desk.test/reports/cb"
+     ],
+     "scopes": "openid profile email",
+     "token_endpoint": "https://testserver/api/sdk/sso/token",
+     "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+    },
+    "home_url": null,
+    "jwks": null,
+    "jwks_uri": null,
+    "kind": "confidential",
+    "last_sign_in_at": null,
+    "name": "Case desk reports",
+    "post_logout_redirect_uris": [],
+    "private_addresses_approved": [],
+    "private_addresses_waiting": [],
+    "redirect_uris": [
+     "https://case-desk.test/reports/cb"
+    ],
+    "request_access": null,
+    "retired_at": null,
+    "secret_set": true,
+    "state": "pending",
+    "updated_at": "2026-12-11T14:12:32.049Z",
+    "updated_by": "Sso Admin <sso.admin@example.com>",
+    "version": 1
+   }
+  },
+  "status": 202
+ },
+ "create_private_key_jwt": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "private_key_jwt",
+   "backchannel_logout_uri": null,
+   "change_id": null,
+   "client_id": "sso_6798s6aqvcwild0r66leezbh",
+   "created_at": "2026-12-11T14:12:31.949Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "private_key_jwt",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": null,
+    "client_id": "sso_6798s6aqvcwild0r66leezbh",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [],
+    "redirect_uris": [
+     "https://case-desk.test/worker/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": null,
+   "jwks": null,
+   "jwks_uri": "https://case-desk.test/.well-known/jwks.json",
+   "kind": "confidential",
+   "last_sign_in_at": null,
+   "name": "Case desk worker",
+   "post_logout_redirect_uris": [],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/worker/cb"
+   ],
+   "request_access": null,
+   "retired_at": null,
+   "secret_set": false,
+   "state": "active",
+   "updated_at": "2026-12-11T14:12:31.949Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 1
+  },
+  "status": 201
+ },
+ "create_public": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "none",
+   "backchannel_logout_uri": null,
+   "change_id": null,
+   "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+   "created_at": "2026-12-11T14:12:31.941Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "none",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": null,
+    "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [],
+    "redirect_uris": [
+     "https://case-desk.test/spa/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": null,
+   "jwks": null,
+   "jwks_uri": null,
+   "kind": "public",
+   "last_sign_in_at": null,
+   "name": "Case desk SPA",
+   "post_logout_redirect_uris": [],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/spa/cb"
+   ],
+   "request_access": null,
+   "retired_at": null,
+   "secret_set": false,
+   "state": "active",
+   "updated_at": "2026-12-11T14:12:31.941Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 1
+  },
+  "status": 201
+ },
+ "denied_info": {
+  "body": {
+   "app": "case-desk",
+   "display_name": "case-desk",
+   "home_url": "https://case-desk.test/",
+   "request_access": "Ask the case desk owners in the service portal."
+  },
+  "status": 200
+ },
+ "denied_info_unknown": {
+  "body": {
+   "code": "not_found",
+   "error": "there is no app by this name that you can sign in to"
+  },
+  "status": 404
+ },
+ "discovery": {
+  "body": {
+   "authorization_endpoint": "https://testserver/api/sso/authorize",
+   "backchannel_logout_session_supported": true,
+   "backchannel_logout_supported": true,
+   "claims_parameter_supported": false,
+   "claims_supported": [
+    "iss",
+    "sub",
+    "aud",
+    "exp",
+    "iat",
+    "auth_time",
+    "nonce",
+    "sid",
+    "name",
+    "email",
+    "saros_app",
+    "saros_grants",
+    "saros_actions"
+   ],
+   "code_challenge_methods_supported": [
+    "S256"
+   ],
+   "end_session_endpoint": "https://testserver/api/sso/logout",
+   "grant_types_supported": [
+    "authorization_code"
+   ],
+   "id_token_signing_alg_values_supported": [
+    "ES256"
+   ],
+   "issuer": "https://testserver/api/sdk/sso",
+   "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+   "prompt_values_supported": [
+    "none",
+    "login"
+   ],
+   "request_parameter_supported": false,
+   "request_uri_parameter_supported": false,
+   "response_modes_supported": [
+    "query"
+   ],
+   "response_types_supported": [
+    "code"
+   ],
+   "scopes_supported": [
+    "openid",
+    "profile",
+    "email"
+   ],
+   "subject_types_supported": [
+    "public"
+   ],
+   "token_endpoint": "https://testserver/api/sdk/sso/token",
+   "token_endpoint_auth_methods_supported": [
+    "client_secret_basic",
+    "client_secret_post",
+    "private_key_jwt",
+    "none"
+   ],
+   "token_endpoint_auth_signing_alg_values_supported": [
+    "RS256",
+    "PS256",
+    "ES256"
+   ],
+   "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+  },
+  "status": 200
+ },
+ "get": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "client_secret_basic",
+   "backchannel_logout_uri": "https://case-desk.test/backchannel",
+   "change_id": null,
+   "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+   "created_at": "2026-12-11T14:12:31.933Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "client_secret_basic",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": "https://case-desk.test/backchannel",
+    "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [
+     "https://case-desk.test/bye"
+    ],
+    "redirect_uris": [
+     "https://case-desk.test/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": "https://case-desk.test/",
+   "jwks": null,
+   "jwks_uri": null,
+   "kind": "confidential",
+   "last_sign_in_at": null,
+   "name": "Case desk web",
+   "post_logout_redirect_uris": [
+    "https://case-desk.test/bye"
+   ],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/cb"
+   ],
+   "request_access": "Ask the case desk owners in the service portal.",
+   "retired_at": null,
+   "secret_set": true,
+   "state": "active",
+   "updated_at": "2026-12-11T14:12:31.933Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 1
+  },
+  "status": 200
+ },
+ "list": {
+  "body": {
+   "items": [
+    {
+     "app": "case-desk",
+     "auth_method": "private_key_jwt",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_6798s6aqvcwild0r66leezbh",
+     "created_at": "2026-12-11T14:12:31.949Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "private_key_jwt",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_6798s6aqvcwild0r66leezbh",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/worker/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": "https://case-desk.test/.well-known/jwks.json",
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk worker",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/worker/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.949Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "none",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+     "created_at": "2026-12-11T14:12:31.941Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "none",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/spa/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "public",
+     "last_sign_in_at": null,
+     "name": "Case desk SPA",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/spa/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.941Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "client_secret_basic",
+     "backchannel_logout_uri": "https://case-desk.test/backchannel",
+     "change_id": null,
+     "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+     "created_at": "2026-12-11T14:12:31.933Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "client_secret_basic",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": "https://case-desk.test/backchannel",
+      "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [
+       "https://case-desk.test/bye"
+      ],
+      "redirect_uris": [
+       "https://case-desk.test/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": "https://case-desk.test/",
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk web",
+     "post_logout_redirect_uris": [
+      "https://case-desk.test/bye"
+     ],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/cb"
+     ],
+     "request_access": "Ask the case desk owners in the service portal.",
+     "retired_at": null,
+     "secret_set": true,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.933Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    }
+   ],
+   "next": null,
+   "status_line": "Proven against the stand-in sample app; a real app's first sign-in shows here."
+  },
+  "status": 200
+ },
+ "list_auditor": {
+  "body": {
+   "items": [
+    {
+     "app": "case-desk",
+     "auth_method": "private_key_jwt",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_6798s6aqvcwild0r66leezbh",
+     "created_at": "2026-12-11T14:12:31.949Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "private_key_jwt",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_6798s6aqvcwild0r66leezbh",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/worker/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": "https://case-desk.test/.well-known/jwks.json",
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk worker",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/worker/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.949Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "none",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+     "created_at": "2026-12-11T14:12:31.941Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "none",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/spa/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "public",
+     "last_sign_in_at": null,
+     "name": "Case desk SPA",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/spa/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.941Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "client_secret_basic",
+     "backchannel_logout_uri": "https://case-desk.test/backchannel",
+     "change_id": null,
+     "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+     "created_at": "2026-12-11T14:12:31.933Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "client_secret_basic",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": "https://case-desk.test/backchannel",
+      "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [
+       "https://case-desk.test/bye"
+      ],
+      "redirect_uris": [
+       "https://case-desk.test/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": "https://case-desk.test/",
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk web",
+     "post_logout_redirect_uris": [
+      "https://case-desk.test/bye"
+     ],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/cb"
+     ],
+     "request_access": "Ask the case desk owners in the service portal.",
+     "retired_at": null,
+     "secret_set": true,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.933Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    }
+   ],
+   "next": null,
+   "status_line": "Proven against the stand-in sample app; a real app's first sign-in shows here."
+  },
+  "status": 200
+ },
+ "list_empty": {
+  "body": {
+   "items": [],
+   "next": null,
+   "status_line": "Proven against the stand-in sample app; a real app's first sign-in shows here."
+  },
+  "status": 200
+ },
+ "list_with_pending": {
+  "body": {
+   "items": [
+    {
+     "app": "case-desk",
+     "auth_method": "client_secret_post",
+     "backchannel_logout_uri": null,
+     "change_id": "ar_sso1",
+     "client_id": "sso_c35ns53755in9t0ucg7d29pr",
+     "created_at": "2026-12-11T14:12:32.049Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "client_secret_post",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_c35ns53755in9t0ucg7d29pr",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/reports/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk reports",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/reports/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": true,
+     "state": "pending",
+     "updated_at": "2026-12-11T14:12:32.049Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "private_key_jwt",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_6798s6aqvcwild0r66leezbh",
+     "created_at": "2026-12-11T14:12:31.949Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "private_key_jwt",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_6798s6aqvcwild0r66leezbh",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/worker/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": "https://case-desk.test/.well-known/jwks.json",
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk worker",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/worker/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.949Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "none",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+     "created_at": "2026-12-11T14:12:31.941Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "none",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/spa/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "public",
+     "last_sign_in_at": null,
+     "name": "Case desk SPA",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/spa/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.941Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "client_secret_basic",
+     "backchannel_logout_uri": "https://case-desk.test/backchannel",
+     "change_id": null,
+     "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+     "created_at": "2026-12-11T14:12:31.933Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "client_secret_basic",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": "https://case-desk.test/backchannel",
+      "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [
+       "https://case-desk.test/bye"
+      ],
+      "redirect_uris": [
+       "https://case-desk.test/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": "https://case-desk.test/",
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk (web)",
+     "post_logout_redirect_uris": [
+      "https://case-desk.test/bye"
+     ],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/cb"
+     ],
+     "request_access": "Ask the case desk owners in the service portal.",
+     "retired_at": null,
+     "secret_set": true,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:32.009Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 3
+    }
+   ],
+   "next": null,
+   "status_line": "Proven against the stand-in sample app; a real app's first sign-in shows here."
+  },
+  "status": 200
+ },
+ "list_with_retired": {
+  "body": {
+   "items": [
+    {
+     "app": "case-desk",
+     "auth_method": "client_secret_post",
+     "backchannel_logout_uri": null,
+     "change_id": "ar_sso1",
+     "client_id": "sso_c35ns53755in9t0ucg7d29pr",
+     "created_at": "2026-12-11T14:12:32.049Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "client_secret_post",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_c35ns53755in9t0ucg7d29pr",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/reports/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk reports",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/reports/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": true,
+     "state": "pending",
+     "updated_at": "2026-12-11T14:12:32.049Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "private_key_jwt",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_6798s6aqvcwild0r66leezbh",
+     "created_at": "2026-12-11T14:12:31.949Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "private_key_jwt",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_6798s6aqvcwild0r66leezbh",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/worker/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": "https://case-desk.test/.well-known/jwks.json",
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk worker",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/worker/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.949Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "none",
+     "backchannel_logout_uri": null,
+     "change_id": null,
+     "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+     "created_at": "2026-12-11T14:12:31.941Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "none",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": null,
+      "client_id": "sso_13pm80uwg8rsgfijsrw7lr3q",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [],
+      "redirect_uris": [
+       "https://case-desk.test/spa/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": null,
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "public",
+     "last_sign_in_at": null,
+     "name": "Case desk SPA",
+     "post_logout_redirect_uris": [],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/spa/cb"
+     ],
+     "request_access": null,
+     "retired_at": null,
+     "secret_set": false,
+     "state": "active",
+     "updated_at": "2026-12-11T14:12:31.941Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 1
+    },
+    {
+     "app": "case-desk",
+     "auth_method": "client_secret_basic",
+     "backchannel_logout_uri": "https://case-desk.test/backchannel",
+     "change_id": null,
+     "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+     "created_at": "2026-12-11T14:12:31.933Z",
+     "created_by": "Sso Admin <sso.admin@example.com>",
+     "for_the_app_team": {
+      "auth_method": "client_secret_basic",
+      "authorization_endpoint": "https://testserver/api/sso/authorize",
+      "backchannel_logout_uri": "https://case-desk.test/backchannel",
+      "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+      "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+      "end_session_endpoint": "https://testserver/api/sso/logout",
+      "issuer": "https://testserver/api/sdk/sso",
+      "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+      "pkce": "S256",
+      "post_logout_redirect_uris": [
+       "https://case-desk.test/bye"
+      ],
+      "redirect_uris": [
+       "https://case-desk.test/cb"
+      ],
+      "scopes": "openid profile email",
+      "token_endpoint": "https://testserver/api/sdk/sso/token",
+      "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+     },
+     "home_url": "https://case-desk.test/",
+     "jwks": null,
+     "jwks_uri": null,
+     "kind": "confidential",
+     "last_sign_in_at": null,
+     "name": "Case desk (web)",
+     "post_logout_redirect_uris": [
+      "https://case-desk.test/bye"
+     ],
+     "private_addresses_approved": [],
+     "private_addresses_waiting": [],
+     "redirect_uris": [
+      "https://case-desk.test/cb"
+     ],
+     "request_access": "Ask the case desk owners in the service portal.",
+     "retired_at": "2026-12-11T14:12:32.062Z",
+     "secret_set": true,
+     "state": "retired",
+     "updated_at": "2026-12-11T14:12:32.062Z",
+     "updated_by": "Sso Admin <sso.admin@example.com>",
+     "version": 4
+    }
+   ],
+   "next": null,
+   "status_line": "Proven against the stand-in sample app; a real app's first sign-in shows here."
+  },
+  "status": 200
+ },
+ "patch_bad_redirect": {
+  "body": {
+   "code": "invalid_field",
+   "error": "redirect_uris[0] may not hold a wildcard: register each address exactly",
+   "field": "redirect_uris",
+   "problems": [
+    {
+     "field": "redirect_uris",
+     "index": 0,
+     "sentence": "redirect_uris[0] may not hold a wildcard: register each address exactly"
+    }
+   ]
+  },
+  "status": 400
+ },
+ "patch_ok": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "client_secret_basic",
+   "backchannel_logout_uri": "https://case-desk.test/backchannel",
+   "change_id": null,
+   "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+   "created_at": "2026-12-11T14:12:31.933Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "client_secret_basic",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": "https://case-desk.test/backchannel",
+    "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [
+     "https://case-desk.test/bye"
+    ],
+    "redirect_uris": [
+     "https://case-desk.test/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": "https://case-desk.test/",
+   "jwks": null,
+   "jwks_uri": null,
+   "kind": "confidential",
+   "last_sign_in_at": null,
+   "name": "Case desk (web)",
+   "post_logout_redirect_uris": [
+    "https://case-desk.test/bye"
+   ],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/cb"
+   ],
+   "request_access": "Ask the case desk owners in the service portal.",
+   "retired_at": null,
+   "secret_set": true,
+   "state": "active",
+   "updated_at": "2026-12-11T14:12:31.984Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 2
+  },
+  "status": 200
+ },
+ "patch_stale": {
+  "body": {
+   "code": "version_changed",
+   "error": "the client changed since you read it (version 2, not 1): read it again",
+   "version": 2
+  },
+  "status": 409
+ },
+ "retire": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "client_secret_basic",
+   "backchannel_logout_uri": "https://case-desk.test/backchannel",
+   "change_id": null,
+   "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+   "created_at": "2026-12-11T14:12:31.933Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "client_secret_basic",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": "https://case-desk.test/backchannel",
+    "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [
+     "https://case-desk.test/bye"
+    ],
+    "redirect_uris": [
+     "https://case-desk.test/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": "https://case-desk.test/",
+   "jwks": null,
+   "jwks_uri": null,
+   "kind": "confidential",
+   "last_sign_in_at": null,
+   "name": "Case desk (web)",
+   "post_logout_redirect_uris": [
+    "https://case-desk.test/bye"
+   ],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/cb"
+   ],
+   "request_access": "Ask the case desk owners in the service portal.",
+   "retired_at": "2026-12-11T14:12:32.062Z",
+   "secret_set": true,
+   "state": "retired",
+   "updated_at": "2026-12-11T14:12:32.062Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 4
+  },
+  "status": 200
+ },
+ "rotate": {
+  "body": {
+   "app": "case-desk",
+   "auth_method": "client_secret_basic",
+   "backchannel_logout_uri": "https://case-desk.test/backchannel",
+   "change_id": null,
+   "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+   "client_secret": "SECRET_SHOWN_ONCE",
+   "created_at": "2026-12-11T14:12:31.933Z",
+   "created_by": "Sso Admin <sso.admin@example.com>",
+   "for_the_app_team": {
+    "auth_method": "client_secret_basic",
+    "authorization_endpoint": "https://testserver/api/sso/authorize",
+    "backchannel_logout_uri": "https://case-desk.test/backchannel",
+    "client_id": "sso_3zegikffp8uyoqjaf9thjajd",
+    "discovery_url": "https://testserver/api/sdk/sso/.well-known/openid-configuration",
+    "end_session_endpoint": "https://testserver/api/sso/logout",
+    "issuer": "https://testserver/api/sdk/sso",
+    "jwks_uri": "https://testserver/api/sdk/sso/jwks.json",
+    "pkce": "S256",
+    "post_logout_redirect_uris": [
+     "https://case-desk.test/bye"
+    ],
+    "redirect_uris": [
+     "https://case-desk.test/cb"
+    ],
+    "scopes": "openid profile email",
+    "token_endpoint": "https://testserver/api/sdk/sso/token",
+    "userinfo_endpoint": "https://testserver/api/sdk/sso/userinfo"
+   },
+   "home_url": "https://case-desk.test/",
+   "jwks": null,
+   "jwks_uri": null,
+   "kind": "confidential",
+   "last_sign_in_at": null,
+   "name": "Case desk (web)",
+   "post_logout_redirect_uris": [
+    "https://case-desk.test/bye"
+   ],
+   "private_addresses_approved": [],
+   "private_addresses_waiting": [],
+   "redirect_uris": [
+    "https://case-desk.test/cb"
+   ],
+   "request_access": "Ask the case desk owners in the service portal.",
+   "retired_at": null,
+   "secret_set": true,
+   "state": "active",
+   "updated_at": "2026-12-11T14:12:32.009Z",
+   "updated_by": "Sso Admin <sso.admin@example.com>",
+   "version": 3
+  },
+  "status": 200
+ },
+ "sheet_auditor": {
+  "content_type": "text/markdown; charset=utf-8",
+  "status": 200,
+  "text": "# Integrating case-desk with Saros sign-in\n\nApp: `case-desk`\n\n## Sign-in with OpenID Connect\n\n- Discovery: `https://testserver/api/sdk/sso/.well-known/openid-configuration`\n- Issuer: `https://testserver/api/sdk/sso`\n- Authorization endpoint: `https://testserver/api/sso/authorize`\n- Token endpoint: `https://testserver/api/sdk/sso/token`\n- UserInfo endpoint: `https://testserver/api/sdk/sso/userinfo`\n- Keys: `https://testserver/api/sdk/sso/jwks.json` (ES256 only)\n- End session: `https://testserver/api/sso/logout`\n- Flow: authorization code with PKCE (`code_challenge_method=S256`), `nonce` required, no refresh tokens: send the person through authorize again when the session runs out.\n- Scopes: `openid profile email` (`openid` required).\n\n### Client `sso_3zegikffp8uyoqjaf9thjajd` (Case desk (web))\n\n- Client id: `sso_3zegikffp8uyoqjaf9thjajd`\n- Authentication at the token endpoint: `client_secret_basic` (the secret was shown once when it was made; ask the administrator to rotate it if it is lost)\n- Redirect addresses (exact match): `https://case-desk.test/cb`\n- After sign-out (exact match): `https://case-desk.test/bye`\n- Back-channel logout: Saros POSTs `logout_token` (typ `logout+jwt`) to `https://case-desk.test/backchannel`\n\n### Client `sso_13pm80uwg8rsgfijsrw7lr3q` (Case desk SPA)\n\n- Client id: `sso_13pm80uwg8rsgfijsrw7lr3q`\n- Authentication at the token endpoint: `none`\n- Redirect addresses (exact match): `https://case-desk.test/spa/cb`\n\n### Client `sso_6798s6aqvcwild0r66leezbh` (Case desk worker)\n\n- Client id: `sso_6798s6aqvcwild0r66leezbh`\n- Authentication at the token endpoint: `private_key_jwt`\n- Redirect addresses (exact match): `https://case-desk.test/worker/cb`\n\n## What the ID token and UserInfo say\n\n- `sub`: the Saros user id (stable; never the directory's object id). Key your users by it, and send it as `user` to the check below.\n- `name`, `email`: only when the `profile` and `email` scopes are asked for\n- `saros_app`: `case-desk`\n- `saros_grants`: one row per grant: `id`, `role`, `actions`, `global`, `scopes`, `covers_by_scope`, `covers_truncated` (only when true), `expires_at`. `covers_by_scope` maps each scope type the grant limits to the tags it covers: the granted values of that type and every value beneath them, of any type.\n- `saros_actions`: every action the person's grants give in this app\n\n## Deciding on a record in the app\n\nA record carries its scope tags (`type:value`; tag every level you know, e.g. the business unit and its division). A grant allows an action on it when the grant's `actions` hold the action AND either `global` is true or, for EVERY key of `covers_by_scope`, the record carries at least one tag in that key's list. A scope type the grant does not list does not limit it. The person may act when any grant allows. This is exactly the rule Saros's check applies.\n- Decide only from `covers_by_scope`. Do not build a rule on `scopes` alone or on a single list of covered tags: such a list cannot say which scope type a tag satisfies, and it allows records Saros refuses.\n- When a grant has `covers_truncated: true`, its lists hold only part of its tags (more than 500): a local refusal is not final, so ask Saros with the check below.\n\n## Asking Saros about one record\n\nThe claims are a snapshot of when the person signed in. When the person's access in the app shrinks, Saros sends a back-channel logout to each client that registered a back-channel logout address, so the app signs them in again; a client without one keeps the old claims until its session ends. To ask now, call `POST https://testserver/api/sdk/authz/v1/check` with the client's credential (`Authorization: Basic` with the client id and secret, or a client assertion as `Authorization: Bearer`) and `{\"user\": \"<sub>\", \"action\": \"<action>\", \"tags\": [\"<type>:<value>\", ...]}`. Saros records the decision.\n\nTo tag every level of a record, read the scope tree from `GET https://testserver/api/sdk/authz/v1/scopes` with the same credential: each value with its type and its parent (`type:value`); keep it and ask again with `If-None-Match` (it answers 304 while unchanged).\n\n## Signing out\n\nSend the browser to `https://testserver/api/sso/logout?id_token_hint=<the ID token>&post_logout_redirect_uri=<a registered address>&state=<value>`. Saros ends the person's session and tells every app they entered through it.\n"
+ },
+ "sheet_html": {
+  "content_type": "text/html; charset=utf-8",
+  "status": 200,
+  "text": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Integration sheet</title>\n<style>body{font-family:sans-serif;max-width:46rem;margin:2rem auto;line-height:1.45}code{font-size:.9em;word-break:break-all}@media print{body{margin:0}}</style></head><body>\n<h1>Integrating case-desk with Saros sign-in</h1>\n<p>App: <code>case-desk</code></p>\n<h2>Sign-in with OpenID Connect</h2>\n<ul>\n<li>Discovery: <code>https://testserver/api/sdk/sso/.well-known/openid-configuration</code></li>\n<li>Issuer: <code>https://testserver/api/sdk/sso</code></li>\n<li>Authorization endpoint: <code>https://testserver/api/sso/authorize</code></li>\n<li>Token endpoint: <code>https://testserver/api/sdk/sso/token</code></li>\n<li>UserInfo endpoint: <code>https://testserver/api/sdk/sso/userinfo</code></li>\n<li>Keys: <code>https://testserver/api/sdk/sso/jwks.json</code> (ES256 only)</li>\n<li>End session: <code>https://testserver/api/sso/logout</code></li>\n<li>Flow: authorization code with PKCE (<code>code_challenge_method=S256</code>), <code>nonce</code> required, no refresh tokens: send the person through authorize again when the session runs out.</li>\n<li>Scopes: <code>openid profile email</code> (<code>openid</code> required).</li>\n</ul>\n<h3>Client <code>sso_3zegikffp8uyoqjaf9thjajd</code> (Case desk (web))</h3>\n<ul>\n<li>Client id: <code>sso_3zegikffp8uyoqjaf9thjajd</code></li>\n<li>Authentication at the token endpoint: <code>client_secret_basic</code> (the secret was shown once when it was made; ask the administrator to rotate it if it is lost)</li>\n<li>Redirect addresses (exact match): <code>https://case-desk.test/cb</code></li>\n<li>After sign-out (exact match): <code>https://case-desk.test/bye</code></li>\n<li>Back-channel logout: Saros POSTs <code>logout_token</code> (typ <code>logout+jwt</code>) to <code>https://case-desk.test/backchannel</code></li>\n</ul>\n<h3>Client <code>sso_13pm80uwg8rsgfijsrw7lr3q</code> (Case desk SPA)</h3>\n<ul>\n<li>Client id: <code>sso_13pm80uwg8rsgfijsrw7lr3q</code></li>\n<li>Authentication at the token endpoint: <code>none</code></li>\n<li>Redirect addresses (exact match): <code>https://case-desk.test/spa/cb</code></li>\n</ul>\n<h3>Client <code>sso_6798s6aqvcwild0r66leezbh</code> (Case desk worker)</h3>\n<ul>\n<li>Client id: <code>sso_6798s6aqvcwild0r66leezbh</code></li>\n<li>Authentication at the token endpoint: <code>private_key_jwt</code></li>\n<li>Redirect addresses (exact match): <code>https://case-desk.test/worker/cb</code></li>\n</ul>\n<h2>What the ID token and UserInfo say</h2>\n<ul>\n<li><code>sub</code>: the Saros user id (stable; never the directory&#x27;s object id). Key your users by it, and send it as <code>user</code> to the check below.</li>\n<li><code>name</code>, <code>email</code>: only when the <code>profile</code> and <code>email</code> scopes are asked for</li>\n<li><code>saros_app</code>: <code>case-desk</code></li>\n<li><code>saros_grants</code>: one row per grant: <code>id</code>, <code>role</code>, <code>actions</code>, <code>global</code>, <code>scopes</code>, <code>covers_by_scope</code>, <code>covers_truncated</code> (only when true), <code>expires_at</code>. <code>covers_by_scope</code> maps each scope type the grant limits to the tags it covers: the granted values of that type and every value beneath them, of any type.</li>\n<li><code>saros_actions</code>: every action the person&#x27;s grants give in this app</li>\n</ul>\n<h2>Deciding on a record in the app</h2>\n<p>A record carries its scope tags (<code>type:value</code>; tag every level you know, e.g. the business unit and its division). A grant allows an action on it when the grant&#x27;s <code>actions</code> hold the action AND either <code>global</code> is true or, for EVERY key of <code>covers_by_scope</code>, the record carries at least one tag in that key&#x27;s list. A scope type the grant does not list does not limit it. The person may act when any grant allows. This is exactly the rule Saros&#x27;s check applies.</p>\n<ul>\n<li>Decide only from <code>covers_by_scope</code>. Do not build a rule on <code>scopes</code> alone or on a single list of covered tags: such a list cannot say which scope type a tag satisfies, and it allows records Saros refuses.</li>\n<li>When a grant has <code>covers_truncated: true</code>, its lists hold only part of its tags (more than 500): a local refusal is not final, so ask Saros with the check below.</li>\n</ul>\n<h2>Asking Saros about one record</h2>\n<p>The claims are a snapshot of when the person signed in. When the person&#x27;s access in the app shrinks, Saros sends a back-channel logout to each client that registered a back-channel logout address, so the app signs them in again; a client without one keeps the old claims until its session ends. To ask now, call <code>POST https://testserver/api/sdk/authz/v1/check</code> with the client&#x27;s credential (<code>Authorization: Basic</code> with the client id and secret, or a client assertion as <code>Authorization: Bearer</code>) and <code>{&quot;user&quot;: &quot;&lt;sub&gt;&quot;, &quot;action&quot;: &quot;&lt;action&gt;&quot;, &quot;tags&quot;: [&quot;&lt;type&gt;:&lt;value&gt;&quot;, ...]}</code>. Saros records the decision.</p>\n<p>To tag every level of a record, read the scope tree from <code>GET https://testserver/api/sdk/authz/v1/scopes</code> with the same credential: each value with its type and its parent (<code>type:value</code>); keep it and ask again with <code>If-None-Match</code> (it answers 304 while unchanged).</p>\n<h2>Signing out</h2>\n<p>Send the browser to <code>https://testserver/api/sso/logout?id_token_hint=&lt;the ID token&gt;&amp;post_logout_redirect_uri=&lt;a registered address&gt;&amp;state=&lt;value&gt;</code>. Saros ends the person&#x27;s session and tells every app they entered through it.</p>\n</body></html>"
+ },
+ "sheet_markdown": {
+  "content_type": "text/markdown; charset=utf-8",
+  "status": 200,
+  "text": "# Integrating case-desk with Saros sign-in\n\nApp: `case-desk`\n\n## Sign-in with OpenID Connect\n\n- Discovery: `https://testserver/api/sdk/sso/.well-known/openid-configuration`\n- Issuer: `https://testserver/api/sdk/sso`\n- Authorization endpoint: `https://testserver/api/sso/authorize`\n- Token endpoint: `https://testserver/api/sdk/sso/token`\n- UserInfo endpoint: `https://testserver/api/sdk/sso/userinfo`\n- Keys: `https://testserver/api/sdk/sso/jwks.json` (ES256 only)\n- End session: `https://testserver/api/sso/logout`\n- Flow: authorization code with PKCE (`code_challenge_method=S256`), `nonce` required, no refresh tokens: send the person through authorize again when the session runs out.\n- Scopes: `openid profile email` (`openid` required).\n\n### Client `sso_3zegikffp8uyoqjaf9thjajd` (Case desk (web))\n\n- Client id: `sso_3zegikffp8uyoqjaf9thjajd`\n- Authentication at the token endpoint: `client_secret_basic` (the secret was shown once when it was made; ask the administrator to rotate it if it is lost)\n- Redirect addresses (exact match): `https://case-desk.test/cb`\n- After sign-out (exact match): `https://case-desk.test/bye`\n- Back-channel logout: Saros POSTs `logout_token` (typ `logout+jwt`) to `https://case-desk.test/backchannel`\n\n### Client `sso_13pm80uwg8rsgfijsrw7lr3q` (Case desk SPA)\n\n- Client id: `sso_13pm80uwg8rsgfijsrw7lr3q`\n- Authentication at the token endpoint: `none`\n- Redirect addresses (exact match): `https://case-desk.test/spa/cb`\n\n### Client `sso_6798s6aqvcwild0r66leezbh` (Case desk worker)\n\n- Client id: `sso_6798s6aqvcwild0r66leezbh`\n- Authentication at the token endpoint: `private_key_jwt`\n- Redirect addresses (exact match): `https://case-desk.test/worker/cb`\n\n## What the ID token and UserInfo say\n\n- `sub`: the Saros user id (stable; never the directory's object id). Key your users by it, and send it as `user` to the check below.\n- `name`, `email`: only when the `profile` and `email` scopes are asked for\n- `saros_app`: `case-desk`\n- `saros_grants`: one row per grant: `id`, `role`, `actions`, `global`, `scopes`, `covers_by_scope`, `covers_truncated` (only when true), `expires_at`. `covers_by_scope` maps each scope type the grant limits to the tags it covers: the granted values of that type and every value beneath them, of any type.\n- `saros_actions`: every action the person's grants give in this app\n\n## Deciding on a record in the app\n\nA record carries its scope tags (`type:value`; tag every level you know, e.g. the business unit and its division). A grant allows an action on it when the grant's `actions` hold the action AND either `global` is true or, for EVERY key of `covers_by_scope`, the record carries at least one tag in that key's list. A scope type the grant does not list does not limit it. The person may act when any grant allows. This is exactly the rule Saros's check applies.\n- Decide only from `covers_by_scope`. Do not build a rule on `scopes` alone or on a single list of covered tags: such a list cannot say which scope type a tag satisfies, and it allows records Saros refuses.\n- When a grant has `covers_truncated: true`, its lists hold only part of its tags (more than 500): a local refusal is not final, so ask Saros with the check below.\n\n## Asking Saros about one record\n\nThe claims are a snapshot of when the person signed in. When the person's access in the app shrinks, Saros sends a back-channel logout to each client that registered a back-channel logout address, so the app signs them in again; a client without one keeps the old claims until its session ends. To ask now, call `POST https://testserver/api/sdk/authz/v1/check` with the client's credential (`Authorization: Basic` with the client id and secret, or a client assertion as `Authorization: Bearer`) and `{\"user\": \"<sub>\", \"action\": \"<action>\", \"tags\": [\"<type>:<value>\", ...]}`. Saros records the decision.\n\nTo tag every level of a record, read the scope tree from `GET https://testserver/api/sdk/authz/v1/scopes` with the same credential: each value with its type and its parent (`type:value`); keep it and ask again with `If-None-Match` (it answers 304 while unchanged).\n\n## Signing out\n\nSend the browser to `https://testserver/api/sso/logout?id_token_hint=<the ID token>&post_logout_redirect_uri=<a registered address>&state=<value>`. Saros ends the person's session and tells every app they entered through it.\n"
+ },
+ "sheet_no_client": {
+  "body": {
+   "code": "no_sso",
+   "error": "the app 'case-desk' has no single sign-on client or service provider yet: register one first"
+  },
+  "status": 404
+ },
+ "validate_bad": {
+  "body": {
+   "ok": false,
+   "problems": [
+    {
+     "field": "redirect_uris",
+     "index": 0,
+     "sentence": "redirect_uris[0] must be https; plain http is taken only for localhost, 127.0.0.1 or [::1] in development"
+    },
+    {
+     "field": "redirect_uris",
+     "index": 1,
+     "sentence": "redirect_uris[1] may not carry a fragment (#...)"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "validate_ok": {
+  "body": {
+   "ok": true,
+   "problems": []
+  },
+  "status": 200
+ }
+}

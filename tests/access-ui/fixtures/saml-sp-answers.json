@@ -1,0 +1,201 @@
+{
+ "delete": {
+  "body": {
+   "retired": true,
+   "sp": {
+    "acs_urls": [
+     "https://frr.example.test/acs",
+     "https://frr.example.test/acs/2"
+    ],
+    "app": "frr",
+    "cert_expires_at": "2026-12-12T12:05:31.000Z",
+    "cert_subject": "CN=saml-sp-standin",
+    "created_at": "2026-12-11T12:05:31.862Z",
+    "created_by": "saml.admin@example.com",
+    "entity_id": "https://frr.example.test/saml",
+    "metadata_url": "https://machine.test/api/sdk/sso/saml/frr/metadata",
+    "name_id_format": "email",
+    "retired_at": "2026-12-11T12:05:31.945Z",
+    "slo_url": "https://frr.example.test/slo",
+    "sp_cert": "-----BEGIN CERTIFICATE-----\nMIICwDCCAaigAwIBAgIUJIlM0j//PSjZQRfxUd7yX3Dkp7IwDQYJKoZIhvcNAQEL\nBQAwGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMB4XDTI2MTIxMTEyMDAzMVoX\nDTI2MTIxMjEyMDUzMVowGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMIIBIjAN\nBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2XlEqN4nxMIMb3yjg7l97j0WDzyk\nDXoFUNMAHL7qUCapl8fcq7psAcoFTgsNSaoy1TE4E39yHmVVn85DEhBMX93SMvP5\nu7KZk0b/gBJRLDKJHKx3pG9AusWCkZS8jioWUPxbUUMWEw/rWlhO5H+RAt7BouD8\nMBUB+7XBxmul4PO+/FqOUR81O4VT7dLzymZcz1R6nPLZYbqz7HVfaS2wyhESYX9l\nUbsgy+VKY+mGMKe1nV95NY1TslYFLSo6kBvX3BhtRWb9+xMnkwzD2UpUNl8+liUT\ncWivyJH60+AqCKP2JNduF+Yk2vHhnmQRLxEtC6ojqGYOkD5pysXI5rgOBQIDAQAB\nMA0GCSqGSIb3DQEBCwUAA4IBAQDHMup6bxrgSce7HSSE328OrharRDSnHiSpumo5\nMXmJ8P/rUtOMMDll0oTGGtgiRJQzIjv0cS9KJVoxhA3dpCK8l4FGhivbaoESWoma\nP79qkKJXEd6kLv2vftwmrjndDOz7aSKVduTWQcHu5tl8r2w94ll1Ws4HTV5icLNA\nA6fGVAN9ui9BD84wqNnKb20/NnBDgpeZiJ4glXZZn7Yx961bBgGDK0SRLrGHuMWW\nMZLGai+/C9hKgIuc0g3i+DafsQ0Wzznm11u26eptpzD0urJInaxxAABIJBhJlN2c\nGLBVuBHZEqReXue/r3HhM2mHO4x0ewDJ1umG8lX+Wbn0rvZN\n-----END CERTIFICATE-----",
+    "updated_at": "2026-12-11T12:05:31.945Z",
+    "updated_by": "saml.admin@example.com"
+   }
+  },
+  "status": 200
+ },
+ "delete_again": {
+  "body": {
+   "error": "the SAML service provider of 'frr' is already retired"
+  },
+  "status": 409
+ },
+ "get": {
+  "body": {
+   "acs_urls": [
+    "https://frr.example.test/acs",
+    "https://frr.example.test/acs/2"
+   ],
+   "app": "frr",
+   "cert_expires_at": "2026-12-12T12:05:31.000Z",
+   "cert_subject": "CN=saml-sp-standin",
+   "created_at": "2026-12-11T12:05:31.862Z",
+   "created_by": "saml.admin@example.com",
+   "entity_id": "https://frr.example.test/saml",
+   "metadata_url": "https://machine.test/api/sdk/sso/saml/frr/metadata",
+   "name_id_format": "email",
+   "retired_at": null,
+   "slo_url": "https://frr.example.test/slo",
+   "sp_cert": "-----BEGIN CERTIFICATE-----\nMIICwDCCAaigAwIBAgIUJIlM0j//PSjZQRfxUd7yX3Dkp7IwDQYJKoZIhvcNAQEL\nBQAwGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMB4XDTI2MTIxMTEyMDAzMVoX\nDTI2MTIxMjEyMDUzMVowGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMIIBIjAN\nBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2XlEqN4nxMIMb3yjg7l97j0WDzyk\nDXoFUNMAHL7qUCapl8fcq7psAcoFTgsNSaoy1TE4E39yHmVVn85DEhBMX93SMvP5\nu7KZk0b/gBJRLDKJHKx3pG9AusWCkZS8jioWUPxbUUMWEw/rWlhO5H+RAt7BouD8\nMBUB+7XBxmul4PO+/FqOUR81O4VT7dLzymZcz1R6nPLZYbqz7HVfaS2wyhESYX9l\nUbsgy+VKY+mGMKe1nV95NY1TslYFLSo6kBvX3BhtRWb9+xMnkwzD2UpUNl8+liUT\ncWivyJH60+AqCKP2JNduF+Yk2vHhnmQRLxEtC6ojqGYOkD5pysXI5rgOBQIDAQAB\nMA0GCSqGSIb3DQEBCwUAA4IBAQDHMup6bxrgSce7HSSE328OrharRDSnHiSpumo5\nMXmJ8P/rUtOMMDll0oTGGtgiRJQzIjv0cS9KJVoxhA3dpCK8l4FGhivbaoESWoma\nP79qkKJXEd6kLv2vftwmrjndDOz7aSKVduTWQcHu5tl8r2w94ll1Ws4HTV5icLNA\nA6fGVAN9ui9BD84wqNnKb20/NnBDgpeZiJ4glXZZn7Yx961bBgGDK0SRLrGHuMWW\nMZLGai+/C9hKgIuc0g3i+DafsQ0Wzznm11u26eptpzD0urJInaxxAABIJBhJlN2c\nGLBVuBHZEqReXue/r3HhM2mHO4x0ewDJ1umG8lX+Wbn0rvZN\n-----END CERTIFICATE-----",
+   "updated_at": "2026-12-11T12:05:31.903Z",
+   "updated_by": "saml.admin@example.com"
+  },
+  "status": 200
+ },
+ "get_auditor": {
+  "body": {
+   "acs_urls": [
+    "https://frr.example.test/acs",
+    "https://frr.example.test/acs/2"
+   ],
+   "app": "frr",
+   "cert_expires_at": "2026-12-12T12:05:31.000Z",
+   "cert_subject": "CN=saml-sp-standin",
+   "created_at": "2026-12-11T12:05:31.862Z",
+   "created_by": "saml.admin@example.com",
+   "entity_id": "https://frr.example.test/saml",
+   "metadata_url": "https://machine.test/api/sdk/sso/saml/frr/metadata",
+   "name_id_format": "email",
+   "retired_at": null,
+   "slo_url": "https://frr.example.test/slo",
+   "sp_cert": "-----BEGIN CERTIFICATE-----\nMIICwDCCAaigAwIBAgIUJIlM0j//PSjZQRfxUd7yX3Dkp7IwDQYJKoZIhvcNAQEL\nBQAwGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMB4XDTI2MTIxMTEyMDAzMVoX\nDTI2MTIxMjEyMDUzMVowGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMIIBIjAN\nBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2XlEqN4nxMIMb3yjg7l97j0WDzyk\nDXoFUNMAHL7qUCapl8fcq7psAcoFTgsNSaoy1TE4E39yHmVVn85DEhBMX93SMvP5\nu7KZk0b/gBJRLDKJHKx3pG9AusWCkZS8jioWUPxbUUMWEw/rWlhO5H+RAt7BouD8\nMBUB+7XBxmul4PO+/FqOUR81O4VT7dLzymZcz1R6nPLZYbqz7HVfaS2wyhESYX9l\nUbsgy+VKY+mGMKe1nV95NY1TslYFLSo6kBvX3BhtRWb9+xMnkwzD2UpUNl8+liUT\ncWivyJH60+AqCKP2JNduF+Yk2vHhnmQRLxEtC6ojqGYOkD5pysXI5rgOBQIDAQAB\nMA0GCSqGSIb3DQEBCwUAA4IBAQDHMup6bxrgSce7HSSE328OrharRDSnHiSpumo5\nMXmJ8P/rUtOMMDll0oTGGtgiRJQzIjv0cS9KJVoxhA3dpCK8l4FGhivbaoESWoma\nP79qkKJXEd6kLv2vftwmrjndDOz7aSKVduTWQcHu5tl8r2w94ll1Ws4HTV5icLNA\nA6fGVAN9ui9BD84wqNnKb20/NnBDgpeZiJ4glXZZn7Yx961bBgGDK0SRLrGHuMWW\nMZLGai+/C9hKgIuc0g3i+DafsQ0Wzznm11u26eptpzD0urJInaxxAABIJBhJlN2c\nGLBVuBHZEqReXue/r3HhM2mHO4x0ewDJ1umG8lX+Wbn0rvZN\n-----END CERTIFICATE-----",
+   "updated_at": "2026-12-11T12:05:31.903Z",
+   "updated_by": "saml.admin@example.com"
+  },
+  "status": 200
+ },
+ "get_none": {
+  "body": {
+   "error": "the app 'frr' has no SAML service provider registered"
+  },
+  "status": 404
+ },
+ "metadata_admin": {
+  "content_type": "application/samlmetadata+xml",
+  "disposition": "attachment; filename=\"saros-idp-frr.xml\"",
+  "status": 200,
+  "text": "<?xml version='1.0' encoding='UTF-8'?>\n<md:EntityDescriptor xmlns:md=\"urn:oasis:names:tc:SAML:2.0:metadata\" xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" entityID=\"https://machine.test/api/sdk/sso/saml\" validUntil=\"2026-12-13T12:05:29Z\"><md:IDPSSODescriptor protocolSupportEnumeration=\"urn:oasis:names:tc:SAML:2.0:protocol\" WantAuthnRequestsSigned=\"true\"><md:KeyDescriptor use=\"signing\"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIICvjCCAaagAwIBAgIUI04Qzr0CHVgV1qe29i0No9YE8dkwDQYJKoZIhvcNAQELBQAwGTEXMBUGA1UEAwwOc2Fyb3MtaWRwLXRlc3QwHhcNMjYxMjExMTIwMDI5WhcNMjYxMjEzMTIwNTI5WjAZMRcwFQYDVQQDDA5zYXJvcy1pZHAtdGVzdDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMqHDNScuoNKcCxPDya8p5aNeF6czOCXUI9H4o4B4UsNONpq1r9salhjrEpnGdQ+FIp46rDp2DajtE06VxL5cVAus72G1rZii5SpHWsNLUKrccaurebjGRxmShTmU1k2pcUux2m4iZPHfJYQLymSEf7BReevV8ijh5wePb79p9zrBJKTBhNifwVIlQqJqYtFv1ITVk8nS5dCKLX483c7Pub/1pEuVh+tkniKXheHO8MR8zMZeRSiVCwCPFCm92TNQZ3k921ic6VzCtKdFMvU0JNwe0+P/UH06DJ4fR5kAwRlRTeqtZjW1fzsjKQHHpgedoc8WisIjLel2SvhxlgnSe0CAwEAATANBgkqhkiG9w0BAQsFAAOCAQEAPJX7kQIGsegdAtMldVDqOQY4GAaqKi15RbIJVmkwsWb8Lhor8cL5d7UzINwd939pAqRwnsOTB2akV3JWCOn2HCI6v8YnkIPeRsp/cnlzkKXLyDPkuqVdYtFVpUr93NGYjpLWeZdTgr7Kk8hd+ilGy5nc64Y1jtLXuhIs+9/cVsHbfeM1r9t/dPns6gQinG6Ni631dBHDWc54xRe3OSkjANBl26k+0XJeye/4HXEgaZqyYRYhw5l+SggTvyl+fpt/jKRR6ZkJUmjhQfzXL6Ropn4GcahKuQpD1cQ4QTzOwROBaJSAadBb6ICUXc09Rx94VCDewsMJf4SDFACkpSmL8Q==</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor><md:SingleLogoutService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Location=\"http://testserver/api/sso/saml/frr/slo\"/><md:SingleLogoutService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect\" Location=\"http://testserver/api/sso/saml/frr/slo\"/><md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat><md:SingleSignOnService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect\" Location=\"http://testserver/api/sso/saml/frr\"/><md:SingleSignOnService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Location=\"http://testserver/api/sso/saml/frr\"/></md:IDPSSODescriptor></md:EntityDescriptor>"
+ },
+ "metadata_public": {
+  "content_type": "application/samlmetadata+xml",
+  "disposition": "",
+  "status": 200,
+  "text": "<?xml version='1.0' encoding='UTF-8'?>\n<md:EntityDescriptor xmlns:md=\"urn:oasis:names:tc:SAML:2.0:metadata\" xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" entityID=\"https://machine.test/api/sdk/sso/saml\" validUntil=\"2026-12-13T12:05:29Z\"><md:IDPSSODescriptor protocolSupportEnumeration=\"urn:oasis:names:tc:SAML:2.0:protocol\" WantAuthnRequestsSigned=\"true\"><md:KeyDescriptor use=\"signing\"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIICvjCCAaagAwIBAgIUI04Qzr0CHVgV1qe29i0No9YE8dkwDQYJKoZIhvcNAQELBQAwGTEXMBUGA1UEAwwOc2Fyb3MtaWRwLXRlc3QwHhcNMjYxMjExMTIwMDI5WhcNMjYxMjEzMTIwNTI5WjAZMRcwFQYDVQQDDA5zYXJvcy1pZHAtdGVzdDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMqHDNScuoNKcCxPDya8p5aNeF6czOCXUI9H4o4B4UsNONpq1r9salhjrEpnGdQ+FIp46rDp2DajtE06VxL5cVAus72G1rZii5SpHWsNLUKrccaurebjGRxmShTmU1k2pcUux2m4iZPHfJYQLymSEf7BReevV8ijh5wePb79p9zrBJKTBhNifwVIlQqJqYtFv1ITVk8nS5dCKLX483c7Pub/1pEuVh+tkniKXheHO8MR8zMZeRSiVCwCPFCm92TNQZ3k921ic6VzCtKdFMvU0JNwe0+P/UH06DJ4fR5kAwRlRTeqtZjW1fzsjKQHHpgedoc8WisIjLel2SvhxlgnSe0CAwEAATANBgkqhkiG9w0BAQsFAAOCAQEAPJX7kQIGsegdAtMldVDqOQY4GAaqKi15RbIJVmkwsWb8Lhor8cL5d7UzINwd939pAqRwnsOTB2akV3JWCOn2HCI6v8YnkIPeRsp/cnlzkKXLyDPkuqVdYtFVpUr93NGYjpLWeZdTgr7Kk8hd+ilGy5nc64Y1jtLXuhIs+9/cVsHbfeM1r9t/dPns6gQinG6Ni631dBHDWc54xRe3OSkjANBl26k+0XJeye/4HXEgaZqyYRYhw5l+SggTvyl+fpt/jKRR6ZkJUmjhQfzXL6Ropn4GcahKuQpD1cQ4QTzOwROBaJSAadBb6ICUXc09Rx94VCDewsMJf4SDFACkpSmL8Q==</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor><md:SingleLogoutService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Location=\"http://testserver/api/sso/saml/frr/slo\"/><md:SingleLogoutService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect\" Location=\"http://testserver/api/sso/saml/frr/slo\"/><md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat><md:SingleSignOnService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect\" Location=\"http://testserver/api/sso/saml/frr\"/><md:SingleSignOnService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Location=\"http://testserver/api/sso/saml/frr\"/></md:IDPSSODescriptor></md:EntityDescriptor>"
+ },
+ "metadata_retired": {
+  "body": {
+   "error": "there is no SAML sign-in for 'frr' (no such app, it is retired, or no SP is registered)"
+  },
+  "status": 404
+ },
+ "put_auditor_refused": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "put_bad_cert": {
+  "body": {
+   "error": "sp_cert expired on 2026-12-10",
+   "field": "sp_cert"
+  },
+  "status": 400
+ },
+ "put_bad_name_id": {
+  "body": {
+   "error": "name_id_format is persistent (the Saros user id) or email",
+   "field": "name_id_format"
+  },
+  "status": 400
+ },
+ "put_changed": {
+  "body": {
+   "acs_urls": [
+    "https://frr.example.test/acs",
+    "https://frr.example.test/acs/2"
+   ],
+   "app": "frr",
+   "cert_expires_at": "2026-12-12T12:05:31.000Z",
+   "cert_subject": "CN=saml-sp-standin",
+   "changed": [
+    "acs_urls",
+    "sp_cert",
+    "name_id_format",
+    "slo_url"
+   ],
+   "created_at": "2026-12-11T12:05:31.862Z",
+   "created_by": "saml.admin@example.com",
+   "entity_id": "https://frr.example.test/saml",
+   "metadata_url": "https://machine.test/api/sdk/sso/saml/frr/metadata",
+   "name_id_format": "email",
+   "retired_at": null,
+   "slo_url": "https://frr.example.test/slo",
+   "sp_cert": "-----BEGIN CERTIFICATE-----\nMIICwDCCAaigAwIBAgIUJIlM0j//PSjZQRfxUd7yX3Dkp7IwDQYJKoZIhvcNAQEL\nBQAwGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMB4XDTI2MTIxMTEyMDAzMVoX\nDTI2MTIxMjEyMDUzMVowGjEYMBYGA1UEAwwPc2FtbC1zcC1zdGFuZGluMIIBIjAN\nBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2XlEqN4nxMIMb3yjg7l97j0WDzyk\nDXoFUNMAHL7qUCapl8fcq7psAcoFTgsNSaoy1TE4E39yHmVVn85DEhBMX93SMvP5\nu7KZk0b/gBJRLDKJHKx3pG9AusWCkZS8jioWUPxbUUMWEw/rWlhO5H+RAt7BouD8\nMBUB+7XBxmul4PO+/FqOUR81O4VT7dLzymZcz1R6nPLZYbqz7HVfaS2wyhESYX9l\nUbsgy+VKY+mGMKe1nV95NY1TslYFLSo6kBvX3BhtRWb9+xMnkwzD2UpUNl8+liUT\ncWivyJH60+AqCKP2JNduF+Yk2vHhnmQRLxEtC6ojqGYOkD5pysXI5rgOBQIDAQAB\nMA0GCSqGSIb3DQEBCwUAA4IBAQDHMup6bxrgSce7HSSE328OrharRDSnHiSpumo5\nMXmJ8P/rUtOMMDll0oTGGtgiRJQzIjv0cS9KJVoxhA3dpCK8l4FGhivbaoESWoma\nP79qkKJXEd6kLv2vftwmrjndDOz7aSKVduTWQcHu5tl8r2w94ll1Ws4HTV5icLNA\nA6fGVAN9ui9BD84wqNnKb20/NnBDgpeZiJ4glXZZn7Yx961bBgGDK0SRLrGHuMWW\nMZLGai+/C9hKgIuc0g3i+DafsQ0Wzznm11u26eptpzD0urJInaxxAABIJBhJlN2c\nGLBVuBHZEqReXue/r3HhM2mHO4x0ewDJ1umG8lX+Wbn0rvZN\n-----END CERTIFICATE-----",
+   "updated_at": "2026-12-11T12:05:31.903Z",
+   "updated_by": "saml.admin@example.com"
+  },
+  "status": 200
+ },
+ "put_created": {
+  "body": {
+   "acs_urls": [
+    "https://frr.example.test/acs"
+   ],
+   "app": "frr",
+   "cert_expires_at": null,
+   "cert_subject": null,
+   "changed": [
+    "entity_id",
+    "acs_urls",
+    "sp_cert",
+    "name_id_format",
+    "slo_url"
+   ],
+   "created_at": "2026-12-11T12:05:31.862Z",
+   "created_by": "saml.admin@example.com",
+   "entity_id": "https://frr.example.test/saml",
+   "metadata_url": "https://machine.test/api/sdk/sso/saml/frr/metadata",
+   "name_id_format": "persistent",
+   "retired_at": null,
+   "slo_url": null,
+   "sp_cert": null,
+   "updated_at": "2026-12-11T12:05:31.862Z",
+   "updated_by": "saml.admin@example.com"
+  },
+  "status": 201
+ },
+ "put_http_acs": {
+  "body": {
+   "error": "each ACS URL is an absolute https address (plain http only to localhost, in development)",
+   "field": "acs_urls"
+  },
+  "status": 400
+ },
+ "put_pending": {
+  "body": {
+   "change": {
+    "request_id": "ar_recorded1",
+    "waiting": true
+   },
+   "summary": "SAML service provider for 'frr': https://frr.example.test/saml"
+  },
+  "status": 202
+ },
+ "sheet": {
+  "content_type": "text/markdown; charset=utf-8",
+  "disposition": "attachment; filename=\"saros-saml-frr.md\"",
+  "status": 200,
+  "text": "# Sign-in with Saros (SAML 2.0): frr\n\n## Values for your SP\n- IdP entity id: `https://machine.test/api/sdk/sso/saml`\n- IdP metadata: `https://machine.test/api/sdk/sso/saml/frr/metadata`\n- Single sign-on: `http://testserver/api/sso/saml/frr` (HTTP-Redirect or HTTP-POST; behind IAP use HTTP-Redirect)\n- Single logout: `http://testserver/api/sso/saml/frr/slo`\n- IdP signing certificate: in the metadata; expires 2026-12-13\n- Your entity id (Audience): `https://frr.example.test/saml`\n- Your ACS URLs (exact match; the Response always comes by HTTP-POST):\n  - `https://frr.example.test/acs` (default)\n  - `https://frr.example.test/acs/2` (index 1)\n- NameID: `urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress` (the user's email address).\n  Choose persistent: key your users by it and send it as `user` to `check`; an email NameID cannot be used with `check` for people\n  who come from the directory.\n- Signed requests required: Yes: your SP certificate is registered, so every AuthnRequest and LogoutRequest must be signed with it (rsa-sha256; Redirect binding: `SigAlg` and `Signature` in the query; POST binding: an enveloped XML signature).\n\n## What every AuthnRequest carries\n`Version=\"2.0\"`, a fresh `ID`, `IssueInstant` (UTC, within 5 minutes), `Issuer` = your entity id, and `Destination` =\n`http://testserver/api/sso/saml/frr` (required when signed). Each ID is accepted once. `IsPassive` and `ForceAuthn` are honoured.\n\n## What you receive\nA Response and its Assertion, both signed (RSA-SHA256, exclusive c14n); check both against the certificate in the metadata, the\nAudience, Recipient, `InResponseTo` (the ID you sent) and `NotOnOrAfter` (5 minutes). Attributes (name format basic):\n- `saros_app`: `frr`\n- `saros_actions`: one value per action the person may take somewhere in frr\n- `saros_grants`: one JSON value per grant: `{\"id\", \"role\", \"actions\", \"global\", \"scopes\": [\"type:value\"],\n  \"covers_by_scope\": {\"<scope type>\": [\"type:value\", ...]}, \"expires_at\"}`. A grant allows an action on a record when its\n  `actions` hold the action and it is `global`, or, for every key of `covers_by_scope`, the record carries at least one tag in that\n  key's list. Tag each record with its scope values as \"type:value\" (a value's parents need not be tagged). When\n  `covers_truncated` is true, ask Saros.\n\n## Deciding on one record\n`POST /api/sdk/authz/v1/check` with `{\"user\": \"<the NameID or user id>\", \"action\": \"<action>\", \"tags\": [\"type:value\", ...]}`,\nauthenticated with an API key bound to frr (ask the platform administrator). The answer is `{\"allowed\": true|false, \"reason\"}`.\n\n## Not supported\nEncrypted assertions, the artifact binding, IdP-initiated sign-in, SOAP or back-channel logout.\n"
+ }
+}

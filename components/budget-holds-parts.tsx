@@ -13,10 +13,10 @@ import type { BudgetHold, BudgetHoldDecision, BudgetMeasure } from "@/lib/api/pe
 
 /* ═══════════════════ amounts ═══════════════════ */
 
-const MEASURE_LABEL: Record<BudgetMeasure, string> = { tool_calls: "Tool calls", tokens: "Tokens", cost_usd: "Cost", wall_clock_s: "Elapsed time" };
+const BUDGET_MEASURE_WORDS: Record<BudgetMeasure, string> = { tool_calls: "Tool calls", tokens: "Tokens", cost_usd: "Cost", wall_clock_s: "Elapsed time" };
 
 /** The ceiling a run reached, as the page names it; one the page does not know is shown as it was sent. */
-export const measureLabel = (m: string): string => MEASURE_LABEL[m as BudgetMeasure] ?? m.replace(/_/g, " ");
+export const measureLabel = (m: string): string => BUDGET_MEASURE_WORDS[m as BudgetMeasure] ?? m.replace(/_/g, " ");
 
 const whole = (n: number): string => Math.round(n).toLocaleString("en-GB");
 

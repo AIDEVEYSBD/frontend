@@ -1,0 +1,1931 @@
+{
+ "attributes_empty": {
+  "body": {
+   "items": [
+    {
+     "carrying": 0,
+     "distinct": 0,
+     "mapped_to": "business_unit",
+     "path": "department",
+     "top": []
+    },
+    {
+     "carrying": 0,
+     "distinct": 0,
+     "mapped_to": "business_area",
+     "path": "onPremisesExtensionAttributes.extensionAttribute1",
+     "top": []
+    },
+    {
+     "carrying": 0,
+     "distinct": 0,
+     "mapped_to": "division",
+     "path": "onPremisesExtensionAttributes.extensionAttribute2",
+     "top": []
+    },
+    {
+     "carrying": 0,
+     "distinct": 0,
+     "mapped_to": "country",
+     "path": "usageLocation",
+     "top": []
+    }
+   ],
+   "source": "mirror",
+   "users": 0
+  },
+  "status": 200
+ },
+ "attributes_mirror": {
+  "body": {
+   "items": [
+    {
+     "carrying": 2,
+     "distinct": 1,
+     "mapped_to": "business_unit",
+     "path": "department",
+     "top": [
+      {
+       "count": 2,
+       "value": "BU1"
+      }
+     ]
+    },
+    {
+     "carrying": 10,
+     "distinct": 10,
+     "mapped_to": null,
+     "path": "displayName",
+     "top": null
+    },
+    {
+     "carrying": 10,
+     "distinct": 10,
+     "mapped_to": null,
+     "path": "mail",
+     "top": null
+    },
+    {
+     "carrying": 10,
+     "distinct": 2,
+     "mapped_to": "business_area",
+     "path": "onPremisesExtensionAttributes.extensionAttribute1",
+     "top": [
+      {
+       "count": 7,
+       "value": "BA1"
+      },
+      {
+       "count": 3,
+       "value": "BA2"
+      }
+     ]
+    },
+    {
+     "carrying": 9,
+     "distinct": 4,
+     "mapped_to": "division",
+     "path": "onPremisesExtensionAttributes.extensionAttribute2",
+     "top": [
+      {
+       "count": 3,
+       "value": "Div1"
+      },
+      {
+       "count": 3,
+       "value": "Div3"
+      },
+      {
+       "count": 2,
+       "value": "Div2"
+      },
+      {
+       "count": 1,
+       "value": "R&D"
+      }
+     ]
+    },
+    {
+     "carrying": 6,
+     "distinct": 5,
+     "mapped_to": "country",
+     "path": "usageLocation",
+     "top": [
+      {
+       "count": 2,
+       "value": "US"
+      },
+      {
+       "count": 1,
+       "value": "CA"
+      },
+      {
+       "count": 1,
+       "value": "DE"
+      },
+      {
+       "count": 1,
+       "value": "AT"
+      },
+      {
+       "count": 1,
+       "value": "MX"
+      }
+     ]
+    },
+    {
+     "carrying": 10,
+     "distinct": 10,
+     "mapped_to": null,
+     "path": "userPrincipalName",
+     "top": null
+    }
+   ],
+   "source": "mirror",
+   "users": 10
+  },
+  "status": 200
+ },
+ "attributes_sample": {
+  "body": {
+   "items": [
+    {
+     "carrying": 2,
+     "distinct": 1,
+     "mapped_to": "business_unit",
+     "path": "department",
+     "top": [
+      {
+       "count": 2,
+       "value": "BU1"
+      }
+     ]
+    },
+    {
+     "carrying": 10,
+     "distinct": 10,
+     "mapped_to": null,
+     "path": "displayName",
+     "top": null
+    },
+    {
+     "carrying": 10,
+     "distinct": 10,
+     "mapped_to": null,
+     "path": "mail",
+     "top": null
+    },
+    {
+     "carrying": 10,
+     "distinct": 2,
+     "mapped_to": "business_area",
+     "path": "onPremisesExtensionAttributes.extensionAttribute1",
+     "top": [
+      {
+       "count": 7,
+       "value": "BA1"
+      },
+      {
+       "count": 3,
+       "value": "BA2"
+      }
+     ]
+    },
+    {
+     "carrying": 9,
+     "distinct": 4,
+     "mapped_to": "division",
+     "path": "onPremisesExtensionAttributes.extensionAttribute2",
+     "top": [
+      {
+       "count": 3,
+       "value": "Div1"
+      },
+      {
+       "count": 3,
+       "value": "Div3"
+      },
+      {
+       "count": 2,
+       "value": "Div2"
+      },
+      {
+       "count": 1,
+       "value": "R&D"
+      }
+     ]
+    },
+    {
+     "carrying": 6,
+     "distinct": 5,
+     "mapped_to": "country",
+     "path": "usageLocation",
+     "top": [
+      {
+       "count": 2,
+       "value": "US"
+      },
+      {
+       "count": 1,
+       "value": "DE"
+      },
+      {
+       "count": 1,
+       "value": "AT"
+      },
+      {
+       "count": 1,
+       "value": "CA"
+      },
+      {
+       "count": 1,
+       "value": "MX"
+      }
+     ]
+    },
+    {
+     "carrying": 10,
+     "distinct": 10,
+     "mapped_to": null,
+     "path": "userPrincipalName",
+     "top": null
+    }
+   ],
+   "source": "sample",
+   "users": 10
+  },
+  "status": 200
+ },
+ "attributes_sample_bad": {
+  "body": {
+   "error": "x.from starts with 'nowhere', which Saros does not read from Graph; use one of displayName, mail, userPrincipalName, accountEnabled, department, companyName, country, usageLocation, officeLocation, employeeOrgData, onPremisesExtensionAttributes or a directory extension extension_<app id without dashes>_<name>",
+   "field": "x.from",
+   "request_id": "req-recorded"
+  },
+  "status": 400
+ },
+ "check_auditor_refused": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "check_denied": {
+  "body": {
+   "checks": [
+    {
+     "fix": null,
+     "name": "settings",
+     "ok": true,
+     "said": "tenant 00000000-0000-4000-8000-00000000c0de, App ID 11111111-2222-3333-4444-555555555555, credential secret"
+    },
+    {
+     "fix": null,
+     "name": "credential",
+     "ok": true,
+     "said": "Entra issued a Graph token to the App ID with the secret credential"
+    },
+    {
+     "fix": "Graph refused the directory read (403 Authorization_RequestDenied): Saros's App ID lacks the application permission User.Read.All with admin consent; an Entra administrator grants it under API permissions",
+     "name": "graph permission",
+     "ok": false,
+     "said": "Graph refused the directory read (403 Authorization_RequestDenied): Saros's App ID lacks the application permission User.Read.All with admin consent; an Entra administrator grants it under API permissions"
+    },
+    {
+     "fix": null,
+     "name": "clock",
+     "ok": true,
+     "said": "this machine's clock is 1 s from Graph's"
+    }
+   ],
+   "ok": false
+  },
+  "status": 200
+ },
+ "check_ok": {
+  "body": {
+   "checks": [
+    {
+     "fix": null,
+     "name": "settings",
+     "ok": true,
+     "said": "tenant 00000000-0000-4000-8000-00000000c0de, App ID 11111111-2222-3333-4444-555555555555, credential secret"
+    },
+    {
+     "fix": null,
+     "name": "credential",
+     "ok": true,
+     "said": "Entra issued a Graph token to the App ID with the secret credential"
+    },
+    {
+     "fix": null,
+     "name": "graph permission",
+     "ok": true,
+     "said": "Graph answered a users read (User.Read.All is granted with admin consent)"
+    },
+    {
+     "fix": null,
+     "name": "clock",
+     "ok": true,
+     "said": "this machine's clock is 1 s from Graph's"
+    }
+   ],
+   "ok": true
+  },
+  "status": 200
+ },
+ "clear_flag": {
+  "body": {
+   "attributes": {
+    "entra": {
+     "business_area": "BA2",
+     "business_unit": "BU1",
+     "country": "DE",
+     "division": "Div1"
+    }
+   },
+   "created_at": "2026-12-11T12:05:46.620Z",
+   "email": "u1@example.com",
+   "entra_oid": "78f86898-9897-5419-ae42-8197ee527138",
+   "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+   "google_sub": null,
+   "held": false,
+   "iap_email": null,
+   "id": "5d5d622d-05c2-466a-95ea-85fee529304b",
+   "last_seen_at": "2026-12-11T12:05:46.620Z",
+   "name": "U1",
+   "review_flag": false,
+   "sign_in": {
+    "last_at": null,
+    "path": null
+   },
+   "state": "active",
+   "subject": "user:5d5d622d-05c2-466a-95ea-85fee529304b",
+   "version": 4
+  },
+  "status": 200
+ },
+ "grant_mover": {
+  "body": {
+   "error": "/api/authz/grants/2286df77-443e-4516-9255-e9af9900fe0f does not take GET"
+  },
+  "status": 405
+ },
+ "grants_mover": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:46.868Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0042001",
+     "id": "2286df77-443e-4516-9255-e9af9900fe0f",
+     "live": true,
+     "principal": {
+      "id": "5d5d622d-05c2-466a-95ea-85fee529304b",
+      "kind": "user",
+      "label": "u1@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 2
+    }
+   ]
+  },
+  "status": 200
+ },
+ "grants_rows": {
+  "body": {
+   "limit": 200,
+   "next": null,
+   "offset": 0,
+   "rows": [
+    {
+     "attributes": {},
+     "expires_at": null,
+     "granted_at": "2026-12-11T12:05:46.884Z",
+     "granted_by": "accounts.google.com:258d8dc916db8cea2cafb",
+     "granted_via": "RITM0042001",
+     "group_label": "u5@example.com",
+     "id": "127c69ca-fed3-4121-a2f4-f04ac2ce1c88",
+     "principal": "user:3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "principal_label": "u5@example.com",
+     "ref": "127c69ca-fed3-4121-a2f4-f04ac2ce1c88",
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked": false,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "saros:auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 2
+    },
+    {
+     "attributes": {},
+     "expires_at": null,
+     "granted_at": "2026-12-11T12:05:46.868Z",
+     "granted_by": "accounts.google.com:258d8dc916db8cea2cafb",
+     "granted_via": "RITM0042001",
+     "group_label": "u1@example.com",
+     "id": "2286df77-443e-4516-9255-e9af9900fe0f",
+     "principal": "user:5d5d622d-05c2-466a-95ea-85fee529304b",
+     "principal_label": "u1@example.com",
+     "ref": "2286df77-443e-4516-9255-e9af9900fe0f",
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked": false,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "saros:auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 2
+    },
+    {
+     "attributes": {},
+     "expires_at": null,
+     "granted_at": "2026-12-11T12:05:46.504Z",
+     "granted_by": "env-seed",
+     "granted_via": "env-seed",
+     "group_label": "",
+     "id": "93f01260-9168-41f6-8b5c-77506de67ab9",
+     "principal": "user:5c7c2e2e-4b8f-489a-951d-6fc7a4f691bd",
+     "principal_label": "auditor@example.com",
+     "ref": "93f01260-9168-41f6-8b5c-77506de67ab9",
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked": false,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "saros:auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "expires_at": null,
+     "granted_at": "2026-12-11T12:05:46.485Z",
+     "granted_by": "env-seed",
+     "granted_via": "env-seed",
+     "group_label": "",
+     "id": "23f5066b-4514-4331-999d-03aa178f6c18",
+     "principal": "user:eb32149a-268a-458b-b8ed-80a804798c77",
+     "principal_label": "admin@example.com",
+     "ref": "23f5066b-4514-4331-999d-03aa178f6c18",
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked": false,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "saros:platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    }
+   ],
+   "total": 4
+  },
+  "status": 200
+ },
+ "import_applied": {
+  "body": {
+   "created": [
+    "business_area:BA1",
+    "business_area:BA2",
+    "country:AT",
+    "country:CA",
+    "country:DE",
+    "country:MX",
+    "country:US",
+    "division:Div1",
+    "division:Div2",
+    "division:Div3",
+    "division:RnD",
+    "business_unit:BU1"
+   ],
+   "left_out": [],
+   "moved": [],
+   "preview_id": "f195e631-4785-47e7-b820-5ab0e8ad6e9a",
+   "types_created": [
+    "business_area",
+    "business_unit",
+    "country",
+    "division"
+   ]
+  },
+  "status": 200
+ },
+ "import_apply_digest_changed": {
+  "body": {
+   "code": "digest_changed",
+   "error": "the directory or the scope values changed since this preview; make a new preview",
+   "request_id": "req-recorded"
+  },
+  "status": 409
+ },
+ "import_apply_needs_parent": {
+  "body": {
+   "error": "choose the parent of division:Div3: Entra shows it under more than one",
+   "field": "choices.parents",
+   "request_id": "req-recorded",
+   "values": [
+    "division:Div3"
+   ]
+  },
+  "status": 400
+ },
+ "import_apply_not_open": {
+  "body": {
+   "code": "not_open",
+   "error": "this preview is no longer open (applied already, or older than an hour); make a new preview",
+   "request_id": "req-recorded"
+  },
+  "status": 409
+ },
+ "import_preview": {
+  "body": {
+   "ambiguous": [
+    {
+     "candidates": {
+      "BA1": 2,
+      "BA2": 1
+     },
+     "count": 3,
+     "parent_type": "business_area",
+     "ref": "division:Div3",
+     "type": "division",
+     "value": "Div3"
+    }
+   ],
+   "applied_at": null,
+   "created_at": "2026-12-11T12:05:46.753Z",
+   "digest": "d8e90ecc1089573348a0a66a2e4a61f623a48e9cf92f3d80f35f1893417c11c1",
+   "expires_at": "2026-12-11T13:05:46.753Z",
+   "id": "f195e631-4785-47e7-b820-5ab0e8ad6e9a",
+   "mapping_version": 1,
+   "moves": [],
+   "not_importable": [
+    {
+     "count": 1,
+     "reason": "a scope value is letters, digits, space, '_', '.' and '-', starting with a letter or digit, at most 80 characters; give it a key",
+     "text": "R&D",
+     "type": "division"
+    }
+   ],
+   "not_seen_in_entra": [],
+   "open": true,
+   "types_new": [
+    "business_area",
+    "business_unit",
+    "country",
+    "division"
+   ],
+   "users": 10,
+   "values_new": [
+    {
+     "count": 7,
+     "parent": null,
+     "parent_count": null,
+     "ref": "business_area:BA1",
+     "type": "business_area",
+     "value": "BA1"
+    },
+    {
+     "count": 3,
+     "parent": null,
+     "parent_count": null,
+     "ref": "business_area:BA2",
+     "type": "business_area",
+     "value": "BA2"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:AT",
+     "type": "country",
+     "value": "AT"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:CA",
+     "type": "country",
+     "value": "CA"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:DE",
+     "type": "country",
+     "value": "DE"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:MX",
+     "type": "country",
+     "value": "MX"
+    },
+    {
+     "count": 2,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:US",
+     "type": "country",
+     "value": "US"
+    },
+    {
+     "count": 3,
+     "parent": "business_area:BA1",
+     "parent_count": 3,
+     "ref": "division:Div1",
+     "type": "division",
+     "value": "Div1"
+    },
+    {
+     "count": 2,
+     "parent": "business_area:BA2",
+     "parent_count": 2,
+     "ref": "division:Div2",
+     "type": "division",
+     "value": "Div2"
+    },
+    {
+     "count": 2,
+     "parent": "division:Div1",
+     "parent_count": 2,
+     "ref": "business_unit:BU1",
+     "type": "business_unit",
+     "value": "BU1"
+    }
+   ]
+  },
+  "status": 201
+ },
+ "import_preview_auditor_refused": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "import_preview_read": {
+  "body": {
+   "ambiguous": [
+    {
+     "candidates": {
+      "BA1": 2,
+      "BA2": 1
+     },
+     "count": 3,
+     "parent_type": "business_area",
+     "ref": "division:Div3",
+     "type": "division",
+     "value": "Div3"
+    }
+   ],
+   "applied_at": null,
+   "created_at": "2026-12-11T12:05:46.753Z",
+   "digest": "d8e90ecc1089573348a0a66a2e4a61f623a48e9cf92f3d80f35f1893417c11c1",
+   "expires_at": "2026-12-11T13:05:46.753Z",
+   "id": "f195e631-4785-47e7-b820-5ab0e8ad6e9a",
+   "mapping_version": 1,
+   "moves": [],
+   "not_importable": [
+    {
+     "count": 1,
+     "reason": "a scope value is letters, digits, space, '_', '.' and '-', starting with a letter or digit, at most 80 characters; give it a key",
+     "text": "R&D",
+     "type": "division"
+    }
+   ],
+   "not_seen_in_entra": [],
+   "open": true,
+   "types_new": [
+    "business_area",
+    "business_unit",
+    "country",
+    "division"
+   ],
+   "users": 10,
+   "values_new": [
+    {
+     "count": 7,
+     "parent": null,
+     "parent_count": null,
+     "ref": "business_area:BA1",
+     "type": "business_area",
+     "value": "BA1"
+    },
+    {
+     "count": 3,
+     "parent": null,
+     "parent_count": null,
+     "ref": "business_area:BA2",
+     "type": "business_area",
+     "value": "BA2"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:AT",
+     "type": "country",
+     "value": "AT"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:CA",
+     "type": "country",
+     "value": "CA"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:DE",
+     "type": "country",
+     "value": "DE"
+    },
+    {
+     "count": 1,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:MX",
+     "type": "country",
+     "value": "MX"
+    },
+    {
+     "count": 2,
+     "parent": null,
+     "parent_count": null,
+     "ref": "country:US",
+     "type": "country",
+     "value": "US"
+    },
+    {
+     "count": 3,
+     "parent": "business_area:BA1",
+     "parent_count": 3,
+     "ref": "division:Div1",
+     "type": "division",
+     "value": "Div1"
+    },
+    {
+     "count": 2,
+     "parent": "business_area:BA2",
+     "parent_count": 2,
+     "ref": "division:Div2",
+     "type": "division",
+     "value": "Div2"
+    },
+    {
+     "count": 2,
+     "parent": "division:Div1",
+     "parent_count": 2,
+     "ref": "business_unit:BU1",
+     "type": "business_unit",
+     "value": "BU1"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "mapping_auditor_refused": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "mapping_bad_path": {
+  "body": {
+   "error": "country.from starts with 'nowhere', which Saros does not read from Graph; use one of displayName, mail, userPrincipalName, accountEnabled, department, companyName, country, usageLocation, officeLocation, employeeOrgData, onPremisesExtensionAttributes or a directory extension extension_<app id without dashes>_<name>",
+   "field": "country.from",
+   "request_id": "req-recorded"
+  },
+  "status": 400
+ },
+ "mapping_saved": {
+  "body": {
+   "mapping": {
+    "business_area": {
+     "from": "onPremisesExtensionAttributes.extensionAttribute1",
+     "move": true
+    },
+    "business_unit": {
+     "from": "department",
+     "move": true,
+     "parent": "division"
+    },
+    "country": {
+     "from": "usageLocation",
+     "move": true
+    },
+    "division": {
+     "from": "onPremisesExtensionAttributes.extensionAttribute2",
+     "move": true,
+     "parent": "business_area"
+    }
+   },
+   "saved_at": "2026-12-11T12:05:46.709553Z",
+   "saved_by": "accounts.google.com:258d8dc916db8cea2cafb",
+   "source": "stored",
+   "version": 1
+  },
+  "status": 200
+ },
+ "mapping_setting": {
+  "body": {
+   "mapping": {
+    "business_area": {
+     "from": "onPremisesExtensionAttributes.extensionAttribute1",
+     "move": true
+    },
+    "business_unit": {
+     "from": "department",
+     "move": true,
+     "parent": "division"
+    },
+    "country": {
+     "from": "usageLocation",
+     "move": true
+    },
+    "division": {
+     "from": "onPremisesExtensionAttributes.extensionAttribute2",
+     "move": true,
+     "parent": "business_area"
+    }
+   },
+   "saved_at": null,
+   "saved_by": null,
+   "source": "setting",
+   "version": 0
+  },
+  "status": 200
+ },
+ "mapping_stale": {
+  "body": {
+   "code": "version_changed",
+   "error": "the mapping was changed since you read it (your version 0, now 1); reload it and try again",
+   "request_id": "req-recorded",
+   "version": 1
+  },
+  "status": 409
+ },
+ "mapping_stored": {
+  "body": {
+   "mapping": {
+    "business_area": {
+     "from": "onPremisesExtensionAttributes.extensionAttribute1",
+     "move": true
+    },
+    "business_unit": {
+     "from": "department",
+     "move": true,
+     "parent": "division"
+    },
+    "country": {
+     "from": "usageLocation",
+     "move": true
+    },
+    "division": {
+     "from": "onPremisesExtensionAttributes.extensionAttribute2",
+     "move": true,
+     "parent": "business_area"
+    }
+   },
+   "saved_at": "2026-12-11T12:05:46.709553Z",
+   "saved_by": "accounts.google.com:258d8dc916db8cea2cafb",
+   "source": "stored",
+   "version": 1
+  },
+  "status": 200
+ },
+ "moves_after_clear": {
+  "body": {
+   "items": [
+    {
+     "after": "removed",
+     "attribute": "account",
+     "before": "enabled",
+     "id": 2,
+     "kind": "leaver",
+     "live_grants": [
+      "127c69ca-fed3-4121-a2f4-f04ac2ce1c88"
+     ],
+     "person": {
+      "name": "U5",
+      "user_id": "3376d5ae-ea23-470c-b6d1-91228fb71874"
+     },
+     "review": "/api/authz/users/3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "seen_at": "2026-12-11T12:05:46.902Z",
+     "state": "open",
+     "user_state": "disabled"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "moves_cleared": {
+  "body": {
+   "items": [
+    {
+     "after": "BA2",
+     "attribute": "business_area",
+     "before": "BA1",
+     "id": 1,
+     "kind": "move",
+     "live_grants": [
+      "2286df77-443e-4516-9255-e9af9900fe0f"
+     ],
+     "person": {
+      "name": "U1",
+      "user_id": "5d5d622d-05c2-466a-95ea-85fee529304b"
+     },
+     "review": "/api/authz/users/5d5d622d-05c2-466a-95ea-85fee529304b",
+     "seen_at": "2026-12-11T12:05:46.902Z",
+     "state": "cleared",
+     "user_state": "active"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "moves_empty": {
+  "body": {
+   "items": [],
+   "next": null
+  },
+  "status": 200
+ },
+ "moves_open": {
+  "body": {
+   "items": [
+    {
+     "after": "removed",
+     "attribute": "account",
+     "before": "enabled",
+     "id": 2,
+     "kind": "leaver",
+     "live_grants": [
+      "127c69ca-fed3-4121-a2f4-f04ac2ce1c88"
+     ],
+     "person": {
+      "name": "U5",
+      "user_id": "3376d5ae-ea23-470c-b6d1-91228fb71874"
+     },
+     "review": "/api/authz/users/3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "seen_at": "2026-12-11T12:05:46.902Z",
+     "state": "open",
+     "user_state": "disabled"
+    },
+    {
+     "after": "BA2",
+     "attribute": "business_area",
+     "before": "BA1",
+     "id": 1,
+     "kind": "move",
+     "live_grants": [
+      "2286df77-443e-4516-9255-e9af9900fe0f"
+     ],
+     "person": {
+      "name": "U1",
+      "user_id": "5d5d622d-05c2-466a-95ea-85fee529304b"
+     },
+     "review": "/api/authz/users/5d5d622d-05c2-466a-95ea-85fee529304b",
+     "seen_at": "2026-12-11T12:05:46.902Z",
+     "state": "open",
+     "user_state": "active"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "moves_open_auditor": {
+  "body": {
+   "items": [
+    {
+     "after": "removed",
+     "attribute": "account",
+     "before": "enabled",
+     "id": 2,
+     "kind": "leaver",
+     "live_grants": [
+      "127c69ca-fed3-4121-a2f4-f04ac2ce1c88"
+     ],
+     "person": {
+      "name": "U5",
+      "user_id": "3376d5ae-ea23-470c-b6d1-91228fb71874"
+     },
+     "review": "/api/authz/users/3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "seen_at": "2026-12-11T12:05:46.902Z",
+     "state": "open",
+     "user_state": "disabled"
+    },
+    {
+     "after": "BA2",
+     "attribute": "business_area",
+     "before": "BA1",
+     "id": 1,
+     "kind": "move",
+     "live_grants": [
+      "2286df77-443e-4516-9255-e9af9900fe0f"
+     ],
+     "person": {
+      "name": "U1",
+      "user_id": "5d5d622d-05c2-466a-95ea-85fee529304b"
+     },
+     "review": "/api/authz/users/5d5d622d-05c2-466a-95ea-85fee529304b",
+     "seen_at": "2026-12-11T12:05:46.902Z",
+     "state": "open",
+     "user_state": "active"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "status_last_admin_kept": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": true,
+   "last_admin_kept": "a355a822-c40a-426a-aaa4-865670bc4998",
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 0,
+     "disabled": 0,
+     "flagged": 1,
+     "seen": 1,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:47.021Z",
+    "id": 4,
+    "outcome": "ok",
+    "reason": null,
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": "a355a822-c40a-426a-aaa4-865670bc4998",
+     "leavers": [
+      {
+       "live_keys": [],
+       "name": "Last Admin B2a1b99a",
+       "reason": "removed",
+       "user_id": "a355a822-c40a-426a-aaa4-865670bc4998"
+      }
+     ],
+     "throttled_wait_s": 0.0
+    },
+    "resync": null,
+    "started_at": "2026-12-11T12:05:47.002Z",
+    "trigger": "schedule"
+   },
+   "last_success_at": "2026-12-11T12:05:47.021Z",
+   "next_due_at": "2026-12-11T13:05:47.002Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": false,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "user_leaver": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:46.884Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0042001",
+     "id": "127c69ca-fed3-4121-a2f4-f04ac2ce1c88",
+     "live": true,
+     "principal": {
+      "id": "3376d5ae-ea23-470c-b6d1-91228fb71874",
+      "kind": "user",
+      "label": "u5@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 2
+    }
+   ],
+   "groups_seen": [],
+   "user": {
+    "attributes": {
+     "entra": {
+      "business_area": "BA2",
+      "business_unit": null,
+      "country": "MX",
+      "division": "Div2"
+     }
+    },
+    "created_at": "2026-12-11T12:05:46.620Z",
+    "email": "u5@example.com",
+    "entra_oid": "e3484bec-57c2-5214-943c-eba54919aec4",
+    "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+    "google_sub": null,
+    "held": false,
+    "iap_email": null,
+    "id": "3376d5ae-ea23-470c-b6d1-91228fb71874",
+    "last_seen_at": "2026-12-11T12:05:46.620Z",
+    "name": "U5",
+    "review_flag": true,
+    "sign_in": {
+     "last_at": null,
+     "path": null
+    },
+    "state": "disabled",
+    "subject": "user:3376d5ae-ea23-470c-b6d1-91228fb71874",
+    "version": 2
+   }
+  },
+  "status": 200
+ },
+ "user_mover": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:46.868Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0042001",
+     "id": "2286df77-443e-4516-9255-e9af9900fe0f",
+     "live": true,
+     "principal": {
+      "id": "5d5d622d-05c2-466a-95ea-85fee529304b",
+      "kind": "user",
+      "label": "u1@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 2
+    }
+   ],
+   "groups_seen": [],
+   "user": {
+    "attributes": {
+     "entra": {
+      "business_area": "BA2",
+      "business_unit": "BU1",
+      "country": "DE",
+      "division": "Div1"
+     }
+    },
+    "created_at": "2026-12-11T12:05:46.620Z",
+    "email": "u1@example.com",
+    "entra_oid": "78f86898-9897-5419-ae42-8197ee527138",
+    "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+    "google_sub": null,
+    "held": false,
+    "iap_email": null,
+    "id": "5d5d622d-05c2-466a-95ea-85fee529304b",
+    "last_seen_at": "2026-12-11T12:05:46.620Z",
+    "name": "U1",
+    "review_flag": true,
+    "sign_in": {
+     "last_at": null,
+     "path": null
+    },
+    "state": "active",
+    "subject": "user:5d5d622d-05c2-466a-95ea-85fee529304b",
+    "version": 3
+   }
+  },
+  "status": 200
+ },
+ "users_list": {
+  "body": {
+   "users": [
+    {
+     "attributes": {},
+     "created_at": "2026-12-11T12:05:46.497Z",
+     "email": "auditor@example.com",
+     "entra_oid": null,
+     "entra_tid": null,
+     "google_sub": "accounts.google.com:015d7ad889986d4330ea6",
+     "held": false,
+     "iap_email": "auditor@example.com",
+     "id": "5c7c2e2e-4b8f-489a-951d-6fc7a4f691bd",
+     "last_seen_at": "2026-12-11T12:05:46.676Z",
+     "name": "Auditor",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": "2026-12-11T12:05:46.497Z",
+      "path": "iap-google"
+     },
+     "state": "active",
+     "subject": "accounts.google.com:015d7ad889986d4330ea6",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": "CA",
+       "division": null
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u4@example.com",
+     "entra_oid": "15e00bdf-11e4-56a3-912f-fed5bcfeb3e8",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "62c4a736-5ff2-40b1-9cb3-5b0a7a4179a4",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U4",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:62c4a736-5ff2-40b1-9cb3-5b0a7a4179a4",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": null,
+       "division": "R&D"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "rnd.12750ee0@example.com",
+     "entra_oid": "35829749-25de-5bcb-9951-17c99dd36a11",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "f41fcfac-c39c-4227-b5e1-a51920030e41",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Rnd 12750ee0",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:f41fcfac-c39c-4227-b5e1-a51920030e41",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": null,
+       "country": "US",
+       "division": "Div2"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u2@example.com",
+     "entra_oid": "896239b4-00a0-5319-b3b4-09681754774b",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "39f44c59-f086-4ca0-84e1-4b728926261a",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U2",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:39f44c59-f086-4ca0-84e1-4b728926261a",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": null,
+       "country": null,
+       "division": "Div3"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "div3b.1f9e61a0@example.com",
+     "entra_oid": "9036ad1a-4bae-5048-a0d3-5ea74d8b870f",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "6ff73ff6-2028-4c84-b44a-e7e6f4b00901",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Div3b 1f9e61a0",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:6ff73ff6-2028-4c84-b44a-e7e6f4b00901",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": null,
+       "division": "Div3"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "div3a0.7496bd35@example.com",
+     "entra_oid": "9053e950-ecb2-50a0-a8ea-ae73fb80df6f",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "f622b575-86f8-4507-b5b8-0eeff69fb670",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Div3a0 7496bd35",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:f622b575-86f8-4507-b5b8-0eeff69fb670",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": "BU1",
+       "country": "AT",
+       "division": "Div1"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u3@example.com",
+     "entra_oid": "ac2c616d-4bc8-5944-94e2-20d62c456801",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "74380f87-c961-4e88-b16e-640cb7df273e",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U3",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:74380f87-c961-4e88-b16e-640cb7df273e",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": "US",
+       "division": "Div1"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u6@example.com",
+     "entra_oid": "b3a9ed4b-c313-5ca7-bdea-20ca670b6318",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "7a6eb3d0-bccd-43f9-ae38-0ec04900ad50",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U6",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:7a6eb3d0-bccd-43f9-ae38-0ec04900ad50",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": null,
+       "division": "Div3"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "div3a1.37aaaa02@example.com",
+     "entra_oid": "c9bcf4fd-ab9c-51db-a4cd-8fafe42e72a0",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "86a1827d-3292-4bcf-8baf-0f85e0bf677d",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Div3a1 37aaaa02",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:86a1827d-3292-4bcf-8baf-0f85e0bf677d",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": "BU1",
+       "country": "DE",
+       "division": "Div1"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u1@example.com",
+     "entra_oid": "78f86898-9897-5419-ae42-8197ee527138",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "5d5d622d-05c2-466a-95ea-85fee529304b",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U1",
+     "review_flag": true,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:5d5d622d-05c2-466a-95ea-85fee529304b",
+     "version": 3
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": null,
+       "country": "MX",
+       "division": "Div2"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u5@example.com",
+     "entra_oid": "e3484bec-57c2-5214-943c-eba54919aec4",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U5",
+     "review_flag": true,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "disabled",
+     "subject": "user:3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "version": 2
+    },
+    {
+     "attributes": {},
+     "created_at": "2026-12-11T12:05:46.476Z",
+     "email": "admin@example.com",
+     "entra_oid": null,
+     "entra_tid": null,
+     "google_sub": "accounts.google.com:258d8dc916db8cea2cafb",
+     "held": false,
+     "iap_email": "admin@example.com",
+     "id": "eb32149a-268a-458b-b8ed-80a804798c77",
+     "last_seen_at": "2026-12-11T12:05:46.593Z",
+     "name": "Admin",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": "2026-12-11T12:05:46.476Z",
+      "path": "iap-google"
+     },
+     "state": "active",
+     "subject": "accounts.google.com:258d8dc916db8cea2cafb",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "users_rows": {
+  "body": {
+   "limit": 200,
+   "next": null,
+   "offset": 0,
+   "rows": [
+    {
+     "attributes": {},
+     "created_at": "2026-12-11T12:05:46.476Z",
+     "email": "admin@example.com",
+     "entra_oid": null,
+     "entra_tid": null,
+     "google_sub": "accounts.google.com:258d8dc916db8cea2cafb",
+     "held": false,
+     "iap_email": "admin@example.com",
+     "id": "eb32149a-268a-458b-b8ed-80a804798c77",
+     "last_seen_at": "2026-12-11T12:05:46.593Z",
+     "name": "Admin",
+     "ref": "user:eb32149a-268a-458b-b8ed-80a804798c77",
+     "review_flag": false,
+     "state": "active",
+     "subject": "accounts.google.com:258d8dc916db8cea2cafb",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "created_at": "2026-12-11T12:05:46.497Z",
+     "email": "auditor@example.com",
+     "entra_oid": null,
+     "entra_tid": null,
+     "google_sub": "accounts.google.com:015d7ad889986d4330ea6",
+     "held": false,
+     "iap_email": "auditor@example.com",
+     "id": "5c7c2e2e-4b8f-489a-951d-6fc7a4f691bd",
+     "last_seen_at": "2026-12-11T12:05:46.676Z",
+     "name": "Auditor",
+     "ref": "user:5c7c2e2e-4b8f-489a-951d-6fc7a4f691bd",
+     "review_flag": false,
+     "state": "active",
+     "subject": "accounts.google.com:015d7ad889986d4330ea6",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": null,
+       "division": "Div3"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "div3a0.7496bd35@example.com",
+     "entra_oid": "9053e950-ecb2-50a0-a8ea-ae73fb80df6f",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "f622b575-86f8-4507-b5b8-0eeff69fb670",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Div3a0 7496bd35",
+     "ref": "user:f622b575-86f8-4507-b5b8-0eeff69fb670",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:f622b575-86f8-4507-b5b8-0eeff69fb670",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": null,
+       "division": "Div3"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "div3a1.37aaaa02@example.com",
+     "entra_oid": "c9bcf4fd-ab9c-51db-a4cd-8fafe42e72a0",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "86a1827d-3292-4bcf-8baf-0f85e0bf677d",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Div3a1 37aaaa02",
+     "ref": "user:86a1827d-3292-4bcf-8baf-0f85e0bf677d",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:86a1827d-3292-4bcf-8baf-0f85e0bf677d",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": null,
+       "country": null,
+       "division": "Div3"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "div3b.1f9e61a0@example.com",
+     "entra_oid": "9036ad1a-4bae-5048-a0d3-5ea74d8b870f",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "6ff73ff6-2028-4c84-b44a-e7e6f4b00901",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Div3b 1f9e61a0",
+     "ref": "user:6ff73ff6-2028-4c84-b44a-e7e6f4b00901",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:6ff73ff6-2028-4c84-b44a-e7e6f4b00901",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": null,
+       "division": "R&D"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "rnd.12750ee0@example.com",
+     "entra_oid": "35829749-25de-5bcb-9951-17c99dd36a11",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "f41fcfac-c39c-4227-b5e1-a51920030e41",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "Rnd 12750ee0",
+     "ref": "user:f41fcfac-c39c-4227-b5e1-a51920030e41",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:f41fcfac-c39c-4227-b5e1-a51920030e41",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": "BU1",
+       "country": "DE",
+       "division": "Div1"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u1@example.com",
+     "entra_oid": "78f86898-9897-5419-ae42-8197ee527138",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "5d5d622d-05c2-466a-95ea-85fee529304b",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U1",
+     "ref": "user:5d5d622d-05c2-466a-95ea-85fee529304b",
+     "review_flag": true,
+     "state": "active",
+     "subject": "user:5d5d622d-05c2-466a-95ea-85fee529304b",
+     "version": 3
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": null,
+       "country": "US",
+       "division": "Div2"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u2@example.com",
+     "entra_oid": "896239b4-00a0-5319-b3b4-09681754774b",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "39f44c59-f086-4ca0-84e1-4b728926261a",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U2",
+     "ref": "user:39f44c59-f086-4ca0-84e1-4b728926261a",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:39f44c59-f086-4ca0-84e1-4b728926261a",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": "BU1",
+       "country": "AT",
+       "division": "Div1"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u3@example.com",
+     "entra_oid": "ac2c616d-4bc8-5944-94e2-20d62c456801",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "74380f87-c961-4e88-b16e-640cb7df273e",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U3",
+     "ref": "user:74380f87-c961-4e88-b16e-640cb7df273e",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:74380f87-c961-4e88-b16e-640cb7df273e",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": "CA",
+       "division": null
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u4@example.com",
+     "entra_oid": "15e00bdf-11e4-56a3-912f-fed5bcfeb3e8",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "62c4a736-5ff2-40b1-9cb3-5b0a7a4179a4",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U4",
+     "ref": "user:62c4a736-5ff2-40b1-9cb3-5b0a7a4179a4",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:62c4a736-5ff2-40b1-9cb3-5b0a7a4179a4",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA2",
+       "business_unit": null,
+       "country": "MX",
+       "division": "Div2"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u5@example.com",
+     "entra_oid": "e3484bec-57c2-5214-943c-eba54919aec4",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U5",
+     "ref": "user:3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "review_flag": true,
+     "state": "disabled",
+     "subject": "user:3376d5ae-ea23-470c-b6d1-91228fb71874",
+     "version": 2
+    },
+    {
+     "attributes": {
+      "entra": {
+       "business_area": "BA1",
+       "business_unit": null,
+       "country": "US",
+       "division": "Div1"
+      }
+     },
+     "created_at": "2026-12-11T12:05:46.620Z",
+     "email": "u6@example.com",
+     "entra_oid": "b3a9ed4b-c313-5ca7-bdea-20ca670b6318",
+     "entra_tid": "00000000-0000-4000-8000-00000000c0de",
+     "google_sub": null,
+     "held": false,
+     "iap_email": "",
+     "id": "7a6eb3d0-bccd-43f9-ae38-0ec04900ad50",
+     "last_seen_at": "2026-12-11T12:05:46.620Z",
+     "name": "U6",
+     "ref": "user:7a6eb3d0-bccd-43f9-ae38-0ec04900ad50",
+     "review_flag": false,
+     "state": "active",
+     "subject": "user:7a6eb3d0-bccd-43f9-ae38-0ec04900ad50",
+     "version": 1
+    }
+   ],
+   "total": 12
+  },
+  "status": 200
+ }
+}

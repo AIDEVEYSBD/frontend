@@ -6,14 +6,15 @@
 
 /**
  * The Security pages, keyed by the tab ids this team asks shell to use for them (components/shell/nav.ts and
- * lib/page-groups.ts, patch request W-security-ui-22/59): Alerts lands the area (contracts/12 §1).
+ * lib/page-groups.ts, patch request W-security-ui-22/59, W3-shell-09): Alerts lands the area (contracts/12 §1). Each title is the
+ * tab's label, so the drawn heading equals the navigation (W3-security-ui-10).
  */
 export const SECURITY_PAGES = {
   alerts: { title: "Alerts", href: "/guardrails/alerts" },
   detections: { title: "Detections", href: "/guardrails/detections" },
   watch: { title: "Guardrail watch", href: "/guardrails/watch" },
   screening: { title: "Screening modes", href: "/guardrails/screening" },
-  inforce: { title: "Controls in force", href: "/guardrails/in-force" },
+  inforce: { title: "In force", href: "/guardrails/in-force" },
 } as const;
 
 /**

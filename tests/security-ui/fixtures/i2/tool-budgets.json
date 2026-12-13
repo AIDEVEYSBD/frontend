@@ -1,0 +1,9 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/tool-budgets",
+ "status": 200,
+ "body": {
+  "budgets": [],
+  "prices": []
+ }
+}

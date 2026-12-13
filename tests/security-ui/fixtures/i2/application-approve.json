@@ -1,0 +1,69 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/workloads/register/app-7b73daa03373/approve",
+ "status": 200,
+ "body": {
+  "workload": {
+   "id": "app-7b73daa03373",
+   "kind": "application",
+   "name": "Mode desk",
+   "line": "",
+   "capabilities": [
+    "gateway",
+    "hosted_prompt",
+    "conversations",
+    "embeddings"
+   ],
+   "state": "approved",
+   "owner": {
+    "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+    "email": "admin@example.com",
+    "name": "Admin"
+   },
+   "team": "Security team",
+   "cmdb_ref": null,
+   "scopes": [],
+   "policy_digest": "sha256:7a4296aa27cbbe1e56a4c591db1e4035023fe6bf7081c5e75dc0e307748ccfdf",
+   "approved_digest": "sha256:7a4296aa27cbbe1e56a4c591db1e4035023fe6bf7081c5e75dc0e307748ccfdf",
+   "approval": {
+    "state": "approved",
+    "digest": "sha256:7a4296aa27cbbe1e56a4c591db1e4035023fe6bf7081c5e75dc0e307748ccfdf",
+    "by": {
+     "sub": "accounts.google.com:880adbd5c9652ef25276d",
+     "email": "second.admin@example.com",
+     "name": "Second Admin"
+    },
+    "at": "2026-12-11T08:56:35.748Z",
+    "basis": "second_person",
+    "proposed_by": [
+     "admin@example.com"
+    ]
+   },
+   "blocked": null,
+   "retired": null,
+   "console_url": "",
+   "runner": "",
+   "position": 1000,
+   "key": {
+    "prefix": "afapp_Y6Qvzu1y",
+    "live": 1,
+    "environment": null,
+    "environment_verified": false
+   },
+   "risk_tier": "unset",
+   "allowed_environments": [],
+   "issuers": [],
+   "version": 1,
+   "use_case": null,
+   "screening_mode": "enforce",
+   "reach": {
+    "tools": [],
+    "stores": [],
+    "grants": []
+   },
+   "last_run": null,
+   "created_at": "2026-12-11T08:56:35.734Z",
+   "updated_at": "2026-12-11T08:56:35.748Z"
+  }
+ }
+}

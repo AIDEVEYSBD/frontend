@@ -35,7 +35,6 @@ export const PAGE_GROUPS = {
   agents: {
     title: "Agents",
     tabs: [
-      { id: "agents", label: "Agents", href: "/agents" },
       { id: "applications", label: "Applications", href: "/applications" },
     ],
   },
@@ -43,8 +42,7 @@ export const PAGE_GROUPS = {
   agent: {
     title: "Agent",
     tabs: [
-      { id: "configuration", label: "Configuration", href: "/agent", param: "id" },
-      { id: "versions", label: "Versions", href: "/lifecycle", param: "agent" },
+      // The native configuration and versions pages left in Wave 3 (W3-shell-04); the bill of materials stays (§2.17).
       { id: "bom", label: "Bill of materials", href: "/bom", param: "agent" },
     ],
   },
@@ -89,7 +87,7 @@ export const PAGE_GROUPS = {
     title: "Controls",
     tabs: [
       { id: "catalogue", label: "Catalogue", href: "/guardrails" },
-      { id: "inforce", label: "In force", href: "/observability/controls" },
+      { id: "inforce", label: "In force", href: "/guardrails/in-force" },
       { id: "policy", label: "Policy", href: "/policy" },
       { id: "compliance", label: "Compliance", href: "/compliance" },
     ],

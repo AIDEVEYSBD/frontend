@@ -87,8 +87,8 @@ export const BASES: Record<string, string> = {
  * "unavailable", never as an empty answer. Each is a gap in the backend owner's brief, not in the console.
  */
 export const UNMOUNTED: Record<string, string> = {
-  "/api/assistant/history": "contracts/16 section 6 (a person's own assistant exchanges); components/assistant-history.tsx reads it through useResource and DataState, so the backend's 404 \"no address\" shows as not available on this service yet; the backend half is pipeline's W-pipeline-30 (O-69-pipeline). When it is mounted and the fixture regenerated, the next test fails until this line goes",
-  "/api/authz/explain": "contracts/03 section 7 (why a decision would be made); lib/api/access-ui.ts draws it as not available; the backend half is the authz team's W-authz-63. When it is mounted and the fixture regenerated, the next test fails until this line goes",
+  // Empty since the fixture was regenerated from the I2 backend (W3-shell-07): /api/assistant/history (W-pipeline-30) and
+  // /api/authz/explain (W-authz-63) are mounted now.
 };
 
 /** The routes an address names: exact, or (an address ending in "/" or a template's trailing part) every route beneath it. */
@@ -110,7 +110,6 @@ export const NOT_BUILT_CALLERS: Record<string, string> = {
   "/api/queue/jobs": "lib/api/l2.ts listJobs, called by components/jobs.tsx (access-ui): shows the 501 sentence 'not built yet: the platform answers 501 to GET /api/queue/jobs'",
   "/api/registers": "lib/api/l8b.ts listRegisters, called by components/deliverables.tsx (approvals-ui): the Registers section meta reads 'not built' (notBuiltDoorOf)",
   "/api/registers/X/items": "lib/api/l8b.ts registerItems: no page calls it; the door table names it for when the registers are built",
-  "/api/roster": "components/agents-list.tsx (the native /agents page): the steps line says 'Steps: Not built' once from the 501, and no row offers to open them",
 }
 
 describe("every console address is mounted by the backend", () => {

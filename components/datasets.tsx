@@ -9,11 +9,12 @@ import { GroupHeader } from "./page-tabs";
 import { Chips, FilterBar, SearchBox } from "./filters";
 import { DigestChip } from "./digest-chip";
 import { Failure, NotConnected, NotConnectedNote, useDoor } from "./pending";
+import { NONE_YOU_CAN_SEE } from "./shell/states";
+import { downloadDatasetFile, scopedOf, unavailableText } from "@/lib/api/access-ui";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { DatasetUpload } from "./dataset-upload";
 import { DatasetDialog, DatasetStatus, Fact, KindMark, ModeTag, agoText, filesText, kindLabel, sizeText, whenFull } from "./dataset-parts";
 import { DATASET_KINDS, ask, type Dataset, type DatasetList, type Door } from "@/lib/api/pending";
-import { errorText } from "@/lib/api/client";
 import { datasetHistoryOf } from "@/lib/api/access-ui";
 import { DatasetVersions } from "./access/dataset-versions";
 
@@ -48,32 +49,16 @@ function runsText(d: Dataset, unbuilt = false): string {
 }
 
 /**
- * Save a dataset's file (`GET /api/datasets/{id}/file`): fetched, so a refusal
- * is said in the platform's words instead of saved as the file. Returns the
- * refusal's sentence, or "" when the file was saved.
+ * Save a dataset's file (`GET /api/datasets/{id}/file`): fetched through the shell's client, so a refusal is said in the
+ * platform's words instead of saved as the file. Returns the refusal's sentence, or "" when the file was saved.
  */
 async function downloadDataset(id: string, fallbackName: string): Promise<string> {
-  let res: Response;
-  try {
-    res = await fetch(`/api/datasets/${encodeURIComponent(id)}/file`, { cache: "no-store", credentials: "include" });
-  } catch (e) {
-    return `the request did not reach the platform (${(e as Error).message})`;
-  }
-  if (!res.ok) {
-    const text = await res.text();
-    let body: unknown = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      body = null;
-    }
-    return errorText(body ?? (text.trimStart().startsWith("<") ? null : text), res, "GET", "/api/datasets/{id}/file");
-  }
-  const named = (res.headers.get("content-disposition") ?? "").match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ?? "";
-  const url = URL.createObjectURL(await res.blob());
+  const got = await downloadDatasetFile(id);
+  if (got.state !== "ok") return got.state === "unavailable" ? unavailableText(got) : got.message;
+  const url = URL.createObjectURL(got.data.blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = named ? decodeURIComponent(named) : fallbackName;
+  a.download = got.data.filename || fallbackName;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -252,7 +237,8 @@ function DatasetsPage() {
           </div>
         )}
         {answer?.state === "error" && <p className="px-4 py-4 text-[12px] text-faint">The list could not be read.</p>}
-        {connected && all.length === 0 && (
+        {connected && all.length === 0 && scopedOf(answer.data) && <p className="px-4 py-4 text-[12px] text-faint">{NONE_YOU_CAN_SEE}</p>}
+        {connected && all.length === 0 && !scopedOf(answer.data) && (
           <div className="p-4">
             <EmptyState
               title="No datasets yet"

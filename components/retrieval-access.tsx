@@ -1,5 +1,6 @@
 "use client";
 
+import { agentHref } from "@/lib/agent-link";
 import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status, TableScroll, Tag } from "./ui";
@@ -10,6 +11,8 @@ import { EmptyState } from "./overlays";
 import { Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
+import { NONE_YOU_CAN_SEE } from "./shell/states";
+import { scopedOf } from "@/lib/api/access-ui";
 import { agoText, whenFull } from "./dataset-parts";
 import { ChangeDialog, type Act, type Change } from "./retrieval-access-dialog";
 import { WorkloadSearches } from "./access/workload-searches";
@@ -162,7 +165,7 @@ function RetrievalAccessPage() {
           <NotConnected door={answer.door} />
         )}
         {answer?.state === "error" && <Failure what="Retrieval access could not be read" message={answer.message} />}
-        {connected && stores.length === 0 && <EmptyState title="No stores" />}
+        {connected && stores.length === 0 && (scopedOf(answer.data) ? <p className="text-[12px] text-faint">{NONE_YOU_CAN_SEE}</p> : <EmptyState title="No stores" />)}
         {stores.length > 0 && (
           <div className="-m-4">
             <TableScroll stack>
@@ -318,7 +321,7 @@ function RetrievalAccessPage() {
                               A
                             </span>
                             <span className="flex min-w-0 flex-col">
-                              <DrillLink href={`/agent?id=${encodeURIComponent(grp.agent)}`} className="focusable w-fit max-w-full rounded-sm text-[12.5px] font-semibold break-words text-fg hover:underline max-sm:py-[7px]">
+                              <DrillLink href={agentHref(grp.agent)} className="focusable w-fit max-w-full rounded-sm text-[12.5px] font-semibold break-words text-fg hover:underline max-sm:py-[7px]">
                                 {names.agent(grp.agent)}
                               </DrillLink>
                               {names.agent(grp.agent) !== grp.agent && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{grp.agent}</span>}

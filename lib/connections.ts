@@ -262,3 +262,65 @@ export function listConnections(system: AgentSystem): Connection[] {
 export function bindingFor(system: AgentSystem, server: string): string | undefined {
   return system.tools.find((t) => t.server === server)?.name;
 }
+
+/* ═══════════════════ a model connection's attestation (W3-security-ui-26, api/catalogue.md "Model connections") ═══════════════════ */
+
+/** The four terms a model connection's proposer attests (providers/connections.py view()). */
+export const ATTESTED_TERMS = ["data_terms_ref", "retention", "logging", "training_opt_out"] as const;
+export type AttestedTerm = (typeof ATTESTED_TERMS)[number];
+
+export const TERM_LABEL: Record<AttestedTerm, string> = {
+  data_terms_ref: "data terms",
+  retention: "retention",
+  logging: "logging",
+  training_opt_out: "training opt-out",
+};
+
+/**
+ * What a connection's answer says of its terms: each attested term's value, the terms the service names as not attested, and a
+ * proposal's `warning` (nobody could approve it). A term missing from both reads "not stated", never attested.
+ */
+export interface ConnectionTerms {
+  attested: Partial<Record<AttestedTerm, string>>;
+  notAttested: AttestedTerm[];
+  warning: string | null;
+}
+
+const isTerm = (v: unknown): v is AttestedTerm => typeof v === "string" && (ATTESTED_TERMS as readonly string[]).includes(v);
+
+/** A connection row's terms, read from the raw answer (the shared connection reader keeps no attestation). */
+export function connectionTermsOf(raw: unknown): ConnectionTerms {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const a = o.attestation && typeof o.attestation === "object" ? (o.attestation as Record<string, unknown>) : {};
+  const attested: Partial<Record<AttestedTerm, string>> = {};
+  for (const t of ATTESTED_TERMS) {
+    const v = a[t];
+    if (typeof v === "string" && v.trim()) attested[t] = v.trim();
+    else if (typeof v === "boolean") attested[t] = v ? "opted out" : "not opted out";
+  }
+  return {
+    attested,
+    notAttested: Array.isArray(o.not_attested) ? o.not_attested.filter(isTerm) : [],
+    warning: typeof o.warning === "string" && o.warning.trim() ? o.warning.trim() : null,
+  };
+}
+
+/** Each connection's terms by id, from a `GET /api/models/connections` answer (or a single `{connection}` answer). */
+export function connectionTermsById(body: unknown): Record<string, ConnectionTerms> {
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const rows = Array.isArray(o.connections) ? o.connections : o.connection ? [o.connection] : [];
+  const out: Record<string, ConnectionTerms> = {};
+  for (const r of rows) {
+    const id = r && typeof r === "object" ? (r as { id?: unknown }).id : undefined;
+    if (typeof id === "string" && id) out[id] = connectionTermsOf(r);
+  }
+  return out;
+}
+
+/** One short line: the attested terms with their values, then those not attested or not stated. */
+export function termsLine(t: ConnectionTerms): string {
+  const said = ATTESTED_TERMS.filter((k) => t.attested[k] !== undefined).map((k) => `${TERM_LABEL[k]}: ${t.attested[k]}`);
+  const not = ATTESTED_TERMS.filter((k) => t.attested[k] === undefined && t.notAttested.includes(k)).map((k) => TERM_LABEL[k]);
+  const unstated = ATTESTED_TERMS.filter((k) => t.attested[k] === undefined && !t.notAttested.includes(k)).map((k) => TERM_LABEL[k]);
+  return [said.length ? `Attested ${said.join(" · ")}` : "", not.length ? `not attested: ${not.join(", ")}` : "", unstated.length ? `not stated: ${unstated.join(", ")}` : ""].filter(Boolean).join("; ");
+}

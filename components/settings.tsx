@@ -78,6 +78,60 @@ interface Config {
   default_model: string;
   class_defaults?: Partial<Record<ModelClass, string>>;
   providers?: { id: string; label: string }[];
+  /** The catalogue version this configuration was read at (`GET /api/config`); a write sends it back and is refused 409 `catalogue_changed` when the catalogue moved on. */
+  version?: number | string;
+}
+
+/** What `configWriter` tells the panel after each write. */
+export interface WriterEvents {
+  saved: () => void;
+  /** A refusal, or no answer; `more` is true when a newer change is queued behind it (the panel then need not read again). */
+  refused: (e: unknown, more: boolean) => void;
+}
+
+/**
+ * The panel's writer of `POST /api/config`. Writes go out one at a time and a burst of ticks collapses to the latest
+ * configuration: the panel is optimistic, the wire is serialised, the last one wins. Each write carries the catalogue
+ * version the service last gave, from the read (`seen`) or from the previous write's answer (`POST /api/config` answers
+ * the configuration as it now stands, `version` included), so a second change in one visit is never refused 409 for the
+ * version its own first change moved on. A write sent for approval (202, no configuration) leaves the version as it was.
+ */
+export function configWriter(send: (body: Config) => Promise<unknown>, events?: WriterEvents) {
+  let on: WriterEvents = events ?? { saved: () => {}, refused: () => {} };
+  let inFlight = false;
+  let queued: Config | null = null;
+  let version: Config["version"];
+  const seen = (answer: unknown) => {
+    const v = answer && typeof answer === "object" ? (answer as { version?: unknown }).version : undefined;
+    if (typeof v === "number" || (typeof v === "string" && v)) version = v;
+  };
+  const push = async (first: Config): Promise<void> => {
+    if (inFlight) {
+      queued = first;
+      return;
+    }
+    inFlight = true;
+    let next: Config | null = first;
+    try {
+      while (next) {
+        try {
+          seen(await send(version === undefined ? next : { ...next, version }));
+          on.saved();
+        } catch (e) {
+          on.refused(e, queued !== null);
+        }
+        next = queued;
+        queued = null;
+      }
+    } finally {
+      inFlight = false;
+    }
+  };
+  /** The panel's callbacks, set again after each render so a write in flight reports to the current ones. */
+  const listen = (events: WriterEvents) => {
+    on = events;
+  };
+  return { seen, push, listen };
 }
 
 /** One credential as the vault lists it: names, labels and dates. Its value is never read here, masked or not. */
@@ -139,8 +193,9 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   const [savedTick, setSavedTick] = useState(false);
   const [lastGuard, setLastGuard] = useState(false);
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inFlight = useRef(false);
-  const queued = useRef<Config | null>(null);
+
+  // One writer for the panel's life (configWriter: serialised, latest wins, the catalogue version carried forward).
+  const [writer] = useState(() => configWriter((body) => sendJson("POST", "/api/config", body)));
 
   const reloadConfig = useCallback(() => {
     // Through the shell's client: an identical read in flight (another panel's) is shared, not sent twice.
@@ -153,10 +208,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
       .then((d) => {
         setUnread("");
         setConfig(d);
+        writer.seen(d);
       })
       // The list was not read: nothing is counted and nothing is said to be offered or not. A page change is no failure.
       .catch((e: ApiError | Error) => !isAbort(e) && setUnread(failureText(e)));
-  }, []);
+  }, [writer]);
   useEffect(() => {
     reloadConfig();
     getJson<{ models?: CatalogueModel[]; connected?: boolean; error?: unknown; errors?: unknown }>("/api/models")
@@ -212,41 +268,25 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
     });
   }, [catalogue, config, query, chosen, sort]);
 
-  // Writes go out one at a time and a burst of ticks collapses to the latest
-  // config — the UI is optimistic, the wire is serialized, last one wins.
-  const push = useCallback(
-    async (first: Config) => {
-      if (inFlight.current) {
-        queued.current = first;
-        return;
-      }
-      inFlight.current = true;
-      let next: Config | null = first;
-      try {
-        // Drain: whatever was queued while a write was in flight goes next, and only the latest.
-        while (next) {
-          try {
-            await sendJson("POST", "/api/config", next);
-            setRefused("");
-            setSavedTick(true);
-            setTimeout(() => setSavedTick(false), 1200);
-            onChanged?.();
-            // The Providers panel counts the offered models of each endpoint.
-            announceConfig();
-          } catch (e) {
-            // A refusal (or no answer) leaves the stored list as it was: say why, and show what is stored again.
-            setRefused(failureText(e as ApiError | Error));
-            if (!queued.current) reloadConfig();
-          }
-          next = queued.current;
-          queued.current = null;
-        }
-      } finally {
-        inFlight.current = false;
-      }
-    },
-    [onChanged, reloadConfig],
-  );
+  // The panel's current callbacks for the writer's events, kept fresh after each render.
+  useEffect(() => {
+    writer.listen({
+      saved: () => {
+        setRefused("");
+        setSavedTick(true);
+        setTimeout(() => setSavedTick(false), 1200);
+        onChanged?.();
+        // The Providers panel counts the offered models of each endpoint.
+        announceConfig();
+      },
+      refused: (e, more) => {
+        // A refusal (or no answer) leaves the stored list as it was: say why, and show what is stored again.
+        setRefused(failureText(e as ApiError | Error));
+        if (!more) reloadConfig();
+      },
+    });
+  }, [writer, onChanged, reloadConfig]);
+  const push = useCallback((first: Config) => writer.push(first), [writer]);
 
   /** `next` is what the panel shows from now on; `sent` is the part of it that is posted, the whole of it unless said otherwise. */
   const save = useCallback(

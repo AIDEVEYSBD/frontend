@@ -4,7 +4,7 @@
  * import diff, the reference counts of a refused delete, and the reason remembered for this browser session.
  */
 
-import type { CustomField, EditorColumn, EditorTable, ImportLine, References, ScopeValue } from "@/lib/api/access-ui";
+import type { CustomField, EditorColumn, EditorRow, EditorTable, ImportLine, References, ScopeValue } from "@/lib/api/access-ui";
 import { day, endOfDay } from "../logic";
 
 /* ═══════════════════ the tables, grouped ═══════════════════ */
@@ -264,6 +264,17 @@ export function fieldColumn(f: CustomField, editable: boolean, creatable: boolea
     once: false,
     sortable: false,
   };
+}
+
+/** The directory's attributes (`attributes.entra`) on the users table: a read-only column, never sent back on a save. */
+export const ENTRA_COLUMN = "from_entra";
+export function entraColumn(): EditorColumn {
+  return { name: ENTRA_COLUMN, label: "From Entra", type: "json", editable: false, creatable: false, required: false, reference: null, choices: null, once: false, sortable: false };
+}
+
+/** A custom field's save: only the field changed (the service merges it into the row's attributes; `entra` is never sent). */
+export function fieldChange(row: Pick<EditorRow, "version">, column: string, value: unknown, reason: string): { attributes: Record<string, unknown>; version: EditorRow["version"]; reason: string } {
+  return { attributes: { [column.slice("attributes.".length)]: value }, version: row.version, reason };
 }
 
 /** A custom field drawn as a column (`attributes.<name>`). */

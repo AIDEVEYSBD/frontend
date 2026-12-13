@@ -108,38 +108,7 @@ export function DecisionsView() {
                 <p className="px-4 py-3 text-[12px] text-dim">No decision is logged{allowed ? " with this outcome" : ""}.</p>
               ) : (
                 <div className="af-scroll-x">
-                  <table className="w-full border-collapse text-[12px]">
-                    <thead>
-                      <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                        <th className="px-4 py-2 font-medium">When</th>
-                        <th className="px-4 py-2 font-medium">Who</th>
-                        <th className="px-4 py-2 font-medium">App</th>
-                        <th className="px-4 py-2 font-medium">Action</th>
-                        <th className="px-4 py-2 font-medium">Where</th>
-                        <th className="px-4 py-2 font-medium">Via</th>
-                        <th className="px-4 py-2 font-medium">Outcome</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((d) => (
-                        <tr key={d.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/50" onClick={() => setOpen(d)}>
-                          <td className="tnum px-4 py-2 whitespace-nowrap text-dim">
-                            <RowOpen label={`Open the decision on ${d.action} for ${d.principal.label}`} onOpen={() => setOpen(d)}>
-                              {d.at ? stamp(d.at, { zone: false }) : "—"}
-                            </RowOpen>
-                          </td>
-                          <td className="px-4 py-2 text-fg">{d.principal.label}</td>
-                          <td className="px-4 py-2 text-dim">{d.app ?? "—"}</td>
-                          <td className="px-4 py-2">
-                            <Mono className="text-[11.5px]">{d.action}</Mono>
-                          </td>
-                          <td className="px-4 py-2 text-dim">{d.resource ? `${d.resource.kind} ${d.resource.id}` : (d.scope ?? "anywhere")}</td>
-                          <td className="px-4 py-2 text-dim">{d.via ?? "—"}</td>
-                          <td className="px-4 py-2">{d.allowed ? <Tag tone="ok">allowed</Tag> : <Tag tone="err">refused</Tag>}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DecisionTable rows={rows} onOpen={setOpen} />
                   {next && (
                     <div className="flex justify-center border-t border-line p-2">
                       <Button size="sm" variant="solid" tone="neutral" loading={more} onClick={older}>
@@ -155,23 +124,7 @@ export function DecisionsView() {
       </section>
       {open && (
         <DrillModal title={`${open.allowed ? "Allowed" : "Refused"}: ${open.action}`} subtitle={`${open.principal.label} · ${open.principal.kind}`} size="md" onClose={() => setOpen(null)}>
-          <div className="p-4">
-            <Fact k="When">{open.at ? stamp(open.at) : "unknown"}</Fact>
-            <Fact k="App">{open.app ?? "—"}</Fact>
-            <Fact k="Scope">{open.scope ?? "anywhere"}</Fact>
-            {open.resource && <Fact k="Resource">{`${open.resource.kind} ${open.resource.id}`}</Fact>}
-            <Fact k="Reason">{open.reason ?? "the log gives none"}</Fact>
-            <Fact k="Grants">{open.grants.length ? open.grants.map((g) => <Mono key={g} className="mr-1 text-[11px]">{g}</Mono>) : "none"}</Fact>
-            <Fact k="Via">{open.via ?? "—"}</Fact>
-            {open.method && open.path && (
-              <Fact k="Request">
-                <Mono className="text-[11px]">
-                  {open.method} {open.path}
-                </Mono>
-              </Fact>
-            )}
-            {open.skipped ? <Fact k="Folded in">{`${open.skipped} like it in the minute before`}</Fact> : null}
-          </div>
+          <DecisionDetail d={open} />
         </DrillModal>
       )}
       {explaining && <ExplainDialog onClose={() => setExplaining(false)} />}
@@ -184,7 +137,8 @@ export function explainQuery(f: { principal: string; app: string; action: string
   return { principal: f.principal.trim(), app: f.app.trim(), action: f.action.trim(), scope: f.scope.trim() || undefined, resource: f.resource.trim() || undefined };
 }
 
-function ExplainDialog({ onClose }: { onClose: () => void }) {
+/** Explain is a read (`GET /api/authz/explain`): every field has a stable name, so the auditor walk can allowlist and probe them (W3-access-ui-28). */
+export function ExplainDialog({ onClose }: { onClose: () => void }) {
   const [principal, setPrincipal] = useState("");
   const [app, setApp] = useState("saros");
   const [action, setAction] = useState("");
@@ -202,21 +156,21 @@ function ExplainDialog({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-3 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Principal">
-            <Input value={principal} onChange={setPrincipal} placeholder="user:<id>" mono />
+            <Input value={principal} onChange={setPrincipal} placeholder="user:<id>" mono aria-label="Principal" />
           </Field>
           <Field label="App">
-            <Input value={app} onChange={setApp} mono />
+            <Input value={app} onChange={setApp} mono aria-label="App" />
           </Field>
           <Field label="Action">
-            <Input value={action} onChange={setAction} placeholder="approve" mono />
+            <Input value={action} onChange={setAction} placeholder="approve" mono aria-label="Action" />
           </Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Scope" hint="Optional.">
-            <Input value={scope} onChange={setScope} placeholder="region:EU" mono />
+            <Input value={scope} onChange={setScope} placeholder="region:EU" mono aria-label="Scope" />
           </Field>
           <Field label="Resource" hint="Optional, instead of a scope.">
-            <Input value={resource} onChange={setResource} placeholder="workload:<id>" mono />
+            <Input value={resource} onChange={setResource} placeholder="workload:<id>" mono aria-label="Resource" />
           </Field>
         </div>
         {answer?.state === "unavailable" && <NotAvailable read={answer} compact />}
@@ -238,5 +192,71 @@ function ExplainDialog({ onClose }: { onClose: () => void }) {
         </span>
       </div>
     </DrillModal>
+  );
+}
+
+/** The log's rows: when, who, app, action, where, via (`sso` for an app entry, `check` for an app's check) and outcome. */
+export function DecisionTable({ rows, onOpen }: { rows: Decision[]; onOpen: (d: Decision) => void }) {
+  return (
+    <table className="w-full border-collapse text-[12px]">
+      <thead>
+        <tr className="border-b border-line text-left text-[10.5px] text-faint">
+          <th className="px-4 py-2 font-medium">When</th>
+          <th className="px-4 py-2 font-medium">Who</th>
+          <th className="px-4 py-2 font-medium">App</th>
+          <th className="px-4 py-2 font-medium">Action</th>
+          <th className="px-4 py-2 font-medium">Where</th>
+          <th className="px-4 py-2 font-medium">Via</th>
+          <th className="px-4 py-2 font-medium">Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((d) => (
+          <tr key={d.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/50" onClick={() => onOpen(d)}>
+            <td className="tnum px-4 py-2 whitespace-nowrap text-dim">
+              <RowOpen label={`Open the decision on ${d.action} for ${d.principal.label}`} onOpen={() => onOpen(d)}>
+                {d.at ? stamp(d.at, { zone: false }) : "—"}
+              </RowOpen>
+            </td>
+            <td className="px-4 py-2 text-fg">{d.principal.label}</td>
+            <td className="px-4 py-2 text-dim">{d.app ?? "—"}</td>
+            <td className="px-4 py-2">
+              <Mono className="text-[11.5px]">{d.action}</Mono>
+            </td>
+            <td className="px-4 py-2 text-dim">{d.resource ? `${d.resource.kind} ${d.resource.id}` : (d.scope ?? "anywhere")}</td>
+            <td className="px-4 py-2 text-dim">{d.via ?? "—"}</td>
+            <td className="px-4 py-2">{d.allowed ? <Tag tone="ok">allowed</Tag> : <Tag tone="err">refused</Tag>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** One decision in full, in the drill-down: the reason in the service's words, the grants it used, the caller that asked. */
+export function DecisionDetail({ d }: { d: Decision }) {
+  return (
+    <div className="p-4">
+      <Fact k="When">{d.at ? stamp(d.at) : "unknown"}</Fact>
+      <Fact k="App">{d.app ?? "—"}</Fact>
+      <Fact k="Scope">{d.scope ?? "anywhere"}</Fact>
+      {d.resource && <Fact k="Resource">{`${d.resource.kind} ${d.resource.id}`}</Fact>}
+      <Fact k="Reason">{d.reason ?? "the log gives none"}</Fact>
+      <Fact k="Grants">{d.grants.length ? d.grants.map((g) => <Mono key={g} className="mr-1 text-[11px]">{g}</Mono>) : "none"}</Fact>
+      <Fact k="Via">{d.via ?? "—"}</Fact>
+      {d.caller && (
+        <Fact k="Caller">
+          <Mono className="text-[11px]">{d.caller}</Mono>
+        </Fact>
+      )}
+      {d.method && d.path && (
+        <Fact k="Request">
+          <Mono className="text-[11px]">
+            {d.method} {d.path}
+          </Mono>
+        </Fact>
+      )}
+      {d.skipped ? <Fact k="Folded in">{`${d.skipped} like it in the minute before`}</Fact> : null}
+    </div>
   );
 }

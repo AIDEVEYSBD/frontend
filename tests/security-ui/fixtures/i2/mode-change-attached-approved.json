@@ -1,0 +1,150 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/policy/changes/pc-379dd281ccc0/approve",
+ "status": 200,
+ "body": {
+  "id": "pc-379dd281ccc0",
+  "target": {
+   "kind": "attached",
+   "id": "mode-agent"
+  },
+  "state": "applied",
+  "proposed": {
+   "screening_mode": "monitor"
+  },
+  "diff": {
+   "same": false,
+   "target": {
+    "id": "mode-agent",
+    "kind": "attached"
+   },
+   "changes": [
+    {
+     "to": "monitor",
+     "from": null,
+     "added": null,
+     "field": "screening_mode",
+     "label": "whether a screener's verdict blocks or is only recorded",
+     "changed": null,
+     "removed": null
+    }
+   ],
+   "summary": [
+    "whether a screener's verdict blocks or is only recorded: unset to monitor"
+   ]
+  },
+  "reason": "screening review",
+  "effective_at": null,
+  "proposed_by": "Admin <admin@example.com>",
+  "proposed_at": "2026-12-11T08:56:35.773Z",
+  "approved_by": "Second Admin <second.admin@example.com>",
+  "approved_at": "2026-12-11T08:56:35.781Z",
+  "note": "",
+  "rejected_by": "",
+  "rejected_at": null,
+  "reject_reason": "",
+  "applied_at": "2026-12-11T08:56:35.783Z",
+  "applied_by": "Second Admin <second.admin@example.com>",
+  "before": {
+   "gates": [
+    {
+     "approvers": [
+      "platform_admin"
+     ],
+     "timeout_s": 86400.0,
+     "on_timeout": "escalate",
+     "at_or_above": "risky"
+    }
+   ],
+   "model": "stand-chat",
+   "scope": {},
+   "grants": [
+    "finding.record"
+   ],
+   "limits": {},
+   "models": [],
+   "gate_at": "risky",
+   "fallbacks": [],
+   "injection": "block",
+   "screening": {},
+   "data_class": "internal",
+   "screening_off": false,
+   "screening_mode": null,
+   "diagnose_blocks": false
+  },
+  "after": {
+   "gates": [
+    {
+     "approvers": [
+      "platform_admin"
+     ],
+     "timeout_s": 86400.0,
+     "on_timeout": "escalate",
+     "at_or_above": "risky"
+    }
+   ],
+   "model": "stand-chat",
+   "scope": {},
+   "grants": [
+    "finding.record"
+   ],
+   "limits": {},
+   "models": [],
+   "gate_at": "risky",
+   "fallbacks": [],
+   "injection": "block",
+   "screening": {},
+   "data_class": "internal",
+   "screening_off": false,
+   "screening_mode": "monitor",
+   "diagnose_blocks": false
+  },
+  "applied_diff": {
+   "same": false,
+   "target": {
+    "id": "mode-agent",
+    "kind": "attached"
+   },
+   "changes": [
+    {
+     "to": "monitor",
+     "from": null,
+     "added": null,
+     "field": "screening_mode",
+     "label": "whether a screener's verdict blocks or is only recorded",
+     "changed": null,
+     "removed": null
+    }
+   ],
+   "summary": [
+    "whether a screener's verdict blocks or is only recorded: unset to monitor"
+   ]
+  },
+  "error": "",
+  "emergency": false,
+  "rollback_of": "",
+  "rolled_back_by": "",
+  "rolled_back_at": null,
+  "audit_id": null,
+  "history": [
+   {
+    "state": "pending",
+    "by": "Admin <admin@example.com>",
+    "at": "2026-12-11T08:56:35.773Z",
+    "note": "screening review"
+   },
+   {
+    "state": "approved",
+    "by": "Second Admin <second.admin@example.com>",
+    "at": "2026-12-11T08:56:35.781Z",
+    "note": ""
+   },
+   {
+    "state": "applied",
+    "by": "Second Admin <second.admin@example.com>",
+    "at": "2026-12-11T08:56:35.783Z",
+    "note": ""
+   }
+  ]
+ }
+}

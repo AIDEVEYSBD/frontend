@@ -2,7 +2,7 @@
  * Identity and access administration: the authorization service's doors (board `api/authz.md` section 3).
  *
  * Saros owns its users (matched to an Entra object id or an IAP subject at sign-in), the apps it authorizes
- * (`saros` itself, `sast`, `pentest`, ...), each app's actions and roles, a tree of business scopes, and grants of a
+ * (`saros` itself and each registered use-case app), each app's actions and roles, a tree of business scopes, and grants of a
  * role to a person, a machine or an Entra group, at scopes, with the ticket that asked for it, an expiry and a
  * review date. Every refusal and every external check is logged as a decision.
  *
@@ -13,15 +13,16 @@
  * Every request goes through the shell's client (`lib/api/http.ts`: `getJson`, `sendJson`, `errorFor`), so a GET is
  * shared with an identical one in flight and every failure is classified by one rule. Not served (`unavailable`): the
  * platform's 501, the router's own 404 ("this service has no address ..."), and, here only, the router's 405 ("... does
- * not take METHOD"), since a door is a method and a path. A bare `{"detail": "Not Found"}` is not Saros's router (its
- * handler always writes the sentence) and reads as an error with its status, as everywhere else in the console. An
+ * not take METHOD"), since a door is a method and a path. FastAPI's bare `{"detail": "Not Found"}` is also not served
+ * (console-ia §4, the shell's `servesNothing`); a 404 with any other sentence is a real refusal. An
  * answer with none of Saros's error shape reads "Refused before reaching Saros (status N)". A record-level 404, a 403
  * and every other failure read as `error` with the service's own sentence.
  */
 
 import type { VersionView } from "@/lib/versions";
 import type { AgentSummary } from "@/lib/api/l2";
-import { ApiError, errorFor, getJson, isAbort, sendJson } from "./http";
+import { ApiError, errorFor, getBlob, getJson, isAbort, sendJson, sendText, type Download } from "./http";
+import { evidencePackOf, healthOf, type EvidencePack, type EvidenceQuery, type PlatformHealth } from "./assurance";
 
 /* ═══════════════════ doors ═══════════════════ */
 
@@ -202,6 +203,17 @@ export function readAgent(agent: string): Promise<Read<Record<string, unknown>>>
 }
 
 /**
+ * `GET /api/agents?id=` (native `agents.py`, unmounted at I-05): one saved agent's spec document, which the run launcher
+ * (`/runs?agent=`) loads before it can offer Run. On the router's 404 the launcher says not available, never "could not load".
+ */
+export function readAgentDocument(agent: string): Promise<Read<Record<string, unknown>>> {
+  return readDoor("/api/agents?id={agent}", `/api/agents?id=${encodeURIComponent(agent)}`, (b) => {
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error("no agent document");
+    return b as Record<string, unknown>;
+  });
+}
+
+/**
  * `GET /api/agents/{agent}/versions` (native `agents.py`, which I-05 unmounts): an agent's saved versions, or why there
  * are none to show. The BOM's version pick and the Attest dialog read it; on the router's 404 both say not available.
  */
@@ -240,25 +252,17 @@ export async function probe(id: AuthzDoorId): Promise<{ state: "served" } | Fail
 }
 
 /**
- * The one raw request of this file: a CSV upload or download, which the shell's client (JSON only) does not carry yet
- * (patch request to shell: `sendText` / `getBlob`). Its failure is classified by the same `errorFor` rule.
+ * A CSV upload or a file download through the shell's client (`sendText`, `getBlob`), with its failure classified as every
+ * other door's. An abort is rethrown, never shown.
  */
-async function sendRaw(door: AuthzDoor, url: string, csv?: string): Promise<{ res: Response } | Failed> {
-  let res: Response;
+async function sendFile<T>(door: AuthzDoor, url: string, send: () => Promise<T>): Promise<Read<T>> {
   try {
-    res = await globalThis.fetch(url, { method: door.method, cache: "no-store", credentials: "include", ...(csv === undefined ? {} : { body: csv, headers: { "content-type": "text/csv" } }) });
+    return { state: "ok", data: await send() };
   } catch (e) {
-    return { state: "error", status: null, message: `${door.method} ${door.path} did not reach the service (${(e as Error).message || "no answer"})` };
+    if (isAbort(e)) throw e;
+    if (e instanceof ApiError) return failedOf(e, door);
+    throw e;
   }
-  if (res.ok) return { res };
-  const text = await res.text().catch(() => "");
-  let body: unknown = text || null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    /* a page or plain text stays text: errorFor reads it as an intermediary's answer */
-  }
-  return failedOf(errorFor(door.method, door.path, res.status, res.statusText, body, res.headers), door);
 }
 
 /* ═══════════════════ reading values ═══════════════════ */
@@ -306,6 +310,8 @@ export interface User {
   lastSeenAt: string | null;
   /** How and when the person last signed in (contract 16 section 11.17); null when the service does not say. */
   signIn: { path: string | null; lastAt: string | null } | null;
+  /** `attributes.entra`: what the directory sync mapped from Entra; read-only here (the sync is its only writer). */
+  entra?: Record<string, unknown> | null;
 }
 
 export interface UserDetail {
@@ -427,6 +433,8 @@ export interface Decision {
   reason: string | null;
   grants: string[];
   via: string | null;
+  /** The caller that asked: an app's SSO client (`machine:sso_client:<id>`), its check key, or the person themselves. */
+  caller: string | null;
   method: string | null;
   path: string | null;
   /** How many allowed reads of the same kind were folded into this row. */
@@ -471,7 +479,23 @@ export function readUser(x: unknown): User {
     createdAt: str(o.created_at),
     lastSeenAt: str(o.last_seen_at),
     signIn: o.sign_in && typeof o.sign_in === "object" ? { path: str(obj(o.sign_in).path), lastAt: str(obj(o.sign_in).last_at) } : null,
+    entra: entraOf(o.attributes),
   };
+}
+
+/** The directory's attributes on a user row (`attributes.entra`), or null when the sync has written none. */
+export function entraOf(attributes: unknown): Record<string, unknown> | null {
+  const e = attributes && typeof attributes === "object" ? (attributes as Obj).entra : null;
+  return e && typeof e === "object" && !Array.isArray(e) && Object.keys(e).length ? (e as Record<string, unknown>) : null;
+}
+
+/** `department: Claims · job_title: Analyst`: the directory's attributes on one line. */
+export function entraText(e: unknown): string {
+  if (!e || typeof e !== "object" || Array.isArray(e)) return "";
+  return Object.entries(e as Obj)
+    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
+    .join(" · ");
 }
 
 /**
@@ -625,6 +649,7 @@ export function readDecision(x: unknown): Decision {
     reason: str(o.reason),
     grants: strings(o.grants),
     via: str(o.via),
+    caller: str(o.caller),
     method: str(o.method),
     path: str(o.path),
     skipped: typeof o.skipped === "number" ? o.skipped : null,
@@ -1121,20 +1146,27 @@ export const deleteField = (id: string, opts: { dropValues?: boolean; reason?: s
 /** Send a CSV for a dry run (`dryRun`) or to apply it all at once. A refused apply keeps its per-row diff in `body`. */
 export async function importRows(table: string, csv: string, opts: { dryRun: boolean; reason?: string }): Promise<Read<ImportResult>> {
   const door = AUTHZ.tableImport;
-  const sent = await sendRaw(door, doorUrl(door, { table }, { dry_run: opts.dryRun ? "true" : "false", reason: opts.reason?.trim() || undefined }), csv);
-  if (!("res" in sent)) return sent;
-  try {
-    return { state: "ok", data: readImport(await sent.res.json()) };
-  } catch (e) {
-    return { state: "error", status: sent.res.status, message: `${door.method} ${door.path} answered in a shape the console cannot read: ${(e as Error).message}` };
-  }
+  const url = doorUrl(door, { table }, { dry_run: opts.dryRun ? "true" : "false", reason: opts.reason?.trim() || undefined });
+  const sent = await sendFile(door, url, () => sendText("POST", url, csv, "text/csv"));
+  return sent.state === "ok" ? mapped(door, { state: "answered", body: sent.data }, readImport) : sent;
 }
 
 /** Fetch a table's CSV. A refusal is read as any other answer, so a failed export never downloads an error page. */
 export async function exportRows(table: string, q: Pick<RowQuery, "filters" | "q" | "retired" | "sort"> = {}): Promise<Read<Blob>> {
   const door = AUTHZ.tableExport;
-  const sent = await sendRaw(door, doorUrl(door, { table }, rowsQuery(q)));
-  return "res" in sent ? { state: "ok", data: await sent.res.blob() } : sent;
+  const url = doorUrl(door, { table }, rowsQuery(q));
+  const sent = await sendFile(door, url, () => getBlob(url));
+  return sent.state === "ok" ? { state: "ok", data: sent.data.blob } : sent;
+}
+
+/**
+ * `GET /api/datasets/{id}/file` (view): the file with the name its Content-Disposition gives, or the refusal in the service's
+ * words (a changed file answers 409 `dataset_checksum_mismatch`), never an error page saved as the file.
+ */
+export function downloadDatasetFile(id: string): Promise<Read<Download>> {
+  const door: AuthzDoor = { method: "GET", path: "/api/datasets/{id}/file" };
+  const url = `/api/datasets/${encodeURIComponent(id)}/file`;
+  return sendFile(door, url, () => getBlob(url));
 }
 
 /* ═══════════════════ knowledge's console doors (api/knowledge.md §9.2, §9.6, §9.8) ═══════════════════ */
@@ -1149,11 +1181,11 @@ export async function sendDoor<T>(method: Exclude<Method, "GET">, template: stri
 }
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : "");
-const who = (v: unknown): { email: string; name: string } | null => {
+const who = (v: unknown): { sub: string; email: string; name: string } | null => {
   if (!v || typeof v !== "object") return null;
   const o = v as Obj;
   const email = txt(o.email);
-  return email ? { email, name: txt(o.name) } : null;
+  return email ? { sub: txt(o.sub), email, name: txt(o.name) } : null;
 };
 
 export type DatasetVersionState = "draft" | "approved" | "retired";
@@ -1166,10 +1198,11 @@ export interface DatasetVersion {
   state: DatasetVersionState | string;
   sizeBytes: number | null;
   fileName: string;
-  uploadedBy: { email: string; name: string } | null;
+  /** `sub` is the uploader's sign-in subject, the key the service matches the approver against (empty when not recorded). */
+  uploadedBy: { sub: string; email: string; name: string } | null;
   uploadedAt: string | null;
   /** The approver; "migration 0203" for a dataset on record before versions were kept. */
-  approvedBy: { email: string; name: string } | null;
+  approvedBy: { sub: string; email: string; name: string } | null;
   approvedAt: string | null;
   note: string;
 }
@@ -1212,6 +1245,19 @@ export function datasetHistoryOf(body: unknown): DatasetHistory | null {
     latestApproved: typeof o.latest_approved === "number" ? o.latest_approved : null,
   };
 }
+
+/**
+ * Whether a dataset version's uploader is refused as its approver right now: the service decides at approve time with
+ * `second_person_admin` on and `second_person` not off (datasets/versions.py `drafts_wait`). Read from
+ * `GET /api/controls/settings` (permission view); a control the answer does not carry is off, as the service treats it.
+ */
+export const readDraftsWait = () =>
+  readDoor("/api/controls/settings", "/api/controls/settings", (b) => {
+    const rows = (b as { controls?: unknown } | null)?.controls;
+    if (!Array.isArray(rows)) throw new Error("no controls list");
+    const value = (key: string) => (rows.find((r) => (r as Obj)?.key === key) as Obj | undefined)?.value;
+    return value("second_person_admin") === "on" && value("second_person") !== "off";
+  });
 
 /** `POST /api/datasets/{id}/versions/{v}/approve` (permission approve): the version as approved, or the service's refusal. */
 export const approveDatasetVersion = (id: string, version: number, note = "") =>
@@ -1318,3 +1364,1023 @@ export const readWorkloadSearchById = (id: string) =>
       }),
     };
   });
+
+/* ═══════════════════ content withheld from a reader (contracts/16 §8) ═══════════════════ */
+
+const isMarker = (v: unknown): boolean => Boolean(v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && typeof (v as Obj).withheld === "string");
+
+/**
+ * A raw answer with every `{"withheld": "needs replay.read"}` marker replaced by "" before a mapper reads it, and whether
+ * there was one. The shared mappers write a field with `String(v)`, which turns the marker into "[object Object]"; taking
+ * it out first keeps every field text, and the screen says once that content needs the permission.
+ */
+export function withheldOut<T>(body: T): { body: T; withheld: boolean } {
+  let withheld = false;
+  const walk = (v: unknown): unknown => {
+    if (isMarker(v)) {
+      withheld = true;
+      return "";
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Obj).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const out = walk(body) as T;
+  return { body: out, withheld };
+}
+
+const withQuery = (path: string, q: Record<string, string | number | undefined>): string => {
+  const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string | number] => e[1] !== undefined && e[1] !== "").map(([k, v]) => [k, String(v)])).toString();
+  return qs ? `${path}?${qs}` : path;
+};
+
+/** `GET /api/observability/health` (view) as platform health shows it: its figures, and whether a failure's or an alert's content was withheld. */
+export async function readShownHealth(q: { hours?: number; dependencies?: boolean } = {}): Promise<{ health: PlatformHealth; withheld: boolean }> {
+  const { body, withheld } = withheldOut(await getJson(withQuery("/api/observability/health", { hours: q.hours, dependencies: q.dependencies ? 1 : undefined })));
+  return { health: healthOf(body), withheld };
+}
+
+/** `GET /api/evidence` (audit.read) as the evidence page shows it: the pack, and whether firings' detail or gate notes were withheld. */
+export async function readShownEvidence(q: EvidenceQuery): Promise<{ pack: EvidencePack; withheld: boolean; scoped: boolean }> {
+  const { body, withheld } = withheldOut(await getJson(withQuery("/api/evidence", { ...q })));
+  return { pack: evidencePackOf(body), withheld, scoped: scopedOf(body) };
+}
+
+/* ═══════════════════ lists the service filtered by the reader's scopes (contracts/16 §6) ═══════════════════ */
+
+/** Whether a list answer says it was cut to the reader's scopes (`"scoped": true`); absent or anything else is not. */
+export const scopedOf = (body: unknown): boolean => obj(body).scoped === true;
+
+/** `GET /api/knowledge?namespaces=1` (view, scoped): the knowledge stores this person may see, and whether the list was cut. */
+export const readVisibleStores = () =>
+  readDoor("/api/knowledge?namespaces=1", "/api/knowledge?namespaces=1", (b) => {
+    const names = obj(b).namespaces;
+    if (!Array.isArray(names)) throw new Error("no namespaces list");
+    return { namespaces: names.filter((n): n is string => typeof n === "string"), scoped: scopedOf(b) };
+  });
+
+/**
+ * What the knowledge page does when the store it opened answers 404 (a store this person may not see reads as missing):
+ * "none" when the scoped list is empty ("None you can see."), "switch" to the first store they may see when the opened one
+ * is not among them, else "missing" (the 404 is about the store itself).
+ */
+export function afterMissingStore(list: { namespaces: string[]; scoped: boolean }, opened: string): { state: "none" } | { state: "switch"; to: string } | { state: "missing" } {
+  if (list.namespaces.length === 0) return list.scoped ? { state: "none" } : { state: "missing" };
+  return list.namespaces.includes(opened) ? { state: "missing" } : { state: "switch", to: list.namespaces[0] };
+}
+
+/* ═══════════════════ the Entra directory sync (api/directory.md, W3-access-ui-36) ═══════════════════ */
+
+/** Who started a sync round: the chore (`"service"`) or a person. */
+export type DirectoryActor = "service" | { user_id: string; name: string };
+
+/** One sync round (`Run` in api/directory.md). Unknown is null. */
+export interface DirectoryRun {
+  id: number;
+  trigger: "schedule" | "run_now";
+  actor: DirectoryActor;
+  outcome: "running" | "ok" | "failed" | "stopped";
+  counts: { seen: number; created: number; updated: number; disabled: number; flagged: number; skipped: number; conflicts: number };
+  reason: string | null;
+  resync: "first" | "expired" | "mapping" | null;
+  started_at: string | null;
+  finished_at: string | null;
+  throttled_wait_s: number | null;
+}
+
+/** `GET /api/directory/status`: configured or not, the schedule, the last round, when the next is due. Never a secret. */
+export interface DirectoryStatus {
+  configured: boolean;
+  schedule_minutes: number | null;
+  tenant_id: string | null;
+  client_id: string | null;
+  credential: "google-workload-identity" | "secret" | null;
+  reason: string | null;
+  proven_against: string | null;
+  last_run: DirectoryRun | null;
+  last_success_at: string | null;
+  stale: boolean | null;
+  running: boolean;
+  run_requested_at: string | null;
+  next_due_at: string | null;
+  /** The user id of the last platform admin Entra shows leaving, kept active while nobody else can administer (RW-98); else null. */
+  last_admin_kept: string | null;
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
+export function directoryRunOf(v: unknown): DirectoryRun {
+  if (!v || typeof v !== "object") throw new Error("no run");
+  const o = v as Obj;
+  if (typeof o.id !== "number" || typeof o.outcome !== "string") throw new Error("a run without id or outcome");
+  const c = (o.counts ?? {}) as Obj;
+  const actor: DirectoryActor =
+    o.actor && typeof o.actor === "object" ? { user_id: txt((o.actor as Obj).user_id), name: txt((o.actor as Obj).name) } : "service";
+  const result = (o.result ?? {}) as Obj;
+  return {
+    id: o.id,
+    trigger: o.trigger === "run_now" ? "run_now" : "schedule",
+    actor,
+    outcome: o.outcome as DirectoryRun["outcome"],
+    counts: { seen: num(c.seen), created: num(c.created), updated: num(c.updated), disabled: num(c.disabled), flagged: num(c.flagged), skipped: num(c.skipped), conflicts: num(c.conflicts) },
+    reason: strOrNull(o.reason),
+    resync: o.resync === "first" || o.resync === "expired" || o.resync === "mapping" ? o.resync : null,
+    started_at: strOrNull(o.started_at),
+    finished_at: strOrNull(o.finished_at),
+    throttled_wait_s: typeof result.throttled_wait_s === "number" ? result.throttled_wait_s : null,
+  };
+}
+
+export function directoryStatusOf(b: unknown): DirectoryStatus {
+  if (!b || typeof b !== "object" || typeof (b as Obj).configured !== "boolean") throw new Error("no directory status");
+  const o = b as Obj;
+  return {
+    configured: o.configured as boolean,
+    schedule_minutes: typeof o.schedule_minutes === "number" ? o.schedule_minutes : null,
+    tenant_id: strOrNull(o.tenant_id),
+    client_id: strOrNull(o.client_id),
+    credential: o.credential === "secret" || o.credential === "google-workload-identity" ? o.credential : null,
+    reason: strOrNull(o.reason),
+    proven_against: strOrNull(o.proven_against),
+    last_run: o.last_run ? directoryRunOf(o.last_run) : null,
+    last_success_at: strOrNull(o.last_success_at),
+    stale: typeof o.stale === "boolean" ? o.stale : null,
+    running: o.running === true,
+    run_requested_at: strOrNull(o.run_requested_at),
+    next_due_at: strOrNull(o.next_due_at),
+    last_admin_kept: strOrNull(o.last_admin_kept),
+  };
+}
+
+export function readDirectoryStatus(): Promise<Read<DirectoryStatus>> {
+  return readDoor("/api/directory/status", "/api/directory/status", directoryStatusOf);
+}
+
+/** `POST /api/directory/run`: 202 with when the round was asked for; the round itself runs in the chore, not in the request. */
+export function runDirectoryNow(reason: string): Promise<Read<{ run_requested_at: string }>> {
+  return sendDoor("POST", "/api/directory/run", "/api/directory/run", reason.trim() ? { reason: reason.trim() } : {}, (b) => {
+    const at = strOrNull((b as Obj | null)?.run_requested_at);
+    if (!at) throw new Error("no run_requested_at");
+    return { run_requested_at: at };
+  });
+}
+
+/* ═══════════════════ the SSO no-access page (api/sso-oidc.md `GET /api/sso/denied-info`, W3-access-ui-35) ═══════════════════ */
+
+/** What the service says about an app a person was refused entry to. Any signed-in person may read it; no permission. */
+export interface DeniedInfo {
+  app: string;
+  display_name: string | null;
+  /** The app's own address, as registered (https); null when none is registered. */
+  home_url: string | null;
+  /** How to ask for access, as the app's owner wrote it; null when none. */
+  request_access: string | null;
+}
+
+/** Only an absolute http(s) address is a link; anything else (a `javascript:` or relative text) is dropped. */
+export function safeLink(v: unknown): string | null {
+  if (typeof v !== "string" || !v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readDeniedInfo(app: string): Promise<Read<DeniedInfo>> {
+  return readDoor("/api/sso/denied-info", `/api/sso/denied-info?${new URLSearchParams({ app }).toString()}`, (b) => {
+    if (!b || typeof b !== "object") throw new Error("no denied-info answer");
+    const o = b as Obj;
+    return {
+      app: typeof o.app === "string" && o.app ? o.app : app,
+      display_name: strOrNull(o.display_name),
+      home_url: safeLink(o.home_url),
+      request_access: strOrNull(o.request_access),
+    };
+  });
+}
+
+/* ═══════════════════ the directory's administration (api/directory.md routes and shapes; W3-access-ui-37, -38, -39) ═══════════════════ */
+
+/** One mapping row: a scope type filled from an Entra attribute path, its parent type, and whether a change flags a mover. */
+export interface MappingEntry {
+  from: string;
+  parent: string | null;
+  move: boolean;
+}
+
+/** `GET|PUT /api/directory/mapping`. `source` says whether the deployment's ENTRA_SYNC_MAP or a saved copy is in force. */
+export interface DirectoryMapping {
+  mapping: Record<string, MappingEntry>;
+  source: "setting" | "stored";
+  version: number;
+  saved_at: string | null;
+  saved_by: string | null;
+}
+
+function mappingOf(b: unknown): DirectoryMapping {
+  const o = (b ?? {}) as Obj;
+  if (!o.mapping || typeof o.mapping !== "object" || typeof o.version !== "number") throw new Error("no mapping");
+  const mapping: Record<string, MappingEntry> = {};
+  for (const [k, v] of Object.entries(o.mapping as Obj)) {
+    const e = (v ?? {}) as Obj;
+    mapping[k] = { from: txt(e.from), parent: strOrNull(e.parent), move: e.move === true };
+  }
+  return { mapping, source: o.source === "stored" ? "stored" : "setting", version: o.version, saved_at: strOrNull(o.saved_at), saved_by: strOrNull(o.saved_by) };
+}
+
+export function readDirectoryMapping(): Promise<Read<DirectoryMapping>> {
+  return readDoor("/api/directory/mapping", "/api/directory/mapping", mappingOf);
+}
+
+/** The body the service takes: `parent` only when set, `move` always. */
+export function mappingBody(m: Record<string, MappingEntry>): Record<string, { from: string; parent?: string; move: boolean }> {
+  const out: Record<string, { from: string; parent?: string; move: boolean }> = {};
+  for (const [k, e] of Object.entries(m)) out[k] = { from: e.from, ...(e.parent ? { parent: e.parent } : {}), move: e.move };
+  return out;
+}
+
+export function saveDirectoryMapping(m: Record<string, MappingEntry>, expected_version: number, reason: string): Promise<Read<DirectoryMapping>> {
+  const body = { mapping: mappingBody(m), expected_version, ...(reason.trim() ? { reason: reason.trim() } : {}) };
+  return sendDoor("PUT", "/api/directory/mapping", "/api/directory/mapping", body, mappingOf);
+}
+
+/** One attribute in a census: how many users carry a value (null = unknown, never 0), its distinct values and the commonest few. */
+export interface CensusItem {
+  path: string;
+  carrying: number | null;
+  distinct: number | null;
+  mapped_to: string | null;
+  top: { value: string; count: number }[] | null;
+}
+
+export interface DirectoryCensus {
+  source: "mirror" | "sample";
+  users: number | null;
+  items: CensusItem[];
+}
+
+const intOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+function censusOf(b: unknown): DirectoryCensus {
+  const o = (b ?? {}) as Obj;
+  if (!Array.isArray(o.items)) throw new Error("no census");
+  return {
+    source: o.source === "sample" ? "sample" : "mirror",
+    users: intOrNull(o.users),
+    items: (o.items as Obj[]).map((i) => ({
+      path: txt(i.path),
+      carrying: intOrNull(i.carrying),
+      distinct: intOrNull(i.distinct),
+      mapped_to: strOrNull(i.mapped_to),
+      top: Array.isArray(i.top) ? (i.top as Obj[]).map((t) => ({ value: txt(t.value), count: num(t.count) })) : null,
+    })),
+  };
+}
+
+/** `GET /api/directory/attributes`: the census over the users Saros already mirrors. */
+export function readDirectoryCensus(): Promise<Read<DirectoryCensus>> {
+  return readDoor("/api/directory/attributes", "/api/directory/attributes", censusOf);
+}
+
+/** `POST /api/directory/attributes/sample`: a live sample of 50 users from Graph, read with a mapping to try. */
+export function sampleDirectoryCensus(m?: Record<string, MappingEntry>): Promise<Read<DirectoryCensus>> {
+  return sendDoor("POST", "/api/directory/attributes/sample", "/api/directory/attributes/sample", m ? { mapping: mappingBody(m) } : {}, censusOf);
+}
+
+/** One person the sync flagged (`Move`): what moved, before and after, and the live grants a reviewer should look at. */
+export interface DirectoryMove {
+  id: number;
+  person: { user_id: string; name: string };
+  attribute: string;
+  before: string | null;
+  after: string | null;
+  kind: "move" | "leaver" | "active_again";
+  seen_at: string | null;
+  state: "open" | "cleared";
+  user_state: string | null;
+  live_grants: string[];
+}
+
+function moveOf(v: unknown): DirectoryMove {
+  const o = (v ?? {}) as Obj;
+  const p = (o.person ?? {}) as Obj;
+  if (typeof o.id !== "number" || !txt(p.user_id)) throw new Error("a move without id or person");
+  return {
+    id: o.id,
+    person: { user_id: txt(p.user_id), name: txt(p.name) },
+    attribute: txt(o.attribute),
+    before: strOrNull(o.before),
+    after: strOrNull(o.after),
+    kind: o.kind === "leaver" || o.kind === "active_again" ? o.kind : "move",
+    seen_at: strOrNull(o.seen_at),
+    state: o.state === "cleared" ? "cleared" : "open",
+    user_state: strOrNull(o.user_state),
+    live_grants: Array.isArray(o.live_grants) ? (o.live_grants as unknown[]).map(txt).filter(Boolean) : [],
+  };
+}
+
+export function readDirectoryMoves(state: "open" | "cleared"): Promise<Read<{ items: DirectoryMove[]; next: string | null }>> {
+  return readDoor("/api/directory/moves", `/api/directory/moves?state=${state}`, (b) => {
+    const o = (b ?? {}) as Obj;
+    if (!Array.isArray(o.items)) throw new Error("no moves list");
+    return { items: (o.items as unknown[]).map(moveOf), next: strOrNull(o.next) };
+  });
+}
+
+/** `Preview` of the scope-value import: what applying would create or move. It writes nothing. */
+export interface ImportPreview {
+  id: string;
+  digest: string;
+  open: boolean;
+  expires_at: string | null;
+  users: number | null;
+  types_new: string[];
+  values_new: { type: string; value: string; ref: string; count: number; parent: string | null }[];
+  ambiguous: { type: string; value: string; ref: string; count: number; parent_type: string; candidates: Record<string, number> }[];
+  not_importable: { type: string; text: string; count: number; reason: string }[];
+  moves: { type: string; value: string; ref: string; from: string | null; to: string | null; count: number }[];
+  not_seen_in_entra: { type: string; value: string }[];
+}
+
+function previewOf(b: unknown): ImportPreview {
+  const o = (b ?? {}) as Obj;
+  if (!txt(o.id) || !txt(o.digest)) throw new Error("no preview");
+  const list = (v: unknown): Obj[] => (Array.isArray(v) ? (v as Obj[]) : []);
+  return {
+    id: txt(o.id),
+    digest: txt(o.digest),
+    open: o.open === true,
+    expires_at: strOrNull(o.expires_at),
+    users: intOrNull(o.users),
+    types_new: list(o.types_new).map((t) => txt(t)),
+    values_new: list(o.values_new).map((v) => ({ type: txt(v.type), value: txt(v.value), ref: txt(v.ref), count: num(v.count), parent: strOrNull(v.parent) })),
+    ambiguous: list(o.ambiguous).map((v) => ({
+      type: txt(v.type),
+      value: txt(v.value),
+      ref: txt(v.ref),
+      count: num(v.count),
+      parent_type: txt(v.parent_type),
+      candidates: Object.fromEntries(Object.entries((v.candidates ?? {}) as Obj).map(([k, n]) => [k, num(n)])),
+    })),
+    not_importable: list(o.not_importable).map((v) => ({ type: txt(v.type), text: txt(v.text), count: num(v.count), reason: txt(v.reason) })),
+    moves: list(o.moves).map((v) => ({ type: txt(v.type), value: txt(v.value), ref: txt(v.ref), from: strOrNull(v.from), to: strOrNull(v.to), count: num(v.count) })),
+    not_seen_in_entra: list(o.not_seen_in_entra).map((v) => ({ type: txt(v.type), value: txt(v.value) })),
+  };
+}
+
+export function previewDirectoryImport(): Promise<Read<ImportPreview>> {
+  return sendDoor("POST", "/api/directory/import/preview", "/api/directory/import/preview", {}, previewOf);
+}
+
+export interface ImportChoices {
+  parents: Record<string, string>;
+  keys: Record<string, string>;
+  moves: string[];
+}
+
+export interface ImportApplied {
+  types_created: string[];
+  created: string[];
+  moved: string[];
+  left_out: { ref: string; reason: string }[];
+}
+
+/** `POST /api/directory/import/apply` against the preview's digest; only the chosen moves move, and nothing is ever deleted. */
+export function applyDirectoryImport(p: ImportPreview, choices: ImportChoices, reason: string): Promise<Read<ImportApplied>> {
+  const body = {
+    preview_id: p.id,
+    expected_digest: p.digest,
+    choices: {
+      ...(Object.keys(choices.parents).length ? { parents: choices.parents } : {}),
+      ...(Object.keys(choices.keys).length ? { keys: choices.keys } : {}),
+      ...(choices.moves.length ? { moves: choices.moves } : {}),
+    },
+    ...(reason.trim() ? { reason: reason.trim() } : {}),
+  };
+  return sendDoor("POST", "/api/directory/import/apply", "/api/directory/import/apply", body, (b) => {
+    const o = (b ?? {}) as Obj;
+    if (!Array.isArray(o.created)) throw new Error("no apply answer");
+    const strs = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).map(txt) : []);
+    return {
+      types_created: strs(o.types_created),
+      created: strs(o.created),
+      moved: strs(o.moved),
+      left_out: Array.isArray(o.left_out) ? (o.left_out as Obj[]).map((x) => ({ ref: txt(x.ref), reason: txt(x.reason) })) : [],
+    };
+  });
+}
+
+/** One line of Check connection, as both checks answer it (directory: `{name, ok, said, fix}`; sign-in: the same fields). */
+export interface CheckLine {
+  name: string;
+  ok: boolean;
+  said: string;
+  fix: string | null;
+}
+
+export function checkLinesOf(v: unknown): CheckLine[] {
+  if (!Array.isArray(v)) throw new Error("no check lines");
+  return (v as Obj[]).map((l) => ({ name: txt(l.name), ok: l.ok === true, said: txt(l.said), fix: strOrNull(l.fix) }));
+}
+
+/** `POST /api/directory/check`: settings, credential, Graph permission and clock, each with what to fix. */
+export function checkDirectory(): Promise<Read<{ ok: boolean; lines: CheckLine[] }>> {
+  return sendDoor("POST", "/api/directory/check", "/api/directory/check", {}, (b) => {
+    const o = (b ?? {}) as Obj;
+    return { ok: o.ok === true, lines: checkLinesOf(o.checks) };
+  });
+}
+
+/* ═══════════════════ IAM -> Apps: single sign-on for the use-case apps (api/sso-oidc.md §2, §4; api/sso-saml.md §5) ═══════════════════ */
+
+/** What the app's team pastes into its OpenID Connect library, as the service built it from its own settings (never the browser's address). */
+export interface ForTheAppTeam {
+  discovery_url: string;
+  issuer: string;
+  client_id: string;
+  auth_method: string;
+  redirect_uris: string[];
+  post_logout_redirect_uris: string[];
+  scopes: string;
+  pkce: string;
+}
+
+/** An OIDC client as the administration answers it: never the secret nor its hash (`secret_set` says whether one exists). */
+export interface SsoClient {
+  client_id: string;
+  app: string;
+  name: string;
+  kind: "confidential" | "public";
+  auth_method: "client_secret_basic" | "client_secret_post" | "private_key_jwt" | "none";
+  redirect_uris: string[];
+  post_logout_redirect_uris: string[];
+  backchannel_logout_uri: string | null;
+  home_url: string | null;
+  request_access: string | null;
+  jwks_uri: string | null;
+  secret_set: boolean;
+  state: "active" | "pending" | "retired";
+  version: number;
+  change_id: string | null;
+  last_sign_in_at: string | null;
+  for_the_app_team: ForTheAppTeam | null;
+  /** The service's sentence when SSO is not configured (no issuer): the values for the app team cannot be built yet. */
+  not_configured: string | null;
+}
+
+const strs = (v: unknown): string[] => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === "string") : []);
+
+/** A client from an answer. Any `client_secret` in the answer is never copied into it (see `ssoWriteOf`). */
+export function ssoClientOf(v: unknown): SsoClient {
+  const o = (v ?? {}) as Obj;
+  if (!txt(o.client_id)) throw new Error("a client without client_id");
+  const t = o.for_the_app_team && typeof o.for_the_app_team === "object" ? (o.for_the_app_team as Obj) : null;
+  return {
+    client_id: txt(o.client_id),
+    app: txt(o.app),
+    name: txt(o.name),
+    kind: o.kind === "public" ? "public" : "confidential",
+    auth_method: (["client_secret_basic", "client_secret_post", "private_key_jwt", "none"].includes(txt(o.auth_method)) ? txt(o.auth_method) : "none") as SsoClient["auth_method"],
+    redirect_uris: strs(o.redirect_uris),
+    post_logout_redirect_uris: strs(o.post_logout_redirect_uris),
+    backchannel_logout_uri: strOrNull(o.backchannel_logout_uri),
+    home_url: strOrNull(o.home_url),
+    request_access: strOrNull(o.request_access),
+    jwks_uri: strOrNull(o.jwks_uri),
+    secret_set: o.secret_set === true,
+    state: o.state === "pending" || o.state === "retired" ? o.state : "active",
+    version: num(o.version),
+    change_id: strOrNull(o.change_id),
+    last_sign_in_at: strOrNull(o.last_sign_in_at),
+    for_the_app_team: t
+      ? {
+          discovery_url: txt(t.discovery_url),
+          issuer: txt(t.issuer),
+          client_id: txt(t.client_id),
+          auth_method: txt(t.auth_method),
+          redirect_uris: strs(t.redirect_uris),
+          post_logout_redirect_uris: strs(t.post_logout_redirect_uris),
+          scopes: txt(t.scopes),
+          pkce: txt(t.pkce),
+        }
+      : null,
+    not_configured: strOrNull(o.not_configured),
+  };
+}
+
+/**
+ * The outcome of a client write: the client (without any secret), the secret apart from it when this answer is the one time it
+ * is shown (create, rotate), and the second-person request when the change waits.
+ */
+export interface SsoWrite {
+  client: SsoClient;
+  secret: string | null;
+  waiting: { id: string; summary: string } | null;
+}
+
+export function ssoWriteOf(b: unknown): SsoWrite {
+  const o = (b ?? {}) as Obj;
+  const change = o.change && typeof o.change === "object" ? (o.change as Obj) : null;
+  const raw = (change ? o.client : o) as Obj;
+  return {
+    client: ssoClientOf(raw),
+    secret: typeof raw?.client_secret === "string" && raw.client_secret ? raw.client_secret : null,
+    waiting: change ? { id: txt(change.id ?? change.request_id), summary: txt(change.summary) || "Waiting for a second person" } : null,
+  };
+}
+
+const ssoBase = (app: string) => `/api/authz/apps/${encodeURIComponent(app)}/sso-clients`;
+
+export function readSsoClients(app: string, retired = false): Promise<Read<{ items: SsoClient[]; status_line: string | null }>> {
+  return readDoor("/api/authz/apps/{app}/sso-clients", ssoBase(app) + (retired ? "?retired=1" : ""), (b) => {
+    const o = (b ?? {}) as Obj;
+    if (!Array.isArray(o.items)) throw new Error("no clients list");
+    return { items: (o.items as unknown[]).map(ssoClientOf), status_line: strOrNull(o.status_line) };
+  });
+}
+
+/** The fields an administrator fills in to register a client (api/sso-oidc.md §4). */
+export interface SsoClientForm {
+  name: string;
+  kind: "confidential" | "public";
+  auth_method: SsoClient["auth_method"];
+  redirect_uris: string[];
+  post_logout_redirect_uris: string[];
+  backchannel_logout_uri: string;
+  home_url: string;
+  request_access: string;
+  jwks_uri: string;
+}
+
+/** The body the service takes: empty optional fields left out, address lists without blank lines. */
+export function ssoClientBody(f: SsoClientForm, reason = ""): Record<string, unknown> {
+  const lines = (v: string[]) => v.map((x) => x.trim()).filter(Boolean);
+  return {
+    name: f.name.trim(),
+    kind: f.kind,
+    auth_method: f.kind === "public" ? "none" : f.auth_method,
+    redirect_uris: lines(f.redirect_uris),
+    ...(lines(f.post_logout_redirect_uris).length ? { post_logout_redirect_uris: lines(f.post_logout_redirect_uris) } : {}),
+    ...(f.backchannel_logout_uri.trim() ? { backchannel_logout_uri: f.backchannel_logout_uri.trim() } : {}),
+    ...(f.home_url.trim() ? { home_url: f.home_url.trim() } : {}),
+    ...(f.request_access.trim() ? { request_access: f.request_access.trim() } : {}),
+    ...(f.kind === "confidential" && f.auth_method === "private_key_jwt" && f.jwks_uri.trim() ? { jwks_uri: f.jwks_uri.trim() } : {}),
+    ...(reason.trim() ? { reason: reason.trim() } : {}),
+  };
+}
+
+/** One problem the service found, with the sentence create would answer. */
+export interface SsoProblem {
+  field: string;
+  index: number | null;
+  sentence: string;
+}
+
+/** `POST .../sso-clients/validate`: the service's own checks, writing nothing (inline validation never re-implements its rules). */
+export function validateSsoClient(app: string, f: SsoClientForm): Promise<Read<{ ok: boolean; problems: SsoProblem[] }>> {
+  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/validate", ssoBase(app) + "/validate", ssoClientBody(f), (b) => {
+    const o = (b ?? {}) as Obj;
+    const problems = Array.isArray(o.problems) ? (o.problems as Obj[]).map((p) => ({ field: txt(p.field), index: typeof p.index === "number" ? p.index : null, sentence: txt(p.sentence) })) : [];
+    return { ok: o.ok === true, problems };
+  });
+}
+
+export function createSsoClient(app: string, f: SsoClientForm, reason: string): Promise<Read<SsoWrite>> {
+  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients", ssoBase(app), ssoClientBody(f, reason), ssoWriteOf);
+}
+
+export function patchSsoClient(app: string, c: SsoClient, patch: Partial<Pick<SsoClientForm, "name" | "redirect_uris" | "post_logout_redirect_uris" | "backchannel_logout_uri" | "home_url" | "request_access" | "jwks_uri">>, reason: string): Promise<Read<SsoWrite>> {
+  const body = { ...patch, expected_version: c.version, ...(reason.trim() ? { reason: reason.trim() } : {}) };
+  return sendDoor("PATCH", "/api/authz/apps/{app}/sso-clients/{client_id}", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}`, body, ssoWriteOf);
+}
+
+export function retireSsoClient(app: string, c: SsoClient, reason: string): Promise<Read<SsoClient>> {
+  const q = new URLSearchParams({ expected_version: String(c.version), reason: reason.trim() });
+  return sendDoor("DELETE", "/api/authz/apps/{app}/sso-clients/{client_id}", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}?${q.toString()}`, undefined, ssoClientOf);
+}
+
+/** `POST .../rotate-secret`: the new secret, shown once; the old one stops at once. */
+export function rotateSsoSecret(app: string, c: SsoClient, reason: string): Promise<Read<SsoWrite>> {
+  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}/rotate-secret`, reason.trim() ? { reason: reason.trim() } : {}, ssoWriteOf);
+}
+
+/** A SAML service provider as the administration answers it (api/sso-saml.md §5). `name_id_format` on the wire is `persistent` or `email`. */
+export interface SamlSp {
+  app: string;
+  entity_id: string;
+  acs_urls: string[];
+  sp_cert: string | null;
+  cert_subject: string | null;
+  cert_expires_at: string | null;
+  name_id_format: "persistent" | "email";
+  slo_url: string | null;
+  metadata_url: string | null;
+  retired_at: string | null;
+}
+
+export function samlSpOf(v: unknown): SamlSp {
+  const o = (v ?? {}) as Obj;
+  if (!txt(o.entity_id)) throw new Error("an SP without entity_id");
+  return {
+    app: txt(o.app),
+    entity_id: txt(o.entity_id),
+    acs_urls: strs(o.acs_urls),
+    sp_cert: strOrNull(o.sp_cert),
+    cert_subject: strOrNull(o.cert_subject),
+    cert_expires_at: strOrNull(o.cert_expires_at),
+    name_id_format: o.name_id_format === "email" ? "email" : "persistent",
+    slo_url: strOrNull(o.slo_url),
+    metadata_url: strOrNull(o.metadata_url),
+    retired_at: strOrNull(o.retired_at),
+  };
+}
+
+const samlBase = (app: string) => `/api/authz/apps/${encodeURIComponent(app)}/saml-sp`;
+
+/** The app's SP; null when none is registered (the service's 404 for this app, which is an answer, not "not available"). */
+export async function readSamlSp(app: string): Promise<Read<SamlSp | null>> {
+  const r = await readDoor("/api/authz/apps/{app}/saml-sp", samlBase(app), samlSpOf);
+  if (r.state === "error" && r.status === 404 && r.body && /no SAML service provider/.test(txt((r.body as Obj).error))) return { state: "ok", data: null };
+  return r;
+}
+
+export interface SamlSpForm {
+  entity_id: string;
+  acs_urls: string[];
+  sp_cert: string;
+  name_id_format: "persistent" | "email";
+  slo_url: string;
+}
+
+export function samlSpBody(f: SamlSpForm): Record<string, unknown> {
+  const acs = f.acs_urls.map((x) => x.trim()).filter(Boolean);
+  return {
+    entity_id: f.entity_id.trim(),
+    acs_urls: acs,
+    ...(f.sp_cert.trim() ? { sp_cert: f.sp_cert.trim() } : {}),
+    name_id_format: f.name_id_format,
+    ...(f.slo_url.trim() ? { slo_url: f.slo_url.trim() } : {}),
+  };
+}
+
+/** `PUT .../saml-sp` (replaces; 201 created, 200 changed, 202 waiting for a second person). */
+export function putSamlSp(app: string, f: SamlSpForm): Promise<Read<{ sp: SamlSp | null; waiting: { id: string; summary: string } | null }>> {
+  return sendDoor("PUT", "/api/authz/apps/{app}/saml-sp", samlBase(app), samlSpBody(f), (b) => {
+    const o = (b ?? {}) as Obj;
+    if (o.change && typeof o.change === "object") return { sp: null, waiting: { id: txt((o.change as Obj).request_id), summary: txt(o.summary) || "Waiting for a second person" } };
+    return { sp: samlSpOf(o), waiting: null };
+  });
+}
+
+export function retireSamlSp(app: string): Promise<Read<{ waiting: { id: string; summary: string } | null }>> {
+  return sendDoor("DELETE", "/api/authz/apps/{app}/saml-sp", samlBase(app), undefined, (b) => {
+    const o = (b ?? {}) as Obj;
+    return { waiting: o.change && typeof o.change === "object" ? { id: txt((o.change as Obj).request_id), summary: txt(o.summary) || "Waiting for a second person" } : null };
+  });
+}
+
+/** The IdP metadata as a file, through the console's own backend (`GET .../saml-sp/metadata`, attachment). */
+export function downloadSamlMetadata(app: string): Promise<Read<Download>> {
+  const door: AuthzDoor = { method: "GET", path: "/api/authz/apps/{app}/saml-sp/metadata" };
+  const url = samlBase(app) + "/metadata";
+  return sendFile(door, url, () => getBlob(url));
+}
+
+/** The app's one-page integration sheet: OIDC (`GET .../integration-sheet`) or SAML (`GET .../saml-sp/sheet`), as the service wrote it. */
+export function downloadIntegrationSheet(app: string, which: "oidc" | "saml", format: "markdown" | "html" = "markdown"): Promise<Read<Download>> {
+  const door: AuthzDoor = which === "oidc" ? { method: "GET", path: "/api/authz/apps/{app}/integration-sheet" } : { method: "GET", path: "/api/authz/apps/{app}/saml-sp/sheet" };
+  const url = which === "oidc" ? `/api/authz/apps/${encodeURIComponent(app)}/integration-sheet${format === "html" ? "?format=html" : ""}` : samlBase(app) + "/sheet";
+  return sendFile(door, url, () => getBlob(url));
+}
+
+/* ═══════════════════ IAM -> Sign-in: Saros's own Entra sign-in (addenda/sso-broker.md §9, §10; authz session routes) ═══════════════════ */
+
+/** A stored sign-in configuration. The client secret is never answered: only whether one is stored. */
+export interface SignInConfig {
+  id: string;
+  state: string;
+  tenant_id: string;
+  client_id: string;
+  issuer: string;
+  credential: "secret" | "google-workload-identity" | string;
+  secret_set: boolean;
+  /**
+   * The service's own record (a draft only): whether a test sign-in of this exact draft by the person asking passed. Null or absent
+   * when the service does not say (W3-access-ui-V2-04, patch request to authz); the page then goes by the test it started itself.
+   */
+  tested_by_you?: boolean | null;
+}
+
+export interface SignInPermission {
+  api: string;
+  permission: string;
+  type: string;
+  consent: string;
+  why: string;
+}
+
+/** The values to add in Entra, computed by the service from its own settings (never the browser's address). */
+export interface SignInPaste {
+  redirect_uri: string;
+  logout_url: string;
+  permissions: SignInPermission[];
+  federated_credential: { issuer: string; subject: string; audience: string } | null;
+}
+
+export interface SignInStatus {
+  path: string;
+  active: SignInConfig | null;
+  draft: SignInConfig | null;
+  previous: SignInConfig | null;
+  environment: { on: boolean; source: string };
+  locked: Record<string, { value: string; source: string; setting: string }>;
+  paste: SignInPaste;
+  recovery: string;
+  recovery_available: boolean;
+  proven: string;
+}
+
+const signInConfigOf = (v: unknown): SignInConfig | null => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Obj;
+  if (typeof o.id !== "string") throw new Error("a sign-in configuration has no id");
+  return {
+    id: o.id,
+    state: txt(o.state),
+    tenant_id: txt(o.tenant_id),
+    client_id: txt(o.client_id),
+    issuer: txt(o.issuer),
+    credential: txt(o.credential),
+    secret_set: o.secret_set === true,
+    tested_by_you: typeof o.tested_by_you === "boolean" ? o.tested_by_you : null,
+  };
+};
+
+export function signInPasteOf(v: unknown): SignInPaste {
+  const o = (v ?? {}) as Obj;
+  const fed = o.federated_credential && typeof o.federated_credential === "object" ? (o.federated_credential as Obj) : null;
+  return {
+    redirect_uri: txt(o.redirect_uri),
+    logout_url: txt(o.logout_url),
+    permissions: Array.isArray(o.permissions) ? (o.permissions as Obj[]).map((p) => ({ api: txt(p.api), permission: txt(p.permission), type: txt(p.type), consent: txt(p.consent), why: txt(p.why) })) : [],
+    federated_credential: fed ? { issuer: txt(fed.issuer), subject: txt(fed.subject), audience: txt(fed.audience) } : null,
+  };
+}
+
+export function signInStatusOf(b: unknown): SignInStatus {
+  const o = (b ?? {}) as Obj;
+  if (!o.paste || typeof o.paste !== "object") throw new Error("no values to paste");
+  const env = (o.environment ?? {}) as Obj;
+  const locked: SignInStatus["locked"] = {};
+  for (const [k, v] of Object.entries((o.locked ?? {}) as Record<string, Obj>)) locked[k] = { value: txt(v?.value), source: txt(v?.source), setting: txt(v?.setting) };
+  return {
+    path: txt(o.path),
+    active: signInConfigOf(o.active),
+    draft: signInConfigOf(o.draft),
+    previous: signInConfigOf(o.previous),
+    environment: { on: env.on === true, source: txt(env.source) },
+    locked,
+    paste: signInPasteOf(o.paste),
+    recovery: txt(o.recovery),
+    recovery_available: o.recovery_available === true,
+    proven: txt(o.proven),
+  };
+}
+
+/** `GET /api/auth/signin` (identity): the active, draft and previous configurations, the locked fields and the values to paste. */
+export function readSignIn(): Promise<Read<SignInStatus>> {
+  return readDoor("/api/auth/signin", "/api/auth/signin", signInStatusOf);
+}
+
+export interface SignInForm {
+  tenant_id: string;
+  client_id: string;
+  credential: "secret" | "google-workload-identity";
+  client_secret: string;
+}
+
+/**
+ * The draft's body. A locked client id is sent as the deployment sets it (the service takes its own value and refuses another
+ * with 409 `locked`); the secret only with a secret credential and when typed.
+ */
+export function signInDraftBody(f: SignInForm, locked: SignInStatus["locked"]): Record<string, string> {
+  const body: Record<string, string> = { tenant_id: f.tenant_id.trim(), client_id: locked.client_id ? locked.client_id.value : f.client_id.trim(), credential: f.credential };
+  if (f.credential === "secret" && f.client_secret) body.client_secret = f.client_secret;
+  return body;
+}
+
+/** `POST /api/auth/signin/draft` (iam): 201 `{draft, paste}`; 400 names its `field`; 409 `locked`. */
+export function saveSignInDraft(f: SignInForm, locked: SignInStatus["locked"]): Promise<Read<{ draft: SignInConfig; paste: SignInPaste }>> {
+  return sendDoor("POST", "/api/auth/signin/draft", "/api/auth/signin/draft", signInDraftBody(f, locked), (b) => {
+    const o = (b ?? {}) as Obj;
+    const draft = signInConfigOf(o.draft);
+    if (!draft) throw new Error("no draft");
+    return { draft, paste: signInPasteOf(o.paste) };
+  });
+}
+
+export type SignInActivated = { kind: "active"; active: SignInConfig } | { kind: "pending"; request_id: string; reason: string };
+
+/** `POST /api/auth/signin/draft/{id}/activate` (iam): 200 the new state; 202 waits for a second administrator; 409 `not_tested` and others. */
+export function activateSignIn(id: string): Promise<Read<SignInActivated>> {
+  return sendDoor("POST", "/api/auth/signin/draft/{id}/activate", `/api/auth/signin/draft/${encodeURIComponent(id)}/activate`, {}, (b) => {
+    const o = (b ?? {}) as Obj;
+    if (o.pending === true) return { kind: "pending", request_id: txt(o.request_id), reason: txt(o.reason) };
+    const active = signInConfigOf(o.active);
+    if (!active) throw new Error("no active configuration");
+    return { kind: "active", active };
+  });
+}
+
+/** `POST /api/auth/signin/revert` (iam): back to the previous configuration; 409 `nothing_to_revert`. */
+export function revertSignIn(): Promise<Read<SignInConfig>> {
+  return sendDoor("POST", "/api/auth/signin/revert", "/api/auth/signin/revert", {}, (b) => {
+    const active = signInConfigOf(((b ?? {}) as Obj).active);
+    if (!active) throw new Error("no active configuration");
+    return active;
+  });
+}
+
+/** `GET /api/auth/signin/check?config=active|draft` (iam, people only): discovery, credential, Graph permission, clock, redirect URI. */
+export function checkSignIn(config: "active" | "draft"): Promise<Read<{ ok: boolean; lines: CheckLine[]; proven: string }>> {
+  return readDoor("/api/auth/signin/check", `/api/auth/signin/check?config=${config}`, (b) => {
+    const o = (b ?? {}) as Obj;
+    if (!Array.isArray(o.lines)) throw new Error("no check lines");
+    return { ok: o.ok === true, lines: (o.lines as Obj[]).map((l) => ({ name: txt(l.name), ok: l.ok === true, said: txt(l.message), fix: strOrNull(l.fix) })), proven: txt(o.proven) };
+  });
+}
+
+/** The test sign-in for a draft, opened in a window; on success the service sends that window to `/iam/sign-in?tested=ok`. */
+export const signInTestPath = (draftId: string): string => `/api/auth/login?test=${encodeURIComponent(draftId)}`;
+/** The recovery sign-in with the deployment's own settings, for the administrators the deployment names. */
+export const SIGNIN_RECOVERY_PATH = "/api/auth/login?bootstrap=1&next=%2Fiam%2Fsign-in";
+
+/* ═══════════════════ Bill of materials over the register (W3-access-ui-21; api/workloads.md §10.13, workloads' inventory doors) ═══════════════════ */
+
+/** A row of `GET /api/workloads/register`, as the BOM pick needs it. */
+export interface RegisteredWorkload {
+  id: string;
+  kind: string;
+  name: string;
+  state: string;
+}
+
+export interface WorkloadBomModel {
+  model: string;
+  /** Whether the deployment offers it; null when the answer does not say. */
+  offered: boolean | null;
+  endpoint: string;
+  cleared_for: string[];
+}
+
+export interface WorkloadBomTool {
+  name: string;
+  server: string;
+  risk: string;
+  registered: boolean | null;
+}
+
+export interface WorkloadBomServer {
+  id: string;
+  label: string;
+  builtin: boolean;
+  registered: boolean | null;
+  status: string;
+  url: string;
+  version: string;
+  /** The pinned tool-list digest; empty for a built-in server, which has no list to pin. */
+  tool_list_digest: string;
+  pinned_at: string | null;
+  tools: string[];
+}
+
+/** `GET /api/workloads/register/{id}/bom`: one approved version of a registered agent or application. */
+export interface WorkloadBom {
+  workload: string;
+  kind: string;
+  name: string;
+  owner: string | null;
+  team: string | null;
+  version: number | null;
+  digest: string;
+  approved_at: string | null;
+  approved_by: string | null;
+  data_class: string | null;
+  models: WorkloadBomModel[];
+  tools: WorkloadBomTool[];
+  servers: WorkloadBomServer[];
+  knowledge: string[];
+  prompt_digest: string | null;
+  documents: unknown[];
+  digests: Record<string, unknown>;
+  not_built: string[];
+}
+
+/** One connected source of a workload: `live` is read as it stands when used, `file` is a copy taken once. */
+export interface ConnectedSource {
+  kind: string;
+  id: string;
+  name: string;
+  store: string | null;
+  where: string | null;
+  mode: string;
+  why: string;
+}
+
+export interface WorkloadSources {
+  sources: ConnectedSource[];
+  counts: { live: number; file: number };
+}
+
+const count = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+
+export function registeredWorkloadOf(v: unknown): RegisteredWorkload {
+  const o = obj(v);
+  return { id: need(o, "workload", "id"), kind: str(o.kind) ?? "unknown", name: str(o.name) ?? need(o, "workload", "id"), state: str(o.state) ?? "unknown" };
+}
+
+export function workloadBomOf(b: unknown): WorkloadBom {
+  const o = obj(b);
+  const workload = need(o, "bill of materials", "workload");
+  return {
+    workload,
+    kind: str(o.kind) ?? "unknown",
+    name: str(o.name) ?? workload,
+    owner: str(o.owner),
+    team: str(o.team),
+    version: typeof o.version === "number" ? o.version : null,
+    digest: need(o, "bill of materials", "digest"),
+    approved_at: str(o.approved_at),
+    approved_by: str(o.approved_by),
+    data_class: str(o.data_class),
+    models: rows(o, "models").map((m) => {
+      const r = obj(m);
+      return { model: need(r, "model", "model"), offered: bool(r.offered), endpoint: str(r.endpoint) ?? "", cleared_for: strings(r.cleared_for) };
+    }),
+    tools: rows(o, "tools").map((t) => {
+      const r = obj(t);
+      return { name: need(r, "tool", "name"), server: str(r.server) ?? "", risk: str(r.risk) ?? "", registered: bool(r.registered) };
+    }),
+    servers: rows(o, "servers").map((s) => {
+      const r = obj(s);
+      return {
+        id: need(r, "server", "id"),
+        label: str(r.label) ?? need(r, "server", "id"),
+        builtin: r.builtin === true,
+        registered: bool(r.registered),
+        status: str(r.status) ?? "unknown",
+        url: str(r.url) ?? "",
+        version: str(r.version) ?? "",
+        tool_list_digest: str(r.tool_list_digest) ?? "",
+        pinned_at: str(r.pinned_at),
+        tools: strings(r.tools),
+      };
+    }),
+    knowledge: strings(o.knowledge),
+    prompt_digest: str(o.prompt_digest),
+    documents: Array.isArray(o.documents) ? o.documents : [],
+    digests: obj(o.digests),
+    not_built: strings(o.not_built),
+  };
+}
+
+export function workloadSourcesOf(b: unknown): WorkloadSources {
+  const o = obj(b);
+  const c = obj(o.counts);
+  return {
+    sources: rows(o, "sources").map((s) => {
+      const r = obj(s);
+      return { kind: str(r.kind) ?? "unknown", id: need(r, "source", "id"), name: str(r.name) ?? need(r, "source", "id"), store: str(r.store), where: str(r.where), mode: str(r.mode) ?? "unknown", why: str(r.why) ?? "" };
+    }),
+    counts: { live: count(c.live), file: count(c.file) },
+  };
+}
+
+const registerBase = (id: string) => `/api/workloads/register/${encodeURIComponent(id)}`;
+const versionQuery = (version?: number) => (version === undefined ? "" : `version=${version}`);
+
+/** `GET /api/workloads/register`: every workload the caller may see, for the BOM pick. */
+export const readRegister = () => readDoor("/api/workloads/register", "/api/workloads/register", (b) => rows(b, "workloads").map(registeredWorkloadOf));
+
+/** `GET /api/workloads/register/{id}/bom` (`?version=`, the newest approved by default). A declared workload answers its 404 sentence. */
+export const readWorkloadBom = (id: string, version?: number) =>
+  readDoor("/api/workloads/register/{id}/bom", `${registerBase(id)}/bom${version === undefined ? "" : `?${versionQuery(version)}`}`, workloadBomOf);
+
+/** `GET /api/workloads/register/{id}/sources`: the workload's connected sources, each live or file. */
+export const readWorkloadSources = (id: string) => readDoor("/api/workloads/register/{id}/sources", `${registerBase(id)}/sources`, workloadSourcesOf);
+
+/** The same bill of materials as a CycloneDX 1.6 JSON document, through `getBlob` on the console's own backend path. */
+export function downloadWorkloadCycloneDx(id: string, version?: number): Promise<Read<Download>> {
+  const url = `${registerBase(id)}/bom?format=cyclonedx${version === undefined ? "" : `&${versionQuery(version)}`}`;
+  return sendFile({ method: "GET", path: "/api/workloads/register/{id}/bom?format=cyclonedx" }, url, () => getBlob(url));
+}
+
+/**
+ * `GET /api/agents/{agent}/bom` (inventory.py): a saved agent's bill of materials, for the saved agent's own BOM tab. Read through
+ * readDoor, so the router's 404 reads not available (W3-access-ui-V1-05) instead of an error.
+ */
+export const readSavedAgentBom = <T,>(agent: string, version: number | undefined, map: (b: unknown) => T) =>
+  readDoor("/api/agents/{agent}/bom", `/api/agents/${encodeURIComponent(agent)}/bom${version === undefined ? "" : `?${versionQuery(version)}`}`, map);

@@ -34,8 +34,8 @@ describe("the navigation map", () => {
   });
 
   it("does not take a path for its prefix", () => {
-    expect(label("/agents")).toBe("outside › Agents (retired)");
-    expect(label("/agent")).toBe("outside › Agent configuration (retired)");
+    expect(label("/evals")).toBe("outside › Quality");
+    expect(label("/evalsx")).toBe("none");
     expect(label("/accessibility")).toBe("none");
   });
 
@@ -62,8 +62,9 @@ describe("the navigation map", () => {
     expect(configurationTab(new URLSearchParams("tab=tools"), "#peers")).toBe("tools");
   });
 
-  it("keeps native agent development and the keep-list pages out of the areas", () => {
-    for (const p of ["/builder", "/templates", "/evals", "/drift", "/lifecycle", "/bom", "/agents", "/datasets"]) expect(at(p).kind, p).toBe("outside");
+  it("keeps the keep-list pages out of the areas; native agent development is in no area either (its addresses redirect)", () => {
+    for (const p of ["/evals", "/drift", "/bom", "/datasets"]) expect(at(p).kind, p).toBe("outside");
+    for (const p of ["/builder", "/templates", "/lifecycle", "/agents"]) expect(at(p).kind, p).toBe("none");
   });
 
   it("shows only the pages a person may open, and names the one they may not", () => {
@@ -98,5 +99,42 @@ describe("approvals badge eligibility", () => {
     expect(label("/access/decisions")).toBe("Identity and access › Decisions");
     expect(label("/access/me")).toBe("Identity and access › My access");
     expect(barredPage("/access/me", null, "", () => false)).toBeNull();
+  });
+});
+
+describe("the Security area after the merge (W3-shell-09)", () => {
+  it("lists Alerts, Detections, Guardrail watch, Screening modes, Controls, In force, Policy, in that order, and lands on Alerts", async () => {
+    const security = AREAS.find((a) => a.id === "security")!;
+    expect(security.pages.map((p) => p.id)).toEqual(["alerts", "detections", "watch", "screening", "controls", "inforce", "policy"]);
+    const { areaHref } = await import("@/components/shell/nav");
+    expect(areaHref(security)).toBe("/guardrails/alerts");
+  });
+
+  it("uses security-ui's SECURITY_PAGES ids and addresses for every page it names, in SECURITY_PAGES' order", async () => {
+    const { SECURITY_PAGES } = await import("@/components/security/pages");
+    const pages = AREAS.find((a) => a.id === "security")!.pages;
+    const theirs = Object.entries(SECURITY_PAGES);
+    const ours = pages.filter((p) => p.id in SECURITY_PAGES);
+    expect(ours.map((p) => p.id)).toEqual(theirs.map(([id]) => id));
+    for (const p of ours) expect(p.href, p.id).toBe(SECURITY_PAGES[p.id as keyof typeof SECURITY_PAGES].href);
+    // The two lines that are not security-ui tabs are named, so a third cannot slip in unnoticed.
+    expect(pages.filter((p) => !(p.id in SECURITY_PAGES)).map((p) => p.id)).toEqual(["controls", "policy"]);
+  });
+
+  it("sends the Controls group's In force tab to /guardrails/in-force, not the per-agent /observability/controls", async () => {
+    const { PAGE_GROUPS } = await import("@/lib/page-groups");
+    expect(PAGE_GROUPS.controls.tabs.find((t) => t.id === "inforce")!.href).toBe("/guardrails/in-force");
+    expect(label("/observability/controls")).toBe("Security › In force");
+  });
+});
+
+describe("the Models area and the outside pages after the merge (W3-shell-06)", () => {
+  it("places /finops/catalogue under Models and cost as \"Models and routing\", the page's own heading", () => {
+    expect(label("/finops/catalogue")).toBe("Models and cost › Models and routing");
+    expect(label("/finops")).toBe("Models and cost › Costs");
+  });
+
+  it("names /datasets \"Datasets\" in the breadcrumb", () => {
+    expect(label("/datasets")).toBe("outside › Datasets");
   });
 });

@@ -1,0 +1,36 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/runs/kill-all",
+ "status": 200,
+ "body": {
+  "killed": [],
+  "already": [
+   "desk-agent-2026-12-11T08-56-35-6bofyh",
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-934z2m",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-gmwqcf",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-ytrwjv"
+  ],
+  "ended": [],
+  "busy": [],
+  "failed": [],
+  "left": [],
+  "outcomes": {
+   "desk-agent-2026-12-11T08-56-35-6bofyh": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-934z2m": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-gmwqcf": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-ytrwjv": "already"
+  },
+  "kill": {
+   "reason": "stop everything",
+   "by": "admin@example.com",
+   "at": "2026-12-11T08:56:55.276Z"
+  },
+  "audit_id": 74
+ }
+}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ACTIONS, detectionWhom, detectionCountsOf, emptyLine, readOr, securityPath, type DetectionCounts, type FamilyCount } from "@/lib/api/security-ui";
 import { useResource, type Resource } from "@/components/shell/resource";
-import type { WatchEvent } from "@/lib/guardrails-watch";
+import { watchEventShown, type WatchEvent } from "@/lib/guardrails-watch";
 import { stamp } from "@/lib/when";
 import { Mono } from "../ui";
 import { DrillModal } from "../drill";
@@ -83,7 +83,7 @@ export function Watch() {
 
       <section className="flex flex-col gap-3" aria-label="Injection and exfiltration watch">
         <span className="px-1 text-[13px] font-semibold">Inside runs: injection and exfiltration, with lineage</span>
-        {journal.status !== "ready" ? <ReadState resource={journal} what="The injection and exfiltration watch" /> : <GuardrailsWatch events={Array.isArray(journal.data?.events) ? journal.data.events : []} />}
+        {journal.status !== "ready" ? <ReadState resource={journal} what="The injection and exfiltration watch" /> : <GuardrailsWatch events={Array.isArray(journal.data?.events) ? journal.data.events.map(watchEventShown) : []} />}
       </section>
 
       {family && <FamilyModal family={family} onClose={() => setFamily(null)} />}

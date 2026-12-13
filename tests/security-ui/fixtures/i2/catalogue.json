@@ -1,0 +1,381 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/catalogue",
+ "status": 200,
+ "body": {
+  "version": 10,
+  "models": [
+   {
+    "id": "stand-chat",
+    "label": "stand-chat",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.374452+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [
+     "stand-spare"
+    ],
+    "state": "offered",
+    "position": 0,
+    "upstream_name": "stand-chat",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 1,
+    "created_at": "2026-12-11T08:56:35.376856+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.376856+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "text-embedding-3-small",
+    "label": "text-embedding-3-small",
+    "kind": "embedding",
+    "connection": "default",
+    "tier": null,
+    "price_in": null,
+    "price_out": null,
+    "price_source": null,
+    "price_date": null,
+    "cleared_for": [
+     "public",
+     "internal"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 0,
+    "upstream_name": "text-embedding-3-small",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 1,
+    "created_at": "2026-12-11T08:56:35.329679+00:00",
+    "created_by": "",
+    "updated_at": "2026-12-11T08:56:35.329679+00:00",
+    "updated_by": ""
+   },
+   {
+    "id": "stand-spare",
+    "label": "stand-spare",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.374452+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 1,
+    "upstream_name": "stand-spare",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 1,
+    "created_at": "2026-12-11T08:56:35.377688+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.377689+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "stand-other",
+    "label": "stand-other",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.610727+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 2,
+    "upstream_name": "stand-other",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 3,
+    "created_at": "2026-12-11T08:56:35.378082+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.612106+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "scan",
+    "label": "scan",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.374452+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 3,
+    "upstream_name": "scan",
+    "available_until": "2026-01-01T00:00:00+00:00",
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 2,
+    "created_at": "2026-12-11T08:56:35.378443+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.910553+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "stand-cleared",
+    "label": "stand-cleared",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.374452+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 4,
+    "upstream_name": "stand-cleared",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 1,
+    "created_at": "2026-12-11T08:56:35.378722+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.378722+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "stand-failing",
+    "label": "stand-failing",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.374452+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 5,
+    "upstream_name": "stand-failing",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "ok",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 1,
+    "created_at": "2026-12-11T08:56:35.379208+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.379209+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "held-model",
+    "label": "Held model",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1.0,
+    "price_out": 2.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.872658+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 6,
+    "upstream_name": "held-model",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "pending",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 1,
+    "created_at": "2026-12-11T08:56:35.873883+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.873883+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "id": "probe-failed",
+    "label": "Probe failed",
+    "kind": "chat",
+    "connection": "default",
+    "tier": "small",
+    "price_in": 1.0,
+    "price_out": 2.0,
+    "price_source": "entered",
+    "price_date": "2026-12-11T08:56:35.88592+00:00",
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "location": null,
+    "fallbacks": [],
+    "state": "offered",
+    "position": 7,
+    "upstream_name": "probe-failed",
+    "available_until": null,
+    "data_terms_ref": null,
+    "quota": null,
+    "permitted_use": null,
+    "admission": "failed",
+    "recorded_not_enforced": [
+     "data_terms_ref",
+     "quota",
+     "permitted_use"
+    ],
+    "version": 2,
+    "created_at": "2026-12-11T08:56:35.887495+00:00",
+    "created_by": "admin@example.com",
+    "updated_at": "2026-12-11T08:56:35.899397+00:00",
+    "updated_by": "admin@example.com"
+   }
+  ],
+  "routes": [
+   {
+    "scope": "default",
+    "key": "",
+    "model": "stand-chat",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.379581+00:00",
+    "updated_by": "admin@example.com"
+   },
+   {
+    "scope": "embedding",
+    "key": "",
+    "model": "text-embedding-3-small",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.330411+00:00",
+    "updated_by": ""
+   },
+   {
+    "scope": "tier",
+    "key": "small",
+    "model": "stand-chat",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.379886+00:00",
+    "updated_by": "admin@example.com"
+   }
+  ],
+  "imported_at": "2026-12-11T08:56:35.327969+00:00",
+  "embedding": {
+   "model": "text-embedding-3-small",
+   "connection": "default",
+   "unusable": null
+  },
+  "recheck_ms": 0,
+  "not_in_effect": {
+   "deny_and_notify": "no gateway opens the notice a deny_and_notify rule asks for yet: the call is refused without one",
+   "embedding": "embedding calls still use EMBEDDING_MODEL and EMBEDDING_ENDPOINT from the environment",
+   "workload": "no gateway passes the workload to routing yet, so workload rules route no call"
+  }
+ }
+}

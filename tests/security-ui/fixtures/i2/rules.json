@@ -1,0 +1,68 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/catalogue/rules",
+ "status": 200,
+ "body": {
+  "version": 6,
+  "rules": [
+   {
+    "id": "rule-361ed9e655a0",
+    "position": 0,
+    "scope": "deployment",
+    "conditions": {
+     "data_class": "confidential"
+    },
+    "action": "route",
+    "model": "stand-chat",
+    "reason": "confidential data stays on the cleared model",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.84249+00:00",
+    "updated_by": "admin@example.com"
+   }
+  ],
+  "scope_routes": [
+   {
+    "id": "route:default:",
+    "scope": "default",
+    "key": "",
+    "model": "stand-chat",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.379581+00:00",
+    "updated_by": "admin@example.com",
+    "conditions": {},
+    "action": "route",
+    "read_only": true
+   },
+   {
+    "id": "route:embedding:",
+    "scope": "embedding",
+    "key": "",
+    "model": "text-embedding-3-small",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.330411+00:00",
+    "updated_by": "",
+    "conditions": {},
+    "action": "route",
+    "read_only": true
+   },
+   {
+    "id": "route:tier:small",
+    "scope": "tier",
+    "key": "small",
+    "model": "stand-chat",
+    "version": 1,
+    "updated_at": "2026-12-11T08:56:35.379886+00:00",
+    "updated_by": "admin@example.com",
+    "conditions": {},
+    "action": "route",
+    "read_only": true
+   }
+  ],
+  "class_locations": {},
+  "not_in_effect": {
+   "deny_and_notify": "no gateway opens the notice a deny_and_notify rule asks for yet: the call is refused without one",
+   "embedding": "embedding calls still use EMBEDDING_MODEL and EMBEDDING_ENDPOINT from the environment",
+   "workload": "no gateway passes the workload to routing yet, so workload rules route no call"
+  }
+ }
+}

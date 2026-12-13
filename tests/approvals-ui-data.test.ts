@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { answerBatch, answerItem, LIST_EVERY_MS, readGateReadings, readInbox, serviceBody } from "@/lib/api/approvals-ui";
-import { answeredItems, attachmentFacts, carries, gateRules, nobodyReason, personOf, sameKind, serviceItems, toolApprovalBody, toolPrefill, toolServerFacts, withFacts, workloadFacts, type InboxItem, type ListedFacts } from "@/components/inbox/model";
+import { answerBatch, answerItem, ANSWERED_PATH, answeredReadOf, openItem, readGateReadings, readInbox, runPathPath, serviceBody } from "@/lib/api/approvals-ui";
+import { keepsNote, nobodyReason, personOf, refusalReason, runPathOf, sameKind, serviceItems, toolPrefill, type InboxItem } from "@/components/inbox/model";
+import { riskApprovalBody } from "@/lib/mcp-registry";
+import { CREDENTIALS_WAITING, MCP_LIST, TOOL_SERVER, listing, keepsNoteOf, served } from "./approvals-ui/i2-inbox";
 
-/* The inbox's data-access module against a stubbed service (fetch, under the shell's getJson / sendJson): which reads
-   it makes, how it reads failures and addresses not served, and the exact body each answer sends. */
+/* The inbox's data-access module against a stubbed service (fetch, under the shell's getJson / sendJson), fed items built
+   as the I2 service serves them (tests/approvals-ui/i2-inbox.ts): which reads it makes, how it reads failures, and the
+   exact body each answer sends. */
 
 /** The service's own 404 sentence for an address it does not have (the shell reads it as "not served"). */
 const NO_ADDRESS = { error: "this service has no address GET /api/x" };
@@ -18,105 +21,41 @@ type Route = (method: string, url: string) => Response | undefined;
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
-/** Stub fetch: each call is recorded; `route` answers it, and anything it leaves gets an empty list of the right name. */
+/** Stub fetch: each call is recorded; `route` answers it, and anything it leaves gets `{}`. */
 function stub(route: Route): Sent[] {
   const sent: Sent[] = [];
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     sent.push({ method, url: input, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    return route(method, input) ?? json(EMPTY[input.split("?")[0]] ?? {});
+    return route(method, input) ?? json({});
   });
   return sent;
 }
 
-const EMPTY: Record<string, unknown> = {
-  "/api/approvals": { pending: [], closed: [] },
-  "/api/budget/holds": { holds: [] },
-  "/api/attached": { agents: [] },
-  "/api/policy/changes": { changes: [] },
-  "/api/use-cases": { use_cases: [] },
-  "/api/mcp": { servers: [], two_person: true },
-  "/api/peers": { peers: [] },
-  "/api/models/connections": { connections: [] },
-  "/api/approvals/requests": { requests: [], count: 0 },
-  "/api/workloads/register": { workloads: [], count: 0 },
-};
-
 afterEach(() => vi.unstubAllGlobals());
 
-/** An item as the service's inbox would send it, for the answer tests. */
-function svc(kind: InboxItem["kind"], id: string, detail: Record<string, unknown> = {}, extra: Partial<InboxItem> = {}): InboxItem {
-  return {
-    kind,
-    id,
-    subject: { type: kind, id, name: id },
-    title: id,
-    asked_by: null,
-    asked_at: null,
-    deadline: null,
-    state: "waiting",
-    can_answer: true,
-    why_not: null,
-    nobody_can_answer: false,
-    nobody_why: null,
-    permission: "approve",
-    decisions: ["approve", "reject"],
-    answer_path: `/api/inbox/${kind}/${id}/answer`,
-    source_path: "",
-    changes_requested: [],
-    answered_as: null,
-    answers_as: null,
-    detail,
-    ...extra,
-  };
+/** An item as the service's inbox sends it, read by the console. */
+function svc(kind: string, id: string, detail: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): InboxItem {
+  return serviceItems([served(kind, id, { detail, ...extra })])[0];
 }
 
-/* A tool server as `GET /api/mcp` lists it after its list changed: the new pin's risks are unset, the last approval marked lookup_ticket. */
-const CHANGED_SERVER = {
-  id: "desk",
-  label: "Service desk tools",
-  status: "changed",
-  max_data_class: "confidential",
-  credentials_waiting: false,
-  registration_digest: "sha256:reg",
-  added_by: "Admin <admin@example.com>",
-  pin: {
-    digest: "sha256:new",
-    tools: [
-      { name: "close_ticket", description: "Close one ticket, now with a reason.", risk: null, risk_from_hints: "destructive", outbound: false },
-      { name: "lookup_ticket", description: "Read one ticket by id.", risk: null, risk_from_hints: "read", outbound: false },
-    ],
-  },
-  approvals: [{ by: "Second Admin <second.admin@example.com>", at: "2026-12-10T05:37:16.177Z", digest: "sha256:old", outbound: ["lookup_ticket"] }],
-};
+const INBOX = (items: unknown[], extra: Record<string, unknown> = {}) => json(listing(items as Record<string, unknown>[], extra));
+const gets = (sent: Sent[]) => sent.filter((s) => s.method === "GET").map((s) => s.url);
 
-/** Facts laid under a service item, as the inbox page does. */
-const withList = (i: InboxItem, facts: ListedFacts[]): InboxItem => withFacts([i], facts)[0];
-
-const INBOX = (items: unknown[], extra: Record<string, unknown> = {}) => json({ items, kinds: [...new Set(items.map((i) => (i as { kind: string }).kind))], ...extra });
-
-describe("readInbox: the service's inbox, and the facts lists under it", () => {
-  it("uses the service's inbox, with the lists' facts underneath", async () => {
-    stub((m, url) =>
-      url === "/api/inbox"
-        ? json({ items: [{ kind: "tool_server", id: "desk", title: "Tool server desk (changed)", can_answer: true, decisions: ["approve", "request_changes"], answer_path: "/api/inbox/tool_server/desk/answer", detail: { url_host: "tools.example.test:8621" } }], kinds: ["tool_server", "workload"] })
-        : url === "/api/mcp"
-          ? json({ servers: [CHANGED_SERVER], two_person: true })
-          : undefined,
-    );
+describe("readInbox: one read, the service's inbox (W3-approvals-ui-14)", () => {
+  it("first load reads GET /api/inbox and nothing else; the facts are the items' served detail", async () => {
+    const sent = stub((m, url) => (url === "/api/inbox" ? INBOX([TOOL_SERVER, served("use_case", "uc-1", { detail: { workload: "claims", accountable: { name: "Lead", email: "lead@example.com", team: "Claims" } } })]) : undefined));
     const r = await readInbox();
+    expect(gets(sent)).toEqual(["/api/inbox"]);
     expect(r.failure).toBe("");
-    expect(r.items).toHaveLength(1);
-    expect(r.items[0].can_answer).toBe(true);
-    expect(r.items[0].detail.tools).toHaveLength(2);
-    expect(r.items[0].detail.max_data_class).toBe("confidential");
-    expect(r.kinds).toEqual(["tool_server", "workload"]);
+    expect(r.items.map((i) => i.id)).toEqual(["desk", "uc-1"]);
+    expect(r.items[0].detail.pin_digest).toBe("sha256:new");
+    expect(r.items[0].keeps_note).toEqual(["request_changes"]);
+    expect(r.kinds).toContain("tool_server");
   });
 
-  it("an inbox failure is one failure: no items, no reading assembled from the lists", async () => {
-    stub((m, url) =>
-      url === "/api/inbox" ? json({ error: "the inbox store did not answer" }, 500) : url === "/api/peers" ? json({ peers: [{ id: "p1", label: "Partner", status: "pending", card: {}, signed_by: "x", added_by: "Admin <admin@example.com>" }] }) : undefined,
-    );
+  it("an inbox failure is one failure: no items", async () => {
+    stub((m, url) => (url === "/api/inbox" ? json({ error: "the inbox store did not answer" }, 500) : undefined));
     const r = await readInbox();
     expect(r.failure).toBe("the inbox store did not answer");
     expect(r.items).toEqual([]);
@@ -125,40 +64,29 @@ describe("readInbox: the service's inbox, and the facts lists under it", () => {
     expect((await readInbox()).failure).toBe("GET /api/inbox answered without an items list.");
   });
 
-  it.each([[501, { error: "not built: the inbox" }], [404, NO_ADDRESS]])("an inbox the service does not serve (%i) is a failure too, never an assembled inbox", async (status, body) => {
+  it.each([[501, { error: "not built: the inbox" }], [404, NO_ADDRESS]])("an inbox the service does not serve (%i) is a failure, never an assembled inbox", async (status, body) => {
     stub((m, url) => (url === "/api/inbox" ? json(body, status) : undefined));
     const r = await readInbox();
     expect(r.items).toEqual([]);
     expect(r.failure).toContain("Not available on this service yet");
   });
 
-  it("shows a failed facts list as failed and a list not served as not served, and keeps the items", async () => {
-    stub((m, url) => {
-      if (url === "/api/inbox") return INBOX([{ kind: "peer", id: "p1", can_answer: true }]);
-      if (url === "/api/approvals") return json({ error: "the run store did not answer" }, 500);
-      if (url === "/api/approvals/requests") return json({ error: "not built: run-less requests" }, 501);
-      return undefined;
-    });
-    const r = await readInbox();
-    expect(r.sources.find((s) => s.path === "/api/approvals")).toMatchObject({ state: "failed", message: "the run store did not answer" });
-    expect(r.sources.find((s) => s.path === "/api/approvals/requests")?.state).toBe("not_served");
-    expect(r.items.map((i) => i.id)).toEqual(["p1"]);
-  });
-
-  it("carries the longest Retry-After of a 429 or 503 so the next read waits", async () => {
-    stub((m, url) => (url === "/api/inbox" ? INBOX([]) : url === "/api/mcp" ? json({ error: "slow down" }, 429, { "retry-after": "30" }) : url === "/api/peers" ? json({ error: "busy" }, 503, { "retry-after": "12" }) : undefined));
+  it("carries the inbox's Retry-After so the next read waits", async () => {
+    stub(() => json({ error: "slow down" }, 429, { "retry-after": "30" }));
     expect((await readInbox()).retryAfterS).toBe(30);
   });
 
-  it("reads whether the service scoped the inbox to the person", async () => {
-    stub((m, url) => (url === "/api/inbox" ? INBOX([], { scoped: true }) : undefined));
-    expect((await readInbox()).scoped).toBe(true);
+  it("reads scoped and deadlines_paused as served (W3-approvals-ui-18)", async () => {
+    stub((m, url) => (url === "/api/inbox" ? INBOX([], { scoped: true, deadlines_paused: true }) : undefined));
+    const r = await readInbox();
+    expect(r.scoped).toBe(true);
+    expect(r.deadlinesPaused).toBe(true);
     stub((m, url) => (url === "/api/inbox" ? INBOX([]) : undefined));
-    expect((await readInbox()).scoped).toBeNull();
+    expect((await readInbox()).deadlinesPaused).toBe(false);
   });
 
   it("gives the gate dialog the service's reading of each run gate", async () => {
-    const sent = stub((m, url) => (url === "/api/inbox?kind=run_gate" ? INBOX([{ kind: "run_gate", id: "r1", can_answer: false, why_not: "You started this run.", nobody_can_answer: true, nobody_why: "nobody can answer this item: all barred" }]) : undefined));
+    const sent = stub((m, url) => (url === "/api/inbox?kind=run_gate" ? INBOX([served("run_gate", "r1", { can_answer: false, why_not: "You started this run.", nobody_can_answer: true, nobody_why: "nobody can answer this item: all barred" })]) : undefined));
     expect(await readGateReadings()).toEqual({ r1: { can_answer: false, why_not: "You started this run.", nobody_can_answer: true, nobody_why: "nobody can answer this item: all barred" } });
     expect(sent.map((s) => s.url)).toEqual(["/api/inbox?kind=run_gate"]);
     stub(() => json({ error: "the inbox store did not answer" }, 500));
@@ -166,50 +94,133 @@ describe("readInbox: the service's inbox, and the facts lists under it", () => {
   });
 });
 
+describe("openItem: the record a dialog answers on is read when its row opens (W3-approvals-ui-14)", () => {
+  it("a tool server reads GET /api/mcp for its registration digest; other kinds read nothing", async () => {
+    let sent = stub((m, url) => (url === "/api/mcp" ? json(MCP_LIST) : undefined));
+    const o = await openItem(svc("tool_server", "desk", TOOL_SERVER.detail as Record<string, unknown>, { state: "changed" }));
+    expect(gets(sent)).toEqual(["/api/mcp"]);
+    expect(o.item.detail.registration_digest).toBe("sha256:reg");
+    sent = stub(() => undefined);
+    await openItem(svc("use_case", "uc-1"));
+    await openItem(svc("peer", "p1"));
+    expect(sent).toEqual([]);
+  });
+
+  it("a tool server list that cannot be read leaves the digest unread, with the reason", async () => {
+    stub(() => json({ error: "the registry did not answer" }, 500));
+    const o = await openItem(svc("tool_server", "desk", TOOL_SERVER.detail as Record<string, unknown>, { state: "changed" }));
+    expect(o.item.detail.registration_digest).toBeUndefined();
+    expect(o.item.detail.registration_unread).toBe("the registry did not answer");
+  });
+
+  it("a run gate reads its record from GET /api/approvals, or says why it is not there", async () => {
+    stub((m, url) => (url === "/api/approvals" ? json({ pending: [{ run: "r1", agent: "ticket-router", node: "close", asks: "Close it?", shape: "decision" }], closed: [] }) : undefined));
+    expect((await openItem(svc("run_gate", "r1"))).gate?.asks).toBe("Close it?");
+    expect((await openItem(svc("run_gate", "r9"))).missing).toContain("did not include this run");
+    stub(() => json({ error: "the run store did not answer" }, 500));
+    expect((await openItem(svc("run_gate", "r1"))).missing).toBe("the run store did not answer");
+  });
+
+  it("a budget hold reads its record; a policy change reads its difference from its own address", async () => {
+    const sent = stub((m, url) =>
+      url === "/api/budget/holds"
+        ? json({ holds: [{ id: "h1", run: "run-1", limit: 1, used: 1.2 }] })
+        : url === "/api/policy/changes/pc-1"
+          ? json({ id: "pc-1", target: { kind: "attached_policy", id: "ticket-router" }, diff: { summary: ["mode: observe -> enforce"] }, effective_at: "2026-12-12T00:00:00Z" })
+          : undefined,
+    );
+    expect((await openItem(svc("budget_hold", "h1"))).hold).toMatchObject({ id: "h1", used: 1.2 });
+    const pc = await openItem(svc("policy_change", "pc-1", { reason: "go live" }, { source_path: "/api/policy/changes/pc-1" }));
+    expect(pc.item.detail).toMatchObject({ reason: "go live", target_kind: "attached_policy", target_id: "ticket-router", summary: ["mode: observe -> enforce"] });
+    expect(gets(sent)).toEqual(["/api/budget/holds", "/api/policy/changes/pc-1"]);
+  });
+});
+
+describe("the answered listing and a run's path come from the service (W3-approvals-ui-19)", () => {
+  it("reads GET /api/inbox?state=answered as served", () => {
+    expect(ANSWERED_PATH).toBe("/api/inbox?state=answered&limit=200");
+    const r = answeredReadOf({
+      state: "answered",
+      count: 2,
+      scoped: true,
+      items: [
+        { kind: "run_gate", id: "run-1:7", title: "Close it? (node close)", workload: "claims", answered_by: { name: "Second Admin", email: "second.admin@example.com" }, answered_at: "2026-12-10T05:46:00Z", approved: true, digest: "sha256:run", answered_as: null, source_path: "/api/runs/run-1", run: "run-1", node: "close", note: "ok" },
+        { kind: "gate", id: "ar-1", title: "Pay the claim", workload: "claims", answered_by: { name: "Platform Admin" }, answered_at: "2026-12-10T05:40:00Z", approved: false, digest: "sha256:req", answered_as: "platform_admin_override", source_path: "/api/approvals/requests/ar-1", state: "answered" },
+      ],
+    });
+    expect(r.count).toBe(2);
+    expect(r.scoped).toBe(true);
+    expect(r.items[0]).toMatchObject({ kind: "run_gate", by: "Second Admin", outcome: "Approved", digest: "sha256:run", run: "run-1", override: false, note: "ok" });
+    expect(r.items[1]).toMatchObject({ kind: "gate", outcome: "Refused", tone: "err", override: true, run: "" });
+  });
+
+  it("reads a run's path in journal order, a waiting gate with no answer", () => {
+    expect(runPathPath("run 1")).toBe("/api/inbox?run=run%201");
+    const p = runPathOf({
+      run: "run-1",
+      workload: "claims",
+      digest: "sha256:run",
+      state: "suspended",
+      gates: [
+        { node: "triage", opened_at: "2026-12-10T05:00:00Z", asks: "Triage?", seq: 3, answer: { kind: "run_gate", id: "run-1:4", answered_by: { name: "Lead" }, answered_at: "2026-12-10T05:01:00Z", approved: true, digest: "sha256:run" } },
+        { node: "close", opened_at: "2026-12-10T05:10:00Z", asks: "Close?", seq: 9, answer: null },
+      ],
+    });
+    expect(p.gates.map((g) => [g.node, g.answer?.outcome ?? "waiting"])).toEqual([["triage", "Approved"], ["close", "waiting"]]);
+  });
+});
+
 describe("answerItem: the body each address gets", () => {
-  it("sends a pinned tool list's risks, outbound marks and data class through the inbox", async () => {
-    const item = withList(svc("tool_server", "desk"), toolServerFacts([CHANGED_SERVER]));
+  it("sends a pinned tool list's risks, outbound marks and data class, bound to both digests (W3-approvals-ui-04)", async () => {
+    stub((m, url) => (url === "/api/mcp" ? json(MCP_LIST) : undefined));
+    const { item } = await openItem(svc("tool_server", "desk", TOOL_SERVER.detail as Record<string, unknown>, { state: "changed" }));
     const decided = toolPrefill(item);
     expect(decided).toEqual({ risks: { close_ticket: "", lookup_ticket: "" }, outbound: { close_ticket: false, lookup_ticket: true }, max_data_class: "confidential" });
-    const tool = toolApprovalBody({ ...decided, risks: { close_ticket: "destructive", lookup_ticket: "read" } });
+    const tool = riskApprovalBody({ ...decided, risks: { close_ticket: "destructive", lookup_ticket: "read" } });
     expect(tool).toEqual({ risks: { close_ticket: "destructive", lookup_ticket: "read" }, max_data_class: "confidential", outbound: ["lookup_ticket"] });
     const sent = stub(() => json({ result: {} }));
     await answerItem(item, "approve", { note: "ok", tool });
+    // No note: the tool server's approve keeps none (keeps_note is ["request_changes"]).
     expect(sent[0]).toEqual({ method: "POST", url: "/api/inbox/tool_server/desk/answer", body: { decision: "approve", ...tool, registration_digest: "sha256:reg", digest: "sha256:new" } });
   });
 
-  it("refuses to send a pinned list's approval without its risks, and sends none for credentials", async () => {
-    const item = withList(svc("tool_server", "desk"), toolServerFacts([CHANGED_SERVER]));
+  it("refuses to send a pinned list's approval without its risks, and binds only the registration while credentials wait (W3-approvals-ui-36)", async () => {
+    stub((m, url) => (url === "/api/mcp" ? json(MCP_LIST) : undefined));
+    const { item } = await openItem(serviceItems([TOOL_SERVER])[0]);
     let sent = stub(() => json({}));
-    const o = await answerItem(item, "approve", { note: "" });
-    expect(o.ok).toBe(false);
+    expect((await answerItem(item, "approve", { note: "" })).ok).toBe(false);
     expect(sent).toHaveLength(0);
-    const waiting = withList(svc("tool_server", "desk"), toolServerFacts([{ ...CHANGED_SERVER, status: "pending", credentials_waiting: true, pin: null }]));
+    stub((m, url) => (url === "/api/mcp" ? json(MCP_LIST) : undefined));
+    const waiting = (await openItem(serviceItems([CREDENTIALS_WAITING])[0])).item;
+    expect(waiting.detail.pin_digest).toBe("sha256:approved-before");
     sent = stub(() => json({ result: { server: { status: "pending" } } }));
     await answerItem(waiting, "approve", { note: "" });
     expect(sent).toEqual([{ method: "POST", url: "/api/inbox/tool_server/desk/answer", body: { decision: "approve", registration_digest: "sha256:reg" } }]);
   });
 
-  it("binds a tool server's approval to the registration and pin digests shown, and sends nothing when they were not read (W-approvals-ui-C-01)", async () => {
-    const unread = withList(svc("tool_server", "desk"), toolServerFacts([{ ...CHANGED_SERVER, registration_digest: undefined }]));
+  it("binds nothing and sends nothing when the registration digest was not read (W-approvals-ui-C-01)", async () => {
+    const unread = serviceItems([TOOL_SERVER])[0];
     const sent = stub(() => json({}));
     const tool = { risks: { close_ticket: "destructive", lookup_ticket: "read" }, max_data_class: "confidential" };
-    const o = await answerItem(unread, "approve", { note: "", tool });
-    expect(o).toMatchObject({ ok: false, status: 0 });
-    expect(sent).toHaveLength(0);
-    expect(await answerItem(svc("tool_server", "desk"), "approve", { note: "", tool })).toMatchObject({ ok: false, status: 0 });
+    expect(await answerItem(unread, "approve", { note: "", tool })).toMatchObject({ ok: false, status: 0 });
     expect(sent).toHaveLength(0);
     // A change request binds nothing: it approves nothing.
-    expect(serviceBody(withList(svc("tool_server", "desk"), toolServerFacts([CHANGED_SERVER])), "request_changes", { note: "why" })).not.toHaveProperty("registration_digest");
+    expect(serviceBody({ ...unread, detail: { ...unread.detail, registration_digest: "sha256:reg" } }, "request_changes", { note: "why" })).not.toHaveProperty("registration_digest");
   });
 
-
-  it("a risk left unset is not sent, and an outbound mark on a tool that is not read is not sent", () => {
-    expect(toolApprovalBody({ risks: { a: "", b: "write" }, outbound: { a: true, b: true }, max_data_class: "internal" })).toEqual({ risks: { b: "write" }, max_data_class: "internal" });
+  it("a tool gateway is approved with the digest it was reviewed at, and never without one (W3-approvals-ui-A-01)", async () => {
+    const gw = svc("tool_gateway", "gw-1", { digest: "sha256:gw", base_url: "https://gateway.example.test" });
+    expect(gw.permission).toBe("configure");
+    let sent = stub(() => json({ result: {} }));
+    await answerItem(gw, "approve", { note: "" });
+    expect(sent).toEqual([{ method: "POST", url: "/api/inbox/tool_gateway/gw-1/answer", body: { decision: "approve", digest: "sha256:gw" } }]);
+    sent = stub(() => json({}));
+    expect(await answerItem(svc("tool_gateway", "gw-2", {}), "approve", { note: "" })).toMatchObject({ ok: false, status: 0 });
+    expect(sent).toHaveLength(0);
   });
 
   it("approves a workload at its digest through the inbox", async () => {
-    const w = withList(svc("workload", "app-1"), workloadFacts([{ id: "app-1", kind: "application", name: "Claims bot", state: "proposed", policy_digest: "sha256:abc", approval: { state: "awaiting", proposed_by: ["lead@example.com"] } }]));
+    const w = svc("workload", "app-1", { digest: "sha256:abc", workload_kind: "application" });
     let sent = stub(() => json({ result: {} }));
     await answerItem(w, "approve", { note: "" });
     expect(sent).toEqual([{ method: "POST", url: "/api/inbox/workload/app-1/answer", body: { decision: "approve", digest: "sha256:abc" } }]);
@@ -291,14 +302,7 @@ describe("names", () => {
   });
 });
 
-describe("answered and kinds", () => {
-  it("names the person who answered a run gate by the signer's name", () => {
-    const [a] = answeredItems({ closed: [{ run: "r1", agent: "ticket-router", node: "close", approved: true, shape: "decision", by: "second.admin@example.com", by_name: "Second Admin", at: "2026-12-10T05:46:00Z", note: "ok" }] });
-    expect(a.by).toBe("Second Admin");
-    const [b] = answeredItems({ closed: [{ run: "r2", approved: false, by: "second.admin@example.com", at: "2026-12-10T05:47:00Z" }] });
-    expect(b.by).toBe("second.admin@example.com");
-  });
-
+describe("kinds", () => {
   it("treats attachment and workload as one kind in the filter", () => {
     expect(sameKind("attachment", "workload")).toBe(true);
     expect(sameKind("workload", "attachment")).toBe(true);
@@ -307,12 +311,32 @@ describe("answered and kinds", () => {
   });
 });
 
-describe("a note goes only where its path keeps it", () => {
-  it("offers a note on the kinds whose answer path records one, and a reason on refusals that take one", () => {
-    expect(["run_gate", "approval_request", "workload_budget_hold", "policy_change", "grant", "routing"].map((k) => carries(k as InboxItem["kind"]).note)).toEqual([true, true, true, true, true, true]);
-    expect(["use_case", "tool_server", "peer", "workload", "attachment", "model_connection", "budget_hold", "dataset"].map((k) => carries(k as InboxItem["kind"]).note)).toEqual([false, false, false, false, false, false, false, false]);
-    expect(carries("policy_change").reason).toBe("required");
-    expect(carries("model_connection").reason).toBe("optional");
+describe("a note goes only where the service's keeps_note says (W3-approvals-ui-17)", () => {
+  it("reads keeps_note per item, budget hold continue and stop and model connection reject included", () => {
+    expect(keepsNote(svc("budget_hold", "h1"), "continue")).toBe(true);
+    expect(keepsNote(svc("budget_hold", "h1"), "stop")).toBe(true);
+    expect(keepsNote(svc("model_connection", "mc-1"), "reject")).toBe(true);
+    expect(keepsNote(svc("model_connection", "mc-1"), "approve")).toBe(false);
+    expect(keepsNote(svc("tool_server", "t1"), "approve")).toBe(false);
+    expect(keepsNote(svc("dataset", "d@1"), "approve")).toBe(true);
+    // Not served: no note anywhere, never a guess.
+    expect(keepsNote(svc("run_gate", "r1", {}, { keeps_note: undefined }), "approve")).toBe(false);
+    expect(refusalReason("policy_change")).toBe("required");
+    expect(refusalReason("model_connection")).toBe("optional");
+  });
+
+  it("no answer body carries a note for a decision outside the item's list", async () => {
+    const sent = stub(() => json({ result: {} }));
+    for (const kind of ["use_case", "tool_server", "peer", "workload", "model_connection", "run_gate", "budget_hold", "policy_change"]) {
+      const i = svc(kind, `${kind}-1`, kind === "workload" ? { digest: "sha256:w" } : {});
+      for (const d of i.decisions.filter((x) => x !== "answer")) await answerItem(i, d, { note: "said", reason: "said" });
+    }
+    for (const s of sent) {
+      const [, , kind, , ] = s.url.split("/").slice(1);
+      const decision = (s.body as { decision: string }).decision;
+      expect("note" in (s.body as object), `${kind} ${decision}`).toBe(keepsNoteOf(kind).includes(decision));
+    }
+    expect(sent.length).toBeGreaterThan(10);
   });
 
   it("a mixed batch sends the note with the gate only, and a refusal's words as its reason", async () => {
@@ -325,89 +349,17 @@ describe("a note goes only where its path keeps it", () => {
     ]);
     sent.length = 0;
     await answerItem(svc("model_connection", "mc-2"), "reject", { reason: "wrong region", note: "wrong region" });
-    expect(sent[0].body).toEqual({ decision: "reject", reason: "wrong region" });
+    expect(sent[0].body).toEqual({ decision: "reject", reason: "wrong region", note: "wrong region" });
   });
 });
 
 describe("decisions a service item does not list", () => {
-  it("falls back to the kind's own decisions, and to approve only for a kind that cannot be refused", () => {
-    const [uc, pc, wl, wh] = serviceItems([{ kind: "use_case", id: "uc-1" }, { kind: "policy_change", id: "pc-1" }, { kind: "workload", id: "w1" }, { kind: "workload_budget_hold", id: "ar-1" }]);
+  it("falls back to the kind's own decisions; a dataset version is approve only (W3-approvals-ui-28)", () => {
+    const [uc, pc, wl, wh, ds] = serviceItems([{ kind: "use_case", id: "uc-1" }, { kind: "policy_change", id: "pc-1" }, { kind: "workload", id: "w1" }, { kind: "workload_budget_hold", id: "ar-1" }, { kind: "dataset", id: "d@1" }]);
     expect(uc.decisions).toEqual(["approve"]);
     expect(pc.decisions).toEqual(["approve", "reject"]);
     expect(wl.decisions).toEqual(["approve"]);
     expect(wh.decisions).toEqual(["raise", "keep", "stop"]);
-  });
-});
-
-describe("what an agent's approval shows", () => {
-  it("carries the mode, the granted tools and each gate rule in a short line", () => {
-    expect(gateRules([{ at_or_above: "risky", approvers: ["platform_admin"], timeout_s: 86400 }, { at_or_above: "destructive", approvers: ["soc_lead", "ciso"], when: "amount > 1000" }, { approvers: ["x"] }])).toEqual([
-      "risky and above · platform_admin",
-      "destructive and above · soc_lead or ciso · when amount > 1000",
-    ]);
-    const [a] = attachmentFacts([{ id: "contract-reader", name: "Contract reader", mode: "observe", grants: ["lookup_ticket"], gates: [{ at_or_above: "risky", approvers: ["platform_admin"] }], approval: { state: "awaiting", digest: "sha256:c" }, attached_by: "Second Admin <second.admin@example.com>" }]);
-    expect(a.detail).toMatchObject({ mode: "observe", grants: ["lookup_ticket"], gates: ["risky and above · platform_admin"], digest: "sha256:c" });
-  });
-
-  it("an application's proposer reads the service's own wording, never the console's", () => {
-    const [w] = serviceItems([{ kind: "workload", id: "app-1", can_answer: false, why_not: "you registered application app-1, so someone other than you approves it", detail: { workload_kind: "application" } }]);
-    const shown = withList(w, workloadFacts([{ id: "app-1", kind: "application", name: "Claims bot", state: "proposed", policy_digest: "sha256:abc", approval: { state: "awaiting", proposed_by: ["second.admin@example.com"] } }]));
-    expect(shown.can_answer).toBe(false);
-    expect(shown.why_not).toBe("you registered application app-1, so someone other than you approves it");
-    expect(shown.detail.digest).toBe("sha256:abc");
-  });
-});
-
-describe("polling: what each read asks", () => {
-  const SERVED = { items: [{ kind: "use_case", id: "uc-1", title: "Use case", decisions: ["approve", "request_changes"] }], kinds: ["use_case"] };
-  const gets = (sent: Sent[]) => sent.filter((s) => s.method === "GET").map((s) => s.url);
-
-  it("with the service's inbox, reads only the inbox within 30 s, the lists after, and every list after an answer", async () => {
-    let body: unknown = SERVED;
-    const sent = stub((m, url) => (url === "/api/inbox" ? json(body) : url.startsWith("/api/workloads/register") ? json({ error: "not built: the register" }, 501) : undefined));
-    const first = await readInbox(null, { now: 0 });
-    expect(gets(sent)).toHaveLength(11);
-    sent.length = 0;
-
-    const second = await readInbox(first, { now: 10_000 });
-    expect(gets(sent)).toEqual(["/api/inbox"]);
-    expect(second.items.map((i) => i.id)).toEqual(["uc-1"]);
-    // Remembered, not dropped: the not-served list still shows as not available.
-    expect(second.sources.find((x) => x.kinds.includes("workload"))?.state).toBe("not_served");
-    sent.length = 0;
-
-    const third = await readInbox(second, { now: LIST_EVERY_MS });
-    expect(gets(sent)).toHaveLength(10);
-    expect(gets(sent)).not.toContain("/api/workloads/register?kind=application&state=proposed");
-    sent.length = 0;
-
-    await readInbox(third, { now: LIST_EVERY_MS + 1_000, force: true });
-    expect(gets(sent)).toHaveLength(10);
-    sent.length = 0;
-
-    // An item the last read did not hold: its list is read in the same cycle, so its dialog has the record.
-    body = { ...SERVED, items: [...SERVED.items, { kind: "run_gate", id: "run-7", title: "Gate", decisions: ["approve", "reject"] }] };
-    await readInbox(third, { now: LIST_EVERY_MS + 2_000 });
-    expect(gets(sent)).toHaveLength(10);
-  });
-
-  it("reads the lists again within 30 s when an item keeps its id but changes state (credentials cleared)", async () => {
-    let body: unknown = { items: [{ kind: "tool_server", id: "desk", state: "credentials_waiting", title: "Tool server desk (credentials waiting)" }], kinds: ["tool_server"] };
-    const sent = stub((m, url) => (url === "/api/inbox" ? json(body) : undefined));
-    const first = await readInbox(null, { now: 0 });
-    sent.length = 0;
-    body = { items: [{ kind: "tool_server", id: "desk", state: "pending", title: "Tool server desk (pending)" }], kinds: ["tool_server"] };
-    await readInbox(first, { now: 10_000 });
-    expect(gets(sent)).toContain("/api/mcp");
-  });
-
-  it("takes a Retry-After only from addresses asked in this read", async () => {
-    const sent = stub((m, url) => (url === "/api/mcp" ? json({ error: "slow down" }, 429, { "retry-after": "40" }) : url === "/api/inbox" ? json(SERVED) : undefined));
-    const first = await readInbox(null, { now: 0 });
-    expect(first.retryAfterS).toBe(40);
-    sent.length = 0;
-    const second = await readInbox(first, { now: 10_000 });
-    expect(gets(sent)).toEqual(["/api/inbox"]);
-    expect(second.retryAfterS).toBe(0);
+    expect(ds.decisions).toEqual(["approve"]);
   });
 });

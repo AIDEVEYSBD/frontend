@@ -1,0 +1,30 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/auth/session",
+ "status": 200,
+ "body": {
+  "signedIn": true,
+  "sso": true,
+  "mode": "sso",
+  "via": "iap",
+  "canSignOut": false,
+  "sub": "accounts.google.com:aeacba6edb74d88a627d1",
+  "userId": "fe8c25dc-12e8-4ebf-ab94-50458e3f8a15",
+  "name": "Rev Iewer",
+  "email": "rev.iewer@example.com",
+  "initials": "RI",
+  "roles": [],
+  "appRoles": [],
+  "groups": [],
+  "groupsOverage": false,
+  "permissions": [],
+  "scopedPermissions": {},
+  "disabled": false,
+  "accessExpiresAt": null,
+  "expiresAt": null,
+  "machineOrigin": "http://127.0.0.1:8603",
+  "accent": false,
+  "noAccess": "You are signed in, but no role has been given to you on Saros, so you hold nothing; ask a platform administrator for a role.",
+  "signInCutoff": "People sign in through IAP: removing someone from IAP's access list, or disabling their identity at Google or the workforce pool, refuses their very next request; nothing is cached here."
+ }
+}

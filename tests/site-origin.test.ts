@@ -243,21 +243,16 @@ describe("what the browser gets back through the forwarder (verify-1 D1, D2, D7)
     expect(((await r.json()) as { error: string }).error).toMatch(/^The service at BACKEND_ORIGIN labelled its answer gzip, but the body could not be decoded \(Z_DATA_ERROR\)\.$/);
   });
 
-  it("a request body with no declared length (chunked) is refused 411 before anything is sent: Next would cut it at 100 MB with no sign (verify-2 N1)", async () => {
+  it("a request body with no declared length (chunked) is forwarded whole, never refused for its framing (W3-shell-01 replaces verify-2 N1's 411)", async () => {
     process.env.BACKEND_ORIGIN = odd.origin;
     seen = [];
     const body = new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(new TextEncoder().encode("{}")), c.close()) });
     const req = new NextRequest("http://console.internal:3201/api/plain", { method: "POST", headers: { origin: process.env.PUBLIC_ORIGIN!, "transfer-encoding": "chunked" }, body, duplex: "half" } as ConstructorParameters<typeof NextRequest>[1]);
     expect(req.headers.get("content-length")).toBeNull();
     const r = await proxy(req);
-    expect(r.status).toBe(411);
-    expect(((await r.json()) as { error: string }).error).toMatch(/^send the request body with its length \(Content-Length\)/);
-    expect(seen).toEqual([]);
-    // A body with its length goes through, and a write with no body at all is not asked for one.
-    const sized = await proxy(page("/api/plain", { method: "POST", headers: { origin: process.env.PUBLIC_ORIGIN!, "content-type": "application/json" }, body: "{}" }));
-    expect(sized.status).toBe(200);
-    const empty = await proxy(page("/api/plain", { method: "POST", headers: { origin: process.env.PUBLIC_ORIGIN! } }));
-    expect(empty.status).toBe(200);
+    expect(r.status).toBe(200);
+    expect(seen).toEqual(["identity"]);
+    // The limit and the shapes Next hands the proxy: tests/shell-w3-proxy.test.ts.
   });
 
   it("a body longer than Next hands the proxy is refused 413 before anything is sent, instead of reaching the service cut short", async () => {
@@ -267,7 +262,7 @@ describe("what the browser gets back through the forwarder (verify-1 D1, D2, D7)
     expect(r.status).toBe(413);
     expect(((await r.json()) as { error: string }).error).toMatch(/larger than this console forwards \(100 MB\)/);
     expect(seen).toEqual([]);
-    expect(readFileSync(join(ROOT, "next.config.ts"), "utf8")).toMatch(/proxyClientMaxBodySize: "100mb"/);
+    expect(readFileSync(join(ROOT, "next.config.ts"), "utf8")).toMatch(/proxyClientMaxBodySize: "101mb"/);
     expect(MAX_BODY_BYTES).toBe(100 * 1024 * 1024);
   });
 });

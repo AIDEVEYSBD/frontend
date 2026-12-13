@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Mono, Tag } from "../../ui";
 import { Checkbox, Input, Switch } from "../../forms";
-import { changeRow, createRow, pendingOf, exportRows, fieldOf, isStale, readAllRows, readRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type RowPage, type User } from "@/lib/api/access-ui";
+import { changeRow, createRow, entraText, pendingOf, exportRows, fieldOf, isStale, readAllRows, readRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type RowPage, type User } from "@/lib/api/access-ui";
 import { NotAvailable, Problem, useUsers } from "../parts";
 import { GrantDialog } from "../grants";
 import { ENV_SEED_LINE, NOT_A_USER, WAITING_LINE, isEnvSeedGrant, sentText, whoIs } from "../logic";
 import { CellEditor, ListField, RefPicker } from "./cells";
 import { AddColumnDialog, DeleteDialog, HistoryDialog, ImportDialog, RevokeDialog } from "./dialogs";
-import { NOT_SORTABLE, SET_ONCE, emptyText, sortable, endedGrantScope, fieldColumn, filterQuery, formatCell, isFieldColumn, isLiveGrant, listOf, may, nextSort, onceLocked, parseCell, readOnlyLine, refLabel, rowLabel, selfReference, shownColumns, writable, type Sort } from "./logic";
+import { ENTRA_COLUMN, NOT_SORTABLE, SET_ONCE, emptyText, entraColumn, fieldChange, sortable, endedGrantScope, fieldColumn, filterQuery, formatCell, isFieldColumn, isLiveGrant, listOf, may, nextSort, onceLocked, parseCell, readOnlyLine, refLabel, rowLabel, selfReference, shownColumns, writable, type Sort } from "./logic";
 import { ReasonInline, useReason } from "./reason";
 import { useSession } from "@/lib/use-session";
 import { ScopeTreePane } from "./tree";
@@ -115,7 +115,10 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
   const readOnly = readOnlyLine(table, session ? session.permissions.includes("iam") : null);
   const canUpdate = may(table, "update");
   const fieldCols = useMemo(() => table.fields.map((f) => fieldColumn(f, canUpdate, may(table, "create"))), [table, canUpdate]);
-  const allCols = useMemo(() => [...table.columns.filter((c) => c.name !== "attributes"), ...fieldCols], [table.columns, fieldCols]);
+  const allCols = useMemo(
+    () => [...table.columns.filter((c) => c.name !== "attributes"), ...fieldCols, ...(table.name === "users" ? [entraColumn()] : [])],
+    [table.columns, table.name, fieldCols],
+  );
   const cols = shownColumns(allCols, hidden);
   const refLabels = useRefLabels(table, tables, tick);
   const tree = selfReference(table);
@@ -150,10 +153,12 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
     else setBanner({ tone: "err", text: sentenceOf(r) });
   };
 
-  const valueOf = (row: EditorRow, col: EditorColumn): unknown => (isFieldColumn(col.name) ? row.attributes[col.name.slice("attributes.".length)] : row.values[col.name]);
+  const valueOf = (row: EditorRow, col: EditorColumn): unknown =>
+    col.name === ENTRA_COLUMN ? row.attributes.entra : isFieldColumn(col.name) ? row.attributes[col.name.slice("attributes.".length)] : row.values[col.name];
 
   const shownText = (row: EditorRow, col: EditorColumn): string => {
     const v = valueOf(row, col);
+    if (col.name === ENTRA_COLUMN) return entraText(v);
     if (isGrants(table) && ACTOR_COLUMNS.has(col.name) && typeof v === "string" && v) return actorText(v, users);
     if (col.reference && v !== null && v !== undefined && typeof v !== "object" && !Array.isArray(v)) return refLabels.get(col.name)?.get(String(v)) ?? String(v);
     if (col.reference && v && typeof v === "object" && !Array.isArray(v)) return refLabel(v, col.reference.display) ?? "";
@@ -164,7 +169,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
     if (cell.busy) return;
     setCell({ busy: true, problem: null });
     const change = isFieldColumn(col.name)
-      ? { attributes: { ...row.attributes, [col.name.slice("attributes.".length)]: value }, version: row.version, reason }
+      ? fieldChange(row, col.name, value, reason)
       : { values: { [col.name]: value }, version: row.version, reason };
     const r = await changeRow(table.name, row.id, change);
     if (r.state === "ok") {
@@ -362,6 +367,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                     <th />
                     {cols.map((c) => (
                       <th key={c.name} className="px-2 py-1">
+                        {c.name !== ENTRA_COLUMN && (
                         <input
                           aria-label={`Filter ${c.label}`}
                           placeholder="filter"
@@ -369,6 +375,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                           onChange={(e) => setFilters((f) => ({ ...f, [c.name]: e.target.value }))}
                           className="h-6 w-full min-w-[70px] rounded-sm border border-line bg-field px-1.5 text-[11px] font-normal text-fg focus:outline-none focus-visible:border-fg"
                         />
+                        )}
                       </th>
                     ))}
                   </tr>

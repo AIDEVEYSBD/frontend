@@ -42,10 +42,8 @@ describe("only the service's reading", () => {
     expect(answerable(unknown).tone).toBe("neutral");
   });
 
-  it("the console computes no eligibility of its own in the inbox and has no deadlines_paused line", () => {
+  it("the console computes no eligibility of its own in the inbox", () => {
     const files = ["components/inbox/model.ts", "components/inbox/answer-dialog.tsx", "components/inbox/inbox-page.tsx", "lib/api/approvals-ui.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
     expect(files).not.toMatch(/gateReading|attachmentReading|holdReading|useCaseReading|toolServerReading|peerReading|connectionReading|gateAccess|reading_by/);
-    expect(files).not.toContain("deadlines_paused");
-    expect(files).not.toContain("deadlinesPaused");
   });
 });

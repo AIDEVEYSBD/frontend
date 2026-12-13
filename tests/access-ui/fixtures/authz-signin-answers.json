@@ -1,0 +1,7217 @@
+{
+ "activate_not_tested": {
+  "body": {
+   "code": "not_tested",
+   "error": "test this draft first: a test sign-in of this exact draft by you must have passed before you activate it"
+  },
+  "status": 409
+ },
+ "activate_ok": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": null,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "activate_pending": {
+  "body": {
+   "pending": true,
+   "reason": "a second administrator approves this in the inbox (second_person_admin is on)",
+   "request_id": "req_0001_56658d"
+  },
+  "status": 202
+ },
+ "activate_second": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "3bb2019257cb0b6c8bd54701a510147988a6df3d45dd2197f298720688601d5f",
+    "id": "ced51bd9-d129-41f4-b863-a262c9f2aeec",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "previous",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "check_active": {
+  "body": {
+   "lines": [
+    {
+     "fix": "",
+     "message": "discovery reachable; issuer and tenant 86583a14-24b5-4ebc-b1ac-6558840f01f6 match",
+     "name": "discovery",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "the client credential was accepted",
+     "name": "credential",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "Microsoft Graph User.Read.All is granted",
+     "name": "graph_permission",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "clock within 0 s of Entra's",
+     "name": "clock",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "Entra accepts the redirect URI http://127.0.0.1/api/auth/callback",
+     "name": "redirect_uri",
+     "ok": true
+    }
+   ],
+   "ok": true,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant."
+  },
+  "status": 200
+ },
+ "check_auditor": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "check_draft": {
+  "body": {
+   "lines": [
+    {
+     "fix": "",
+     "message": "discovery reachable; issuer and tenant 86583a14-24b5-4ebc-b1ac-6558840f01f6 match",
+     "name": "discovery",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "the client credential was accepted",
+     "name": "credential",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "Microsoft Graph User.Read.All is granted",
+     "name": "graph_permission",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "clock within 0 s of Entra's",
+     "name": "clock",
+     "ok": true
+    },
+    {
+     "fix": "",
+     "message": "Entra accepts the redirect URI http://127.0.0.1/api/auth/callback",
+     "name": "redirect_uri",
+     "ok": true
+    }
+   ],
+   "ok": true,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant."
+  },
+  "status": 200
+ },
+ "check_tagged": {
+  "body": {
+   "action": "case.read",
+   "allowed": true,
+   "app": "boardaf3809",
+   "decision": 82,
+   "grants": [
+    "d1a624ee-0f02-4a46-9963-ae986aadc859",
+    "86fcb444-e44d-4640-8fa3-e3e85dfb70ba"
+   ],
+   "reason": "granted by row1 (country:US, business_area:BA2, business_area:BA1)",
+   "user": {
+    "entra_oid": "3e6767a2-17bb-487d-9075-c6ce8a0eabcd",
+    "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e"
+   }
+  },
+  "status": 200
+ },
+ "custom_field_save": {
+  "body": {
+   "row": {
+    "attributes": {
+     "cost_centre": "CC-100",
+     "entra": {
+      "department": "Claims",
+      "job_title": "Analyst",
+      "office_location": "Zurich"
+     }
+    },
+    "created_at": "2026-12-11T12:05:38.314Z",
+    "email": "wb.d9c314@example.com",
+    "entra_oid": "3e6767a2-17bb-487d-9075-c6ce8a0eabcd",
+    "entra_tid": null,
+    "google_sub": null,
+    "held": false,
+    "iap_email": "",
+    "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "last_seen_at": "2026-12-11T12:05:38.314Z",
+    "name": "",
+    "ref": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "review_flag": true,
+    "state": "active",
+    "subject": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "version": 2
+   }
+  },
+  "status": 200
+ },
+ "decisions_all": {
+  "body": {
+   "decisions": [
+    {
+     "action": "enter",
+     "allowed": false,
+     "app": "entry354918",
+     "at": "2026-12-11T12:05:37.725Z",
+     "caller": "machine:sso_client:entry-client",
+     "grants": [],
+     "id": 45,
+     "method": "GET",
+     "path": "/api/sso/authorize",
+     "principal": {
+      "id": "2fdcf794-98e4-4e84-8f74-4bc0573abdaf",
+      "kind": "user",
+      "label": "entry.disabled.233285@example.com"
+     },
+     "reason": "this user is disabled or held out by an administrator",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "sso"
+    },
+    {
+     "action": "enter",
+     "allowed": false,
+     "app": "entry354918",
+     "at": "2026-12-11T12:05:37.722Z",
+     "caller": "machine:sso_client:entry-client",
+     "grants": [],
+     "id": 44,
+     "method": "GET",
+     "path": "/api/sso/authorize",
+     "principal": {
+      "id": "0e5ea882-cace-4a64-9738-1cbeb15e6391",
+      "kind": "user",
+      "label": "entry.revoked.a7c018@example.com"
+     },
+     "reason": "holds no live grant of a role of the app 'entry354918'",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "sso"
+    },
+    {
+     "action": "enter",
+     "allowed": true,
+     "app": "entry354918",
+     "at": "2026-12-11T12:05:37.717Z",
+     "caller": "machine:sso_client:entry-client",
+     "grants": [
+      "1e94465f-43bb-412b-83c9-2f092a8e90db"
+     ],
+     "id": 43,
+     "method": "GET",
+     "path": "/api/sso/authorize",
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "reason": "holds 1 live grant(s) in 'entry354918'",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "sso"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "decisions_board": {
+  "body": {
+   "decisions": [
+    {
+     "action": "case.read",
+     "allowed": true,
+     "app": "boardaf3809",
+     "at": "2026-12-11T12:05:38.518Z",
+     "caller": "machine:api_key:3aa644ec-0c81-49fd-8af8-8692baee5d67",
+     "grants": [
+      "d1a624ee-0f02-4a46-9963-ae986aadc859",
+      "86fcb444-e44d-4640-8fa3-e3e85dfb70ba"
+     ],
+     "id": 82,
+     "method": "POST",
+     "path": "/api/sdk/authz/v1/check",
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "reason": "granted by row1 (country:US, business_area:BA2, business_area:BA1)",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "check"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "decisions_sso": {
+  "body": {
+   "decisions": [
+    {
+     "action": "enter",
+     "allowed": false,
+     "app": "entry354918",
+     "at": "2026-12-11T12:05:37.725Z",
+     "caller": "machine:sso_client:entry-client",
+     "grants": [],
+     "id": 45,
+     "method": "GET",
+     "path": "/api/sso/authorize",
+     "principal": {
+      "id": "2fdcf794-98e4-4e84-8f74-4bc0573abdaf",
+      "kind": "user",
+      "label": "entry.disabled.233285@example.com"
+     },
+     "reason": "this user is disabled or held out by an administrator",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "sso"
+    },
+    {
+     "action": "enter",
+     "allowed": false,
+     "app": "entry354918",
+     "at": "2026-12-11T12:05:37.722Z",
+     "caller": "machine:sso_client:entry-client",
+     "grants": [],
+     "id": 44,
+     "method": "GET",
+     "path": "/api/sso/authorize",
+     "principal": {
+      "id": "0e5ea882-cace-4a64-9738-1cbeb15e6391",
+      "kind": "user",
+      "label": "entry.revoked.a7c018@example.com"
+     },
+     "reason": "holds no live grant of a role of the app 'entry354918'",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "sso"
+    },
+    {
+     "action": "enter",
+     "allowed": true,
+     "app": "entry354918",
+     "at": "2026-12-11T12:05:37.717Z",
+     "caller": "machine:sso_client:entry-client",
+     "grants": [
+      "1e94465f-43bb-412b-83c9-2f092a8e90db"
+     ],
+     "id": 43,
+     "method": "GET",
+     "path": "/api/sso/authorize",
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "reason": "holds 1 live grant(s) in 'entry354918'",
+     "resource": null,
+     "scope": null,
+     "skipped": 0,
+     "via": "sso"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "draft_auditor": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "draft_bad_tenant": {
+  "body": {
+   "error": "tenant_id is the directory (tenant) id, a GUID shown on the app registration's overview",
+   "field": "tenant_id"
+  },
+  "status": 400
+ },
+ "draft_locked": {
+  "body": {
+   "code": "locked",
+   "error": "client_id is set by your deployment (OIDC_CLIENT_ID) and cannot be changed here",
+   "field": "client_id"
+  },
+  "status": 409
+ },
+ "draft_no_secret": {
+  "body": {
+   "error": "with credential 'secret' send client_secret (it is stored in the vault and never shown again)",
+   "field": "client_secret"
+  },
+  "status": 400
+ },
+ "draft_other_tenant": {
+  "body": {
+   "draft": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "6c0728f2b901d8ad084165ec4e7d25efc0f47c85e02c8ebba2ed5de01832d79e",
+    "id": "1367c8bd-aac5-4233-8d07-e41c29a48076",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "draft",
+    "tenant_id": "7046617a-6560-417e-838f-d78974417b3d"
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   }
+  },
+  "status": 201
+ },
+ "draft_saved": {
+  "body": {
+   "draft": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "draft",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   }
+  },
+  "status": 201
+ },
+ "entra_change_refused": {
+  "body": {
+   "error": "attributes.entra is written by the Entra directory sync only; change the person in Entra",
+   "field": "attributes.entra"
+  },
+  "status": 400
+ },
+ "federated_draft": {
+  "body": {
+   "draft": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "google-workload-identity",
+    "digest": "db97fc6d5de5b0191118fedd281dc4e48881c72493868f92b285fdfd01e81a62",
+    "id": "98929d66-6001-4d23-957f-2c77c7d93622",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": false,
+    "state": "draft",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   }
+  },
+  "status": 201
+ },
+ "field_created": {
+  "body": {
+   "choices": null,
+   "created_at": "2026-12-11T12:05:38.547Z",
+   "id": "7eff8e69-9637-4cbe-9e4b-8a67f9c2bffd",
+   "label": "Cost centre",
+   "name": "cost_centre",
+   "required": false,
+   "table": "users",
+   "type": "text",
+   "values": 0,
+   "version": 1
+  },
+  "status": 201
+ },
+ "grants_flagged": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.447Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0950001",
+     "id": "451b20ff-b10a-4d7a-b0e6-8caec6967194",
+     "live": true,
+     "principal": {
+      "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+      "kind": "user",
+      "label": "wb.2ae82c@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row5",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+       "label": "EU",
+       "parent": null,
+       "ref": "region:EU",
+       "retired": false,
+       "type": "region",
+       "value": "EU"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.422Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0940001",
+     "id": "8750c122-edd7-4e0a-b6a2-a38705897eba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row4",
+     "scopes": [
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      },
+      {
+       "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+       "label": "DLP",
+       "parent": null,
+       "ref": "case_domain:DLP",
+       "retired": false,
+       "type": "case_domain",
+       "value": "DLP"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.400Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0930001",
+     "id": "18c85d2a-55bd-44b8-95b7-16592a433d91",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row3",
+     "scopes": [
+      {
+       "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+       "label": "DE",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:DE",
+       "retired": false,
+       "type": "country",
+       "value": "DE"
+      },
+      {
+       "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+       "label": "AT",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:AT",
+       "retired": false,
+       "type": "country",
+       "value": "AT"
+      },
+      {
+       "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+       "label": "Div1",
+       "parent": {
+        "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+        "type": "business_area",
+        "value": "BA1"
+       },
+       "ref": "division:Div1",
+       "retired": false,
+       "type": "division",
+       "value": "Div1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.374Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0920001",
+     "id": "86fcb444-e44d-4640-8fa3-e3e85dfb70ba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row2",
+     "scopes": [
+      {
+       "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+       "label": "MX",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:MX",
+       "retired": false,
+       "type": "country",
+       "value": "MX"
+      },
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+       "label": "CA",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:CA",
+       "retired": false,
+       "type": "country",
+       "value": "CA"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.350Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0910001",
+     "id": "d1a624ee-0f02-4a46-9963-ae986aadc859",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row1",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+       "label": "BA2",
+       "parent": null,
+       "ref": "business_area:BA2",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA2"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entryr5f3212",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.383Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500007",
+     "id": "38665eb1-7626-4dad-9def-656766eb758e",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.286Z",
+     "granted_by": {
+      "name": "Entra Admin",
+      "sub": "user:db360850-b73f-412b-8990-235bf13cad94"
+     },
+     "granted_via": "RITM0500004",
+     "id": "ed819b64-e69f-45da-b82d-39330d9cff80",
+     "live": true,
+     "principal": {
+      "id": "4967db68-3078-4296-a766-26ddb19451fc",
+      "kind": "group",
+      "label": "4967db68-3078-4296-a766-26ddb19451fc"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:35.222Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500002",
+     "id": "1169aaaf-2ae9-4735-8985-112d79921b2c",
+     "live": true,
+     "principal": {
+      "id": "0b841726-dbe7-4db9-9cab-7566bc663628",
+      "kind": "user",
+      "label": "entry.scoped.79bd2e@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [
+      {
+       "id": "22ddf417-f0dc-4204-bd79-29a42990c841",
+       "label": "ZRH",
+       "parent": null,
+       "ref": "entrysite:ZRH",
+       "retired": false,
+       "type": "entrysite",
+       "value": "ZRH"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.184Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "80cc974d-113a-43be-8b24-3b9465f445f6",
+     "live": true,
+     "principal": {
+      "id": "6e76d678-25f6-4f58-b66a-98906b388f0f",
+      "kind": "user",
+      "label": "entry.held.e59674@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.171Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "3f6874eb-957f-42c6-afcf-c76d3d8934e5",
+     "live": true,
+     "principal": {
+      "id": "2fdcf794-98e4-4e84-8f74-4bc0573abdaf",
+      "kind": "user",
+      "label": "entry.disabled.233285@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.157Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "1e94465f-43bb-412b-83c9-2f092a8e90db",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.946Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "b2fe87da-0473-4840-861b-a9fe763555d7",
+     "live": true,
+     "principal": {
+      "id": "b72f8230-8744-4e5b-8c5d-d29bf5d76355",
+      "kind": "user",
+      "label": "admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.866Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "275060aa-3801-48b3-a8b2-4232dcc42468",
+     "live": true,
+     "principal": {
+      "id": "92d61190-ef53-4743-8309-95b6e307e262",
+      "kind": "user",
+      "label": "second.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.638Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "a5c410c3-580d-4f2f-9036-0cd440e592cc",
+     "live": true,
+     "principal": {
+      "id": "a05a533c-2f92-46c5-ae9c-1226fbc9a998",
+      "kind": "user",
+      "label": "auditor@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.617Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "bd130d54-b392-49bf-b5cb-f882af1ad86e",
+     "live": true,
+     "principal": {
+      "id": "db360850-b73f-412b-8990-235bf13cad94",
+      "kind": "user",
+      "label": "entra.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "grants_leaver": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.447Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0950001",
+     "id": "451b20ff-b10a-4d7a-b0e6-8caec6967194",
+     "live": true,
+     "principal": {
+      "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+      "kind": "user",
+      "label": "wb.2ae82c@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row5",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+       "label": "EU",
+       "parent": null,
+       "ref": "region:EU",
+       "retired": false,
+       "type": "region",
+       "value": "EU"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.422Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0940001",
+     "id": "8750c122-edd7-4e0a-b6a2-a38705897eba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row4",
+     "scopes": [
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      },
+      {
+       "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+       "label": "DLP",
+       "parent": null,
+       "ref": "case_domain:DLP",
+       "retired": false,
+       "type": "case_domain",
+       "value": "DLP"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.400Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0930001",
+     "id": "18c85d2a-55bd-44b8-95b7-16592a433d91",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row3",
+     "scopes": [
+      {
+       "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+       "label": "DE",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:DE",
+       "retired": false,
+       "type": "country",
+       "value": "DE"
+      },
+      {
+       "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+       "label": "AT",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:AT",
+       "retired": false,
+       "type": "country",
+       "value": "AT"
+      },
+      {
+       "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+       "label": "Div1",
+       "parent": {
+        "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+        "type": "business_area",
+        "value": "BA1"
+       },
+       "ref": "division:Div1",
+       "retired": false,
+       "type": "division",
+       "value": "Div1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.374Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0920001",
+     "id": "86fcb444-e44d-4640-8fa3-e3e85dfb70ba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row2",
+     "scopes": [
+      {
+       "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+       "label": "MX",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:MX",
+       "retired": false,
+       "type": "country",
+       "value": "MX"
+      },
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+       "label": "CA",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:CA",
+       "retired": false,
+       "type": "country",
+       "value": "CA"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.350Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0910001",
+     "id": "d1a624ee-0f02-4a46-9963-ae986aadc859",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row1",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+       "label": "BA2",
+       "parent": null,
+       "ref": "business_area:BA2",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA2"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entryr5f3212",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.383Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500007",
+     "id": "38665eb1-7626-4dad-9def-656766eb758e",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.286Z",
+     "granted_by": {
+      "name": "Entra Admin",
+      "sub": "user:db360850-b73f-412b-8990-235bf13cad94"
+     },
+     "granted_via": "RITM0500004",
+     "id": "ed819b64-e69f-45da-b82d-39330d9cff80",
+     "live": true,
+     "principal": {
+      "id": "4967db68-3078-4296-a766-26ddb19451fc",
+      "kind": "group",
+      "label": "4967db68-3078-4296-a766-26ddb19451fc"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:35.222Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500002",
+     "id": "1169aaaf-2ae9-4735-8985-112d79921b2c",
+     "live": true,
+     "principal": {
+      "id": "0b841726-dbe7-4db9-9cab-7566bc663628",
+      "kind": "user",
+      "label": "entry.scoped.79bd2e@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [
+      {
+       "id": "22ddf417-f0dc-4204-bd79-29a42990c841",
+       "label": "ZRH",
+       "parent": null,
+       "ref": "entrysite:ZRH",
+       "retired": false,
+       "type": "entrysite",
+       "value": "ZRH"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.184Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "80cc974d-113a-43be-8b24-3b9465f445f6",
+     "live": true,
+     "principal": {
+      "id": "6e76d678-25f6-4f58-b66a-98906b388f0f",
+      "kind": "user",
+      "label": "entry.held.e59674@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.171Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "3f6874eb-957f-42c6-afcf-c76d3d8934e5",
+     "live": true,
+     "principal": {
+      "id": "2fdcf794-98e4-4e84-8f74-4bc0573abdaf",
+      "kind": "user",
+      "label": "entry.disabled.233285@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.157Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "1e94465f-43bb-412b-83c9-2f092a8e90db",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.946Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "b2fe87da-0473-4840-861b-a9fe763555d7",
+     "live": true,
+     "principal": {
+      "id": "b72f8230-8744-4e5b-8c5d-d29bf5d76355",
+      "kind": "user",
+      "label": "admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.866Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "275060aa-3801-48b3-a8b2-4232dcc42468",
+     "live": true,
+     "principal": {
+      "id": "92d61190-ef53-4743-8309-95b6e307e262",
+      "kind": "user",
+      "label": "second.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.638Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "a5c410c3-580d-4f2f-9036-0cd440e592cc",
+     "live": true,
+     "principal": {
+      "id": "a05a533c-2f92-46c5-ae9c-1226fbc9a998",
+      "kind": "user",
+      "label": "auditor@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.617Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "bd130d54-b392-49bf-b5cb-f882af1ad86e",
+     "live": true,
+     "principal": {
+      "id": "db360850-b73f-412b-8990-235bf13cad94",
+      "kind": "user",
+      "label": "entra.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "grants_u1": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.447Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0950001",
+     "id": "451b20ff-b10a-4d7a-b0e6-8caec6967194",
+     "live": true,
+     "principal": {
+      "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+      "kind": "user",
+      "label": "wb.2ae82c@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row5",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+       "label": "EU",
+       "parent": null,
+       "ref": "region:EU",
+       "retired": false,
+       "type": "region",
+       "value": "EU"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.422Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0940001",
+     "id": "8750c122-edd7-4e0a-b6a2-a38705897eba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row4",
+     "scopes": [
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      },
+      {
+       "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+       "label": "DLP",
+       "parent": null,
+       "ref": "case_domain:DLP",
+       "retired": false,
+       "type": "case_domain",
+       "value": "DLP"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.400Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0930001",
+     "id": "18c85d2a-55bd-44b8-95b7-16592a433d91",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row3",
+     "scopes": [
+      {
+       "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+       "label": "DE",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:DE",
+       "retired": false,
+       "type": "country",
+       "value": "DE"
+      },
+      {
+       "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+       "label": "AT",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:AT",
+       "retired": false,
+       "type": "country",
+       "value": "AT"
+      },
+      {
+       "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+       "label": "Div1",
+       "parent": {
+        "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+        "type": "business_area",
+        "value": "BA1"
+       },
+       "ref": "division:Div1",
+       "retired": false,
+       "type": "division",
+       "value": "Div1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.374Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0920001",
+     "id": "86fcb444-e44d-4640-8fa3-e3e85dfb70ba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row2",
+     "scopes": [
+      {
+       "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+       "label": "MX",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:MX",
+       "retired": false,
+       "type": "country",
+       "value": "MX"
+      },
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+       "label": "CA",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:CA",
+       "retired": false,
+       "type": "country",
+       "value": "CA"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.350Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0910001",
+     "id": "d1a624ee-0f02-4a46-9963-ae986aadc859",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row1",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+       "label": "BA2",
+       "parent": null,
+       "ref": "business_area:BA2",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA2"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entryr5f3212",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.383Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500007",
+     "id": "38665eb1-7626-4dad-9def-656766eb758e",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.286Z",
+     "granted_by": {
+      "name": "Entra Admin",
+      "sub": "user:db360850-b73f-412b-8990-235bf13cad94"
+     },
+     "granted_via": "RITM0500004",
+     "id": "ed819b64-e69f-45da-b82d-39330d9cff80",
+     "live": true,
+     "principal": {
+      "id": "4967db68-3078-4296-a766-26ddb19451fc",
+      "kind": "group",
+      "label": "4967db68-3078-4296-a766-26ddb19451fc"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:35.222Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500002",
+     "id": "1169aaaf-2ae9-4735-8985-112d79921b2c",
+     "live": true,
+     "principal": {
+      "id": "0b841726-dbe7-4db9-9cab-7566bc663628",
+      "kind": "user",
+      "label": "entry.scoped.79bd2e@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [
+      {
+       "id": "22ddf417-f0dc-4204-bd79-29a42990c841",
+       "label": "ZRH",
+       "parent": null,
+       "ref": "entrysite:ZRH",
+       "retired": false,
+       "type": "entrysite",
+       "value": "ZRH"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.184Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "80cc974d-113a-43be-8b24-3b9465f445f6",
+     "live": true,
+     "principal": {
+      "id": "6e76d678-25f6-4f58-b66a-98906b388f0f",
+      "kind": "user",
+      "label": "entry.held.e59674@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.171Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "3f6874eb-957f-42c6-afcf-c76d3d8934e5",
+     "live": true,
+     "principal": {
+      "id": "2fdcf794-98e4-4e84-8f74-4bc0573abdaf",
+      "kind": "user",
+      "label": "entry.disabled.233285@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.157Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "1e94465f-43bb-412b-83c9-2f092a8e90db",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.946Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "b2fe87da-0473-4840-861b-a9fe763555d7",
+     "live": true,
+     "principal": {
+      "id": "b72f8230-8744-4e5b-8c5d-d29bf5d76355",
+      "kind": "user",
+      "label": "admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.866Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "275060aa-3801-48b3-a8b2-4232dcc42468",
+     "live": true,
+     "principal": {
+      "id": "92d61190-ef53-4743-8309-95b6e307e262",
+      "kind": "user",
+      "label": "second.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.638Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "a5c410c3-580d-4f2f-9036-0cd440e592cc",
+     "live": true,
+     "principal": {
+      "id": "a05a533c-2f92-46c5-ae9c-1226fbc9a998",
+      "kind": "user",
+      "label": "auditor@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.617Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "bd130d54-b392-49bf-b5cb-f882af1ad86e",
+     "live": true,
+     "principal": {
+      "id": "db360850-b73f-412b-8990-235bf13cad94",
+      "kind": "user",
+      "label": "entra.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "grants_u2": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.447Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0950001",
+     "id": "451b20ff-b10a-4d7a-b0e6-8caec6967194",
+     "live": true,
+     "principal": {
+      "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+      "kind": "user",
+      "label": "wb.2ae82c@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row5",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+       "label": "EU",
+       "parent": null,
+       "ref": "region:EU",
+       "retired": false,
+       "type": "region",
+       "value": "EU"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.422Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0940001",
+     "id": "8750c122-edd7-4e0a-b6a2-a38705897eba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row4",
+     "scopes": [
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      },
+      {
+       "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+       "label": "DLP",
+       "parent": null,
+       "ref": "case_domain:DLP",
+       "retired": false,
+       "type": "case_domain",
+       "value": "DLP"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.400Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0930001",
+     "id": "18c85d2a-55bd-44b8-95b7-16592a433d91",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row3",
+     "scopes": [
+      {
+       "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+       "label": "DE",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:DE",
+       "retired": false,
+       "type": "country",
+       "value": "DE"
+      },
+      {
+       "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+       "label": "AT",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:AT",
+       "retired": false,
+       "type": "country",
+       "value": "AT"
+      },
+      {
+       "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+       "label": "Div1",
+       "parent": {
+        "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+        "type": "business_area",
+        "value": "BA1"
+       },
+       "ref": "division:Div1",
+       "retired": false,
+       "type": "division",
+       "value": "Div1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.374Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0920001",
+     "id": "86fcb444-e44d-4640-8fa3-e3e85dfb70ba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row2",
+     "scopes": [
+      {
+       "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+       "label": "MX",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:MX",
+       "retired": false,
+       "type": "country",
+       "value": "MX"
+      },
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+       "label": "CA",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:CA",
+       "retired": false,
+       "type": "country",
+       "value": "CA"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.350Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0910001",
+     "id": "d1a624ee-0f02-4a46-9963-ae986aadc859",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row1",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+       "label": "BA2",
+       "parent": null,
+       "ref": "business_area:BA2",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA2"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entryr5f3212",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.383Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500007",
+     "id": "38665eb1-7626-4dad-9def-656766eb758e",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.286Z",
+     "granted_by": {
+      "name": "Entra Admin",
+      "sub": "user:db360850-b73f-412b-8990-235bf13cad94"
+     },
+     "granted_via": "RITM0500004",
+     "id": "ed819b64-e69f-45da-b82d-39330d9cff80",
+     "live": true,
+     "principal": {
+      "id": "4967db68-3078-4296-a766-26ddb19451fc",
+      "kind": "group",
+      "label": "4967db68-3078-4296-a766-26ddb19451fc"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:35.222Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500002",
+     "id": "1169aaaf-2ae9-4735-8985-112d79921b2c",
+     "live": true,
+     "principal": {
+      "id": "0b841726-dbe7-4db9-9cab-7566bc663628",
+      "kind": "user",
+      "label": "entry.scoped.79bd2e@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [
+      {
+       "id": "22ddf417-f0dc-4204-bd79-29a42990c841",
+       "label": "ZRH",
+       "parent": null,
+       "ref": "entrysite:ZRH",
+       "retired": false,
+       "type": "entrysite",
+       "value": "ZRH"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.184Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "80cc974d-113a-43be-8b24-3b9465f445f6",
+     "live": true,
+     "principal": {
+      "id": "6e76d678-25f6-4f58-b66a-98906b388f0f",
+      "kind": "user",
+      "label": "entry.held.e59674@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.171Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "3f6874eb-957f-42c6-afcf-c76d3d8934e5",
+     "live": true,
+     "principal": {
+      "id": "2fdcf794-98e4-4e84-8f74-4bc0573abdaf",
+      "kind": "user",
+      "label": "entry.disabled.233285@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "entry354918",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:35.157Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0500001",
+     "id": "1e94465f-43bb-412b-83c9-2f092a8e90db",
+     "live": true,
+     "principal": {
+      "id": "669a008a-bdc4-4a9b-b985-28e8850404b6",
+      "kind": "user",
+      "label": "entry.granted.b82b1f@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "reader",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.946Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "b2fe87da-0473-4840-861b-a9fe763555d7",
+     "live": true,
+     "principal": {
+      "id": "b72f8230-8744-4e5b-8c5d-d29bf5d76355",
+      "kind": "user",
+      "label": "admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.866Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "275060aa-3801-48b3-a8b2-4232dcc42468",
+     "live": true,
+     "principal": {
+      "id": "92d61190-ef53-4743-8309-95b6e307e262",
+      "kind": "user",
+      "label": "second.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "audit.read",
+      "identity",
+      "replay.read",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.638Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "a5c410c3-580d-4f2f-9036-0cd440e592cc",
+     "live": true,
+     "principal": {
+      "id": "a05a533c-2f92-46c5-ae9c-1226fbc9a998",
+      "kind": "user",
+      "label": "auditor@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "auditor",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "approve",
+      "audit.read",
+      "configure",
+      "deploy",
+      "iam",
+      "identity",
+      "replay.read",
+      "run",
+      "view"
+     ],
+     "app": "saros",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": true,
+     "granted_at": "2026-12-11T12:05:34.617Z",
+     "granted_by": {
+      "name": "IAP_ROLE_MAP",
+      "sub": "env-seed"
+     },
+     "granted_via": "env-seed",
+     "id": "bd130d54-b392-49bf-b5cb-f882af1ad86e",
+     "live": true,
+     "principal": {
+      "id": "db360850-b73f-412b-8990-235bf13cad94",
+      "kind": "user",
+      "label": "entra.admin@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": false,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "platform_admin",
+     "scopes": [],
+     "state": "live",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "revert_nothing": {
+  "body": {
+   "code": "nothing_to_revert",
+   "error": "there is no previous sign-in configuration to go back to"
+  },
+  "status": 409
+ },
+ "revert_ok": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "3bb2019257cb0b6c8bd54701a510147988a6df3d45dd2197f298720688601d5f",
+    "id": "ced51bd9-d129-41f4-b863-a262c9f2aeec",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "previous",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "reviews": {
+  "body": {
+   "break_glass_ended": [],
+   "due": [],
+   "expiring": [],
+   "flagged": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.350Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0910001",
+     "id": "d1a624ee-0f02-4a46-9963-ae986aadc859",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row1",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+       "label": "BA2",
+       "parent": null,
+       "ref": "business_area:BA2",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA2"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.374Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0920001",
+     "id": "86fcb444-e44d-4640-8fa3-e3e85dfb70ba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row2",
+     "scopes": [
+      {
+       "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+       "label": "MX",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:MX",
+       "retired": false,
+       "type": "country",
+       "value": "MX"
+      },
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+       "label": "CA",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:CA",
+       "retired": false,
+       "type": "country",
+       "value": "CA"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.400Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0930001",
+     "id": "18c85d2a-55bd-44b8-95b7-16592a433d91",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row3",
+     "scopes": [
+      {
+       "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+       "label": "DE",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:DE",
+       "retired": false,
+       "type": "country",
+       "value": "DE"
+      },
+      {
+       "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+       "label": "AT",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:AT",
+       "retired": false,
+       "type": "country",
+       "value": "AT"
+      },
+      {
+       "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+       "label": "Div1",
+       "parent": {
+        "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+        "type": "business_area",
+        "value": "BA1"
+       },
+       "ref": "division:Div1",
+       "retired": false,
+       "type": "division",
+       "value": "Div1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.422Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0940001",
+     "id": "8750c122-edd7-4e0a-b6a2-a38705897eba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row4",
+     "scopes": [
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      },
+      {
+       "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+       "label": "DLP",
+       "parent": null,
+       "ref": "case_domain:DLP",
+       "retired": false,
+       "type": "case_domain",
+       "value": "DLP"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.447Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0950001",
+     "id": "451b20ff-b10a-4d7a-b0e6-8caec6967194",
+     "live": true,
+     "principal": {
+      "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+      "kind": "user",
+      "label": "wb.2ae82c@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row5",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+       "label": "EU",
+       "parent": null,
+       "ref": "region:EU",
+       "retired": false,
+       "type": "region",
+       "value": "EU"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "scope_types": {
+  "body": {
+   "types": [
+    {
+     "label": "business_area",
+     "name": "business_area",
+     "retired_at": null,
+     "version": 1
+    },
+    {
+     "label": "business_unit",
+     "name": "business_unit",
+     "retired_at": null,
+     "version": 1
+    },
+    {
+     "label": "case_domain",
+     "name": "case_domain",
+     "retired_at": null,
+     "version": 1
+    },
+    {
+     "label": "country",
+     "name": "country",
+     "retired_at": null,
+     "version": 1
+    },
+    {
+     "label": "division",
+     "name": "division",
+     "retired_at": null,
+     "version": 1
+    },
+    {
+     "label": "entrysite",
+     "name": "entrysite",
+     "retired_at": null,
+     "version": 1
+    },
+    {
+     "label": "region",
+     "name": "region",
+     "retired_at": null,
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "scopes": {
+  "body": {
+   "scopes": [
+    {
+     "attributes": {},
+     "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+     "label": "BA1",
+     "parent": null,
+     "ref": "business_area:BA1",
+     "retired": false,
+     "retired_at": null,
+     "type": "business_area",
+     "value": "BA1",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+     "label": "BA2",
+     "parent": null,
+     "ref": "business_area:BA2",
+     "retired": false,
+     "retired_at": null,
+     "type": "business_area",
+     "value": "BA2",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "03994cfc-59f7-4b4a-b6cc-916b7cb51e0e",
+     "label": "BU1",
+     "parent": {
+      "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+      "type": "division",
+      "value": "Div1"
+     },
+     "ref": "business_unit:BU1",
+     "retired": false,
+     "retired_at": null,
+     "type": "business_unit",
+     "value": "BU1",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "af5b5d30-1502-4219-a7e2-d1cb96c79081",
+     "label": "Defender",
+     "parent": null,
+     "ref": "case_domain:Defender",
+     "retired": false,
+     "retired_at": null,
+     "type": "case_domain",
+     "value": "Defender",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+     "label": "DLP",
+     "parent": null,
+     "ref": "case_domain:DLP",
+     "retired": false,
+     "retired_at": null,
+     "type": "case_domain",
+     "value": "DLP",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+     "label": "AT",
+     "parent": {
+      "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+      "type": "region",
+      "value": "EU"
+     },
+     "ref": "country:AT",
+     "retired": false,
+     "retired_at": null,
+     "type": "country",
+     "value": "AT",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+     "label": "CA",
+     "parent": {
+      "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+      "type": "region",
+      "value": "NA"
+     },
+     "ref": "country:CA",
+     "retired": false,
+     "retired_at": null,
+     "type": "country",
+     "value": "CA",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+     "label": "DE",
+     "parent": {
+      "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+      "type": "region",
+      "value": "EU"
+     },
+     "ref": "country:DE",
+     "retired": false,
+     "retired_at": null,
+     "type": "country",
+     "value": "DE",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+     "label": "MX",
+     "parent": {
+      "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+      "type": "region",
+      "value": "NA"
+     },
+     "ref": "country:MX",
+     "retired": false,
+     "retired_at": null,
+     "type": "country",
+     "value": "MX",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+     "label": "US",
+     "parent": {
+      "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+      "type": "region",
+      "value": "NA"
+     },
+     "ref": "country:US",
+     "retired": false,
+     "retired_at": null,
+     "type": "country",
+     "value": "US",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+     "label": "Div1",
+     "parent": {
+      "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+      "type": "business_area",
+      "value": "BA1"
+     },
+     "ref": "division:Div1",
+     "retired": false,
+     "retired_at": null,
+     "type": "division",
+     "value": "Div1",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "22ddf417-f0dc-4204-bd79-29a42990c841",
+     "label": "ZRH",
+     "parent": null,
+     "ref": "entrysite:ZRH",
+     "retired": false,
+     "retired_at": null,
+     "type": "entrysite",
+     "value": "ZRH",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+     "label": "EU",
+     "parent": null,
+     "ref": "region:EU",
+     "retired": false,
+     "retired_at": null,
+     "type": "region",
+     "value": "EU",
+     "version": 1
+    },
+    {
+     "attributes": {},
+     "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+     "label": "NA",
+     "parent": null,
+     "ref": "region:NA",
+     "retired": false,
+     "retired_at": null,
+     "type": "region",
+     "value": "NA",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "status_active": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": null,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "status_auditor": {
+  "body": {
+   "active": null,
+   "draft": null,
+   "environment": {
+    "on": false,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "iap",
+   "previous": null,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "Your deployment sets no Entra sign-in of its own, so a saved sign-in could not be recovered from if it broke; set OIDC_ISSUER, OIDC_CLIENT_ID and its credential in the deployment, and name an administrator in IAP_ROLE_MAP, before activating one.",
+   "recovery_available": false
+  },
+  "status": 200
+ },
+ "status_draft": {
+  "body": {
+   "active": null,
+   "draft": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "draft",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": null,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "status_none": {
+  "body": {
+   "active": null,
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": null,
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "status_pending": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "fee15347-2dc4-40c4-a83b-014e9ec7dc6c",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "draft",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "3bb2019257cb0b6c8bd54701a510147988a6df3d45dd2197f298720688601d5f",
+    "id": "ced51bd9-d129-41f4-b863-a262c9f2aeec",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "previous",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "status_reverted": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "3bb2019257cb0b6c8bd54701a510147988a6df3d45dd2197f298720688601d5f",
+    "id": "ced51bd9-d129-41f4-b863-a262c9f2aeec",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "previous",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "status_with_previous": {
+  "body": {
+   "active": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "3bb2019257cb0b6c8bd54701a510147988a6df3d45dd2197f298720688601d5f",
+    "id": "ced51bd9-d129-41f4-b863-a262c9f2aeec",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "active",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "draft": null,
+   "environment": {
+    "on": true,
+    "source": "set by your deployment"
+   },
+   "locked": {
+    "client_id": {
+     "setting": "OIDC_CLIENT_ID",
+     "source": "set by your deployment",
+     "value": "11111111-2222-3333-4444-555555555555"
+    },
+    "issuer": {
+     "setting": "OIDC_ISSUER",
+     "source": "set by your deployment",
+     "value": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0"
+    }
+   },
+   "paste": {
+    "federated_credential": {
+     "audience": "api://AzureADTokenExchange",
+     "issuer": "https://accounts.google.com",
+     "subject": "the numeric unique id of the Google service account the Saros backend runs as"
+    },
+    "logout_url": "http://127.0.0.1/",
+    "permissions": [
+     {
+      "api": "Microsoft Graph",
+      "consent": "user",
+      "permission": "openid profile email",
+      "type": "delegated",
+      "why": "sign people in to Saros"
+     },
+     {
+      "api": "Microsoft Graph",
+      "consent": "admin",
+      "permission": "User.Read.All",
+      "type": "application",
+      "why": "read users and moves for sync"
+     }
+    ],
+    "redirect_uri": "http://127.0.0.1/api/auth/callback"
+   },
+   "path": "oidc",
+   "previous": {
+    "client_id": "11111111-2222-3333-4444-555555555555",
+    "credential": "secret",
+    "digest": "f7b7076d471af0dc2241a88060a502127a7d8668bd61276931e2db611cc559bf",
+    "id": "f35c0cbb-9c02-47df-b13c-e5986daf7f45",
+    "issuer": "http://127.0.0.1:8631/86583a14-24b5-4ebc-b1ac-6558840f01f6/v2.0",
+    "secret_set": true,
+    "state": "previous",
+    "tenant_id": "86583a14-24b5-4ebc-b1ac-6558840f01f6"
+   },
+   "proven": "Built to Microsoft's documentation and proven against a stand-in; not yet signed in against a live Entra tenant.",
+   "recovery": "If a saved sign-in stops working, the administrators your deployment names can still sign in with its own settings (Sign in -> Recovery) and revert it.",
+   "recovery_available": true
+  },
+  "status": 200
+ },
+ "test_ok": {
+  "location": "/iam/sign-in?tested=ok",
+  "status": 302
+ },
+ "test_other_person": {
+  "body": {
+   "error": "the test sign-in was made as another person; sign in as yourself to test this draft"
+  },
+  "status": 403
+ },
+ "user_flagged": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.422Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0940001",
+     "id": "8750c122-edd7-4e0a-b6a2-a38705897eba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row4",
+     "scopes": [
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      },
+      {
+       "id": "d84200ac-c213-4a7e-8ab6-b3432409596c",
+       "label": "DLP",
+       "parent": null,
+       "ref": "case_domain:DLP",
+       "retired": false,
+       "type": "case_domain",
+       "value": "DLP"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.400Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0930001",
+     "id": "18c85d2a-55bd-44b8-95b7-16592a433d91",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row3",
+     "scopes": [
+      {
+       "id": "2209e4a9-a332-4e05-b1fc-d060a52a433f",
+       "label": "DE",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:DE",
+       "retired": false,
+       "type": "country",
+       "value": "DE"
+      },
+      {
+       "id": "9f7c162d-c70c-404e-ac20-f6ffd298dde2",
+       "label": "AT",
+       "parent": {
+        "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+        "type": "region",
+        "value": "EU"
+       },
+       "ref": "country:AT",
+       "retired": false,
+       "type": "country",
+       "value": "AT"
+      },
+      {
+       "id": "ad4e4b81-cd27-4cb0-b961-121315a7134e",
+       "label": "Div1",
+       "parent": {
+        "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+        "type": "business_area",
+        "value": "BA1"
+       },
+       "ref": "division:Div1",
+       "retired": false,
+       "type": "division",
+       "value": "Div1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.374Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0920001",
+     "id": "86fcb444-e44d-4640-8fa3-e3e85dfb70ba",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row2",
+     "scopes": [
+      {
+       "id": "1e9be14f-ad1e-47fd-ba97-951495cc0739",
+       "label": "MX",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:MX",
+       "retired": false,
+       "type": "country",
+       "value": "MX"
+      },
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "4a0cb114-9b4f-42a5-8c46-f36affbaea12",
+       "label": "CA",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:CA",
+       "retired": false,
+       "type": "country",
+       "value": "CA"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    },
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.350Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0910001",
+     "id": "d1a624ee-0f02-4a46-9963-ae986aadc859",
+     "live": true,
+     "principal": {
+      "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+      "kind": "user",
+      "label": "wb.d9c314@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row1",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "52e4ae95-5b51-4777-bd3d-62b164fbf606",
+       "label": "BA2",
+       "parent": null,
+       "ref": "business_area:BA2",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA2"
+      },
+      {
+       "id": "a2613d7a-66d1-4236-b21f-1c34107a6359",
+       "label": "BA1",
+       "parent": null,
+       "ref": "business_area:BA1",
+       "retired": false,
+       "type": "business_area",
+       "value": "BA1"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    }
+   ],
+   "groups_seen": [],
+   "user": {
+    "attributes": {
+     "entra": {
+      "department": "Claims",
+      "job_title": "Analyst",
+      "office_location": "Zurich"
+     }
+    },
+    "created_at": "2026-12-11T12:05:38.314Z",
+    "email": "wb.d9c314@example.com",
+    "entra_oid": "3e6767a2-17bb-487d-9075-c6ce8a0eabcd",
+    "entra_tid": null,
+    "google_sub": null,
+    "held": false,
+    "iap_email": null,
+    "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "last_seen_at": "2026-12-11T12:05:38.314Z",
+    "name": "",
+    "review_flag": true,
+    "sign_in": {
+     "last_at": null,
+     "path": null
+    },
+    "state": "active",
+    "subject": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "version": 1
+   }
+  },
+  "status": 200
+ },
+ "user_leaver": {
+  "body": {
+   "grants": [
+    {
+     "actions": [
+      "case.read"
+     ],
+     "app": "boardaf3809",
+     "attributes": {},
+     "break_glass_reason": null,
+     "expires_at": null,
+     "global": false,
+     "granted_at": "2026-12-11T12:05:38.447Z",
+     "granted_by": {
+      "name": "Admin",
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb"
+     },
+     "granted_via": "RITM0950001",
+     "id": "451b20ff-b10a-4d7a-b0e6-8caec6967194",
+     "live": true,
+     "principal": {
+      "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+      "kind": "user",
+      "label": "wb.2ae82c@example.com"
+     },
+     "replaces": null,
+     "request_id": null,
+     "review_due_at": null,
+     "review_flag": true,
+     "reviewed_at": null,
+     "reviewed_by": null,
+     "revoke_reason": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "role": "row5",
+     "scopes": [
+      {
+       "id": "2b987153-e62b-4bca-a19b-5c91cbcac79c",
+       "label": "US",
+       "parent": {
+        "id": "5571ffcd-0850-4f17-ab25-3d087fa4ed1f",
+        "type": "region",
+        "value": "NA"
+       },
+       "ref": "country:US",
+       "retired": false,
+       "type": "country",
+       "value": "US"
+      },
+      {
+       "id": "c0acb3dc-63c5-43b6-af51-e9a002a674e6",
+       "label": "EU",
+       "parent": null,
+       "ref": "region:EU",
+       "retired": false,
+       "type": "region",
+       "value": "EU"
+      }
+     ],
+     "state": "live",
+     "version": 1
+    }
+   ],
+   "groups_seen": [],
+   "user": {
+    "attributes": {},
+    "created_at": "2026-12-11T12:05:38.332Z",
+    "email": "wb.2ae82c@example.com",
+    "entra_oid": "18ac7115-b551-4405-a982-394f47d9b00d",
+    "entra_tid": null,
+    "google_sub": null,
+    "held": false,
+    "iap_email": null,
+    "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+    "last_seen_at": "2026-12-11T12:05:38.332Z",
+    "name": "",
+    "review_flag": false,
+    "sign_in": {
+     "last_at": null,
+     "path": null
+    },
+    "state": "disabled",
+    "subject": "user:26627581-f792-4ac1-8302-c83ac449af2a",
+    "version": 1
+   }
+  },
+  "status": 200
+ },
+ "users_list": {
+  "body": {
+   "users": [
+    {
+     "attributes": {},
+     "created_at": "2026-12-11T12:05:38.332Z",
+     "email": "wb.2ae82c@example.com",
+     "entra_oid": "18ac7115-b551-4405-a982-394f47d9b00d",
+     "entra_tid": null,
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "26627581-f792-4ac1-8302-c83ac449af2a",
+     "last_seen_at": "2026-12-11T12:05:38.332Z",
+     "name": "",
+     "review_flag": false,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "disabled",
+     "subject": "user:26627581-f792-4ac1-8302-c83ac449af2a",
+     "version": 1
+    },
+    {
+     "attributes": {
+      "entra": {
+       "department": "Claims",
+       "job_title": "Analyst",
+       "office_location": "Zurich"
+      }
+     },
+     "created_at": "2026-12-11T12:05:38.314Z",
+     "email": "wb.d9c314@example.com",
+     "entra_oid": "3e6767a2-17bb-487d-9075-c6ce8a0eabcd",
+     "entra_tid": null,
+     "google_sub": null,
+     "held": false,
+     "iap_email": null,
+     "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+     "last_seen_at": "2026-12-11T12:05:38.314Z",
+     "name": "",
+     "review_flag": true,
+     "sign_in": {
+      "last_at": null,
+      "path": null
+     },
+     "state": "active",
+     "subject": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+     "version": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "users_row": {
+  "body": {
+   "row": {
+    "attributes": {
+     "entra": {
+      "department": "Claims",
+      "job_title": "Analyst",
+      "office_location": "Zurich"
+     }
+    },
+    "created_at": "2026-12-11T12:05:38.314Z",
+    "email": "wb.d9c314@example.com",
+    "entra_oid": "3e6767a2-17bb-487d-9075-c6ce8a0eabcd",
+    "entra_tid": null,
+    "google_sub": null,
+    "held": false,
+    "iap_email": "",
+    "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "last_seen_at": "2026-12-11T12:05:38.314Z",
+    "name": "",
+    "ref": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "review_flag": true,
+    "state": "active",
+    "subject": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "version": 1
+   }
+  },
+  "status": 200
+ },
+ "users_row_after": {
+  "body": {
+   "row": {
+    "attributes": {
+     "cost_centre": "CC-100",
+     "entra": {
+      "department": "Claims",
+      "job_title": "Analyst",
+      "office_location": "Zurich"
+     }
+    },
+    "created_at": "2026-12-11T12:05:38.314Z",
+    "email": "wb.d9c314@example.com",
+    "entra_oid": "3e6767a2-17bb-487d-9075-c6ce8a0eabcd",
+    "entra_tid": null,
+    "google_sub": null,
+    "held": false,
+    "iap_email": "",
+    "id": "f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "last_seen_at": "2026-12-11T12:05:38.314Z",
+    "name": "",
+    "ref": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "review_flag": true,
+    "state": "active",
+    "subject": "user:f6aea55e-e689-438d-aaaf-11eae79fe27e",
+    "version": 2
+   }
+  },
+  "status": 200
+ },
+ "users_tables": {
+  "body": {
+   "tables": [
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Email",
+       "name": "email",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Recorded as",
+       "name": "subject",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Entra object id",
+       "name": "entra_oid",
+       "once": true,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Entra tenant",
+       "name": "entra_tid",
+       "once": true,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "IAP subject",
+       "name": "google_sub",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "IAP address",
+       "name": "iap_email",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": [
+        "active",
+        "disabled"
+       ],
+       "creatable": false,
+       "editable": true,
+       "label": "State",
+       "name": "state",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "choice"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Review",
+       "name": "review_flag",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Held out",
+       "name": "held",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Created",
+       "name": "created_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Last seen",
+       "name": "last_seen_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "email",
+     "fields": [
+      {
+       "choices": null,
+       "id": "7eff8e69-9637-4cbe-9e4b-8a67f9c2bffd",
+       "label": "Cost centre",
+       "name": "cost_centre",
+       "required": false,
+       "sortable": false,
+       "type": "text"
+      }
+     ],
+     "group": "People and machines",
+     "id_column": "id",
+     "label": "Users",
+     "name": "users",
+     "no_delete": "a user is never deleted, because history keeps naming them; disable them instead (state: disabled)",
+     "operations": {
+      "create": true,
+      "delete": false,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": false,
+      "update": true
+     },
+     "protected": [
+      {
+       "id": "b72f8230-8744-4e5b-8c5d-d29bf5d76355",
+       "reason": "Your own access: another platform admin changes it"
+      }
+     ],
+     "read_only_attributes": [
+      "entra"
+     ],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": [
+        "api_key",
+        "service",
+        "agent",
+        "application"
+       ],
+       "creatable": false,
+       "editable": false,
+       "label": "Kind",
+       "name": "kind",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "choice"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Key or service id",
+       "name": "credential",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Bound to app",
+       "name": "bound_app",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "apps",
+        "value": "ref"
+       },
+       "required": false,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "First seen",
+       "name": "created_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      }
+     ],
+     "default_sort": "name",
+     "fields": [],
+     "group": "People and machines",
+     "id_column": "id",
+     "label": "Machines",
+     "name": "machines",
+     "no_delete": "a machine principal is made by its key or service; revoke the key or unbind it from its app instead",
+     "operations": {
+      "create": false,
+      "delete": false,
+      "export": true,
+      "import": false,
+      "list": true,
+      "retire": false,
+      "update": false
+     },
+     "protected": [],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": false
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Label",
+       "name": "label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Workload",
+       "name": "workload_id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Built in",
+       "name": "built_in",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Retired",
+       "name": "retired",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Retired at",
+       "name": "retired_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Created",
+       "name": "created_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Created by",
+       "name": "created_by",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "name",
+     "fields": [],
+     "group": "Apps, actions and roles",
+     "id_column": "id",
+     "label": "Apps",
+     "name": "apps",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": true,
+      "update": true
+     },
+     "protected": [
+      {
+       "id": "77983cec-2c18-410e-bb2c-370bd4a2e076",
+       "reason": "Built into Saros: fixed"
+      }
+     ],
+     "ref_column": "ref",
+     "retirable": true,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "App",
+       "name": "app",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "apps",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Means",
+       "name": "means",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Retired",
+       "name": "retired",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Retired at",
+       "name": "retired_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "ref",
+     "fields": [],
+     "group": "Apps, actions and roles",
+     "id_column": "id",
+     "label": "Actions",
+     "name": "actions",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": true,
+      "update": true
+     },
+     "protected": [
+      {
+       "id": "d5779c11-e01e-4d64-b9cb-d816621bbc16",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "f9f90bc1-bcbb-4dd9-85cd-67a27898e5e2",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "9abb46fa-35bb-426e-9d42-d9fd6bba6c00",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "c05c4971-c1fc-4a42-b363-271ed1c212bb",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "4bc19e4e-6a01-4345-9951-af6d0a0d1092",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "f5cfe25b-9768-492f-b9b5-4f3bcb61ce6e",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "df884c68-9543-454d-bf7d-973d95452401",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "bb8ebc08-5592-485e-98bc-eec6e50bbf3b",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "95b62f8c-692a-4399-98e5-ffce596cb01e",
+       "reason": "A Saros permission: fixed"
+      },
+      {
+       "id": "f22ca053-3cda-40b5-b299-b36aa5b4d676",
+       "reason": "A Saros permission: fixed"
+      }
+     ],
+     "ref_column": "ref",
+     "retirable": true,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "App",
+       "name": "app",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "apps",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Label",
+       "name": "label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Actions",
+       "name": "actions",
+       "once": false,
+       "reference": {
+        "display": "name",
+        "table": "actions",
+        "value": "name",
+        "within": "app"
+       },
+       "required": false,
+       "sortable": false,
+       "type": "list"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Built in",
+       "name": "built_in",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Retired",
+       "name": "retired",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Retired at",
+       "name": "retired_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "ref",
+     "fields": [],
+     "group": "Apps, actions and roles",
+     "id_column": "id",
+     "label": "Roles",
+     "name": "roles",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": true,
+      "update": true
+     },
+     "protected": [
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e",
+       "reason": "A built-in Saros role: fixed"
+      },
+      {
+       "id": "29ed45d5-a296-40c0-8887-e277eb6b20f3",
+       "reason": "A built-in Saros role: fixed"
+      },
+      {
+       "id": "95878e2f-c484-4db8-89b0-73438b3dfbb6",
+       "reason": "A built-in Saros role: fixed"
+      },
+      {
+       "id": "4cd03356-94c5-4bcd-a107-cc1e98a470d5",
+       "reason": "A built-in Saros role: fixed"
+      },
+      {
+       "id": "8cc0bff0-99c1-490d-a06c-b8bca10aa77e",
+       "reason": "A built-in Saros role: fixed"
+      }
+     ],
+     "ref_column": "ref",
+     "retirable": true,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Role",
+       "name": "role",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "roles",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Action",
+       "name": "action",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "actions",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      }
+     ],
+     "default_sort": "role",
+     "fields": [],
+     "group": "Apps, actions and roles",
+     "id_column": "id",
+     "label": "Role actions",
+     "name": "role_actions",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": false,
+      "update": false
+     },
+     "protected": [
+      {
+       "id": "29ed45d5-a296-40c0-8887-e277eb6b20f3:d5779c11-e01e-4d64-b9cb-d816621bbc16",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:d5779c11-e01e-4d64-b9cb-d816621bbc16",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "29ed45d5-a296-40c0-8887-e277eb6b20f3:f9f90bc1-bcbb-4dd9-85cd-67a27898e5e2",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:f9f90bc1-bcbb-4dd9-85cd-67a27898e5e2",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:9abb46fa-35bb-426e-9d42-d9fd6bba6c00",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:c05c4971-c1fc-4a42-b363-271ed1c212bb",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:4bc19e4e-6a01-4345-9951-af6d0a0d1092",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:f5cfe25b-9768-492f-b9b5-4f3bcb61ce6e",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:df884c68-9543-454d-bf7d-973d95452401",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "8cc0bff0-99c1-490d-a06c-b8bca10aa77e:d5779c11-e01e-4d64-b9cb-d816621bbc16",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "8cc0bff0-99c1-490d-a06c-b8bca10aa77e:f5cfe25b-9768-492f-b9b5-4f3bcb61ce6e",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "29ed45d5-a296-40c0-8887-e277eb6b20f3:bb8ebc08-5592-485e-98bc-eec6e50bbf3b",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:bb8ebc08-5592-485e-98bc-eec6e50bbf3b",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "29ed45d5-a296-40c0-8887-e277eb6b20f3:95b62f8c-692a-4399-98e5-ffce596cb01e",
+       "reason": "Part of a built-in Saros role: fixed"
+      },
+      {
+       "id": "e908725d-4957-4655-9d23-f2eb4e43bd1e:95b62f8c-692a-4399-98e5-ffce596cb01e",
+       "reason": "Part of a built-in Saros role: fixed"
+      }
+     ],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": false
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Label",
+       "name": "label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Retired",
+       "name": "retired",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Retired at",
+       "name": "retired_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "name",
+     "fields": [],
+     "group": "Scopes",
+     "id_column": "id",
+     "label": "Scope types",
+     "name": "scope_types",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": true,
+      "update": true
+     },
+     "protected": [],
+     "ref_column": "ref",
+     "retirable": true,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Type",
+       "name": "type",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "scope_types",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Value",
+       "name": "value",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Label",
+       "name": "label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Parent",
+       "name": "parent",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "scope_values",
+        "value": "ref"
+       },
+       "required": false,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Retired",
+       "name": "retired",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Retired at",
+       "name": "retired_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Created",
+       "name": "created_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Created by",
+       "name": "created_by",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "ref",
+     "fields": [],
+     "group": "Scopes",
+     "id_column": "id",
+     "label": "Scope values",
+     "name": "scope_values",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": true,
+      "update": true
+     },
+     "protected": [],
+     "ref_column": "ref",
+     "retirable": true,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Record kind",
+       "name": "resource_kind",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Record id",
+       "name": "resource_id",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Scope",
+       "name": "scope",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "scope_values",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      }
+     ],
+     "default_sort": "resource_kind",
+     "fields": [],
+     "group": "Scopes",
+     "id_column": "id",
+     "label": "Record scopes",
+     "name": "resource_scopes",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": false,
+      "update": false
+     },
+     "protected": [],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": false
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Principal",
+       "name": "principal",
+       "once": false,
+       "reference": {
+        "display": "email",
+        "or": "machines",
+        "table": "users",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "principal"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Who",
+       "name": "principal_label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Group label",
+       "name": "group_label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Role",
+       "name": "role",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "roles",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Scopes",
+       "name": "scopes",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "scope_values",
+        "value": "ref"
+       },
+       "required": false,
+       "sortable": false,
+       "type": "list"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Ticket",
+       "name": "granted_via",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Granted by",
+       "name": "granted_by",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Granted",
+       "name": "granted_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Expires",
+       "name": "expires_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Review due",
+       "name": "review_due_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Flagged for review",
+       "name": "review_flag",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reviewed",
+       "name": "reviewed_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reviewed by",
+       "name": "reviewed_by",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": true,
+       "label": "Revoked",
+       "name": "revoked",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Revoked at",
+       "name": "revoked_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Revoked by",
+       "name": "revoked_by",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Revoke reason",
+       "name": "revoke_reason",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": [
+        "live",
+        "pending",
+        "expired",
+        "revoked"
+       ],
+       "creatable": false,
+       "editable": false,
+       "label": "State",
+       "name": "state",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "choice"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Approval request",
+       "name": "request_id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Replaces",
+       "name": "replaces",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "grants",
+        "value": "ref"
+       },
+       "required": false,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "-granted_at",
+     "fields": [],
+     "group": "Grants",
+     "id_column": "id",
+     "label": "Grants",
+     "name": "grants",
+     "no_delete": "a grant is never deleted, because history keeps it; revoke it instead (revoked: true)",
+     "operations": {
+      "create": true,
+      "delete": false,
+      "export": true,
+      "import": true,
+      "list": true,
+      "retire": false,
+      "update": true
+     },
+     "protected": [
+      {
+       "id": "ed819b64-e69f-45da-b82d-39330d9cff80",
+       "reason": "Held through an Entra group: Saros does not know your groups, so another administrator changes it"
+      },
+      {
+       "id": "b2fe87da-0473-4840-861b-a9fe763555d7",
+       "reason": "Your own grant: another platform admin changes it"
+      }
+     ],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": true
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Grant",
+       "name": "grant",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "grants",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Scope",
+       "name": "scope",
+       "once": false,
+       "reference": {
+        "display": "ref",
+        "table": "scope_values",
+        "value": "ref"
+       },
+       "required": true,
+       "sortable": true,
+       "type": "reference"
+      },
+      {
+       "choices": [
+        "live",
+        "expired",
+        "revoked"
+       ],
+       "creatable": false,
+       "editable": false,
+       "label": "Grant state",
+       "name": "grant_state",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "choice"
+      }
+     ],
+     "default_sort": "grant",
+     "fields": [],
+     "group": "Grants",
+     "id_column": "id",
+     "label": "Grant scopes",
+     "name": "grant_scopes",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": false,
+      "list": true,
+      "retire": false,
+      "update": false
+     },
+     "protected": [],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": false
+    },
+    {
+     "columns": [
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Id",
+       "name": "id",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "id"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Reference",
+       "name": "ref",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": [
+        "users",
+        "apps",
+        "roles",
+        "scope_values",
+        "grants"
+       ],
+       "creatable": true,
+       "editable": false,
+       "label": "Table",
+       "name": "table",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "choice"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": false,
+       "label": "Name",
+       "name": "name",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Label",
+       "name": "label",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "text"
+      },
+      {
+       "choices": [
+        "text",
+        "number",
+        "date",
+        "boolean",
+        "choice"
+       ],
+       "creatable": true,
+       "editable": false,
+       "label": "Type",
+       "name": "type",
+       "once": false,
+       "reference": null,
+       "required": true,
+       "sortable": true,
+       "type": "choice"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Choices",
+       "name": "choices",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": false,
+       "type": "list"
+      },
+      {
+       "choices": null,
+       "creatable": true,
+       "editable": true,
+       "label": "Required",
+       "name": "required",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "boolean"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Rows with a value",
+       "name": "values",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Created",
+       "name": "created_at",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "datetime"
+      },
+      {
+       "choices": null,
+       "creatable": false,
+       "editable": false,
+       "label": "Version",
+       "name": "version",
+       "once": false,
+       "reference": null,
+       "required": false,
+       "sortable": true,
+       "type": "number"
+      }
+     ],
+     "default_sort": "ref",
+     "fields": [],
+     "group": "Custom fields",
+     "id_column": "id",
+     "label": "Custom fields",
+     "name": "fields",
+     "operations": {
+      "create": true,
+      "delete": true,
+      "export": true,
+      "import": false,
+      "list": true,
+      "retire": false,
+      "update": true
+     },
+     "protected": [],
+     "ref_column": "ref",
+     "retirable": false,
+     "versioned": true
+    }
+   ]
+  },
+  "status": 200
+ }
+}

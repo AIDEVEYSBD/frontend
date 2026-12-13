@@ -1,0 +1,17 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/authz/apps/saros/roles",
+ "status": 201,
+ "body": {
+  "name": "gate_approver",
+  "label": "gate_approver",
+  "built_in": false,
+  "actions": [
+   "approve",
+   "view"
+  ],
+  "version": 1,
+  "retired_at": null,
+  "attributes": {}
+ }
+}

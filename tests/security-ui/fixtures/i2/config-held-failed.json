@@ -1,0 +1,184 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/config",
+ "status": 200,
+ "body": {
+  "models": [
+   {
+    "id": "stand-chat",
+    "label": "stand-chat",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [
+     "stand-spare"
+    ],
+    "endpoint_missing": false,
+    "unconfirmed": false,
+    "access_check": null,
+    "unusable": null
+   },
+   {
+    "id": "stand-spare",
+    "label": "stand-spare",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": false,
+    "access_check": null,
+    "unusable": null
+   },
+   {
+    "id": "stand-other",
+    "label": "stand-other",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": false,
+    "access_check": null,
+    "unusable": null
+   },
+   {
+    "id": "scan",
+    "label": "scan",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": false,
+    "access_check": null,
+    "unusable": "the model 'scan' was available until 2026-01-01T00:00:00+00:00"
+   },
+   {
+    "id": "stand-cleared",
+    "label": "stand-cleared",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": false,
+    "access_check": null,
+    "unusable": null
+   },
+   {
+    "id": "stand-failing",
+    "label": "stand-failing",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1000.0,
+    "price_out": 2000.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": false,
+    "access_check": null,
+    "unusable": null
+   },
+   {
+    "id": "held-model",
+    "label": "Held model",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1.0,
+    "price_out": 2.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": true,
+    "access_check": null,
+    "unusable": "the model 'held-model' is held until its admission probe passes"
+   },
+   {
+    "id": "probe-failed",
+    "label": "Probe failed",
+    "class": "small",
+    "provider": "default",
+    "price_in": 1.0,
+    "price_out": 2.0,
+    "cleared_for": [
+     "public",
+     "internal",
+     "confidential",
+     "restricted"
+    ],
+    "fallbacks": [],
+    "endpoint_missing": false,
+    "unconfirmed": true,
+    "access_check": null,
+    "unusable": "the model 'probe-failed' failed its admission probe"
+   }
+  ],
+  "default_model": "stand-chat",
+  "class_defaults": {
+   "small": "stand-chat"
+  },
+  "node_routes": {},
+  "providers": [
+   {
+    "id": "default",
+    "label": "Stand-in",
+    "kind": "openai",
+    "endpoint": "http://127.0.0.1:8602/v1",
+    "builtin": true,
+    "source": "deployment",
+    "connected": true,
+    "checked_at": "2026-12-11T08:56:35Z",
+    "checked_by": "model list",
+    "error": null,
+    "listed_from": "endpoint"
+   }
+  ],
+  "version": 10
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "PATCH /api/catalogue/models/scan",
+ "status": 200,
+ "body": {
+  "version": 10,
+  "model": {
+   "id": "scan",
+   "label": "scan",
+   "kind": "chat",
+   "connection": "default",
+   "tier": "small",
+   "price_in": 1000.0,
+   "price_out": 2000.0,
+   "price_source": "entered",
+   "price_date": "2026-12-11T08:56:35.374452+00:00",
+   "cleared_for": [
+    "public",
+    "internal",
+    "confidential",
+    "restricted"
+   ],
+   "location": null,
+   "fallbacks": [],
+   "state": "offered",
+   "position": 3,
+   "upstream_name": "scan",
+   "available_until": "2026-01-01T00:00:00+00:00",
+   "data_terms_ref": null,
+   "quota": null,
+   "permitted_use": null,
+   "admission": "ok",
+   "recorded_not_enforced": [
+    "data_terms_ref",
+    "quota",
+    "permitted_use"
+   ],
+   "version": 2,
+   "created_at": "2026-12-11T08:56:35.378443+00:00",
+   "created_by": "admin@example.com",
+   "updated_at": "2026-12-11T08:56:35.910553+00:00",
+   "updated_by": "admin@example.com"
+  }
+ }
+}

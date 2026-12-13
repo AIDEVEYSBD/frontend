@@ -1,0 +1,32 @@
+{
+ "recorded_from": "screening's wave 3 workspace (saros-ws/screening) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": "9b9cae49c9b265b44dff8fa9dc31803d20d588b29d890de887deb82be1aa7cb5",
+ "request": "PUT /api/alerts/rules/workload/rule-agent-d1d5eb",
+ "sent": {
+  "injection": {
+   "threshold": 9
+  }
+ },
+ "before": {
+  "injection": {
+   "applies": {
+    "threshold": 1,
+    "window_s": 600,
+    "enabled": true
+   },
+   "override": {
+    "threshold": 1,
+    "window_s": 600,
+    "enabled": true,
+    "changed_by": "Admin <admin@example.com>",
+    "changed_at": "2026-12-11T17:39:51.657822+00:00"
+   }
+  }
+ },
+ "status": 409,
+ "body": {
+  "error": "loosening the alert rule of injection for rule-agent-d1d5eb waits for a second administrator (second_person_admin is on), and approvals does not offer the policy-change target 'alert_rule' that carries it yet: nothing was written",
+  "field": "injection",
+  "code": "needs_target"
+ }
+}

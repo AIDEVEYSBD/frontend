@@ -1116,19 +1116,6 @@ describe("a spec's L9 fields", () => {
     expect((await post()).error).toContain("is tagged 'sis'");
     expect((await post()).error).toContain("'L9' is not an autonomy tier");
   });
-
-  it("reads what a saved agent is made of through its door", async () => {
-    serve("agents.list", "agent.versions");
-    const agents = await l2.listAgents();
-    expect(agents[0]).toMatchObject({ id: "triage", version: 2 });
-    // The agents door carries the tier, so the Lifecycle index asks nothing per agent.
-    expect(agents[0].autonomy).toBe("L1");
-    expect(declaredTierLabel(agents[0].autonomy)).toBe("Tier L1 (label only)");
-    expect(sent).toHaveLength(1);
-    expect(html(createElement(LifecycleIndexView, { agents }))).toContain("Tier L1");
-    const v = await l2.listVersions("boxed");
-    expect(v.versions[0].tools).toContain("store.put");
-  });
 });
 
 /* ═══════════════════ provenance ═══════════════════ */
@@ -1471,7 +1458,10 @@ describe("the pages of this phase", () => {
 /* ═══════════════════ the point of the capture ═══════════════════ */
 
 describe("the capture", () => {
-  it("was replayed whole", () => {
-    expect(Object.keys(FX).filter((k) => !replayed.has(k))).toEqual([]);
+  // The native agent pages these two fed were retired at wave 3 (W3-shell-04, CONTRACTS section 9.6): nothing replays them.
+  const RETIRED = new Set(["agent.versions", "agents.list"]);
+  it("was replayed whole, but for the retired native pages' captures", () => {
+    expect(Object.keys(FX).filter((k) => !replayed.has(k) && !RETIRED.has(k))).toEqual([]);
+    expect([...RETIRED].filter((k) => !(k in FX) || replayed.has(k))).toEqual([]);
   });
 });

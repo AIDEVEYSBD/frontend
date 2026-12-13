@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { DryRunResult, PendingChanges, RecommendationsList, unlistedLine, RuleEditForm, RulesList, acceptRecommendation, dryRunRules, saveRule } from "@/components/security/catalogue";
 import { SentForApprovalLine } from "@/components/security/sent-for-approval";
 import { PENDING_CHANGES_PATH, pendingChangesOf, pendingOfKind, pendingReadOf, proposedRules, recommendationsOf, routingRulesOf, ruleChanges, ruleDraftOf } from "@/lib/api/security-ui";
-import { answer, html, stubFetch, textOf } from "./harness";
+import { answer, buttonsOf, html, isOff, stubFetch, textOf } from "./harness";
 
 /** Models and cost: routing rules (catalogue's /api/catalogue/rules, contracts/16 §3), answers recorded in catalogue's shapes. */
 
@@ -38,10 +38,11 @@ describe("routing rules", () => {
     expect(textOf(admin)).toContain("Every workload: when data class confidential, route to gemini-2.5-pro");
     expect(textOf(admin)).toContain("workload:chat: when auth tags missing finance, refuse");
     expect(editButtons(admin)).toHaveLength(2);
-    expect(editButtons(admin).some((b) => b.includes("disabled=\"\""))).toBe(false);
+    expect(editButtons(admin).some(isOff)).toBe(false);
     me.permissions = ["view"];
     const auditor = html(createElement(RulesList, { rules, onEdit: () => {} }));
-    expect(editButtons(auditor).every((b) => b.includes("disabled=\"\"") && b.includes("Needs the &quot;configure&quot; permission"))).toBe(true);
+    expect(editButtons(auditor)).toHaveLength(2);
+    expect(editButtons(auditor).every((b) => isOff(b) && b.includes("Needs the &quot;configure&quot; permission"))).toBe(true);
   });
 
   it("a 202 answer shows the pending line", async () => {
@@ -154,12 +155,14 @@ describe("recommendations (W-security-ui-07)", () => {
     const data = recommendationsOf(RECOMMENDED)!;
     const admin = html(createElement(RecommendationsList, { data, onOpen: () => {} }));
     expect(textOf(admin)).toContain("Route small-tier calls to model-b instead of model-a: 31% cheaper on the same traffic, in the last 7 days.");
-    const accept = (h: string) => h.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Accept<\/button>/g) ?? [];
+    const accept = (h: string) => buttonsOf(h).filter((b) => b.text === "Accept");
     expect(accept(admin)).toHaveLength(1);
-    expect(accept(admin)[0]).not.toContain("disabled=\"\"");
+    expect(accept(admin)[0].off).toBe(false);
     me.permissions = ["view"];
     const auditor = html(createElement(RecommendationsList, { data, onOpen: () => {} }));
-    expect(accept(auditor)[0]).toContain("disabled=\"\"");
+    expect(accept(auditor)).toHaveLength(1);
+    expect(accept(auditor)[0].off).toBe(true);
+    expect(accept(auditor)[0].reason).toContain('Needs the "configure" permission');
   });
 
   it("none says how many rules were considered", () => {

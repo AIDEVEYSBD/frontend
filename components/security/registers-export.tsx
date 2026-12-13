@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, errorFor, getJson } from "@/lib/api/shell";
+import { ApiError, getBlob } from "@/lib/api/client";
 import { Button, Mono } from "../ui";
 
 /**
@@ -19,12 +19,12 @@ export type ExportOutcome = { state: "saved" } | { state: "unavailable"; door: s
 
 /** What a download needs from the page: saving a body as a file. */
 export interface Downloader {
-  save: (name: string, body: string, type: string) => void;
+  save: (name: string, body: Blob, type: string) => void;
 }
 
 export const browserDownloader: Downloader = {
-  save: (name, body, type) => {
-    const url = URL.createObjectURL(new Blob([body], { type }));
+  save: (name, body) => {
+    const url = URL.createObjectURL(body);
     const a = document.createElement("a");
     a.href = url;
     a.download = name;
@@ -33,29 +33,17 @@ export const browserDownloader: Downloader = {
   },
 };
 
-/** The CSV as text: one GET; a refusal is the shell's ApiError with the service's sentence (a JSON error body is read as such). */
-async function readCsv(path: string): Promise<string> {
-  let r: Response;
-  try {
-    r = await globalThis.fetch(path, { method: "GET", credentials: "include", cache: "no-store" });
-  } catch (e) {
-    throw new ApiError({ status: 0, method: "GET", path, text: `The service did not answer GET ${path.split("?")[0]} (${(e as Error)?.message || "no connection"}).`, unavailable: false });
-  }
-  const text = await r.text();
-  if (r.ok) return text;
-  let body: unknown = text;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // Not JSON: the shell's reader words a plain-text refusal itself.
-  }
-  throw errorFor("GET", path, r.status, r.statusText, body, r.headers);
-}
+const DEFAULT_TYPE: Record<ExportFormat, string> = { json: "application/json", csv: "text/csv" };
 
+/**
+ * One press: one GET through shell's layer (`getBlob`), saved under the name the service gives (Content-Disposition), else
+ * `registers.<format>`. A refusal is the shell's ApiError with the service's sentence; an address not served is "not available".
+ */
 export async function downloadExport(format: ExportFormat, d: Downloader = browserDownloader): Promise<ExportOutcome> {
   try {
-    if (format === "json") d.save("registers.json", JSON.stringify(await getJson(exportUrl("json")), null, 2), "application/json");
-    else d.save("registers.csv", await readCsv(exportUrl("csv")), "text/csv");
+    const got = await getBlob(exportUrl(format));
+    const type = (got.type || DEFAULT_TYPE[format]).split(";")[0].trim();
+    d.save(got.filename || `registers.${format}`, got.blob, type);
     return { state: "saved" };
   } catch (e) {
     if (e instanceof ApiError && e.unavailable) return { state: "unavailable", door: `GET /api/registers/export answers ${e.status}` };

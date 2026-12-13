@@ -1,0 +1,276 @@
+{
+ "recorded_from": "screening's wave 3 workspace (saros-ws/screening) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": "9b9cae49c9b265b44dff8fa9dc31803d20d588b29d890de887deb82be1aa7cb5",
+ "request": "PUT /api/alerts/rules/workload/rule-agent-d1d5eb",
+ "sent": {
+  "sensitive_data": {
+   "window_s": 1800
+  }
+ },
+ "before": {
+  "sensitive_data": {
+   "applies": {
+    "threshold": 10,
+    "window_s": 600,
+    "enabled": true
+   },
+   "override": null
+  }
+ },
+ "status": 200,
+ "body": {
+  "workload": "rule-agent-d1d5eb",
+  "rules": [
+   {
+    "family": "injection",
+    "fixed": false,
+    "override": {
+     "threshold": 1,
+     "window_s": 600,
+     "enabled": true,
+     "changed_by": "Admin <admin@example.com>",
+     "changed_at": "2026-12-11T17:39:51.657822+00:00"
+    },
+    "applies": {
+     "threshold": 1,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "sensitive_data",
+    "fixed": false,
+    "override": {
+     "threshold": 10,
+     "window_s": 1800,
+     "enabled": true,
+     "changed_by": "Admin <admin@example.com>",
+     "changed_at": "2026-12-11T17:39:51.767779+00:00"
+    },
+    "applies": {
+     "threshold": 10,
+     "window_s": 1800,
+     "enabled": true
+    }
+   },
+   {
+    "family": "hidden_text",
+    "fixed": false,
+    "override": {
+     "threshold": 2,
+     "window_s": 600,
+     "enabled": true,
+     "changed_by": "Admin <admin@example.com>",
+     "changed_at": "2026-12-11T17:39:51.748949+00:00"
+    },
+    "applies": {
+     "threshold": 2,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "malicious_uri",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "responsible_ai",
+    "fixed": false,
+    "override": {
+     "threshold": 9,
+     "window_s": 600,
+     "enabled": true,
+     "changed_by": "Admin <admin@example.com>",
+     "changed_at": "2026-12-11T17:39:51.715071+00:00"
+    },
+    "applies": {
+     "threshold": 9,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "child_safety",
+    "fixed": true,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "virus",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "tool_policy",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 5,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "outside_control",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 3,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "routing",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 5,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "placement",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "build",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "extraction",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "loop",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "routing_drift",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "workload_drift",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 1,
+     "window_s": 3600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "access",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 10,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "budget",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 10,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "model_clearance",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 5,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "validation",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 3,
+     "window_s": 600,
+     "enabled": true
+    }
+   },
+   {
+    "family": "other",
+    "fixed": false,
+    "override": null,
+    "applies": {
+     "threshold": 10,
+     "window_s": 600,
+     "enabled": true
+    }
+   }
+  ],
+  "reviewed": true,
+  "changed": {
+   "sensitive_data": {
+    "from": {
+     "threshold": 10,
+     "window_s": 600,
+     "enabled": true
+    },
+    "to": {
+     "threshold": 10,
+     "window_s": 1800,
+     "enabled": true
+    }
+   }
+  }
+ },
+ "note": "30 min against 10 min: more alerts"
+}

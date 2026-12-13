@@ -1,0 +1,247 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/workloads/register/mode-agent",
+ "status": 200,
+ "body": {
+  "id": "mode-agent",
+  "kind": "agent",
+  "name": "Mode Agent",
+  "line": "",
+  "capabilities": [
+   "runs",
+   "journal",
+   "broker",
+   "gateway"
+  ],
+  "state": "approved",
+  "owner": {
+   "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+   "email": "admin@example.com",
+   "name": "Admin"
+  },
+  "team": "Security team",
+  "cmdb_ref": null,
+  "scopes": [],
+  "policy_digest": "sha256:076c207fb785422d763d6a4fbd831b7e0c934359a3e0640b82af32f203657dae",
+  "approved_digest": "sha256:076c207fb785422d763d6a4fbd831b7e0c934359a3e0640b82af32f203657dae",
+  "approval": {
+   "state": "approved",
+   "digest": "sha256:076c207fb785422d763d6a4fbd831b7e0c934359a3e0640b82af32f203657dae",
+   "by": {
+    "sub": "accounts.google.com:880adbd5c9652ef25276d",
+    "email": "second.admin@example.com",
+    "name": "Second Admin"
+   },
+   "at": "2026-12-11T08:56:35.719Z",
+   "basis": "policy_change",
+   "proposed_by": [
+    "admin@example.com",
+    "admin@example.com"
+   ]
+  },
+  "blocked": null,
+  "retired": null,
+  "console_url": "",
+  "runner": "",
+  "position": 1000,
+  "key": {
+   "prefix": "afatt_51O-5QNe",
+   "live": 1,
+   "environment": null,
+   "environment_verified": false
+  },
+  "risk_tier": "unset",
+  "allowed_environments": [],
+  "issuers": [],
+  "version": 2,
+  "use_case": null,
+  "screening_mode": "monitor",
+  "reach": {
+   "tools": [
+    "finding.record"
+   ],
+   "stores": [],
+   "grants": []
+  },
+  "last_run": null,
+  "created_at": "2026-12-11T08:56:35.706Z",
+  "updated_at": "2026-12-11T08:56:35.783Z",
+  "keys": [
+   {
+    "id": "wk-c2113228e049",
+    "prefix": "afatt_51O-5QNe",
+    "state": "live",
+    "origin": "registered",
+    "created_at": "2026-12-11T08:56:35.706Z",
+    "created_by": "admin@example.com",
+    "expires_at": null,
+    "revoked_at": null,
+    "revoked_by": null,
+    "revoke_reason": null,
+    "last_used_at": null
+   }
+  ],
+  "versions": [
+   {
+    "number": 2,
+    "digest": "sha256:076c207fb785422d763d6a4fbd831b7e0c934359a3e0640b82af32f203657dae",
+    "approved_at": "2026-12-11T08:56:35.783Z",
+    "approved_by": {
+     "sub": "accounts.google.com:880adbd5c9652ef25276d",
+     "email": "Second Admin <second.admin@example.com>",
+     "name": ""
+    },
+    "basis": "policy_change",
+    "policy": {
+     "gates": [
+      {
+       "approvers": [
+        "platform_admin"
+       ],
+       "timeout_s": 86400.0,
+       "on_timeout": "escalate",
+       "at_or_above": "risky"
+      }
+     ],
+     "model": "stand-chat",
+     "scope": {},
+     "grants": [
+      "finding.record"
+     ],
+     "limits": {},
+     "models": [],
+     "fallbacks": [],
+     "injection": "block",
+     "data_class": "internal",
+     "screening_mode": "monitor"
+    },
+    "refs": {
+     "prompt": null,
+     "eval_sets": [],
+     "configuration": {
+      "digest": "sha256:076c207fb785422d763d6a4fbd831b7e0c934359a3e0640b82af32f203657dae",
+      "limits": {}
+     }
+    },
+    "documents": [],
+    "build": null
+   },
+   {
+    "number": 1,
+    "digest": "sha256:50deb207d87b353b486354461fed5b171739f8c70bedc584905d230d47d9915b",
+    "approved_at": "2026-12-11T08:56:35.719Z",
+    "approved_by": {
+     "sub": "accounts.google.com:880adbd5c9652ef25276d",
+     "email": "second.admin@example.com",
+     "name": "Second Admin"
+    },
+    "basis": "second_person",
+    "policy": {
+     "gates": [
+      {
+       "approvers": [
+        "platform_admin"
+       ],
+       "timeout_s": 86400.0,
+       "on_timeout": "escalate",
+       "at_or_above": "risky"
+      }
+     ],
+     "model": "stand-chat",
+     "scope": {},
+     "grants": [
+      "finding.record"
+     ],
+     "limits": {},
+     "models": [],
+     "fallbacks": [],
+     "injection": "block",
+     "data_class": "internal"
+    },
+    "refs": {
+     "prompt": null,
+     "eval_sets": [],
+     "configuration": {
+      "digest": "sha256:50deb207d87b353b486354461fed5b171739f8c70bedc584905d230d47d9915b",
+      "limits": {}
+     }
+    },
+    "documents": [],
+    "build": null
+   }
+  ],
+  "approvals": [
+   {
+    "id": "wa-b64cdc6cc819",
+    "digest": "sha256:076c207fb785422d763d6a4fbd831b7e0c934359a3e0640b82af32f203657dae",
+    "version": 2,
+    "basis": "policy_change",
+    "by": {
+     "sub": "accounts.google.com:880adbd5c9652ef25276d",
+     "email": "Second Admin <second.admin@example.com>",
+     "name": ""
+    },
+    "proposed_by": [
+     "admin@example.com",
+     "admin@example.com"
+    ],
+    "change_id": "pc-379dd281ccc0",
+    "conditions": {
+     "models": [
+      {
+       "id": "stand-chat",
+       "tier": false,
+       "offered": true,
+       "cleared_for_data_class": true
+      }
+     ],
+     "autonomy": null,
+     "use_case": null,
+     "risk_tier": "unset",
+     "data_class": "internal",
+     "tier_controls": {
+      "why": "the autonomy tier's controls are judged over a saved agent's definition when it is deployed (lifecycle/tier.py); a workload's policy is not judged against them, so this approval did not check them",
+      "judged": false
+     },
+     "allowed_environments": []
+    },
+    "at": "2026-12-11T08:56:35.788Z"
+   },
+   {
+    "id": "wa-ffb941e488b9",
+    "digest": "sha256:50deb207d87b353b486354461fed5b171739f8c70bedc584905d230d47d9915b",
+    "version": 1,
+    "basis": "second_person",
+    "by": {
+     "sub": "accounts.google.com:880adbd5c9652ef25276d",
+     "email": "second.admin@example.com",
+     "name": "Second Admin"
+    },
+    "proposed_by": [
+     "admin@example.com"
+    ],
+    "change_id": null,
+    "conditions": {
+     "models": [
+      {
+       "id": "stand-chat",
+       "tier": false,
+       "offered": true,
+       "cleared_for_data_class": true
+      }
+     ],
+     "autonomy": null,
+     "use_case": null,
+     "risk_tier": "unset",
+     "data_class": "internal",
+     "tier_controls": {
+      "why": "the autonomy tier's controls are judged over a saved agent's definition when it is deployed (lifecycle/tier.py); a workload's policy is not judged against them, so this approval did not check them",
+      "judged": false
+     },
+     "allowed_environments": []
+    },
+    "at": "2026-12-11T08:56:35.724Z"
+   }
+  ]
+ }
+}

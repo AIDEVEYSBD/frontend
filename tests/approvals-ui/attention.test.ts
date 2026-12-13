@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { ATTENTION_LABEL, attentionLabel, attentionVerb, attentionWorkload } from "@/lib/gates";
 import type { AttentionItem } from "@/lib/api/l5";
+import { liftNotice } from "@/components/attention";
+import { postLockdown } from "@/components/operate";
 
 /* W-approvals-ui-15: attention kind `injection` is gone, `alert` is new; an alert's null workload reads "no workload".
    The rows below follow screening's agentfactory/control/attention.py `_alerts` (kind, agent = workload_id or "", data
@@ -35,5 +37,31 @@ describe("attention kinds", () => {
   });
   it("other kinds keep their agent", () => {
     expect(attentionWorkload({ kind: "gate", agent: "triage", data: {} } as unknown as AttentionItem)).toBe("triage");
+  });
+});
+
+/* W3-approvals-ui-07: lifting the lockdown from the attention queue. With second_person_admin on, I2's
+   `POST /api/lockdown` (api/routes/lockdown.py) answers 202 `{change, sent_for_approval: true}`, the change being the
+   pending policy change `control/lockdown.py propose_lift` files (target release/estate): nothing was lifted, so the
+   notice names the change and never says "Lockdown lifted". A 200 is the lockdown's state with its audit row. */
+describe("lifting the lockdown from the queue", () => {
+  const answerWith = (status: number, body: unknown) =>
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a 202 says sent for approval, naming the change, never lifted", async () => {
+    answerWith(202, { change: { id: "pc-41", target: { kind: "release", id: "estate" }, state: "pending", proposed: { on: false }, reason: "drill over" }, sent_for_approval: true });
+    const notice = liftNotice(await postLockdown(false, "drill over"));
+    expect(notice).toContain("sent for approval as change pc-41");
+    expect(notice).not.toMatch(/Lockdown lifted/);
+  });
+  it("a 200 says lifted, with its audit row", async () => {
+    answerWith(200, { on: false, reason: "drill over", since: null, by: "Ops Admin", audit_id: 812 });
+    const notice = liftNotice(await postLockdown(false, "drill over"));
+    expect(notice).toMatch(/^Lockdown lifted/);
+    expect(notice).toContain("812");
+  });
+  it("the queue's lift dialog reports through liftNotice", () => {
+    expect(readFileSync("components/attention.tsx", "utf8")).toMatch(/onNotice\(liftNotice\(await postLockdown\(false, reason\)\)\)/);
   });
 });

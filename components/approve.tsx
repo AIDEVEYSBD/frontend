@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Checkbox, Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
 import { CURRENT_USER } from "@/lib/user";
 import { useSession, signerName } from "@/lib/use-session";
-import { answerGate, answerGates, deliveredText, DoorError, listGates, mintLink, refusedResult, type Answer, type AnswerResult, type Gate, type MintedLink } from "@/lib/api/l5";
-import { SAMPLE_SIZE, batchCount, declaresNote, emptyForm, nextSample, refusalErrors, sampleGates, servedAccess, validateForm, validateVerdicts, type FormState, type GateAccess, type ServedReadings } from "@/lib/gates";
+import { abortAnswer, answerGate, answerGates, deliveredText, DoorError, listGates, mintLink, refusedResult, type Answer, type AnswerResult, type Gate, type MintedLink } from "@/lib/api/l5";
+import { SAMPLE_SIZE, batchCount, clearWithheld, declaresNote, emptyForm, nextSample, refusalFieldErrors, sampleGates, servedAccess, tabHidden, validateForm, validateVerdicts, type FormState, type GateAccess, type ServedReadings } from "@/lib/gates";
 import { readGateReadings, type GateReading } from "@/lib/api/approvals-ui";
 import { isAbort } from "@/lib/api/http";
 import { Deadline, EvidencePanel, GateFields, GateMeta, ShapeTag, SignerLine, VerdictTable, useNow } from "./gate-form";
@@ -15,6 +15,8 @@ import { ReportGateDeliverables } from "./deliverables";
 import { NotConnectedNote } from "./pending";
 import { useDoorBuilt } from "@/lib/use-doors";
 import { DrillModal } from "./drill";
+import { soon } from "@/lib/soon";
+import { everyWhileVisible } from "./security/visible-interval";
 
 /**
  * Answering a gate, from the console.
@@ -50,32 +52,57 @@ import { DrillModal } from "./drill";
 
 export type { Gate } from "@/lib/api/l5";
 
-/** The inbox, re-read every `everyMs` while `active`: a gate escalates, times out or is answered elsewhere without a click here. */
-export function useGates(active = true, everyMs = 8000) {
+/** The waiting gates as one read holds them: the list, why the last read failed (never read as "no gates"), and a re-read. */
+export interface GatesRead {
+  gates: Gate[] | null;
+  failed: string;
+  reload: () => void;
+}
+
+/**
+ * The waiting gates, re-read every `everyMs` while `active` and the tab is visible: a gate escalates, times out or is
+ * answered elsewhere without a click here. Nothing is asked while the tab is hidden; it is read once when the tab is
+ * shown again (W3-approvals-ui-08). `given` is the list a page already read (W3-approvals-ui-09): then nothing is asked.
+ */
+export function useGates(active = true, everyMs = 8000, given?: GatesRead): GatesRead {
   const [gates, setGates] = useState<Gate[] | null>(null);
-  /* Why the last read failed, when it did: a caller must not read an empty list as "no gates open". */
   const [failed, setFailed] = useState("");
 
-  const load = () => {
+  const load = useCallback(() => {
     listGates()
       .then((d) => {
-        setGates(d.pending);
+        setGates(d.pending.map(clearWithheld));
         setFailed("");
       })
       .catch((e) => {
         setGates((cur) => cur ?? []);
         setFailed((e as Error).message);
       });
-  };
+  }, []);
 
+  const reads = active && given === undefined;
   useEffect(() => {
-    if (!active) return;
-    load();
-    const id = setInterval(load, everyMs);
-    return () => clearInterval(id);
-  }, [active, everyMs]);
+    if (!reads) return;
+    const cancel = soon(() => {
+      if (!tabHidden()) load();
+    });
+    const stop = everyWhileVisible(load, everyMs);
+    return () => {
+      cancel();
+      stop();
+    };
+  }, [reads, everyMs, load]);
 
-  return { gates, failed, reload: load };
+  return given ?? { gates, failed, reload: load };
+}
+
+/**
+ * Stop a run at its gate (refusing a form or verdicts gate): the typed abort answer (`abortAnswer`, W-shell-26), with the
+ * note as its reason and as the answer's note, so the run fails naming the gate.
+ */
+export function stopAtGate(run: string, note: string): Promise<AnswerResult> {
+  const reason = note.trim();
+  return answerGate(run, abortAnswer(reason), reason);
 }
 
 /** Everything one gate's answer needs while it is being composed. */
@@ -190,8 +217,7 @@ export function ApproveDialog({
       setBusy("refuse");
       setLabels({ "*": "Refused" });
       try {
-        const reason = draft.note.trim();
-        const r = await answerGate(gate.run, { aborted: true, ...(reason ? { reason } : {}) } as unknown as Answer, reason);
+        const r = await stopAtGate(gate.run, draft.note);
         setResults([r]);
         if (r.ok || r.state === "closed") onAnswered();
       } catch (e) {
@@ -255,7 +281,7 @@ export function ApproveDialog({
       if (out.some((r) => r.ok || r.state === "closed")) onAnswered();
     } catch (e) {
       // A 400 names the field it refused: mark it where it was typed.
-      const marked = !batch && e instanceof DoorError ? refusalErrors(gate, e.field, e.message) : {};
+      const marked = !batch && e instanceof DoorError ? refusalFieldErrors(gate, e) : {};
       if (Object.keys(marked).length) setDraft((d) => ({ ...d, errors: { ...d.errors, ...marked } }));
       setFailure((e as Error).message);
     } finally {

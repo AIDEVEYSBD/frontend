@@ -1,0 +1,113 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/finops/planning?window=30d",
+ "status": 200,
+ "body": {
+  "window": "30d",
+  "since": "2026-11-11T08:56:35.682Z",
+  "until": "2026-12-11T08:56:35.682Z",
+  "scoped": false,
+  "steps": [],
+  "workloads": [
+   {
+    "kind": "application",
+    "workload": "app-a02b4435935a",
+    "models": [
+     "stand-other"
+    ],
+    "data_class": "internal",
+    "calls": 1,
+    "tokens_in": 100,
+    "tokens_out": 50,
+    "cost_usd": null,
+    "priced_calls": 0,
+    "unpriced_calls": 1,
+    "unpriced_tokens_in": 100,
+    "unpriced_tokens_out": 50,
+    "unpriced_models": [
+     "stand-other"
+    ],
+    "tokens_unknown_calls": 0,
+    "candidates": [
+     {
+      "model": "scan",
+      "label": "scan",
+      "cost_usd": 0.2,
+      "difference_usd": null,
+      "cleared": true,
+      "unusable": null,
+      "benchmark": null
+     },
+     {
+      "model": "stand-chat",
+      "label": "stand-chat",
+      "cost_usd": 0.2,
+      "difference_usd": null,
+      "cleared": true,
+      "unusable": null,
+      "benchmark": null
+     },
+     {
+      "model": "stand-cleared",
+      "label": "stand-cleared",
+      "cost_usd": 0.2,
+      "difference_usd": null,
+      "cleared": true,
+      "unusable": null,
+      "benchmark": null
+     },
+     {
+      "model": "stand-failing",
+      "label": "stand-failing",
+      "cost_usd": 0.2,
+      "difference_usd": null,
+      "cleared": true,
+      "unusable": null,
+      "benchmark": null
+     },
+     {
+      "model": "stand-spare",
+      "label": "stand-spare",
+      "cost_usd": 0.2,
+      "difference_usd": null,
+      "cleared": true,
+      "unusable": null,
+      "benchmark": null
+     }
+    ],
+    "could_take_it": []
+   }
+  ],
+  "unpriced_models": [],
+  "could_take_it": {
+   "built": false,
+   "why": "Whether a smaller model could take a native agent's step needs evidence of how well it does that one step's work; evaluations score a whole agent, and nothing judges a single step on another model, so no step is judged. A workload's is answered per workload, in workloads[].could_take_it.",
+   "steps": {
+    "built": false,
+    "why": "Whether a smaller model could take a native agent's step needs evidence of how well it does that one step's work; evaluations score a whole agent, and nothing judges a single step on another model, so no step is judged."
+   },
+   "workloads": {
+    "built": true,
+    "why": "A workload's candidate is named when its latest benchmark on the workload's own eval cases reached the pass rate asked, and the same recorded tokens cost less on it."
+   }
+  },
+  "not_built": [
+   "could_take_it"
+  ],
+  "basis": "Each step's, and each workload's gateway, recorded tokens in and out, priced at each offered model's configured price in USD per million tokens. difference_usd is that cost less the recorded cost, given only when every call was priced. A model with no price set is listed in unpriced_models and given no figure. cleared is false, with why, for a model not cleared for the class of data the calls carry: its figure is no saving, since routing would not send the work there. A workload's could_take_it names the cheaper candidates its own benchmark passed.",
+  "not_included": [
+   {
+    "what": "in each run's own cost and its cost and token budget: the re-ranking calls its retrieval.search made",
+    "why": "they are recorded and counted in these totals, for the run's owner, agent and use case, but a tool's model calls are not added to the run that made them"
+   },
+   {
+    "what": "embedding calls knowledge makes straight to the embedding interface to index passages and embed search questions",
+    "why": "they do not pass through the pipeline, so no record holds them; the model gateway's embedding calls and the service's own (invoke.service.embed) are counted with the tokens the endpoint reported"
+   },
+   {
+    "what": "the calls health checks make: the smallest chat call that checks an endpoint which lists no models, and the embedding call that checks embeddings (preflight, the ports, the model catalogue)",
+    "why": "a check's call is not recorded as spend; each is one short call made when a person or preflight asks for the check"
+   }
+  ]
+ }
+}

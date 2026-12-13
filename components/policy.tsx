@@ -319,6 +319,9 @@ export function ChangeView({ id, onMoved }: { id: string; onMoved?: () => void }
 }
 
 /** A change named by its id, opened in a modal on a plain click; its "Go to page" is the Policy page with the change open, except on that page. */
+/** A change's own page, the "Go to page" of the modal a changes row opens (W3-security-ui-21): the row never navigates. */
+export const changePageHref = (id: string): string => `/policy?change=${encodeURIComponent(id)}`;
+
 export function ChangeLink({ id, className, children }: { id: string; className?: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const href = `/policy?change=${encodeURIComponent(id)}`;
@@ -1137,7 +1140,7 @@ function PolicyPage() {
         </DrillModal>
       )}
       {opened && (
-        <DrillModal title={opened.title} subtitle={opened.subtitle} size="lg" onClose={closeChange}>
+        <DrillModal title={opened.title} subtitle={opened.subtitle} href={changePageHref(opened.id)} size="lg" onClose={closeChange}>
           <ChangeView key={opened.id} id={opened.id} onMoved={load} />
         </DrillModal>
       )}

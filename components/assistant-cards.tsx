@@ -11,7 +11,8 @@ import { followsLive } from "@/lib/steer";
 import { Button } from "./ui";
 import { Pick } from "./select";
 import { Textarea } from "./forms";
-import { FINDING_STATUS_META } from "./finding-marks";
+import { FINDING_STATUS_META, NO_RUN, findingRun } from "./finding-marks";
+import { WithheldLine } from "./access/withheld";
 
 /**
  * A record or page drawn inside the conversation, where an answer's tile,
@@ -460,10 +461,12 @@ function Body({ data, open, onSend, acted, askOff }: { data: CardData; open: (hr
 
 /* ═══════════════════ one card per kind ═══════════════════ */
 
-function FindingBody({ f, open }: { f: Finding; open: (href: string, label?: string) => void }) {
+export function FindingBody({ f, open }: { f: Finding; open: (href: string, label?: string) => void }) {
   const st = FINDING_STATUS[f.status] ?? { tone: "slate" as ToneName, label: words(f.status) };
   const d = f.detail ?? {};
   const file = typeof d.file === "string" && d.file ? d.file : null;
+  // A finding filed through the run-less outcome door has no run (`run` null): it says so and links nowhere.
+  const run = findingRun(f);
   const lines = typeof d.line_start === "number" ? (typeof d.line_end === "number" && d.line_end !== d.line_start ? `${d.line_start}–${d.line_end}` : `${d.line_start}`) : null;
   const target = [d.target, d.rule_id, d.device].find((x) => typeof x === "string" && x) as string | undefined;
   return (
@@ -487,11 +490,13 @@ function FindingBody({ f, open }: { f: Finding; open: (href: string, label?: str
         {target && <Fact label="Target">{target}</Fact>}
         <Fact label="Agent">{f.agent || null}</Fact>
         <Fact label="Run">
-          {f.run ? (
-            <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(f.run)}`, f.run)}>
-              <Id id={f.run} />
+          {run ? (
+            <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(run)}`, run)}>
+              <Id id={run} />
             </Inner>
-          ) : null}
+          ) : (
+            <None>{NO_RUN}</None>
+          )}
         </Fact>
         <Fact label="Found">{when(f.created_at)}</Fact>
         {f.updated_at && f.updated_at !== f.created_at && <Fact label="Updated">{when(f.updated_at)}</Fact>}
@@ -514,7 +519,7 @@ function resultText(v: unknown): string | null {
   return s.length > 900 ? `${s.slice(0, 900)}\n…` : s;
 }
 
-function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string) => void }) {
+export function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string) => void }) {
   const st = RUN_STATE[r.state] ?? { tone: "slate" as ToneName, label: words(r.state) || "No state recorded" };
   const result = resultText(r.result);
   const cost =
@@ -550,6 +555,7 @@ function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string)
         <Fact label="Refusals">{r.refusals === null ? <span title={r.refusalsUnread} className="text-dim italic">not read: {r.refusalsUnread || "no count"}</span> : r.refusals.toLocaleString("en-GB")}</Fact>
         {r.useCase && <Fact label="Use case">{r.useCase}</Fact>}
       </Facts>
+      {r.withheld && <WithheldLine compact />}
       {r.error && (
         <Note label={r.state === "killed" ? "Why it was stopped" : "Error"} t="err">
           <span className="line-clamp-4">{r.error}</span>

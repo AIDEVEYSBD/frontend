@@ -1,0 +1,66 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/policy/changes",
+ "status": 201,
+ "body": {
+  "id": "pc-9c12f913d6fb",
+  "target": {
+   "kind": "application",
+   "id": "app-7b73daa03373"
+  },
+  "state": "pending",
+  "proposed": {
+   "screening_mode": "monitor"
+  },
+  "diff": {
+   "same": false,
+   "target": {
+    "id": "app-7b73daa03373",
+    "kind": "application"
+   },
+   "changes": [
+    {
+     "to": "monitor",
+     "from": null,
+     "added": null,
+     "field": "screening_mode",
+     "label": "whether a screener's verdict blocks or is only recorded",
+     "changed": null,
+     "removed": null
+    }
+   ],
+   "summary": [
+    "whether a screener's verdict blocks or is only recorded: unset to monitor"
+   ]
+  },
+  "reason": "screening review",
+  "effective_at": null,
+  "proposed_by": "Admin <admin@example.com>",
+  "proposed_at": "2026-12-11T08:56:35.799Z",
+  "approved_by": "",
+  "approved_at": null,
+  "note": "",
+  "rejected_by": "",
+  "rejected_at": null,
+  "reject_reason": "",
+  "applied_at": null,
+  "applied_by": "",
+  "before": null,
+  "after": null,
+  "applied_diff": null,
+  "error": "",
+  "emergency": false,
+  "rollback_of": "",
+  "rolled_back_by": "",
+  "rolled_back_at": null,
+  "audit_id": null,
+  "history": [
+   {
+    "state": "pending",
+    "by": "Admin <admin@example.com>",
+    "at": "2026-12-11T08:56:35.799Z",
+    "note": "screening review"
+   }
+  ]
+ }
+}

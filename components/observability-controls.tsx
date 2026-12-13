@@ -67,7 +67,7 @@ function ControlsPage() {
           <Skeleton lines={4} />
         </div>
       )}
-      {agents && agents.length === 0 && !asked && <EmptyState title="No agents yet" action={<Button size="sm" variant="solid" tone="ink" href="/agents">Open agents</Button>} />}
+      {agents && agents.length === 0 && !asked && <EmptyState title="No agents yet" action={<Button size="sm" variant="solid" tone="ink" href="/workloads">Open the register</Button>} />}
       {agent && <ControlsInForce key={agent} agent={agent} />}
     </div>
   );

@@ -40,6 +40,12 @@ export interface SessionInfo {
   machineOrigin?: string | null;
   /** The appearance setting (accent hues), when the service answers it with the session; absent from an older backend's answer, which then needs GET /api/ui. */
   accent?: boolean;
+  /**
+   * The deployment's one sentence on how its sign-in path ends a leaver's access (contracts/16 §11.17, REQ-047): what the
+   * users page shows, read here instead of a second request. `loadSession` always sets it: null when the service sends
+   * none (an older backend) or a blank one, never "".
+   */
+  signInCutoff?: string | null;
 }
 
 /**
@@ -94,7 +100,7 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
           publish({ session: null, loaded: true, failure: { status: r.status, reason: j.reason || j.error || "the platform says nobody is signed in" } });
           return null;
         }
-        const session = j as SessionInfo;
+        const session = { ...j, signInCutoff: typeof j.signInCutoff === "string" && j.signInCutoff.trim() ? j.signInCutoff : null } as SessionInfo;
         publish({ session, loaded: true, failure: null });
         // Held out by an administrator: signed in, with no roles. They are sent to the page that says so.
         if (j.disabled && typeof window !== "undefined" && !window.location.pathname.startsWith("/no-access")) {

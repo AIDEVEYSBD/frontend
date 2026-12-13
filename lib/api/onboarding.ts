@@ -446,6 +446,13 @@ export interface ChangeRequest {
   note: string;
   by: string;
   at: string;
+  /**
+   * Whether it was asked of the item as it stands now: the request records the item's digest when it was asked (`about`;
+   * backend approvals/change_requests.py `subject_digest`), and the inbox lists the item's digest now (`detail.digest` for
+   * a workload, `asked_at` for a use case, whose digest is its last change). False once the proposer resubmitted (V2-07);
+   * true when either side is not said, so an unknown never hides a request.
+   */
+  current: boolean;
 }
 
 /** What the inbox says about one waiting item: whether it lists it, whether it takes a change request, and those already made. */
@@ -455,10 +462,13 @@ export interface InboxReading {
   changes: ChangeRequest[];
 }
 
-const changesOf = (v: unknown): ChangeRequest[] =>
+const changesOf = (v: unknown, now: string): ChangeRequest[] =>
   list(v)
     .map(rec)
-    .map((c) => ({ note: str(c.note), by: person(c.by), at: str(c.at) }));
+    .map((c) => ({ note: str(c.note), by: person(c.by), at: str(c.at), current: !now || !str(c.about) || str(c.about) === now }));
+
+/** An inbox item's digest as it stands now: a workload's policy digest, else (a use case) the time of its last change. */
+const digestNow = (row: Record<string, unknown>): string => str(rec(row.detail).digest) || str(row.asked_at);
 
 /**
  * The inbox's own answer for each item (`GET /api/inbox`, one read for every item on the page): an item is offered a
@@ -477,7 +487,7 @@ export function inboxReadings(body: unknown, items: ChangeItem[]): Record<string
     }
     const decisions = list(row.decisions).map(str);
     const noChange = !decisions.includes("request_changes") ? "the inbox takes no change request for this item" : row.can_answer === false ? str(row.why_not) || "the inbox says you cannot answer this item" : "";
-    out[key] = { noChange, changes: changesOf(row.changes_requested) };
+    out[key] = { noChange, changes: changesOf(row.changes_requested, digestNow(row)) };
   }
   return out;
 }
@@ -645,84 +655,81 @@ export async function rotateKey(id: string, overlapHours: number): Promise<Rotat
   return { key: str(b.key), prefix: str(rec(b.minted).prefix), overlapUntil: overlapping.map((k) => str(k.expires_at)).filter(Boolean).sort()[0] ?? "" };
 }
 
-/* ═══════════════════ controls in force for one workload (contracts/16 section 11.20) ═══════════════════ */
-
-/** One value in force for a workload: what it is, its value as text, and where it comes from in words. */
-export interface ControlInForce {
-  key: string;
-  label: string;
-  value: string;
-  source: string;
-}
+/* ═══════════════════ the tool server registry, bound to the view reviewed (api/tools.md section 2) ═══════════════════ */
 
 /**
- * The controls in force for one workload, as the screening door answers them (`controls.py` for_workload): its screening
- * mode, the mode of each detection family, the policy fields its doors decide on (only those set), and every
- * deployment control. Each group is empty, and the mode null, when the answer leaves it out.
+ * A registered tool server with what `lib/api/l6.ts` `serverOf` does not keep (api/tools.md section 9.1): its
+ * `registration_digest`, its rejection, how each call proves where it comes from (`identity`), its per-entry limits,
+ * whether its address waits for review, the Google credentials its headers mint, and the workloads granted each tool,
+ * cut to what the caller may see (`granted_to`; null when the service did not answer it).
  */
-export interface WorkloadControls {
-  mode: ControlInForce | null;
-  families: ControlInForce[];
-  policy: ControlInForce[];
-  controls: ControlInForce[];
-}
-
-/** The door's source names in words (`controls.py` _SOURCE_NAMES and for_workload); an unknown one is shown as it is. */
-const SOURCE_WORDS: Record<string, string> = {
-  stored: "set on this deployment",
-  CONTROL_DEFAULTS: "this deployment's defaults (CONTROL_DEFAULTS)",
-  "code default": "code default",
-  "workload policy": "the workload's policy",
-  "workload mode": "the workload's screening mode",
-  "code (always enforced)": "always enforced",
+export type BoundServer = RegisteredServer & {
+  registration_digest: string;
+  rejection: Rejection | null;
+  identity: string;
+  max_result_bytes: number | null;
+  calls_per_minute: number | null;
+  address_review: boolean;
+  google_credentials: string[];
+  granted_to: Record<string, string[]> | null;
 };
 
-/** A key or field in words: first letter capital, underscores as spaces (the door sends no label). */
-const words = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ");
+const count = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 
-/** A value as one line of text: text as it is, a list joined, an object as compact JSON; "" when unset. */
-const valueText = (v: unknown): string =>
-  typeof v === "string" ? v : v === undefined || v === null ? "" : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
-
-const inForce = (key: string, label: string, v: unknown): ControlInForce => {
-  const o = rec(v);
-  return { key, label, value: valueText(o.value), source: SOURCE_WORDS[str(o.source)] ?? str(o.source) };
-};
-
-export function workloadControlsOf(body: unknown, familyLabel: (family: string) => string = words): WorkloadControls {
-  const b = rec(body);
-  const mode = rec(b.screening_mode);
+/** The section 9.1 fields of one server view. */
+export function extrasOf(v: unknown): Omit<BoundServer, keyof RegisteredServer> {
+  const r = rec(v);
+  const granted = r.granted_to && typeof r.granted_to === "object" && !Array.isArray(r.granted_to) ? rec(r.granted_to) : null;
   return {
-    mode: "value" in mode ? inForce("screening_mode", "Screening mode", mode) : null,
-    families: Object.entries(rec(b.screening_modes)).map(([f, v]) => inForce(f, familyLabel(f), v)),
-    policy: Object.entries(rec(b.policy)).map(([f, v]) => inForce(f, words(f), v)),
-    controls: list(b.controls)
-      .map(rec)
-      .filter((c) => str(c.key))
-      .map((c) => inForce(str(c.key), words(str(c.key)), c)),
+    // registration_digest is the shell's to read since I3 (lib/api/l6.ts ServerExtras), so it is not set again here.
+    rejection: rejectionOf(r.rejection),
+    identity: str(r.identity) || "none",
+    max_result_bytes: count(r.max_result_bytes),
+    calls_per_minute: count(r.calls_per_minute),
+    address_review: r.address_review === true,
+    google_credentials: list(r.google_credentials).map(str).filter(Boolean),
+    granted_to: granted ? Object.fromEntries(Object.entries(granted).map(([t, ids]) => [t, list(ids).map(str).filter(Boolean)])) : null,
   };
 }
 
-export const controlsPath = (id: string): string => `/api/controls/workload/${encodeURIComponent(id)}`;
+/** Who rejected a tool server or a peer, when, and why (api/tools.md section 9.1b): final; remove and register again. */
+export interface Rejection {
+  by: string;
+  at: string;
+  reason: string;
+}
 
-/* ═══════════════════ the tool server registry, bound to the view reviewed (api/tools.md section 2) ═══════════════════ */
+/** A view's `rejection`, or null when it carries none. */
+export function rejectionOf(v: unknown): Rejection | null {
+  if (!v || typeof v !== "object") return null;
+  const r = rec(v);
+  return { by: person(r.by), at: str(r.at), reason: str(r.reason) };
+}
 
-/** A registered tool server with its `registration_digest`, which `lib/api/l6.ts` `serverOf` does not keep. */
-export type BoundServer = RegisteredServer & { registration_digest: string };
+/** The longest reason a rejection may give (the doors' REASON_MOST). */
+export const REASON_MOST = 1000;
+
+/** Why a reason cannot be sent, in the doors' words; "" when it can (1 to 1000 characters once trimmed). */
+export function reasonProblem(reason: string): string {
+  const n = reason.trim().length;
+  return n === 0 || n > REASON_MOST ? `A rejection says why: give a reason of 1 to ${REASON_MOST} characters (now ${n}).` : "";
+}
 
 export interface BoundRegistry {
   servers: BoundServer[];
   count: number;
   two_person: boolean;
+  /** The grants shown are cut to the workloads the caller may see. */
+  scoped: boolean;
 }
 
-const boundServerOf = (v: unknown): BoundServer => ({ ...serverOf(v), registration_digest: str(rec(v).registration_digest) });
+const boundServerOf = (v: unknown): BoundServer => ({ ...serverOf(v), ...extrasOf(v) });
 
-/** `GET /api/mcp` as `registryOf` reads it, each server with its registration digest. */
+/** `GET /api/mcp` as `registryOf` reads it, each server with the section 9.1 fields. */
 export function boundRegistryOf(v: unknown): BoundRegistry {
   const r = registryOf(v);
-  const digests = new Map(list(rec(v).servers).map((s) => [str(rec(s).id), str(rec(s).registration_digest)]));
-  return { ...r, servers: r.servers.map((s) => ({ ...s, registration_digest: digests.get(s.id) ?? "" })) };
+  const extras = new Map(list(rec(v).servers).map((s) => [str(rec(s).id), extrasOf(s)]));
+  return { ...r, scoped: rec(v).scoped === true, servers: r.servers.map((s) => ({ ...s, ...(extras.get(s.id) ?? extrasOf({})) })) };
 }
 
 /** A registry call through the shell's client; a refusal becomes the registry's own error (status, control, hits, the server it names). */
@@ -744,6 +751,30 @@ export const listToolServers = (): Promise<BoundRegistry> => registryCall("GET",
  */
 export const approveToolServer = (id: string, body: Record<string, unknown> | undefined): Promise<BoundServer> =>
   registryCall("POST", REGISTRY.approve(id).path, body, (j) => boundServerOf(rec(j).server ?? j));
+
+/**
+ * Reject a waiting tool server with a reason (`POST /api/mcp/{id}/reject`, configure and the platform_admin role): it is
+ * refused for good, never called, and carries who rejected it and why. A reason the door would refuse is refused here
+ * with the same field, and nothing is sent.
+ */
+export async function rejectToolServer(id: string, reason: string): Promise<BoundServer> {
+  const problem = reasonProblem(reason);
+  if (problem) throw new Refused(problem, 400, "reason");
+  return registryCall("POST", `${REGISTRY.list().path}/${encodeURIComponent(id)}/reject`, { reason: reason.trim() }, (j) => boundServerOf(rec(j).server ?? j));
+}
+
+/** Reject a waiting peer with a reason (`POST /api/peers/{id}/reject`, approve): it takes and is sent no task. */
+export async function rejectPeer(id: string, reason: string): Promise<{ id: string; rejection: Rejection | null }> {
+  const path = `/api/peers/${encodeURIComponent(id)}/reject`;
+  const problem = reasonProblem(reason);
+  if (problem) throw new Refused(problem, 400, "reason");
+  try {
+    const p = rec(rec(await sendJson<unknown>("POST", path, { reason: reason.trim() })).peer);
+    return { id: str(p.id), rejection: rejectionOf(p.rejection) };
+  } catch (e) {
+    throw asOurs(e, "POST", path);
+  }
+}
 
 /* ═══════════════════ tool gateways (api/tools.md section 1) ═══════════════════ */
 
@@ -769,6 +800,19 @@ export interface ToolGateway {
   /** The approval in force, with the digest it was given at; null while pending. */
   approval: { by: string; at: string; digest: string } | null;
   servers: string[];
+  /**
+   * Mutual TLS (api/tools.md section 9.1a): the vault credentials naming the client certificate, its key and the pinned
+   * authority ("" for a part not set); null when the gateway presents no certificate and trusts the deployment's
+   * authorities.
+   */
+  mtls: GatewayMtls | null;
+}
+
+/** The three vault credential names of a gateway's mutual TLS; "" for a part not set. */
+export interface GatewayMtls {
+  cert: string;
+  key: string;
+  ca: string;
 }
 
 export function gatewayOf(v: unknown): ToolGateway {
@@ -789,7 +833,45 @@ export function gatewayOf(v: unknown): ToolGateway {
     saved_at: str(g.saved_at),
     approval: g.approval && typeof g.approval === "object" ? { by: person(approval.by), at: str(approval.at), digest: str(approval.digest) } : null,
     servers: list(g.servers).map(str).filter(Boolean),
+    mtls: mtlsOf(g.mtls),
   };
+}
+
+/** The view's `mtls` as three names, or null when none is set. */
+function mtlsOf(v: unknown): GatewayMtls | null {
+  const m = rec(v);
+  const out = { cert: str(m.cert), key: str(m.key), ca: str(m.ca) };
+  return out.cert || out.key || out.ca ? out : null;
+}
+
+/**
+ * The `mtls` body part from the form: only the parts set, or null when none is (no client certificate, the deployment's
+ * authorities). A certificate without its key, or a key without its certificate, is refused before anything is sent,
+ * with the service's own rule (gateways.py `_mtls`).
+ */
+export function mtlsBody(form: GatewayMtls): { body: Partial<GatewayMtls> | null; problem: string } {
+  const set = Object.fromEntries((["cert", "key", "ca"] as const).map((k) => [k, form[k].trim()]).filter(([, v]) => v)) as Partial<GatewayMtls>;
+  if (Boolean(set.cert) !== Boolean(set.key)) return { body: null, problem: "The client certificate and its key go together: choose both, or neither." };
+  return { body: Object.keys(set).length ? set : null, problem: "" };
+}
+
+/**
+ * Save a gateway's mutual TLS (`PUT /api/tool-gateways/{id}`, configure). The door takes the whole gateway, so its
+ * stored configuration is read at the moment of saving and sent back as the service holds it (the console keeps no
+ * header value or credential reference in its model); `mtls` is sent only when set (leaving it out clears it). A changed
+ * digest resets the approval through the service, which the answer shows. A 400 names its field (`mtls` for a credential
+ * the vault does not hold or cannot use).
+ */
+export async function saveGatewayMtls(id: string, mtls: Partial<GatewayMtls> | null): Promise<ToolGateway> {
+  const stored = list(rec(await read<unknown>(GATEWAYS_PATH)).gateways).map(rec).find((g) => str(g.id) === id);
+  const path = `${GATEWAYS_PATH}/${encodeURIComponent(id)}`;
+  if (!stored) throw new Refused(`there is no tool gateway '${id}'`, 404);
+  const body = { label: stored.label, base_url: stored.base_url, auth: stored.auth, headers: stored.headers ?? {}, proxy: stored.proxy ?? null, ...(mtls ? { mtls } : {}) };
+  try {
+    return gatewayOf(rec(await sendJson<unknown>("PUT", path, body)).gateway ?? {});
+  } catch (e) {
+    throw asOurs(e, "PUT", path);
+  }
 }
 
 export const gatewaysOf = (body: unknown): ToolGateway[] => list(rec(body).gateways).map(gatewayOf).filter((g) => g.id);

@@ -7,7 +7,7 @@ import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
 import { ALL_ROWS_CAP, changeRow, readAllRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type ScopeValue } from "@/lib/api/access-ui";
 import { Answered, Problem } from "../parts";
-import { flatten, scopeForest, scopePath, typeGroups } from "../logic";
+import { flatten, nestedLine, scopeForest, scopePath, typeGroups } from "../logic";
 import { asScopeValues, may, refId, reparentChoices, rowLabel } from "./logic";
 import { ReasonField, useReason } from "./reason";
 
@@ -91,7 +91,7 @@ export function Tree({ types = [], values, rows, canMove, onMove }: { types?: re
       {byType.map(([type, nodes]) => (
         <div key={type} className="flex flex-col">
           <span className="px-1 py-1 text-[10.5px] font-semibold tracking-wide text-faint uppercase">{type}</span>
-          {!nodes.length && <span className="px-2 text-[11.5px] text-dim">no values yet</span>}
+          {!nodes.length && <span className="px-2 text-[11.5px] text-dim" data-nested={type}>{nestedLine(type, values)}</span>}
           {flatten(nodes).map((n) => {
             const row = rowOf.get(n.value.id);
             const locked = Boolean(row?.protectedReason);

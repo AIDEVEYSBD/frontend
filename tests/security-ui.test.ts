@@ -50,10 +50,17 @@ describe("not available on this service yet", () => {
     expect(errorFor("GET", "/api/detections", 404, "", { error: "this service has no address GET /api/detections" }).unavailable).toBe(true);
   });
 
-  it("is not a bare framework 404 or any 405: those are faults, shown with their status", () => {
-    expect(errorFor("GET", "/api/detections", 404, "Not Found", { detail: "Not Found" }).unavailable).toBe(false);
-    expect(errorFor("PUT", "/api/alerts/rules", 405, "", { error: "/api/alerts/rules does not take PUT" }).unavailable).toBe(false);
-    expect(errorFor("PUT", "/api/alerts/rules", 405, "", { detail: "Method Not Allowed" }).unavailable).toBe(false);
+  it("is also the router's bare 404 and its 405s, as console-ia section 4 and RW-78 rule (an older service's router)", () => {
+    expect(errorFor("GET", "/api/detections", 404, "Not Found", { detail: "Not Found" }).unavailable).toBe(true);
+    expect(errorFor("PUT", "/api/alerts/rules", 405, "", { error: "/api/alerts/rules does not take PUT" }).unavailable).toBe(true);
+    expect(errorFor("PUT", "/api/alerts/rules", 405, "", { detail: "Method Not Allowed" }).unavailable).toBe(true);
+  });
+
+  it("a 404 or 405 with any other sentence stays a refusal, shown with its status", () => {
+    const record = errorFor("GET", "/api/alerts/alr_1", 404, "", { error: "no alert alr_1" });
+    expect([record.unavailable, record.text]).toEqual([false, "no alert alr_1"]);
+    expect(errorFor("GET", "/api/detections", 404, "", { detail: "no detection det:9" }).unavailable).toBe(false);
+    expect(errorFor("POST", "/api/alerts/alr_1/resolve", 405, "", { error: "a resolved alert takes no more answers" }).unavailable).toBe(false);
   });
 
   it("is never a 404 about a record, a refusal, or a fault", () => {

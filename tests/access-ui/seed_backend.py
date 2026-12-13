@@ -72,8 +72,22 @@ def main() -> None:
     ask("POST", "/api/authz/users", {"entra_oid": "6f1d2c3b-0000-4a5b-9c8d-111122223333", "email": "new.analyst@example.com", "name": "New Analyst"})
     auditor, second = user_id("auditor@example.com"), user_id("second.admin@example.com")
     grants = (
-        {"principal": {"user": auditor}, "app": "sast", "role": "triager", "scopes": ["region:EU", "domain:DLP"], "granted_via": "RITM0012345", "expires_at": day(10), "review_due_at": day(5)},
-        {"principal": {"group": "0a1b2c3d-1111-2222-3333-444455556666", "label": "SAST triage team (Entra)"}, "app": "sast", "role": "scanner", "scopes": ["country:IN"], "granted_via": "RITM0012400"},
+        {
+            "principal": {"user": auditor},
+            "app": "sast",
+            "role": "triager",
+            "scopes": ["region:EU", "domain:DLP"],
+            "granted_via": "RITM0012345",
+            "expires_at": day(10),
+            "review_due_at": day(5),
+        },
+        {
+            "principal": {"group": "0a1b2c3d-1111-2222-3333-444455556666", "label": "SAST triage team (Entra)"},
+            "app": "sast",
+            "role": "scanner",
+            "scopes": ["country:IN"],
+            "granted_via": "RITM0012400",
+        },
         {"principal": {"user": second}, "app": "sast", "role": "scanner", "granted_via": "RITM0012401"},
     )
     for g in grants:

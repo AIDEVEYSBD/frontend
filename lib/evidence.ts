@@ -1,4 +1,5 @@
 import type { EvidencePack, EvidenceQuery, SignedDecision } from "./api/l9";
+import { contentText } from "@/components/access/withheld";
 
 /**
  * Evidence packs in words (phase L9): a pack for a control or a framework
@@ -19,6 +20,9 @@ export interface PackForm {
 }
 
 export const EMPTY_PACK_FORM: PackForm = { control: "", key: "", framework: "", from: "", to: "", agent: "" };
+
+/** The Evidence page with one control's pack asked for: a drill-down's "Go to page". */
+export const controlPackHref = (control: string): string => `/evidence?control=${encodeURIComponent(control)}`;
 
 const iso = (text: string, end = false): string | undefined => {
   const t = text.trim();
@@ -42,6 +46,16 @@ export function packQuery(f: PackForm): EvidenceQuery {
   return q;
 }
 
+/**
+ * A form read from a link, placed once the catalogue is known: `?control=` that names no catalogue control is a journal key
+ * (`/evidence?control=gate`), so it goes in "Or a control key", where the form shows it, not in a pick that cannot show it.
+ * The query is the same either way (`packQuery` sends the key in the control's place).
+ */
+export function placeAsked(f: PackForm, catalogueIds: readonly string[]): PackForm {
+  if (!f.control || f.key.trim() || catalogueIds.includes(f.control)) return f;
+  return { ...f, control: "", key: f.control };
+}
+
 export const packProblem = (f: PackForm): string => (f.control || f.key.trim() || f.framework ? "" : "Name a control or a framework.");
 
 /** What the pack holds, in a line. */
@@ -53,10 +67,14 @@ export function packLine(p: EvidencePack): string {
 
 export const periodLine = (p: Pick<EvidencePack["pack"], "from" | "to">): string => `${when(p.from)} to ${when(p.to)}`;
 
-/** A signed decision in a line: the answer, who, and through what. */
-export function decisionLine(d: Pick<SignedDecision, "approved" | "aborted" | "by" | "at" | "via" | "note">): string {
+/**
+ * A signed decision in a line: the answer, who, through what, and the note. A note the service withheld (no `replay.read`,
+ * contracts/16 §8) is left out, never written as "[object Object]"; the screen says once that content needs the permission.
+ */
+export function decisionLine(d: Pick<SignedDecision, "approved" | "aborted" | "by" | "at" | "via"> & { note?: unknown }): string {
   const said = d.aborted ? "Closed at the gate" : d.approved ? "Approved" : "Refused";
-  return `${said} by ${d.by || "someone"} ${when(d.at)}${d.via && d.via !== "resume" ? ` (${d.via})` : ""}${d.note ? `: ${d.note}` : ""}`;
+  const note = contentText(d.note);
+  return `${said} by ${d.by || "someone"} ${when(d.at)}${d.via && d.via !== "resume" ? ` (${d.via})` : ""}${note ? `: ${note}` : ""}`;
 }
 
 /** Where a decision was read from: the hash chain, or a stamp only the record's own copy holds. */
@@ -64,7 +82,7 @@ export const stampLine = (d: Pick<SignedDecision, "chained" | "disagrees">): str
   d.disagrees.length
     ? `The record's copy disagrees with the chain on ${d.disagrees.map((x) => x.field).join(", ")}: this is the chain's`
     : d.chained
-      ? "Recorded on the run"
+      ? "Read from the hash chain"
       : "Controls stamped on the record, outside the chain";
 
 /** Why a pack has no firing: said plainly, since an assessor reads silence as a pass. */

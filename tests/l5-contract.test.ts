@@ -733,13 +733,17 @@ describe("POST /api/approvals/{run} and the batch", () => {
   });
 });
 
-describe("/control's batch action (W-security-ui-49)", () => {
-  const as = (g: l5.Gate) => ({ roles: g.approvers, appRoles: [], groups: [] });
+describe("/control's batch action (W-security-ui-49, W3-security-ui-03: the service's reading, not roles)", () => {
+  // The service lets this person answer every ticked gate (`GET /api/inbox?kind=run_gate`, can_answer true).
+  const as = (...gs: l5.Gate[]) => ({
+    state: "ok" as const,
+    readings: Object.fromEntries(gs.flatMap((g) => [g.run, `${g.run}-2`]).map((run) => [run, { can_answer: true, why_not: null, nobody_can_answer: false, nobody_why: null, answers_as: null }])),
+  });
 
   it("a decision and a form gate ticked together are not a batch: the opener stays off and nothing is asked", async () => {
     const { decision, form } = await inbox();
     const calls = serve();
-    const b = batchFrom([decision, form], new Set([decision.run, form.run]), { roles: [...decision.approvers, ...form.approvers], appRoles: [], groups: [] });
+    const b = batchFrom([decision, form], new Set([decision.run, form.run]), as(decision, form));
     expect(b.gates.map((g) => g.run)).toEqual([decision.run, form.run]);
     expect(b.check.ok).toBe(false);
     expect(b.check.reason).toMatch(/one agent's gates|one shape/);
@@ -783,6 +787,9 @@ describe("links and the external answer door", () => {
     // case holds for both: an absolute https address whose path is exactly the answer page, never a relative one or "undefined".
     const link = new URL(m.url);
     expect(link.protocol).toBe("https:");
+    // Never a loopback host: a link sent to someone outside must not name this machine (COMMON: no localhost in anything user-facing).
+    expect(["localhost", "127.0.0.1", "[::1]", "::1"]).not.toContain(link.hostname);
+    expect(link.hostname).not.toMatch(/^127\.|\.localhost$/);
     expect(m.url).toBe(`${link.origin}/answer/${LINK_TOKEN}`);
     expect(m).toMatchObject({ email: "counsel@vendor.com", expires_at: "2026-10-21T07:42:43Z", deadline: "2026-10-21T07:42:43Z" });
     expect(m.path).toBe(`/api/answer/${LINK_TOKEN}`);

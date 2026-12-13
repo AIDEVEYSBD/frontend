@@ -13,7 +13,15 @@ import { fmtUsd } from "./run-tree";
  * holds them.
  */
 
-export const MEASURE_LABEL: Record<MeasureName, string> = {
+/** The measures the trailing drift report (quality/drift.py) serves beside the schema's names. */
+export type ServedMeasureName = "outcome_mix" | "latency_ms" | "model_mix" | "severity_mix";
+
+/** Every drift measure's label: the console's one table (components/drift.tsx reads it through `measureLabel`). */
+export const MEASURE_LABEL: Readonly<Record<MeasureName | ServedMeasureName, string>> = {
+  outcome_mix: "How runs ended",
+  latency_ms: "Working time per run",
+  model_mix: "Model mix",
+  severity_mix: "Finding severities",
   disposition_mix: "Disposition mix",
   confidence: "Confidence",
   cost_per_run: "Cost per run",
@@ -22,6 +30,11 @@ export const MEASURE_LABEL: Record<MeasureName, string> = {
   benchmark_outcomes: "Outcomes vs benchmark",
   benchmark_labels: "Outcomes vs benchmark labels",
 };
+
+/** A served measure's label, or the service's own name for one this console does not know yet. */
+export function measureLabel(name: string): string {
+  return (MEASURE_LABEL as Readonly<Record<string, string>>)[name] ?? name;
+}
 
 export const MEASURE_ASKS: Record<MeasureName, string> = {
   disposition_mix: "how runs end: the spec's outcome field, else the final state",
@@ -99,9 +112,17 @@ export type VerdictTone = "err" | "ok" | "neutral";
  * production runs counts even when the trailing baseline has too few runs,
  * so a drifted agent reads as drifted first.
  */
-export function driftVerdict(a: Pick<AgentDrift, "enough" | "drifted" | "measures" | "says"> & { benchmark?: AgentDrift["benchmark"] }): { tone: VerdictTone; label: string; detail: string } {
+/** The parts of an agent's drift a verdict reads: the schema's agent, or the drift page's own reading of the served one. */
+interface VerdictInput {
+  enough: boolean;
+  drifted: boolean;
+  says: string;
+  measures: readonly { name: string; drifted: boolean }[];
+}
+
+export function driftVerdict<B extends { measures: readonly { name: string; drifted: boolean }[] }>(a: VerdictInput & { benchmark?: B | null }): { tone: VerdictTone; label: string; detail: string } {
   if (a.drifted) {
-    const moved = [...a.measures, ...(a.benchmark?.measures ?? [])].filter((m) => m.drifted).map((m) => MEASURE_LABEL[m.name]);
+    const moved = [...a.measures, ...(a.benchmark?.measures ?? [])].filter((m) => m.drifted).map((m) => measureLabel(m.name));
     return { tone: "err", label: "Drifted", detail: moved.length ? `shifted: ${moved.join(", ")}` : a.says };
   }
   if (!a.enough) return { tone: "neutral", label: "Not enough runs", detail: a.says };

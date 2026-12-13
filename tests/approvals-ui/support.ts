@@ -4,6 +4,7 @@
  * `role="dialog"` box that renders its title, subtitle and children in place (`vi.mock("@/components/drill", ...)`).
  */
 import { createElement, type ReactElement, type ReactNode } from "react";
+import { keepsNoteOf } from "./i2-inbox";
 import { renderToStaticMarkup } from "react-dom/server";
 import { serviceItems, type InboxItem } from "@/components/inbox/model";
 
@@ -36,9 +37,35 @@ export function buttons(markup: string): { label: string; disabled: boolean }[] 
 /** The button with this label (first match), or undefined. */
 export const button = (markup: string, label: string) => buttons(markup).find((b) => b.label === label);
 
+/** Decode the entities `renderToStaticMarkup` writes into attribute values. */
+const unescape = (v: string): string => v.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+/**
+ * Whether the button with this label is off for a reason (W3-approvals-ui-02): `disabled`, or shell's Button way for a
+ * missing permission (W-shell-39), `aria-disabled="true"` with the reason as its `title` or `aria-describedby` text. With
+ * `reason`, that reason must be the one given. False for an enabled button; throws when there is no such button, so a
+ * control that vanished never reads as "off".
+ */
+export function offWithReason(markup: string, label: string, reason?: string): boolean {
+  // The reason's own text sits inside the button as a screen-reader span; the label is the rest.
+  const labelOf = (inner: string) => textOf(inner.replace(/<span[^>]*class="sr-only"[^>]*>[\s\S]*?<\/span>/g, ""));
+  const m = [...markup.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].find((x) => labelOf(x[2]) === label);
+  if (!m) throw new Error(`no button labelled "${label}"`);
+  const attrs = m[1];
+  const native = /\sdisabled(=""|\s|>|$)/.test(attrs + " ");
+  const aria = /\saria-disabled="true"/.test(attrs);
+  if (!native && !aria) return false;
+  const title = unescape(/\stitle="([^"]*)"/.exec(attrs)?.[1] ?? "");
+  const describedBy = /\saria-describedby="([^"]*)"/.exec(attrs)?.[1];
+  const described = describedBy ? textOf(new RegExp(`id="${describedBy.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*>([\\s\\S]*?)<\/`).exec(markup)?.[1] ?? "") : "";
+  if (aria && !title && !described) return false;
+  return reason === undefined || title.includes(reason) || described.includes(reason);
+}
+
 /** A waiting item as the service's `GET /api/inbox` sends it. */
 export function served(kind: string, id: string, extra: Record<string, unknown> = {}): InboxItem {
-  return serviceItems([{ kind, id, title: `${kind} ${id}`, subject: { type: "workload", id: "claims-bot", name: "Claims bot" }, can_answer: true, ...extra }])[0];
+  // `keeps_note` as the I2 service serves it for the kind (approvals/inbox.py `_NOTE_KEPT`), unless the test gives its own.
+  return serviceItems([{ kind, id, title: `${kind} ${id}`, subject: { type: "workload", id: "claims-bot", name: "Claims bot" }, can_answer: true, keeps_note: keepsNoteOf(kind), ...extra }])[0];
 }
 
 /** The handlers every answer dialog takes, doing nothing. */

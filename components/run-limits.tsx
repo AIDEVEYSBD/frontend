@@ -1,5 +1,6 @@
 "use client";
 
+import { isWithheld, WITHHELD_LINE } from "./access/withheld";
 import { getJson } from "@/lib/api/shell";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -169,8 +170,12 @@ const STOP_WORD: Record<StopKind, string> = {
 };
 
 /** The limit that ended a run, read from the runtime's own sentence: the run's error, or a refusal against the budget control. */
-export function stoppedBy(error: string, entries: LimitEntry[]): Stopped | null {
-  const said = [error, ...entries.filter((e) => e.kind === "denied" && e.data?.control === "budget").map((e) => e.detail ?? "")].filter(Boolean);
+export function stoppedBy(error: unknown, entries: LimitEntry[]): Stopped | null {
+  // A reader without replay.read gets the error and each entry's detail as {"withheld": ...} (engine's withheld_record): only
+  // text is read for a stop reason, so a withheld one names none and never throws (W3-security-ui-23).
+  const said = [error, ...entries.filter((e) => e.kind === "denied" && e.data?.control === "budget").map((e) => e.detail)].filter(
+    (t): t is string => typeof t === "string" && t !== "",
+  );
   for (const text of said) {
     let m = text.match(/exceeded its budget of (\d+) tool calls/);
     if (m) return { kind: "tool_calls", node: "", limit: Number(m[1]), text };
@@ -704,8 +709,8 @@ export function RunLimitsPanel({
   spec: RunSpec;
   facts: RunFacts;
   entries: LimitEntry[];
-  /** The run's error, as the record or the stream gave it. */
-  error: string;
+  /** The run's error, as the record or the stream gave it; `{withheld}` when the reader lacks replay.read. */
+  error: string | { withheld: string } | null;
   /** The run is in flight: the figures are so far. */
   live: boolean;
   /** Whether the strip is open, when the page decides (it keeps one of its strips open at a time); null leaves it to the strip. */
@@ -713,6 +718,8 @@ export function RunLimitsPanel({
   onToggle?: (open: boolean) => void;
 }) {
   const stopped = stoppedBy(error, entries);
+  const errorText = typeof error === "string" ? error : "";
+  const errorWithheld = isWithheld(error) || entries.some((e) => e.kind === "denied" && e.data?.control === "budget" && isWithheld(e.detail));
   const [chosen, setChosen] = useState<boolean | null>(null);
   // The ledger's price for this run's own entries: the run tree's node for it.
   const { tree } = useRunTree(runId, live);
@@ -738,7 +745,7 @@ export function RunLimitsPanel({
   const hold = useWaitingHold(runId, pauses);
   const waitingOnBudget = Boolean(hold.waiting);
   // A stop decided on a budget hold ends the run as a kill does: "killed by operator: stopped at its budget by <who>: <reason>".
-  const budgetStop = error.match(/stopped at its budget by .+$/)?.[0] ?? "";
+  const budgetStop = errorText.match(/stopped at its budget by .+$/)?.[0] ?? "";
   const stoppedAtBudget = Boolean(budgetStop);
   const raised = [...pauses].reverse().find((p) => p.scope === "run" && p.decided?.raise_to != null)?.decided?.raise_to ?? null;
   const rows = spendRows(spec.body, facts, entries, cost, stopped, !toolCallsUnbuilt, raised, costFrom);
@@ -769,6 +776,11 @@ export function RunLimitsPanel({
       <div className="max-h-[320px] overflow-y-auto border-t border-line">
         {from.text && <p className={`border-b border-line px-4 py-1.5 text-[11px] leading-[1.5] ${from.tone === "warn" ? "text-warn" : "text-faint"}`}>{from.text}</p>}
         {pauses.length > 0 && <BudgetPauses pauses={pauses} hold={hold} stoppedText={budgetStop} />}
+        {!stopped && errorWithheld && (
+          <p className="border-b border-line px-4 py-1.5 text-[11px] leading-[1.5] text-faint" data-withheld>
+            Why it stopped is withheld: {WITHHELD_LINE.toLowerCase()}
+          </p>
+        )}
         {stopped && (
           <p className="border-b border-line bg-err-bg/60 px-4 py-1.5 text-[11.5px] leading-[1.5] text-err">
             This run was stopped by its {STOP_WORD[stopped.kind]}

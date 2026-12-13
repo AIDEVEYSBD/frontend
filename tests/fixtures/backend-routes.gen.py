@@ -9,7 +9,9 @@ import sys
 from pathlib import Path
 
 from agentfactory.api import notbuilt
-from agentfactory.api.app import _NotBuiltRouter, create_app
+from fastapi import FastAPI
+
+from agentfactory.api.app import create_app
 
 
 def walk(routes, prefix: str, out: dict[str, set[str]]) -> None:
@@ -26,10 +28,10 @@ def main() -> None:
     console = Path(sys.argv[1])
     mounted: dict[str, set[str]] = {}
     walk(create_app("all").router.routes, "", mounted)
-    held = _NotBuiltRouter()
+    held = FastAPI()  # the 501 doors alone: `notbuilt.mount` adds one for each contract door no router answers (I3: it takes the app)
     notbuilt.mount(held)
     not_built: dict[str, set[str]] = {}
-    walk(held.router.routes if held.router else [], "", not_built)
+    walk(held.router.routes, "", not_built)
     rows = [{"path": p, "methods": sorted(m - {"HEAD"}), "not_built": sorted(not_built.get(p, set()) - {"HEAD"})} for p, m in sorted(mounted.items())]
     (console / "tests/fixtures/backend-routes.json").write_text(json.dumps({"surface": "all", "routes": rows}, indent=1) + "\n")
     sys.stdout.write(f"{len(rows)} addresses\n")

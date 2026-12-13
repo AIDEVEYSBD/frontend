@@ -16,6 +16,7 @@ import { ActionBody, bundleView, changeOff, openAction, StatusScreen, type View 
 import { PlanApprovals } from "@/components/onboarding/review";
 import { keyWorks } from "@/components/onboarding/wizard";
 import { utc, type BundleRead } from "@/components/onboarding/logic";
+import { buttons as controlsOf } from "./onboarding/markup";
 
 /** `GET /api/onboarding/{id}` as workloads answers it (api/workloads.md section 6). */
 const bundleAnswer = (patch: Record<string, unknown> = {}, step: Record<string, unknown> = {}): BundleRead =>
@@ -48,8 +49,12 @@ const bundleAnswer = (patch: Record<string, unknown> = {}, step: Record<string, 
 
 const screen = (view: View | null, extra: Partial<Parameters<typeof StatusScreen>[0]> = {}) =>
   renderToStaticMarkup(createElement(StatusScreen, { kind: "application", id: "app-1", view, error: "", notFound: "", readings: {}, inboxError: "", appApproval: "record", reload: () => {}, ...extra })).replace(/&#x27;/g, "'");
-const buttons = (markup: string) => [...markup.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)].map((m) => ({ tag: m[0], text: m[1].replace(/<[^>]+>/g, "") }));
-const enabled = (markup: string, text: string) => buttons(markup).filter((b) => b.text.includes(text) && !/\sdisabled=""/.test(b.tag));
+// Buttons by their visible label (the screen-reader reason is not part of it). Off = disabled, or aria-disabled with its
+// reason (the shell's Button, W-shell-39; tests/onboarding/markup.ts).
+const buttons = (markup: string) => controlsOf(markup);
+const enabled = (markup: string, text: string) => buttons(markup).filter((b) => b.text.includes(text) && !b.off);
+/** The buttons labelled `text` that are off, each with the reason it gives. */
+const offWithReason = (markup: string, text: string) => buttons(markup).filter((b) => b.text.includes(text) && b.off).map((b) => b.reason);
 
 describe("an id that does not exist (W-onboarding-30)", () => {
   it("says there is none, links back, and shows no progress or key caption", () => {
@@ -97,6 +102,7 @@ describe("Request changes follows the inbox's answer for the item (W-onboarding-
     me.email = "second@example.com";
     expect(enabled(screen(view, { readings: listed }), "Request changes")).toHaveLength(1);
     expect(enabled(screen(view, { readings: {} }), "Request changes")).toHaveLength(0);
+    expect(offWithReason(screen(view, { readings: {} }), "Request changes")).toEqual([expect.stringContaining("the approvals inbox does not list this item")]);
     me.email = "lead@example.com";
   });
 
@@ -130,6 +136,7 @@ describe("the second-person control switched off (W-onboarding-73)", () => {
     const view = bundleView("application", bundleAnswer(), "lead@example.com", {});
     expect(view.waiting[0].barred).toBe("You proposed this, so someone else approves it");
     expect(enabled(screen(view), "Approve")).toHaveLength(0);
+    expect(offWithReason(screen(view), "Approve")).toEqual([expect.stringContaining("You proposed this, so someone else approves it")]);
   });
 });
 
@@ -141,6 +148,9 @@ describe("a machine proposer (W-onboarding-74)", () => {
     const out = screen(view);
     expect(out).toMatch(/Proposed by the key .*afk_build01.*, on behalf of lead@example.com; none of them may approve it\./);
     expect(enabled(out, "Approve")).toHaveLength(0);
+    const why = offWithReason(out, "Approve");
+    expect(why).toHaveLength(1);
+    expect(why[0]).toMatch(/\S/);
   });
 });
 

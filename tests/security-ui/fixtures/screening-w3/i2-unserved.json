@@ -1,0 +1,9 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": null,
+ "request": "GET /api/alerts/rules/workload/rule-agent-9fcb38",
+ "status": 404,
+ "body": {
+  "error": "this service has no address GET /api/alerts/rules/workload/rule-agent-9fcb38"
+ }
+}

@@ -32,7 +32,7 @@ import { ApiError, getJson, isAbort } from "@/lib/api/http";
 import { PageHeader } from "./section";
 import { UnavailableBlock } from "./shell/states";
 import { WithheldLine, endView, entryView, isWithheld, recordView } from "./access/withheld";
-import { readAgent, unavailableText, type Read } from "@/lib/api/access-ui";
+import { readAgent, readAgentDocument, unavailableText, type Read } from "@/lib/api/access-ui";
 import { fmtUsd } from "@/lib/run-tree";
 import { runMarksOf, taintMarks, type RunMark, type TaintMark } from "@/lib/run-fold";
 import { DoorError, artefactsZipUrl, gateFromSuspension, listGates, operatorOf, type Gate } from "@/lib/api/l5";
@@ -63,7 +63,6 @@ import {
 import { decisionsOf, type SignedDecision } from "@/lib/api/l9";
 import { hasProvenance } from "@/lib/provenance";
 import { followsLive, steerOffer } from "@/lib/steer";
-import { agentDocument } from "@/lib/api/l2";
 import { Deadline, useNow } from "./gate-form";
 import { RunLimitsPanel, RunStrip, useRunSpec, type RunFacts } from "./run-limits";
 import { RetrievalCard, retrievalOf } from "./run-retrieval";
@@ -614,6 +613,16 @@ function seedInput(s: AgentSystem): string {
   return JSON.stringify(seed, null, 2);
 }
 
+/**
+ * Why the launcher has no workflow to offer, from the read of the agent's document: not available on this service (the
+ * agents door unmounted, I-05: a plain line, Run never offered), or the failure itself. Null once the document is read.
+ */
+export function launcherFailure(r: Read<Record<string, unknown>>): { tone: "neutral" | "err"; title: string; text: string } | null {
+  if (r.state === "ok") return null;
+  if (r.state === "unavailable") return { tone: "neutral", title: "Running a saved agent is not available on this service", text: unavailableText(r) };
+  return { tone: "err", title: "Could not load the workflow", text: r.message };
+}
+
 /** What keeps Run off for an agent, from the read of its definition: its unsupported parts, or why it could not be read. */
 export function agentBlockers(r: Read<Record<string, unknown>>): UnsupportedPart[] {
   if (r.state === "ok") return runBlockers(unsupportedOf(r.data), r.data.version as number | undefined, r.data.deployed_version as number | null | undefined);
@@ -623,6 +632,7 @@ export function agentBlockers(r: Read<Record<string, unknown>>): UnsupportedPart
 function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolean }) {
   const [system, setSystem] = useState<AgentSystem | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [loadFailure, setLoadFailure] = useState<ReturnType<typeof launcherFailure>>(null);
   const { models, defaultModel, read: modelsRead, error: modelsError } = useModels();
   const [model, setModel] = useState("");
   /** Parts of the agent's definition the platform does not carry out: Run stays off, with the reason. Read from the agent, and from a 409 start refusal. */
@@ -721,9 +731,23 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
       });
     }
     if (!agentId) return;
-    agentDocument(agentId)
-      .then((doc) => setSystem(fromDocument(doc)))
-      .catch((e) => setLoadError((e as Error).message));
+    let live = true;
+    readAgentDocument(agentId).then(
+      (r) => {
+        if (!live) return;
+        if (r.state === "ok") {
+          try {
+            setSystem(fromDocument(r.data));
+          } catch (e) {
+            setLoadError((e as Error).message);
+          }
+        } else setLoadFailure(launcherFailure(r));
+      },
+      (e: unknown) => live && !isAbort(e) && setLoadError(String(e)),
+    );
+    return () => {
+      live = false;
+    };
   }, [agentId, draft]);
 
   // A new spec seeds the form during render, so the inputs never show a stale shape for a frame.
@@ -927,11 +951,12 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
     follow(id);
   };
 
-  if (loadError) {
+  const failed = loadFailure ?? (loadError ? { tone: "err" as const, title: "Could not load the workflow", text: loadError } : null);
+  if (failed) {
     return (
       <div className="mx-auto max-w-[720px] px-6 py-10">
-        <Banner tone="err" title="Could not load the workflow">
-          {loadError}
+        <Banner tone={failed.tone} title={failed.title}>
+          {failed.text}
         </Banner>
       </div>
     );
@@ -2772,12 +2797,13 @@ const ROW: Record<string, { dot: string; text: string; label: string }> = {
   "register.item": { dot: "bg-c2", text: "text-c2", label: "register" },
 };
 
-/** Filter families — the rows a reviewer wants to isolate, by what they mean. */
-const FILTERS: { id: string; label: string; kinds: string[] }[] = [
+/** Filter families — the rows a reviewer wants to isolate, by what they mean. The refusals family also holds the run's errors, so
+ * its label says both: an abandoned run's one error read "Refused 1" beside the header's "0 refused" (W3-access-ui-12's browser pass). */
+export const FILTERS: { id: string; label: string; kinds: string[] }[] = [
   { id: "all", label: "All", kinds: [] },
   { id: "reasoning", label: "Reasoning", kinds: ["model.call"] },
   { id: "tools", label: "Tools", kinds: ["tool.call", "tool.result"] },
-  { id: "refused", label: "Refused", kinds: ["denied", "contract.breach", "error"] },
+  { id: "refused", label: "Refused and errors", kinds: ["denied", "contract.breach", "error"] },
   { id: "gates", label: "Gates", kinds: ["gate.open", "gate.answer", "suspend", "resume"] },
   { id: "taints", label: "Taints", kinds: ["taint"] },
   // A shadow run's calls it did not make (L8, second round).

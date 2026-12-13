@@ -19,6 +19,7 @@ import {
   fmtMs,
   leaders,
   needsOf,
+  needsPhase,
   plural,
   rankAgents,
   rankPeople,
@@ -192,9 +193,11 @@ function Overview() {
   const peak = f ? Math.max(...f.trend.failed) : 0;
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
 
-  const needs = useMemo(() => needsOf(attention, gates, now || Date.now()), [attention, gates, now]);
+  // `now` is the figures' own clock (0 until they are read): a gate's age is unknown until then, never measured from render time.
+  const needs = useMemo(() => needsOf(attention, gates, now), [attention, gates, now]);
   const oldest = f?.now.oldest_gate_since ? now - Date.parse(f.now.oldest_gate_since) : null;
-  const nobodyAnswered = attention === null && gates === null && Boolean(attentionError || gatesError);
+  const phase = needsPhase({ attention, attentionError, gates, gatesError }, needs.length);
+  const nobodyAnswered = phase === "failed";
   const latest = f?.now.last_run_at ?? null;
 
   usePageFacts(
@@ -207,7 +210,7 @@ function Overview() {
           spend_in_window_usd: f.spend.cost_usd,
           model_calls_with_no_price: f.spend.unpriced_calls,
           running_now: f.now.running,
-          awaiting_approval: f.now.at_gate,
+          awaiting_approval: f.now.waiting,
           p50_ms: f.latency?.p50 ?? null,
           p95_ms: f.latency?.p95 ?? null,
           open_attention_items: needs.length,
@@ -287,13 +290,14 @@ function Overview() {
             sub={sub(f?.now.running ? "in flight" : "nothing in flight")}
             drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill since={null} states={["running"]} names={names} none="Nothing is running." /> }}
           />
+          {/* The inbox's total, as /approvals lists it (the estate counts it as GET /api/inbox/counts does): read with the other figures, no request of its own. */}
           <FigureTile
             label="Awaiting approval"
             href="/approvals"
-            value={f ? fmtCount(f.now.at_gate) : null}
+            value={f ? (f.now.waiting === null ? "Unknown" : fmtCount(f.now.waiting)) : null}
             off={unread}
-            tone={f?.now.at_gate ? "warn" : undefined}
-            sub={sub(f?.now.at_gate ? (oldest !== null ? `oldest waiting ${fmtAge(oldest)}` : "gates open") : "no gates open")}
+            tone={f?.now.waiting ? "warn" : undefined}
+            sub={sub(f?.now.waiting === null ? "this service does not count its inbox" : f?.now.waiting ? [f.now.at_gate ? `${plural(f.now.at_gate, "run gate")}` : "", oldest !== null ? `oldest gate ${fmtAge(oldest)}` : ""].filter(Boolean).join(" · ") || "in the approvals inbox" : "nothing waiting")}
           />
           <FigureTile
             label="Failed"
@@ -452,14 +456,14 @@ function Overview() {
                 {attentionError && <Failure what="The attention queue could not be read" message={attentionError} />}
                 {gatesError && <Failure what="The approvals inbox could not be read" message={gatesError} />}
               </div>
-            ) : attention === null && gates === null ? (
+            ) : phase === "reading" ? (
               <Nothing>Reading the attention queue.</Nothing>
-            ) : needs.length === 0 && (attentionError || gatesError) ? (
+            ) : phase === "failed-empty" ? (
               <div className="flex flex-col gap-2 p-4">
                 {attentionError && <Failure what="The attention queue could not be read" message={attentionError} />}
                 {gatesError && <Failure what="The approvals inbox could not be read" message={gatesError} />}
               </div>
-            ) : needs.length === 0 ? (
+            ) : phase === "none" ? (
               <Nothing>Nothing is waiting on a person.</Nothing>
             ) : (
               <ul className="flex flex-col px-4 py-1">

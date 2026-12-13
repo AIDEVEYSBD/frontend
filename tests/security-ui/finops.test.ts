@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { answer, html, stubFetch, textOf } from "./harness";
-import { CATALOGUE_PAGE, SpendBand, WorkloadSpend, fmtUsd, notSplit, scopedOf } from "@/components/finops";
-import { ToolPricesList, ToolSpendButton, ToolUsageList, budgetWorkloads } from "@/components/security/tool-spend";
+import { answer, buttonsOf, html, stubFetch, textOf } from "./harness";
+import { CATALOGUE_PAGE, SpendBand, WorkloadSpend, fmtUsd, notSplit, planningOf, scopedOf } from "@/components/finops";
+import { ToolPricesList, ToolSpendBody, ToolSpendButton, ToolUsageList, budgetWorkloads } from "@/components/security/tool-spend";
 import { emptyLine, toolPricesOf, toolUsageOf } from "@/lib/api/security-ui";
 
 /**
@@ -196,5 +196,51 @@ describe("tool prices and usage on Costs (W-security-ui-43)", () => {
     const asked = stubFetch(() => answer(200, LISTING));
     expect(textOf(html(createElement(ToolSpendButton)))).toBe("Tool prices and usage");
     expect(asked).toHaveLength(0);
+  });
+});
+
+describe("Tool prices and usage is a read-only drill-down (W3-security-ui-08)", () => {
+  it("its only field and button sit in a role=\"search\" region, and the body holds no other control (the modal adds only its close)", () => {
+    stubFetch(() => answer(200, LISTING));
+    const h = html(createElement(ToolSpendBody));
+    const search = h.match(/<section\b[^>]*role="search"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+    expect(search).toContain('aria-label="Workload"');
+    expect(buttonsOf(search).map((b) => b.text)).toEqual(["Read its usage"]);
+    const outside = h.replace(search, "");
+    expect(outside).not.toMatch(/<input\b|<textarea\b|<select\b/);
+    expect(buttonsOf(outside)).toEqual([]);
+  });
+
+  it("the file reads two addresses with GET and writes nothing", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "components", "security", "tool-spend.tsx"), "utf8");
+    expect(src).not.toMatch(/sendJson|method:\s*["'](POST|PUT|PATCH|DELETE)|fetch\(/);
+    expect([...src.matchAll(/["'`](\/api\/[^"'`?$]+)/g)].map((m) => m[1]).sort()).toEqual(["/api/tool-budgets", "/api/tool-budgets/usage"]);
+  });
+});
+
+describe("the Costs plan reads GET /api/finops/planning as the I2 service serves it (W3-security-ui-28)", () => {
+  const recorded = JSON.parse(readFileSync(join(__dirname, "fixtures", "i2", "planning.json"), "utf8")) as { request: string; status: number; body: Record<string, unknown> };
+
+  it("accepts could_take_it as {steps, workloads}, each part with whether it answers and why", () => {
+    expect(recorded.status).toBe(200);
+    const plan = planningOf(recorded.body);
+    expect(typeof plan).not.toBe("string");
+    const p = plan as Exclude<ReturnType<typeof planningOf>, string>;
+    expect(p.could_take_it.steps.built).toBe(false);
+    expect(p.could_take_it.workloads.built).toBe(true);
+    expect(p.could_take_it.workloads.why).toMatch(/benchmark/);
+    expect(p.unpriced_models).toEqual(recorded.body.unpriced_models);
+  });
+
+  it("an answer whose could_take_it is the old single {built, why} is said to lack the two parts, never read as not built", () => {
+    const old = { ...recorded.body, could_take_it: { built: false, why: "not built" } };
+    expect(planningOf(old)).toMatch(/could_take_it/);
+  });
+
+  it("no type in finops.tsx gives could_take_it the old {built, why} shape", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "components", "finops.tsx"), "utf8");
+    expect(src).toMatch(/could_take_it: \{ steps: PlanPart; workloads: PlanPart \}/);
+    expect(src).not.toMatch(/could_take_it\??:\s*\{\s*built/);
+    expect(src).not.toMatch(/could_take_it\??:\s*PlanPart\b/);
   });
 });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Mono, Status } from "../ui";
 import { Code, CopyButton } from "../code";
+import { EDIT_APPROVED_LINE, NOTHING_TO_RESUBMIT, problemsOf, readForEdit, resubmit, storedPreset, caseBody, type EditScope, type Resubmitted } from "./resubmit";
 import { Failure } from "../pending";
 import { PageHeader } from "../section";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
@@ -12,8 +13,8 @@ import { useModels } from "@/lib/use-models";
 import { machineAddress, machineLine } from "@/lib/site";
 import { isSnippetLanguage, PATHS, SNIPPETS as AGENT_SNIPPETS } from "@/lib/attached";
 import { GATEWAY_PATH, SNIPPETS as APP_SNIPPETS } from "@/lib/api/l4";
-import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepProblems, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
-import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Submitted } from "@/lib/api/onboarding";
+import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
+import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
 import { IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
 import { FOR_SUBMITTERS, Review } from "./review";
 
@@ -78,19 +79,38 @@ const NOT_FOR_YOU: BundleSupport = { served: false, reason: FOR_SUBMITTERS, join
  * The unsent draft kept in this tab: read once after mounting (the server render has no storage), written on each change.
  * `asked` is the kind the link asked for (`?kind=`), applied on arrival only: the address then drops it, so a reload
  * after switching kind restores the switched draft. A kept draft of the other kind is set aside and offered back.
+ *
+ * `editing` (an edit of a waiting record, `?edit=`) leaves the tab's kept draft alone (V2-03): the address keeps `edit=`
+ * so a reload opens the edit again from the record, nothing is restored into the edit, and the edit is never written as
+ * the tab's unsent new submission, so neither an unsent draft is overwritten nor a reload offers the record as a new one.
+ *
+ * The page keys the wizard by its edit (`wizardKey`), so leaving an edit mounts a fresh hook. Should `editing` still change
+ * under one mount (W3-onboarding-V3-01), what the hook holds belongs to the other mode: it is put back to a fresh draft
+ * during that render, before anything is kept, and arrival runs again for the new mode.
  */
-function useKeptDraft(asked: Kind | undefined) {
+export function useKeptDraft(asked: Kind | undefined, editing = false) {
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(asked ?? "agent"));
   const [at, setAt] = useState(0);
   const [clientKey, setClientKey] = useState(() => `wizard-${crypto.randomUUID()}`);
   const [restored, setRestored] = useState<boolean | null>(null);
   const [aside, setAside] = useState<Kept | null>(null);
-  const loaded = useRef(false);
+  const [heldFor, setHeldFor] = useState(editing);
+  if (heldFor !== editing) {
+    setHeldFor(editing);
+    setDraft(emptyDraft(asked ?? "agent"));
+    setAt(0);
+    setClientKey(`wizard-${crypto.randomUUID()}`);
+    setRestored(null);
+    setAside(null);
+  }
+  /** The mode arrival last ran for (null: not yet). */
+  const loaded = useRef<boolean | null>(null);
   useEffect(() => {
-    if (loaded.current) return;
-    loaded.current = true;
-    const { restore, aside: other } = arrival(keptOf(window.sessionStorage.getItem(DRAFT_STORE)), asked);
-    if (asked) window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (loaded.current === editing) return;
+    loaded.current = editing;
+    // An edit restores nothing and leaves the address, with its edit=, as it is.
+    const { restore, aside: other } = editing ? { restore: null, aside: null } : arrival(keptOf(window.sessionStorage.getItem(DRAFT_STORE)), asked);
+    if (asked && !editing) window.history.replaceState(window.history.state, "", window.location.pathname);
     // Restoring is a one-time read of storage that the server render cannot do, so it happens here, once.
     /* eslint-disable react-hooks/set-state-in-effect */
     if (restore) {
@@ -101,21 +121,21 @@ function useKeptDraft(asked: Kind | undefined) {
     setAside(other);
     setRestored(Boolean(restore));
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [asked]);
+  }, [asked, editing]);
   useEffect(() => {
-    if (restored === null) return;
+    if (restored === null || editing) return;
     const empty = at === 0 && !draft.name.trim();
     // A draft set aside stays kept until the person starts writing the new one.
     if (empty && aside) return;
     // Nothing filled in yet is nothing to keep (a spent or cancelled draft leaves no trace either).
     if (empty) window.sessionStorage.removeItem(DRAFT_STORE);
     else window.sessionStorage.setItem(DRAFT_STORE, JSON.stringify({ draft, at, clientKey }));
-  }, [draft, at, clientKey, restored, aside]);
+  }, [draft, at, clientKey, restored, aside, editing]);
   /** Once the new draft holds something, the one set aside is replaced by it. */
   if (aside && (at > 0 || draft.name.trim())) setAside(null);
   /** Drop the kept draft and start again from `fresh` (the defaults as they stand now). */
   const forget = (fresh: Draft) => {
-    window.sessionStorage.removeItem(DRAFT_STORE);
+    if (!editing) window.sessionStorage.removeItem(DRAFT_STORE);
     setDraft(fresh);
     setAt(0);
     setClientKey(`wizard-${crypto.randomUUID()}`);
@@ -134,7 +154,17 @@ function useKeptDraft(asked: Kind | undefined) {
   return { draft, setDraft, at, setAt, clientKey, restored, forget, aside, takeBack };
 }
 
-export function OnboardingWizard({ start }: { start?: Kind }) {
+
+/** The page's heading: the sidebar's and the breadcrumb's label (W-shell-20, W3-onboarding-08). Drawn as the literal title="Onboarding" so tests/nav.test.ts reads it from source; the names test pins the two equal. */
+export const WIZARD_TITLE = "Onboarding";
+/** The line under it for a person who may submit. */
+export const WIZARD_LINE = "Onboard an agent or application: each step is checked as you go; nothing is written until you submit.";
+/** The heading once an edit was resubmitted. A constant, not a literal: the page's heading for the navigation check is the first literal, "Onboarding". */
+export const RESUBMITTED_TITLE = "Resubmitted for approval";
+/** While editing, an application's threshold is checked by its PATCH (the bundle's dry run would refuse the existing record). */
+const EDIT_GATE_AT: GateAtSupport = { taken: true, reason: "" };
+
+export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting record to edit and resubmit after "Request changes" (RW-81). */ edit?: string }) {
   const { session, loaded, can } = useSession();
   const router = useRouter();
   const canSubmit = loaded && can("configure");
@@ -142,13 +172,20 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   const readOnly = !canSubmit;
   const choices = useChoices(session?.email ?? "", loaded, can("configure"));
   /** The draft, the step reached and the bundle's idempotency key (a retry, even after a reload, is a replay, never a second workload). */
-  const { draft, setDraft, at, setAt, clientKey, restored, forget, aside, takeBack } = useKeptDraft(start);
+  const { draft, setDraft, at, setAt, clientKey, restored, forget, aside, takeBack } = useKeptDraft(start, Boolean(edit));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   /** The service's own problems with what the steps so far hold (its dry run on "Next"), or why the check failed. */
   const [said, setSaid] = useState<string[]>([]);
   /** What the submission answered, with the draft as it was submitted (the snippet reads its language and model). */
   const [result, setResult] = useState<{ answer: Submitted; sent: Draft } | null>(null);
+  /** Editing a waiting record: whether its record was read into the draft, and what the resubmission answered. */
+  const [editing, setEditing] = useState<{ read: boolean; error: string; done: Resubmitted | null }>({ read: false, error: "", done: null });
+  /** An agent's stored softening that matches no preset, offered as its own entry while editing (`storedPreset`). */
+  const [storedEntry, setStoredEntry] = useState<Preset | null>(null);
+  /** What the edit may change, read with the record (`EditScope`): null until read, and for a new submission. */
+  const [scope, setScope] = useState<EditScope | null>(null);
+  const kept = scope?.kept ?? [];
   const steps = useMemo(() => stepsOf(draft.kind), [draft.kind]);
   const step = steps[Math.min(at, steps.length - 1)];
   // A step change moves focus to the new step's heading, so a keyboard user goes on from the step, not the page's top
@@ -175,19 +212,25 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   }
   if (restored !== null && !seeded.grant && choices.tools) {
     setSeeded((s) => ({ ...s, grant: true }));
-    if (!restored && choices.tools.value?.some((t) => t.name === MINIMUM_GRANT)) setDraft((d) => (d.grants.length ? d : { ...d, grants: [MINIMUM_GRANT] }));
+    // Not into a record being edited: its grants are what was registered, and an added one would be sent unasked.
+    if (!restored && !edit && choices.tools.value?.some((t) => t.name === MINIMUM_GRANT)) setDraft((d) => (d.grants.length ? d : { ...d, grants: [MINIMUM_GRANT] }));
   }
 
   /** The step's own component (rendered as one, so a step may keep state of its own); the review has its own. */
   const Body = step === "review" ? null : BODY[step];
   const ctx = { models: choices.models?.value ?? null, useCases: choices.useCases?.value ?? null };
-  const problems = stepProblems(step, draft, ctx);
-  const blocked = steps.slice(0, -1).find((s) => stepProblems(s, draft, ctx).length > 0);
+  // What each step holds wrong, for a new submission or an edit (`problemsOf`: an edit asks only what it sends).
+  const editScope = edit ? scope : null;
+  const problems = problemsOf(step, draft, ctx, editScope);
+  const blocked = steps.slice(0, -1).find((s) => problemsOf(s, draft, ctx, editScope).length > 0);
+  /** Editing an approved workload whose use case was sent back: its own steps are locked, only the use case is edited. */
+  const workloadLocked = Boolean(edit && scope && !scope.workloadWaiting);
 
   /** A new draft with today's defaults: the signed-in owner, and the minimum grant when the deployment offers it. */
   const fresh = (): Draft => ({ ...emptyDraft(draft.kind, session?.email ?? ""), grants: choices.tools?.value?.some((t) => t.name === MINIMUM_GRANT) ? [MINIMUM_GRANT] : [] });
   /** Whether the service takes an application's approval threshold, asked once per session (`checkAppGateAt`). */
-  const [appGateAt, setAppGateAt] = useState<GateAtSupport | "checking" | undefined>(undefined);
+  const [checkedGateAt, setAppGateAt] = useState<GateAtSupport | "checking" | undefined>(undefined);
+  const appGateAt = edit ? EDIT_GATE_AT : checkedGateAt;
   /** The draft as checked and submitted: a new use case not named takes the workload's name (`finalDraft`). */
   const final = finalDraft(draft, appGateAt !== undefined && appGateAt !== "checking" && appGateAt.taken);
   // The check runs when an application's screening step first opens for someone who may submit, on the draft as it is
@@ -195,13 +238,16 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   const gateCheck = step === "screening" && draft.kind === "application" && canSubmit && choices.bundle?.served === true && appGateAt === undefined;
   const gateDraft = gateCheck ? JSON.stringify(final) : "";
   const presetList = choices.presets?.value;
+  /** The presets the edit sends and, once read, the steps offer: the deployment's, plus an agent's stored softening when it is none of them. */
+  const editPresets = useMemo(() => [...(choices.presets?.value ?? []), ...(storedEntry ? [storedEntry] : [])], [storedEntry, choices.presets]);
+  const presetsRead = useMemo((): Choices["presets"] => (storedEntry && choices.presets?.value ? { value: editPresets, error: "" } : choices.presets), [storedEntry, choices.presets, editPresets]);
   useEffect(() => {
     if (!gateDraft) return;
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- marks the one check as asked before it is sent */
     setAppGateAt("checking");
     void checkAppGateAt(JSON.parse(gateDraft) as Draft, presetList ?? [], clientKey).then(setAppGateAt);
   }, [gateDraft, presetList, clientKey]);
-  const stepChoices: Choices = { ...choices, appGateAt };
+  const stepChoices: Choices = { ...choices, presets: presetsRead, appGateAt, kept, ...(scope ? { edit: { useCase: Boolean(scope.useCase), workloadWaiting: scope.workloadWaiting } } : {}) };
   const advance = () => {
     setTried(false);
     setSaid([]);
@@ -212,11 +258,41 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
    * with what the steps so far hold (CONTRACTS section 8). A problem it names for this step or an earlier one stops
    * here; one of a later step waits for that step.
    */
+  // Editing: the waiting record, read once from its register into the draft, opened at Review.
+  const editRead = editing.read || Boolean(editing.error);
+  const me = session?.email ?? "";
+  // An agent's stored softening is matched to a preset, so its presets are read first (once, by `useChoices`).
+  const presetsKnown = choices.presets !== null;
+  useEffect(() => {
+    if (!edit || !loaded || editRead || !presetsKnown) return;
+    const kind = start ?? "agent";
+    let live = true;
+    readForEdit(kind, edit, me).then(
+      (r) => {
+        if (!live) return;
+        if (!r) return setEditing((x) => ({ ...x, error: `${edit} is not in the register.` }));
+        const placed = storedPreset(r.screening, presetList ?? []);
+        setStoredEntry(placed.extra);
+        const read = { ...r.draft, preset: placed.preset };
+        setScope({ ...r.scope, base: read });
+        setDraft(read);
+        setAt(stepsOf(kind).indexOf("review"));
+        setEditing((x) => ({ ...x, read: true }));
+      },
+      (e: Error) => {
+        if (live) setEditing((x) => ({ ...x, error: `${edit} could not be read: ${e.message}` }));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [edit, loaded, editRead, presetsKnown, presetList, start, me, setDraft, setAt]);
   const next = async () => {
     // A person who may not submit reads the steps: there is nothing of theirs to check.
     if (readOnly) return advance();
     if (problems.length) return setTried(true);
-    if (!choices.bundle?.served || !can("configure")) return advance();
+    // An edit is checked by its PATCH on resubmit: the bundle's dry run would refuse a workload that already exists.
+    if (edit || !choices.bundle?.served || !can("configure")) return advance();
     setBusy(true);
     try {
       const plan = await planBundle(final, choices.presets?.value ?? [], clientKey, step);
@@ -237,6 +313,25 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   };
   const send = async () => {
     if (blocked) return goTo(blocked);
+    if (edit) {
+      if (!scope) return;
+      if (!scope.workloadWaiting && !(scope.useCase && caseBody(final, scope.base, scope.useCaseClasses))) {
+        setSaid([NOTHING_TO_RESUBMIT]);
+        return setTried(true);
+      }
+      setBusy(true);
+      try {
+        const r = await resubmit(final, editPresets, scope);
+        setEditing((e) => ({ ...e, done: r }));
+        forget(fresh());
+      } catch (e) {
+        setSaid([`The resubmission was refused: ${(e as Error).message}`]);
+        setTried(true);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     const r = await submit(final, choices.presets?.value ?? [], clientKey);
     setBusy(false);
@@ -246,13 +341,12 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
   };
   const shown = [...problems, ...said];
 
+  if (edit && editing.done) return <Resubmission kind={draft.kind} id={edit} done={editing.done} />;
   if (result) return <Result result={result.answer} draft={result.sent} appApproval={choices.appApproval?.value ?? null} onBack={() => setResult(null)} />;
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-5 py-7">
-      <PageHeader title="Onboard an agent or application">
-        {readOnly ? READ_ONLY_LINE : "Each step is checked as you go; nothing is written until you submit."}
-      </PageHeader>
+      <PageHeader title="Onboarding">{readOnly ? READ_ONLY_LINE : WIZARD_LINE}</PageHeader>
       <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav aria-label="Steps" className="flex flex-row flex-wrap gap-1 lg:flex-col">
           {steps.map((s, i) => {
@@ -280,7 +374,12 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
             </h2>
           </header>
           <div className="flex flex-col gap-4 px-4 py-4">
-            {restored && !readOnly && (
+            {edit && (
+              <p className="text-[12px] text-dim" data-editing>
+                {editing.error || (!editing.read ? `Reading ${edit}…` : workloadLocked ? `Editing the use case of ${edit}. ${EDIT_APPROVED_LINE}` : `Editing ${edit} after changes were asked; nothing is written until you resubmit.`)}
+              </p>
+            )}
+            {restored && !readOnly && !edit && (
               <p className="flex flex-wrap items-center gap-2 text-[12px] text-dim">
                 Your unsent draft in this tab was restored.
                 <Button size="sm" variant="solid" tone="err" onClick={() => forget(fresh())}>
@@ -296,7 +395,7 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
                 </Button>
               </p>
             )}
-            {Body ? <Body draft={draft} set={set} choices={stepChoices} tried={tried} readOnly={readOnly} /> : <Review draft={final} choices={choices} clientKey={clientKey} onEdit={goTo} canSubmit={canSubmit} />}
+            {Body ? <Body draft={draft} set={set} choices={stepChoices} tried={tried} readOnly={readOnly || (workloadLocked && step !== "usecase")} editing={Boolean(edit)} /> : <Review draft={final} choices={stepChoices} clientKey={clientKey} onEdit={goTo} canSubmit={canSubmit} editing={Boolean(edit)} />}
             {tried && shown.length > 0 && (
               <ul className="list-disc rounded-md border border-err/40 bg-surface py-2 pr-3 pl-7 text-[12px] leading-[1.55] text-err" role="alert">
                 {shown.map((p) => (
@@ -311,7 +410,8 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
               variant="solid"
               tone="err"
               onClick={() => {
-                window.sessionStorage.removeItem(DRAFT_STORE);
+                // An edit was never kept, so cancelling it leaves the tab's unsent draft where it is.
+                if (!edit) window.sessionStorage.removeItem(DRAFT_STORE);
                 router.push("/workloads");
               }}
             >
@@ -334,7 +434,7 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
                 title={choices.bundle && !choices.bundle.served ? choices.bundle.reason : undefined}
                 onClick={() => void send()}
               >
-                Submit for approval
+                {edit ? <>Resubmit for approval</> : <>Submit for approval</>}
               </Button>
             ) : (
               <Button size="sm" variant="solid" tone="ink" loading={busy} onClick={() => void next()}>
@@ -344,6 +444,28 @@ export function OnboardingWizard({ start }: { start?: Kind }) {
           </footer>
         </section>
       </div>
+    </div>
+  );
+}
+
+/** What a resubmission wrote: the workload's new digest, and its use case sent again or why it was refused. */
+export function Resubmission({ kind, id, done }: { kind: Kind; id: string; done: Resubmitted }) {
+  return (
+    <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-5 py-7">
+      <PageHeader title={RESUBMITTED_TITLE}>
+        {done.digest !== null ? (
+          <>
+            The approval now binds to <Mono className="text-[12px]">{done.digest || "the new digest"}</Mono>.
+          </>
+        ) : (
+          "The workload is approved and stays as it is."
+        )}
+        {done.useCase === "resubmitted" ? " Its use case was sent for approval again." : ""}
+      </PageHeader>
+      {done.useCaseError && <Failure what="The use case was not resubmitted" message={done.useCaseError} />}
+      <Button size="sm" variant="solid" tone="ink" href={statusHref(kind, id, null)}>
+        Follow the approvals
+      </Button>
     </div>
   );
 }

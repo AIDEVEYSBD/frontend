@@ -1,66 +1,48 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 
-/* W-approvals-ui-38: an unreviewed draft's download (G-approvals-19) and share (G-approvals-25). */
+/* W3-approvals-ui-23: a draft refused under its workload's `draft_downloads: refuse` answers
+   `409 {error, why: "draft", state: "draft"}` (results/deliverables.py content, raised through the route's refusals;
+   api/approvals.md 10.22). There is no acknowledge mode: the sentence is the answer, with nothing to press. Sharing is
+   proved in deliverable-share.test.ts (W3-approvals-ui-01). */
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => "/deliverables" }));
 vi.mock("@/components/drill", async () => ({ ...(await import("./support")), DrillLink: () => null, useDrill: () => ({ open() {} }) }));
 
-import { DownloadNoticeLine, ShareDialog, ShareOutcomeLine } from "@/components/deliverables";
-import { UNREVIEWED_LINE, acknowledgedPath, downloadNotice, historyLine } from "@/lib/deliverables";
+import { DownloadNoticeLine, ShareDialog } from "@/components/deliverables";
+import { downloadNotice, historyLine } from "@/lib/deliverables";
 import { historyStepOf } from "@/lib/api/l8b";
-import { shareBody, shareDeliverable } from "@/lib/api/approvals-ui";
 import { button, html, textOf } from "./support";
 
-afterEach(() => vi.unstubAllGlobals());
+/** The served 409 body for a refused draft, field for field. */
+const DRAFT_409 = {
+  error: "this deliverable is a draft: its workload's policy serves a deliverable only once it is reviewed (draft_downloads is refuse)",
+  why: "draft",
+  state: "draft",
+};
 
-describe("downloading an unreviewed draft", () => {
-  it("a 409 refusal shows the service's sentence and offers nothing more", () => {
-    const n = downloadNotice({ status: 409, message: "x (409)", body: { why: "unreviewed", error: "This draft has not been reviewed; ask its reviewer." } });
-    expect(n).toEqual({ kind: "refused", text: "This draft has not been reviewed; ask its reviewer." });
-    const markup = html(createElement(DownloadNoticeLine, { notice: n, onAcknowledge() {}, onCancel() {} }));
-    expect(textOf(markup)).toBe("This draft has not been reviewed; ask its reviewer.");
+describe("downloading a draft the workload refuses", () => {
+  it("shows the service's sentence and offers nothing more", () => {
+    const n = downloadNotice({ status: 409, message: "x (409 from GET /api/deliverables/d-1/file)", body: DRAFT_409 });
+    expect(n).toEqual({ text: DRAFT_409.error });
+    const markup = html(createElement(DownloadNoticeLine, { notice: n }));
+    expect(textOf(markup)).toBe(DRAFT_409.error);
     expect(markup).not.toContain("<button");
-  });
-  it("a 409 that names the draft state (approvals W-approvals-69) reads the same way", () => {
-    expect(downloadNotice({ status: 409, message: "", body: { error: "deliverable d-1 is a draft; it is served once reviewed", state: "draft" } })).toEqual({ kind: "refused", text: "deliverable d-1 is a draft; it is served once reviewed" });
-  });
-  it("the acknowledgement mode asks before downloading, and the second fetch carries the acknowledgement", () => {
-    const n = downloadNotice({ status: 409, message: "", body: { why: "unreviewed", acknowledge: true } });
-    expect(n).toEqual({ kind: "acknowledge", text: UNREVIEWED_LINE });
-    const markup = html(createElement(DownloadNoticeLine, { notice: n, onAcknowledge() {}, onCancel() {} }));
-    expect(textOf(markup)).toContain("Download it anyway?");
-    expect(button(markup, "Download unreviewed")?.disabled).toBe(false);
-    expect(button(markup, "Cancel")).toBeTruthy();
-    expect(acknowledgedPath("/api/deliverables/d-1/file")).toBe("/api/deliverables/d-1/file?acknowledge=unreviewed");
-    expect(acknowledgedPath("/api/deliverables/d-1/file?v=1")).toBe("/api/deliverables/d-1/file?v=1&acknowledge=unreviewed");
+    expect(markup).not.toMatch(/anyway|acknowledge/i);
   });
   it("other refusals read as before (digest changed)", () => {
     expect(downloadNotice({ status: 409, message: "m", body: { why: "digest", digest: "sha256:aaaaaaaaaaaaaaaa", found: "sha256:bbbbbbbbbbbbbbbb" } }).text).toMatch(/The file changed since it was written/);
   });
 });
 
-describe("sharing a deliverable", () => {
-  it("the dialog offers a user or a group and a Share button that waits for an id", () => {
+describe("the share dialog", () => {
+  it("offers a user or a group, a note, and a Share button that waits for an id", () => {
     const markup = html(createElement(ShareDialog, { id: "d-1", title: "Report", onClose() {} }));
     expect(markup).toContain('role="dialog"');
     expect(textOf(markup)).toContain("Share Report");
+    expect(textOf(markup)).toContain("Note (optional)");
     expect(button(markup, "Share")?.disabled).toBe(true);
     expect(button(markup, "Cancel")).toBeTruthy();
-  });
-  it("posts the share for viewing and hands back a 403 refusal as the service said it", async () => {
-    const calls: { url: string; body: unknown }[] = [];
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      calls.push({ url, body: JSON.parse(String(init.body)) });
-      return new Response(JSON.stringify({ error: "you may not share this deliverable" }), { status: 403, headers: { "content-type": "application/json" } });
-    });
-    const o = await shareDeliverable("d-1", { type: "group", id: " auditors " });
-    expect(calls).toEqual([{ url: "/api/deliverables/d-1/share", body: { to: { type: "group", id: "auditors" }, permission: "view" } }]);
-    expect(o.ok).toBe(false);
-    if (o.ok) return;
-    expect(o.status).toBe(403);
-    expect(textOf(html(createElement(ShareOutcomeLine, { outcome: o })))).toMatch(/^Refused: .*you may not share this deliverable/);
-    expect(shareBody({ type: "user", id: "u-1" })).toEqual({ to: { type: "user", id: "u-1" }, permission: "view" });
   });
 });
 

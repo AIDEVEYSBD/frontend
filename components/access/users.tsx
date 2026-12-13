@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Mono, Tag } from "../ui";
+import { Button, Mono, Tag, useGate } from "../ui";
 import { Field, Input } from "../forms";
 import { Pick } from "../select";
 import { ReasonField, useReason } from "./editor/reason";
 import { ConfirmModal, DrillModal } from "../drill";
 import { SearchBox } from "../filters";
 import {
+  entraText,
   changeUser,
   createUser,
   readSignInCutoff,
@@ -31,6 +32,21 @@ import {
 } from "./parts";
 import { GrantDetail, GrantDialog } from "./grants";
 import { day, signInLine } from "./logic";
+
+/**
+ * The person `?user=<id>` names, or the plain reason they cannot be opened. An unknown or unreadable person is said, never
+ * dropped onto the list in silence (W3-access-ui-V1-03).
+ */
+export async function openFromAddress(id: string): Promise<{ user: User } | { error: string }> {
+  try {
+    const r = await readUserById(id);
+    if (r.state === "ok") return { user: r.data.user };
+    const why = r.state === "unavailable" ? unavailableText(r) : r.message;
+    return { error: `The person in the address (${id}) could not be opened: ${why}` };
+  } catch (e) {
+    return { error: `The person in the address (${id}) could not be opened: ${(e as Error)?.message || String(e)}` };
+  }
+}
 
 /**
  * Users: the people Saros knows, each keyed by a platform id and matched at sign-in by their Entra object id or
@@ -61,6 +77,20 @@ export function UsersView() {
     tone: "ok" | "err";
     text: string;
   } | null>(null);
+  useEffect(() => {
+    // `/access/users?user=<id>` opens that person's modal: the Go to page of a directory move (W3-access-ui-39).
+    const id = new URLSearchParams(window.location.search).get("user");
+    let live = true;
+    if (id)
+      openFromAddress(id).then((o) => {
+        if (!live) return;
+        if ("user" in o) setOpen(o.user);
+        else setNotice({ tone: "err", text: o.error });
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   const changed = (text: string) => {
     setNotice({ tone: "ok", text });
     reload();
@@ -236,7 +266,7 @@ function UserFlags({ user: u }: { user: User }) {
   );
 }
 
-function UserModal({
+export function UserModal({
   user,
   now,
   onClose,
@@ -248,6 +278,8 @@ function UserModal({
   onChanged: (text: string) => void;
 }) {
   const { reason, used } = useReason();
+  /** Without `iam` the modal is the person's record: no field to fill, the actions off with their reason, one read-only line (W3-access-ui-27). */
+  const gate = useGate("iam");
   const { read, reload } = useRead(() => readUserById(user.id), [user.id]);
   const { session } = useSession();
   const [grant, setGrant] = useState<Grant | null>(null);
@@ -375,7 +407,13 @@ function UserModal({
       }
     >
       <div className="flex flex-col gap-4 p-4">
-        <ReasonField />
+        {gate.off ? (
+          <span className="text-[11.5px] text-faint" data-read-only>
+            {gate.why}
+          </span>
+        ) : (
+          <ReasonField />
+        )}
         {problem && <Problem message={problem} />}
         <div>
           <Fact k="State">
@@ -408,6 +446,11 @@ function UserModal({
           <Fact k="Last seen">
             {u.lastSeenAt ? day(u.lastSeenAt) : "never"}
           </Fact>
+          {u.entra && (
+            <Fact k="From Entra">
+              <span data-entra>{entraText(u.entra)}</span>
+            </Fact>
+          )}
           {read?.state === "ok" && read.data.groupsSeen && (
             <Fact k="Entra groups seen">
               {read.data.groupsSeen.length

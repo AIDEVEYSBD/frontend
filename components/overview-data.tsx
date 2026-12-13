@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { attentionListOf, inboxOf, type AttentionItem, type Gate } from "@/lib/api/l5";
+import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type Gate } from "@/lib/api/l5";
 import { useResource } from "@/components/shell/resource";
 import { listRuns } from "@/lib/api/l2";
 import type { RunRow } from "@/lib/api/client";
@@ -47,6 +47,13 @@ export interface LockdownNow {
 export interface EstateNow {
   running: number;
   at_gate: number;
+  /**
+   * Everything waiting on a person: the approvals inbox's total, which the service counts with the same rule as
+   * `GET /api/inbox/counts` `total` (W-observability-64; for a caller who sees part of the estate, its workloads'
+   * share), so the figure equals what /approvals lists. Null when the service does not say (an older backend): unknown,
+   * never 0.
+   */
+  waiting: number | null;
   oldest_gate_since: string | null;
   last_run_at: string | null;
   paused_at_budget: number;
@@ -115,10 +122,11 @@ export const spendText = (s: Spend) => (s.cost_usd === null ? "Not priced" : fmt
 /* ═══════════════════ the figures, read ═══════════════════ */
 
 /** `GET /api/estate?window=` read defensively: an answer without its run figures is no answer. */
-function figuresOf(body: unknown): EstateFigures {
+export function figuresOf(body: unknown): EstateFigures {
   const b = body as (EstateFigures & { error?: string }) | null;
   if (!b || typeof b !== "object" || typeof b.runs !== "object" || b.runs === null) throw new Error("GET /api/estate answered without the estate's figures");
-  return b;
+  const now = (b.now ?? {}) as Partial<EstateNow>;
+  return { ...b, now: { ...b.now, waiting: typeof now.waiting === "number" && Number.isFinite(now.waiting) ? now.waiting : null } };
 }
 
 export interface Figures {
@@ -247,8 +255,8 @@ export interface Need {
   run: string;
 }
 
-/** By the kind as the service names it: the wave 2 kinds are read before AttentionKind names them (lib/api/l5.ts). */
-const NEED_TONE: Record<string, Tone> = {
+/** By attention kind (lib/api/l5.ts AttentionKind): every kind has its tone, an unknown one included. */
+const NEED_TONE: Record<AttentionKind, Tone> = {
   gate: "warn",
   run: "err",
   fleet: "warn",
@@ -270,6 +278,7 @@ const NEED_TONE: Record<string, Tone> = {
   review: "warn",
   approval_request: "warn",
   delivery: "err",
+  unknown: "warn",
 };
 
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -280,11 +289,23 @@ const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
  * read as well so a gate shows even where the queue cannot be read). A gate
  * is cleared on the approvals page, everything else on Control.
  */
+/**
+ * What the Needs attention card may say, from its two reads (the attention queue and the approvals inbox). It says
+ * "nothing is waiting" only once both have answered: while one is still being read, an empty other one proves nothing
+ * (W3-shell-V1-09). `failed`: neither answered and one failed; `failed-empty`: nothing listed and a read failed.
+ */
+export function needsPhase(r: { attention: readonly unknown[] | null; attentionError: string; gates: readonly unknown[] | null; gatesError: string }, listed: number): "failed" | "reading" | "failed-empty" | "none" | "list" {
+  if (r.attention === null && r.gates === null && Boolean(r.attentionError || r.gatesError)) return "failed";
+  if ((r.attention === null && !r.attentionError) || (r.gates === null && !r.gatesError)) return "reading";
+  if (listed === 0) return r.attentionError || r.gatesError ? "failed-empty" : "none";
+  return "list";
+}
+
 export function needsOf(attention: readonly AttentionItem[] | null, gates: readonly Gate[] | null, now: number): Need[] {
   const out: Need[] = (attention ?? []).map((a) => ({
     id: a.id,
     kind: sentence(ATTENTION_LABEL[a.kind] ?? a.kind),
-    tone: NEED_TONE[a.kind] ?? "warn",
+    tone: NEED_TONE[a.kind],
     title: a.title || a.detail || "An open item",
     agent: a.agent,
     age: a.age_s * 1000,
@@ -302,7 +323,7 @@ export function needsOf(attention: readonly AttentionItem[] | null, gates: reado
       tone: "warn",
       title: g.asks || `${g.node || "A step"} is waiting for an answer`,
       agent: g.agent,
-      age: Number.isNaN(waiting(g)) ? null : now - waiting(g),
+      age: !now || Number.isNaN(waiting(g)) ? null : now - waiting(g),
       href: "/approvals",
       run: g.run,
     });

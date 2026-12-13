@@ -18,14 +18,25 @@ const CASES: [Kind, string, Record<string, unknown>][] = [
   ["policy_change", "/policy", { target_kind: "attached" }],
   ["use_case", "/workloads#use-cases", {}],
   ["tool_server", "/configuration?tab=tools", {}],
-  ["peer", "/peers", {}],
-  ["model_connection", "/configuration?tab=models", {}],
+  ["peer", "/configuration?tab=sources#peer-x1", {}],
+  ["model_connection", "/configuration?tab=providers#model-connections", {}],
   ["approval_request", "/workloads/claims-bot", {}],
   ["workload_budget_hold", "/workloads/claims-bot", {}],
   ["routing", "/workloads/claims-bot", {}],
   ["grant", "/access/grants", {}],
   ["dataset", "/datasets", {}],
 ];
+
+/* W3-approvals-ui-12: peers and model connections moved (W-shell-19, W-shell-06): a peer's row is on the sources tab,
+   the connections panel on the providers tab; both anchors are rendered by their owners' components. */
+describe("Go to page for a peer and a model connection", () => {
+  it("lands on the element the owning component renders", () => {
+    expect(readFileSync("components/peers.tsx", "utf8")).toContain('id={`peer-${p.id}`}');
+    expect(readFileSync("components/configuration.tsx", "utf8")).toMatch(/<Panel id="model-connections"/);
+    expect(readFileSync("components/configuration.tsx", "utf8")).toMatch(/id: "sources",\s*panels: \["sources", "peers", "egress"\]/);
+    expect(readFileSync("components/configuration.tsx", "utf8")).toMatch(/id: "providers",\s*panels: \["vertex", "model-connections", "providers"\]/);
+  });
+});
 
 describe("Go to page", () => {
   it.each(CASES)("a %s item links %s, a page that exists", (kind, href, detail) => {

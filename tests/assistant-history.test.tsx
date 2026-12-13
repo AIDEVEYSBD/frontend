@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * W-shell-47 (O-69-shell, REQ-375): the assistant's history of the person's own exchanges, taking one up again, and
@@ -11,9 +13,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/overview", useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ prefetch() {}, push() {} }) }));
 
-/** A recorded answer of the history read: the shape of `assistant_exchanges` the person may see, newest first. */
+/**
+ * The history read as the service answers it (api/pipeline.md; the I2 backend's `api/routes/assistant.py`
+ * `assistant_history`: `{items, count, own}`), rows from `assistant_exchanges`, newest first (W3-shell-V1-10).
+ */
 const RECORDED = {
-  exchanges: [
+  count: 3,
+  own: true,
+  items: [
     { id: 42, at: "2026-12-10T09:30:00Z", page: "/approvals", question: "Which gates failed review today?", answer: "Two gates: g-1 and g-2.", outcome: "answered", reason: "", model: "m1" },
     { id: 41, at: "2026-12-09T16:05:00Z", page: "/overview", question: "Show me failed runs this week", answer: "", outcome: "failed", reason: "the model did not answer", model: "m1" },
     { id: 40, at: "2026-12-09T15:00:00Z", page: "/overview", question: "   ", answer: "x", outcome: "answered" },
@@ -37,6 +44,9 @@ describe("the history list (W-shell-47)", () => {
   it("an answer without a list is an error, never an empty history", async () => {
     const { historyOf } = await import("@/lib/use-assistant");
     expect(() => historyOf({ rows: [] })).toThrow(/without a list of exchanges/);
+    // The stub's shape the list was first built against is not what the service sends (W3-shell-V1-10).
+    expect(() => historyOf({ exchanges: RECORDED.items })).toThrow(/without a list of exchanges/);
+    expect(historyOf({ items: [], count: 0, own: true })).toEqual([]);
     const { HistoryList } = await import("@/components/assistant-history");
     expect(renderToStaticMarkup(createElement(HistoryList, { history: ready([]), onResume: () => {}, disabled: false }))).toContain("You have asked nothing yet.");
   });
@@ -122,5 +132,47 @@ describe("taking an earlier exchange up again (W-shell-47)", () => {
       { role: "assistant", content: "Two gates: g-1 and g-2." },
       { role: "user", content: "And which of them were mine?" },
     ]);
+  });
+});
+
+describe("the history list holds the exchange just asked (W3-shell-V1-11)", () => {
+  it("read when the panel opens, and read again when an exchange ends, never while one is running", async () => {
+    const reads: string[] = [];
+    const asked = { id: 43, at: "2026-12-11T10:00:00Z", page: "/overview", question: "What is waiting?", answer: "Nothing.", outcome: "answered" };
+    vi.stubGlobal("fetch", vi.fn(async (u: unknown) => {
+      const url = String(u);
+      reads.push(url);
+      const items = reads.length > 1 ? [asked] : [];
+      return new Response(JSON.stringify({ items, count: items.length, own: true }), { headers: { "content-type": "application/json" } });
+    }));
+    const { useAssistantHistory } = await import("@/components/assistant-history");
+    const seen: { rows: string[] | undefined } = { rows: undefined };
+    function Probe({ busy }: { busy: boolean }) {
+      seen.rows = useAssistantHistory(busy).data?.map((x) => x.question);
+      return null;
+    }
+    const el = { nodeType: 1, nodeName: "DIV", tagName: "DIV", ownerDocument: g.document, addEventListener() {}, removeEventListener() {} };
+    root = createRoot(el as unknown as HTMLElement);
+    await act(async () => root!.render(createElement(Probe, { busy: false })));
+    await act(async () => {});
+    expect(reads.filter((u) => u.includes("/api/assistant/history"))).toHaveLength(1);
+    expect(seen.rows).toEqual([]);
+    await act(async () => root!.render(createElement(Probe, { busy: true })));
+    await act(async () => {});
+    expect(reads.filter((u) => u.includes("/api/assistant/history"))).toHaveLength(1);
+    await act(async () => root!.render(createElement(Probe, { busy: false })));
+    await act(async () => {});
+    expect(reads.filter((u) => u.includes("/api/assistant/history"))).toHaveLength(2);
+    expect(seen.rows).toEqual(["What is waiting?"]);
+  });
+
+  // W3-shell-V2-02: the hook above is right only if the drawer passes it the exchange's state. The drawer's panel needs a
+  // browser to mount (it opens on a click), so its one call site is read from the source: the panel's `busy` from `chat`,
+  // passed to the read. Restoring `useAssistantHistory()` there fails this case (and the type check: `busy` has no default).
+  it("the drawer's panel passes its exchange's busy state to the history read", () => {
+    const src = readFileSync(join(__dirname, "..", "components", "assistant.tsx"), "utf8");
+    const calls = [...src.matchAll(/useAssistantHistory\(([^)]*)\)/g)].map((m) => m[1].trim());
+    expect(calls).toEqual(["busy"]);
+    expect(src).toMatch(/const \{[^}]*\bbusy\b[^}]*\} = chat;/);
   });
 });

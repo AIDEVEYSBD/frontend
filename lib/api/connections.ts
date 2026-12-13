@@ -50,6 +50,11 @@ export interface Connection {
   removal_proposed_at: string | null;
   rejected_by: string | null;
   reason: string | null;
+  /**
+   * The connection's egress as the service stores it (extra header rows, the firewall rule; api/catalogue.md); null when
+   * it has none. `connectionOf` always sets it; optional so a row built by hand without it still types.
+   */
+  egress?: Record<string, unknown> | null;
 }
 
 export interface VaultState {
@@ -73,6 +78,8 @@ export interface ConnectionProposal {
   auth?: ConnectionAuth;
   secret_value?: string;
   model_names?: string[];
+  /** Extra header rows and the firewall rule only; the service's save check refuses anything that decides where the call goes (400 `field: "egress"`). */
+  egress?: Record<string, unknown>;
 }
 
 export interface ConnectionCheck {
@@ -131,6 +138,7 @@ export function connectionOf(v: unknown): Connection | null {
     removal_proposed_at: strOrNull(o.removal_proposed_at),
     rejected_by: who(o.rejected_by),
     reason: strOrNull(o.reason),
+    egress: o.egress && typeof o.egress === "object" && !Array.isArray(o.egress) ? (o.egress as Record<string, unknown>) : null,
   };
 }
 
@@ -178,11 +186,19 @@ function flatRefusal(v: unknown): { error?: string; field?: string } {
   return {};
 }
 
-/** The door's refusal as an Error in its own words; `field` names the setting it refused, when it says. */
-function refusal(parsed: unknown, response: Response, method: string, path: string): Error & { field?: string } {
+/**
+ * A refusal from a connections door: the message is the service's sentence with the status and the address after it;
+ * `said` is the service's sentence alone (for a line beside the field it names), `field` the setting it refused when it
+ * says, `status` the answer's status.
+ */
+export type ConnectionRefusal = Error & { field?: string; said?: string; status: number };
+
+/** The door's refusal as an Error in its own words (see `ConnectionRefusal`). */
+function refusal(parsed: unknown, response: Response, method: string, path: string): ConnectionRefusal {
   const flat = flatRefusal(parsed);
-  const e: Error & { field?: string } = new Error(errorText(flat.error ? flat : parsed, response, method, path));
+  const e = Object.assign(new Error(errorText(flat.error ? flat : parsed, response, method, path)), { status: response.status }) as ConnectionRefusal;
   if (flat.field) e.field = flat.field;
+  if (flat.error) e.said = flat.error;
   return e;
 }
 

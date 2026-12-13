@@ -1,0 +1,26 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/limits",
+ "status": 201,
+ "body": {
+  "id": "lim-6248df3a8bde",
+  "scope_kind": "workload",
+  "scope_ref": "desk-agent",
+  "metric": "requests",
+  "tool": "",
+  "window_type": "rolling",
+  "window": "day",
+  "amount": 200.0,
+  "action": "refuse",
+  "unpriced": "refuse",
+  "code": "over_budget",
+  "source": "console",
+  "disabled": false,
+  "standing": {
+   "used": 0.0,
+   "amount": 200.0,
+   "window_start": "2026-12-11T08:57:00Z",
+   "resets_at": null
+  }
+ }
+}

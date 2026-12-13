@@ -7,7 +7,8 @@ import { Pick } from "./select";
 import { Dialog } from "./overlays";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
-import { errorText } from "@/lib/api/client";
+import { errorText, request } from "@/lib/api/client";
+import { soon } from "@/lib/soon";
 
 /**
  * Vendor connectors (`/api/vendors`): agents that live in a vendor's cloud,
@@ -47,7 +48,7 @@ const STATE: Record<Connection["state"], { tone: Tone; label: string }> = {
 };
 
 async function send(method: string, path: string, body?: unknown): Promise<unknown> {
-  const r = await fetch(path, { method, cache: "no-store", ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
+  const r = await request(path, { method, cache: "no-store", ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
   const said = await r.json().catch(() => null);
   if (!r.ok) throw new Error(errorText(said, r, method, path));
   return said;
@@ -77,9 +78,8 @@ export function VendorConnectors() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // The first read is started after the effect, never inside it (react-hooks/set-state-in-effect).
+  useEffect(() => soon(load), [load]);
 
   const act = async (what: string, run: () => Promise<string>) => {
     setBusy(what);

@@ -12,6 +12,7 @@ import { MODE_LABEL, MONITOR_RULE, MODE_HIDDEN_FROM_REVIEW, OUTSIDE_BLOCKS_LINE,
 import { useResource } from "@/components/shell/resource";
 import { Failure } from "./pending";
 import { ChangeLink, ProposalNote } from "./policy";
+import { AlertRuleOverrides } from "./security/alert-rule-overrides";
 
 /**
  * An attached agent's screening: its mode (enforce, or monitor: blocks are applied as flags while every verdict is
@@ -23,6 +24,8 @@ import { ChangeLink, ProposalNote } from "./policy";
  * A service that does not serve the register, or states no mode, does not offer monitoring mode: no mode switch is
  * shown, and an agent still carrying the legacy `screening_off` (which on such a service asks no screener at all) is
  * shown as such, with the one change allowed, turning screening back on.
+ *
+ * Below them, the agent's alert rules and its overrides (security/alert-rule-overrides.tsx), each changed in a modal.
  *
  * Before the attachment is approved the profile saves at once
  * (`PATCH /api/attached`, and whoever saves it cannot approve the agent);
@@ -278,6 +281,7 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
       <span className="px-3 text-[11px] text-faint" data-outside-blocks>
         {OUTSIDE_BLOCKS_LINE}
       </span>
+      <AlertRuleOverrides workload={agent.id} />
       {!awaiting && dirty && (
         <div className="px-3">
           <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />

@@ -62,19 +62,58 @@ describe("Answer together", () => {
   });
 });
 
+describe("answer together against the served answer-many (W3-approvals-ui-21)", () => {
+  it("reads the I2 answer field for field: an ok row, a 403 row and a 409 row each keep their own outcome", async () => {
+    const gates = ["r1", "r2", "r3"].map((id) => served("run_gate", id, { decisions: ["approve", "reject", "answer"], detail: { shape: "decision" } }));
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      sent.push([url, JSON.parse(String(init?.body))]);
+      // api/routes/approvals.py `answer_many`: {kind, decision, results: [{id, ok, status, error, result}], answered, of, by}.
+      return json({
+        kind: "run_gate",
+        decision: "approve",
+        results: [
+          { id: "r1", ok: true, status: 200, error: "", result: { run: "r1", ok: true, state: "running" } },
+          { id: "r2", ok: false, status: 403, error: "you started run r2, so someone else answers its gate", result: null },
+          { id: "r3", ok: false, status: 409, error: "run r3 is not waiting at a gate: answered by Second Admin", result: null },
+        ],
+        answered: 1,
+        of: 3,
+        by: "Admin <admin@example.com>",
+      });
+    });
+    const rows = await answerBatch(gates, "approve", "checked the three");
+    expect(sent).toEqual([["/api/inbox/answer-many", { kind: "run_gate", ids: ["r1", "r2", "r3"], decision: "approve", note: "checked the three" }]]);
+    expect(rows.map((r) => [r.item.id, r.outcome.ok])).toEqual([
+      ["r1", true],
+      ["r2", false],
+      ["r3", false],
+    ]);
+    expect(rows[1].outcome).toMatchObject({ status: 403, conflict: false, message: "you started run r2, so someone else answers its gate" });
+    expect(rows[2].outcome).toMatchObject({ status: 409, conflict: true, message: "run r3 is not waiting at a gate: answered by Second Admin" });
+  });
+
+  it("calls are per kind and at most 50 ids each", () => {
+    const many = Array.from({ length: 120 }, (_, n) => served("run_gate", `r${n}`, { detail: { shape: "decision" } }));
+    expect(batchCalls(many, "approve", "").map((c) => c.ids.length)).toEqual([50, 50, 20]);
+  });
+});
+
 describe("the new kinds and targets", () => {
-  it("a grant shows the role, what it may do, who gets it and the scope", () => {
-    const g = served("grant", "ar-g1", { title: "Grant iam_admin to a.person", detail: { role: "iam_admin", actions: ["iam", "view"], subject: { name: "A Person", email: "a.person@example.com" }, scope: "business_unit:motion" } });
+  it("a grant shows what the IAM change asks for, from the request's served subject", () => {
+    const g = served("grant", "ar-g1", { title: "Grant iam_admin to a.person", detail: { workload_kind: "platform", shape: "decision", subject: { op: "grant", role_id: "iam_admin", actions: ["iam", "view"], user: "a.person@example.com", scope: "business_unit:motion" } } });
     const t = textOf(html(createElement(GovernanceDialog, { item: g, ...noop })));
-    expect(t).toContain("Role iam_admin");
-    expect(t).toContain("It may iam, view");
-    expect(t).toContain("Granted to A Person");
-    expect(t).toContain("Scope business_unit:motion");
+    expect(t).toContain("Change Grant iam_admin to a.person");
+    expect(t).toContain("role_id iam_admin");
+    expect(t).toContain("actions iam, view");
+    expect(t).toContain("scope business_unit:motion");
+    expect(t).not.toContain("[object Object]");
     expect(pageHref(g)).toBe("/access/grants");
   });
 
   it("a routing notice shows rule, reason and call metadata, no content field, and says approving does not replay the call", () => {
-    const r = served("routing", "ar-r1", { detail: { rule_id: "rr-eu-only", reason: "model outside the allowed region", call: { model: "gpt-x", door: "gateway", tokens_in: 812, prompt: "SECRET PROMPT TEXT", messages: [{ content: "hi" }] } } });
+    // approvals/requests.py `open_routing_notice`: the rule, reason and call are the request's subject.
+    const r = served("routing", "ar-r1", { detail: { workload_kind: "application", shape: "decision", subject: { rule: "rr-eu-only", reason: "model outside the allowed region", call: { model: "gpt-x", door: "gateway", tokens_in: 812, prompt: "SECRET PROMPT TEXT", messages: [{ content: "hi" }] } } } });
     const m = html(createElement(GovernanceDialog, { item: r, ...noop }));
     const t = textOf(m);
     expect(t).toContain("rr-eu-only");

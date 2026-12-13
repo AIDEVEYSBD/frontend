@@ -258,13 +258,15 @@ export function Notice({ notice, onDismiss }: { notice: { tone: "ok" | "err"; te
 
 /**
  * The keyboard way into a row's modal: a real button holding the row's name. The row itself stays clickable with the
- * mouse; the button stops the click from reaching the row so the modal opens once.
+ * mouse; the button stops the click from reaching the row so the modal opens once. Its accessible name is the text it
+ * shows (WCAG 2.5.3, label in name), so speech input and the auditor walk (tests/journeys/walk.py, which finds a button
+ * again by its text) name it the same way; `label`, what it opens, is its description (W3-access-ui-27).
  */
 export function RowOpen({ label, onOpen, children }: { label: string; onOpen: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
-      aria-label={label}
+      title={label}
       className="focusable -mx-1 cursor-pointer rounded-sm px-1 text-left text-fg hover:underline"
       onClick={(e) => {
         e.stopPropagation();
@@ -285,13 +287,27 @@ export function GrantStateTag({ grant, now }: { grant: Grant; now: number }) {
 
 export function ScopeChips({ grant }: { grant: Grant }) {
   if (grant.global || !grant.scopes.length) return <span className="text-[11px] text-faint">global</span>;
+  // One group per scope type, the groups joined by ×: the grant holds where every type's set matches (addenda/sso-broker.md §1, §7).
+  const groups = scopeGroups(grant.scopes);
   return (
-    <span className="flex flex-wrap gap-1">
-      {grant.scopes.map((s) => (
-        <Tag key={s.id}>{s.ref}</Tag>
+    <span className="flex flex-wrap items-center gap-1" data-scope-groups={groups.length}>
+      {groups.map(([type, values], i) => (
+        <span key={type} className="flex flex-wrap items-center gap-1" data-scope-type={type}>
+          {i > 0 && <span className="text-[11px] text-faint">×</span>}
+          {values.map((s) => (
+            <Tag key={s.id}>{s.ref}</Tag>
+          ))}
+        </span>
       ))}
     </span>
   );
+}
+
+/** A grant's scope values by type, types in name order, values in the order the answer gives. */
+export function scopeGroups<T extends { type: string }>(scopes: readonly T[]): [string, T[]][] {
+  const m = new Map<string, T[]>();
+  for (const s of scopes) m.set(s.type, [...(m.get(s.type) ?? []), s]);
+  return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** A one-line form of a failed read, for a picker or a field. */

@@ -20,7 +20,7 @@ import {
   FindingLine,
   FoldSection,
   KINDS,
-  KIND_META,
+  kindMeta,
   LiveKeys,
   RISK_COLOR,
   entryName,
@@ -37,12 +37,13 @@ import {
   type Person,
   type Register,
 } from "./identity-shared";
-import { IdentityRoster, NO_FILTER, keyToReview, type RosterFilter } from "./identity-roster";
+import { IdentityRoster, NO_FILTER, keyToReview, rosterFilterOf, rosterHref, type RosterFilter } from "./identity-roster";
 import { IdentityPage, OwnerDialog, type IamActions, type OwnerDraft } from "./identity-page";
 import { DrillModal, RecordModal } from "./drill";
 import { PageHeader } from "./section";
 
 /** The page's name, as the shell's navigation labels it. */
+/** The page title, the same as the navigation's label. Drawn as a literal below so shell's title check (tests/nav.test.ts, W-shell-20) reads it. */
 export const IAM_TITLE = "People and agents";
 
 /**
@@ -89,7 +90,8 @@ function IamPage() {
   const [regError, setRegError] = useState("");
   const [people, setPeople] = useState<People | null>(null);
   const [peopleError, setPeopleError] = useState("");
-  const [filter, setFilter] = useState<RosterFilter>(NO_FILTER);
+  // A filtered drill-down's "Go to page" names its filter in the address (rosterHref).
+  const [filter, setFilter] = useState<RosterFilter>(() => rosterFilterOf(params));
   const { session: me } = useSession();
   const byName = signerName(me, CURRENT_USER.name);
   /** Behind Google IAP a person's roles come from this deployment's role map, never from the sign-in. */
@@ -126,7 +128,7 @@ function IamPage() {
   const all = useMemo(() => reg?.identities ?? [], [reg]);
   /** The kinds the register names as not built: none can be listed, so none is counted as zero. */
   const unbuiltKinds = useMemo(() => notBuiltOf(reg).filter((k) => (KINDS as string[]).includes(k)), [reg]);
-  const unbuiltWords = unbuiltKinds.map((k) => UNBUILT_WORD[k] ?? KIND_META[k as keyof typeof KIND_META].plural.toLowerCase());
+  const unbuiltWords = unbuiltKinds.map((k) => UNBUILT_WORD[k] ?? kindMeta(k).plural.toLowerCase());
   const findingsOf = useMemo(() => {
     const m = new Map<string, Finding[]>();
     for (const f of reg?.findings ?? []) {
@@ -169,7 +171,7 @@ function IamPage() {
     { risk: "risky", label: "Acts outside the system" },
     { risk: "destructive", label: "Destructive" },
   ];
-  const actors = live.filter((i) => i.risk || i.kind === "workflow" || i.kind === "attached_agent" || i.kind === "api_key");
+  const actors = live.filter((i) => i.risk || i.kind === "workflow" || i.kind === "attached_agent" || i.kind === "application" || i.kind === "api_key");
   const reachBy = [
     ...REACH.map(({ risk, label }) => {
       const n = actors.filter((i) => i.risk === risk).length;
@@ -243,7 +245,8 @@ function IamPage() {
     await act(
       `owner:${i.id}`,
       () =>
-        setIdentityOwner({ kind: i.kind, id: i.id, owner: draft.owner, purpose: draft.purpose, review_due_at: draft.review || null, by: byName }).catch((e: Error) => {
+        // The service takes every register kind (identity/register.py KINDS); the generated OwnerRequest predates `application`.
+        setIdentityOwner({ kind: i.kind as Parameters<typeof setIdentityOwner>[0]["kind"], id: i.id, owner: draft.owner, purpose: draft.purpose, review_due_at: draft.review || null, by: byName }).catch((e: Error) => {
           refused = e.message || "the request failed";
           throw e;
         }),
@@ -423,9 +426,10 @@ function IamPage() {
   const modals = (
     <>
       {rosterView && (
-        <DrillModal title={rosterView.title} size="xl" onClose={() => setRosterView(null)}>
+        <DrillModal title={rosterView.title} size="xl" href={rosterHref(rosterView.filter)} onClose={() => setRosterView(null)}>
           <RosterDrill
             key={rosterView.n}
+            search={false}
             initial={rosterView.filter}
             entries={entries}
             findingsOf={findingsOf}
@@ -441,7 +445,7 @@ function IamPage() {
         </DrillModal>
       )}
       {findingsOpen && (
-        <DrillModal title="Findings" subtitle="Each finding has the action that clears it." count={reg ? findings.length : undefined} size="lg" onClose={() => setFindingsOpen(false)}>
+        <DrillModal title="Findings" subtitle="Each finding has the action that clears it." count={reg ? findings.length : undefined} size="lg" href="/iam#findings" onClose={() => setFindingsOpen(false)}>
           {noticeBar && <div className="border-b border-line p-3">{noticeBar}</div>}
           {!reg && !regError && <p className="px-4 py-3 text-[12px] text-faint">Reading the register…</p>}
           {noReg && <p className="px-4 py-3 text-[12px] text-faint">Not read.</p>}
@@ -512,7 +516,7 @@ function IamPage() {
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
       <PageHeader
-        title={IAM_TITLE}
+        title="People and agents"
         meta={people && (people.sso.configured ? <Tag tone="ok">Signed in through Identity-Aware Proxy</Tag> : <Tag tone="err">Sign-in is not set up on the service</Tag>)}
         action={
           <Button size="sm" variant="solid" tone="ink" href="/iam/data">
@@ -523,9 +527,6 @@ function IamPage() {
         People and non-human identities that can act on this deployment.
       </PageHeader>
       {people && !people.sso.configured && <p className="max-w-[86ch] text-[12px] leading-[1.55] text-err">Set IAP_AUDIENCE on the service; until then every person is refused.</p>}
-
-      {/* Who the proxy lets in: read from Google IAP itself, so it stands whether or not the control plane is connected. */}
-      <IapAccess />
 
       <>
       {/* ── posture: each figure narrows the roster to what it counts ── */}
@@ -579,6 +580,10 @@ function IamPage() {
         {ownerStoreDown && <p className="border-t border-line px-4 py-2 text-[11.5px] leading-[1.5] text-warn">Owners cannot be read or saved: their table is not reachable.</p>}
       </Card>
 
+      {/* Who the proxy lets in: read from Google IAP itself, so it stands whether or not the control plane is connected. Below the
+          roster (W3-access-ui-01, j9): the page's record list is its first drill-down; this card's Details explains a failed read. */}
+      <IapAccess />
+
       {/* ── the shape of the estate; each segment narrows the roster ── */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.15fr)]">
         <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 elev-1">
@@ -586,10 +591,10 @@ function IamPage() {
           {reg ? (
             live.length ? (
               <Donut
-                data={KINDS.filter((k) => live.some((i) => i.kind === k)).map((k) => ({ label: KIND_META[k].plural, value: live.filter((i) => i.kind === k).length, color: KIND_META[k].color }))}
+                data={KINDS.filter((k) => live.some((i) => i.kind === k)).map((k) => ({ label: kindMeta(k).plural, value: live.filter((i) => i.kind === k).length, color: kindMeta(k).color }))}
                 size={104}
                 onPick={(label) => {
-                  const k = KINDS.find((x) => KIND_META[x].plural === label);
+                  const k = KINDS.find((x) => kindMeta(x).plural === label);
                   if (k) show(label, { kinds: [k] });
                 }}
               />
@@ -605,18 +610,18 @@ function IamPage() {
           <span className="text-[11px] font-medium text-faint">Who answers for it</span>
           {reg && live.length > 0 && (
             <StackedBar
-              data={KINDS.filter((k) => live.some((i) => i.kind === k)).map((k) => ({ label: KIND_META[k].glyph, values: [live.filter((i) => i.kind === k && i.owner).length, live.filter((i) => i.kind === k && !i.owner).length] }))}
+              data={KINDS.filter((k) => live.some((i) => i.kind === k)).map((k) => ({ label: kindMeta(k).glyph, values: [live.filter((i) => i.kind === k && i.owner).length, live.filter((i) => i.kind === k && !i.owner).length] }))}
               keys={["owned", "no owner"]}
               colors={["var(--t-ok)", "var(--t-warn)"]}
               height={120}
               onPick={(label, seg) => {
-                const k = KINDS.find((x) => KIND_META[x].glyph === label);
-                if (k) show(`${KIND_META[k].plural}${seg === "no owner" ? " without an owner" : ""}`, { kinds: [k], flags: seg === "no owner" ? ["unowned"] : [] });
+                const k = KINDS.find((x) => kindMeta(x).glyph === label);
+                if (k) show(`${kindMeta(k).plural}${seg === "no owner" ? " without an owner" : ""}`, { kinds: [k], flags: seg === "no owner" ? ["unowned"] : [] });
               }}
             />
           )}
           {!reg && <span className="text-[12px] text-faint">{regError ? notRead("Each kind is drawn here by how many of its identities have a named owner.") : "Reading…"}</span>}
-          <span className="mt-auto text-[10.5px] text-faint">{KINDS.filter((k) => !unbuiltKinds.includes(k)).map((k) => `${KIND_META[k].glyph} ${KIND_META[k].plural.toLowerCase()}`).join(" · ")}</span>
+          <span className="mt-auto text-[10.5px] text-faint">{KINDS.filter((k) => !unbuiltKinds.includes(k)).map((k) => `${kindMeta(k).glyph} ${kindMeta(k).plural.toLowerCase()}`).join(" · ")}</span>
         </section>
         <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 elev-1">
           <span className="text-[11px] font-medium text-faint">How far it reaches</span>

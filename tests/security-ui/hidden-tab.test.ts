@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { everyWhileVisible } from "@/components/security/visible-interval";
+import { ShownOnly, everyWhileVisible, useShownOrDialogOpen, type DialogBox } from "@/components/security/visible-interval";
+import { useControlPageReads } from "@/components/control";
+import { useAttention } from "@/components/attention";
 import { useFleetAndLockdown } from "@/components/operate";
 import { readPolicyTargets } from "@/lib/api/security-ui";
 import { targetKindsOf } from "@/lib/api/l9";
@@ -127,5 +130,127 @@ describe("policy targets, read once (verify-1 low)", () => {
   it("a failed read rejects with the service's sentence, never an empty not-built list", async () => {
     stubFetch(() => answer(500, { error: "the policy store did not answer" }));
     await expect(readPolicyTargets(targetKindsOf)).rejects.toThrow("the policy store did not answer");
+  });
+});
+
+describe("/control's page-wide reads (W3-security-ui-01, W3-security-ui-32)", () => {
+  // The estate read as the I2 service answers it (fixtures/i2/control.json), the fleet, an empty inbox and an empty queue.
+  const control = JSON.parse(readFileSync(join(__dirname, "fixtures", "i2", "control.json"), "utf8")).body;
+  const reply = (url: string) => {
+    if (url.startsWith("/api/control")) return answer(200, control);
+    if (url.startsWith("/api/fleet")) return answer(200, { paused: {}, lockdown: { on: false }, live: {} });
+    if (url.startsWith("/api/approvals")) return answer(200, { pending: [] });
+    if (url.startsWith("/api/attention")) return answer(200, { items: [], not_built: [], truncated: false });
+    if (url.startsWith("/api/runs")) return answer(200, { runs: [] });
+    return answer(404, { error: `not in this test: ${url}` });
+  };
+  const PAGE_READS = ["/api/control", "/api/fleet", "/api/approvals", "/api/attention"];
+  const count = (prefix: string) => asked.filter((a) => a.url.startsWith(prefix)).length;
+
+  /** The attention queue's own hook, mounted only while the page is shown, as Control mounts AttentionPanel. */
+  const Attention = () => (useAttention(), null);
+  /** /control's reads as the page mounts them: its page-wide hook, and the attention queue under `reads.shown`. */
+  const ControlPage = () => {
+    const reads = useControlPageReads();
+    return reads.shown ? createElement(Attention) : null;
+  };
+
+  it("/control asks nothing while hidden", async () => {
+    asked = stubFetch(reply);
+    p.mount(ControlPage as unknown as () => null);
+    await p.wait(0);
+    for (const r of PAGE_READS) expect(count(r), r).toBeGreaterThanOrEqual(1);
+    // the attached list is gone: the register rows come from the estate answer (W3-security-ui-02)
+    expect(count("/api/attached")).toBe(0);
+    p.setVisible(false);
+    const before = asked.length;
+    await p.wait(40_000);
+    expect(asked.slice(before).map((a) => a.url)).toEqual([]);
+    p.setVisible(true);
+    await p.wait(0);
+    const after = asked.slice(before).map((a) => a.url.split("?")[0]);
+    for (const r of PAGE_READS) expect(after.filter((u) => u === r), r).toHaveLength(1);
+  });
+
+  it("the page mounts the attention queue only while shown (or holding an open dialog of its own), and the queue's job list and a peer's drill-down only while shown", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "components", "control.tsx"), "utf8");
+    expect(src).toMatch(/const attentionMounted = useShownOrDialogOpen\(reads\.shown, attentionBox\);/);
+    expect(src).toMatch(/\{attentionMounted && \(\s*<div className="mt-4" ref=\{attentionBox\}>\s*<AttentionPanel\b/);
+    expect(src.match(/<AttentionPanel\b/g)).toHaveLength(1);
+    expect(src).toMatch(/const gates = useGates\(shown\)/);
+    expect(src).toMatch(/<ShownOnly>\s*<JobsList\b/);
+    expect(src).toMatch(/<ShownOnly>\s*<PeerDrill\b/);
+    expect(src.match(/<JobsList\b/g)).toHaveLength(1);
+    expect(src.match(/<PeerDrill\b/g)).toHaveLength(1);
+  });
+
+  it("a panel that polls on its own bare interval asks nothing from a hidden tab under ShownOnly, and asks once on return (the job list and peer drill-down's pattern)", async () => {
+    asked = stubFetch(() => answer(200, {}));
+    const Polls = () => {
+      useEffect(() => {
+        void fetch("/api/jobs");
+        const id = setInterval(() => void fetch("/api/jobs"), 8000);
+        return () => clearInterval(id);
+      }, []);
+      return null;
+    };
+    const Open = () => createElement(ShownOnly, null, createElement(Polls));
+    p.mount(Open as unknown as () => null);
+    await p.wait(8000);
+    expect(asked).toHaveLength(2);
+    p.setVisible(false);
+    await p.wait(40_000);
+    expect(asked).toHaveLength(2);
+    p.setVisible(true);
+    await p.wait(0);
+    expect(asked).toHaveLength(3);
+  });
+});
+
+describe("hiding the tab keeps an open attention dialog (W3-security-ui-V1-02)", () => {
+  const reply = (url: string) => (url.startsWith("/api/attention") ? answer(200, { items: [], not_built: [], truncated: false }) : answer(404, { error: `not in this test: ${url}` }));
+  let mounts = 0;
+  /** The attention queue's hook, and a count of how often the panel mounted (a fresh mount would lose a typed reason). */
+  const Attention = () => {
+    useAttention();
+    useEffect(() => {
+      mounts++;
+    }, []);
+    return null;
+  };
+  /** The box the panel draws its dialogs in: `open` says whether one of them is open now. */
+  const boxWith = (open: { now: boolean }): DialogBox => ({ current: { querySelector: (sel: string) => (sel === '[role="dialog"]' && open.now ? {} : null) } });
+  const pageWith = (box: DialogBox) => () => {
+    const reads = useControlPageReads();
+    return useShownOrDialogOpen(reads.shown, box) ? createElement(Attention) : null;
+  };
+
+  it("with a dialog open when the tab is hidden, the panel stays mounted (its dialog and reason kept) until the tab is shown", async () => {
+    asked = stubFetch(reply);
+    mounts = 0;
+    const open = { now: true };
+    p.mount(pageWith(boxWith(open)) as unknown as () => null);
+    await p.wait(0);
+    expect(mounts).toBe(1);
+    p.setVisible(false);
+    await p.wait(6_000);
+    expect(mounts).toBe(1);
+    p.setVisible(true);
+    await p.wait(0);
+    expect(mounts).toBe(1);
+  });
+
+  it("with no dialog open, the panel unmounts while hidden and asks nothing, and mounts again on return", async () => {
+    asked = stubFetch(reply);
+    mounts = 0;
+    p.mount(pageWith(boxWith({ now: false })) as unknown as () => null);
+    await p.wait(0);
+    p.setVisible(false);
+    const before = asked.length;
+    await p.wait(40_000);
+    expect(asked.slice(before)).toEqual([]);
+    p.setVisible(true);
+    await p.wait(0);
+    expect(mounts).toBe(2);
   });
 });

@@ -1,0 +1,60 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/catalogue/recommendations",
+ "status": 200,
+ "body": {
+  "version": 6,
+  "window": {
+   "days": 7,
+   "since": "2026-12-04T08:56:35.858543+00:00",
+   "until": "2026-12-11T08:56:35.858543+00:00"
+  },
+  "thresholds": {
+   "min_calls": 20,
+   "failure_rate": 0.1,
+   "failure_slack": 0.02,
+   "cost_saving": 0.2,
+   "slower_ok": 1.25,
+   "faster": 0.7,
+   "cost_more_ok": 1.1
+  },
+  "recommendations": [],
+  "considered": [
+   {
+    "scope": "default",
+    "key": "",
+    "model": "stand-chat",
+    "why_none": "0 recorded calls of stand-chat in 7 days; at least 20 are needed"
+   },
+   {
+    "scope": "tier",
+    "key": "small",
+    "model": "stand-chat",
+    "why_none": "0 recorded calls of stand-chat in 7 days; at least 20 are needed"
+   }
+  ],
+  "figures": {
+   "by_model": [
+    {
+     "model": "stand-other",
+     "calls": 1,
+     "refused": 0,
+     "failed": 0,
+     "answered": 1,
+     "refusal_rate": 0.0
+    }
+   ],
+   "by_rule": [
+    {
+     "rule": null,
+     "calls": 1,
+     "refused": 0,
+     "failed": 0,
+     "answered": 1,
+     "refusal_rate": 0.0
+    }
+   ]
+  },
+  "computed": "on request: nothing is stored, and accepting one works it out again on the data as it stands"
+ }
+}

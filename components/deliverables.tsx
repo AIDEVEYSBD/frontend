@@ -10,7 +10,8 @@ import { GroupHeader } from "./page-tabs";
 import { Field, Input } from "./forms";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
-import { useDoorBuilt } from "@/lib/use-doors";
+import { useResource } from "./shell/resource";
+import { DataState } from "./shell/states";
 import { DrillLink, DrillModal } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
@@ -31,10 +32,9 @@ import {
 } from "@/lib/api/l8b";
 // The console's one date format: "23 Nov 2026, 11:02 UTC".
 import { stamp as whenText } from "@/lib/when";
-import { shareDeliverable, type Outcome, type ShareTarget } from "@/lib/api/approvals-ui";
+import { shareDeliverable, shareOf, sharesOf, sharesPath, type Outcome, type ShareRecord, type ShareTarget } from "@/lib/api/approvals-ui";
 import { NO_RUN, NOT_FOUND_LINE } from "./finding-marks";
 import {
-  acknowledgedPath,
   deliverableLine,
   deliverableQuery,
   deliverableStateMeta,
@@ -112,41 +112,31 @@ export function DeliverableDownload({ id, download, label = "Download" }: { id: 
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setNotice(e instanceof DoorError ? downloadNotice(e) : { kind: "refused", text: (e as Error).message });
+      setNotice(e instanceof DoorError ? downloadNotice(e) : { text: (e as Error).message });
     } finally {
       setBusy(false);
     }
   };
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="solid" tone="neutral" loading={busy} disabled={notice?.kind === "acknowledge"} onClick={() => fetchFile(download)}>
+      <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={() => fetchFile(download)}>
         {label}
       </Button>
-      {notice && <DownloadNoticeLine notice={notice} busy={busy} onAcknowledge={() => fetchFile(acknowledgedPath(download))} onCancel={() => setNotice(null)} />}
+      {notice && <DownloadNoticeLine notice={notice} />}
     </span>
   );
 }
 
-/** A refused download: the service's sentence, or, where it takes an acknowledgement, the question before the file is fetched again. */
-export function DownloadNoticeLine({ notice, busy = false, onAcknowledge, onCancel }: { notice: DownloadNotice; busy?: boolean; onAcknowledge: () => void; onCancel: () => void }) {
-  if (notice.kind === "refused") return <span className="text-[11px] text-err">{notice.text}</span>;
-  return (
-    <span className="flex flex-wrap items-center gap-2" role="group" aria-label="Download an unreviewed draft">
-      <span className="text-[11px] text-warn">{notice.text} Download it anyway?</span>
-      <Button size="sm" variant="solid" tone="ink" loading={busy} onClick={onAcknowledge}>
-        Download unreviewed
-      </Button>
-      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onCancel}>
-        Cancel
-      </Button>
-    </span>
-  );
+/** A refused download: the service's sentence, and nothing to press (a refusal is the answer). */
+export function DownloadNoticeLine({ notice }: { notice: DownloadNotice }) {
+  return <span className="text-[11px] text-err">{notice.text}</span>;
 }
 
 /** Share a deliverable for viewing with a user or a group, in a modal. The service decides; its refusal is shown as it said it. */
-export function ShareDialog({ id, title, onClose, send = shareDeliverable }: { id: string; title?: string; onClose: () => void; send?: (id: string, to: ShareTarget) => Promise<Outcome> }) {
+export function ShareDialog({ id, title, onClose, onShared, send = shareDeliverable }: { id: string; title?: string; onClose: () => void; onShared?: () => void; send?: (id: string, to: ShareTarget, note: string) => Promise<Outcome> }) {
   const [type, setType] = useState<ShareTarget["type"]>("user");
   const [who, setWho] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   return (
@@ -155,8 +145,11 @@ export function ShareDialog({ id, title, onClose, send = shareDeliverable }: { i
         <Field label="Share with">
           <Pick<ShareTarget["type"]> value={type} onChange={setType} aria-label="Share with" options={[{ value: "user", label: "A user" }, { value: "group", label: "A group" }]} />
         </Field>
-        <Field label={type === "user" ? "User id" : "Group id"} hint="They may view it; nothing else.">
+        <Field label={type === "user" ? "User id" : "Group id"} hint="Only someone who may already view it.">
           <Input value={who} onChange={setWho} placeholder={type === "user" ? "The user's platform id" : "The group's id"} />
+        </Field>
+        <Field label="Note (optional)">
+          <Input value={note} onChange={setNote} placeholder="Why you are pointing it out" />
         </Field>
         <span className="flex flex-wrap items-center gap-2">
           <Button
@@ -167,8 +160,10 @@ export function ShareDialog({ id, title, onClose, send = shareDeliverable }: { i
             disabled={!who.trim() || outcome?.ok === true}
             onClick={async () => {
               setBusy(true);
-              setOutcome(await send(id, { type, id: who }));
+              const got = await send(id, { type, id: who }, note);
+              setOutcome(got);
               setBusy(false);
+              if (got.ok) onShared?.();
             }}
           >
             Share
@@ -183,10 +178,29 @@ export function ShareDialog({ id, title, onClose, send = shareDeliverable }: { i
   );
 }
 
+/** Who a share went to, in words: "Dana Reviewer (user u-7)". */
+export const shareTargetLine = (s: Pick<ShareRecord, "with">): string => `${s.with.label || s.with.id} (${s.with.kind} ${s.with.id})`;
+
+/** What a share came back with: the 201's share, or the service's refusal. */
 export function ShareOutcomeLine({ outcome }: { outcome: Outcome }) {
-  if (outcome.ok) return <p className="text-[11.5px] text-ok">Shared for viewing.</p>;
-  if (outcome.notServed) return <p className="text-[11.5px] text-dim">Sharing is not available on this deployment.</p>;
+  if (outcome.ok) return <p className="text-[11.5px] text-ok">Shared with {shareTargetLine(shareOf(outcome.body))} for viewing.</p>;
+  if (outcome.notServed) return <p className="text-[11.5px] text-dim">Sharing is not available on this deployment: {outcome.message}</p>;
   return <p className="text-[11.5px] text-err">{outcome.status === 403 ? `Refused: ${outcome.message}` : outcome.message}</p>;
+}
+
+/** Who a deliverable was shared with, oldest first, as the service lists them. */
+export function SharesList({ shares }: { shares: readonly ShareRecord[] }) {
+  return (
+    <ul className="flex flex-col gap-0.5 text-[11.5px] text-dim">
+      {shares.map((s) => (
+        <li key={s.id} className="wrap-anywhere">
+          {shareTargetLine(s)}, by {s.by || "someone not recorded"}
+          {s.at ? ` · ${whenText(s.at)}` : ""}
+          {s.note ? ` · ${s.note}` : ""}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -275,16 +289,17 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
   );
 }
 
-/** Where sharing is posted; the Share control shows only while the platform lists this address as built (`GET /api/doors`). */
-const SHARE_DOOR = "/api/deliverables/{id}/share";
-/** Who may share a deliverable: a person who may approve its report gate. The service decides again when it is sent. */
+/**
+ * Who may share a deliverable: a person who may approve (W3-approvals-10 gives the sharer `approve`, so a read-only role
+ * never writes a share). The service decides again when it is sent, and its refusal is shown as it said it.
+ */
 export const SHARE_PERMISSION = "approve";
 
-/** One deliverable: its state, history and file; Share only while the platform serves it. `heading` false leaves the title and id to a modal's header. */
+/** One deliverable: its state, history, file and who it was shared with. `heading` false leaves the title and id to a modal's header. */
 export function DeliverableDetailView({ deliverable, heading = true }: { deliverable: DeliverableView; heading?: boolean }) {
   const d = deliverable;
   const [sharing, setSharing] = useState(false);
-  const shareBuilt = useDoorBuilt("POST", SHARE_DOOR);
+  const shares = useResource<ShareRecord[]>(sharesPath(d.id), sharesOf);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -338,14 +353,18 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
       <div className="flex flex-wrap items-center gap-3">
         {!d.file.available && <span className="text-[11.5px] text-warn">{fileLine(d.file)}</span>}
         <span className="grow" />
-        {shareBuilt === true && (
-          <Button size="sm" variant="solid" tone="neutral" permission={SHARE_PERMISSION} onClick={() => setSharing(true)}>
-            Share
-          </Button>
-        )}
+        <Button size="sm" variant="solid" tone="neutral" permission={SHARE_PERMISSION} onClick={() => setSharing(true)}>
+          Share
+        </Button>
         {d.file.available && <DeliverableDownload id={d.id} download={d.download} />}
       </div>
-      {sharing && <ShareDialog id={d.id} title={d.title} onClose={() => setSharing(false)} />}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-semibold text-dim">Shared with</span>
+        <DataState resource={shares} what="Shares" rows={1} empty="Not shared with anyone.">
+          {(list) => <SharesList shares={list} />}
+        </DataState>
+      </div>
+      {sharing && <ShareDialog id={d.id} title={d.title} onClose={() => setSharing(false)} onShared={shares.reload} />}
     </div>
   );
 }

@@ -1,25 +1,39 @@
 "use client";
 import { Failure } from "./pending";
 
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field } from "./forms";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
 import { Figures, JsonDetails, Section } from "./section";
-import { AgentHeader, ChooseAgentHeader } from "./agent-header";
+import { AgentHeader } from "./agent-header";
 import { soon } from "@/lib/soon";
-import { getJson } from "@/lib/api/http";
 import type { AgentSummary } from "@/lib/api/l2";
 import { bomOf, type AiBom, type BomServer } from "@/lib/api/l9";
 import { DATA_CLASS_TONE, chosenLine, classLines, impactLine, modelLine } from "@/lib/bom";
 // The console's one date format: "23 Nov 2026, 11:02 UTC".
 import { stamp as whenText } from "@/lib/when";
 import type { VersionView } from "@/lib/versions";
-import { readAgents, readVersions, type Read } from "@/lib/api/access-ui";
+import {
+  downloadWorkloadCycloneDx,
+  readAgents,
+  readRegister,
+  readSavedAgentBom,
+  readVersions,
+  readWorkloadBom,
+  readWorkloadSources,
+  unavailableText,
+  type Read,
+  type RegisteredWorkload,
+  type WorkloadBom,
+  type WorkloadSources,
+} from "@/lib/api/access-ui";
 import { ReadNote } from "./access/parts";
+import { saveDownload } from "./access/sso/sheet";
+import { DependencyNodeModal } from "./dependencies";
 
 /**
  * The AI bill of materials: what one version of an agent is made of and
@@ -47,14 +61,10 @@ interface BomExtra {
 
 const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
-async function readBom(agent: string, version?: number): Promise<{ bom: AiBom; extra: BomExtra }> {
-  const path = `/api/agents/${encodeURIComponent(agent)}/bom${version === undefined ? "" : `?version=${version}`}`;
-  const d = await getJson<Record<string, unknown>>(path, {
-    read: (body) => {
-      if (!body || typeof body !== "object") throw new Error("GET /api/agents/{agent}/bom answered in a shape the console cannot read");
-      return body as Record<string, unknown>;
-    },
-  });
+/** A saved agent's answer read into the typed BOM and the parts lib/api/l9.ts does not type. */
+function savedBomOf(body: unknown): { bom: AiBom; extra: BomExtra } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("no bill of materials");
+  const d = body as Record<string, unknown>;
   const peerCalls = Object.fromEntries(
     list<Record<string, unknown>>(d.peers).map((p) => [String(p.id ?? ""), { calls: typeof p.calls === "number" ? p.calls : 0, last_at: typeof p.last_at === "string" ? p.last_at : null }]),
   );
@@ -366,32 +376,282 @@ export function BomView({ bom, extra }: { bom: AiBom; extra?: BomExtra }) {
 }
 
 
-function BomPage() {
-  const params = useSearchParams();
+/* ═══════════════════ a registered workload's bill of materials (W3-access-ui-21) ═══════════════════ */
+
+/** The map node a BOM row stands for, so its drill-down opens that node with Go to page. */
+export const bomNode = {
+  model: (m: string) => `model:${m}`,
+  tool: (t: string) => `tool:${t}`,
+  server: (s: string) => `server:${s}`,
+  store: (k: string) => `store:${k}`,
+};
+
+/** A live source is read as it stands when used; a file is a copy taken once. */
+export const SOURCE_MODE: Record<string, { tone: "ok" | "neutral" | "warn"; label: string }> = {
+  live: { tone: "ok", label: "live" },
+  file: { tone: "neutral", label: "file" },
+};
+
+function RowButton({ onOpen, label, children }: { onOpen: () => void; label: string; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onOpen} aria-label={label} className="focusable rounded-sm text-left hover:underline">
+      {children}
+    </button>
+  );
+}
+
+/** One approved version of a registered agent or application: models, tools, servers with their pins, stores, sources, digests. Presentational. */
+export function WorkloadBomView({ bom: b, sources, onNode }: { bom: WorkloadBom; sources: Read<WorkloadSources> | null; onNode: (node: string) => void }) {
+  const src = sources?.state === "ok" ? sources.data : null;
+  return (
+    <div className="flex flex-col gap-4" data-workload-bom={b.workload}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-dim">
+        <span className="text-[13px] font-semibold text-fg">{b.name}</span>
+        <Tag>{b.kind}</Tag>
+        <span>approved version {b.version ?? "not stated"}</span>
+        <DigestChip digest={b.digest} label="Policy digest" />
+        <span>
+          approved by {b.approved_by ?? "not recorded"} {b.approved_at ? whenText(b.approved_at) : ""}
+        </span>
+        <span>owner {b.owner ?? "none on record"}{b.team ? ` · ${b.team}` : ""}</span>
+        {b.data_class && <ClassTag value={b.data_class} none="" />}
+      </div>
+      <Figures
+        items={[
+          { k: "models", v: b.models.length },
+          { k: "tools", v: b.tools.length },
+          { k: "servers", v: b.servers.length },
+          { k: "knowledge stores", v: b.knowledge.length },
+          { k: "live sources", v: src ? src.counts.live : "unknown" },
+          { k: "file sources", v: src ? src.counts.file : "unknown" },
+        ]}
+      />
+
+      <Section title="Models" hue="model" meta="what the deployment offers and the classes each is cleared for">
+        {b.models.length === 0 ? (
+          <p className="text-[12px] text-faint">No models.</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {b.models.map((m) => (
+              <li key={m.model} className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                <RowButton onOpen={() => onNode(bomNode.model(m.model))} label={`Model ${m.model}`}>
+                  <Mono className="text-[11px] text-fg">{m.model}</Mono>
+                </RowButton>
+                <span className="text-dim">endpoint {m.endpoint || "not stated"}</span>
+                {m.offered === false && <Status tone="warn">not offered by this deployment</Status>}
+                <span className="text-faint">cleared for {m.cleared_for.join(", ") || "no class"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Tools" hue="tool" meta="each with its server and risk">
+        {b.tools.length === 0 ? (
+          <p className="text-[12px] text-faint">It holds no tools.</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {b.tools.map((t) => (
+              <li key={t.name} className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                <RowButton onOpen={() => onNode(bomNode.tool(t.name))} label={`Tool ${t.name}`}>
+                  <Mono className="text-[11px] text-fg">{t.name}</Mono>
+                </RowButton>
+                <span className="text-dim">{t.risk || "risk not stated"}</span>
+                <span className="text-faint">on {t.server || "no server"}</span>
+                {t.registered === false && <Status tone="err">not registered: every call is refused</Status>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Servers" hue="mcp" meta="addresses and pinned tool lists">
+        {b.servers.length === 0 ? (
+          <p className="text-[12px] text-faint">No servers.</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {b.servers.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-2 text-[11.5px]" data-bom-server={s.id}>
+                <RowButton onOpen={() => onNode(bomNode.server(s.id))} label={`Server ${s.label}`}>
+                  <span className="text-fg">{s.label}</span>
+                </RowButton>
+                <Mono className="text-[10px] text-ghost">{s.id}</Mono>
+                <Status tone={s.status === "approved" || s.builtin ? "ok" : "warn"}>{s.status}</Status>
+                {s.url && <Mono className="text-[10.5px] break-all text-faint">{s.url}</Mono>}
+                {s.tool_list_digest ? (
+                  <span className="flex items-center gap-1">
+                    <DigestChip digest={s.tool_list_digest} label="Pinned tool-list digest" />
+                    {s.pinned_at && <span className="text-faint">pinned {whenText(s.pinned_at)}</span>}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-ghost">{s.builtin ? "built in: no list to pin" : "no pinned tool list"}</span>
+                )}
+                <span className="font-mono text-[10.5px] text-faint">{s.tools.join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Knowledge stores" hue="ledger">
+        {b.knowledge.length === 0 ? (
+          <p className="text-[12px] text-faint">It is granted no knowledge store.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {b.knowledge.map((k) => (
+              <li key={k}>
+                <RowButton onOpen={() => onNode(bomNode.store(k))} label={`Knowledge store ${k}`}>
+                  <Mono className="text-[11px] text-fg">{k}</Mono>
+                </RowButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Connected sources" hue="ledger" meta="live is read as it stands when used; file is a copy taken once">
+        {sources === null ? (
+          <p className="text-[12px] text-faint">Reading the sources.</p>
+        ) : sources.state !== "ok" ? (
+          sources.state === "unavailable" ? (
+            <ReadNote read={sources} />
+          ) : (
+            <Failure what="The connected sources could not be read" message={sources.message} />
+          )
+        ) : sources.data.sources.length === 0 ? (
+          <p className="text-[12px] text-faint">It has no connected sources.</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {sources.data.sources.map((x) => {
+              const mode = SOURCE_MODE[x.mode] ?? { tone: "warn" as const, label: x.mode };
+              return (
+                <li key={`${x.kind}:${x.store ?? ""}:${x.id}`} className="flex flex-wrap items-center gap-2 text-[11.5px]" data-source-mode={x.mode}>
+                  <Status tone={mode.tone}>{mode.label}</Status>
+                  <span className="text-fg">{x.name}</span>
+                  {x.store && <span className="text-faint">in {x.store}</span>}
+                  {x.where && <Mono className="text-[10.5px] break-all text-faint">{x.where}</Mono>}
+                  <span className="text-dim">{x.why}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Digests" hue="ledger">
+        <JsonDetails label="Every digest" value={b.digests} />
+        {b.not_built.map((n) => (
+          <p key={n} className="text-[11px] text-faint">
+            {n}: Not built
+          </p>
+        ))}
+      </Section>
+    </div>
+  );
+}
+
+function WorkloadBomBody({ id, version }: { id: string; version?: number }) {
+  const [bom, setBom] = useState<Read<WorkloadBom> | null>(null);
+  const [sources, setSources] = useState<Read<WorkloadSources> | null>(null);
+  const [node, setNode] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState("");
+  useEffect(() => {
+    let stop = false;
+    readWorkloadBom(id, version).then((r) => !stop && setBom(r));
+    readWorkloadSources(id).then((r) => !stop && setSources(r));
+    return () => {
+      stop = true;
+    };
+  }, [id, version]);
+  const exportCycloneDx = async () => {
+    setExporting(true);
+    const r = await downloadWorkloadCycloneDx(id, version);
+    setExporting(false);
+    if (r.state === "ok") {
+      setExportFailed("");
+      saveDownload(r.data, `${id}-bom.cdx.json`);
+    } else setExportFailed(r.state === "unavailable" ? unavailableText(r) : r.message);
+  };
+  if (bom === null) return <p className="text-[12px] text-faint">Reading the bill of materials.</p>;
+  if (bom.state === "unavailable") return <ReadNote read={bom} />;
+  if (bom.state === "error")
+    return (
+      <Banner tone="err" title="Could not read the bill of materials">
+        {bom.message}
+      </Banner>
+    );
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="solid" tone="neutral" loading={exporting} onClick={exportCycloneDx}>
+          Download CycloneDX
+        </Button>
+        {exportFailed && <span className="text-[11.5px] text-err">{exportFailed}</span>}
+      </span>
+      <WorkloadBomView bom={bom.data} sources={sources} onNode={setNode} />
+      {node && <DependencyNodeModal node={node} onClose={() => setNode(null)} />}
+    </>
+  );
+}
+
+/** The register's agents and applications to choose from; a failure is said, never that nothing is registered. */
+export function WorkloadPick({ read, value, onChange }: { read: Read<RegisteredWorkload[]> | null; value: string; onChange: (id: string) => void }) {
+  if (read?.state === "error") return <Failure what="The register could not be read" message={read.message} />;
+  if (read?.state === "unavailable") return <ReadNote read={read} />;
+  const rows = read?.state === "ok" ? read.data : null;
+  return (
+    <div className="max-w-[360px]">
+      <Field label="Workload">
+        <Pick
+          value={value}
+          onChange={(id) => id && onChange(id)}
+          options={[{ value: "", label: "Choose a registered agent or application" }, ...(rows ?? []).map((w) => ({ value: w.id, label: `${w.name} (${w.kind})` }))]}
+          disabled={!rows?.length}
+          loading={rows === null}
+        />
+      </Field>
+      {rows?.length === 0 && <p className="pt-1 text-[12px] text-faint">No workload is registered yet.</p>}
+    </div>
+  );
+}
+
+function RegisterBomPage({ workload, version }: { workload: string; version?: number }) {
   const router = useRouter();
-  /** The saved agents; a failure is said, never that no agent is saved, and the router's 404 (I-05) says not available. */
+  const [register, setRegister] = useState<Read<RegisteredWorkload[]> | null>(null);
+  useEffect(() => {
+    let stop = false;
+    readRegister().then((r) => !stop && setRegister(r));
+    return () => {
+      stop = true;
+    };
+  }, []);
+  return (
+    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-[20px] font-semibold text-fg">Bill of materials</h1>
+        <p className="text-[12.5px] text-dim">What a registered agent or application is made of, from its approved version.</p>
+      </div>
+      <WorkloadPick read={register} value={workload} onChange={(id) => router.push(`/bom?workload=${encodeURIComponent(id)}`, { scroll: false })} />
+      {workload && <WorkloadBomBody key={`${workload}@${version ?? ""}`} id={workload} version={version} />}
+    </div>
+  );
+}
+
+/* ═══════════════════ a saved agent's bill of materials (its own BOM tab, /bom?agent=) ═══════════════════ */
+
+function SavedAgentBom({ agent, version }: { agent: string; version: string | null }) {
+  const router = useRouter();
+  /** The saved agents, for the header's name; the router's 404 (I-05) says not available. */
   const [agentsRead, setAgentsRead] = useState<Read<AgentSummary[]> | null>(null);
   const agents = agentsRead?.state === "ok" ? agentsRead.data : null;
   /** The agent's versions for the pick; the router's 404 (I-05 unmounts `agents.py`) reads as not available under it. */
   const [versionsRead, setVersionsRead] = useState<Read<VersionView[]> | null>(null);
   const versions = useMemo(() => (versionsRead?.state === "ok" ? versionsRead.data : []), [versionsRead]);
-  const [bom, setBom] = useState<{ bom: AiBom; extra: BomExtra } | null>(null);
-  const [error, setError] = useState("");
-  /** The agent this tab is open on; with none named the page offers the choice and reads nothing. */
-  const agent = params.get("agent") ?? "";
-  const version = params.get("version");
+  const [bom, setBom] = useState<Read<{ bom: AiBom; extra: BomExtra }> | null>(null);
   const versionNumber = version ? Number(version) : undefined;
   const load = useCallback(() => {
-    if (!agent) return;
-    readBom(agent, versionNumber)
-      .then((b) => {
-        setBom(b);
-        setError("");
-      })
-      .catch((e) => {
-        setBom(null);
-        setError((e as Error).message);
-      });
+    readSavedAgentBom(agent, versionNumber, savedBomOf).then(setBom);
   }, [agent, versionNumber]);
   useEffect(() => soon(load), [load]);
   useEffect(() => {
@@ -402,67 +662,43 @@ function BomPage() {
     };
   }, []);
   useEffect(() => {
-    if (!agent) return;
     let stop = false;
     readVersions(agent).then((r) => !stop && setVersionsRead(r));
     return () => {
       stop = true;
     };
   }, [agent]);
-  const go = (a: string, v?: string) => router.push(`/bom?agent=${encodeURIComponent(a)}${v ? `&version=${encodeURIComponent(v)}` : ""}`, { scroll: false });
+  const go = (v?: string) => router.push(`/bom?agent=${encodeURIComponent(agent)}${v ? `&version=${encodeURIComponent(v)}` : ""}`, { scroll: false });
   const versionOptions = useMemo(() => [{ value: "", label: "Latest, or what production runs" }, ...[...versions].reverse().map((v) => ({ value: String(v.version), label: `Version ${v.version}${v.deployed ? " (production)" : ""}` }))], [versions]);
-
-  if (!agent) {
-    return (
-      <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
-        <ChooseAgentHeader title="Bill of materials">
-          Choose an agent to read what it is made of.
-        </ChooseAgentHeader>
-        {agentsRead?.state === "error" ? (
-          <Failure what="The agents could not be read" message={agentsRead.message} />
-        ) : agentsRead?.state === "unavailable" ? (
-          <ReadNote read={agentsRead} />
-        ) : (
-          <>
-            <div className="max-w-[320px]">
-              <Field label="Agent">
-                <Pick value="" onChange={(a) => a && go(a)} options={[{ value: "", label: "Choose an agent" }, ...(agents ?? []).map((a) => ({ value: a.id, label: a.name }))]} disabled={!agents?.length} loading={agents === null} />
-              </Field>
-            </div>
-            {agents?.length === 0 && <p className="text-[12px] text-faint">No agent is saved yet.</p>}
-          </>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
-      <AgentHeader
-        tab="bom"
-        id={agent}
-        agent={agents?.find((a) => a.id === agent) ?? null}
-      >
+      <AgentHeader tab="bom" id={agent} agent={agents?.find((a) => a.id === agent) ?? null}>
         Models, tools, servers, knowledge and digests.
       </AgentHeader>
-      {(
-        <>
-          <div className="max-w-[320px]">
-            <Field label="Version">
-              <Pick value={version ?? ""} onChange={(v) => go(agent, v)} options={versionOptions} disabled={!versions.length} />
-            </Field>
-            <ReadNote read={versionsRead} />
-          </div>
-          {error && (
-            <Banner tone="err" title="Could not read the bill of materials">
-              {error}
-            </Banner>
-          )}
-          {bom && <BomView bom={bom.bom} extra={bom.extra} />}
-        </>
+      <div className="max-w-[320px]">
+        <Field label="Version">
+          <Pick value={version ?? ""} onChange={(v) => go(v)} options={versionOptions} disabled={!versions.length} />
+        </Field>
+        <ReadNote read={versionsRead} />
+      </div>
+      {bom?.state === "unavailable" && <ReadNote read={bom} />}
+      {bom?.state === "error" && (
+        <Banner tone="err" title="Could not read the bill of materials">
+          {bom.message}
+        </Banner>
       )}
+      {bom?.state === "ok" && <BomView bom={bom.data.bom} extra={bom.data.extra} />}
     </div>
   );
+}
+
+/** `/bom?workload=<id>` (the register; the pick when none), or `/bom?agent=<id>` from a saved agent's own BOM tab. */
+function BomPage() {
+  const params = useSearchParams();
+  const agent = params.get("agent") ?? "";
+  const version = params.get("version");
+  if (agent) return <SavedAgentBom agent={agent} version={version} />;
+  return <RegisterBomPage workload={params.get("workload") ?? ""} version={version && /^\d+$/.test(version) ? Number(version) : undefined} />;
 }
 
 export function BomPageView() {

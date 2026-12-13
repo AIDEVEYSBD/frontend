@@ -4,7 +4,7 @@ import { createElement } from "react";
 /* W-approvals-ui-04: criteria with measured values (met, not met, "no result" for null; never 0, never "not met"),
    sign-off per role, and the Sign button by the service's signer identity, never by email alone. */
 
-vi.mock("@/lib/workloads", () => ({ useWorkloadOffers: () => ({ status: "ready", data: [{ id: "sast", name: "Code scanning" }], error: null, refreshing: false, reload() {} }) }));
+vi.mock("@/lib/workloads", async (real) => ({ ...(await real<Record<string, unknown>>()), useWorkloadOffers: () => ({ status: "ready", data: [{ id: "sast", name: "Code scanning" }], error: null, refreshing: false, reload() {} }) }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => "/acceptance" }));
 vi.mock("@/components/drill", async () => ({ ...(await import("./support")), DrillLink: () => null, useDrill: () => ({ open() {} }) }));
 

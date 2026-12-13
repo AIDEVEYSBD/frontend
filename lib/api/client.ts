@@ -40,7 +40,7 @@ export const api = createClient<paths>({ baseUrl: "", credentials: "include", fe
  * A request's URL as the console's path when it is on the console's own
  * origin (`/api/keys?x=1`), else as given. A plain `fetch("/api/...")` names
  * the path already; the generated client sends a `Request`, whose URL the
- * browser has made absolute. The fetch guard in components/chrome.tsx reads
+ * browser has made absolute. The fetch guard in components/shell/app-shell.tsx reads
  * both through this.
  */
 export function consolePath(url: string, origin: string = typeof window === "undefined" ? "" : window.location.origin): string {
@@ -51,6 +51,47 @@ export function consolePath(url: string, origin: string = typeof window === "und
   } catch {
     return url;
   }
+}
+
+/**
+ * Whether a 401 or 403 the console's own service answered raises the shell's floating notice. A 401 always does: the
+ * shell's guard owns it (contracts/12 §7), and one that asks for a new sign-in is `guardedFetch`'s own case. A 403 on a
+ * write does: the dialog or button that sent it may close or move on before it can say why. A 403 on a read does not:
+ * the page that asked draws it inline where its content would be (contracts/12 §7, the four states of
+ * components/shell/states.tsx), so a notice would say it twice, and a read the person never asked for (a permission list
+ * behind a form) would raise an alert out of context (W3-shell-V2-06). Sign-in answers (`/api/auth/*`) never raise it.
+ */
+export function refusalNotice(method: string, path: string, status: number): boolean {
+  const read = ["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
+  return (status === 401 || (status === 403 && !read)) && path.startsWith("/api/") && !path.startsWith("/api/auth/");
+}
+
+/**
+ * Role-based access, the last line (installed once by components/shell/app-shell.tsx): `fetch` wrapped so that a
+ * console API answer of 401 or 403 that asks for a new sign-in (`reauth`) sends the person to it, for any method, and a
+ * refused write raises the notice with the service's sentence (`refusalNotice`). The answer itself is returned
+ * unchanged to whoever asked.
+ */
+export function guardedFetch(
+  orig: typeof fetch,
+  on: { reauth: () => void; denied: (sentence: string) => void },
+  origin?: string,
+): typeof fetch {
+  return async (input, init) => {
+    const res = await orig(input, init);
+    const url = consolePath(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, origin);
+    const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
+    if ((res.status === 403 || res.status === 401) && url.startsWith("/api/") && !url.startsWith("/api/auth/")) {
+      try {
+        const j = (await res.clone().json()) as { error?: string; reauth?: boolean };
+        if (j.reauth) on.reauth();
+        else if (refusalNotice(method, url, res.status)) on.denied(j.error ?? "not permitted");
+      } catch {
+        /* not JSON: the page that asked shows the status */
+      }
+    }
+    return res;
+  };
 }
 
 /** What a failed answer is read from: its status, the address it came from and its headers, when the response carries them. */
@@ -128,12 +169,39 @@ function answeredWithout(error: unknown, response: Answered, where: string): str
 /** The `end` frame: the run's settled state once the stream closes. */
 export interface RunEnd {
   state: string;
+  /** Why the run failed, or "" (also when the reader may not see it: then `withheld` is set). */
   error: string;
+  /**
+   * True when the service withheld the frame's `error` or `result` from this reader (contracts/16 §8); absent otherwise.
+   * A flag, not the service's note, so a view that clears withheld content leaves no trace of it (access-ui's endView).
+   */
+  withheld?: true;
   result: Record<string, unknown>;
   suspension: Suspension | null;
 }
 
 export type RunEvent = { type: "entry"; entry: JournalEntry } | { type: "end"; end: RunEnd };
+
+/**
+ * The service's note when a content field was replaced by its withheld marker (`{"withheld": "<why>"}`, contracts/16
+ * §8: a reader without `replay.read`), else null. Every decoder reads content fields through it, so a marker is never
+ * turned into the text "[object Object]".
+ */
+export function withheldOf(v: unknown): string | null {
+  const why = v && typeof v === "object" && !Array.isArray(v) ? (v as { withheld?: unknown }).withheld : undefined;
+  return typeof why === "string" ? why : null;
+}
+
+/**
+ * The end frame's `error` as text: a string as sent; "" for none or for a withheld marker (the frame's `withheld` flag
+ * says so); any other shape (an object, a number) as its JSON, so an error the service sent in a shape this console does
+ * not expect is still said, never dropped.
+ */
+function endErrorText(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error === null || error === undefined || withheldOf(error) !== null) return "";
+  return JSON.stringify(error);
+}
 
 /**
  * One frame of `GET /api/runs/{id}/events` as a typed event, or null for a
@@ -161,7 +229,9 @@ export function decodeRunEvent(event: string, data: string): RunEvent | null {
       type: "end",
       end: {
         state: String(obj.state ?? "unknown"),
-        error: String(obj.error ?? ""),
+        // A withheld error (`{"withheld": "needs replay.read"}`) is not text: it reads "" and `withheld` says so.
+        error: endErrorText(obj.error),
+        ...(withheldOf(obj.error) !== null || withheldOf(obj.result) !== null ? { withheld: true as const } : {}),
         result: obj.result && typeof obj.result === "object" ? (obj.result as Record<string, unknown>) : {},
         suspension: obj.suspension && typeof obj.suspension === "object" ? (obj.suspension as Suspension) : null,
       },

@@ -75,7 +75,7 @@ describe("the neutral tone on white, and solid by default (W-shell-40)", () => {
 /* ── Every raw <button> in shell-owned files is solid, or a listed pattern with its reason (W-shell-41, W-shell-64) ── */
 
 const SHELL_FILES = [
-  "components/agents-list.tsx", "components/application-dashboard.tsx", "components/ask-page.tsx", "components/ask.tsx", "components/assistant-cards.tsx",
+  "components/application-dashboard.tsx", "components/ask-page.tsx", "components/ask.tsx", "components/assistant-cards.tsx",
   "components/assistant-thread.tsx", "components/assistant.tsx", "components/builder/controls.tsx", "components/chat-pane.tsx", "components/chat.tsx",
   "components/configuration.tsx", "components/dashboards-parts.tsx", "components/digest-chip.tsx", "components/dropdown.tsx", "components/filters.tsx",
   "components/forms.tsx", "components/overlays.tsx", "components/overview-parts.tsx", "components/pipeline-diagram.tsx", "components/pipeline.tsx",

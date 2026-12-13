@@ -9,10 +9,13 @@ import { GateFields, VerdictTable } from "../gate-form";
 import { gateOf } from "@/lib/api/l5";
 import { emptyForm, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
 import { DecideDialog, measureLabel, usedLine } from "../budget-holds-parts";
-import { answerBatch, answerItem, forwardItem, refusalExtras, requestChanges, type BatchRow, type Outcome } from "@/lib/api/approvals-ui";
+import { answerBatch, answerItem, changeLine, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
+import { useResource } from "../shell/resource";
 import type { BudgetHold, BudgetHoldDecision } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
-import { answerable, answersAsOverride, barred, batchRejectable, kindLabel, carries, digestOf, nobodyReason, pageHref, peopleOf, personLabel, pinnedToolsOf, stageLabel, toolApprovalBody, toolBindingOf, toolPrefill, type InboxItem, type ToolDecision } from "./model";
+import { answerable, answersAsOverride, barred, batchRejectable, credentialsWaiting, DIGEST_BOUND, gateName, kindLabel, keepsNote, digestOf, nobodyReason, pageHref, peopleOf, personLabel, personOf, pinnedToolsOf, refusalReason, stageLabel, toolBindingOf, toolPrefill, type InboxItem } from "./model";
+import { riskApprovalBody, type RiskDecision } from "@/lib/mcp-registry";
+import { shownText } from "@/lib/gates";
 import { ToolRisks } from "./tool-risks";
 
 /**
@@ -92,8 +95,12 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String((x as { name: unknown }).name) : JSON.stringify(x))) : []);
-const text = (v: unknown): string => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String((x as { name: unknown }).name) : shownText(x))) : []);
+/** A value in words: a person by name, a withheld field as withheld, anything else as sent; never "[object Object]". */
+const text = (v: unknown): string => {
+  if (v && typeof v === "object" && !Array.isArray(v) && ("name" in v || "email" in v || "sub" in v) && !("withheld" in v)) return personLabel(personOf(v)) || shownText(v);
+  return shownText(v);
+};
 
 /**
  * One fact, only when the item carries it: a value the service did not send is left out, never shown as "none".
@@ -106,15 +113,15 @@ function F({ d, k, label, children }: { d: Record<string, unknown>; k: string; l
 }
 
 /** Evidence a workload sent with its request: its top-level keys and values, compact. */
-function EvidenceFacts({ evidence }: { evidence: Record<string, unknown> }) {
+function EvidenceFacts({ evidence, label = "Evidence" }: { evidence: Record<string, unknown>; label?: string }) {
   const keys = Object.keys(evidence);
   if (!keys.length) return null;
   return (
-    <Fact k="Evidence">
+    <Fact k={label}>
       <span className="flex flex-col gap-0.5">
         {keys.slice(0, 12).map((k) => (
           <span key={k}>
-            <span className="text-dim">{k}</span> <Mono className="text-[11px] break-all">{typeof evidence[k] === "string" ? String(evidence[k]) : JSON.stringify(evidence[k])}</Mono>
+            <span className="text-dim">{k}</span> <Mono className="text-[11px] break-all">{Array.isArray(evidence[k]) ? list(evidence[k]).join(", ") : shownText(evidence[k])}</Mono>
           </span>
         ))}
         {keys.length > 12 && <span className="text-faint">and {keys.length - 12} more in the request</span>}
@@ -143,8 +150,11 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
       </F>
+      <F d={d} k="class" label="Class" />
+      <F d={d} k="autonomy" label="Autonomy" />
+      <F d={d} k="framework" label="Framework" />
       <F d={d} k="owner" label="Owner" />
-      <F d={d} k="team" label="Team" />
+      <F d={d.owner && typeof d.owner === "object" ? (d.owner as Record<string, unknown>) : d} k="team" label="Team" />
       <F d={d} k="proposed_by" label="Proposed by" />
     </>
   );
@@ -155,14 +165,29 @@ function RequestFacts({ d }: { d: Record<string, unknown> }) {
   const stage = stageLabel(d);
   const recipients = peopleOf(d.recipients);
   const forWhom = peopleOf(d.requested_for);
+  const named = gateName(d);
   return (
     <>
+      {named && <Fact k="Registered gate">{named}</Fact>}
       {stage && <Fact k="Stage">{stage}</Fact>}
       {d.stage === "output" && <Fact k="Recipients">{recipients.length ? recipients.join(", ") : "none named"}</Fact>}
       {forWhom.length > 0 && <Fact k="Raised for">{forWhom.join(", ")}, who may not approve it</Fact>}
     </>
   );
 }
+
+/**
+ * How an SSO app change names its protocol and its operation (RW-101). SAML: `put` and `retire` (sso/saml/registry.py
+ * `_ask`). OpenID Connect: `create`, `patch` and `reach` (sso/clients.py `_propose`, from `create`, `patch` and `ask_reach`).
+ */
+const SSO_PROTOCOL: Record<string, string> = { oidc: "OpenID Connect", saml: "SAML 2.0" };
+const SSO_OP: Record<string, string> = {
+  put: "Set up or change its sign-in",
+  retire: "Retire its sign-in",
+  create: "Register a new sign-in client",
+  patch: "Change the client's addresses or keys",
+  reach: "Allow contacting the client at a private address",
+};
 
 /** What is being approved, per kind, from the item's detail. */
 export function Facts({ item: i }: { item: InboxItem }) {
@@ -185,6 +210,9 @@ export function Facts({ item: i }: { item: InboxItem }) {
           <F d={d} k="effective_at" label="Takes effect">
             {stamp(text(d.effective_at))}
           </F>
+          <F d={d} k="change_unread" label="The change itself">
+            <span className="text-warn">not read: {text(d.change_unread)}</span>
+          </F>
         </>
       );
     case "use_case":
@@ -194,27 +222,61 @@ export function Facts({ item: i }: { item: InboxItem }) {
           <F d={d} k="autonomy" label="Autonomy" />
           <F d={d} k="data_classes" label="Data classes" />
           <F d={d} k="gates" label="Gates" />
-          <F d={d} k="owner" label="Accountable" />
+          <F d={d} k="accountable" label="Accountable" />
         </>
       );
-    case "tool_server":
+    case "tool_server": {
+      const last = d.last_approval && typeof d.last_approval === "object" ? (d.last_approval as Record<string, unknown>) : null;
       return (
         <>
-          <F d={d} k="url" label="Address">
-            {mono("url")}
+          <F d={d} k="url_host" label="Host">
+            {mono("url_host")}
           </F>
-          <F d={d} k="credentials" label="Credentials" />
-          {d.credentials_waiting === true && <Fact k="Tool list">Read after approval: its credentials are sent only then.</Fact>}
+          {credentialsWaiting(i) ? (
+            <Fact k="Tool list">Read after approval: its credentials are sent only then.</Fact>
+          ) : (
+            <F d={d} k="pin_digest" label="Pinned list">
+              {mono("pin_digest")}
+            </F>
+          )}
+          <F d={d} k="max_data_class" label="Data class" />
+          {last && (
+            <Fact k="Last approved">
+              {[text(last.by), last.at ? stamp(text(last.at)) : ""].filter(Boolean).join(", ") || "not recorded"}
+            </Fact>
+          )}
+        </>
+      );
+    }
+    case "tool_gateway":
+      // The credentials it sends are vault names (tools/servers/gateways.py `credentials_of`), never their values; a null
+      // proxy means none of its own: the deployment's EGRESS_PROXY_TOOLS applies when set (guard/egress.py `proxy_for`).
+      return (
+        <>
+          <F d={d} k="base_url" label="Address">
+            {mono("base_url")}
+          </F>
+          {Array.isArray(d.credentials) && <Fact k="Credentials sent">{list(d.credentials).join(", ") || "none"}</Fact>}
+          {"proxy" in d && <Fact k="Proxy">{text(d.proxy) ? mono("proxy") : "none of its own (the deployment's setting applies)"}</Fact>}
+          <F d={d} k="digest" label="Reviewed digest">
+            {mono("digest")}
+          </F>
+          <F d={d} k="approved_digest" label="Approved before">
+            {mono("approved_digest")}
+          </F>
         </>
       );
     case "peer":
       return (
         <>
-          <F d={d} k="url" label="Address">
-            {mono("url")}
+          <F d={d} k="url_host" label="Host">
+            {mono("url_host")}
           </F>
-          {"digest" in d && <Fact k="Agent card">{text(d.digest) ? mono("digest") : "none pinned"}</Fact>}
-          <F d={d} k="fetch_error" label="Last fetch" />
+          {"card_digest" in d && <Fact k="Agent card">{text(d.card_digest) ? <>{mono("card_digest")}{d.signed === true ? " (signed)" : d.signed === false ? " (unsigned)" : ""}</> : "none pinned"}</Fact>}
+          <F d={d} k="previous_card_digest" label="Card before">
+            {mono("previous_card_digest")}
+          </F>
+          <F d={d} k="max_data_class" label="Data class" />
         </>
       );
     case "model_connection":
@@ -228,43 +290,75 @@ export function Facts({ item: i }: { item: InboxItem }) {
           <F d={d} k="models" label="Models" />
         </>
       );
-    case "grant":
+    case "grant": {
+      // A grant's subject is what the IAM change asks for (authz/admin.py `open_change`): each of its fields, as sent.
+      const g = d.subject && typeof d.subject === "object" ? (d.subject as Record<string, unknown>) : {};
       return (
         <>
-          <F d={d} k="role" label="Role" />
-          <F d={d} k="actions" label="It may" />
-          <F d={d} k="subject" label="Granted to">
-            {peopleOf(d.subject).join(", ") || text(d.subject)}
-          </F>
-          <F d={d} k="scope" label="Scope">
-            {typeof d.scope === "object" ? JSON.stringify(d.scope) : text(d.scope)}
-          </F>
-          <F d={d} k="summary" label="Summary" />
+          <Fact k="Change">{i.title}</Fact>
+          {Object.keys(g).length > 0 && <EvidenceFacts evidence={g} label="What it grants" />}
         </>
       );
-    case "routing":
+    }
+    case "sso_app": {
+      // An SSO app change (RW-101): the request's subject as its opener sent it. SAML (sso/saml/registry.py `_ask`):
+      // {op: put|retire, app, fields, protocol, proposed_by}. OpenID Connect (sso/clients.py `_propose`): {protocol, op,
+      // client_id, reason} with `app` (create, patch), `expected_version` and `fields` (patch) or `address` (reach).
+      const c = d.subject && typeof d.subject === "object" ? (d.subject as Record<string, unknown>) : {};
+      const fields = c.fields && typeof c.fields === "object" && !Array.isArray(c.fields) ? (c.fields as Record<string, unknown>) : {};
+      const protocol = text(c.protocol);
+      return (
+        <>
+          <F d={c} k="app" label="App" />
+          <F d={c} k="client_id" label="Client">
+            <Mono className="text-[11px] break-all">{text(c.client_id)}</Mono>
+          </F>
+          <F d={c} k="protocol" label="Sign-in">
+            {SSO_PROTOCOL[protocol] ?? protocol}
+          </F>
+          <F d={c} k="op" label="Change">
+            {SSO_OP[text(c.op)] ?? text(c.op)}
+          </F>
+          <F d={c} k="address" label="Address">
+            <Mono className="text-[11px] break-all">{text(c.address)}</Mono>
+          </F>
+          {Object.keys(fields).length > 0 && <EvidenceFacts evidence={fields} label="What changes" />}
+          <F d={c} k="expected_version" label="Client version">
+            {`applies only while the client is at version ${text(c.expected_version)}`}
+          </F>
+          <F d={c} k="reason" label="Reason" />
+        </>
+      );
+    }
+    case "routing": {
+      // The refused call's rule, reason and metadata are the request's subject (approvals/inbox.py `_requests`).
+      const r = { ...(d.subject && typeof d.subject === "object" ? (d.subject as Record<string, unknown>) : {}), ...d };
       return (
         <>
           <Fact k="Workload">{i.subject.name}</Fact>
-          <F d={d} k="rule_id" label="Rule">
-            {mono("rule_id")}
+          <F d={r} k="rule" label="Rule">
+            <Mono className="text-[11px] break-all">{text(r.rule)}</Mono>
           </F>
-          <F d={d} k="reason" label="Reason" />
-          {d.call && typeof d.call === "object" && <CallFacts call={d.call as Record<string, unknown>} />}
+          <F d={r} k="reason" label="Reason" />
+          {r.call && typeof r.call === "object" && <CallFacts call={r.call as Record<string, unknown>} />}
           <Fact k="Approving">records the decision; it does not replay the call.</Fact>
         </>
       );
+    }
     case "dataset":
       return (
         <>
-          <F d={d} k="dataset" label="Dataset" />
+          <Fact k="Dataset">{i.subject.name}</Fact>
           <F d={d} k="version" label="Version" />
-          <F d={d} k="sha256" label="Checksum">
-            {mono("sha256")}
+          <F d={d} k="file_name" label="File" />
+          <F d={d} k="size_bytes" label="Size">
+            {typeof d.size_bytes === "number" ? `${d.size_bytes.toLocaleString("en")} bytes` : text(d.size_bytes)}
           </F>
-          <F d={d} k="uploaded_by" label="Uploaded by">
-            {peopleOf(d.uploaded_by).join(", ")}
+          <F d={d} k="digest" label="Checksum">
+            {mono("digest")}
           </F>
+          <Fact k="Uploaded by">{personLabel(i.asked_by) || "not recorded"}</Fact>
+          <F d={d} k="accountable" label="Accountable" />
         </>
       );
     case "approval_request":
@@ -331,13 +425,13 @@ function CallFacts({ call }: { call: Record<string, unknown> }) {
  * The outcome of an answer: done, or the service's refusal with its status. A 409 means the item moved on since it was
  * read: the answer buttons go, and the line offers Reload (read the inbox again and close) and Close.
  */
-export function OutcomeLine({ outcome, done, onReload, onClose }: { outcome: Outcome; done: string; onReload?: () => void; onClose?: () => void }) {
+export function OutcomeLine({ outcome, done, onReload, onClose, conflictTitle }: { outcome: Outcome; done: string; onReload?: () => void; onClose?: () => void; conflictTitle?: string }) {
   if (outcome.ok) return <Banner tone="ok" title={done} />;
   if (outcome.conflict)
     return (
       <Banner
         tone="err"
-        title="This item moved on since it was read (409)"
+        title={conflictTitle ?? "This item moved on since it was read (409)"}
         action={
           <span className="flex gap-2">
             {onReload && (
@@ -377,7 +471,7 @@ function doneLine(i: InboxItem, decision: "approve" | "reject", o: Outcome): str
   if (decision === "reject") return "Refusal recorded";
   const result = o.ok && o.body && typeof o.body === "object" ? ((o.body as { result?: unknown }).result ?? o.body) : undefined;
   const server = result && typeof result === "object" ? (result as { server?: { status?: unknown } }).server : undefined;
-  if (i.kind === "tool_server" && i.detail.credentials_waiting === true && server?.status === "pending") return "Credentials cleared; its tool list was read and now waits for its own approval";
+  if (credentialsWaiting(i) && server?.status === "pending") return "Credentials cleared; its tool list was read and now waits for its own approval";
   return "Approved";
 }
 
@@ -391,34 +485,147 @@ export interface DialogProps {
   onReload: () => void;
 }
 
-/** Forward to another eligible holder: an email or a role; the service refuses an ineligible one (403) and the line shows it. */
-function ForwardBox({ item: i, disabled, onDone }: { item: InboxItem; disabled: boolean; onDone: (o: Outcome) => void }) {
-  const [to, setTo] = useState("");
+/**
+ * Forward an approval request to another person who may answer it, by platform user id. A holder of `identity` searches
+ * people by name or email (`GET /api/authz/users?q=`); anyone else, whom the service does not let list people, types the
+ * id. The service checks the person and refuses one who may not answer it (403), and the line shows its sentence.
+ */
+function ForwardBox({ item: i, disabled, onDone }: { item: InboxItem; disabled: boolean; onDone: (o: Outcome, to: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [to, setTo] = useState<PlatformUser | null>(null);
+  const [typed, setTyped] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  return (
-    <span className="flex flex-wrap items-end gap-2">
-      <span className="min-w-0 grow basis-[220px]">
-        <Field label="Forward to (an email or a role)">
-          <Input value={to} onChange={setTo} disabled={disabled || busy} autoComplete="off" />
-        </Field>
+  const found = useResource(open && q.trim().length >= 2 ? usersSearchPath(q) : null, platformUsersOf);
+  const cannotList = found.error?.status === 403;
+  const id = cannotList ? typed.trim() : (to?.id ?? "");
+  if (!open)
+    return (
+      <span className="flex justify-end">
+        <Button size="sm" variant="solid" tone="neutral" permission={i.permission} disabled={disabled} onClick={() => setOpen(true)}>
+          Forward…
+        </Button>
       </span>
-      <Button
-        size="sm"
-        variant="solid"
-        tone="neutral"
-        permission={i.permission}
-        disabled={disabled || busy || !to.trim()}
-        loading={busy}
-        onClick={async () => {
-          setBusy(true);
-          const o = await forwardItem(i, to.trim(), "");
-          setBusy(false);
-          onDone(o);
-        }}
-      >
-        Forward
-      </Button>
-    </span>
+    );
+  return (
+    <div className="flex flex-col gap-2 rounded-sm border border-line p-3" data-forward="">
+      {cannotList ? (
+        <Field label="Their platform user id">
+          <Input value={typed} onChange={setTyped} disabled={busy} autoComplete="off" />
+        </Field>
+      ) : (
+        <>
+          <Field label="Forward to (search by name or email)">
+            <Input value={q} onChange={(v) => { setQ(v); setTo(null); }} disabled={busy} autoComplete="off" />
+          </Field>
+          {found.data && found.data.length > 0 && !to && (
+            <ul className="flex flex-col gap-1">
+              {found.data.map((u) => (
+                <li key={u.id}>
+                  <Button size="sm" variant="solid" tone="neutral" onClick={() => setTo(u)}>
+                    {u.name || u.email} {u.email && u.name ? `(${u.email})` : ""}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {found.data && found.data.length === 0 && <span className="text-[11px] text-faint">Nobody matches.</span>}
+          {found.error && !cannotList && <span className="text-[11px] text-err">{found.error.text}</span>}
+          {to && <span className="text-[11.5px] text-fg">To {to.name || to.email} <Mono className="text-[10.5px] text-dim">{to.id}</Mono></span>}
+        </>
+      )}
+      {cannotList && <span className="text-[11px] text-faint">Your role cannot list people; ask them for their platform user id.</span>}
+      <Field label="Note (optional)">
+        <Textarea value={note} onChange={setNote} rows={2} disabled={busy} />
+      </Field>
+      <span className="flex justify-end gap-2">
+        <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          variant="solid"
+          tone="neutral"
+          permission={i.permission}
+          disabled={disabled || busy || !id}
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            const o = await forwardItem(i, id, note.trim());
+            setBusy(false);
+            onDone(o, to?.name || to?.email || id);
+          }}
+        >
+          Forward
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Forward, where the service forwards the kind and says you may answer (`forwards`): the box and its own outcome line.
+ * Forwarding leaves the item waiting and your right to answer it unchanged, so the dialog's answers stay.
+ */
+export function ForwardPart({ item: i, disabled }: { item: InboxItem; disabled: boolean }) {
+  const [done, setDone] = useState<{ o: Outcome; to: string } | null>(null);
+  if (!forwards(i)) return null;
+  return (
+    <>
+      {!(done && done.o.ok) && <ForwardBox item={i} disabled={disabled} onDone={(o, to) => setDone({ o, to })} />}
+      {done && <OutcomeLine outcome={done.o} done={`Forwarded to ${done.to}; it still waits, and you may still answer it`} />}
+    </>
+  );
+}
+
+/** How many changed calls the dialog lists under the simulation's line; the rest are counted in it. */
+export const SIMULATION_SHOWN = 5;
+
+/**
+ * A workload's policy change tried on the last week's recorded calls before it is answered (`POST /api/policy/simulate`):
+ * one line with what would change and what was skipped, and the first changed calls. Nothing runs or is written.
+ * Offered for an attached agent's or an application's policy, the targets the service simulates.
+ */
+export function SimulationPart({ item: i, disabled, initial = null }: { item: InboxItem; disabled: boolean; /** For tests: a result already read. */ initial?: SimulationRead | null }) {
+  const [busy, setBusy] = useState(false);
+  const [read, setRead] = useState<SimulationRead | null>(initial);
+  if (!simulatable(i)) return null;
+  const run = async () => {
+    setBusy(true);
+    setRead(await simulateChange(i));
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-col gap-1.5" data-simulation>
+      <span>
+        <Button size="sm" disabled={disabled || busy} onClick={() => void run()}>
+          {busy ? "Trying it…" : read ? "Try it again" : "What it would have done"}
+        </Button>
+      </span>
+      {read && !read.ok && (
+        <span className="text-[12px] text-err" role="alert">
+          Not tried: {read.message}
+          {read.status ? ` (${read.status})` : ""}
+        </span>
+      )}
+      {read && read.ok && (
+        <>
+          <span className="text-[12px] text-fg" role="status" data-simulation-line>
+            {simulationLine(read.result)}
+          </span>
+          {read.result.changed.length > 0 && (
+            <ul className="flex flex-col gap-0.5">
+              {read.result.changed.slice(0, SIMULATION_SHOWN).map((c, n) => (
+                <li key={n} className="font-mono text-[11px] [overflow-wrap:anywhere] text-dim" title={c.reason ?? undefined} data-changed>
+                  {changeLine(c)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -432,21 +639,25 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const [outcome, setOutcome] = useState<{ o: Outcome; done: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const rejects = i.decisions.includes("reject");
-  const takes = carries(i.kind);
+  // The note box follows the service's `keeps_note` for this item: a note on any other decision would be refused (400).
+  const approveNote = keepsNote(i, "approve");
+  const reason = refusalReason(i.kind);
   const blocked = barred(i);
   const finished = settled(outcome?.o);
-  const typed = takes.note || takes.reason !== "none" || rejects || asking;
-  const label = asking ? "What should change" : takes.note && (takes.reason !== "none" || rejects) ? "Note, or the reason for a refusal" : takes.note ? "Note" : "Reason, sent with a refusal";
+  const typed = approveNote || (rejects && (keepsNote(i, "reject") || reason !== "none")) || asking;
+  const label = asking ? "What should change" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
   // A pinned tool list is approved with each tool's risk set, as on its own page; without the list nothing is offered.
   const tools = pinnedToolsOf(i);
-  const pinnedServer = i.kind === "tool_server" && i.detail.credentials_waiting !== true;
-  const [decided, setDecided] = useState<ToolDecision>(() => toolPrefill(i));
+  const pinnedServer = i.kind === "tool_server" && !credentialsWaiting(i);
+  const [decided, setDecided] = useState<RiskDecision>(() => toolPrefill(i));
   const unset = tools ? tools.filter((t) => !decided.risks[t.name]).length : 0;
   const cannotApprove =
     (i.kind === "attachment" || i.kind === "workload") && !digestOf(i)
       ? "The policy digest was not read; open its page."
+      : i.kind === "tool_gateway" && !digestOf(i)
+        ? "The gateway's digest was not read; approve it on its page."
       : i.kind === "tool_server" && !toolBindingOf(i)
-        ? "Its registration as shown was not read; approve it on its page."
+        ? `Its registration as shown was not read${typeof i.detail.registration_unread === "string" ? ` (${i.detail.registration_unread})` : ""}; approve it on its page.`
         : pinnedServer && !tools
           ? "Its tool list could not be read here; approve it on its page."
           : "";
@@ -457,7 +668,8 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   };
   const go = async (decision: "approve" | "reject") => {
     setBusy(decision);
-    const extras = decision === "reject" ? { reason: note.trim(), note: note.trim() } : { note: note.trim(), ...(pinnedServer && tools ? { tool: toolApprovalBody(decided) } : {}) };
+    const said = note.trim();
+    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}) };
     const o = await answerItem(i, decision, extras);
     setBusy("");
     record(o, doneLine(i, decision, o));
@@ -493,8 +705,9 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
             <Textarea value={note} onChange={setNote} rows={2} placeholder={asking ? "What should change" : "Why"} disabled={Boolean(busy)} />
           </Field>
         )}
-        {!finished && i.decisions.includes("forward") && <ForwardBox item={i} disabled={blocked || Boolean(busy)} onDone={(o) => record(o, "Forwarded")} />}
-        {outcome && <OutcomeLine outcome={outcome.o} done={outcome.done} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
+        {!finished && <SimulationPart item={i} disabled={Boolean(busy)} />}
+        {!finished && <ForwardPart item={i} disabled={blocked || Boolean(busy)} />}
+        {outcome && <OutcomeLine outcome={outcome.o} done={outcome.done} conflictTitle={DIGEST_BOUND.has(i.kind) ? "Changed since you opened it (409)" : undefined} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
         {!finished && (
           <span className="flex flex-wrap items-center justify-end gap-2">
             {takesChanges(i) && (
@@ -503,7 +716,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
               </Button>
             )}
             {rejects && !asking && (
-              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (takes.reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
+              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
                 Refuse
               </Button>
             )}
@@ -521,7 +734,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
 }
 
 /** A budget hold of a run: continue under a higher ceiling, or stop, through the hold's own decide dialog. */
-export function HoldDialog({ item: i, hold, onClose, onAnswered, onReload }: DialogProps & { hold: BudgetHold | undefined }) {
+export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }: DialogProps & { hold: BudgetHold | undefined; why?: string }) {
   const [decision, setDecision] = useState<BudgetHoldDecision["decision"] | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -546,7 +759,7 @@ export function HoldDialog({ item: i, hold, onClose, onAnswered, onReload }: Dia
   return (
     <DrillModal title={i.title} subtitle={askedLine(i)} href={pageHref(i)} size="md" onClose={onClose}>
       <div className="flex flex-col gap-3 p-4">
-        {hold ? <Fact k="Used">{usedLine(hold)}</Fact> : <Banner tone="err" title="The hold was not in the last read; read the inbox again." />}
+        {hold ? <Fact k="Used">{usedLine(hold)}</Fact> : <Banner tone="err" title={why ? "The hold could not be read" : "The hold was not in the list read when it was opened; read the inbox again."}>{why}</Banner>}
         <NobodyWhy item={i} />
         <div className="flex flex-wrap items-center gap-2">
           <Eligibility item={i} />
@@ -574,9 +787,9 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [rows, setRows] = useState<BatchRow[] | null>(null);
   const rejectable = batchRejectable(items);
-  const reasonNeeded = items.some((i) => carries(i.kind).reason === "required");
-  // An approval keeps the note only on the paths that record one; a refusal keeps it on every kind that can be refused.
-  const keepers = items.filter((i) => carries(i.kind).note).length;
+  const reasonNeeded = items.some((i) => refusalReason(i.kind) === "required");
+  // An approval keeps the note only where the item's `keeps_note` lists approve; a refusal keeps it on every kind that can be refused.
+  const keepers = items.filter((i) => keepsNote(i, "approve")).length;
   const typed = rejectable || keepers > 0;
   const noteLabel =
     keepers === items.length
@@ -606,7 +819,7 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
               <li key={`${i.kind}:${i.id}`} className="flex flex-wrap items-start gap-2 border-b border-line py-2 text-[12px] last:border-b-0">
                 <Tag>{kindLabel(i.kind)}</Tag>
                 <span className="min-w-0 grow break-words text-fg">{i.title}</span>
-                {!r && typed && !carries(i.kind).note && <span className="text-[11px] text-faint">{rejectable ? "Note kept on refusal only" : "Takes no note"}</span>}
+                {!r && typed && !keepsNote(i, "approve") && <span className="text-[11px] text-faint">{rejectable ? "Note kept on refusal only" : "Takes no note"}</span>}
                 {r && (r.outcome.ok ? <Status tone="ok">Answered</Status> : <span className="max-w-[48ch] text-[11.5px] leading-[1.45] text-err">{r.outcome.message}</span>)}
               </li>
             );
@@ -695,6 +908,7 @@ export function RequestFormDialog({ item: i, onClose, onAnswered, onReload }: Di
             </Field>
           </>
         )}
+        {!done && <ForwardPart item={i} disabled={blocked || busy} />}
         {outcome && <OutcomeLine outcome={outcome} done={refused ? "Refused: the request is aborted" : gate.shape === "verdicts" ? "Verdicts recorded" : "Submitted"} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
         {!done && (
           <span className="flex flex-wrap justify-end gap-2">
@@ -763,6 +977,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
             </Field>
           </>
         )}
+        {!done && <ForwardPart item={i} disabled={blocked || Boolean(busy)} />}
         {outcome && <OutcomeLine outcome={outcome.o} done={outcome.done} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
         {!done && (
           <span className="flex flex-wrap justify-end gap-2">

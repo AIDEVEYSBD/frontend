@@ -1,0 +1,421 @@
+{
+ "about": "Recorded by record_scoped_lists.py (reports/w3-access-ui.md) from the whole application in observability's test harness. Times vary per run.",
+ "datasets_scoped": {
+  "datasets": [],
+  "scoped": true
+ },
+ "stores_scoped": {
+  "ready": true,
+  "namespaces": [],
+  "scoped": true
+ },
+ "retrieval_scoped": {
+  "stores": [],
+  "grants": [],
+  "history": [],
+  "scoped": true
+ },
+ "findings_scoped": {
+  "findings": [],
+  "total": 0,
+  "scoped": true
+ },
+ "evidence_scoped": {
+  "scoped": true,
+  "pack": {
+   "control": "AF-AC-01",
+   "framework": null,
+   "agent": null,
+   "from": "2026-12-11T07:52:40.893Z",
+   "to": "2026-12-11T08:53:40.893Z",
+   "generated_at": "2026-12-11T08:52:40.978Z",
+   "generated_by": "scoped-auditor@example.com",
+   "keys": [],
+   "ref": "control=AF-AC-01;framework=;from=2026-12-11T07:52:40.893Z;to=2026-12-11T08:53:40.893Z;agent="
+  },
+  "controls": [
+   {
+    "id": "AF-AC-01",
+    "family": "AC",
+    "title": "Capability restriction",
+    "statement": "An agent shall invoke only the tools explicitly granted to the step invoking them. A tool that has not been granted shall not be reachable by any path.",
+    "journal": "capability",
+    "evidence": "journal entries naming 'capability', its id or an alias"
+   }
+  ],
+  "firings": [],
+  "decisions": [],
+  "policy": {
+   "versions": [],
+   "platform": [
+    {
+     "control": "AF-AC-01",
+     "state": null,
+     "why": "no workload is on any path of this control now (tool calls, native runs, tool calls, attached agents), so nothing shows it carried out"
+    }
+   ],
+   "platform_as_of": "read now, when the pack was built; how enforcement stood during the period is not recorded",
+   "changes": [],
+   "deployments": [],
+   "truncated": false
+  },
+  "identities": [],
+  "runs": [],
+  "chain": {
+   "status": "no_runs",
+   "runs": 0,
+   "counts": {
+    "ok": 0,
+    "broken": 0
+   },
+   "broken": [],
+   "reason": ""
+  },
+  "counts": {
+   "controls": 1,
+   "firings": 0,
+   "decisions": 0,
+   "runs": 0,
+   "versions": 0,
+   "identities": 0,
+   "by_key": {},
+   "policy_changes": 0,
+   "deployments": 0,
+   "audit": null,
+   "calls": null
+  },
+  "audit": null,
+  "calls": null,
+  "not_included": [
+   {
+    "what": "content",
+    "why": "firings' detail, journal entries' titles, gate notes, call verdicts' reasons and the cited runs' journals need the replay.read permission; each run's chain was checked by the service (runs/<run>/verification.json)"
+   },
+   {
+    "what": "audit",
+    "why": "reading the audit trail needs the audit.read permission"
+   },
+   {
+    "what": "calls",
+    "why": "model-call records are read with the audit.read permission"
+   }
+  ],
+  "signature": {
+   "signed": false,
+   "why": "only the zip download is signed"
+  },
+  "outside_a_run": [],
+  "truncated": false,
+  "not_built": {}
+ },
+ "datasets_admin": {
+  "datasets": [],
+  "scoped": false
+ },
+ "stores_admin": {
+  "ready": true,
+  "namespaces": [
+   "default"
+  ],
+  "scoped": false
+ },
+ "retrieval_admin": {
+  "stores": [],
+  "grants": [],
+  "history": [],
+  "scoped": false
+ },
+ "findings_admin": {
+  "findings": [],
+  "total": 0,
+  "scoped": false
+ },
+ "evidence_admin": {
+  "scoped": false,
+  "pack": {
+   "control": "AF-AC-01",
+   "framework": null,
+   "agent": null,
+   "from": "2026-12-11T07:52:40.893Z",
+   "to": "2026-12-11T08:53:40.893Z",
+   "generated_at": "2026-12-11T08:52:41.030Z",
+   "generated_by": "admin@example.com",
+   "keys": [],
+   "ref": "control=AF-AC-01;framework=;from=2026-12-11T07:52:40.893Z;to=2026-12-11T08:53:40.893Z;agent="
+  },
+  "controls": [
+   {
+    "id": "AF-AC-01",
+    "family": "AC",
+    "title": "Capability restriction",
+    "statement": "An agent shall invoke only the tools explicitly granted to the step invoking them. A tool that has not been granted shall not be reachable by any path.",
+    "journal": "capability",
+    "evidence": "journal entries naming 'capability', its id or an alias"
+   }
+  ],
+  "firings": [],
+  "decisions": [],
+  "policy": {
+   "versions": [],
+   "platform": [
+    {
+     "control": "AF-AC-01",
+     "state": null,
+     "why": "no workload is on any path of this control now (tool calls, native runs, tool calls, attached agents), so nothing shows it carried out"
+    }
+   ],
+   "platform_as_of": "read now, when the pack was built; how enforcement stood during the period is not recorded",
+   "changes": [],
+   "deployments": [],
+   "truncated": false
+  },
+  "identities": [],
+  "runs": [],
+  "chain": {
+   "status": "no_runs",
+   "runs": 0,
+   "counts": {
+    "ok": 0,
+    "broken": 0
+   },
+   "broken": [],
+   "reason": ""
+  },
+  "counts": {
+   "controls": 1,
+   "firings": 0,
+   "decisions": 0,
+   "runs": 0,
+   "versions": 0,
+   "identities": 0,
+   "by_key": {},
+   "policy_changes": 0,
+   "deployments": 0,
+   "audit": 6,
+   "calls": 0
+  },
+  "audit": {
+   "rows": [
+    {
+     "id": 6,
+     "at": "2026-12-11T08:52:40.988507Z",
+     "action": "grant made",
+     "allowed": true,
+     "actor": {
+      "kind": "system",
+      "sub": "env-seed",
+      "email": null,
+      "ref": null,
+      "roles": []
+     },
+     "subject": null,
+     "agent": null,
+     "before": null,
+     "after": null,
+     "method": "",
+     "path": "",
+     "permission": "iam",
+     "request_id": "1d87727de4280ed9fc26f612",
+     "trace_id": "5d526c7b0eefcb277937a140e3e936c7",
+     "detail": {
+      "app": "saros",
+      "row": "915bce79-b4b8-4af7-ba37-9a9729de4575",
+      "role": "platform_admin",
+      "grant": "915bce79-b4b8-4af7-ba37-9a9729de4575",
+      "table": "grants",
+      "scopes": [],
+      "subject": "ada",
+      "user_id": "4da7d3d6-7909-4b1c-a0ce-a03faaac92c6",
+      "authz_rows": [
+       "grants/915bce79-b4b8-4af7-ba37-9a9729de4575"
+      ],
+      "granted_via": "env-seed"
+     },
+     "hash": "89a63b95d99208ff60e4c16347596cbee5e30065eaf8d0ca26f9ece4b37e0f81",
+     "chain_v": 2
+    },
+    {
+     "id": 5,
+     "at": "2026-12-11T08:52:40.984324Z",
+     "action": "platform user created",
+     "allowed": true,
+     "actor": {
+      "kind": "person",
+      "sub": "ada",
+      "email": "admin@example.com",
+      "ref": null,
+      "roles": []
+     },
+     "subject": null,
+     "agent": null,
+     "before": null,
+     "after": null,
+     "method": "",
+     "path": "",
+     "permission": "",
+     "request_id": "1d87727de4280ed9fc26f612",
+     "trace_id": "5d526c7b0eefcb277937a140e3e936c7",
+     "detail": {
+      "row": "4da7d3d6-7909-4b1c-a0ce-a03faaac92c6",
+      "via": "iap",
+      "table": "users",
+      "user_id": "4da7d3d6-7909-4b1c-a0ce-a03faaac92c6",
+      "entra_oid": null,
+      "authz_rows": [
+       "users/4da7d3d6-7909-4b1c-a0ce-a03faaac92c6"
+      ],
+      "google_sub": "ada"
+     },
+     "hash": "567ef694b8890862195e1ab4f6e154326ee5cb5bba265654c2a442fcd1f65a7f",
+     "chain_v": 2
+    },
+    {
+     "id": 4,
+     "at": "2026-12-11T08:52:40.880246Z",
+     "action": "platform user created",
+     "allowed": true,
+     "actor": {
+      "kind": "person",
+      "sub": "scoped-auditor-sub",
+      "email": "scoped-auditor@example.com",
+      "ref": null,
+      "roles": []
+     },
+     "subject": null,
+     "agent": null,
+     "before": null,
+     "after": null,
+     "method": "",
+     "path": "",
+     "permission": "",
+     "request_id": null,
+     "trace_id": null,
+     "detail": {
+      "row": "f48ca7dc-e354-4154-a306-0ce860b395b6",
+      "via": "iap",
+      "table": "users",
+      "user_id": "f48ca7dc-e354-4154-a306-0ce860b395b6",
+      "entra_oid": null,
+      "authz_rows": [
+       "users/f48ca7dc-e354-4154-a306-0ce860b395b6"
+      ],
+      "google_sub": "scoped-auditor-sub"
+     },
+     "hash": "3a5b9a63f9a8d16fdee0441e436f8455bd4b532861cc121b609f5ff0cd6ed404",
+     "chain_v": 2
+    },
+    {
+     "id": 3,
+     "at": "2026-12-11T08:52:40.536388Z",
+     "action": "controls changed",
+     "allowed": true,
+     "actor": {
+      "kind": "person",
+      "sub": "before2",
+      "email": "before2@example.com",
+      "ref": null,
+      "roles": [
+       "platform_admin"
+      ]
+     },
+     "subject": null,
+     "agent": null,
+     "before": null,
+     "after": null,
+     "method": "PUT",
+     "path": "/api/controls",
+     "permission": "configure",
+     "request_id": null,
+     "trace_id": null,
+     "detail": {
+      "n": 2,
+      "said": "written by the old code"
+     },
+     "hash": "7d70a6ac9b903ba31fe22c66f95edea605697c8abf50aaea8685798c9c2b4393",
+     "chain_v": 1
+    },
+    {
+     "id": 2,
+     "at": "2026-12-11T08:52:40.535197Z",
+     "action": "controls changed",
+     "allowed": true,
+     "actor": {
+      "kind": "person",
+      "sub": "before1",
+      "email": "before1@example.com",
+      "ref": null,
+      "roles": [
+       "platform_admin"
+      ]
+     },
+     "subject": null,
+     "agent": null,
+     "before": null,
+     "after": null,
+     "method": "PUT",
+     "path": "/api/controls",
+     "permission": "configure",
+     "request_id": null,
+     "trace_id": null,
+     "detail": {
+      "n": 1,
+      "said": "written by the old code"
+     },
+     "hash": "2ab6acf125257f205f8c1326914248af626e7bb86e1f4856deb69443090dcd11",
+     "chain_v": 1
+    },
+    {
+     "id": 1,
+     "at": "2026-12-11T08:52:40.533467Z",
+     "action": "controls changed",
+     "allowed": true,
+     "actor": {
+      "kind": "person",
+      "sub": "before0",
+      "email": "before0@example.com",
+      "ref": null,
+      "roles": [
+       "platform_admin"
+      ]
+     },
+     "subject": null,
+     "agent": null,
+     "before": null,
+     "after": null,
+     "method": "PUT",
+     "path": "/api/controls",
+     "permission": "configure",
+     "request_id": null,
+     "trace_id": null,
+     "detail": {
+      "n": 0,
+      "said": "written by the old code"
+     },
+     "hash": "3b34abdc188b8dd6d12fcf88da7e0c3ae33176a0e871ec71edd5274917d05f3a",
+     "chain_v": 1
+    }
+   ],
+   "count": 6,
+   "cited": 6,
+   "truncated": false,
+   "head": {
+    "id": 6,
+    "at": "2026-12-11T08:52:40.988507+00:00",
+    "hash": "89a63b95d99208ff60e4c16347596cbee5e30065eaf8d0ca26f9ece4b37e0f81"
+   }
+  },
+  "calls": {
+   "rows": [],
+   "count": 0,
+   "truncated": false
+  },
+  "not_included": [],
+  "signature": {
+   "signed": false,
+   "why": "only the zip download is signed"
+  },
+  "outside_a_run": [],
+  "truncated": false,
+  "not_built": {}
+ }
+}

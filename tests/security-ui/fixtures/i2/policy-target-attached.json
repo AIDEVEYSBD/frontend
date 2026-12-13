@@ -1,0 +1,38 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/policy/targets/attached/mode-agent",
+ "status": 200,
+ "body": {
+  "kind": "attached",
+  "id": "mode-agent",
+  "current": {
+   "grants": [
+    "finding.record"
+   ],
+   "scope": {},
+   "gates": [
+    {
+     "approvers": [
+      "platform_admin"
+     ],
+     "timeout_s": 86400.0,
+     "on_timeout": "escalate",
+     "at_or_above": "risky"
+    }
+   ],
+   "data_class": "internal",
+   "model": "stand-chat",
+   "models": [],
+   "fallbacks": [],
+   "limits": {},
+   "injection": "block",
+   "screening_mode": "monitor",
+   "gate_at": "risky",
+   "screening": {},
+   "diagnose_blocks": false,
+   "screening_off": false
+  },
+  "inherits": null,
+  "set_by_change": null
+ }
+}

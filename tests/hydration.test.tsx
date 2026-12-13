@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 
@@ -61,11 +61,22 @@ function asServer() {
 }
 afterEach(asServer);
 
+/**
+ * The shell and Configuration module graphs, imported once before the tests (W3-shell-05). Importing them is a transform
+ * of a few hundred modules: on a loaded machine (runall runs tsc and the backend lanes beside vitest) it took longer than
+ * one test's 5 s, so the import gets its own stated budget and each test times only its renders.
+ */
+const IMPORT_BUDGET_MS = 120_000;
+let AppShell: typeof import("@/components/shell/app-shell").AppShell;
+let Configuration: typeof import("@/components/configuration").Configuration;
+beforeAll(async () => {
+  ({ AppShell } = await import("@/components/shell/app-shell"));
+  ({ Configuration } = await import("@/components/configuration"));
+}, IMPORT_BUDGET_MS);
+
 async function draw(search: string): Promise<string> {
   nav.search = search;
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-  const { AppShell } = await import("@/components/shell/app-shell");
-  const { Configuration } = await import("@/components/configuration");
   return renderToString(createElement(AppShell, null, createElement(Configuration)));
 }
 

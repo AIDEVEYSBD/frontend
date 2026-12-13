@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 /* W-approvals-ui-05 (evidence-less and run-less findings marked) and W-approvals-ui-37 (verification state and missing
    checks). CONTRACTS 2.18 amended (RW-21, RW-22), contracts/16 section 11.2, approvals G-approvals-21. */
 
-vi.mock("@/lib/workloads", () => ({ useWorkloadOffers: () => ({ status: "ready", data: [], error: null, refreshing: false, reload() {} }) }));
+vi.mock("@/lib/workloads", async (real) => ({ ...(await real<Record<string, unknown>>()), useWorkloadOffers: () => ({ status: "ready", data: [], error: null, refreshing: false, reload() {} }) }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => "/findings" }));
 vi.mock("@/components/drill", async () => ({ ...(await import("./support")), DrillLink: ({ href, children }: { href: string; children: unknown }) => createElement("a", { href }, children as never), useDrill: () => ({ open() {} }) }));
 

@@ -1,0 +1,45 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/catalogue/models",
+ "status": 201,
+ "body": {
+  "version": 7,
+  "model": {
+   "id": "held-model",
+   "label": "Held model",
+   "kind": "chat",
+   "connection": "default",
+   "tier": "small",
+   "price_in": 1.0,
+   "price_out": 2.0,
+   "price_source": "entered",
+   "price_date": "2026-12-11T08:56:35.872658+00:00",
+   "cleared_for": [
+    "public",
+    "internal",
+    "confidential",
+    "restricted"
+   ],
+   "location": null,
+   "fallbacks": [],
+   "state": "offered",
+   "position": 6,
+   "upstream_name": "held-model",
+   "available_until": null,
+   "data_terms_ref": null,
+   "quota": null,
+   "permitted_use": null,
+   "admission": "pending",
+   "recorded_not_enforced": [
+    "data_terms_ref",
+    "quota",
+    "permitted_use"
+   ],
+   "version": 1,
+   "created_at": "2026-12-11T08:56:35.873883+00:00",
+   "created_by": "admin@example.com",
+   "updated_at": "2026-12-11T08:56:35.873883+00:00",
+   "updated_by": "admin@example.com"
+  }
+ }
+}

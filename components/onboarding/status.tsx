@@ -9,6 +9,7 @@ import { Failure } from "../pending";
 import { PageHeader } from "../section";
 import { useSession } from "@/lib/use-session";
 import { useResource, type Resource } from "@/lib/data/resource";
+import { editHref } from "./resubmit";
 import { bundleActions, bundleProgress, bundleSaysWho, keyLine, progressOf, utc, type BundleRead, type Kind, type ProgressRow, type StepState, type UseCaseRead, type WorkloadRead } from "./logic";
 import {
   approveUseCase,
@@ -70,6 +71,14 @@ export interface View {
   approved: boolean;
   /** The proposer when a key or service proposed it, with the persons behind it (none of them may approve). */
   machine: { key: string; behind: string[] } | null;
+  /** The workload's latest run, the first-call check (RW-81); null: none yet; undefined: its record was not read. */
+  lastRun?: { id: string; at: string; state: string } | null;
+}
+
+/** The first-call check in one line (RW-81: the status page's `last_run`). */
+export function firstCallLine(r: { id: string; at: string; state: string } | null): string {
+  if (!r) return "First call: none yet.";
+  return `First call: ${[r.at ? utc(r.at) : "", r.state].filter(Boolean).join(" · ") || r.id}.`;
 }
 
 type Read = { view: View | null; error: string; notFound: string; reloads: (() => void)[] };
@@ -159,7 +168,8 @@ function useBundleRead(kind: Kind, bundle: string | null, me: string): Read {
   if (isNotFound(b)) return { view: null, error: "", notFound: `There is no onboarding bundle ${bundle}`, reloads: [b.reload] };
   if (!b.data) return { view: null, error: failure(b), notFound: "", reloads: [b.reload] };
   const uc = cases.data?.find((u) => u.id === b.data?.use_case_id) ?? null;
-  return { view: bundleView(kind, b.data, me, approvers(record.data, uc)), error: failure(b), notFound: "", reloads: [b.reload, record.reload, cases.reload] };
+  const view = { ...bundleView(kind, b.data, me, approvers(record.data, uc)), ...(record.data ? { lastRun: record.data.last_run } : {}) };
+  return { view, error: failure(b), notFound: "", reloads: [b.reload, record.reload, cases.reload] };
 }
 
 /** The status read from the workload's record and its use case (no bundle id). Reads nothing unless `on`. */
@@ -171,7 +181,7 @@ function useRecordsRead(kind: Kind, id: string, on: boolean, me: string): Read {
   const error = failure(record) || failure(cases);
   if (!record.data || !cases.data) return { view: null, error, notFound: "", reloads: [record.reload, cases.reload] };
   const uc = cases.data.find((u) => u.workload === id) ?? null;
-  return { view: recordsView(kind, workloadReadOf(record.data), uc, me), error, notFound: "", reloads: [record.reload, cases.reload] };
+  return { view: { ...recordsView(kind, workloadReadOf(record.data), uc, me), lastRun: record.data.last_run }, error, notFound: "", reloads: [record.reload, cases.reload] };
 }
 
 export function OnboardingStatus({ kind, id, bundle }: { kind: Kind; id: string; bundle: string | null }) {
@@ -243,8 +253,10 @@ export function StatusScreen({
   const { action } = state;
   const setAction = (a: ActionState["action"]) => setState(openAction(a));
   const changesOn = (w: Waiting | undefined) => (w?.change ? (readings?.[`${w.change.kind}:${w.change.id}`]?.changes ?? []) : []);
-  /** The latest change request on the item a progress row reports, if any. */
-  const askedOn = (row: ProgressRow) => changesOn(view?.waiting.find((w) => w.key === row.step))[0] ?? null;
+  /** The latest change request on the item a progress row reports, while it is not yet answered by a resubmission (`current`). */
+  const askedOn = (row: ProgressRow) => changesOn(view?.waiting.find((w) => w.key === row.step)).find((c, i) => i === 0 && c.current) ?? null;
+  /** An approver sent it back: the proposer edits the waiting records (the workload, its own use case) in the wizard and resubmits (RW-81). */
+  const sentBack = Boolean(view?.rows.some((r) => askedOn(r)));
 
   const act = async () => {
     if (!action) return;
@@ -293,6 +305,19 @@ export function StatusScreen({
         <p className="text-[12px] text-dim">
           Proposed by the key <Mono className="text-[11px]">{view.machine.key}</Mono>
           {view.machine.behind.length ? `, on behalf of ${view.machine.behind.join(", ")}; none of them may approve it.` : "; it may not approve it."}
+        </p>
+      )}
+      {sentBack && (
+        <p className="flex flex-wrap items-center gap-2 text-[12px] text-dim" data-resubmit>
+          Changes were asked: edit it and resubmit; the approval then binds to the new digest.
+          <Button size="sm" variant="solid" tone="ink" permission="configure" href={editHref(kind, id)}>
+            Edit and resubmit
+          </Button>
+        </p>
+      )}
+      {view && view.lastRun !== undefined && (
+        <p className="text-[12px] text-dim" data-first-call>
+          {firstCallLine(view.lastRun)}
         </p>
       )}
       {view && (

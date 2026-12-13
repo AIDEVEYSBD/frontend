@@ -12,7 +12,7 @@ const OFFERS = [
   { id: "threat_hunt", name: "Threat hunting", kind: "agent", line: "", inputs: [], gates: [] },
   { id: "sbom-scan", name: "SBOM scanner", kind: "application", line: "Reads software bills of materials", inputs: [], gates: [] },
 ];
-vi.mock("@/lib/workloads", () => ({ useWorkloadOffers: () => ({ status: "ready", data: OFFERS, error: null, refreshing: false, reload() {} }) }));
+vi.mock("@/lib/workloads", async (real) => ({ ...(await real<Record<string, unknown>>()), useWorkloadOffers: () => ({ status: "ready", data: OFFERS, error: null, refreshing: false, reload() {} }) }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => "/findings" }));
 vi.mock("@/components/drill", async () => ({ ...(await import("./support")), DrillLink: () => null, useDrill: () => ({ open() {} }) }));
 /** The acceptance page's reads: the records (out of the register's order, plus one of a workload it does not list), and no registered use case to open. */
@@ -25,15 +25,20 @@ vi.mock("@/components/pending", async (real) => ({
   }),
 }));
 
-import { useWorkloadName } from "@/components/finding-marks";
+import { WorkloadOffersProvider, useWorkloadName } from "@/components/finding-marks";
+import { useWorkloadOffers } from "@/lib/workloads";
 import { FindingDetail, panelFor } from "@/components/finding-detail";
 import { FindingsView, workloadOptions } from "@/components/findings";
 import { OutcomesBody } from "@/components/outcomes";
 import { AcceptanceView, inRegisterOrder } from "@/components/acceptance";
 import { html, textOf } from "./support";
 
-function Name({ id }: { id: string }) {
+function Named({ id }: { id: string }) {
   return createElement("span", null, useWorkloadName()(id));
+}
+/** A name drawn inside a page's one read of the register (WorkloadOffersProvider), as the pages hold it. */
+function Name({ id }: { id: string }) {
+  return createElement(WorkloadOffersProvider, { value: useWorkloadOffers() }, createElement(Named, { id }));
 }
 
 describe("a fifth workload from the register", () => {

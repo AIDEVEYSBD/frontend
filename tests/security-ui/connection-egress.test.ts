@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { answer, html, stubFetch, textOf } from "./harness";
-import { EgressSection, proposeWithEgress } from "@/components/model-connections";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ConnectionTermsLine, EgressSection, proposeWithEgress } from "@/components/model-connections";
+import { connectionTermsById, connectionTermsOf, termsLine } from "@/lib/connections";
 import { EMPTY_EGRESS, egressFrom, egressProblem, egressRefusal } from "@/lib/api/security-ui";
 
 /**
@@ -51,7 +54,14 @@ describe("the connection form's egress section", () => {
     const out = html(createElement(EgressSection, { draft, onChange: () => {}, error: "", disabled: false }));
     const labels = [...out.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
     expect(labels).toEqual(["Header 1 name", "Header 1 value", "Firewall refusal statuses", "Firewall refusal text"]);
-    expect(textOf(out)).not.toMatch(/base url|proxy|ca file|ca bundle/i);
+    // The only mention of the deployment's fields is the one line that says the deployment sets them.
+    expect(textOf(out).replace("Base address, proxy and CA bundle are set by the deployment.", "")).not.toMatch(/base url|base address|proxy|ca file|ca bundle/i);
+  });
+
+  it("names the deployment-only fields as set by the deployment (W3-security-ui-A-03)", () => {
+    const out = html(createElement(EgressSection, { draft: EMPTY_EGRESS, onChange: () => {}, error: "", disabled: false }));
+    expect(textOf(out)).toContain("Base address, proxy and CA bundle are set by the deployment.");
+    expect(out).toContain('data-deployment-only="base_url proxy ca_file"');
   });
 
   it("says the pattern is plain text and that 2xx statuses are refused", () => {
@@ -85,5 +95,37 @@ describe("the connection form's egress section", () => {
     const text = textOf(html(createElement(EgressSection, { draft, onChange: () => {}, error: said!, disabled: false })));
     expect(text).toContain(RULE_400.error);
     expect(text).not.toContain("(400 from");
+  });
+});
+
+describe("a connection's attestation and a proposal's warning (W3-security-ui-26)", () => {
+  // Three proposals recorded from the I2 service (fixtures/i2, record_i2.py): every term attested, one term, none.
+  const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, "fixtures", "i2", `${name}.json`), "utf8")) as { request: string; status: number; body: { connection: Record<string, unknown> } };
+  const line = (name: string) => textOf(html(createElement(ConnectionTermsLine, { terms: connectionTermsOf(fx(name).body.connection) })));
+
+  it("every attested term is shown with its value", () => {
+    const f = fx("connection-attested");
+    expect([f.request, f.status]).toEqual(["POST /api/models/connections", 201]);
+    expect(line("connection-attested")).toBe("Attested data terms: DPA-2026-114 · retention: 30 days, then deleted · logging: prompts not logged · training opt-out: opted out");
+  });
+
+  it("not_attested renders, and the attested term keeps its value", () => {
+    expect(line("connection-partial")).toBe("Attested retention: none kept; not attested: data terms, logging, training opt-out");
+    expect(line("connection-bare")).toBe("not attested: data terms, retention, logging, training opt-out");
+  });
+
+  it("a term the answer leaves out reads not stated, never attested", () => {
+    const t = connectionTermsOf({ id: "c", attestation: { retention: "none kept" } });
+    expect(termsLine(t)).toBe("Attested retention: none kept; not stated: data terms, logging, training opt-out");
+  });
+
+  it("a proposal's warning renders beside its terms, and the list reads each row's terms by id", () => {
+    // The recorded proposals carry warning null (the I2 deployment had a second approver); the field as api/catalogue.md names it.
+    const warned = { ...fx("connection-bare").body.connection, warning: "nobody but you can approve this connection now" };
+    const h = html(createElement(ConnectionTermsLine, { terms: connectionTermsOf(warned) }));
+    expect(textOf(h)).toContain("nobody but you can approve this connection now");
+    expect(h).toContain("data-warning");
+    const byId = connectionTermsById(fx("connections").body);
+    expect(Object.keys(byId).length).toBeGreaterThan(0);
   });
 });

@@ -1,0 +1,11 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/authz/apps/sastx/actions",
+ "status": 201,
+ "body": {
+  "name": "finding.triage",
+  "means": "",
+  "version": 1,
+  "retired_at": null
+ }
+}

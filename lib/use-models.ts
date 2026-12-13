@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, getJson } from "@/lib/api/shell";
 
 /**
@@ -22,6 +22,11 @@ export interface OfferedModel {
   price_out?: number | null;
   /** The data classes this model is cleared for; null when the answer does not say (unknown, never "cleared for nothing"). */
   cleared_for?: string[] | null;
+  /**
+   * Why the service will refuse a call to this model now (`GET /api/config` `unusable`, W3-security-ui-29): held until its
+   * admission probe passes, a failed probe, an expired scan. Null when the service says nothing against it.
+   */
+  unusable?: string | null;
 }
 
 export const MODEL_CLASSES: ModelClass[] = ["small", "medium", "large"];
@@ -46,6 +51,7 @@ export function offeredModelsOf(d: unknown): OfferedModels {
       id: String(m.id),
       label: String(m.label || m.id),
       cleared_for: Array.isArray(m.cleared_for) ? m.cleared_for.map(String) : null,
+      unusable: typeof m.unusable === "string" && m.unusable ? m.unusable : null,
     }));
   return {
     models,
@@ -61,10 +67,12 @@ export function offeredModelsOf(d: unknown): OfferedModels {
  * when the person moves to another page) and gives up after MODELS_WAIT_MS with
  * an error naming the address, so a stalled request never leaves a picker loading.
  */
-export function useModels(): OfferedModels & { read: boolean; error: string } {
+export function useModels(): OfferedModels & { read: boolean; error: string; retry: () => void } {
   const [got, setGot] = useState<OfferedModels>({ models: [], defaultModel: "", classDefaults: {} });
   const [read, setRead] = useState(false);
   const [error, setError] = useState("");
+  /** Bumped by `retry()`: each value is one more read (W3-security-ui-14). */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let stop = false;
@@ -93,7 +101,13 @@ export function useModels(): OfferedModels & { read: boolean; error: string } {
       clearTimeout(timer);
       controller.abort();
     };
+  }, [attempt]);
+
+  /** Read again after an error (a stalled or refused read): one new GET, the error cleared while it waits. */
+  const retry = useCallback(() => {
+    setError("");
+    setAttempt((n) => n + 1);
   }, []);
 
-  return { ...got, read, error };
+  return { ...got, read, error, retry };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Mono, Tag } from "../ui";
+import { Button, Mono, Tag, useGate } from "../ui";
 import { Checkbox, Field, Input } from "../forms";
 import { Pick } from "../select";
 import { ReasonField, useReason } from "./editor/reason";
@@ -238,10 +238,10 @@ function AppDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: st
       <div className="flex flex-col gap-3 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" hint="Lower case, digits and dashes." error={bad ? "Starts with a letter; 2 to 63 of a-z, 0-9 and -." : undefined}>
-            <Input value={name} onChange={setName} placeholder="sast" mono />
+            <Input value={name} onChange={setName} placeholder="code-review" mono />
           </Field>
           <Field label="Label">
-            <Input value={label} onChange={setLabel} placeholder="SAST" />
+            <Input value={label} onChange={setLabel} placeholder="Code review" />
           </Field>
         </div>
         <Field label="Workload id" hint="The governed workload this app is, if any.">
@@ -274,13 +274,22 @@ function ActionDialog({ app, onClose, onDone }: { app: App; onClose: () => void;
   );
 }
 
+/** A role's action boxes. Built-in roles are locked; without `iam` every box is read-only, with the reason (QJ-F12, W3-access-ui-17). */
 function ActionChecks({ app, chosen, setChosen, locked }: { app: App; chosen: string[]; setChosen: (v: string[]) => void; locked?: boolean }) {
+  const gate = useGate("iam");
   if (!app.actions?.length) return <span className="text-[12px] text-dim">This app has no actions yet.</span>;
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {app.actions.map((a) => (
-        <Checkbox key={a.name} label={a.name} disabled={locked} checked={chosen.includes(a.name)} onChange={(on) => setChosen(on ? [...chosen, a.name] : chosen.filter((x) => x !== a.name))} />
-      ))}
+    <div className="flex flex-col gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {app.actions.map((a) => (
+          <Checkbox key={a.name} label={a.name} disabled={locked || gate.off} checked={chosen.includes(a.name)} onChange={(on) => setChosen(on ? [...chosen, a.name] : chosen.filter((x) => x !== a.name))} />
+        ))}
+      </div>
+      {!locked && gate.off && (
+        <span className="text-[11.5px] text-faint" data-read-only>
+          {gate.why}
+        </span>
+      )}
     </div>
   );
 }
@@ -311,15 +320,17 @@ function RoleDialog({ app, onClose, onDone }: { app: App; onClose: () => void; o
   );
 }
 
-function RoleActionsDialog({ app, role, onClose, onDone }: { app: App; role: Role; onClose: () => void; onDone: (text: string) => void }) {
+export function RoleActionsDialog({ app, role, onClose, onDone }: { app: App; role: Role; onClose: () => void; onDone: (text: string) => void }) {
   const [chosen, setChosen] = useState<string[]>(role.actions);
   const { busy, problem, send, reason } = useSend(onDone);
+  // Without `iam` the role is read like a built-in one: the boxes say why they are off, and no Save or reason is offered.
+  const gate = useGate("iam");
   return (
     <DrillModal title={`${role.label ?? role.name} on ${app.label ?? app.name}`} subtitle={role.builtIn ? "Built in: its actions are fixed." : undefined} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
         <ActionChecks app={app} chosen={chosen} setChosen={setChosen} locked={role.builtIn} />
         {problem && <Problem message={problem} />}
-        {role.builtIn ? (
+        {role.builtIn || gate.off ? (
           <span className="flex justify-end">
             <Button size="sm" variant="solid" tone="err" onClick={onClose}>
               Close

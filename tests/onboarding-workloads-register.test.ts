@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 import { registerOf, type RegisterRow } from "@/lib/api/onboarding";
 import { FILTERS, filterOf, lastRunCell, placementCell, RegisterView, rowsFor, versionCell } from "@/components/onboarding/register";
 import { approveBar, ApproveCell, workloadChoicesOf } from "@/components/use-cases";
+import { buttons } from "./onboarding/markup";
 
 /** `GET /api/workloads/register` as workloads answers it (api/workloads.md section 2), with a fifth agent onboarded through the wizard. */
 const REGISTER = registerOf({
@@ -107,10 +108,14 @@ describe("the proposer's own use case (W-onboarding-37)", () => {
     expect(approveBar(uc, "second@example.com", true)).toBe("");
     expect(approveBar(uc, "lead@example.com", false)).toBe("");
     const mine = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: approveBar(uc, "lead@example.com", null), onApprove: () => {} }));
-    expect(mine).toMatch(/<button[^>]*disabled=""[^>]*>Approve<\/button>/);
+    // Off for the registrant, with the reason on the button (the shell's aria-disabled form, W-shell-39) and under it.
+    const [own] = buttons(mine);
+    expect(own).toMatchObject({ text: "Approve", off: true });
+    expect(own.reason).toBe("You registered this use case, so someone else approves it");
     expect(mine).toContain("someone else approves it.");
     const theirs = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: approveBar(uc, "second@example.com", null), onApprove: () => {} }));
-    expect(theirs).not.toMatch(/disabled=""/);
+    expect(buttons(theirs)).toMatchObject([{ text: "Approve", off: false }]);
+    expect(theirs).not.toMatch(/disabled=""|aria-disabled="true"/);
   });
 });
 

@@ -1,0 +1,130 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/policy/changes/pc-9c12f913d6fb/approve",
+ "status": 200,
+ "body": {
+  "id": "pc-9c12f913d6fb",
+  "target": {
+   "kind": "application",
+   "id": "app-7b73daa03373"
+  },
+  "state": "applied",
+  "proposed": {
+   "screening_mode": "monitor"
+  },
+  "diff": {
+   "same": false,
+   "target": {
+    "id": "app-7b73daa03373",
+    "kind": "application"
+   },
+   "changes": [
+    {
+     "to": "monitor",
+     "from": null,
+     "added": null,
+     "field": "screening_mode",
+     "label": "whether a screener's verdict blocks or is only recorded",
+     "changed": null,
+     "removed": null
+    }
+   ],
+   "summary": [
+    "whether a screener's verdict blocks or is only recorded: unset to monitor"
+   ]
+  },
+  "reason": "screening review",
+  "effective_at": null,
+  "proposed_by": "Admin <admin@example.com>",
+  "proposed_at": "2026-12-11T08:56:35.799Z",
+  "approved_by": "Second Admin <second.admin@example.com>",
+  "approved_at": "2026-12-11T08:56:35.808Z",
+  "note": "",
+  "rejected_by": "",
+  "rejected_at": null,
+  "reject_reason": "",
+  "applied_at": "2026-12-11T08:56:35.810Z",
+  "applied_by": "Second Admin <second.admin@example.com>",
+  "before": {
+   "budget": null,
+   "models": [
+    "stand-chat",
+    "stand-spare"
+   ],
+   "answers": "text",
+   "data_class": "internal",
+   "system_prompt": "",
+   "rate_per_minute": null,
+   "knowledge_stores": []
+  },
+  "after": {
+   "budget": null,
+   "models": [
+    "stand-chat",
+    "stand-spare"
+   ],
+   "answers": "text",
+   "data_class": "internal",
+   "screening_mode": "monitor",
+   "rate_per_minute": null,
+   "knowledge_stores": []
+  },
+  "applied_diff": {
+   "same": false,
+   "target": {
+    "id": "app-7b73daa03373",
+    "kind": "application"
+   },
+   "changes": [
+    {
+     "to": null,
+     "from": "",
+     "added": null,
+     "field": "system_prompt",
+     "label": "the chatbot's system prompt",
+     "changed": null,
+     "removed": null
+    },
+    {
+     "to": "monitor",
+     "from": null,
+     "added": null,
+     "field": "screening_mode",
+     "label": "whether a screener's verdict blocks or is only recorded",
+     "changed": null,
+     "removed": null
+    }
+   ],
+   "summary": [
+    "the chatbot's system prompt: none to unset",
+    "whether a screener's verdict blocks or is only recorded: unset to monitor"
+   ]
+  },
+  "error": "",
+  "emergency": false,
+  "rollback_of": "",
+  "rolled_back_by": "",
+  "rolled_back_at": null,
+  "audit_id": null,
+  "history": [
+   {
+    "state": "pending",
+    "by": "Admin <admin@example.com>",
+    "at": "2026-12-11T08:56:35.799Z",
+    "note": "screening review"
+   },
+   {
+    "state": "approved",
+    "by": "Second Admin <second.admin@example.com>",
+    "at": "2026-12-11T08:56:35.808Z",
+    "note": ""
+   },
+   {
+    "state": "applied",
+    "by": "Second Admin <second.admin@example.com>",
+    "at": "2026-12-11T08:56:35.810Z",
+    "note": ""
+   }
+  ]
+ }
+}

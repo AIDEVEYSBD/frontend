@@ -13,7 +13,7 @@ import {
   Card,
   EventLine,
   FindingLine,
-  KIND_META,
+  kindMeta,
   KindGlyph,
   OwnerChip,
   RISK_TONE,
@@ -154,7 +154,7 @@ export function OwnerDialog({ identity: i, busy, onSave, onClose }: { identity: 
     else setRefused(why);
   };
   return (
-    <DrillModal title={`${i.owner ? "Change the owner of" : "Assign an owner to"} ${i.name || i.id}`} subtitle={`${KIND_META[i.kind].label} · ${i.id}`} size="md" onClose={() => !saving && onClose()}>
+    <DrillModal title={`${i.owner ? "Change the owner of" : "Assign an owner to"} ${i.name || i.id}`} subtitle={`${kindMeta(i.kind).label} · ${i.id}`} size="md" onClose={() => !saving && onClose()}>
       <form
         className="flex flex-col gap-3 p-4"
         onSubmit={(e) => {
@@ -359,7 +359,7 @@ export function IdentityPage({
                 {/* An agent opens its card in a modal above; any other record's page is a plain link. */}
                 {href && (
                   <DrillLink href={href} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                    Open {i!.kind === "workflow" ? "agent" : i!.kind === "vault_credential" ? "settings" : KIND_META[i!.kind].label.toLowerCase()}
+                    Open {i!.kind === "workflow" ? "agent" : i!.kind === "vault_credential" ? "settings" : kindMeta(i!.kind).label.toLowerCase()}
                   </DrillLink>
                 )}
               </>

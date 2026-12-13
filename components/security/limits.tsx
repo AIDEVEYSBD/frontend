@@ -18,7 +18,7 @@ import { ReadState } from "./area";
  * not rows here: changing them is a reviewed policy change on the workload.
  */
 
-const readLimits = readOr(limitsOf, "GET /api/limits", "a list of limits");
+export const readLimits = readOr(limitsOf, "GET /api/limits", "a list of limits");
 
 export function LimitsPanel() {
   const r = useResource("/api/limits", readLimits);
@@ -89,12 +89,16 @@ export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scop
                 {l.window_type === "per_run" ? "per run" : `${l.window_type} ${l.window}`.trim()}
               </td>
               <td className="tnum px-3 py-2" data-label="Used / limit">
-                <span className={l.standing?.used === null || !l.standing ? "text-faint" : "text-fg"}>{limitFigure(l.metric, l.standing ? l.standing.used : null)}</span>
+                {/* A disabled limit has no standing: it reads "disabled"; a used the service could not count reads "unknown", never 0. */}
+                <span className={l.standing?.used === null || !l.standing ? "text-faint" : "text-fg"} data-used={l.disabled && !l.standing ? "disabled" : l.standing?.used == null ? "unknown" : "counted"}>
+                  {l.disabled && !l.standing ? "disabled" : limitFigure(l.metric, l.standing ? l.standing.used : null)}
+                </span>
                 <span className="text-faint"> / </span>
                 {limitFigure(l.metric, l.amount)}
               </td>
               <td className="px-3 py-2 text-dim" data-label="At the limit">
                 {l.action}
+                {l.code && <Mono className="ml-1.5 text-[10.5px] text-faint">{l.code}</Mono>}
               </td>
               <td className="px-3 py-2 text-right">
                 <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onEdit(l)}>

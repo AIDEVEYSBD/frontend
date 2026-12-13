@@ -1,0 +1,449 @@
+{
+ "about": "Recorded by record_withheld_screens.py (reports/w3-access-ui.md) from observability's routes in its own test harness, as a view-only person (no replay.read). Ids and times vary per run.",
+ "run": "run_eb364621",
+ "health": {
+  "window": {
+   "hours": 24,
+   "from": "2026-12-10T08:46:23.712Z",
+   "to": "2026-12-11T08:46:23.712Z"
+  },
+  "runs": {
+   "ended": {
+    "failed": 1
+   },
+   "failed": 1,
+   "killed": 0,
+   "done": 0,
+   "running_now": 0,
+   "waiting_now": 0,
+   "latest_failures": [
+    {
+     "run": "run_eb364621",
+     "agent": "desk-tag",
+     "error": {
+      "withheld": "needs replay.read"
+     },
+     "at": "2026-12-11T08:46:23.657Z"
+    }
+   ]
+  },
+  "queue": {
+   "queued": 0,
+   "due": 0,
+   "oldest_due_waiting_s": null,
+   "claimed": 0,
+   "lease_lapsed": 0,
+   "failed_in_window": 0,
+   "why_no_wait": "no job is waiting to be taken now"
+  },
+  "workers": {
+   "live": [],
+   "within_s": 30
+  },
+  "model_calls": {
+   "started": 0,
+   "answered": 0,
+   "failed": 0,
+   "refused": 0,
+   "unanswered": 0,
+   "in_runs": {
+    "started": 0,
+    "answered": 0,
+    "failed": 0,
+    "source": "the runs' journals"
+   },
+   "outside_runs": {
+    "answered": 0,
+    "refused": 0,
+    "failed": 0,
+    "withheld": 0,
+    "stopped": 0,
+    "by_door": {
+     "agent": {
+      "answered": 0,
+      "refused": 0,
+      "failed": 0,
+      "withheld": 0,
+      "stopped": 0
+     },
+     "application": {
+      "answered": 0,
+      "refused": 0,
+      "failed": 0,
+      "withheld": 0,
+      "stopped": 0
+     },
+     "platform": {
+      "answered": 0,
+      "refused": 0,
+      "failed": 0,
+      "withheld": 0,
+      "stopped": 0
+     }
+    },
+    "source": "the call records of calls that named no run"
+   },
+   "error_rate": null,
+   "why_no_rate": "no model call finished in the window",
+   "latency": {
+    "p50_ms": null,
+    "p95_ms": null,
+    "max_ms": null,
+    "count": 0,
+    "why": "no model call in the window recorded how long it took"
+   }
+  },
+  "tool_calls": {
+   "called": 1,
+   "returned": 0,
+   "refused": 1,
+   "failed": 0,
+   "open": 0,
+   "error_rate": null,
+   "why_no_rate": "no tool call finished in the window",
+   "latency": {
+    "p50_ms": null,
+    "p95_ms": null,
+    "max_ms": null,
+    "count": 0,
+    "why": "no tool result in the window recorded how long it took"
+   }
+  },
+  "controls": {
+   "breakers_open": [],
+   "agents_held": [],
+   "lockdown": null
+  },
+  "alerts": {
+   "items": [
+    {
+     "id": "run:run_eb364621",
+     "kind": "run",
+     "severity": 5,
+     "title": "Run of desk-tag failed",
+     "detail": {
+      "withheld": "needs replay.read"
+     },
+     "agent": "desk-tag",
+     "run": "run_eb364621",
+     "job": "",
+     "since": "2026-12-11T08:46:23.657Z",
+     "age_s": 0.067,
+     "rank": 5.0,
+     "deadline": null,
+     "holds": "",
+     "action": {
+      "method": "",
+      "path": "/runs?id=run_eb364621",
+      "body": null,
+      "says": "Open the run to read why it failed; it leaves this list 24 hours after it ended"
+     },
+     "agents": [
+      "desk-tag"
+     ],
+     "runs": [
+      "run_eb364621"
+     ],
+     "data": null
+    }
+   ],
+   "count": 1,
+   "how": "rank = severity + min(age in hours, 48) / 49: higher severity first, then the older row; each item carries the action that clears it",
+   "truncated": false,
+   "not_built": [],
+   "scoped": false,
+   "source": "the attention queue, which the Control room lists"
+  },
+  "dependencies": {
+   "checked": false,
+   "why": "each port is checked only when asked for (dependencies=1): the model endpoint and embeddings checks each make a real model call"
+  },
+  "telemetry": {
+   "traces": {
+    "destination": "http://127.0.0.1:8565/v1/traces",
+    "configured": true,
+    "protocol": "OTLP/HTTP JSON",
+    "sent": "on request, one run tree at a time",
+    "dropped": null,
+    "last_error": null
+   },
+   "logs": {
+    "destination": "",
+    "configured": false,
+    "reason": "EXPORT_SINKS is none: the audit trail is not forwarded"
+   },
+   "forwarding": {
+    "sinks": [],
+    "sink_error": null,
+    "streams": [
+     {
+      "stream": "audit",
+      "available": true,
+      "reason": null,
+      "order": "id",
+      "cursors": []
+     },
+     {
+      "stream": "detection",
+      "available": true,
+      "reason": null,
+      "order": "transaction",
+      "cursors": []
+     },
+     {
+      "stream": "alert",
+      "available": true,
+      "reason": null,
+      "order": "transaction",
+      "cursors": []
+     },
+     {
+      "stream": "authz_denied",
+      "available": true,
+      "reason": null,
+      "order": "transaction",
+      "cursors": []
+     },
+     {
+      "stream": "approval",
+      "available": true,
+      "reason": null,
+      "order": "transaction",
+      "cursors": []
+     },
+     {
+      "stream": "access",
+      "available": true,
+      "reason": null,
+      "order": "id, rows older than 60 s",
+      "cursors": []
+     }
+    ],
+    "heads": {
+     "every_s": 300,
+     "last_at": null,
+     "errors": {}
+    },
+    "traces": {
+     "exporter": "none",
+     "endpoint": null,
+     "dropped": null,
+     "last_error": null
+    },
+    "logs": {
+     "exporter": "none",
+     "dropped": null
+    },
+    "deployment": null,
+    "not_shown": "what a collector or a SIEM does with what is sent is outside this service"
+   },
+   "service_name": "agentfactory",
+   "not_shown": "what a collector or a security monitoring system does with what is sent is outside this service"
+  }
+ },
+ "evidence": {
+  "scoped": false,
+  "pack": {
+   "control": "AF-AC-01",
+   "framework": null,
+   "agent": "desk-tag",
+   "from": "2026-12-11T07:46:23.746Z",
+   "to": "2026-12-11T08:47:23.746Z",
+   "generated_at": "2026-12-11T08:46:23.794Z",
+   "generated_by": "vw-tag@example.com",
+   "keys": [
+    "capability"
+   ],
+   "ref": "control=AF-AC-01;framework=;from=2026-12-11T07:46:23.746Z;to=2026-12-11T08:47:23.746Z;agent=desk-tag"
+  },
+  "controls": [
+   {
+    "id": "AF-AC-01",
+    "family": "AC",
+    "title": "Capability restriction",
+    "statement": "An agent shall invoke only the tools explicitly granted to the step invoking them. A tool that has not been granted shall not be reachable by any path.",
+    "journal": "capability",
+    "evidence": "journal entries naming 'capability', its id or an alias"
+   }
+  ],
+  "firings": [
+   {
+    "source": "journal",
+    "run": "run_eb364621",
+    "agent": "desk-tag",
+    "entry": "run_eb364621#3",
+    "detection": null,
+    "at": "2026-12-11T08:46:23.660Z",
+    "key": "capability",
+    "label": "capability",
+    "control_ids": [
+     "AF-AC-01"
+    ],
+    "family": null,
+    "kind": "denied",
+    "node": "act",
+    "tool": "crm.lookup",
+    "title": "denied",
+    "detail": {
+     "withheld": "needs replay.read"
+    }
+   },
+   {
+    "source": "detection",
+    "run": null,
+    "agent": "desk-tag",
+    "entry": null,
+    "detection": "det:1",
+    "at": "2026-12-11T08:46:23.662Z",
+    "key": "capability",
+    "label": "capability",
+    "control_ids": [
+     "AF-AC-01"
+    ],
+    "family": "tool_policy",
+    "kind": "detection",
+    "node": "prompt",
+    "tool": "",
+    "title": "tool_policy: capability refused at prompt",
+    "detail": {
+     "withheld": "needs replay.read"
+    }
+   }
+  ],
+  "decisions": [
+   {
+    "run": "run_eb364621",
+    "agent": "desk-tag",
+    "gate": "run_eb364621#9",
+    "node": "gate",
+    "approved": true,
+    "aborted": false,
+    "by": "aud@example.com",
+    "at": "2026-12-11T08:46:23.657272+00:00",
+    "note": {
+     "withheld": "needs replay.read"
+    },
+    "shape": "",
+    "via": "",
+    "controls": [
+     "capability"
+    ],
+    "control_ids": [
+     "AF-AC-01"
+    ],
+    "digest": "",
+    "digest_holds": false,
+    "chained": false,
+    "entry": "",
+    "disagrees": []
+   }
+  ],
+  "policy": {
+   "versions": [
+    {
+     "agent": "desk-tag",
+     "version": null,
+     "digest": "sha256:bef67b2785c94066ae22a84da13e4b5c4b1d735069b8877cf3104c9d7809e19f",
+     "saved_at": "",
+     "saved_by": "",
+     "deployed": false,
+     "draft": true
+    }
+   ],
+   "platform": [
+    {
+     "control": "AF-AC-01",
+     "state": null,
+     "why": "no workload is on any path of this control now (tool calls, native runs, tool calls, attached agents), so nothing shows it carried out"
+    }
+   ],
+   "platform_as_of": "read now, when the pack was built; how enforcement stood during the period is not recorded",
+   "changes": [],
+   "deployments": [],
+   "truncated": false
+  },
+  "identities": [
+   {
+    "identity": "aud@example.com",
+    "acted_as": [
+     "answered gates (1)"
+    ],
+    "count": 1
+   },
+   {
+    "identity": "vw-tag",
+    "acted_as": [
+     "started runs (1)"
+    ],
+    "count": 1
+   }
+  ],
+  "runs": [
+   {
+    "id": "run_eb364621",
+    "agent": "desk-tag",
+    "version": null,
+    "state": "failed",
+    "started_at": "2026-12-11T08:46:23.657Z",
+    "finished_at": "2026-12-11T08:46:23.657Z",
+    "spec_digest": "sha256:bef67b2785c94066ae22a84da13e4b5c4b1d735069b8877cf3104c9d7809e19f",
+    "chain": "ok",
+    "valid": true,
+    "broken_at": null,
+    "anchor": "5c96d8fdef11811a8b7ec06a38ae630255f75e9c1ef73bf6eb4302c947cd9de8",
+    "anchored": false,
+    "reason": "every one of the 3 entries hashes to the next from the run's genesis, and the run's row holds the last hash and the count",
+    "owner": "vw-tag",
+    "owner_kind": "person"
+   }
+  ],
+  "chain": {
+   "status": "ok",
+   "runs": 1,
+   "counts": {
+    "ok": 1,
+    "broken": 0
+   },
+   "broken": [],
+   "reason": ""
+  },
+  "counts": {
+   "controls": 1,
+   "firings": 2,
+   "decisions": 1,
+   "runs": 1,
+   "versions": 1,
+   "identities": 2,
+   "by_key": {
+    "capability": 2
+   },
+   "policy_changes": 0,
+   "deployments": 0,
+   "audit": null,
+   "calls": null
+  },
+  "audit": null,
+  "calls": null,
+  "not_included": [
+   {
+    "what": "content",
+    "why": "firings' detail, journal entries' titles, gate notes, call verdicts' reasons and the cited runs' journals need the replay.read permission; each run's chain was checked by the service (runs/<run>/verification.json)"
+   },
+   {
+    "what": "audit",
+    "why": "reading the audit trail needs the audit.read permission"
+   },
+   {
+    "what": "calls",
+    "why": "model-call records are read with the audit.read permission"
+   }
+  ],
+  "signature": {
+   "signed": false,
+   "why": "only the zip download is signed"
+  },
+  "outside_a_run": [],
+  "truncated": false,
+  "not_built": {}
+ }
+}

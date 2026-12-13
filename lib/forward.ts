@@ -1,6 +1,6 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate, type Gunzip } from "node:zlib";
 
 /**
@@ -21,7 +21,11 @@ import { createBrotliDecompress, createGunzip, createInflate, type Gunzip } from
  *   the encoded bytes on would hand the browser compressed bytes labelled as JSON. An encoding the console cannot
  *   decode is answered 502 with the encoding's name, and so is a body that is not in the encoding its label names:
  *   the answer is passed on only once its first bytes decode (a later fault can only cut the transfer short, which
- *   the browser sees as incomplete).
+ *   the browser sees as incomplete). An encoded answer whose body is empty (`content-length: 0`, or a chunked answer
+ *   that ends before its first byte) is passed on as the empty answer it is: there is nothing to decode.
+ * - A request body is streamed upstream as it arrives and counted on the way. When `maxBodyBytes` is given and the body
+ *   passes it, the upstream request is torn down before its end is sent (no closing chunk, or fewer bytes than its
+ *   Content-Length), so the service never reads a cut body as whole, and the browser is answered 413 with the sentence.
  *
  * Imports nothing but Node, so a test can run it in a child process started with NODE_EXTRA_CA_CERTS.
  */
@@ -118,6 +122,23 @@ function decodedBody(res: IncomingMessage, encodings: string[]): Readable {
   return stream;
 }
 
+/** Raised inside the body counter when a request body passes `maxBodyBytes`; carries the sentence the browser reads. */
+class BodyTooLarge extends Error {
+  readonly code = "BODY_TOO_LARGE";
+}
+
+/** A pass-through that counts the request body and fails once it passes `limit` bytes (never, when `limit` is undefined). */
+function bodyCounter(limit: number | undefined, sentence: string): Transform {
+  let sent = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      sent += chunk.length;
+      if (limit !== undefined && sent > limit) done(new BodyTooLarge(sentence));
+      else done(null, chunk);
+    },
+  });
+}
+
 const json = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -125,9 +146,10 @@ const json = (status: number, error: string) =>
  * Forward one request to `origin` + `pathAndQuery`. Resolves with the service's answer, streamed; with 502 and a plain
  * sentence when the service could not be reached or answered in an encoding the console cannot decode. The browser
  * leaving (`signal`) cancels the upstream request. `publicOrigin` is the console's own address (PUBLIC_ORIGIN), on
- * which a relative redirect is made absolute.
+ * which a relative redirect is made absolute. `maxBodyBytes` is the most request body forwarded: a longer body tears the
+ * upstream request down unfinished and is answered 413 with `tooLarge` (see the module note).
  */
-export function forward(origin: string, pathAndQuery: string, init: { method: string; headers: Headers; body: ReadableStream<Uint8Array> | null; signal?: AbortSignal; publicOrigin: string }): Promise<Response> {
+export function forward(origin: string, pathAndQuery: string, init: { method: string; headers: Headers; body: ReadableStream<Uint8Array> | null; signal?: AbortSignal; publicOrigin: string; maxBodyBytes?: number; tooLarge?: string }): Promise<Response> {
   let target: URL;
   try {
     target = new URL(`${origin}${pathAndQuery}`);
@@ -151,11 +173,20 @@ export function forward(origin: string, pathAndQuery: string, init: { method: st
       const answer = (body: Readable | null) =>
         resolve(new Response(body ? (Readable.toWeb(body) as ReadableStream<Uint8Array>) : null, { status, statusText: res.statusMessage, headers: answerHeaders(res, init.publicOrigin, encodings.length > 0) }));
       if (!encodings.length) return answer(bodyless ? null : res);
+      // An empty body has nothing to decode: the answer goes on empty, without the encoding label or the length.
+      if (res.headers["content-length"] === "0") {
+        res.resume();
+        return answer(null);
+      }
       // Hold the answer until its first bytes decode (or it ends empty): a body that is not in the encoding its label
       // names is a 502 with a sentence, never a connection closed with nothing said.
+      let received = 0;
+      res.on("data", (chunk: Buffer) => (received += chunk.length));
       const decoded = decodedBody(res, encodings);
       const early = (e: Error) => {
         decoded.off("readable", ready);
+        // A chunked answer that ended before its first byte is the empty answer, not a decoding fault.
+        if (received === 0 && res.readableEnded) return answer(null);
         res.destroy();
         resolve(json(502, `The service at BACKEND_ORIGIN labelled its answer ${encodings.join(", ")}, but the body could not be decoded (${String((e as { code?: unknown }).code ?? e.message)}).`));
       };
@@ -170,10 +201,16 @@ export function forward(origin: string, pathAndQuery: string, init: { method: st
     upstream.on("error", (e) => {
       if (settled) return;
       settled = true;
-      resolve(json(502, unreachableSentence(e)));
+      resolve(e instanceof BodyTooLarge ? json(413, e.message) : json(502, unreachableSentence(e)));
     });
     init.signal?.addEventListener("abort", () => upstream.destroy(), { once: true });
-    if (init.body && init.method !== "GET" && init.method !== "HEAD") Readable.fromWeb(init.body as Parameters<typeof Readable.fromWeb>[0]).pipe(upstream);
-    else upstream.end();
+    if (init.body && init.method !== "GET" && init.method !== "HEAD") {
+      const source = Readable.fromWeb(init.body as Parameters<typeof Readable.fromWeb>[0]);
+      const counted = bodyCounter(init.maxBodyBytes, init.tooLarge ?? "the request body is larger than this console forwards");
+      // Either side failing tears the upstream request down unfinished: the service sees a broken request, never a whole one.
+      source.on("error", (e) => upstream.destroy(e));
+      counted.on("error", (e) => upstream.destroy(e));
+      source.pipe(counted).pipe(upstream);
+    } else upstream.end();
   });
 }

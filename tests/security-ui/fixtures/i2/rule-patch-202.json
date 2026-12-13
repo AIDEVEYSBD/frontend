@@ -1,0 +1,95 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "PATCH /api/catalogue/rules/rule-361ed9e655a0",
+ "status": 202,
+ "body": {
+  "change": {
+   "id": "pc-913397254c53",
+   "target": {
+    "kind": "catalogue_route",
+    "id": "rule-361ed9e655a0"
+   },
+   "state": "pending",
+   "proposed": {
+    "ref": "rule-361ed9e655a0",
+    "door": "edit_rule",
+    "sent": {
+     "model": "stand-spare"
+    }
+   },
+   "diff": {
+    "same": false,
+    "target": {
+     "id": "rule-361ed9e655a0",
+     "kind": "catalogue_route"
+    },
+    "changes": [
+     {
+      "to": "edit_rule",
+      "from": null,
+      "added": null,
+      "field": "door",
+      "label": "the catalogue write",
+      "changed": null,
+      "removed": null
+     },
+     {
+      "to": "rule-361ed9e655a0",
+      "from": null,
+      "added": null,
+      "field": "ref",
+      "label": "what it changes",
+      "changed": null,
+      "removed": null
+     },
+     {
+      "to": {
+       "model": "stand-spare"
+      },
+      "from": null,
+      "added": null,
+      "field": "sent",
+      "label": "what was sent",
+      "changed": null,
+      "removed": null
+     }
+    ],
+    "summary": [
+     "the catalogue write: unset to edit_rule",
+     "what it changes: unset to rule-361ed9e655a0",
+     "what was sent: unset to {\"model\": \"stand-spare\"}"
+    ]
+   },
+   "reason": "change the routing rule rule-361ed9e655a0",
+   "effective_at": null,
+   "proposed_by": "Admin <admin@example.com>",
+   "proposed_at": "2026-12-11T08:56:55.551Z",
+   "approved_by": "",
+   "approved_at": null,
+   "note": "",
+   "rejected_by": "",
+   "rejected_at": null,
+   "reject_reason": "",
+   "applied_at": null,
+   "applied_by": "",
+   "before": null,
+   "after": null,
+   "applied_diff": null,
+   "error": "",
+   "emergency": false,
+   "rollback_of": "",
+   "rolled_back_by": "",
+   "rolled_back_at": null,
+   "audit_id": null,
+   "history": [
+    {
+     "state": "pending",
+     "by": "Admin <admin@example.com>",
+     "at": "2026-12-11T08:56:55.551Z",
+     "note": "change the routing rule rule-361ed9e655a0"
+    }
+   ]
+  },
+  "summary": "change the routing rule rule-361ed9e655a0"
+ }
+}

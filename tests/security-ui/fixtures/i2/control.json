@@ -1,0 +1,2060 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/control",
+ "status": 200,
+ "body": {
+  "posture": {
+   "agents": 2,
+   "by_kind": {
+    "native": 0,
+    "agent": 1,
+    "application": 1
+   },
+   "applications": 1,
+   "grants": 1,
+   "byRisk": {
+    "read": 0,
+    "write": 1,
+    "risky": 0,
+    "destructive": 0
+   },
+   "sinks": 0,
+   "gatedSinks": 0,
+   "conditionalSinks": 0,
+   "ungated": [],
+   "unregistered": [],
+   "undeclared": [],
+   "not_judged": [
+    {
+     "workload": "app-a02b4435935a",
+     "kind": "application",
+     "why": "an application calls models through the gateway and is granted no tools here"
+    }
+   ],
+   "basis": "Each agent that is not retired, read from its deployed version (its latest when none is deployed); each attached agent from the definition its runs are created with (its approved policy); applications are counted and grant no tools. A grant's risk is the stricter of the tool's registered risk and the one the definition declares; a call at or above the platform floor (destructive) always waits for a platform admin, and below it a call waits when a gate of the definition applies to its step and risk. A gate with a condition holds a call only when its condition is true, so it is counted as conditional."
+  },
+  "peers": [],
+  "finops": {
+   "billing": null,
+   "budget": null,
+   "period": null,
+   "budgetState": null,
+   "spend7d": null,
+   "unpriced7d": 1
+  },
+  "ledger": {
+   "entries": 1,
+   "runs": 1,
+   "lastWrite": "2026-12-11T08:56:35.583Z"
+  },
+  "totals": {
+   "deployed": 2,
+   "registered": 2,
+   "byKind": {
+    "native": 0,
+    "agent": 1,
+    "application": 1
+   },
+   "active": 1,
+   "pending": 0,
+   "pausedAtBudget": 0,
+   "askedWaiting": 0
+  },
+  "windows": {
+   "24h": {
+    "totals": {
+     "runs": 1,
+     "cost": null,
+     "unpricedCalls": 1,
+     "tokens": 150,
+     "denials": 0,
+     "kills": 0,
+     "avgMs": null,
+     "gatesAnswered": 0
+    },
+    "days": [
+     {
+      "day": "2026-11-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-11",
+      "runs": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": [
+       "desk-agent-2026-12-11T08-56-35-6bofyh"
+      ]
+     }
+    ],
+    "models": [
+     {
+      "model": "stand-other",
+      "tokens": 150,
+      "in": 100,
+      "out": 50,
+      "cost": null,
+      "unpricedCalls": 1,
+      "runs": 0
+     }
+    ],
+    "latency": null
+   },
+   "7d": {
+    "totals": {
+     "runs": 1,
+     "cost": null,
+     "unpricedCalls": 1,
+     "tokens": 150,
+     "denials": 0,
+     "kills": 0,
+     "avgMs": null,
+     "gatesAnswered": 0
+    },
+    "days": [
+     {
+      "day": "2026-11-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-11",
+      "runs": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": [
+       "desk-agent-2026-12-11T08-56-35-6bofyh"
+      ]
+     }
+    ],
+    "models": [
+     {
+      "model": "stand-other",
+      "tokens": 150,
+      "in": 100,
+      "out": 50,
+      "cost": null,
+      "unpricedCalls": 1,
+      "runs": 0
+     }
+    ],
+    "latency": null
+   },
+   "30d": {
+    "totals": {
+     "runs": 1,
+     "cost": null,
+     "unpricedCalls": 1,
+     "tokens": 150,
+     "denials": 0,
+     "kills": 0,
+     "avgMs": null,
+     "gatesAnswered": 0
+    },
+    "days": [
+     {
+      "day": "2026-11-12",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-13",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-14",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-15",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-16",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-17",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-18",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-19",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-20",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-21",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-22",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-23",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-24",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-25",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-26",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-27",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-11",
+      "runs": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": [
+       "desk-agent-2026-12-11T08-56-35-6bofyh"
+      ]
+     }
+    ],
+    "models": [
+     {
+      "model": "stand-other",
+      "tokens": 150,
+      "in": 100,
+      "out": 50,
+      "cost": null,
+      "unpricedCalls": 1,
+      "runs": 0
+     }
+    ],
+    "latency": null
+   },
+   "90d": {
+    "totals": {
+     "runs": 1,
+     "cost": null,
+     "unpricedCalls": 1,
+     "tokens": 150,
+     "denials": 0,
+     "kills": 0,
+     "avgMs": null,
+     "gatesAnswered": 0
+    },
+    "days": [
+     {
+      "day": "2026-09-13",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-14",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-15",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-16",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-17",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-18",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-19",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-20",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-21",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-22",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-23",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-24",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-25",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-26",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-27",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-09-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-11",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-12",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-13",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-14",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-15",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-16",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-17",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-18",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-19",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-20",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-21",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-22",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-23",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-24",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-25",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-26",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-27",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-10-31",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-11",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-12",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-13",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-14",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-15",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-16",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-17",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-18",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-19",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-20",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-21",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-22",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-23",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-24",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-25",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-26",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-27",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-11",
+      "runs": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": [
+       "desk-agent-2026-12-11T08-56-35-6bofyh"
+      ]
+     }
+    ],
+    "models": [
+     {
+      "model": "stand-other",
+      "tokens": 150,
+      "in": 100,
+      "out": 50,
+      "cost": null,
+      "unpricedCalls": 1,
+      "runs": 0
+     }
+    ],
+    "latency": null
+   },
+   "all": {
+    "totals": {
+     "runs": 1,
+     "cost": null,
+     "unpricedCalls": 1,
+     "tokens": 150,
+     "denials": 0,
+     "kills": 0,
+     "avgMs": null,
+     "gatesAnswered": 0
+    },
+    "days": [
+     {
+      "day": "2026-11-28",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-29",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-11-30",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-01",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-02",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-03",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-04",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-05",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-06",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-07",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-08",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-09",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-10",
+      "runs": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": []
+     },
+     {
+      "day": "2026-12-11",
+      "runs": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "denials": 0,
+      "kills": 0,
+      "avgMs": null,
+      "ids": [
+       "desk-agent-2026-12-11T08-56-35-6bofyh"
+      ]
+     }
+    ],
+    "models": [
+     {
+      "model": "stand-other",
+      "tokens": 150,
+      "in": 100,
+      "out": 50,
+      "cost": null,
+      "unpricedCalls": 1,
+      "runs": 0
+     }
+    ],
+    "latency": null
+   }
+  },
+  "agents": [],
+  "workloads": [
+   {
+    "id": "app-a02b4435935a",
+    "kind": "application",
+    "name": "Claims desk",
+    "state": "approved",
+    "team": "Security team",
+    "deployed": true,
+    "approved_at": "2026-12-11T08:56:35.510Z",
+    "active": 0,
+    "pending": 0,
+    "askedWaiting": 0,
+    "runsTotal": 0,
+    "byWindow": {
+     "24h": {
+      "runs": 0,
+      "calls": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "tokens": 150,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "7d": {
+      "runs": 0,
+      "calls": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "tokens": 150,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "30d": {
+      "runs": 0,
+      "calls": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "tokens": 150,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "90d": {
+      "runs": 0,
+      "calls": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "tokens": 150,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "all": {
+      "runs": 0,
+      "calls": 1,
+      "cost": null,
+      "unpricedCalls": 1,
+      "tokens": 150,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     }
+    }
+   },
+   {
+    "id": "desk-agent",
+    "kind": "agent",
+    "name": "Desk Agent",
+    "state": "approved",
+    "team": "Security team",
+    "deployed": true,
+    "approved_at": "2026-12-11T08:56:35.471Z",
+    "active": 1,
+    "pending": 0,
+    "askedWaiting": 0,
+    "runsTotal": 1,
+    "byWindow": {
+     "24h": {
+      "runs": 1,
+      "calls": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "tokens": 0,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "7d": {
+      "runs": 1,
+      "calls": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "tokens": 0,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "30d": {
+      "runs": 1,
+      "calls": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "tokens": 0,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "90d": {
+      "runs": 1,
+      "calls": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "tokens": 0,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     },
+     "all": {
+      "runs": 1,
+      "calls": 0,
+      "cost": 0.0,
+      "unpricedCalls": 0,
+      "tokens": 0,
+      "denials": 0,
+      "kills": 0,
+      "findings": {
+       "total": 0,
+       "by_family": {}
+      },
+      "gatesAsked": 0
+     }
+    }
+   }
+  ],
+  "live": [
+   {
+    "id": "desk-agent-2026-12-11T08-56-35-6bofyh",
+    "system": "desk-agent",
+    "startedAt": "2026-12-11T08:56:35.582Z",
+    "state": "running",
+    "source": "sdk"
+   }
+  ],
+  "runs": [
+   {
+    "id": "desk-agent-2026-12-11T08-56-35-6bofyh",
+    "system": "desk-agent",
+    "state": "running",
+    "at": "2026-12-11T08:56:35.582Z",
+    "ms": 0,
+    "entries": 1,
+    "cost": 0.0,
+    "priced": 0.0,
+    "unpricedCalls": 0,
+    "tokens": {
+     "in": 0,
+     "out": 0
+    },
+    "models": [],
+    "suspendedAt": "",
+    "denials": 0,
+    "modelCalls": 0,
+    "toolCalls": 0,
+    "artifacts": 0,
+    "artifactNames": [],
+    "byModel": [],
+    "source": "sdk",
+    "shadow": false
+   }
+  ],
+  "runsTotal": 1,
+  "shadowTotal": 0,
+  "store": "Postgres: the run journals, the gateways' completions, the service's own model calls, the agents' definitions, the peer registry, the evaluations and the audit trail",
+  "costBasis": "the cost recorded with each model call, at the price configured for its model when the call was made; a call on a model with no price set has no cost and is counted apart, never as $0",
+  "basis": "Counted now from this service's records. Runs are cut by when each was asked for and counted in the state each has now; spend by when each model call was made (the runs' journals, the gateways' completions and the service's own calls), a call on a model with no price set counted apart as unpriced and never as $0; refusals, gates, tool calls and control firings by the time of their journal entry. Latency is each ended run's own clock, as nearest-rank percentiles. A canary's shadow runs are left out of the run counts, refusals and latency and counted apart; their model calls were paid for and are in the spend.",
+  "not_built": {
+   "billing": "reading a cloud bill is not built: the only spend figure is what the model calls recorded"
+  },
+  "not_included": [
+   {
+    "what": "in each run's own cost and its cost and token budget: the re-ranking calls its retrieval.search made",
+    "why": "they are recorded and counted in these totals, for the run's owner, agent and use case, but a tool's model calls are not added to the run that made them"
+   },
+   {
+    "what": "embedding calls knowledge makes straight to the embedding interface to index passages and embed search questions",
+    "why": "they do not pass through the pipeline, so no record holds them; the model gateway's embedding calls and the service's own (invoke.service.embed) are counted with the tokens the endpoint reported"
+   },
+   {
+    "what": "the calls health checks make: the smallest chat call that checks an endpoint which lists no models, and the embedding call that checks embeddings (preflight, the ports, the model catalogue)",
+    "why": "a check's call is not recorded as spend; each is one short call made when a person or preflight asks for the check"
+   }
+  ],
+  "scoped": false,
+  "at": "2026-12-11T08:56:35.588Z"
+ },
+ "note": "application approve answered 200; its chat call on stand-other (no price set) answered 200"
+}

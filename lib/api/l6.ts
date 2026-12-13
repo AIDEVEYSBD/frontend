@@ -160,6 +160,11 @@ export type ServerExtras = {
   credentials_waiting: boolean;
   /** Who approved sending its credentials to its address, and when; null when it has no headers or they still wait. */
   credentials_approval: { by: string; at: string } | null;
+  /**
+   * The digest of what the registration says (address, headers, credentials) as the approver reviews it (api/tools.md
+   * §2); an approval sends it back so a server saved again in between is refused 409 `changed`. "" when the view has none.
+   */
+  registration_digest: string;
 };
 
 /** A server row as the console holds it: the registry's fields and the additions. */
@@ -297,6 +302,7 @@ export function serverOf(v: unknown): RegisteredServer {
     credentials: strs(s.credentials),
     credentials_waiting: s.credentials_waiting === true,
     credentials_approval: isObj(s.credentials_approval) ? { by: str(obj(s.credentials_approval).by), at: str(obj(s.credentials_approval).at) } : null,
+    registration_digest: str(s.registration_digest),
   };
 }
 
@@ -475,7 +481,13 @@ export async function addServer(body: NewServer): Promise<RegisteredServer> {
  * What a platform admin sends with an approval: each pinned tool's risk, the read tools marked as sending data outside (left out when none
  * is: the approval then marks none), and the most sensitive class of data the server may be sent.
  */
-export type ApproveBody = { risks: Record<string, string>; outbound?: string[]; max_data_class?: string };
+/**
+ * What an approval sends (lib/mcp-registry.ts `boundApprovalBody` builds it): the decision (risks, outbound hosts, the
+ * data class) for the list approval, and the digests of what was reviewed, `registration_digest` and the pin's
+ * `digest`. The credentials approval carries only `registration_digest`. Every field is optional: SAST and Pentest call
+ * the same door with none of the digests.
+ */
+export type ApproveBody = { risks?: Record<string, string>; outbound?: string[]; max_data_class?: string; registration_digest?: string; digest?: string };
 
 /**
  * `POST /api/mcp/{id}/approve`: the pin is approved with the risks the

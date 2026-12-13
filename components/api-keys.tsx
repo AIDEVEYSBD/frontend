@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag, TableScroll } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
 import { Pick } from "./select";
@@ -8,7 +8,8 @@ import { Dialog } from "./overlays";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
 import { DrillModal } from "./drill";
-import { listAgents, listKeys, mintKey, readUsers, revokeKey, type KeyList, type KeyRow, type MintedKey } from "@/lib/api/l2";
+import { listKeys, mintKey, revokeKey, type KeyList, type KeyRow, type MintedKey } from "@/lib/api/l2";
+import { readAgents, readDoor, unavailableText, type Read } from "@/lib/api/access-ui";
 
 /**
  * API keys: how an agent or a script calls the platform without a person at
@@ -37,13 +38,54 @@ import { listAgents, listKeys, mintKey, readUsers, revokeKey, type KeyList, type
 type Permission = { permission: string; means: string };
 const DEFAULT_PERMISSIONS = ["view", "run"];
 
+/** `GET /api/iam/users` (permission identity): only the permissions a key may be minted with are read here. */
+const readKeyPermissions = (): Promise<Read<Permission[]>> =>
+  readDoor("/api/iam/users", "/api/iam/users", (b) => {
+    const v = (b ?? {}) as { permissions?: unknown };
+    if (!Array.isArray(v.permissions)) throw new Error("no permissions list");
+    return v.permissions as Permission[];
+  });
+
+/**
+ * The mint dialog's two pickers ("Acts as" and the permissions), read when the dialog first opens and never on mount, so
+ * the list alone costs one request and a view-only person meets no refusal before asking to mint (W3-access-ui-16). A read
+ * that failed is asked again at the next opening; a not-available one (the agents door after I-05) is kept.
+ */
+export function useMintPickers(open: boolean): { agents: Read<{ id: string; name: string }[]> | null; permissions: Read<Permission[]> | null } {
+  const [agents, setAgents] = useState<Read<{ id: string; name: string }[]> | null>(null);
+  const [permissions, setPermissions] = useState<Read<Permission[]> | null>(null);
+  const asked = useRef({ agents: false, permissions: false });
+  useEffect(() => {
+    if (!open) return;
+    if (!asked.current.agents) {
+      asked.current.agents = true;
+      void readAgents().then((r) => {
+        if (r.state === "error") asked.current.agents = false;
+        setAgents(r.state === "ok" ? { state: "ok", data: r.data.map((a) => ({ id: a.id, name: a.name || a.id })) } : r);
+      });
+    }
+    if (!asked.current.permissions) {
+      asked.current.permissions = true;
+      void readKeyPermissions().then((r) => {
+        if (r.state === "error") asked.current.permissions = false;
+        setPermissions(r);
+      });
+    }
+  }, [open]);
+  return { agents, permissions };
+}
+
+/** The "Acts as" hint: why the pick is off (not available, or the read failed), that none is saved, or what binding does. */
+export function actsAsHint(read: Read<{ id: string; name: string }[]> | null): string {
+  if (read?.state === "unavailable") return `${unavailableText(read)} A key can still be minted for any agent its permissions allow.`;
+  if (read?.state === "error") return `The saved agents could not be read: ${read.message}`;
+  if (read?.state === "ok" && read.data.length === 0) return "No agent is saved yet.";
+  return "A bound key starts only that agent's runs.";
+}
+
 export function ApiKeys() {
   const [list, setList] = useState<KeyList | null>(null);
   const [listError, setListError] = useState("");
-  const [agents, setAgents] = useState<{ id: string; name: string }[] | null>(null);
-  const [agentsError, setAgentsError] = useState("");
-  const [permissions, setPermissions] = useState<Permission[] | null>(null);
-  const [permissionsError, setPermissionsError] = useState("");
   const [name, setName] = useState("");
   const [agent, setAgent] = useState("");
   const [picked, setPicked] = useState<string[]>(DEFAULT_PERMISSIONS);
@@ -57,6 +99,10 @@ export function ApiKeys() {
   const [justMinted, setJustMinted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<KeyRow | null>(null);
+  const pickers = useMintPickers(minting);
+  const agents = pickers.agents?.state === "ok" ? pickers.agents.data : null;
+  const permissions = pickers.permissions?.state === "ok" ? pickers.permissions.data : null;
+  const permissionsError = pickers.permissions?.state === "error" ? pickers.permissions.message : pickers.permissions?.state === "unavailable" ? unavailableText(pickers.permissions) : "";
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeNote, setRevokeNote] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   // One clock reading per mount: "3m ago" must not move while the panel is open.
@@ -73,12 +119,6 @@ export function ApiKeys() {
 
   useEffect(() => {
     load();
-    listAgents()
-      .then((rows) => setAgents(rows.map((a) => ({ id: a.id, name: a.name || a.id }))))
-      .catch((e) => setAgentsError((e as Error).message));
-    readUsers()
-      .then((u) => setPermissions(u.permissions ?? []))
-      .catch((e) => setPermissionsError((e as Error).message));
   }, [load]);
 
   /** The longest lifetime this deployment allows now, as the key list answers it; unknown until the list is read. */
@@ -182,12 +222,13 @@ export function ApiKeys() {
       <Field label="Name" hint="What it is for.">
         <Input value={name} onChange={setName} autoComplete="off" />
       </Field>
-      <Field label="Acts as" hint={agentsError ? `The saved agents could not be read: ${agentsError}` : agents && agents.length === 0 ? "No agent is saved yet." : "A bound key starts only that agent's runs."}>
+      <Field label="Acts as" hint={actsAsHint(pickers.agents)}>
         <Pick
           aria-label="Acts as"
           value={agent}
           onChange={setAgent}
-          loading={agents === null && !agentsError}
+          disabled={pickers.agents?.state === "unavailable"}
+          loading={pickers.agents === null}
           options={[{ value: "", label: "Any agent its permissions allow" }, ...(agents ?? []).map((a) => ({ value: a.id, label: a.name === a.id ? a.id : `${a.name} (${a.id})` }))]}
         />
       </Field>

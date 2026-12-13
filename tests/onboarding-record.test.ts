@@ -8,9 +8,19 @@ vi.mock("@/lib/use-session", async (importOriginal) => {
   return { ...real, useSession: () => ({ session, loaded: true, failure: null, can: () => true, signOut: async () => {} }) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/workloads/w" }));
+// The shared reader of a workload's controls is security-ui's: replaced here, so these cases prove the record page mounts
+// it for the right workload, not how security-ui draws it (its own suite does).
+const mounted = vi.hoisted(() => [] as string[]);
+vi.mock("@/components/security/workload-controls", () => ({
+  WorkloadControls: ({ id }: { id: string }) => {
+    mounted.push(id);
+    return `[shared controls of ${id}]`;
+  },
+}));
 
-import { pageOf, rotateKey, workloadControlsOf } from "@/lib/api/onboarding";
-import { familyLabel } from "@/lib/api/security-ui";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { pageOf, rotateKey } from "@/lib/api/onboarding";
 import { ControlsInForce, RecordBody, RotateBody } from "@/components/onboarding/record";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -29,76 +39,31 @@ const PAGE = pageOf({
   issuers: [{ subject: "spiffe://cluster/ns/sast/sa/worker", label: "worker", environment: "high" }],
 });
 
-/**
- * `GET /api/controls/workload/sast` in the shape the screening door builds it (screening `controls.py` for_workload,
- * 12-10): every key and source string is the door's own; the values are chosen so each source the door names appears once.
- */
-const ANSWER = {
-  workload_id: "sast",
-  kind: "agent",
-  state: "approved",
-  screening_mode: { value: "enforce", source: "code default" },
-  screening_modes: {
-    injection: { value: "enforce", source: "workload mode" },
-    sensitive_data: { value: "monitor", source: "workload policy" },
-    child_safety: { value: "enforce", source: "code (always enforced)" },
-  },
-  policy: { grants: { value: ["finding.record", "document.write"], source: "workload policy" }, limits: { value: { requests_per_minute: 60 }, source: "workload policy" } },
-  controls: [
-    { key: "refused_tool_result", value: "refuse_call", source: "code default" },
-    { key: "write_tools", value: "refuse", source: "CONTROL_DEFAULTS" },
-    { key: "second_person", value: "on", source: "stored" },
-  ],
-};
-const CONTROLS = workloadControlsOf(ANSWER, (f) => familyLabel(f));
-const ready = (data: unknown) => ({ status: "ready", data, error: null, reload: () => {} }) as never;
-
-describe("the controls in force for a workload (W-onboarding-43, W-onboarding-V1-04)", () => {
-  it("reads every group the door answers: the screening mode, each family's mode, the policy fields set, and the deployment controls", () => {
-    expect(CONTROLS.mode).toEqual({ key: "screening_mode", label: "Screening mode", value: "enforce", source: "code default" });
-    expect(CONTROLS.families).toEqual([
-      { key: "injection", label: "Prompt injection and jailbreak", value: "enforce", source: "the workload's screening mode" },
-      { key: "sensitive_data", label: "Secrets and sensitive data", value: "monitor", source: "the workload's policy" },
-      { key: "child_safety", label: "Child safety", value: "enforce", source: "always enforced" },
-    ]);
-    expect(CONTROLS.policy).toEqual([
-      { key: "grants", label: "Grants", value: "finding.record, document.write", source: "the workload's policy" },
-      { key: "limits", label: "Limits", value: '{"requests_per_minute":60}', source: "the workload's policy" },
-    ]);
-    expect(CONTROLS.controls).toEqual([
-      { key: "refused_tool_result", label: "Refused tool result", value: "refuse_call", source: "code default" },
-      { key: "write_tools", label: "Write tools", value: "refuse", source: "this deployment's defaults (CONTROL_DEFAULTS)" },
-      { key: "second_person", label: "Second person", value: "on", source: "set on this deployment" },
-    ]);
-  });
-
-  it("lists refused_tool_result with its value and where it comes from, read only, under its group", () => {
-    const out = renderToStaticMarkup(createElement(ControlsInForce, { controls: ready(CONTROLS) })).replace(/&#x27;/g, "'");
-    expect(out).toMatch(/data-control="refused_tool_result"[\s\S]*?refuse_call[\s\S]*?code default/);
-    expect(out).toMatch(/data-control="write_tools"[\s\S]*?refuse[\s\S]*?CONTROL_DEFAULTS/);
-    expect(out).toMatch(/data-control="child_safety"[\s\S]*?always enforced/);
-    for (const g of ["Screening", "Its policy", "Deployment controls"]) expect(out).toContain(`data-group="${g}"`);
+describe("the controls in force for a workload: one reader, security-ui's (W3-onboarding-11)", () => {
+  it("the record page mounts the shared list for its workload, under its read-only heading", () => {
+    mounted.length = 0;
+    const out = renderToStaticMarkup(createElement(ControlsInForce, { id: "sast" })).replace(/&#x27;/g, "'");
+    expect(mounted).toEqual(["sast"]);
+    expect(out).toContain("[shared controls of sast]");
+    expect(out).toContain("Controls in force");
     expect(out).not.toMatch(/<(button|input|select)\b/);
+    mounted.length = 0;
+    renderToStaticMarkup(createElement(RecordBody, { w: PAGE }));
+    expect(mounted).toEqual(["sast"]);
   });
 
-  it("leaves out a group the answer does not carry, and says when it names nothing", () => {
-    const only = workloadControlsOf({ controls: ANSWER.controls });
-    expect(only.mode).toBeNull();
-    const out = renderToStaticMarkup(createElement(ControlsInForce, { controls: ready(only) }));
-    expect(out).not.toContain('data-group="Screening"');
-    expect(renderToStaticMarkup(createElement(ControlsInForce, { controls: ready(workloadControlsOf({})) }))).toContain("The service names no control for this workload.");
-  });
-
-  it("says when the service does not serve the address, and claims no control", () => {
-    const out = renderToStaticMarkup(createElement(ControlsInForce, { controls: { status: "unavailable", data: undefined, error: { text: "GET /api/controls/workload/sast answered 404" }, reload: () => {} } as never }));
-    expect(out).toContain("Not available on this service yet");
-    expect(out).not.toContain("data-control");
+  it("no onboarding file reads the controls door itself", () => {
+    const owned = ["components/onboarding", "lib/api/onboarding.ts", "components/workloads.tsx", "components/applications.tsx"];
+    const files: string[] = [];
+    const walk = (p: string) => (statSync(p).isDirectory() ? readdirSync(p).forEach((n) => walk(join(p, n))) : files.push(p));
+    owned.forEach((p) => walk(join(process.cwd(), p)));
+    expect(files.filter((f) => /controls\/workload/.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 });
 
 describe("the workload's page (W-onboarding-16, W-onboarding-10, W-onboarding-63)", () => {
   it("shows the version, last run, keys with their environment unverified, the worker identities and the approved versions", () => {
-    const out = renderToStaticMarkup(createElement(RecordBody, { w: PAGE, controls: { status: "loading", data: undefined, error: null, reload: () => {} } as never })).replace(/&#x27;/g, "'");
+    const out = renderToStaticMarkup(createElement(RecordBody, { w: PAGE })).replace(/&#x27;/g, "'");
     for (const s of ["v2", "2026-12-10 07:00 UTC", "afatt_AbCd", "not verified", "Worker identities", "spiffe://cluster/ns/sast/sa/worker", "high-risk environment", "Approved versions", "by second@example.com"]) expect(out, s).toContain(s);
   });
 });

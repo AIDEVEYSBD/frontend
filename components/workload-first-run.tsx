@@ -1,70 +1,28 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Button, Status, type Tone } from "./ui";
 import { Banner } from "./overlays";
 import { RunLink, count, runStateMeta, shortWhen } from "./finding-marks";
 import { Card, DrillButton, Facts, Note } from "./workload-parts";
 import { RecordModal } from "./drill";
-import { api, errorText } from "@/lib/api/client";
-import { soon } from "@/lib/soon";
-import { RUN_PHASES, readRun, runIsOpen, type RunLike, type RunPhase, type RunReading } from "@/lib/workloads";
+import { WithheldLine } from "./access/withheld";
+import { useFirstRun } from "./onboarding/use-first-run";
+import { RUN_PHASES, readRun, type RunPhase, type RunReading } from "@/lib/workloads";
 
 /**
  * The "First run" step: follow the run the set-up started and say, in plain
  * words, where it is.
  *
  * It reads the run's record (`GET /api/runs/{id}`, the door the Runs page
- * reads) every few seconds while the run is open: started, waiting at a gate
+ * reads) through `useFirstRun`, again every few seconds while the run is open
+ * and the tab is visible: started, waiting at a gate
  * (who must answer, and where), refused (the control that refused, from the
  * run's journal), failed (the error as recorded), or finished (links to the
  * run, its findings and its deliverables). Every word about the run comes
  * from its record; with no run in the address it says so and shows only what
  * the five places mean.
  */
-
-const FAST_MS = 2500;
-const SLOW_MS = 8000;
-
-interface Got {
-  id: string;
-  run: RunLike | null;
-  error: string;
-}
-
-/** A run's record, read again while it can still change. */
-function useRun(id: string): { run: RunLike | null; error: string; reading: boolean; retry: () => void } {
-  const [got, setGot] = useState<Got | null>(null);
-  const [tick, setTick] = useState(0);
-  const mine = got && got.id === id ? got : null;
-  const state = mine?.run?.state ?? "";
-  // A run under way is read often, one waiting for a person less often, a settled one once.
-  const every = !mine ? FAST_MS : !mine.run ? 0 : state === "running" ? FAST_MS : runIsOpen(state) ? SLOW_MS : 0;
-
-  useEffect(() => {
-    if (!id) return;
-    let stop = false;
-    const load = async () => {
-      try {
-        const { data, error, response } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } });
-        if (stop) return;
-        if (data) setGot({ id, run: data as RunLike, error: "" });
-        else setGot((prev) => ({ id, run: prev && prev.id === id ? prev.run : null, error: errorText(error, response) }));
-      } catch (e) {
-        if (!stop) setGot((prev) => ({ id, run: prev && prev.id === id ? prev.run : null, error: (e as Error).message }));
-      }
-    };
-    const cancel = soon(load);
-    const timer = every ? setInterval(load, every) : null;
-    return () => {
-      stop = true;
-      cancel();
-      if (timer) clearInterval(timer);
-    };
-  }, [id, every, tick]);
-
-  return { run: mine?.run ?? null, error: mine?.error ?? "", reading: !mine, retry: () => setTick((t) => t + 1) };
-}
 
 const PHASE_TONE: Record<RunPhase | "other", Tone> = { started: "run", gate: "warn", refused: "err", failed: "err", finished: "ok", other: "neutral" };
 
@@ -169,7 +127,7 @@ function Places({ at }: { at: RunPhase | "other" | null }) {
 }
 
 export function FirstRun({ run }: { run: string }) {
-  const { run: record, error, reading: loading, retry } = useRun(run);
+  const { run: record, withheld, error, reading: loading, retry } = useFirstRun(run);
 
   if (!run) {
     return (
@@ -221,6 +179,8 @@ export function FirstRun({ run }: { run: string }) {
           <Banner tone={PHASE_TONE[r.phase]} title={w.title}>
             {w.body}
           </Banner>
+          {/* Content the reader may not see (no replay.read): one line, never a marker drawn as text. */}
+          {withheld && <WithheldLine />}
 
           {r.phase === "started" && (
             <Facts
@@ -236,7 +196,7 @@ export function FirstRun({ run }: { run: string }) {
             <Facts
               items={[
                 { k: "Who must answer", v: r.gate?.approvers.length ? r.gate.approvers.join(", ") : <span className="text-faint">The record names no approver</span> },
-                { k: "What is asked", v: r.gate?.prompt || <span className="text-faint">The gate carries no question</span> },
+                { k: "What is asked", v: r.gate?.prompt || (withheld ? <WithheldLine compact /> : <span className="text-faint">The gate carries no question</span>) },
                 { k: "Gate", v: r.gate?.node ? <span className="font-mono text-[11px] text-dim">{r.gate.node}</span> : <span className="text-faint">Not named</span> },
                 ...(r.gate?.deadline ? [{ k: "Answer by", v: <span className="tnum">{shortWhen(r.gate.deadline)} UTC</span> }] : []),
               ]}
@@ -274,7 +234,7 @@ export function FirstRun({ run }: { run: string }) {
 
           {(r.phase === "failed" || r.phase === "refused") && (r.error || (r.phase === "failed" && r.state !== "killed")) && (
             <Block title={r.phase === "refused" ? "What the run recorded as it ended" : "The error"}>
-              {r.error ? <Said>{r.error}</Said> : <Note>No error text recorded.</Note>}
+              {r.error ? <Said>{r.error}</Said> : withheld ? <WithheldLine compact /> : <Note>No error text recorded.</Note>}
             </Block>
           )}
 

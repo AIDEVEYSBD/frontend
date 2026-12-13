@@ -38,10 +38,12 @@ describe("classify", () => {
   it("reads the router's own 404 as not served", () => {
     expect(classify(404, { error: "this service has no address GET /api/authz/users" }, door)).toEqual({ state: "unavailable", method: "GET", path: "/api/authz/users", status: 404 });
   });
-  // W-access-ui-18 (c): Saros's router always writes its "no address" sentence (api/app.py), so a bare FastAPI 404 is
-  // not the router: it reads as an error naming its status, the shell's rule for the whole console.
-  it("reads a bare FastAPI 404 as an error naming its status, not as not served", () => {
-    expect(classify(404, { detail: "Not Found" }, door)).toEqual({ state: "error", status: 404, message: "the service did not answer GET /api/authz/users (404)", body: { detail: "Not Found" } });
+  // W3-access-ui-09: console-ia §4 (binding by CONTRACTS §2.13) lists FastAPI's bare {"detail":"Not Found"} among the answers
+  // that serve nothing (shell's `servesNothing`), so a door answering it reads as not served; a 404 with any other sentence is
+  // a real refusal and reads as an error naming its status.
+  it("reads a bare FastAPI 404 as not served, and a 404 with another sentence as a real refusal", () => {
+    expect(classify(404, { detail: "Not Found" }, door)).toEqual({ state: "unavailable", method: "GET", path: "/api/authz/users", status: 404 });
+    expect(classify(404, { error: "there is no user 'u9'" }, door)).toEqual({ state: "error", status: 404, message: "there is no user 'u9' (404 from GET /api/authz/users)", body: { error: "there is no user 'u9'" } });
   });
   it("reads 501 as not served", () => {
     expect(classify(501, { error: "not built", phase: 9 }, door)?.state).toBe("unavailable");

@@ -1,0 +1,89 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/limits",
+ "status": 200,
+ "body": {
+  "items": [
+   {
+    "id": "lim-c4629ce7382f",
+    "scope_kind": "deployment",
+    "scope_ref": "",
+    "metric": "cost_usd",
+    "tool": "",
+    "window_type": "rolling",
+    "window": "day",
+    "amount": 50.0,
+    "action": "refuse",
+    "unpriced": "refuse",
+    "code": "over_budget",
+    "source": "console",
+    "disabled": false,
+    "standing": {
+     "used": 0.0,
+     "amount": 50.0,
+     "window_start": "2026-12-11T08:57:00Z",
+     "resets_at": null
+    }
+   },
+   {
+    "id": "lim-6248df3a8bde",
+    "scope_kind": "workload",
+    "scope_ref": "desk-agent",
+    "metric": "requests",
+    "tool": "",
+    "window_type": "rolling",
+    "window": "day",
+    "amount": 200.0,
+    "action": "refuse",
+    "unpriced": "refuse",
+    "code": "over_budget",
+    "source": "console",
+    "disabled": false,
+    "standing": {
+     "used": 0.0,
+     "amount": 200.0,
+     "window_start": "2026-12-11T08:57:00Z",
+     "resets_at": null
+    }
+   },
+   {
+    "id": "lim-53ca8073cb87",
+    "scope_kind": "workload",
+    "scope_ref": "desk-agent",
+    "metric": "tool_calls",
+    "tool": "repo.scan",
+    "window_type": "rolling",
+    "window": "day",
+    "amount": 40.0,
+    "action": "refuse",
+    "unpriced": "refuse",
+    "code": "tool_budget",
+    "source": "console",
+    "disabled": false,
+    "standing": {
+     "used": 0.0,
+     "amount": 40.0,
+     "window_start": "2026-12-11T08:57:00Z",
+     "resets_at": null
+    }
+   },
+   {
+    "id": "lim-334222e51b1b",
+    "scope_kind": "workload",
+    "scope_ref": "desk-agent",
+    "metric": "tokens",
+    "tool": "",
+    "window_type": "rolling",
+    "window": "day",
+    "amount": 100000.0,
+    "action": "refuse",
+    "unpriced": "refuse",
+    "code": "token_limit",
+    "source": "console",
+    "disabled": true,
+    "standing": null
+   }
+  ],
+  "scoped": false
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/catalogue/rules",
+ "status": 201,
+ "body": {
+  "version": 6,
+  "rule": {
+   "id": "rule-361ed9e655a0",
+   "position": 0,
+   "scope": "deployment",
+   "conditions": {
+    "data_class": "confidential"
+   },
+   "action": "route",
+   "model": "stand-chat",
+   "reason": "confidential data stays on the cleared model",
+   "version": 1,
+   "updated_at": "2026-12-11T08:56:35.84249+00:00",
+   "updated_by": "admin@example.com"
+  }
+ }
+}

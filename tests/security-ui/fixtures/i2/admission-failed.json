@@ -1,0 +1,45 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/catalogue/admission",
+ "status": 200,
+ "body": {
+  "version": 9,
+  "model": {
+   "id": "probe-failed",
+   "label": "Probe failed",
+   "kind": "chat",
+   "connection": "default",
+   "tier": "small",
+   "price_in": 1.0,
+   "price_out": 2.0,
+   "price_source": "entered",
+   "price_date": "2026-12-11T08:56:35.88592+00:00",
+   "cleared_for": [
+    "public",
+    "internal",
+    "confidential",
+    "restricted"
+   ],
+   "location": null,
+   "fallbacks": [],
+   "state": "offered",
+   "position": 7,
+   "upstream_name": "probe-failed",
+   "available_until": null,
+   "data_terms_ref": null,
+   "quota": null,
+   "permitted_use": null,
+   "admission": "failed",
+   "recorded_not_enforced": [
+    "data_terms_ref",
+    "quota",
+    "permitted_use"
+   ],
+   "version": 1,
+   "created_at": "2026-12-11T08:56:35.887495+00:00",
+   "created_by": "admin@example.com",
+   "updated_at": "2026-12-11T08:56:35.887495+00:00",
+   "updated_by": "admin@example.com"
+  }
+ }
+}

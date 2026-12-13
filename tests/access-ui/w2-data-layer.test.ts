@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ownedSources, ROOT } from "./owned";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
@@ -50,21 +51,11 @@ describe("W-access-ui-18: the access reads go through the shell's client", () =>
     expect([a.state, b.state]).toEqual(["ok", "ok"]);
     expect(f).toHaveBeenCalledTimes(1);
   });
-  it("no access-ui file asks the service with its own fetch, except the CSV and file downloads the shell's client cannot carry", () => {
-    const root = path.join(__dirname, "..", "..");
-    const owned = [
-      "lib/api/access-ui.ts",
-      "components/runs.tsx",
-      "components/bom.tsx",
-      "components/explore.tsx",
-      "components/identity-page.tsx",
-      "components/datasets.tsx",
-      "components/knowledge.tsx",
-      "components/fetch-modal.tsx",
-      "components/ingress-activity.tsx",
-    ];
-    const raw = owned.flatMap((f) => (readFileSync(path.join(root, f), "utf-8").match(/\bfetch\(/g) ?? []).map(() => f));
-    expect(raw).toEqual(["lib/api/access-ui.ts", "components/datasets.tsx"]);
+  it("no access-ui file asks the service with its own fetch (W3-access-ui-07: the CSV and file downloads moved to sendText / getBlob)", () => {
+    const raw = ownedSources().filter((f) => /\bfetch\(/.test(readFileSync(path.join(ROOT, f), "utf-8")));
+    expect(raw).toEqual([]);
+    // Mutation: a planted raw call in the client is caught.
+    expect(/\bfetch\(/.test(`${readFileSync(path.join(ROOT, "lib/api/access-ui.ts"), "utf-8")}\nawait fetch("/api/x");`)).toBe(true);
   });
 });
 

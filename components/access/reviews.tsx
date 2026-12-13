@@ -6,7 +6,7 @@ import { Field, Input } from "../forms";
 import { Pick } from "../select";
 import { ReasonField, useReason } from "./editor/reason";
 import { DrillModal } from "../drill";
-import { readPendingReviews, reviewGrant, type Grant, type ReviewKind } from "@/lib/api/access-ui";
+import { readPendingReviews, reviewGrant, type Grant, type ReviewKind, type Reviews } from "@/lib/api/access-ui";
 import { AccessPage, Answered, DateInput, Fact, GrantStateTag, LIST_POLL_MS, Notice, Problem, ScopeChips, StaleLine, WhenBy, useUsers, useRead, writeOutcome } from "./parts";
 import { day, endOfDay, ENV_SEED_LINE, isEnvSeedGrant } from "./logic";
 
@@ -49,36 +49,7 @@ export function ReviewsView() {
       <StaleLine stale={stale} />
       <Answered read={read} what="The pending reviews could not be read">
         {(r) =>
-          !r.due.length && !r.flagged.length && !r.expiring.length ? (
-            <p className="text-[12px] text-dim">No review is pending in the next {within} days.</p>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {GROUPS.map((g) => {
-                const list = r[g.kind];
-                if (!list.length) return null;
-                return (
-                  <section key={g.kind} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-                    <span className="flex items-center gap-2 border-b border-line bg-raise/40 px-4 py-1.5 text-[11px] font-medium text-faint">
-                      <Tag tone={g.tone}>{list.length}</Tag>
-                      {g.title}
-                    </span>
-                    {list.map((grant) => (
-                      <button key={grant.id} type="button" onClick={() => setOpen({ grant, kind: g.kind })} className="focusable flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 text-left last:border-0 hover:bg-raise/50">
-                        <span className="min-w-[160px] text-[12.5px] text-fg">{grant.principal.label}</span>
-                        <span className="text-[12px] text-dim">
-                          {grant.app} · <Mono className="text-[11.5px]">{grant.role}</Mono>
-                        </span>
-                        <ScopeChips grant={grant} />
-                        <span className="grow" />
-                        <span className="tnum text-[11.5px] text-dim">{g.kind === "expiring" ? `expires ${day(grant.expiresAt)}` : grant.reviewDueAt ? `review ${day(grant.reviewDueAt)}` : ""}</span>
-                        <GrantStateTag grant={grant} now={now} />
-                      </button>
-                    ))}
-                  </section>
-                );
-              })}
-            </div>
-          )
+          <ReviewList r={r} within={within} now={now} onOpen={(grant, kind) => setOpen({ grant, kind })} />
         }
       </Answered>
       {open && (
@@ -157,5 +128,41 @@ function ReviewDialog({ grant: g, now, onClose, onDone }: { grant: Grant; now: n
         </span>
       </div>
     </DrillModal>
+  );
+}
+
+/** The pending reviews by kind; a row opens its review. "Holder moved in Entra" lists the grants the directory sync flagged. */
+export function ReviewList({ r, within, now, onOpen }: { r: Reviews; within: string; now: number; onOpen: (grant: Grant, kind: ReviewKind) => void }) {
+  return (
+  !r.due.length && !r.flagged.length && !r.expiring.length ? (
+    <p className="text-[12px] text-dim">No review is pending in the next {within} days.</p>
+  ) : (
+    <div className="flex flex-col gap-4">
+      {GROUPS.map((g) => {
+        const list = r[g.kind];
+        if (!list.length) return null;
+        return (
+          <section key={g.kind} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
+            <span className="flex items-center gap-2 border-b border-line bg-raise/40 px-4 py-1.5 text-[11px] font-medium text-faint">
+              <Tag tone={g.tone}>{list.length}</Tag>
+              {g.title}
+            </span>
+            {list.map((grant) => (
+              <button key={grant.id} type="button" onClick={() => onOpen(grant, g.kind)} className="focusable flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 text-left last:border-0 hover:bg-raise/50">
+                <span className="min-w-[160px] text-[12.5px] text-fg">{grant.principal.label}</span>
+                <span className="text-[12px] text-dim">
+                  {grant.app} · <Mono className="text-[11.5px]">{grant.role}</Mono>
+                </span>
+                <ScopeChips grant={grant} />
+                <span className="grow" />
+                <span className="tnum text-[11.5px] text-dim">{g.kind === "expiring" ? `expires ${day(grant.expiresAt)}` : grant.reviewDueAt ? `review ${day(grant.reviewDueAt)}` : ""}</span>
+                <GrantStateTag grant={grant} now={now} />
+              </button>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  )
   );
 }

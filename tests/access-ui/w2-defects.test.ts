@@ -228,7 +228,7 @@ describe("W-access-ui-29 / W-access-ui-30: one page header with the shell's titl
   });
   it("each page names the shell's title through the shared header", () => {
     expect(src("components/iam.tsx")).toContain('export const IAM_TITLE = "People and agents"');
-    expect(src("components/iam.tsx")).toContain("<PageHeader\n        title={IAM_TITLE}");
+    expect(src("components/iam.tsx")).toContain('<PageHeader\n        title="People and agents"'); // W3-access-ui-10: a literal, so nav.test checks it
     expect(src("components/datasets.tsx")).toMatch(/<GroupHeader\s+group="data"\s+tab="datasets"\s+title="Datasets"/);
     expect(src("components/runs.tsx")).toMatch(/<PageHeader[\s\S]{0,40}title=/);
     expect(src("components/identity-page.tsx")).toContain("<PageHeader title={entryName(entry)} />");
@@ -313,7 +313,10 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     const { readGrant } = await import("@/lib/api/access-ui");
     const g = readGrant({ id: "g1", principal: { id: "u1", kind: "user", label: "ana@example.com" }, app: "saros", role: "viewer", state: "live" });
     const html = renderToStaticMarkup(createElement(GrantTable, { grants: [g], now: 0, onOpen: () => undefined, empty: "none" }));
-    expect(html).toMatch(/<button[^>]*aria-label="Open the grant of viewer to ana@example.com"/);
+    // W3-access-ui-27: named by its text (WCAG 2.5.3); what it opens is its title.
+    const opener = html.match(/<button[^>]*title="Open the grant of viewer to ana@example.com"[^>]*>([^<]+)<\/button>/);
+    expect(opener?.[1].trim()).toBeTruthy();
+    expect(opener?.[0]).not.toMatch(/aria-label=/);
     for (const f of ["users", "decisions", "machines"]) expect(src(`components/access/${f}.tsx`)).toContain("<RowOpen");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {

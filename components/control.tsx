@@ -23,13 +23,16 @@ import { usePageFacts } from "./assistant";
 import { useMachineOrigin } from "@/lib/use-session";
 import { ApproveDialog, useGates, type Gate } from "./approve";
 import { soon } from "@/lib/soon";
-import { WINDOWS, WindowPick, nextWin, winMs, type Win } from "./window-pick";
+import { WindowPick, nextWin, winMs, type Win } from "./window-pick";
+import { estateShapeError } from "./security/estate-shape";
+import { DownloadLink } from "./security/download-link";
 import { Pick } from "./select";
 import { Checkbox } from "./forms";
-import { api, type RunRow as LedgerRow } from "@/lib/api/client";
-import { listAttached, queueOf, type QueueSummary } from "@/lib/api/l2";
+import { api, notBuiltDoorOf, notBuiltText, type RunRow as LedgerRow } from "@/lib/api/client";
+import { queueOf, readQueue as readQueueSummary, type QueueSummary } from "@/lib/api/l2";
 import { ApiError, getJson, sendJson } from "@/lib/api/shell";
-import type { AttachedAgent } from "@/lib/attached";
+import { WorkloadFiguresBody, WorkloadRows, agentPageHref, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
+import { readBatchReadings, type BatchReading } from "@/lib/api/security-ui";
 import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
 import { STAGE_LABEL, spineOf } from "@/lib/lifecycle";
 import { DeployDialog } from "./deploy-gate";
@@ -49,9 +52,9 @@ import { shortReason } from "./overview-parts";
 import { FleetBar, FleetPanel, LockdownBanner, LockdownSwitch, liveTotal, useAgentList, useFleetAndLockdown } from "./operate";
 import { VersionHistory } from "./versions";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
-import { batchable, escalationPath, historyOf, lastMoved, stepLine } from "@/lib/gates";
+import { escalationPath, servedAccess, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
-import { everyWhileVisible } from "@/components/security/visible-interval";
+import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
 
 const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
 const PERIOD_LABEL = { day: "day", week: "week", month: "month" } as const;
@@ -128,21 +131,6 @@ function benchmarkCaveat(e: Benchmark): string {
     .join("; ");
 }
 
-/**
- * A download from an API address, drawn as the solid neutral Button. Not Button's `href`: that is a Next link, and a Next link
- * to an API address is prefetched as soon as it scrolls into view, which asks for the export unasked (W-security-ui-V2-07).
- */
-export function DownloadLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      download
-      className="focusable inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-line-strong bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg select-none hover:brightness-[1.08] active:brightness-95 max-sm:h-8"
-    >
-      {children}
-    </a>
-  );
-}
 
 /** A shadow run's mark in a run list. */
 function ShadowMark({ run }: { run: { shadow?: boolean } }) {
@@ -237,6 +225,8 @@ interface WindowFigures {
 
 interface ControlData {
   posture: Posture;
+  /** The register's attached agents and applications (agentfactory/estate/room.py); read by `roomWorkloadsOf`. */
+  workloads?: { id: string }[];
   /** The registry's peers. Null when the answer carries no list; `not_built.peers` then says why, in the platform's words. */
   peers: PartnerPeer[] | null;
   finops: {
@@ -287,21 +277,6 @@ interface ControlData {
   now: number;
 }
 
-/** Why an answer from GET /api/control cannot be drawn as the estate; "" when it can. The page draws every window's figures
-    and every agent's, so an answer missing either is said, never drawn half or crashed on. */
-export function estateShapeError(x: unknown): string {
-  if (!x || typeof x !== "object") return "GET /api/control answered with something that is not the estate";
-  const d = x as { windows?: unknown; agents?: unknown };
-  const windows = d.windows && typeof d.windows === "object" ? (d.windows as Record<string, unknown>) : null;
-  const missing = WINDOWS.map((w) => w.id).filter((w) => !windows || !windows[w] || typeof windows[w] !== "object");
-  if (missing.length) return `GET /api/control answered without the figures for ${missing.join(", ")}`;
-  if (!Array.isArray(d.agents)) return "GET /api/control answered without its list of agents";
-  const short = (d.agents as { id?: unknown; byWindow?: Record<string, unknown> }[]).filter(
-    (a) => !a || !a.byWindow || WINDOWS.some((w) => !a.byWindow![w.id] || typeof a.byWindow![w.id] !== "object"),
-  );
-  if (short.length) return `GET /api/control answered without every window's figures for ${short.length} agent${short.length === 1 ? "" : "s"}`;
-  return "";
-}
 
 /**
  * Whether the run ledger (GET /api/runs) is read on this refresh. It only lays the runs in flight over the estate's own list
@@ -461,15 +436,60 @@ const postureFigure = (v: number | null | undefined) => (typeof v === "number" ?
  * `native_only`), it says so and nothing on it reads green: an estate of attached agents and applications is not
  * "all sinks gated" because nobody counted them.
  */
+/** What the "Answer N together" opener knows: still reading, the service's readings, or why they could not be read. */
+export type BatchServed = { state: "reading" } | { state: "ok"; readings: Record<string, BatchReading> } | { state: "failed"; message: string };
+
 /**
- * "Answer N together": the ticked inbox rows as the batch the dialog answers, and whether they may go together
- * (lib/gates.ts `batchable`: at least two, one agent, one shape, each answerable by this person). The dialog
- * (components/approve.tsx) sends the shared answer to the batch door once, `POST /api/approvals {runs, answer, note}`,
- * for decision and form gates alike; a gate given its own answer goes to its own door.
+ * "Answer N together": the ticked inbox rows as the batch the dialog answers, and whether they may go together, as the
+ * service reads it (W3-security-ui-03): the batch's shape (at least two, one agent, one shape) and then each gate's
+ * `can_answer` / `why_not` from `GET /api/inbox?kind=run_gate` (lib/gates.ts `servedAccess`), never the console's own
+ * reading of roles. `override` names the gates this person would answer as a platform-admin override (`answers_as`).
+ * The dialog (components/approve.tsx) sends the shared answer to the batch door once, `POST /api/approvals {runs, answer,
+ * note}`; a gate given its own answer goes to its own door.
  */
-export function batchFrom(gates: readonly Gate[], picked: ReadonlySet<string>, who: Parameters<typeof batchable>[1]): { gates: Gate[]; check: ReturnType<typeof batchable> } {
+export function batchFrom(gates: readonly Gate[], picked: ReadonlySet<string>, served: BatchServed): { gates: Gate[]; check: { ok: boolean; reason: string }; override: string[] } {
   const chosen = gates.filter((g) => picked.has(g.run));
-  return { gates: chosen, check: batchable(chosen, who) };
+  if (chosen.length < 2) return { gates: chosen, check: { ok: false, reason: "Select at least two gates to answer them together." }, override: [] };
+  const a = servedAccess(chosen, served);
+  const override = served.state === "ok" ? chosen.filter((g) => served.readings[g.run]?.answers_as === "platform_admin_override").map((g) => g.run) : [];
+  return { gates: chosen, check: { ok: a.ok, reason: a.lines.join(" ") }, override };
+}
+
+/** The inbox's "Answer N together" and "Clear": the opener is off with the service's sentence when the batch may not go. */
+export function BatchOpener({ count, check, override, onOpen, onClear }: { count: number; check: { ok: boolean; reason: string }; override: string[]; onOpen: () => void; onClear: () => void }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      {check.ok && override.length > 0 && <Status tone="warn">Platform-admin override</Status>}
+      <Button size="sm" variant="solid" tone="warn" permission="approve" disabled={!check.ok} title={check.ok ? undefined : check.reason} onClick={onOpen}>
+        Answer {count} together
+      </Button>
+      <Button size="sm" variant="quiet" onClick={onClear}>
+        Clear
+      </Button>
+    </span>
+  );
+}
+
+/**
+ * The service's readings for the ticked gates, read when two or more are ticked and again when the ticked set changes;
+ * nothing is read while fewer than two are ticked.
+ */
+function useBatchReadings(picked: ReadonlySet<string>): BatchServed {
+  const [served, setServed] = useState<BatchServed>({ state: "reading" });
+  const key = picked.size >= 2 ? [...picked].sort().join("\n") : "";
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    setServed({ state: "reading" });
+    readBatchReadings().then(
+      (readings) => live && setServed({ state: "ok", readings }),
+      (e: unknown) => live && setServed({ state: "failed", message: e instanceof ApiError ? e.text : e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return served;
 }
 
 export function PostureBody({ posture, onAgent }: { posture: Posture; onAgent: (id: string) => void }) {
@@ -581,109 +601,14 @@ function useRefusals(active: boolean, window: Win) {
   return read?.window === window ? read : null;
 }
 
-export function Control() {
-  /* Drill-downs that are not records of the estate read: a lifecycle stage, the gates answered. */
-  const modal = useDrill();
+/**
+ * The estate read (GET /api/control, W3-security-ui-01): asked at once and every 4 s while the tab is shown, never while it is
+ * hidden, once on return; after a 501 it is not asked again. The run ledger (GET /api/runs) is read on a refresh only while
+ * the estate says something runs or waits (`ledgerWanted`).
+ */
+export function useEstateRead() {
   const [raw, setRaw] = useState<ControlData | null>(null);
   const [error, setError] = useState("");
-  /* The kill switch's question: which run (none means every run in flight), answered with a reason. */
-  const [killAsk, setKillAsk] = useState<{ id?: string } | null>(null);
-  /* The stop form (every run, the ticked agents' runs, or the lockdown), and the choice it opens on. */
-  const [stopAsk, setStopAsk] = useState<StopScope | null>(null);
-  // The page window, and per-card overrides (a KPI tile, the activity chart,
-  // the model mix). Changing the page window clears every override.
-  const [win, setWinState] = useState<Win>("7d");
-  const [cardWin, setCardWin] = useState<Partial<Record<string, Win>>>({});
-  const setWin = (w: Win) => {
-    setWinState(w);
-    setCardWin({});
-  };
-  const [stack, setStack] = useState<Drill[]>([]);
-  /* The gates the inbox dialog is answering: one, or several of one agent and shape together. */
-  const [answering, setAnswering] = useState<Gate[] | null>(null);
-  /** Third-party agents: on the estate with the factory's own, though no workflow row holds them. */
-  const [attached, setAttached] = useState<AttachedAgent[]>([]);
-  /** Why the attached agents were not read; "" while they answer. The list keeps what last answered, and says so. */
-  const [attachedError, setAttachedError] = useState("");
-  useEffect(() => {
-    let live = true;
-    const read = () =>
-      listAttached()
-        .then((l) => {
-          if (!live) return;
-          setAttached(l.agents as AttachedAgent[]);
-          setAttachedError("");
-        })
-        .catch((e) => live && setAttachedError((e as Error).message));
-    void read();
-    const stop = everyWhileVisible(() => void read(), 15_000);
-    return () => {
-      live = false;
-      stop();
-    };
-  }, []);
-  /* Inbox rows ticked for a batch answer, by run id. */
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  /* Estate rows ticked for a fleet action, by agent id. */
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  /* Which agents stand paused or draining, the runs in flight per agent, and the lockdown: one read (GET /api/fleet carries the
-     lockdown), read back after every fleet action and every lockdown change. */
-  const { fleet: fleetState, fleetError, lockdown, lockdownError, setLockdown: setLockdownState, reload: reloadFleet } = useFleetAndLockdown();
-  const reloadLockdown = reloadFleet;
-  const { session } = useSession();
-  // The inbox's deadlines tick on a slow clock: the page is large, and a second is finer than a countdown in hours needs.
-  const clock = useNow(15_000);
-  const [stageNotice, setStageNotice] = useState<string | null>(null);
-  /* The agent the deploy dialog is open for: the gate decides, an administrator may override. */
-  const [deployAsk, setDeployAsk] = useState<string | null>(null);
-  /* Each agent's spine, read from the backend once per agent list (and after a deploy), not on the page's 4-second tick. */
-  const [spines, setSpines] = useState<Record<string, Lifecycle>>({});
-  /** Each agent whose spine read failed, with the reason: its row says so instead of "reading the spine…". */
-  const [spineErrors, setSpineErrors] = useState<Record<string, string>>({});
-  const [spineTick, setSpineTick] = useState(0);
-  /** Whether the lifecycle board is open. Its spines are one read per agent, so they are asked only once a person opens it (W-security-ui-55). */
-  const [spinesShown, setSpinesShown] = useState(false);
-  /* Hover readouts — what a tooltip would have hidden, kept on the page. */
-  const [stageHint, setStageHint] = useState<string | null>(null);
-  const [tickHint, setTickHint] = useState<string | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const drill = stack[stack.length - 1] ?? null;
-  const { gates, failed: gatesFailed, reload: reloadGates } = useGates();
-
-  const notice = useCallback((msg: string) => {
-    setStageNotice(msg);
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    noticeTimer.current = setTimeout(() => setStageNotice(null), 3200);
-  }, []);
-
-  const [queue, setQueue] = useState<QueueData | null>(null);
-  /* Why the trigger queue was not read, in the platform's words; "" while it answers. */
-  const [queueError, setQueueError] = useState("");
-  /* The address GET /api/queue says it does not serve; once said, it is not asked again (readTriggerQueue). */
-  const [queueUnserved, setQueueUnserved] = useState<string | null>(null);
-  const queueRead = useRef<ReturnType<typeof triggerQueueReader> | null>(null);
-  /* Whether the trigger queue panel is open: GET /api/queue is asked only then, never on the page's first load (W-security-ui-55). */
-  const [queueShown, setQueueShown] = useState(false);
-  const queueOpen = useRef(false);
-  const readQueue = useCallback(async () => {
-    queueRead.current ??= triggerQueueReader();
-    const q = await queueRead.current();
-    if (q.state === "ok") {
-      setQueue(q.queue);
-      setQueueError("");
-    } else if (q.state === "unavailable") {
-      setQueue(null);
-      setQueueUnserved(q.door);
-    } else if (q.state === "error") {
-      setQueue(null);
-      setQueueError(q.message);
-    }
-  }, []);
-  const toggleQueue = () => {
-    queueOpen.current = !queueOpen.current;
-    setQueueShown(queueOpen.current);
-    if (queueOpen.current) void readQueue();
-  };
   /** The estate read as it answered; `estateNotBuilt` stops asking once it has said 501. */
   const [estateAnswer, setEstateAnswer] = useState<Answer<unknown> | null>(null);
   const estateNotBuilt = useRef(false);
@@ -712,8 +637,6 @@ export function Control() {
       setNow(Date.now());
       setError("");
     } else setError(a.state === "error" ? a.message : shapeError);
-    // The trigger queue is its own read, asked on each refresh only while its panel is open.
-    if (queueOpen.current) await readQueue();
     // Liveness is the backend's: `live` flags the runs it drives in-process,
     // and a worker's or an attached agent's run in flight reads `running`.
     if (!ledgerWanted(a.state === "ok" && !shapeError ? a.data : null)) {
@@ -731,7 +654,7 @@ export function Control() {
       setLiveRows(null);
       setLiveError((e as Error).message || "the run ledger did not answer");
     }
-  }, [readQueue]);
+  }, []);
 
   useEffect(() => {
     const cancel = soon(load);
@@ -742,9 +665,153 @@ export function Control() {
       stop();
     };
   }, [load]);
+  return { raw, error, estateAnswer, liveRows, liveError, now, load };
+}
+
+/**
+ * /control's page-wide reads, mounted as the page mounts them (W3-security-ui-01): the estate, the fleet and lockdown
+ * (GET /api/fleet, which carries the lockdown) and the inbox's gates (GET /api/approvals, only while the tab is shown). The
+ * page mounts the attention queue only while `shown`. A hidden tab asks nothing; showing it asks each read once.
+ */
+export function useControlPageReads() {
+  const shown = usePageVisible();
+  const estate = useEstateRead();
+  const fleet = useFleetAndLockdown();
+  const gates = useGates(shown);
+  return { shown, estate, fleet, gates };
+}
+
+/**
+ * The trigger queue panel's read (W-security-ui-55, W3-security-ui-30): GET /api/queue is asked on opening and every 4 s while it
+ * is open and the tab is shown, never on the page's first load; once it says it does not serve the address, not again. Every
+ * read of the queue is in this hook.
+ */
+export function useTriggerQueue() {
+  const [queue, setQueue] = useState<QueueData | null>(null);
+  /* Why the trigger queue was not read, in the platform's words; "" while it answers. */
+  const [queueError, setQueueError] = useState("");
+  /* The address GET /api/queue says it does not serve; once said, it is not asked again (readTriggerQueue). */
+  const [queueUnserved, setQueueUnserved] = useState<string | null>(null);
+  const queueRead = useRef<ReturnType<typeof triggerQueueReader> | null>(null);
+  const [queueShown, setQueueShown] = useState(false);
+  const readQueue = useCallback(async () => {
+    queueRead.current ??= triggerQueueReader();
+    const q = await queueRead.current();
+    if (q.state === "ok") {
+      setQueue(q.queue);
+      setQueueError("");
+    } else if (q.state === "unavailable") {
+      setQueue(null);
+      setQueueUnserved(q.door);
+    } else if (q.state === "error") {
+      setQueue(null);
+      setQueueError(q.message);
+    }
+  }, []);
+  const toggleQueue = useCallback(() => setQueueShown((open) => !open), []);
+  useEffect(() => {
+    if (!queueShown) return;
+    const cancel = soon(() => void readQueue());
+    const stop = everyWhileVisible(() => void readQueue(), 4000);
+    return () => {
+      cancel();
+      stop();
+    };
+  }, [queueShown, readQueue]);
+  return { queue, queueError, queueUnserved, queueShown, toggleQueue };
+}
+
+/**
+ * The lifecycle board's spines (W-security-ui-55, W3-security-ui-30): one read per agent (GET /api/agents/{id}/lifecycle), asked
+ * only once the board is opened, again after a deploy (`rereadSpines`); never on the page's first load.
+ */
+export function useSpines(agentIds: string) {
+  const [spines, setSpines] = useState<Record<string, Lifecycle>>({});
+  /** Each agent whose spine read failed, with the reason: its row says so instead of "reading the spine…". */
+  const [spineErrors, setSpineErrors] = useState<Record<string, string>>({});
+  const [spineTick, setSpineTick] = useState(0);
+  const [spinesShown, setSpinesShown] = useState(false);
+  useEffect(() => {
+    if (!agentIds || !spinesShown) return;
+    let stop = false;
+    const ids = agentIds.split(",");
+    Promise.allSettled(ids.map((id) => getLifecycle(id))).then((rs) => {
+      if (stop) return;
+      const out: Record<string, Lifecycle> = {};
+      const failed: Record<string, string> = {};
+      rs.forEach((r, i) => {
+        if (r.status === "fulfilled") out[ids[i]] = r.value;
+        else failed[ids[i]] = (r.reason as Error)?.message || "the lifecycle read failed";
+      });
+      setSpines(out);
+      setSpineErrors(failed);
+    });
+    return () => {
+      stop = true;
+    };
+  }, [agentIds, spineTick, spinesShown]);
+  const rereadSpines = useCallback(() => setSpineTick((n) => n + 1), []);
+  return { spines, spineErrors, spinesShown, setSpinesShown, rereadSpines };
+}
+
+export function Control() {
+  /* Drill-downs that are not records of the estate read: a lifecycle stage, the gates answered. */
+  const modal = useDrill();
+  /* The kill switch's question: which run (none means every run in flight), answered with a reason. */
+  const [killAsk, setKillAsk] = useState<{ id?: string } | null>(null);
+  /* The stop form (every run, the ticked agents' runs, or the lockdown), and the choice it opens on. */
+  const [stopAsk, setStopAsk] = useState<StopScope | null>(null);
+  // The page window, and per-card overrides (a KPI tile, the activity chart,
+  // the model mix). Changing the page window clears every override.
+  const [win, setWinState] = useState<Win>("7d");
+  const [cardWin, setCardWin] = useState<Partial<Record<string, Win>>>({});
+  const setWin = (w: Win) => {
+    setWinState(w);
+    setCardWin({});
+  };
+  const [stack, setStack] = useState<Drill[]>([]);
+  /* The gates the inbox dialog is answering: one, or several of one agent and shape together. */
+  const [answering, setAnswering] = useState<Gate[] | null>(null);
+  /* Inbox rows ticked for a batch answer, by run id. */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  /* Estate rows ticked for a fleet action, by agent id. */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  /* Which agents stand paused or draining, the runs in flight per agent, and the lockdown: one read (GET /api/fleet carries the
+     lockdown), read back after every fleet action and every lockdown change. */
+  const reads = useControlPageReads();
+  const { fleet: fleetState, fleetError, lockdown, lockdownError, setLockdown: setLockdownState, reload: reloadFleet } = reads.fleet;
+  const reloadLockdown = reloadFleet;
+  const { session } = useSession();
+  // The inbox's deadlines tick on a slow clock: the page is large, and a second is finer than a countdown in hours needs.
+  const clock = useNow(15_000);
+  const [stageNotice, setStageNotice] = useState<string | null>(null);
+  /* The agent the deploy dialog is open for: the gate decides, an administrator may override. */
+  const [deployAsk, setDeployAsk] = useState<string | null>(null);
+  /* Each agent's spine, read from the backend once per agent list (and after a deploy), not on the page's 4-second tick. */
+  /* Hover readouts — what a tooltip would have hidden, kept on the page. */
+  const [stageHint, setStageHint] = useState<string | null>(null);
+  const [tickHint, setTickHint] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drill = stack[stack.length - 1] ?? null;
+  const { gates, failed: gatesFailed, reload: reloadGates } = reads.gates;
+  /* The attention queue's own dialogs (KillDialog, TextDialog) are drawn inside this box. */
+  const attentionBox = useRef<HTMLDivElement | null>(null);
+  const attentionMounted = useShownOrDialogOpen(reads.shown, attentionBox);
+
+  const notice = useCallback((msg: string) => {
+    setStageNotice(msg);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setStageNotice(null), 3200);
+  }, []);
+
+  const { queue, queueError, queueUnserved, queueShown, toggleQueue } = useTriggerQueue();
+  const { raw, error, estateAnswer, liveRows, liveError, now, load } = reads.estate;
+  const { spines, spineErrors, spinesShown, setSpinesShown, rereadSpines } = useSpines((raw?.agents ?? []).map((a) => a.id).join(","));
 
   const estate = useMemo(() => (raw ? withLive(raw, liveRows) : null), [raw, liveRows]);
   const data = useMemo(() => (estate ? rewindow(estate, now, win) : null), [estate, now, win]);
+  /** The attached agents and applications, from the same estate answer (W3-security-ui-02): the page asks no list of its own. */
+  const workloads = useMemo(() => roomWorkloadsOf(raw), [raw]);
   /* While the estate read is not drawn (GET /api/control is a later phase), the agents for the fleet controls come from GET /api/agents. */
   /* Asked only once the estate read has answered without an estate (failed, or not built), never while it is still on its way. */
   const { agents: fleetAgents, error: fleetAgentsError, reload: reloadFleetAgents } = useAgentList(estateAnswer !== null && !data);
@@ -768,27 +835,6 @@ export function Control() {
   /* Each level of the stack is its own modal: Escape, the backdrop or Close shuts the top one (components/drill.tsx). */
   const closeFrom = useCallback((level: number) => setStack((s) => s.slice(0, level)), []);
 
-  /* The spines, for the agents on the page: one read per agent while the board is open, again after a deploy. */
-  const agentIds = (raw?.agents ?? []).map((a) => a.id).join(",");
-  useEffect(() => {
-    if (!agentIds || !spinesShown) return;
-    let stop = false;
-    const ids = agentIds.split(",");
-    Promise.allSettled(ids.map((id) => getLifecycle(id))).then((rs) => {
-      if (stop) return;
-      const out: Record<string, Lifecycle> = {};
-      const failed: Record<string, string> = {};
-      rs.forEach((r, i) => {
-        if (r.status === "fulfilled") out[ids[i]] = r.value;
-        else failed[ids[i]] = (r.reason as Error)?.message || "the lifecycle read failed";
-      });
-      setSpines(out);
-      setSpineErrors(failed);
-    });
-    return () => {
-      stop = true;
-    };
-  }, [agentIds, spineTick, spinesShown]);
 
   /* Each lifecycle stage is a control, not a caption: an undeployed agent's deploy
      opens the gate's dialog; every other stage opens its record from the spine in a
@@ -877,7 +923,8 @@ export function Control() {
     },
     [gates],
   );
-  const { gates: pickedGates, check: batchCheck } = batchFrom(gates ?? [], picked, session ? { roles: session.roles, appRoles: session.appRoles, groups: session.groups ?? [] } : null);
+  const batchServed = useBatchReadings(picked);
+  const { gates: pickedGates, check: batchCheck, override: batchOverride } = batchFrom(gates ?? [], picked, batchServed);
 
   return (
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
@@ -931,7 +978,6 @@ export function Control() {
       {lockdownError && <Failure className="mt-4" what={lockdown ? "The lockdown stopped answering" : "The lockdown could not be read"} message={lockdownError} />}
       {data && fleetError && <Failure className="mt-4" what={fleetState ? "The agent holds stopped answering" : "The agent holds could not be read"} message={fleetError} />}
       {data && liveError && <Failure className="mt-4" what="The run ledger could not be read" message={liveError} />}
-      {attachedError && <Failure className="mt-4" what={attached.length ? "The attached agents stopped answering" : "The attached agents could not be read"} message={attachedError} />}
 
       {/* ── Lockdown: the banner stays while it is on ── */}
       {locked && (
@@ -940,8 +986,10 @@ export function Control() {
         </div>
       )}
 
-      {/* ── What needs a person, ranked; each row with the one action that clears it ── */}
-      <div className="mt-4">
+      {/* ── What needs a person, ranked; each row with the one action that clears it. Mounted while the tab is shown, or while
+          one of its dialogs was open when the tab was hidden (useShownOrDialogOpen), so a reason being typed is not lost. ── */}
+      {attentionMounted && (
+      <div className="mt-4" ref={attentionBox}>
         <AttentionPanel
           onAnswer={answerRun}
           onOpenRun={(id) => open({ kind: "run", id })}
@@ -952,6 +1000,7 @@ export function Control() {
           }}
         />
       </div>
+      )}
 
       {/* Every panel from here to the inbox is cut from the estate read: none is drawn until it has answered. */}
       {data && (<>
@@ -990,7 +1039,7 @@ export function Control() {
           onClose={() => setDeployAsk(null)}
           onDeployed={(d) => {
             notice(`${d.id} version ${d.version ?? "?"} deployed — digest ${d.digest.slice(0, 8)}${d.override ? " (by override)" : ""}`);
-            setSpineTick((n) => n + 1);
+            rereadSpines();
             load();
           }}
         />
@@ -1287,21 +1336,12 @@ export function Control() {
                 </div>
               ))}
 
-              {attached.map((a) => (
-                <div key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-4 border-b border-line px-4 py-2.5">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[12.5px] font-semibold text-fg">{a.name}</span>
-                    <Tag>{a.mode === "a2a" ? "A2A" : "SDK"}</Tag>
-                  </span>
-                  {a.blocked ? <Status tone="err">Blocked</Status> : <Status tone="ok">Attached</Status>}
-                  <span className="tnum text-[11.5px] text-faint">{a.runs30d} runs</span>
-                  {/* A cost that leaves out a call with no price set is null from the platform: it reads "no price set", never $0.00. */}
-                  <span className={`tnum text-[11.5px] ${a.cost30d === null ? "text-warn" : "text-faint"}`}>{a.cost30d === null ? "no price set" : `$${a.cost30d.toFixed(2)}`}</span>
-                </div>
-              ))}
+              {workloads && workloads.length > 0 && (
+                <WorkloadRows workloads={workloads} win={win} onOpen={(w, figure) => modal.open(<WorkloadFiguresBody w={w} win={win} />, workloadDrillOptions(w, figure, win))} />
+              )}
 
-              {regOff && attached.length === 0 && <p className="px-4 py-6 text-[12.5px] text-faint">Not read.</p>}
-              {data && !regOff && data.agents.length === 0 && attached.length === 0 && (
+              {regOff && <p className="px-4 py-6 text-[12.5px] text-faint">Not read.</p>}
+              {data && !regOff && data.agents.length === 0 && (workloads?.length ?? 0) === 0 && (
                 <p className="px-4 py-6 text-[12.5px] text-faint">Nothing in the registry.</p>
               )}
               {!data && !regOff && <p className="px-4 py-6 text-[12.5px] text-faint">Reading the registry…</p>}
@@ -1401,17 +1441,10 @@ export function Control() {
           <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
             <PanelHead
               title="Inbox"
-              meta={picked.size ? (batchCheck.ok ? `${picked.size} ticked · answer them together` : batchCheck.reason) : "gates waiting for a person · tick several to answer together"}
+              meta={picked.size ? (batchCheck.ok ? `${picked.size} ticked · answer them together${batchOverride.length ? ` · as a platform-admin override on ${batchOverride.length}` : ""}` : batchCheck.reason) : "gates waiting for a person · tick several to answer together"}
               right={
                 picked.size > 0 ? (
-                  <span className="flex items-center gap-1.5">
-                    <Button size="sm" variant="solid" tone="warn" permission="approve" disabled={!batchCheck.ok} onClick={() => setAnswering(pickedGates)}>
-                      Answer {picked.size} together
-                    </Button>
-                    <Button size="sm" variant="quiet" onClick={() => setPicked(new Set())}>
-                      Clear
-                    </Button>
-                  </span>
+                  <BatchOpener count={picked.size} check={batchCheck} override={batchOverride} onOpen={() => setAnswering(pickedGates)} onClear={() => setPicked(new Set())} />
                 ) : (gates?.length ?? 0) > 0 ? (
                   <Status tone="warn">{gates!.length} waiting</Status>
                 ) : undefined
@@ -1547,7 +1580,7 @@ export function Control() {
             right={
               <span className="flex items-center gap-2">
                 <Mono className="text-[10px] text-ghost">{queue && queueShown ? `${queue.workers.length} worker${queue.workers.length === 1 ? "" : "s"} live` : ""}</Mono>
-                <Button size="sm" variant="solid" tone="neutral" onClick={toggleQueue} aria-expanded={queueShown}>
+                <Button size="sm" variant="solid" tone="neutral" onClick={toggleQueue} aria-expanded={queueShown} disabled={Boolean(queueUnserved) && !queueShown} title={queueUnserved ? `Not built on this service: ${queueUnserved}` : undefined}>
                   {queueShown ? "Hide" : "Show"}
                 </Button>
               </span>
@@ -1555,7 +1588,7 @@ export function Control() {
           />
           {queueShown ? <QueuePanel queue={queue} error={queueError} unserved={queueUnserved} now={now} /> : <p className="px-4 py-3 text-[11.5px] text-faint">Read when shown.</p>}
           {/* The jobs themselves (L8, second round): a cancelled one with its reason, a dead letter, a shadow job, a canary's arm. */}
-          {queue && queueShown && <JobsList agents={Object.keys(queue.agents)} />}
+          {queue && queueShown && <ShownOnly><JobsList agents={Object.keys(queue.agents)} /></ShownOnly>}
         </section>
 
         {/* The optimizing triangle: cost, accuracy, time. Every model sits
@@ -1625,7 +1658,7 @@ export function Control() {
                 title={p.title}
                 subtitle={`Peer ${p.name}${p.agent ? ` · used by ${p.agent}` : ""}`}
                 size="lg"
-                modal={() => <PeerDrill id={p.name} />}
+                modal={() => <ShownOnly><PeerDrill id={p.name} /></ShownOnly>}
                 className="focusable flex items-center gap-2.5 border-b border-line px-3 py-2.5 transition-colors last:border-b-0 hover:bg-raise/50"
               >
                 <span className={`size-2 shrink-0 rounded-full ${st.tone === "ok" ? "bg-ok" : st.tone === "warn" ? "bg-warn" : st.tone === "err" ? "bg-err" : "bg-line-strong"}`} aria-hidden />
@@ -1745,6 +1778,7 @@ export function Control() {
       {answering && (
         <ApproveDialog
           gates={answering}
+          readings={answering.length > 1 && batchServed.state === "ok" ? batchServed.readings : undefined}
           onClose={() => setAnswering(null)}
           onAnswered={() => {
             setPicked(new Set());
@@ -2222,12 +2256,18 @@ function ModelMix({
 
 /** The page a drill-down's thing has, for its modal's Go to page: a run opens its theater, an agent its configuration. */
 function drillHref(drill: Drill, data: ControlData): string | undefined {
-  if (drill.kind === "agent" || drill.kind === "versions") return agentHref(drill.id);
+  if (drill.kind === "agent" || drill.kind === "versions") return agentPageHref(drill.id, data.workloads, agentHref);
   if (drill.kind === "run") return `/runs?id=${encodeURIComponent(drill.id)}`;
   if (drill.kind === "span") return `/runs?id=${encodeURIComponent(drill.run)}`;
   if (drill.kind === "kpi" && drill.which === "denials") return `/explore?kind=refusal&window=${data.window}`;
+  // Every other figure's records have a page of their own (the drill-down convention: the modal first, Go to page second).
+  if (drill.kind === "kpi") return KPI_PAGE[drill.which];
   return undefined;
 }
+
+const KPI_PAGE: Record<string, string> = {
+  deployed: "/workloads", active: "/runs", pending: "/approvals", runs: "/runs", spend: "/finops", time: "/runs", kills: "/runs",
+};
 
 /**
  * One level of the drill-down stack, as a modal over the room, with the level above it drawn inside: each
@@ -2570,7 +2610,11 @@ function renderDrill(
 
   if (drill.kind === "agent") {
     const a = data.agents.find((x) => x.id === drill.id);
-    if (!a) return { title: "Agent", body: null };
+    if (!a) {
+      // An attached agent or an application: its figures from the same estate answer (its Go to page is /workloads/<id>).
+      const w = (roomWorkloadsOf(data) ?? []).find((x) => x.id === drill.id);
+      return w ? { title: w.name, body: <WorkloadFiguresBody w={w} win={data.window} /> } : { title: "Agent", body: null };
+    }
     const mine = runs.filter((r) => r.system === a.id);
     const costByModel = new Map<string, { tokens: number; cost: number | null; unpriced: number }>();
     for (const r of mine) {
@@ -2726,6 +2770,26 @@ function renderDrill(
                   </span>
                 </span>
                 <span className="text-[10px] text-ghost">{a.runs7d} runs · {data.window}</span>
+              </button>
+            ))}
+            {/* The attached agents and applications beside the native agents (W3-security-ui-02): the figure counts them too. */}
+            {(roomWorkloadsOf(data) ?? []).map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => onOpen({ kind: "agent", id: w.id })}
+                className="focusable flex cursor-pointer items-center gap-2.5 border-b border-line px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-raise/50"
+              >
+                <span className={`size-1.5 shrink-0 rounded-[2px] ${w.deployed ? "bg-ok" : "bg-line-strong"}`} />
+                <span className="flex min-w-0 grow flex-col">
+                  <span className="truncate text-[12px] font-medium text-fg">{w.name}</span>
+                  <span className="truncate font-mono text-[9.5px] text-faint">
+                    {w.kind === "application" ? "application" : "attached agent"} · {w.deployed ? "approved" : w.state || "state not stated"}
+                  </span>
+                </span>
+                <span className="text-[10px] text-ghost">
+                  {w.byWindow[data.window] ? `${w.byWindow[data.window]!.runs ?? "unknown"} runs · ${data.window}` : ""}
+                </span>
               </button>
             ))}
           </div>
@@ -3143,23 +3207,53 @@ type QueueData = QueueSummary;
 export type TriggerQueueRead = { state: "ok"; queue: QueueData } | { state: "unavailable"; door: string } | { state: "error"; message: string } | { state: "skipped" };
 
 /**
- * The trigger queue's reader for one page: `GET /api/queue` through shell's getJson. Once the service says it does
- * not serve the address (501, or 404 "this service has no address"), every later call answers "skipped" without
- * asking, so the page's 4 s refresh never polls an unserved door.
+ * The sentence lib/api/l2.ts `doorError` keeps for an address the service does not serve, other than a 501 (shell's
+ * `servesNothing` rule, RW-78, read back from that sentence because doorError keeps no status): 404 "this service has no
+ * address", 405 "does not take GET", or the router's bare 404/405 body, which carries no `error` sentence. A 404 that names
+ * a missing record ("no queue q1") is a real failure.
+ */
+const UNSERVED_SAID: { re: RegExp; status: number }[] = [
+  { re: /^this service has no address /, status: 404 },
+  { re: / does not take GET \(405\b/, status: 405 },
+  { re: /^the backend did not answer\b[^(]*\((404|405)\b/, status: 0 },
+];
+
+/** The status a not-served sentence names, or null when the sentence is any other failure. */
+export function unservedStatusOf(said: string): number | null {
+  for (const { re, status } of UNSERVED_SAID) {
+    const m = re.exec(said);
+    if (m) return status || Number(m[1]);
+  }
+  return null;
+}
+
+/**
+ * The trigger queue's reader for one page: `GET /api/queue` through lib/api/l2.ts readQueue. Once the service says it does
+ * not serve the address (501; 404 "this service has no address"; 405 "does not take"; the router's bare 404/405), every
+ * later call answers "skipped" without asking, so the page's 4 s refresh never polls an unserved door.
  */
 export function triggerQueueReader(): () => Promise<TriggerQueueRead> {
   let unserved = false;
   return async () => {
     if (unserved) return { state: "skipped" };
     try {
-      return { state: "ok", queue: await getJson("/api/queue", { read: (d) => queueOf(d as Parameters<typeof queueOf>[0]) }) };
+      // Through lib/api/l2.ts readQueue (the typed client), so this page names no address of its own (QS-19, W3-security-ui-A-04).
+      return { state: "ok", queue: await readQueueSummary() };
     } catch (e) {
-      if (e instanceof ApiError && e.unavailable) {
+      // The platform's own "not built" sentence (501): the panel's control turns off with that reason and is not asked again.
+      const said = (e as Error)?.message ?? "";
+      const door = notBuiltDoorOf(said);
+      if (door || said.startsWith(notBuiltText(undefined, "").split(" to ")[0])) {
         unserved = true;
-        return { state: "unavailable", door: `GET /api/queue answers ${e.status}` };
+        return { state: "unavailable", door: "GET /api/queue answers 501" };
+      }
+      const status = unservedStatusOf(said);
+      if (status !== null) {
+        unserved = true;
+        return { state: "unavailable", door: `GET /api/queue answers ${status}` };
       }
       if ((e as Error)?.name === "AbortError") return { state: "skipped" };
-      return { state: "error", message: e instanceof ApiError ? `${e.text} (${e.status} from GET /api/queue)` : (e as Error).message || "the trigger queue did not answer" };
+      return { state: "error", message: (e as Error)?.message || "the trigger queue did not answer" };
     }
   };
 }
@@ -3174,7 +3268,7 @@ export function QueuePanel({ queue, error, unserved = null, now }: { queue: Queu
   const machine = useMachineOrigin();
   if (!queue && unserved)
     return (
-      <p className="px-3 py-4 text-[12px] text-faint" data-unavailable="/api/queue">
+      <p className="px-3 py-4 text-[12px] text-faint" data-unavailable="queue">
         The trigger queue: not available on this service yet <Mono className="text-[10.5px] text-ghost">{unserved}</Mono>
       </p>
     );

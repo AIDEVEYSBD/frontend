@@ -6,9 +6,10 @@ import { Field, Textarea } from "./forms";
 import { Banner } from "./overlays";
 import { BrandLockup } from "./brand";
 import { Material } from "./material";
+import { ShellPageHeader } from "./shell/header";
 import { stamp } from "@/lib/when";
 import { DoorError, readExternalGate, submitExternalAnswer, type Answer, type AnswerResult, type ExternalGate } from "@/lib/api/l5";
-import { declaresNote, emptyForm, refusalErrors, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
+import { declaresNote, emptyForm, refusalFieldErrors, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
 import { Deadline, EvidencePanel, GateFields, NextLines, ShapeTag, VerdictTable, useNow } from "./gate-form";
 
 /**
@@ -100,7 +101,7 @@ export function AnswerPage({ token, initial }: { token: string; /** What the lin
       setResult(await submitExternalAnswer(token, answer, note.trim()));
     } catch (e) {
       // A 400 names the field it refused: mark it where it was typed.
-      const marked = e instanceof DoorError ? refusalErrors(g, e.field, e.message) : {};
+      const marked = e instanceof DoorError ? refusalFieldErrors(g, e) : {};
       if (Object.keys(marked).length) setErrors(marked);
       setFailure((e as Error).message);
     } finally {
@@ -131,8 +132,8 @@ export function AnswerPage({ token, initial }: { token: string; /** What the lin
           <>
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium tracking-[0.08em] text-faint uppercase">Human gate</span>
-              <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-fg">{data.gate.agent} is waiting for your answer</h1>
-              <p className="max-w-[64ch] text-[12.5px] leading-[1.55] text-dim">{data.gate.asks || "A workflow paused here for your answer."}</p>
+              {/* The one page header (W-shell-21): it draws without the frame this outside approver's page has none of. */}
+              <ShellPageHeader title={`${data.gate.agent} is waiting for your answer`}>{data.gate.asks || "A workflow paused here for your answer."}</ShellPageHeader>
             </div>
 
             <Banner tone="queue" title={`Answering as ${data.answered_as || "an external participant"}`}>

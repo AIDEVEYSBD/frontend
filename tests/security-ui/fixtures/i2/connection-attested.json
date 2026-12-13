@@ -1,0 +1,31 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/models/connections",
+ "status": 201,
+ "body": {
+  "connection": {
+   "id": "conn-35fb4f08d3aa",
+   "kind": "openai",
+   "label": "Gateway",
+   "source": "console",
+   "state": "proposed",
+   "proposed_by": "Admin <admin@example.com>",
+   "proposed_at": "2026-12-11T08:56:35.930Z",
+   "approved_by": null,
+   "approved_at": null,
+   "reason": null,
+   "base_url": "https://203.0.113.30/v1",
+   "auth": "none",
+   "secret": null,
+   "model_names": [],
+   "egress": null,
+   "attestation": {
+    "logging": "prompts not logged",
+    "retention": "30 days, then deleted",
+    "data_terms_ref": "DPA-2026-114",
+    "training_opt_out": true
+   },
+   "not_attested": []
+  }
+ }
+}

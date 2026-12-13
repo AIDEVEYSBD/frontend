@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { CURRENT_USER } from "@/lib/user";
 import { useSession } from "@/lib/use-session";
 import { isOpenPage } from "@/lib/route-policy";
-import { consolePath } from "@/lib/api/client";
+import { guardedFetch } from "@/lib/api/client";
 import { getJson, startNavigation } from "@/lib/api/shell";
 import { roleLabel as roleName, type Permission } from "@/lib/permissions";
 import { areaHref, barredPage, mayAnswerAnything, resolve, visibleAreas, type Area, type Here, type NavPage } from "@/components/shell/nav";
@@ -165,7 +165,7 @@ function BadgeMark({ badge }: { badge: Badge }) {
   }
   if (badge.n === 0) return null;
   return (
-    <span className="tnum min-w-5 shrink-0 rounded-full bg-brand px-1.5 text-center text-[10.5px] leading-[18px] font-semibold text-white">
+    <span className="tnum min-w-5 shrink-0 rounded-full bg-brand-fill px-1.5 text-center text-[10.5px] leading-[18px] font-semibold text-white">
       <span aria-hidden>{badge.n > 99 ? "99+" : badge.n}</span>
       <span className="sr-only">{badge.n} waiting for you</span>
     </span>
@@ -592,28 +592,18 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
 
   useAccent(loaded && !noRole, typeof session?.accent === "boolean" ? session.accent : undefined);
 
-  // Role-based access, the last line: any console API answer of 401 or 403 surfaces here as a notice, whichever page
-  // made the call. A 401 that asks for a new sign-in sends the person to it.
+  // Role-based access, the last line (lib/api/client.ts `guardedFetch`): a refused write surfaces here as a notice,
+  // whichever page made the call; a refused read is drawn by the page that asked. A 401 that asks for a new sign-in
+  // sends the person to it.
   useEffect(() => {
     const w = window as Window & { __afFetchGuard?: boolean };
     if (w.__afFetchGuard) return;
     w.__afFetchGuard = true;
-    const orig = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      const res = await orig(input, init);
-      const url = consolePath(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-      if ((res.status === 403 || res.status === 401) && url.startsWith("/api/") && !url.startsWith("/api/auth/")) {
-        try {
-          const j = (await res.clone().json()) as { error?: string; reauth?: boolean };
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          if (j.reauth) window.location.href = `/api/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
-          else window.dispatchEvent(new CustomEvent("af:denied", { detail: j.error ?? "not permitted" }));
-        } catch {
-          /* not JSON: the page that asked shows the status */
-        }
-      }
-      return res;
-    };
+    window.fetch = guardedFetch(window.fetch.bind(window), {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      reauth: () => void (window.location.href = `/api/auth/login?next=${encodeURIComponent(window.location.pathname)}`),
+      denied: (sentence) => window.dispatchEvent(new CustomEvent("af:denied", { detail: sentence })),
+    });
     let timer = 0;
     const onDenied = (e: Event) => {
       setDenied(String((e as CustomEvent).detail));
@@ -653,7 +643,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
 
   return (
     <ShellHere.Provider value={here}>
-      <div className="flex h-dvh bg-canvas">
+      <div className="flex h-dvh overflow-hidden bg-canvas">
         <a href="#main" className="focusable fixed top-2 left-2 z-[60] -translate-y-16 rounded-md bg-ink px-3 py-2 text-[13px] font-medium text-on-ink focus:translate-y-0">
           Skip to the page
         </a>

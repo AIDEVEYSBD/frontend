@@ -10,30 +10,24 @@ vi.mock("@/lib/use-session", async (importOriginal) => {
   return { ...real, useSession: () => ({ session, loaded: true, failure: null, can: () => true, signOut: async () => {} }) };
 });
 
-import { grantedLine, grantsByTool, leftDestructive, riskApprovalBody, riskPrefill, riskToolsOf, type RiskTool } from "@/lib/mcp-registry";
-import { RiskTable, ToolGrant } from "@/components/tool-servers";
+import { grantedLine, grantsOfServer, leftDestructive, riskApprovalBody, riskPrefill, riskToolsOf, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
+import { RiskApproval, RiskTable, ToolGrant } from "@/components/tool-servers";
+import { pinnedToolsOf, toolPrefill } from "@/components/inbox/model";
 import type { RegisteredServer } from "@/lib/api/l6";
 
-/** `GET /api/attached` as the backend answers it (agentfactory/attached/register.py `listing`): each agent with the tool names its policy grants. */
-const ATTACHED = {
-  agents: [
-    { id: "sast", name: "SAST", grants: ["case-desk.lookup", "finding.record"] },
-    { id: "pentest", name: "Pentest", grants: ["case-desk.lookup", "case-desk.close", "case-desk.lookup"] },
-    { id: "", grants: ["case-desk.close"] },
-    { id: "odd", grants: "case-desk.lookup" },
-  ],
-  store: "database",
-};
+/** One server of `GET /api/mcp` as the backend answers it (agentfactory/tools/servers/admission.py `listing`): each tool's `granted_to`, cut to what the caller may see. */
+const GRANTED = { id: "case-desk", granted_to: { lookup: ["sast", "pentest"], close: ["pentest"], reopen: [] } };
 
-describe("the workloads granted each tool (W-onboarding-12)", () => {
-  it("joins the attached agents' grants to each tool by its full name, each agent once, in order", () => {
-    const g = grantsByTool(ATTACHED);
-    expect(g).toEqual({ "case-desk.lookup": ["pentest", "sast"], "finding.record": ["sast"], "case-desk.close": ["pentest"] });
-    expect(grantsByTool(undefined)).toEqual({});
+describe("the workloads granted each tool (W-onboarding-12, W3-onboarding-23)", () => {
+  it("keys the server's own granted_to by each tool's full name, in order; no granted_to is not read, never none", () => {
+    const g = grantsOfServer(GRANTED);
+    expect(g).toEqual({ "case-desk.lookup": ["pentest", "sast"], "case-desk.close": ["pentest"], "case-desk.reopen": [] });
+    expect(grantsOfServer({ id: "case-desk", granted_to: null })).toBeNull();
+    expect(grantsOfServer({ id: "case-desk" })).toBeNull();
   });
 
   it("reads an empty list as none granted, and an unread one as not read, never as none", () => {
-    const g = grantsByTool(ATTACHED);
+    const g = grantsOfServer(GRANTED);
     expect(grantedLine("case-desk", "lookup", g)).toBe("granted to pentest, sast");
     expect(grantedLine("case-desk", "reopen", g)).toBe("none granted");
     expect(grantedLine("case-desk", "lookup", {})).toBe("none granted");
@@ -41,7 +35,7 @@ describe("the workloads granted each tool (W-onboarding-12)", () => {
   });
 
   it("renders beside each pinned tool", () => {
-    const out = renderToStaticMarkup(createElement(ToolGrant, { server: "case-desk", tool: "close", grants: grantsByTool(ATTACHED) }));
+    const out = renderToStaticMarkup(createElement(ToolGrant, { server: "case-desk", tool: "close", grants: grantsOfServer(GRANTED) }));
     expect(out).toContain('data-granted="case-desk.close"');
     expect(out).toContain("granted to pentest");
     expect(renderToStaticMarkup(createElement(ToolGrant, { server: "case-desk", tool: "reopen", grants: {} }))).toContain("none granted");
@@ -87,6 +81,25 @@ describe("the one risk table (W-onboarding-25)", () => {
     const off = renderToStaticMarkup(createElement(RiskTable, { tools: facts, value, onChange: () => {}, disabled: true }));
     const open = [...off.matchAll(/<(button|input|select)\b[^>]*>/g)].map((m) => m[0]).filter((t) => !/\sdisabled=""/.test(t));
     expect(open).toEqual([]);
+  });
+
+  it("is exported once under the inbox's name too, and takes the inbox's own facts and decision unchanged (W3-onboarding-01)", () => {
+    // Since I3 the inbox reads its pinned tools and its decision in the registry's own shapes (components/inbox/model.ts
+    // pinnedToolsOf, toolPrefill: RiskTool, RiskDecision) and sends riskApprovalBody (answer-dialog.tsx): one table, no copy.
+    // One component, two names: approvals-ui swaps its ToolRisks for RiskApproval with no adapter.
+    expect(RiskApproval).toBe(RiskTable);
+    const item = { kind: "tool_server" as const, state: "pending", detail: { tools: [{ name: "lookup", description: "Look a case up.", risk: "read", risk_from_hints: "read", outbound: true }, { name: "close", description: "", risk: "", risk_from_hints: "destructive", outbound: false }], max_data_class: "internal" } };
+    const facts: RiskTool[] = pinnedToolsOf(item) ?? [];
+    expect(facts.map((t) => t.name)).toEqual(["lookup", "close"]);
+    const decision: RiskDecision = toolPrefill(item);
+    let changed: RiskDecision | null = null;
+    const out = renderToStaticMarkup(createElement(RiskApproval, { tools: facts, value: decision, onChange: (d: RiskDecision) => { changed = d; }, disabled: false }));
+    expect(out).toContain("Risk of lookup");
+    expect(out).toContain("Risk of close");
+    expect(changed).toBeNull();
+    // The inbox's prefill is the page's own: the registry's riskPrefill over the same tools gives the same decision.
+    expect(decision).toEqual(riskPrefill(facts, "internal", []));
+    expect(riskApprovalBody(decision).max_data_class).toBe("internal");
   });
 });
 

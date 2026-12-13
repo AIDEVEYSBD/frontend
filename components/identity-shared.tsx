@@ -17,7 +17,7 @@ import { stamp } from "@/lib/when";
 
 /* ═══════════════════ the doors' shapes ═══════════════════ */
 
-export type Kind = "workflow" | "attached_agent" | "mcp_server" | "api_key" | "vault_credential";
+export type Kind = "workflow" | "attached_agent" | "application" | "mcp_server" | "api_key" | "vault_credential";
 
 export interface Owner {
   owner: string;
@@ -109,11 +109,17 @@ export interface People {
 export const KIND_META: Record<Kind, { label: string; plural: string; tone: Tone; color: string; glyph: string }> = {
   workflow: { label: "Workflow", plural: "Workflows", tone: "run", color: "var(--t-c2)", glyph: "W" },
   attached_agent: { label: "Attached agent", plural: "Attached agents", tone: "queue", color: "var(--t-c5)", glyph: "A" },
+  application: { label: "Application", plural: "Applications", tone: "queue", color: "var(--t-c4)", glyph: "P" },
   mcp_server: { label: "MCP server", plural: "MCP servers", tone: "ok", color: "var(--t-c7)", glyph: "M" },
   api_key: { label: "API key", plural: "API keys", tone: "warn", color: "var(--t-c8)", glyph: "K" },
   vault_credential: { label: "Vault credential", plural: "Vault credentials", tone: "neutral", color: "var(--t-c3)", glyph: "V" },
 };
 export const KINDS = Object.keys(KIND_META) as Kind[];
+type KindInfo = (typeof KIND_META)[Kind];
+/** A kind's words; a kind the console does not know yet is named by its raw value, never a crash (W3-access-ui-01). */
+export function kindMeta(kind: string): KindInfo {
+  return (KIND_META as Record<string, KindInfo | undefined>)[kind] ?? { label: kind, plural: kind, tone: "neutral", color: "var(--t-c3)", glyph: "?" };
+}
 export const RISK_TONE: Record<string, Tone> = { read: "ok", write: "warn", risky: "err", destructive: "err" };
 export const RISK_COLOR: Record<string, string> = { read: "var(--t-ok)", write: "var(--t-warn)", risky: "var(--t-err)", destructive: "var(--t-err)" };
 export const STATUS_TONE: Record<string, Tone> = { active: "ok", deployed: "ok", "in use": "ok", saved: "neutral", unreferenced: "warn", unset: "warn", blocked: "err", revoked: "neutral", expired: "warn", "awaiting approval": "warn" };
@@ -148,10 +154,10 @@ export const identityEntry = (i: Identity): Entry => ({ type: "identity", key: i
 
 export function groupOf(e: Entry): Group {
   if (e.type === "person") return "people";
-  return e.identity.kind === "workflow" || e.identity.kind === "attached_agent" ? "agents" : "machines";
+  return e.identity.kind === "workflow" || e.identity.kind === "attached_agent" || e.identity.kind === "application" ? "agents" : "machines";
 }
 export const entryName = (e: Entry): string => (e.type === "person" ? e.person.name || e.person.email || e.person.sub : e.identity.name || e.identity.id);
-export const kindLabel = (e: Entry): string => (e.type === "person" ? "Person" : KIND_META[e.identity.kind].label);
+export const kindLabel = (e: Entry): string => (e.type === "person" ? "Person" : kindMeta(e.identity.kind).label);
 export const lastSeenOf = (e: Entry): string | null => (e.type === "person" ? e.person.last_seen : e.identity.last_used);
 
 export function statusOf(e: Entry): { tone: Tone; label: string } {
@@ -174,8 +180,16 @@ export function findEntry(entries: Entry[], id: string): Entry | null {
   );
 }
 
-/** Where a non-human identity's own page is; an agent opens on its lifecycle, whatever address the register carries. */
+/** A registered workload's own page (console-ia section 3, `/workloads/[id]`): its approval, owner, keys and versions. */
+export const registerHref = (id: string): string => `/workloads/${encodeURIComponent(id)}`;
+
+/**
+ * Where a non-human identity's own page is (W3-access-ui-15, I-05). A workload in the register (an attached agent with its own
+ * key, an application: the register's ids are theirs, agentfactory/workloads/register.py) opens on its register page, retired
+ * ones included; a native saved agent keeps the agent page until I-05 unmounts it; anything else keeps the register's address.
+ */
 export function recordHref(i: Identity): string | null {
+  if (i.kind === "application" || (i.kind === "attached_agent" && i.facts?.via === "key")) return registerHref(i.id);
   if (i.kind === "workflow") return agentHref(i.id);
   if (!i.href || i.href.startsWith("/builder")) return null;
   return i.href;
@@ -361,7 +375,7 @@ export function OwnerChip({ owner }: { owner: Owner }) {
 /** The square that says what kind a row is: a letter on the kind's colour, a person on the ink. */
 export function KindGlyph({ entry, size = "size-6 text-[10px]" }: { entry: Entry; size?: string }) {
   if (entry.type === "person") return <span className={`grid shrink-0 place-items-center rounded-full bg-ink font-semibold text-on-ink ${size}`}>{initialsOf(entryName(entry))}</span>;
-  const m = KIND_META[entry.identity.kind];
+  const m = kindMeta(entry.identity.kind);
   return (
     <span className={`grid shrink-0 place-items-center rounded-md font-semibold text-on-solid ${size}`} style={{ background: m.color }}>
       {m.glyph}
@@ -427,7 +441,7 @@ export function FindingLine({ finding: f, busy, onRun, showIdentity = false, onO
     <>
       <span className="text-[12.5px] text-fg">
         {f.title}
-        {showIdentity && f.identity.name && <span className="text-faint"> · {KIND_META[f.identity.kind].label.toLowerCase()} </span>}
+        {showIdentity && f.identity.name && <span className="text-faint"> · {kindMeta(f.identity.kind).label.toLowerCase()} </span>}
         {showIdentity && f.identity.name && <Mono className="text-[11px]">{f.identity.name}</Mono>}
       </span>
       <span className="max-w-[90ch] text-[11.5px] leading-[1.5] text-dim">{f.detail}</span>

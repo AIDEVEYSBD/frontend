@@ -1,6 +1,7 @@
 import { request } from "./shell";
-import { errorText, type RunRow, type Schemas } from "./client";
+import { errorText, withheldOf, type RunRow, type Schemas } from "./client";
 import { publicOrigin } from "../site";
+import { sentForApprovalOf, type SentForApproval } from "./security-ui";
 
 /**
  * The L5 doors (backend/CONTRACT.md, "L5: gates as interfaces, and operating
@@ -97,7 +98,13 @@ export interface Gate {
   agent: string;
   node: string;
   kind: string;
+  /** What the gate asks, or "" when the reader may not see it (then `withheld` says why). */
   asks: string;
+  /**
+   * The service's note when it withheld the gate's content from this reader (`{"withheld": "needs replay.read"}` in
+   * place of `asks` or `items`, contracts/16 §8), else null. A withheld field is never drawn as text.
+   */
+  withheld: string | null;
   source: string;
   shape: Shape;
   fields: GateField[];
@@ -262,20 +269,17 @@ export class DoorError extends Error {
  * the kinds it cannot raise yet in the answer's `not_built`; the rest are
  * kinds an earlier platform raised, kept so a row of one still reads.
  */
-export type AttentionKind = "gate" | "run" | "fleet" | "lockdown" | "refusal" | "budget" | "dead_letter" | "health" | "drift" | "guardian" | "side_channel" | "breaker" | "override" | "rollback" | "policy_rollback" | "attestation" | "injection" | "retrieval";
+export type AttentionKind = (typeof READ_KINDS)[number] | "unknown";
 /**
  * Every kind the integrated backend's `GET /api/attention` names (agentfactory/control/attention.py), read as given.
  * `retrieval`: one caller's refused retrievals within the alert window. Wave 2 (screening): `alert`, an open alert of a
  * detection family (its door `POST /api/alerts/{id}/acknowledge`, then `/resolve`); `review`, an enforced block waiting
  * to be read and cleared; `approval_request`, a run-less approval request; `delivery`, an export or callback that
  * failed. No backend names `injection` any more (repeated injection hits are an `alert` of family `injection`), so it
- * is not read (W-approvals-ui-15).
- *
- * The four wave 2 kinds are read at run time but not yet in the exported `AttentionKind`: approvals-ui's I1 files in
- * this tree key a `Record<AttentionItem["kind"], ...>` by it, and their wave 2 files compare `kind as string`. The union
- * gains them, and loses `injection`, when approvals-ui's files land (W-shell-V2-08).
+ * is not a kind (W-approvals-ui-15, RW-57). A kind this console does not know reads `unknown`, never a guessed one: the
+ * row still shows the service's own title and detail.
  */
-const READ_KINDS: readonly string[] = ["gate", "run", "fleet", "lockdown", "refusal", "budget", "dead_letter", "health", "drift", "guardian", "side_channel", "breaker", "override", "rollback", "policy_rollback", "attestation", "retrieval", "alert", "review", "approval_request", "delivery"];
+const READ_KINDS = ["gate", "run", "fleet", "lockdown", "refusal", "budget", "dead_letter", "health", "drift", "guardian", "side_channel", "breaker", "override", "rollback", "policy_rollback", "attestation", "retrieval", "alert", "review", "approval_request", "delivery"] as const;
 /** The kinds L7 added: the fleet read as a system (drift per agent, the guardian's verdicts, two agents coordinating through a shared store, an estate breaker that opened). */
 export const L7_ATTENTION_KINDS: AttentionKind[] = ["drift", "guardian", "side_channel", "breaker"];
 /** The kinds L8 added: a deploy an administrator passed past the promotion gate, and a rollback with the runs it flagged (each 7 days). */
@@ -617,7 +621,8 @@ export function gateOf(v: unknown): Gate {
     agent: str(g.agent),
     node: str(g.node),
     kind: str(g.kind, "approval"),
-    asks: str(g.asks),
+    asks: typeof g.asks === "string" ? g.asks : "",
+    withheld: withheldOf(g.asks) ?? withheldOf(g.items),
     source: str(g.source),
     shape: shapeOf(g.shape ?? answer.shape),
     fields: (Array.isArray(g.fields) ? g.fields : Array.isArray(answer.fields) ? answer.fields : []).map(fieldOf).filter((f): f is GateField => f !== null),
@@ -755,7 +760,7 @@ export function attentionOf(v: unknown): AttentionItem {
   const o = obj(v);
   const a = obj(o.action);
   const raw = str(o.kind);
-  const kind = (READ_KINDS.includes(raw) ? raw : "health") as AttentionKind;
+  const kind: AttentionKind = (READ_KINDS as readonly string[]).includes(raw) ? (raw as AttentionKind) : "unknown";
   const method = str(a.method).toUpperCase();
   const path = str(a.path);
   const page = path.startsWith("/") && !path.startsWith("/api/");
@@ -1187,16 +1192,32 @@ export async function getLockdown(): Promise<LockdownState> {
 }
 
 /**
+ * A lockdown write the service did not apply: with `second_person_admin` on, lifting answers 202
+ * `{change, sent_for_approval: true}` and waits for a second person. `setLockdown` answers the state in force, so this
+ * case is thrown, with the sentence a person reads and the change it is filed under; nothing changed.
+ */
+export class LockdownSentForApproval extends Error {
+  constructor(readonly sent: SentForApproval, on: boolean) {
+    super(`${on ? "Locking down" : "Lifting the lockdown"} was sent for approval as ${sent.id}; nothing changes until a second person approves.`);
+  }
+}
+
+/**
  * `POST /api/lockdown` with `{on, reason}` (configure; a reason both ways).
  * While on: every start is refused (423), no worker takes up a run that has
  * not started, and runs already in flight go on with every tool call at or
  * above write, and every call of a tool that acts outside, waiting for a
- * person. Locking when on, or lifting when off, answers 409.
+ * person. Locking when on, or lifting when off, answers 409. Answers the state
+ * the service says is in force, never the value asked: a 202 throws
+ * `LockdownSentForApproval`, and a 2xx stating neither throws with the sentence.
  */
 export async function setLockdown(on: boolean, reason: string): Promise<LockdownState> {
   return call("POST", "/api/lockdown", { on, reason }, (j) => {
+    const sent = sentForApprovalOf(j);
+    if (sent) throw new LockdownSentForApproval(sent, on);
+    if (typeof obj(j).on !== "boolean") throw new Error("POST /api/lockdown answered without the lockdown's state or a request, so whether it changed is not known; read the lockdown again.");
     const s = lockdownOf(j);
-    return { ...s, on: typeof obj(j).on === "boolean" ? s.on : on, reason: s.reason || reason };
+    return { ...s, reason: s.reason || reason };
   });
 }
 

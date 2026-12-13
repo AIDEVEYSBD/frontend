@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "../ui";
-import { Dialog } from "../overlays";
+import { DrillModal } from "../drill";
 import { Field, Input } from "../forms";
 import { putDomain, putStoreDomain, readDomains, unavailableText, type KnowledgeDomain, type Read } from "@/lib/api/access-ui";
 import { ReadNote, useRead } from "./parts";
@@ -125,8 +125,10 @@ export function DomainDialog({ store, domain, existing = [], onClose, onSaved }:
   };
 
   return (
-    <Dialog modal title={domain ? `Domain ${domain.name || domain.id}` : `Put ${store} in a new domain`} confirm="Save" cancel="Cancel" loading={busy} onConfirm={save} onClose={() => !busy && onClose()}>
-      <span className="flex flex-col gap-3">
+    // A modal of its own, not the shell's Dialog: that one puts its body in a <p>, and a form's fields are blocks, which a <p>
+    // may not hold (React's "<div> cannot be a descendant of <p>", a hydration error).
+    <DrillModal title={domain ? `Domain ${domain.name || domain.id}` : `Put ${store} in a new domain`} size="md" onClose={() => !busy && onClose()}>
+      <div className="flex flex-col gap-3 p-4" data-domain-form>
         <Field label="Name">
           <Input value={name} onChange={setName} />
         </Field>
@@ -146,7 +148,15 @@ export function DomainDialog({ store, domain, existing = [], onClose, onSaved }:
             {error}
           </span>
         )}
-      </span>
-    </Dialog>
+        <span className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={save}>
+            Save
+          </Button>
+        </span>
+      </div>
+    </DrillModal>
   );
 }

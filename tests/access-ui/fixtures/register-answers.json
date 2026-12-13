@@ -1,0 +1,600 @@
+{
+ "about": "Recorded by record_register_answers.py (reports/w3-access-ui.md) from the identity router in workloads' test harness. Ids and times vary per run.",
+ "application": "app-89befa47f48b",
+ "register": {
+  "status": 200,
+  "body": {
+   "identities": [
+    {
+     "kind": "attached_agent",
+     "id": "legacy-agent",
+     "name": "Legacy Agent",
+     "description": "A third-party agent attached over the SDK by attacher@example.test; approved by approver@example.test.",
+     "credential": "its own key (afatt_p6zQ5RWg\u2026) sent as a bearer to the SDK, gateway and broker doors; the service keeps only its SHA-256",
+     "privileges": "calls models through the gateway; no tool is granted",
+     "risk": "read",
+     "status": "active",
+     "created_at": "2026-12-11T08:36:22.700Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "attacher@example.test",
+      "owner_sub": "sub-attacher",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.700Z",
+      "updated_by": "attacher@example.test"
+     },
+     "href": "/configuration?tab=connections#agents",
+     "facts": {
+      "via": "key",
+      "mode": "sdk",
+      "framework": "custom",
+      "language": null,
+      "key_prefix": "afatt_p6zQ5RWg",
+      "team": "AppSec",
+      "attached_by": {
+       "sub": "sub-attacher",
+       "email": "attacher@example.test",
+       "name": null,
+       "team": null
+      },
+      "approved_by": {
+       "sub": "sub-approver",
+       "email": "approver@example.test",
+       "name": null
+      },
+      "approved_at": "2026-11-01T10:00:00.000Z",
+      "blocked": null,
+      "detached_at": null,
+      "detached_by": null,
+      "grants": [],
+      "gates": [],
+      "data_class": "internal",
+      "owner_from": "attached",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "agent",
+       "ref": "legacy-agent"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "attached_agent",
+     "id": "waiting-agent",
+     "name": "Waiting Agent",
+     "description": "A third-party agent attached over the SDK by attacher@example.test; its key works once a second person approves the attachment.",
+     "credential": "its own key (afatt_s42kPvEa\u2026) sent as a bearer to the SDK, gateway and broker doors; the service keeps only its SHA-256",
+     "privileges": "calls models through the gateway; no tool is granted",
+     "risk": "read",
+     "status": "awaiting approval",
+     "created_at": "2026-12-11T08:36:22.700Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "attacher@example.test",
+      "owner_sub": "sub-attacher",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.700Z",
+      "updated_by": "attacher@example.test"
+     },
+     "href": "/configuration?tab=connections#agents",
+     "facts": {
+      "via": "key",
+      "mode": "sdk",
+      "framework": "custom",
+      "language": null,
+      "key_prefix": "afatt_s42kPvEa",
+      "team": "AppSec",
+      "attached_by": {
+       "sub": "sub-attacher",
+       "email": "attacher@example.test",
+       "name": null,
+       "team": null
+      },
+      "approved_by": null,
+      "approved_at": null,
+      "blocked": null,
+      "detached_at": null,
+      "detached_by": null,
+      "grants": [],
+      "gates": [],
+      "data_class": "confidential",
+      "owner_from": "attached",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "agent",
+       "ref": "waiting-agent"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "attached_agent",
+     "id": "gone-agent",
+     "name": "Gone Agent",
+     "description": "A third-party agent attached over the SDK by attacher@example.test; detached 2026-11-20 by someone@example.test, its key revoked.",
+     "credential": "its own key (afatt_LGtxtg1a\u2026) sent as a bearer to the SDK, gateway and broker doors; the service keeps only its SHA-256",
+     "privileges": "none: it was detached and its key revoked",
+     "risk": "",
+     "status": "revoked",
+     "created_at": "2026-12-11T08:36:22.701Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "attacher@example.test",
+      "owner_sub": "sub-attacher",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.701Z",
+      "updated_by": "attacher@example.test"
+     },
+     "href": null,
+     "facts": {
+      "via": "key",
+      "mode": "sdk",
+      "framework": "custom",
+      "language": null,
+      "key_prefix": "afatt_LGtxtg1a",
+      "team": "AppSec",
+      "attached_by": {
+       "sub": "sub-attacher",
+       "email": "attacher@example.test",
+       "name": null,
+       "team": null
+      },
+      "approved_by": {
+       "sub": "sub-approver",
+       "email": "approver@example.test",
+       "name": null
+      },
+      "approved_at": "2026-11-01T10:00:00.000Z",
+      "blocked": null,
+      "detached_at": "2026-11-20T10:00:00.000Z",
+      "detached_by": "someone@example.test",
+      "grants": [],
+      "gates": [],
+      "data_class": "internal",
+      "owner_from": "attached",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "agent",
+       "ref": "gone-agent"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "attached_agent",
+     "id": "sast",
+     "name": "Sast",
+     "description": "A third-party agent attached over the SDK by attacher@example.test; approved by approver@example.test.",
+     "credential": "its own key (afatt_8-E-YXyw\u2026) sent as a bearer to the SDK, gateway and broker doors; the service keeps only its SHA-256",
+     "privileges": "calls models through the gateway; no tool is granted",
+     "risk": "read",
+     "status": "active",
+     "created_at": "2026-12-11T08:36:22.701Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "attacher@example.test",
+      "owner_sub": "sub-attacher",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.701Z",
+      "updated_by": "attacher@example.test"
+     },
+     "href": "/configuration?tab=connections#agents",
+     "facts": {
+      "via": "key",
+      "mode": "sdk",
+      "framework": "custom",
+      "language": null,
+      "key_prefix": "afatt_8-E-YXyw",
+      "team": "AppSec",
+      "attached_by": {
+       "sub": "sub-attacher",
+       "email": "attacher@example.test",
+       "name": null,
+       "team": null
+      },
+      "approved_by": {
+       "sub": "sub-approver",
+       "email": "approver@example.test",
+       "name": null
+      },
+      "approved_at": "2026-11-01T10:00:00.000Z",
+      "blocked": null,
+      "detached_at": null,
+      "detached_by": null,
+      "grants": [],
+      "gates": [],
+      "data_class": "internal",
+      "owner_from": "attached",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "agent",
+       "ref": "sast"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "attached_agent",
+     "id": "rotor-agent",
+     "name": "Rotor Agent",
+     "description": "A third-party agent attached over the SDK by attacher@example.test; approved by approver@example.test.",
+     "credential": "its own key (afatt_Z-VwHNjZ\u2026) sent as a bearer to the SDK, gateway and broker doors; the service keeps only its SHA-256",
+     "privileges": "calls models through the gateway; no tool is granted",
+     "risk": "read",
+     "status": "active",
+     "created_at": "2026-12-11T08:36:22.701Z",
+     "last_used": "2026-12-11T08:36:22.704Z",
+     "runs30d": 1,
+     "owner": {
+      "owner": "attacher@example.test",
+      "owner_sub": "sub-attacher",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.701Z",
+      "updated_by": "attacher@example.test"
+     },
+     "href": "/configuration?tab=connections#agents",
+     "facts": {
+      "via": "key",
+      "mode": "sdk",
+      "framework": "custom",
+      "language": null,
+      "key_prefix": "afatt_Z-VwHNjZ",
+      "team": "AppSec",
+      "attached_by": {
+       "sub": "sub-attacher",
+       "email": "attacher@example.test",
+       "name": null,
+       "team": null
+      },
+      "approved_by": {
+       "sub": "sub-approver",
+       "email": "approver@example.test",
+       "name": null
+      },
+      "approved_at": "2026-11-01T10:00:00.000Z",
+      "blocked": null,
+      "detached_at": null,
+      "detached_by": null,
+      "grants": [],
+      "gates": [],
+      "data_class": "internal",
+      "owner_from": "attached",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "agent",
+       "ref": "rotor-agent"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "attached_agent",
+     "id": "reg-agent",
+     "name": "Register agent",
+     "description": "A third-party agent attached over the SDK by admin@example.com; its key works once a second person approves the attachment.",
+     "credential": "its own key (afatt_E1jQh5gL\u2026) sent as a bearer to the SDK, gateway and broker doors; the service keeps only its SHA-256",
+     "privileges": "calls models through the gateway, and 1 granted tool(s) through the broker within its grants and gates",
+     "risk": "write",
+     "status": "awaiting approval",
+     "created_at": "2026-12-11T08:36:23.083Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "Platform admin",
+      "owner_sub": "sub-admin",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:23.083Z",
+      "updated_by": "admin@example.com"
+     },
+     "href": "/configuration?tab=connections#agents",
+     "facts": {
+      "via": "key",
+      "mode": "sdk",
+      "framework": "custom",
+      "language": "python",
+      "key_prefix": "afatt_E1jQh5gL",
+      "team": null,
+      "attached_by": {
+       "sub": "sub-admin",
+       "email": "admin@example.com",
+       "name": "Platform admin",
+       "team": null
+      },
+      "approved_by": null,
+      "approved_at": null,
+      "blocked": null,
+      "detached_at": null,
+      "detached_by": null,
+      "grants": [
+       "notify.send"
+      ],
+      "gates": [],
+      "data_class": "internal",
+      "owner_from": "attached",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "agent",
+       "ref": "reg-agent"
+      },
+      "grants": [],
+      "tools": [
+       "notify.send"
+      ],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "application",
+     "id": "app-0123456789ab",
+     "name": "Legacy bot",
+     "description": "A registered chatbot, registered by registrant@example.test; approved before approval existed (grandfathered at its policy on that day).",
+     "credential": "its own key (afapp_y7w1yu3_\u2026) sent as a bearer to the model gateway; the service keeps only its SHA-256",
+     "privileges": "calls the models its policy lists through the gateway (chat-small)",
+     "risk": "read",
+     "status": "active",
+     "created_at": "2026-12-11T08:36:22.702Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "Reg",
+      "owner_sub": "sub-registrant",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.702Z",
+      "updated_by": "registrant@example.test"
+     },
+     "href": "/applications/app-0123456789ab",
+     "facts": {
+      "via": "key",
+      "class": "chatbot",
+      "key_prefix": "afapp_y7w1yu3_",
+      "team": "Support team",
+      "registered_by": {
+       "sub": "sub-registrant",
+       "email": "registrant@example.test",
+       "name": "Reg",
+       "team": "Support"
+      },
+      "approved_by": null,
+      "approved_at": "2026-12-11T08:36:22.702Z",
+      "approval_basis": "grandfathered",
+      "removed_at": null,
+      "removed_by": null,
+      "data_class": "internal",
+      "owner_from": "registered",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "application",
+       "ref": "app-0123456789ab"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "application",
+     "id": "app-00000000beef",
+     "name": "Legacy search",
+     "description": "A registered retrieval application, registered by registrant@example.test; approved before approval existed (grandfathered at its policy on that day).",
+     "credential": "its own key (afapp_madQ214d\u2026) sent as a bearer to the model gateway; the service keeps only its SHA-256",
+     "privileges": "calls the models its policy lists through the gateway (chat-small)",
+     "risk": "read",
+     "status": "active",
+     "created_at": "2026-12-11T08:36:22.702Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "Reg",
+      "owner_sub": "sub-registrant",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:22.702Z",
+      "updated_by": "registrant@example.test"
+     },
+     "href": "/applications/app-00000000beef",
+     "facts": {
+      "via": "key",
+      "class": "rag",
+      "key_prefix": "afapp_madQ214d",
+      "team": "Search team",
+      "registered_by": {
+       "sub": "sub-registrant",
+       "email": "registrant@example.test",
+       "name": "Reg",
+       "team": "Search"
+      },
+      "approved_by": null,
+      "approved_at": "2026-12-11T08:36:22.702Z",
+      "approval_basis": "grandfathered",
+      "removed_at": null,
+      "removed_by": null,
+      "data_class": "internal",
+      "owner_from": "registered",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "application",
+       "ref": "app-00000000beef"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": [
+       "docs"
+      ]
+     },
+     "findings": []
+    },
+    {
+     "kind": "application",
+     "id": "app-89befa47f48b",
+     "name": "Register bot",
+     "description": "A registered chatbot, registered by admin@example.com; a second person has not approved its policy yet; its key works meanwhile (approval is recorded, not enforced).",
+     "credential": "its own key (afapp_N_2wkI7R\u2026) sent as a bearer to the model gateway; the service keeps only its SHA-256",
+     "privileges": "calls the models its policy lists through the gateway (chat-small)",
+     "risk": "read",
+     "status": "awaiting approval",
+     "created_at": "2026-12-11T08:36:23.099Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": {
+      "owner": "Platform admin",
+      "owner_sub": "sub-admin",
+      "purpose": null,
+      "review_due_at": null,
+      "updated_at": "2026-12-11T08:36:23.099Z",
+      "updated_by": "admin@example.com"
+     },
+     "href": "/applications/app-89befa47f48b",
+     "facts": {
+      "via": "key",
+      "class": "chatbot",
+      "key_prefix": "afapp_N_2wkI7R",
+      "team": "Search",
+      "registered_by": {
+       "sub": "sub-admin",
+       "email": "admin@example.com",
+       "name": "Platform admin",
+       "team": null
+      },
+      "approved_by": null,
+      "approved_at": null,
+      "approval_basis": null,
+      "removed_at": null,
+      "removed_by": null,
+      "data_class": "internal",
+      "owner_from": "registered",
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "application",
+       "ref": "app-89befa47f48b"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": []
+    },
+    {
+     "kind": "api_key",
+     "id": "ci-1",
+     "name": "CI pipeline",
+     "description": "An API key (afk__VTL4fdl\u2026) minted by .",
+     "credential": "an API key sent as a bearer; the service keeps only its SHA-256",
+     "privileges": "view, run, deploy",
+     "risk": "write",
+     "status": "active",
+     "created_at": "2026-12-11T08:36:22.879Z",
+     "last_used": null,
+     "runs30d": 0,
+     "owner": null,
+     "href": null,
+     "facts": {
+      "prefix": "afk__VTL4fdl",
+      "agent": null,
+      "permissions": [
+       "view",
+       "run",
+       "deploy"
+      ],
+      "minted_by": {
+       "sub": "",
+       "email": null,
+       "name": null
+      },
+      "revoked_at": null,
+      "expires_at": "2027-01-10T08:36:22.879Z",
+      "owner_from": null,
+      "owner_held_out": false
+     },
+     "reach": {
+      "principal": {
+       "kind": "api_key",
+       "ref": "ci-1"
+      },
+      "grants": [],
+      "tools": [],
+      "stores": []
+     },
+     "findings": [
+      "unowned:api_key"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "id": "unowned:api_key",
+     "severity": "warn",
+     "identity": {
+      "kind": "api_key",
+      "id": "",
+      "name": ""
+     },
+     "title": "1 with no owner",
+     "detail": "Nobody is named as answering for CI pipeline. Name a person on each identity's page.",
+     "action": null
+    }
+   ],
+   "counts": {
+    "total": 10,
+    "byKind": {
+     "workflow": 0,
+     "attached_agent": 6,
+     "application": 3,
+     "mcp_server": 0,
+     "api_key": 1,
+     "vault_credential": 0
+    },
+    "findings": 1,
+    "unowned": 1
+   },
+   "store": "postgres",
+   "basis": "Read from this deployment's database on every request: API keys, saved agents, third-party agents attached with their own keys, registered applications with their own keys, the services trusted issuers admit, the registered tool servers, and the vault's credentials by name (never a value). Owners and purposes come from the register's own table; where it names nobody, a key answers to the person who minted it, an agent to the person who first saved it, an attached agent to the person who attached it and a tool server to the person who registered it. Nothing on this page is a stored verdict.",
+   "not_built": []
+  }
+ }
+}

@@ -141,35 +141,7 @@ export function Alerts() {
           </div>
         )}
         {list && list.length === 0 && <p className="px-4 py-5 text-[12px] text-dim">{emptyLine(alerts.data?.scoped, view === "resolved" ? "No alert has been resolved." : "No alert is open.")}</p>}
-        {list && list.length > 0 && (
-          <ul className="flex flex-col">
-            {list.map((a) => {
-              const acts = alertActs(a.state);
-              return (
-                <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5 last:border-0">
-                  <Tag tone={SEVERITY_TONE[a.severity ?? ""] ?? "neutral"}>{a.severity ?? "severity not stated"}</Tag>
-                  <button type="button" onClick={() => setOpen(a.id)} aria-haspopup="dialog" className="focusable flex min-w-0 grow basis-[320px] flex-col rounded-sm bg-surface text-left hover:underline">
-                    <span className="text-[12.5px] font-medium text-fg">{a.label}</span>
-                    <span className="text-[11px] text-faint">
-                      {a.whom} · {countLine(a)} · last {stamp(a.lastAt) || "—"}
-                    </span>
-                  </button>
-                  <Status tone={a.state === "open" ? "err" : a.state === "acknowledged" ? "warn" : "neutral"}>{a.state ?? "state not stated"}</Status>
-                  {acts.acknowledge && (
-                    <Button size="sm" variant="solid" tone="warn" permission="approve" onClick={() => setAct({ alert: a, kind: "acknowledge" })}>
-                      Acknowledge
-                    </Button>
-                  )}
-                  {acts.resolve && (
-                    <Button size="sm" variant="solid" tone="ink" permission="approve" onClick={() => setAct({ alert: a, kind: "resolve" })}>
-                      Resolve
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {list && list.length > 0 && <AlertRows list={list} onOpen={setOpen} onAct={(alert, kind) => setAct({ alert, kind })} />}
       </section>
 
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Alert rules">
@@ -243,6 +215,39 @@ export function Alerts() {
         />
       )}
     </SecurityPage>
+  );
+}
+
+/** The alert list's rows: severity, whom it is about (alertWhom), its count, state and the acts it allows. */
+export function AlertRows({ list, onOpen, onAct }: { list: Alert[]; onOpen: (id: string) => void; onAct: (a: Alert, kind: "acknowledge" | "resolve") => void }) {
+  return (
+    <ul className="flex flex-col">
+      {list.map((a) => {
+        const acts = alertActs(a.state);
+        return (
+          <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5 last:border-0" data-alert={a.id}>
+            <Tag tone={SEVERITY_TONE[a.severity ?? ""] ?? "neutral"}>{a.severity ?? "severity not stated"}</Tag>
+            <button type="button" onClick={() => onOpen(a.id)} aria-haspopup="dialog" className="focusable flex min-w-0 grow basis-[320px] flex-col rounded-sm bg-surface text-left hover:underline">
+              <span className="text-[12.5px] font-medium text-fg">{a.label}</span>
+              <span className="text-[11px] text-faint">
+                {a.whom} · {countLine(a)} · last {stamp(a.lastAt) || "—"}
+              </span>
+            </button>
+            <Status tone={a.state === "open" ? "err" : a.state === "acknowledged" ? "warn" : "neutral"}>{a.state ?? "state not stated"}</Status>
+            {acts.acknowledge && (
+              <Button size="sm" variant="solid" tone="warn" permission="approve" onClick={() => onAct(a, "acknowledge")}>
+                Acknowledge
+              </Button>
+            )}
+            {acts.resolve && (
+              <Button size="sm" variant="solid" tone="ink" permission="approve" onClick={() => onAct(a, "resolve")}>
+                Resolve
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

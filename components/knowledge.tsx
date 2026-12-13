@@ -23,6 +23,8 @@ import { DATA_CLASSES, DOORS, ask, type DataClass, type Door, type DoorId } from
 import { useDoorBuilt } from "@/lib/use-doors";
 import { StoreDomain } from "./access/knowledge-domains";
 import { WorkloadSearches } from "./access/workload-searches";
+import { NONE_YOU_CAN_SEE } from "./shell/states";
+import { afterMissingStore, readVisibleStores } from "@/lib/api/access-ui";
 import { proofLine, readRowSecurity, removeSource, rollBack, rowSecurityLine, type RowSecurity } from "@/lib/api/knowledge";
 import {
   DEFAULT_NAMESPACE,
@@ -210,6 +212,8 @@ export function Knowledge() {
   /** Which corpus. Null until the browser's remembered choice is read, so the first paint matches the server's. */
   const [namespace, setNamespace] = useState<string | null>(null);
   const [namespaces, setNamespaces] = useState<string[]>([DEFAULT_NAMESPACE]);
+  /** The scoped list of stores this person may see is empty: the page says "None you can see." and draws no store. */
+  const [noneVisible, setNoneVisible] = useState(false);
   const [family, setFamily] = useState("");
   const [q, setQ] = useState("");
   const [offerFamily, setOfferFamily] = useState("");
@@ -252,9 +256,21 @@ export function Knowledge() {
         setFailed("");
         if (Array.isArray(d.namespaces) && d.namespaces.length) setNamespaces(d.namespaces);
       })
-      .catch((e: Error) => {
+      .catch(async (e: Error) => {
         if (isAbort(e)) return;
         setData(null);
+        // A store this person may not see answers 404 as missing (contracts/16 §6): ask which stores they may see.
+        if ((e as { status?: number }).status === 404) {
+          const visible = await readVisibleStores();
+          if (visible.state === "ok") {
+            const next = afterMissingStore(visible.data, namespace);
+            if (next.state === "none") return setNoneVisible(true);
+            if (next.state === "switch") {
+              setNamespaces(visible.data.namespaces);
+              return setNamespace(next.to);
+            }
+          }
+        }
         setFailed(e.message || "the request did not reach the server");
       });
   }, [namespace]);
@@ -447,6 +463,7 @@ export function Knowledge() {
         {searchesOpen && <WorkloadSearches onClose={() => setSearchesOpen(false)} />}
 
         {failed && <Failure what="The knowledge base could not be read" message={failed} />}
+        {noneVisible && <p className="text-[12px] text-faint" data-none-visible>{NONE_YOU_CAN_SEE}</p>}
         {retrievalOff && (
           <p className="rounded-md border border-warn/40 bg-surface px-3 py-2.5 text-[11.5px] leading-[1.5] text-warn">
             Retrieval from this corpus is switched off{retrievalOff.reason ? `: ${retrievalOff.reason}` : ""}.
@@ -565,7 +582,7 @@ export function Knowledge() {
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Sources in this corpus</span>
-            <span className="tnum text-[11px] text-faint">{off ? "" : data ? (ready ? (shown.length === sources.length ? count(sources.length) : `${shown.length} of ${sources.length}`) : "unknown") : failed ? "" : "reading…"}</span>
+            <span className="tnum text-[11px] text-faint">{off ? "" : data ? (ready ? (shown.length === sources.length ? count(sources.length) : `${shown.length} of ${sources.length}`) : "unknown") : failed || noneVisible ? "" : "reading…"}</span>
             <span className="grow" />
             {sources.length > 0 && (
               <input
@@ -689,7 +706,7 @@ export function Knowledge() {
               </table>
             </div>
           )}
-          {!data && !failed && <p className="px-4 py-4 text-[12px] text-faint">Reading the register…</p>}
+          {!data && !failed && !noneVisible && <p className="px-4 py-4 text-[12px] text-faint">Reading the register…</p>}
           {!off && !data && failed && <p className="px-4 py-4 text-[12px] text-faint">The register could not be read.</p>}
           {!off && data && !ready && <p className="px-4 py-4 text-[12px] text-faint">The store is not reachable.</p>}
           {ready && sources.length === 0 && (
@@ -845,7 +862,7 @@ export function Knowledge() {
             <span className="text-[11px] text-faint">newest first</span>
           </div>
           {off && (data?.admissions ?? []).length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">Not read.</p>}
-          {!off && !data && <p className="px-4 py-3 text-[11.5px] text-faint">{failed ? "The record could not be read." : "Reading…"}</p>}
+          {!off && !data && !noneVisible && <p className="px-4 py-3 text-[11.5px] text-faint">{failed ? "The record could not be read." : "Reading…"}</p>}
           {!off && data && !ready && <p className="px-4 py-3 text-[11.5px] text-faint">The store is not reachable.</p>}
           {ready && (data?.admissions ?? []).length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">Nothing admitted or refused yet.</p>}
           {(data?.admissions ?? []).map((a, i) => (

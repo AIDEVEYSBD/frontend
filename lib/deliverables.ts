@@ -147,28 +147,22 @@ export function registerItemLine(i: RegisterItem): string {
   return `${i.backend} · ${deliverableStateMeta(i.state).label} · last written by ${i.run || "a run"}${writes > 1 ? ` (${plural(writes, "write")})` : ""}${i.digest ? ` · ${shortDigest(i.digest)}` : ""} · ${ORIGIN_LABEL[i.origin] ?? i.origin}`;
 }
 
-/* ═══════════════════ an unreviewed draft's download (approvals G-approvals-19) ═══════════════════ */
+/* ═══════════════════ a refused download (api/approvals.md 10.22) ═══════════════════ */
 
 /**
- * What a refused download asks of the person. The service refuses an unreviewed draft with 409 `why: unreviewed`;
- * when its body says `acknowledge: true` it serves the file once the person acknowledges the draft is unreviewed
- * (`?acknowledge=unreviewed`), otherwise its sentence is the answer. Any other refusal reads as before.
+ * What a refused download says. A draft under its workload's `draft_downloads: refuse` is refused with
+ * `409 {error, why: "draft", state: "draft"}` (results/deliverables.py `content`); there is no acknowledge mode, so the
+ * service's sentence is the whole answer. Any other refusal reads as `fileRefusalText` says.
  */
-export type DownloadNotice = { kind: "acknowledge"; text: string } | { kind: "refused"; text: string };
-
-export const UNREVIEWED_LINE = "This draft has not been reviewed by a person.";
-
-export function downloadNotice(e: { status: number; message: string; body: Record<string, unknown> }): DownloadNotice {
-  // approvals W-approvals-69: with the workload's setting on, a draft gets 409 naming its state; `why: unreviewed` is the
-  // console's proposed name for the same refusal (patch request), so either reads as an unreviewed draft.
-  const why = typeof e.body.why === "string" ? e.body.why : "";
-  const unreviewed = e.status === 409 && (why === "unreviewed" || e.body.code === "unreviewed" || (!FILE_WHY[why] && e.body.state === "draft"));
-  if (!unreviewed) return { kind: "refused", text: fileRefusalText(e) };
-  const said = typeof e.body.error === "string" && e.body.error.trim() ? e.body.error.trim() : UNREVIEWED_LINE;
-  return e.body.acknowledge === true ? { kind: "acknowledge", text: said } : { kind: "refused", text: said };
+export interface DownloadNotice {
+  text: string;
 }
 
-/** The file door with the acknowledgement added. */
-export function acknowledgedPath(download: string): string {
-  return `${download}${download.includes("?") ? "&" : "?"}acknowledge=unreviewed`;
+/** Said for a draft refusal whose body carries no sentence of its own. */
+export const DRAFT_REFUSED_LINE = "This deliverable is a draft; its workload serves it only once it is reviewed.";
+
+export function downloadNotice(e: { status: number; message: string; body: Record<string, unknown> }): DownloadNotice {
+  const draft = e.status === 409 && (e.body.why === "draft" || e.body.state === "draft");
+  if (!draft) return { text: fileRefusalText(e) };
+  return { text: typeof e.body.error === "string" && e.body.error.trim() ? e.body.error.trim() : DRAFT_REFUSED_LINE };
 }

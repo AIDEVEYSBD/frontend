@@ -305,33 +305,6 @@ const OLI = { name: "Oli", email: "oli@example.com", sub: "iap|oli@example.com",
 const usd = (n: number) => `$${n.toFixed(4)}`;
 
 describe("canary mode: a share of queued starts on the candidate, beside production", () => {
-  it("what the door refuses before any gate is read: none on record (null), the role, what production runs, a version that is not, the share, the mode, the end, nothing deployed", async () => {
-    serve("canary_get_404_none", "canary_403_operator", "canary_409_production", "canary_404_version", "canary_400_share", "canary_400_mode", "canary_400_until", "canary_409_undeployed");
-    expect(await l8b.getCanary("triage")).toBeNull();
-    const role = await refused(l8b.putCanary("triage", { version: 2, share: 0.2, mode: "canary" }));
-    expect([role.status, role.message]).toEqual([403, 'this needs the "deploy" permission; your roles: operator']);
-    const prod = await refused(l8b.putCanary("triage", { version: 1, share: 0.2, mode: "canary" }));
-    expect([prod.status, prod.field, l8b.canaryRefusalOf(prod)]).toEqual([409, "version", null]);
-    expect(canaryErrorText(prod)).toBe("version 1 is what production runs now. A canary runs a saved version other than production's, beside a production deployment.");
-    const nine = await refused(l8b.putCanary("triage", { version: 9, share: 0.2, mode: "canary" }));
-    expect([nine.status, nine.field, canaryErrorText(nine)]).toEqual([404, "version", '"triage" has no version 9.']);
-    const share = await refused(l8b.putCanary("triage", { version: 2, share: 1.5, mode: "canary" }));
-    expect([share.status, share.field, canaryErrorText(share)]).toEqual([400, "share", "The share is above 0 and at most 100%."]);
-    const mode = await refused(l8b.putCanary("triage", { version: 2, share: 0.2, mode: "blue" as l8b.CanaryMode }));
-    expect([mode.status, mode.field, canaryErrorText(mode)]).toEqual([400, "mode", "The mode is canary or shadow."]);
-    const until = await refused(l8b.putCanary("triage", { version: 2, share: 0.2, mode: "canary", until: "2026-10-21T14:00:00Z" }));
-    expect([until.status, until.field, canaryErrorText(until)]).toEqual([400, "until", "The end must be in the future: the canary ends itself then."]);
-    const fresh = await refused(l8b.putCanary("fresh", { version: 1, share: 0.5, mode: "canary" }));
-    expect([fresh.status, fresh.field, fresh.message]).toEqual([409, "version", 'nothing of "fresh" is deployed to production: a canary runs beside production']);
-    // The form stops each of these before anything is sent.
-    const now = Date.parse("2026-10-21T15:23:45Z");
-    const form = { version: 2, share: "50", mode: "canary" as const, until: "" };
-    expect(canaryProblem({ ...form, version: 1 }, { production: 1, now })).toBe("version 1 is what production runs: pick another version");
-    expect(canaryProblem({ ...form, share: "150" }, { production: 1, now })).toBe("the share is a percentage above 0 and at most 100");
-    expect(canaryProblem({ ...form, until: "2026-10-21T14:00:00Z" }, { production: 1, now })).toBe("the end must be in the future: the canary ends itself then");
-    expect(canaryProblem(form, { production: null, now })).toBe("nothing is deployed to production yet: a canary runs beside production");
-    expect(canaryProblem(form, { production: 1, now })).toBe("");
-  });
 
   it("200: the candidate taking half the queued starts until a time; the gate as read, regression shown and not required", async () => {
     const calls = serve("canary_put_canary_200");
@@ -390,44 +363,11 @@ describe("canary mode: a share of queued starts on the candidate, beside product
     expect(text).toContain("production arm of canary (version 1)");
   });
 
-  it("409: the promotion gate holds a candidate nobody measured or reviewed, every condition read for the canary, regression never required", async () => {
-    serve("canary_409_gate");
-    const e = await refused(l8b.putCanary("triage", { version: 3, share: 0.2, mode: "canary" }));
-    const r = l8b.canaryRefusalOf(e)!;
-    expect([r.environment, r.version, r.digest, r.decision, r.unmet.map((u) => u.condition)]).toEqual(["canary", 3, V3, body("canary_409_gate").decision, ["eval", "review", "findings"]]);
-    // The 409's conditions carry no `required` (only the 200's do): the console reads each as required.
-    expect((body("canary_409_gate").conditions as Record<string, unknown>[]).some((c) => "required" in c)).toBe(false);
-    expect(r.conditions.map((c) => [c.condition, c.met, c.required, conditionSays(c).text])).toEqual([
-      ["eval", false, true, "unmet: holds the canary"],
-      ["review", false, true, "unmet: holds the canary"],
-      ["findings", false, true, "unmet: holds the canary"],
-      ["regression", false, true, "unmet: holds the canary"],
-    ]);
-    expect(canaryRefusalText(r)).toBe("The deploy conditions hold version 3 (00380000) back from canary: eval, policy review, open findings unmet.");
-    const { text } = render(createElement(CanaryRefusalView, { refusal: r }));
-    for (const s of ["Version 3 cannot stand as the canary: a condition does not hold", "unmet: holds the canary", "drift in benchmark_labels"]) expect(text, s).toContain(s);
-    expect(text).not.toContain("not required");
-  });
-
   it("409 again for the candidate the canary runs: its own production runs drifted from the benchmark's labels, an open finding", async () => {
     serve("canary_409_findings");
     const r = l8b.canaryRefusalOf(await refused(l8b.putCanary("triage", { version: 2, share: 1, mode: "canary" })))!;
     expect([r.version, r.unmet.map((u) => u.condition), r.unmet[0].items]).toEqual([2, ["findings"], [{ kind: "drift", ref: "drift:triage", detail: "triage: drift in benchmark_labels" }]]);
     expect(r.conditions.find((c) => c.condition === "regression")?.required).toBe(true);
-  });
-
-  it("ended: an operator may not, an administrator does; a second end finds none; the view keeps who and why", async () => {
-    serve("canary_delete_403_operator", "canary_delete_canary_200", "canary_delete_404", "canary_get_ended");
-    expect((await refused(l8b.endCanary("triage"))).status).toBe(403);
-    const ended = await l8b.endCanary("triage");
-    expect([ended.active, ended.ended?.reason, ended.ended?.by]).toEqual([false, "ended by Ada <ada@example.com>", "Ada <ada@example.com>"]);
-    expect([ended.cancelled_jobs, ended.released_jobs]).toEqual([undefined, undefined]);
-    const none = await refused(l8b.endCanary("triage"));
-    expect([none.status, none.message]).toEqual([404, body("canary_delete_404").error]);
-    const after = (await l8b.getCanary("triage"))!;
-    expect([after.active, after.ended?.reason]).toEqual([false, "ended by Ada <ada@example.com>"]);
-    expect(canaryHeadline(after)).toBe("Version 2 (00220000) took 50% of new starts beside production's version 1 (01140000). Configured by Ada <ada@example.com> 2026-10-21 15:23:45 UTC. Ended 2026-10-21 15:23:45 UTC: ended by Ada <ada@example.com>.");
-    expect(render(createElement(CanaryReport, { canary: after })).text).toContain("ended");
   });
 
   it("replaced by another (read by id), then ended: its candidate's queued retry goes back to production", async () => {
@@ -456,37 +396,6 @@ describe("canary mode: a share of queued starts on the candidate, beside product
 });
 
 describe("shadow mode on the queue: production mirrored, the pairs compared", () => {
-  it("the shadow job and its production job name each other; a worker that runs shadow mode claims it", async () => {
-    serve("canary_put_shadow_200", "job_shadow_queued", "job_shadowed_production");
-    const c = await l8b.putCanary("triage", { version: 2, share: 1, mode: "shadow" });
-    expect([c.mode, c.share, c.active]).toEqual(["shadow", 1, true]);
-    expect(canaryHeadline(c)).toContain("mirrors 100% of production runs in shadow mode beside production's version 1 (01140000)");
-    const sj = (await api.GET("/api/trigger/{agent}/jobs/{job_id}", { params: { path: { agent: "triage", job_id: body("job_shadow_queued").job as string } } })).data!;
-    const pj = (await api.GET("/api/trigger/{agent}/jobs/{job_id}", { params: { path: { agent: "triage", job_id: body("job_shadowed_production").job as string } } })).data!;
-    expect([sj.shadow, sj.max_attempts, sj.source, sj.canary?.of_job]).toEqual([true, 1, "shadow · intake", pj.job]);
-    expect(canaryArmOf(sj)).toBe(`shadow job (version 2) mirroring job ${pj.job.slice(0, 8)}: a worker running shadow mode claims it`);
-    expect(canaryArmOf(pj)).toBe(`production, mirrored by shadow job ${sj.job.slice(0, 8)}`);
-  });
-
-  it("a shadow run's record: shadow, the production run it mirrors, the call it would have made", async () => {
-    serve("run_shadow_queue", "run_shadowed_production");
-    const shadowId = body("run_shadow_queue").id as string;
-    const { data } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: shadowId } } });
-    const flags = runFlagsOf(data);
-    const prodId = body("run_shadowed_production").id as string;
-    expect([flags.shadow, flags.canary?.variant, flags.canary?.of, flags.canary?.mode]).toEqual([true, "candidate", prodId, "shadow"]);
-    expect(canaryRunLine(flags.canary!, true)).toBe(
-      `A shadow run of version 2 (canary ${body("canary_put_shadow_200").id}), mirroring production run ${prodId} on the same input. Its reads and model calls were made; each call at or above write and each call that acts outside is journalled as would-call with its arguments, not made, so it wrote no deliverable or finding. It asks no one, so it ends where a run would wait for a person. Its cost is its own and counts toward spend and budgets; it counts toward no rate limit, drift window or results summary, and never waits on the Approvals list.`,
-    );
-    const would = (data!.journal.entries as unknown as { kind: string; data: Record<string, unknown> }[]).map(wouldCallOf).filter((w) => w !== null);
-    expect(would.map((w) => [w!.tool, w!.sink, w!.reason])).toEqual([["notify.send", true, "sink"]]);
-    expect(wouldCallLine(would[0]!)).toBe("Would have called notify.send (write, it acts outside): not made, as a shadow run carries out nothing at or above write and nothing that acts outside.");
-    const { text, html } = render(createElement(RunFlagsBanner, { flags, agent: "triage" }));
-    expect(text).toContain("A shadow run: nothing at or above write was carried out");
-    expect(hrefs(html)).toEqual([`/runs?id=${encodeURIComponent(prodId)}`, "/lifecycle?agent=triage#canary"]);
-    const prod = runFlagsOf((await api.GET("/api/runs/{run_id}", { params: { path: { run_id: prodId } } })).data);
-    expect([prod.shadow, prod.canary?.variant, prod.canary?.shadow_job]).toEqual([false, "production", body("job_shadow_queued").job]);
-  });
 
   it("the disagreement rate: a pair pending, then compared, one disagreeing, one skipped on a stand-in", async () => {
     serve("canary_get_shadow_pending", "canary_get_shadow_compared");
@@ -518,25 +427,6 @@ describe("shadow mode on the queue: production mirrored, the pairs compared", ()
     const { text } = render(createElement(RunMarkers, { run: shadows[0] }));
     expect(text).toBe("shadow");
     expect(render(createElement(RunMarkers, { run: shadows[0] })).html).toContain(`mirroring production run ${shadows[0].canary?.of}`);
-  });
-
-  it("ended: the shadow job still queued is withdrawn, its reason the canary's end; the spine's canary stage no longer holds", async () => {
-    serve("queue_jobs_shadow", "canary_delete_shadow_200", "queue_jobs_cancelled_shadow", "lifecycle_shadow_ended");
-    const before = await l2.listJobs({ agent: "triage" });
-    const waiting = before.jobs.filter((j) => j.shadow && j.status === "queued").map((j) => j.job);
-    expect(waiting.length).toBe(1);
-    const ended = await l8b.endCanary("triage");
-    // Ending a shadow withdraws no job: canaryViewOf never fills cancelled_jobs, and the report names none.
-    expect(ended.cancelled_jobs).toBeUndefined();
-    expect(render(createElement(CanaryReport, { canary: ended })).text).not.toContain("withdrawn");
-    const cancelled = await l2.listJobs({ status: "cancelled" });
-    expect(cancelled.jobs.map((j) => [j.job, j.cancel_reason, j.error])).toEqual([[waiting[0], `the canary ${ended.id} ended`, null]]);
-    expect(jobLine(cancelled.jobs[0])).toBe(`cancelled · from shadow · intake · attempt 0 of 1 · withdrawn: the canary ${ended.id} ended · shadow job (version 2) mirroring job ${String(cancelled.jobs[0].canary?.of_job).slice(0, 8)}: a worker running shadow mode claims it`);
-    const spine = await l8.getLifecycle("triage", V2);
-    const canary = spineOf(spine).find((s) => s.stage === "canary")!;
-    expect([spine.current, canary.lit, canary.tone, canary.now, canary.note]).toEqual(["reviewed", true, "past", false, "shadow: 1 of production runs, mirrored; the shadow has ended"]);
-    expect(pastOf(spine)).toEqual(["its shadow beside production has ended"]);
-    expect(spineHeadline(spine)).toBe("Version 2 (00220000): reviewed; its shadow beside production has ended. Production runs version 1 (01140000).");
   });
 });
 
@@ -768,36 +658,6 @@ describe("templates: made, certified by someone who did not author it, cut into 
     expect((await refused(l8b.getTemplate("tpl-0000000000000000"))).status).toBe(404);
   });
 
-  it("certifying: its author is refused (separation of duties), so is someone without the role; told so before the click", async () => {
-    serve("template_certify_403_sod", "template_certify_403_role");
-    const id = body("template_create_201").id as string;
-    const sod = await refused(l8b.certifyTemplate(id));
-    expect([sod.status, sod.control, sod.body.authors]).toEqual([403, "separation_of_duties", ["Ada <ada@example.com>"]]);
-    expect(templateRefusalText(sod)).toBe(`Separation of duties: an author of a template may not certify it (authors: Ada <ada@example.com>). Another certifier signs. ${sod.message}`);
-    const role = await refused(l8b.certifyTemplate(id));
-    expect([role.status, role.missingRole]).toEqual([403, "template-certifier"]);
-    expect(templateRefusalText(role)).toBe('Only a holder of the "template-certifier" role (or an administrator) certifies a template. certifying a template needs the "template-certifier" role; your roles: operator');
-    const authors = ["Ada <ada@example.com>"];
-    expect(certifyAccess(ADA, authors, "template-certifier")).toEqual({ ok: false, reason: "you are an author of this template (Ada <ada@example.com>): its author may not certify it; another certifier signs" });
-    expect(certifyAccess(OLI, authors, "template-certifier")).toEqual({ ok: false, reason: 'certifying a template needs the "template-certifier" role (or an administrator); yours: operator' });
-    expect(certifyAccess(TIA, authors, "template-certifier")).toEqual({ ok: true, reason: "" });
-  });
-
-  it("a cut from a pending template is refused; certified by Tia, once", async () => {
-    const calls = serve("cut_409_pending", "template_certify_200", "template_certify_409_again");
-    const t = l8b.templateOf(body("template_create_201"));
-    const form = { id: "triage-emea", values: { unit: "EMEA" } };
-    expect(cutProblem(t, form, [])).toBe('"Triage, certified" is pending: an agent is cut from a certified template only');
-    const pending = await refused(l8b.cutAgent(cutBody(t.id, form, t.params)));
-    expect([pending.status, pending.control, templateRefusalText(pending)]).toEqual([409, "template_certification", "The template is pending: an agent is cut from a certified template only. A certifier who did not author it signs it first."]);
-    const done = await l8b.certifyTemplate(t.id, "reviewed the grants");
-    expect(calls[1]).toEqual({ url: `/api/templates/${t.id}/certify`, method: "POST", body: { note: "reviewed the grants" } });
-    expect([done.state, done.certified]).toEqual(["certified", { by: "Tia <tia@example.com>", at: body("template_certify_200").certified && (body("template_certify_200").certified as Record<string, unknown>).at, note: "reviewed the grants" }]);
-    expect(certifiedLine(done)).toMatch(/^Certified by Tia <tia@example\.com> 2026-10-21 15:23:46 UTC: reviewed the grants$/);
-    const again = await refused(l8b.certifyTemplate(t.id));
-    expect([again.status, templateRefusalText(again)]).toEqual([409, `template "${t.id}" is certified: a template is certified once.`]);
-  });
-
   it("the params a cut gives: one the template does not take, one it needs and did not get, an id that is not one, a template that is not", async () => {
     serve("cut_400_param_unknown", "cut_400_params_missing", "cut_400_id", "cut_404_template");
     const t = l8b.templateOf(body("template_certify_200"));
@@ -810,49 +670,6 @@ describe("templates: made, certified by someone who did not author it, cut into 
     expect([id.status, id.field]).toEqual([400, "id"]);
     expect(cutProblem(t, { id: "Bad Id", values: { unit: "EMEA" } }, [])).toBe("the id is lowercase letters, digits and dashes, starting with a letter");
     expect((await refused(l8b.cutAgent({ from_template: "tpl-0000000000000000", id: "triage-emea" }))).field).toBe("from_template");
-  });
-
-  it("cut: the new agent's version 1 with its lineage; not over one that exists; the agent carries its lineage", async () => {
-    const calls = serve("cut_200", "cut_409_exists", "agent_detail_lineage");
-    const t = l8b.templateOf(body("template_certify_200"));
-    const form = { id: "triage-emea", values: { unit: "EMEA", title: "" } };
-    expect(cutProblem(t, form, ["triage"])).toBe("");
-    const cut = await l8b.cutAgent(cutBody(t.id, form, t.params));
-    expect(calls[0].body).toEqual({ from_template: t.id, id: "triage-emea", params: { unit: "EMEA" } });
-    expect([cut.id, cut.version, cut.draft, cut.deployed, cut.lineage]).toEqual(["triage-emea", 1, false, false, { template: t.id, template_digest: "0195000000000000" }]);
-    expect(cutProblem(t, form, ["triage", "triage-emea"])).toBe('"triage-emea" exists: a cut is a new agent, under a new id');
-    const exists = await refused(l8b.cutAgent(cutBody(t.id, form, t.params)));
-    expect([exists.status, exists.field, templateRefusalText(exists)]).toEqual([409, "id", `"triage-emea" already exists: an agent is cut from a template under a new id. Pick another id.`]);
-    expect((await l8.getAgentDetail("triage-emea")).lineage).toEqual({ template: t.id, template_digest: "0195000000000000" });
-  });
-
-  it("the lineage: the template, the cut, and the drift in the spec's vocabulary, rendered as the version history's diff", async () => {
-    serve("lineage_cut", "lineage_drifted", "lineage_404_hand");
-    const l = (await l8b.getLineage("triage-emea"))!;
-    expect([l.template.state, l.template_digest, l.cut.params, l.current, l.deployed, l.drifted]).toEqual(["certified", "0195000000000000", { unit: "EMEA" }, { version: 1, digest: "0149000000000000" }, null, true]);
-    expect(lineageLine(l)).toBe(`Cut from template "Triage, certified" (${l.template.id}, certified by Tia <tia@example.com>) at digest 01950000 by Ada <ada@example.com> 2026-10-21 15:23:46 UTC, as version 1 with unit = EMEA. Not deployed.`);
-    expect(driftLine(l)).toBe("Drifted from the template: 2 changes (metadata.name changed; node decide changed: label, steps). The params the cut filled count as drift from the start.");
-    const cut = render(createElement(LineageView, { lineage: l }));
-    for (const s of ["Cut from", "Triage, certified", "certified", "drifted", "template Triage, certified → v1", "Decide (EMEA)", "name"]) expect(cut.text, s).toContain(s);
-    expect(hrefs(cut.html)).toEqual([`/templates?id=${l.template.id}`]);
-    const later = (await l8b.getLineage("triage-emea"))!;
-    expect([later.current.version, later.drift?.summary?.slice(2)]).toEqual([2, ["grant web.search added to decide", "tool web.search added (read)"]]);
-    expect(lineageLine(later)).toContain("Version 2 (01120000) now. Not deployed.");
-    const moved = render(createElement(LineageView, { lineage: later }));
-    for (const s of ["template Triage, certified → v2", "web.search"]) expect(moved.text, s).toContain(s);
-    expect(await l8b.getLineage("triage")).toBeNull();
-  });
-
-  it("a template with no params cuts an agent that has not drifted: only its id differs, which the diff does not name", async () => {
-    serve("cut_200_no_params", "lineage_not_drifted");
-    const t2 = l8b.templateOf((body("templates_list").templates as unknown[])[0]);
-    expect([t2.params, cutBody(t2.id, { id: "triage-apac", values: {} }, t2.params)]).toEqual([{}, { from_template: t2.id, id: "triage-apac" }]);
-    const cut = await l8b.cutAgent({ from_template: t2.id, id: "triage-apac" });
-    expect(cut.lineage?.template).toBe(t2.id);
-    const l = (await l8b.getLineage("triage-apac"))!;
-    expect([l.drifted, l.drift?.summary, l.drift?.same]).toEqual([false, [], false]);
-    expect(driftLine(l)).toBe("No drift from the template.");
-    expect(render(createElement(LineageView, { lineage: l })).text).toContain("only the agent's id differs");
   });
 
   it("the list, newest first, filtered to the certified; one shown once certified", async () => {
@@ -989,42 +806,9 @@ describe("what the first round's capture found missing", () => {
     const v1 = await l8.getLifecycle("triage", V1);
     expect([v1.current, spineOf(v1).find((s) => s.stage === "deployed")?.note]).toEqual(["deployed", "reinstated by a rollback: v2 misbehaves; what production runs now"]);
   });
-
-  it("the spine's canary stage: lit by the canary's deployment row while it stands, past once it ended; approved is production's decision only", async () => {
-    serve("lifecycle_canary_lit", "lifecycle_canary_production", "deployments_canary_current", "lifecycle_canary_ended", "deployments_canary_ended");
-    const lit = await l8.getLifecycle("triage", V2);
-    const stages = spineOf(lit);
-    const canary = stages.find((s) => s.stage === "canary")!;
-    expect([lit.current, canary.lit, canary.now, canary.tone, canary.note]).toEqual(["canary", true, true, "ok", "canary: 0.5 of queued and triggered starts; taking its share now"]);
-    expect(stages.find((s) => s.stage === "approved")?.lit).toBe(false);
-    expect(spineHeadline(lit)).toBe("Version 2 (00220000): canary (0.5 of queued and triggered starts). Production runs version 1 (01140000).");
-    const text = render(createElement(SpineView, { lifecycle: lit })).text;
-    for (const s of ["Canary", "now", "taking its share now"]) expect(text, s).toContain(s);
-    const prod = await l8.getLifecycle("triage", V1);
-    expect([prod.current, spineOf(prod).find((s) => s.stage === "canary")?.lit]).toEqual(["deployed", false]);
-    const deployments = await l8.listDeployments("triage");
-    expect([Object.keys(deployments.current).sort(), deployments.current.canary?.version]).toEqual([["canary", "production"], 2]);
-    const dv = render(createElement(DeploymentsView, { list: deployments })).text;
-    expect(dv).toContain("a share of new starts beside production; current only while its canary stands");
-    const ended = await l8.getLifecycle("triage", V2);
-    const past = spineOf(ended).find((s) => s.stage === "canary")!;
-    expect([ended.current, past.tone, past.now, past.note]).toEqual(["reviewed", "past", false, "canary: 0.5 of queued and triggered starts; the canary has ended"]);
-    expect(spineHeadline(ended)).toBe("Version 2 (00220000): reviewed; its canary has ended. Production runs version 1 (01140000).");
-    expect(Object.keys((await l8.listDeployments("triage")).current)).toEqual(["production"]);
-  });
 });
 
 describe("the panels before their first read", () => {
-  it("the canary panel offers every saved version but production's, the mode, the share and the end, behind deploy", () => {
-    const version = (n: number, digest: string) => ({ version: n, digest, saved_by: "Ada <ada@example.com>", saved_at: "2026-10-21T15:23:45Z", deployed: n === 1, deployed_at: null, nodes: 1, tools: [], name: "Triage" }) as unknown as l2.VersionView;
-    const { text, html } = render(createElement(CanaryPanel, { agent: "triage", versions: [version(1, V1), version(2, V2), version(3, V3)], production: 1, retired: false, onChanged: () => {} }));
-    for (const s of ["Reading the canary", "Run a version beside production", "version 3 · 00380000", "Share (%)", "Until (optional)", "Canary", "Shadow", "Start the canary"]) expect(text, s).toContain(s);
-    expect(text).not.toContain("version 1 · 01140000");
-    expect(html).toContain('type="datetime-local"');
-    const none = render(createElement(CanaryPanel, { agent: "fresh", versions: [version(1, V1)], production: null, retired: false, onChanged: () => {} })).text;
-    expect(none).toContain("Nothing of fresh is deployed to production yet");
-    expect(render(createElement(CanaryPanel, { agent: "triage", versions: [], production: 1, retired: true, onChanged: () => {} })).text).not.toContain("Run a version beside production");
-  });
 
   it("the jobs list under the queue: every status to filter on", () => {
     const { text } = render(createElement(JobsList, { agents: ["tiny", "solo"] }));

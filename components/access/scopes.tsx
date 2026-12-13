@@ -66,7 +66,7 @@ export function ScopesView() {
   );
 }
 
-function ScopeTree({ scopes, onAddUnder }: { scopes: Scopes; onAddUnder: (v: ScopeValue) => void }) {
+export function ScopeTree({ scopes, onAddUnder }: { scopes: Scopes; onAddUnder: (v: ScopeValue) => void }) {
   const { roots, broken } = scopeForest(scopes.values);
   const rows = flatten(roots);
   return (

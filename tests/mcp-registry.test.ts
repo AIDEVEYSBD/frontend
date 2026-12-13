@@ -179,8 +179,10 @@ describe("reading what the registry answers", () => {
 
     expect(registryErrorOf(502, { error: "the server exited (1) before answering" }).message).toBe("the server exited (1) before answering (502)");
     expect(registryErrorOf(404, "<!doctype html>", "Not Found").message).not.toMatch(/^</);
-    // No Saros body at all: the line says the backend did not answer, with the status (lib/api/client.ts errorText).
-    expect(registryErrorOf(404, null, "Not Found").message).toBe("the backend did not answer (404 Not Found)");
+    // No Saros body at all: the answer did not come from Saros, and the line says so with the status (CONTRACTS §6.1,
+    // lib/api/client.ts errorText). A Saros body without a sentence is the service's own answer and reads as such.
+    expect(registryErrorOf(404, null, "Not Found").message).toBe("refused before reaching Saros (status 404 Not Found)");
+    expect(registryErrorOf(404, { detail: "no route" }, "Not Found").message).toBe("the backend did not answer (404 Not Found)");
     expect(registryErrorOf(409, { error: 'a server "risk-engine" exists' }).message).toBe('a server "risk-engine" exists (409)');
   });
 });

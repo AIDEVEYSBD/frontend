@@ -1,0 +1,418 @@
+{
+ "run_now_accepted": {
+  "body": {
+   "run_requested_at": "2026-12-11T12:05:42.264Z"
+  },
+  "status": 202
+ },
+ "run_now_auditor_refused": {
+  "body": {
+   "error": "this needs the 'iam' permission, which your role does not hold",
+   "needs": "iam"
+  },
+  "status": 403
+ },
+ "run_now_busy": {
+  "body": {
+   "code": "already_running",
+   "error": "a directory sync round is running now; its result shows on the status when it ends",
+   "request_id": "req-recorded"
+  },
+  "status": 409
+ },
+ "run_now_not_configured": {
+  "body": {
+   "code": "directory_not_configured",
+   "error": "the directory sync is not configured: set ENTRA_SYNC_CLIENT_ID (Saros's App ID) and ENTRA_SYNC_TENANT_ID, and either keep ENTRA_SYNC_CREDENTIAL=google-workload-identity (a federated credential on the App ID) or set ENTRA_SYNC_CREDENTIAL=secret with ENTRA_SYNC_CLIENT_SECRET_NAME",
+   "request_id": "req-recorded"
+  },
+  "status": 409
+ },
+ "runs": {
+  "body": {
+   "items": [
+    {
+     "actor": "service",
+     "counts": {
+      "conflicts": 0,
+      "created": 0,
+      "disabled": 0,
+      "flagged": 0,
+      "seen": 0,
+      "skipped": 0,
+      "updated": 0
+     },
+     "finished_at": "2026-12-11T12:05:43.414Z",
+     "id": 3,
+     "outcome": "failed",
+     "reason": "Graph refused the directory read (403 Authorization_RequestDenied): Saros's App ID lacks the application permission User.Read.All with admin consent; an Entra administrator grants it under API permissions",
+     "result": {
+      "conflicts": [],
+      "last_admin_kept": null,
+      "leavers": [],
+      "throttled_wait_s": 0.0
+     },
+     "resync": null,
+     "started_at": "2026-12-11T12:05:43.407Z",
+     "trigger": "schedule"
+    },
+    {
+     "actor": "service",
+     "counts": {
+      "conflicts": 0,
+      "created": 1,
+      "disabled": 0,
+      "flagged": 0,
+      "seen": 1,
+      "skipped": 0,
+      "updated": 0
+     },
+     "finished_at": "2026-12-11T12:05:43.393Z",
+     "id": 2,
+     "outcome": "ok",
+     "reason": null,
+     "result": {
+      "conflicts": [],
+      "last_admin_kept": null,
+      "leavers": [],
+      "throttled_wait_s": 1.0
+     },
+     "resync": null,
+     "started_at": "2026-12-11T12:05:42.378Z",
+     "trigger": "schedule"
+    },
+    {
+     "actor": "service",
+     "counts": {
+      "conflicts": 0,
+      "created": 3,
+      "disabled": 0,
+      "flagged": 0,
+      "seen": 3,
+      "skipped": 0,
+      "updated": 0
+     },
+     "finished_at": "2026-12-11T12:05:42.309Z",
+     "id": 1,
+     "outcome": "ok",
+     "reason": null,
+     "result": {
+      "conflicts": [],
+      "last_admin_kept": null,
+      "leavers": [],
+      "throttled_wait_s": 0.0
+     },
+     "resync": "first",
+     "started_at": "2026-12-11T12:05:42.283Z",
+     "trigger": "run_now"
+    }
+   ],
+   "next": null
+  },
+  "status": 200
+ },
+ "status_configured_never_run": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": false,
+   "last_admin_kept": null,
+   "last_run": null,
+   "last_success_at": null,
+   "next_due_at": "2026-12-11T12:05:42.248Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": true,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "status_failed": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": true,
+   "last_admin_kept": null,
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 0,
+     "disabled": 0,
+     "flagged": 0,
+     "seen": 0,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:43.414Z",
+    "id": 3,
+    "outcome": "failed",
+    "reason": "Graph refused the directory read (403 Authorization_RequestDenied): Saros's App ID lacks the application permission User.Read.All with admin consent; an Entra administrator grants it under API permissions",
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": null,
+     "leavers": [],
+     "throttled_wait_s": 0.0
+    },
+    "resync": null,
+    "started_at": "2026-12-11T12:05:43.407Z",
+    "trigger": "schedule"
+   },
+   "last_success_at": "2026-12-11T12:05:43.393Z",
+   "next_due_at": "2026-12-11T13:05:43.407Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": false,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "status_good": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": true,
+   "last_admin_kept": null,
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 3,
+     "disabled": 0,
+     "flagged": 0,
+     "seen": 3,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:42.309Z",
+    "id": 1,
+    "outcome": "ok",
+    "reason": null,
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": null,
+     "leavers": [],
+     "throttled_wait_s": 0.0
+    },
+    "resync": "first",
+    "started_at": "2026-12-11T12:05:42.283Z",
+    "trigger": "run_now"
+   },
+   "last_success_at": "2026-12-11T12:05:42.309Z",
+   "next_due_at": "2026-12-11T13:05:42.283Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": false,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "status_good_auditor": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": true,
+   "last_admin_kept": null,
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 3,
+     "disabled": 0,
+     "flagged": 0,
+     "seen": 3,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:42.309Z",
+    "id": 1,
+    "outcome": "ok",
+    "reason": null,
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": null,
+     "leavers": [],
+     "throttled_wait_s": 0.0
+    },
+    "resync": "first",
+    "started_at": "2026-12-11T12:05:42.283Z",
+    "trigger": "run_now"
+   },
+   "last_success_at": "2026-12-11T12:05:42.309Z",
+   "next_due_at": "2026-12-11T13:05:42.283Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": false,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "status_not_configured": {
+  "body": {
+   "client_id": null,
+   "configured": false,
+   "credential": null,
+   "delta_held": true,
+   "last_admin_kept": null,
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 0,
+     "disabled": 0,
+     "flagged": 0,
+     "seen": 0,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:43.414Z",
+    "id": 3,
+    "outcome": "failed",
+    "reason": "Graph refused the directory read (403 Authorization_RequestDenied): Saros's App ID lacks the application permission User.Read.All with admin consent; an Entra administrator grants it under API permissions",
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": null,
+     "leavers": [],
+     "throttled_wait_s": 0.0
+    },
+    "resync": null,
+    "started_at": "2026-12-11T12:05:43.407Z",
+    "trigger": "schedule"
+   },
+   "last_success_at": "2026-12-11T12:05:43.393Z",
+   "next_due_at": null,
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": "the directory sync is not configured: set ENTRA_SYNC_CLIENT_ID (Saros's App ID) and ENTRA_SYNC_TENANT_ID, and either keep ENTRA_SYNC_CREDENTIAL=google-workload-identity (a federated credential on the App ID) or set ENTRA_SYNC_CREDENTIAL=secret with ENTRA_SYNC_CLIENT_SECRET_NAME",
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": null,
+   "tenant_id": null
+  },
+  "status": 200
+ },
+ "status_run_requested": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": false,
+   "last_admin_kept": null,
+   "last_run": null,
+   "last_success_at": null,
+   "next_due_at": "2026-12-11T12:05:42.264Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": "2026-12-11T12:05:42.264Z",
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": true,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "status_running": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": true,
+   "last_admin_kept": null,
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 3,
+     "disabled": 0,
+     "flagged": 0,
+     "seen": 3,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:42.309Z",
+    "id": 1,
+    "outcome": "ok",
+    "reason": null,
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": null,
+     "leavers": [],
+     "throttled_wait_s": 0.0
+    },
+    "resync": "first",
+    "started_at": "2026-12-11T12:05:42.283Z",
+    "trigger": "run_now"
+   },
+   "last_success_at": "2026-12-11T12:05:42.309Z",
+   "next_due_at": "2026-12-11T13:05:42.283Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": true,
+   "schedule_minutes": 60,
+   "stale": false,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ },
+ "status_throttled": {
+  "body": {
+   "client_id": "11111111-2222-3333-4444-555555555555",
+   "configured": true,
+   "credential": "secret",
+   "delta_held": true,
+   "last_admin_kept": null,
+   "last_run": {
+    "actor": "service",
+    "counts": {
+     "conflicts": 0,
+     "created": 1,
+     "disabled": 0,
+     "flagged": 0,
+     "seen": 1,
+     "skipped": 0,
+     "updated": 0
+    },
+    "finished_at": "2026-12-11T12:05:43.393Z",
+    "id": 2,
+    "outcome": "ok",
+    "reason": null,
+    "result": {
+     "conflicts": [],
+     "last_admin_kept": null,
+     "leavers": [],
+     "throttled_wait_s": 1.0
+    },
+    "resync": null,
+    "started_at": "2026-12-11T12:05:42.378Z",
+    "trigger": "schedule"
+   },
+   "last_success_at": "2026-12-11T12:05:43.393Z",
+   "next_due_at": "2026-12-11T13:05:42.378Z",
+   "proven_against": "the Graph stand-in only (dev/standins/graph.py): no real tenant has been read until ABB's administrator consents",
+   "reason": null,
+   "run_requested_at": null,
+   "running": false,
+   "schedule_minutes": 60,
+   "stale": false,
+   "tenant_id": "00000000-0000-4000-8000-00000000c0de"
+  },
+  "status": 200
+ }
+}

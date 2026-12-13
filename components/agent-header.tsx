@@ -27,17 +27,17 @@ export interface AgentFacts {
   deployed_version?: number | null;
 }
 
-type Tab = "configuration" | "versions" | "bom";
+type Tab = "bom";
 
 const seen = new Map<string, AgentFacts>();
 
-function BackToAgents() {
+function BackToWorkloads() {
   return (
-    <Link href="/agents" className="focusable flex w-fit items-center gap-1 rounded-sm text-[11.5px] font-medium text-faint hover:text-fg max-sm:-my-2 max-sm:py-2">
+    <Link href="/workloads" className="focusable flex w-fit items-center gap-1 rounded-sm text-[11.5px] font-medium text-faint hover:text-fg max-sm:-my-2 max-sm:py-2">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="m15 6-6 6 6 6" />
       </svg>
-      All agents
+      All workloads
     </Link>
   );
 }
@@ -58,7 +58,7 @@ export function AgentHeader({ tab, id, agent, actions, children }: { tab: Tab; i
   const known = agent?.name ? agent : (seen.get(id) ?? null);
   return (
     <div className="flex flex-col gap-1.5">
-      <BackToAgents />
+      <BackToWorkloads />
       <GroupHeader
         group="agent"
         tab={tab}
@@ -82,7 +82,7 @@ export function AgentHeader({ tab, id, agent, actions, children }: { tab: Tab; i
 export function ChooseAgentHeader({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <BackToAgents />
+      <BackToWorkloads />
       <ShellPageHeader title={title}>{children}</ShellPageHeader>
     </div>
   );

@@ -21,6 +21,8 @@ import {
   NOT_FOUND_LINE,
   RunLink,
   VerificationMark,
+  CitationList,
+  CitationMark,
   confirmNeedsCheck,
   emptyListTitle,
   findingRun,
@@ -34,12 +36,15 @@ import {
   count,
   countBySeverity,
   findingStatusMeta,
+  useNameFrom,
   useWorkloadName,
+  WorkloadOffersProvider,
 } from "./finding-marks";
-import { listAgents } from "@/lib/api/l2";
 import { useWorkloadOffers } from "@/lib/workloads";
+import { listAgents } from "@/lib/api/l2";
 import { ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
+import { exportFindings, exportLine, type FindingsFilters } from "@/lib/api/approvals-ui";
 
 /**
  * Findings (features 11.1, 11.2, 11.3): what the four security workloads
@@ -207,6 +212,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           <FindingStatusMark status={f.status} />
           <VerificationMark finding={f} />
           <EvidenceMark finding={f} />
+          <CitationMark finding={f} />
           {confidence && (
             <span className="text-[11px] text-faint" title="As the run recorded it">
               Confidence <span className="tnum font-medium text-dim">{confidence}</span>
@@ -214,6 +220,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           )}
         </div>
         {missingChecksLine(f) && <p className="text-[11.5px] text-dim">{missingChecksLine(f)}</p>}
+        <CitationList finding={f} />
         {f.summary && (
           <Block title="Summary">
             <p className="max-w-[86ch] text-[12.5px] leading-[1.55] break-words whitespace-pre-wrap text-mist">{f.summary}</p>
@@ -441,10 +448,62 @@ export function workloadOptions(offers: readonly { id: string; name: string }[])
   return offers.map((w) => ({ value: w.id, label: w.name }));
 }
 
+/** What the list narrows by that an export does not take (it has no scope or search parameter), as one short sentence. */
+export function notAppliedLine(whose: boolean, searched: boolean): string {
+  const left = [whose ? "Whose" : "", searched ? "the search box" : ""].filter(Boolean);
+  return left.length ? ` ${left.join(" and ").replace(/^t/, "T")} ${left.length > 1 ? "are" : "is"} not applied to an export.` : "";
+}
+
+/**
+ * Export what the list's filters match (`GET /api/findings/export`), as CSV or JSON, through the shell's request:
+ * one line says how many rows the file holds and whether it was kept to what you may see, or the service's refusal
+ * (more than it exports at once: narrow the filters). The export does not take Whose, so a narrowed Whose says so.
+ */
+export function ExportFindings({ filters, whose, searched = false }: { filters: FindingsFilters; whose: Scope; /** The list's search box holds text: the export does not take it. */ searched?: boolean }) {
+  const [busy, setBusy] = useState<"csv" | "json" | null>(null);
+  const [line, setLine] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async (format: "csv" | "json") => {
+    setBusy(format);
+    setLine(null);
+    const e = await exportFindings(format, filters);
+    if (e.ok) {
+      const url = URL.createObjectURL(e.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = e.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    setLine({ ok: e.ok, text: exportLine(e) + (e.ok ? notAppliedLine(whose !== "all", searched) : "") });
+    setBusy(null);
+  };
+  return (
+    <span className="flex flex-col items-end gap-1" data-findings-export>
+      <span className="flex gap-2">
+        <Button size="sm" disabled={busy !== null} onClick={() => void run("csv")}>
+          {busy === "csv" ? "Exporting…" : "Export CSV"}
+        </Button>
+        <Button size="sm" disabled={busy !== null} onClick={() => void run("json")}>
+          {busy === "json" ? "Exporting…" : "Export JSON"}
+        </Button>
+      </span>
+      {line && (
+        <span className={`text-[11px] ${line.ok ? "text-faint" : "text-err"}`} role={line.ok ? "status" : "alert"} data-export-line>
+          {line.text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function FindingsPage() {
-  const workloadName = useWorkloadName();
-  // The workload filter offers what the register lists (contracts/16 section 11.14), never a fixed list.
-  const offers = useWorkloadOffers().data ?? [];
+  // The workload filter offers what the register lists (contracts/16 section 11.14), never a fixed list: one read,
+  // shared with every row, panel and drill on the page.
+  const offered = useWorkloadOffers();
+  const offers = offered.data ?? [];
+  const workloadName = useNameFrom(offered.data);
   const params = useSearchParams();
   const router = useRouter();
   const run = params.get("run") ?? "";
@@ -525,8 +584,9 @@ function FindingsPage() {
   const selectedRow = selected ? (rows.find((f) => f.id === selected) ?? null) : null;
 
   return (
+    <WorkloadOffersProvider value={offered}>
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="red">
-      <GroupHeader group="results" tab="findings">
+      <GroupHeader group="results" tab="findings" actions={<ExportFindings filters={{ run, agent, workload, severity, status, evidence }} whose={scope} searched={Boolean(q.trim())} />}>
         Each finding with its severity, status, agent and run.
       </GroupHeader>
 
@@ -666,6 +726,7 @@ function FindingsPage() {
 
       {selected && <FindingPanel key={selected} id={selected} row={selectedRow} onClose={close} onChanged={reload} />}
     </div>
+    </WorkloadOffersProvider>
   );
 }
 

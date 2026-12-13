@@ -9,9 +9,10 @@ import { TIER_CHOICES } from "../use-cases-dialog";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
-import { agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
+import { agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
 import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
 import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
+import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE, type KeptField } from "./resubmit";
 
 /** Everything the steps offer, each read on its own: null while it is being read. */
 export interface Choices {
@@ -28,6 +29,10 @@ export interface Choices {
   issuers: Read<WorkloadIssuer[]> | null;
   /** Whether the service takes an application's approval threshold: "checking", the answer, or undefined when not asked. */
   appGateAt?: GateAtSupport | "checking";
+  /** Editing: the record's fields the wizard cannot show as stored, locked with their line (`KeptField`). */
+  kept?: KeptField[];
+  /** Editing: whether the workload's own waiting use case is edited here, and whether the workload itself waits (else its fields are locked). */
+  edit?: { useCase: boolean; workloadWaiting: boolean };
 }
 
 export interface StepProps {
@@ -38,6 +43,8 @@ export interface StepProps {
   tried: boolean;
   /** The person may not submit (no `configure`): every control is shown disabled, the steps can still be read. */
   readOnly?: boolean;
+  /** Editing a waiting record (RW-81): what its PATCH does not take is locked or not shown (`EDIT_FIELDS`). */
+  editing?: boolean;
 }
 
 /** The one line a person without `configure` reads above every step. */
@@ -116,11 +123,11 @@ function RadioCards<T extends string>({ label, value, onPick, cards, readOnly = 
 
 /* ═══════════════════ 1 what ═══════════════════ */
 
-export function WhatStep({ draft, set, readOnly }: StepProps) {
+export function WhatStep({ draft, set, readOnly, editing = false }: StepProps) {
   return (
     <div className="flex flex-col gap-3">
       <RadioCards<Kind>
-        readOnly={readOnly}
+        readOnly={readOnly || editing}
         label="What you are onboarding"
         value={draft.kind}
         onPick={(kind) => set({ kind })}
@@ -153,12 +160,13 @@ function noWorkers(read: Read<WorkloadIssuer[]> | null): string {
   return read.value.length ? "" : "No workload issuer is registered at Access; a worker's token must come from one, so register it there first.";
 }
 
-export function IdentityStep({ draft, set, choices, readOnly = false }: StepProps) {
+export function IdentityStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
   const frameworks = draft.connect === "sdk" ? FRAMEWORKS.filter((f) => !f.a2aOnly) : FRAMEWORKS;
   const off = readOnly;
   const setIssuer = (uid: string | undefined, patch: Partial<Draft["issuers"][number]>) => set({ issuers: draft.issuers.map((x) => (x.uid === uid ? { ...x, ...patch } : x)) });
   const issuers = choices.issuers?.value ?? [];
   const blocked = noWorkers(choices.issuers);
+  if (editing) return <EditIdentity draft={draft} set={set} readOnly={readOnly} />;
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Field label="Name" htmlFor="ob-name">
@@ -281,11 +289,70 @@ export function IdentityStep({ draft, set, choices, readOnly = false }: StepProp
   );
 }
 
+/**
+ * The identity step while editing a waiting record: the name (an application's PATCH takes it; an agent's does not) and
+ * the id, both from the record, and one line for the rest, which the edit neither shows nor sends.
+ */
+function EditIdentity({ draft, set, readOnly }: Pick<StepProps, "draft" | "set" | "readOnly">) {
+  const agent = draft.kind === "agent";
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Field label="Name" htmlFor="ob-name" hint={agent ? "An agent's name is set at registration." : undefined}>
+        <Input id="ob-name" value={draft.name} onChange={(v) => set({ name: v })} autoComplete="off" disabled={readOnly || agent} />
+      </Field>
+      <Field label="Id" htmlFor="ob-id">
+        <Input id="ob-id" value={draft.id} onChange={() => undefined} mono disabled />
+      </Field>
+      <p className="text-[12px] text-dim md:col-span-2" data-edit-kept>
+        {EDIT_KEPT_LINE}
+      </p>
+    </div>
+  );
+}
+
 /* ═══════════════════ 3 use case ═══════════════════ */
 
-export function UseCaseStep({ draft, set, choices, tried, readOnly = false }: StepProps) {
+export function UseCaseStep({ draft, set, choices, tried, readOnly = false, editing = false }: StepProps) {
   // A registered use case is offered only when the service's own dry run takes one by id; else its sentence says why.
   const joinOff = choices.bundle === undefined ? "being checked" : choices.bundle.join;
+  if (editing) {
+    // The ceiling is the workload's policy as well: locked with it once the workload is approved.
+    const ceilingOff = readOnly || choices.edit?.workloadWaiting === false;
+    const ceiling = (
+      <Field label="Data-class ceiling" hint="The most sensitive data it handles; models must be cleared for it.">
+        <Pick<DataClass> size="md" aria-label="Data-class ceiling" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={ceilingOff} />
+      </Field>
+    );
+    if (!choices.edit?.useCase)
+      return (
+        <div className="flex flex-col gap-3">
+          {ceiling}
+          <p className="text-[12px] text-dim" data-edit-kept>
+            {EDIT_USE_CASE_LINE}
+          </p>
+        </div>
+      );
+    // The workload's own use case waits for approval too: it is edited here and sent through its own PATCH (RW-81).
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Use case name" htmlFor="ob-uc">
+            <Input id="ob-uc" value={draft.useCaseName} onChange={(v) => set({ useCaseName: v })} autoComplete="off" disabled={readOnly} />
+          </Field>
+          {ceiling}
+          <div className="md:col-span-2">
+            <Field label="Autonomy level" hint={TIER_CHOICES.find((t) => t.value === draft.autonomy)?.means || "How much it may do without a person."}>
+              <Pick size="md" aria-label="Autonomy level" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={readOnly} />
+            </Field>
+          </div>
+        </div>
+        <GatesEditor gates={draft.gates} onChange={(gates) => set({ gates })} showErrors={tried} disabled={readOnly} />
+        <p className="text-[12px] text-dim" data-edit-sent>
+          {EDIT_USE_CASE_SENT_LINE}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       <Loaded read={choices.useCases} what="the registered use cases">
@@ -339,6 +406,16 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false }: St
 const price = (m: CatalogueModel) => (m.price_in === null || m.price_out === null ? "no price set" : `$${m.price_in} in · $${m.price_out} out per million tokens`);
 
 export function ModelsStep({ draft, set, choices, readOnly = false }: StepProps) {
+  // An agent with no allow-list may name any model offered: the picker can only show a list, so it is locked (V2-01).
+  if (choices.kept?.includes("models"))
+    return (
+      <div className="flex flex-col gap-1.5" data-edit-kept>
+        <p className="text-[12px] text-dim">{KEPT_LINE.models}</p>
+        <p className="text-[12px] text-fg">
+          Default <Mono className="text-[11px]">{draft.models[0] || "the deployment's"}</Mono> · fallbacks <Mono className="text-[11px]">{draft.fallbacks.join(", ") || "none"}</Mono>
+        </p>
+      </div>
+    );
   // A fallback is one of the agent's other models: dropping a model or making it the default takes it out of the fallbacks.
   const toggle = (id: string) =>
     draft.models.includes(id) ? set({ models: draft.models.filter((x) => x !== id), fallbacks: draft.fallbacks.filter((x) => x !== id) }) : set({ models: [...draft.models, id] });
@@ -352,7 +429,7 @@ export function ModelsStep({ draft, set, choices, readOnly = false }: StepProps)
         ) : (
           <div className="flex flex-col gap-2">
             <span className="text-[11.5px] text-faint">
-              In order; the first is the default. Only models cleared for {draft.ceiling} data can be picked.{draft.kind === "agent" ? " A fallback is tried when the default's endpoint fails." : ""}
+              {choices.kept?.includes("model") ? `${KEPT_LINE.model} ` : "In order; the first is the default. "}Only models cleared for {draft.ceiling} data can be picked.{draft.kind === "agent" ? " A fallback is tried when the default's endpoint fails." : ""}
             </span>
             <div className="flex flex-col divide-y divide-line rounded-md border border-line">
               {models.map((m) => {
@@ -411,8 +488,8 @@ export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) 
   const toggle = (name: string) => set({ grants: draft.grants.includes(name) ? draft.grants.filter((g) => g !== name) : [...draft.grants, name] });
   return (
     <div className="flex flex-col gap-4">
-      <Field label="A person approves tool calls at" hint="Answered by a platform admin who did not propose this agent.">
-        <Pick<GateAt> size="md" aria-label="Gate at" value={draft.gateAt} onChange={(v) => set({ gateAt: v })} options={GATE_AT} disabled={readOnly} />
+      <Field label="A person approves tool calls at" hint={choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : "Answered by a platform admin who did not propose this agent."}>
+        <Pick<GateAt> size="md" aria-label="Gate at" value={draft.gateAt} onChange={(v) => set({ gateAt: v })} options={GATE_AT} disabled={readOnly || Boolean(choices.kept?.includes("gate_at"))} />
       </Field>
       <Loaded read={choices.tools} what="the tools on offer">
         {(tools) => {
@@ -452,17 +529,19 @@ export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) 
 
 /* ═══════════════════ 5b system prompt (applications) ═══════════════════ */
 
-export function PromptStep({ draft, set, choices, readOnly = false }: StepProps) {
+export function PromptStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
   const rag = draft.stores.length > 0;
+  // An application's class does not change on an edit: a chatbot takes no store, and a RAG app keeps at least one.
+  const storeLocked = (s: string) => editing && (!rag || (draft.stores.length === 1 && draft.stores.includes(s)));
   return (
     <div className="flex flex-col gap-4">
       <Loaded read={choices.stores} what="the knowledge stores">
         {(stores) =>
           stores.length ? (
-            <Field label="Knowledge stores (optional)" hint="Picking one makes it a RAG app, which answers from the stores instead of a held prompt.">
+            <Field label="Knowledge stores (optional)" hint={editing ? "An edit keeps the application's class: a chatbot takes no store, a RAG app keeps one." : "Picking one makes it a RAG app, which answers from the stores instead of a held prompt."}>
               <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1">
                 {stores.map((s) => (
-                  <Checkbox key={s} label={s} checked={draft.stores.includes(s)} disabled={readOnly} onChange={() => set({ stores: draft.stores.includes(s) ? draft.stores.filter((x) => x !== s) : [...draft.stores, s] })} />
+                  <Checkbox key={s} label={s} checked={draft.stores.includes(s)} disabled={readOnly || storeLocked(s)} onChange={() => set({ stores: draft.stores.includes(s) ? draft.stores.filter((x) => x !== s) : [...draft.stores, s] })} />
                 ))}
               </div>
             </Field>
@@ -567,6 +646,22 @@ export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps)
         )}
       </div>
       {spending && free.length > 0 && <p className="text-[12px] text-warn">With a spending limit, calls on models with no price set are refused: {free.join(", ")}.</p>}
+      {draft.kind === "agent" && (
+        <div className="grid gap-4 sm:grid-cols-4" data-per-run>
+          <Field label="Steps a run" htmlFor="ob-run-steps">
+            <Input id="ob-run-steps" value={draft.runSteps} onChange={(v) => set({ runSteps: v })} placeholder="no cap" mono disabled={readOnly} />
+          </Field>
+          <Field label="Seconds a run" htmlFor="ob-run-seconds">
+            <Input id="ob-run-seconds" value={draft.runSeconds} onChange={(v) => set({ runSeconds: v })} placeholder="no cap" mono disabled={readOnly} />
+          </Field>
+          <Field label="Dollars a run" htmlFor="ob-run-cost">
+            <Input id="ob-run-cost" value={draft.runCost} onChange={(v) => set({ runCost: v })} placeholder="no cap" mono disabled={readOnly} />
+          </Field>
+          <Field label="At a cap">
+            <Pick size="md" aria-label="At a cap" disabled={readOnly} value={draft.runAction} onChange={(v) => set({ runAction: v })} options={RUN_ACTIONS} />
+          </Field>
+        </div>
+      )}
     </div>
   );
 }

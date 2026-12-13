@@ -471,6 +471,10 @@ export interface DepNode {
   failures: number;
   /** What the health rests on when it is not traffic (`MCP pin pending`), or an application's class. */
   detail: string;
+  /** `agent` or `application` for a workload on the register (§10.13); null for every other node. */
+  registered: string | null;
+  /** A registered application's class (chatbot, rag, agent, multi_agent); null otherwise. */
+  app_class: string | null;
 }
 
 export interface DepEdge {
@@ -518,6 +522,8 @@ export function depNodeOf(v: unknown): DepNode {
     count: num(o.count),
     failures: num(o.failures),
     detail: str(o.detail),
+    registered: strOrNull(o.registered),
+    app_class: strOrNull(o.app_class),
   };
 }
 

@@ -71,6 +71,17 @@ export function typeGroups(types: readonly string[], roots: readonly ScopeNode[]
   return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
+/**
+ * The line under a type whose values all sit under a parent of another type (a division under its business area): they are
+ * drawn there, so the type's own group names them instead of saying it has none.
+ */
+export function nestedLine(type: string, values: readonly ScopeValue[]): string {
+  const byId = new Map(values.map((v) => [v.id, v]));
+  const nested = values.filter((v) => v.type === type && v.parentId && byId.get(v.parentId)?.type !== type);
+  if (!nested.length) return "no values yet";
+  return `under their parent: ${nested.map((v) => `${v.label ?? v.value} (under ${byId.get(v.parentId as string)?.ref ?? "?"})`).join(", ")}`;
+}
+
 export interface ScopeNode {
   value: ScopeValue;
   children: ScopeNode[];

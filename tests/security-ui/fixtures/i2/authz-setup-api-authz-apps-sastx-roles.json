@@ -1,0 +1,16 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/authz/apps/sastx/roles",
+ "status": 201,
+ "body": {
+  "name": "reviewer",
+  "label": "reviewer",
+  "built_in": false,
+  "actions": [
+   "finding.triage"
+  ],
+  "version": 1,
+  "retired_at": null,
+  "attributes": {}
+ }
+}

@@ -10,9 +10,9 @@ import { GroupHeader } from "./page-tabs";
 import { RunSourceTag } from "./run-source";
 import { useNow } from "./gate-form";
 import { hueFor } from "@/lib/hue";
-import { useResource, type Resource } from "@/lib/data/resource";
+import { useBreakersView } from "./onboarding/use-breakers-view";
 import { looksLikeRecordId } from "@/lib/api/l5";
-import { BREAKERS, breakersOf, closeBreaker, type BreakerOpening, type BreakerOpeningMore, type BreakersRead } from "@/lib/api/l7b";
+import { closeBreaker, type BreakerOpening, type BreakerOpeningMore, type BreakersRead } from "@/lib/api/l7b";
 import { breakerTarget, closesText, endedText, openBreakers, openingLine, spanText, thresholdsLine, whyText, type OpenBreaker } from "@/lib/breakers";
 
 /**
@@ -268,17 +268,8 @@ export function BreakersBody({ view, now, onClosed, onRefresh }: { view: Breaker
   );
 }
 
-
-/** How often the breakers view asks again while the tab is visible (CONTRACTS.md section 4 row 12: live views every 5 s). */
-export const BREAKERS_POLL_MS = 5000;
-
-/**
- * The breakers view through the shell's read hook: read on load, then every 5 s while the tab is visible, paused while
- * it is hidden and read once when it is visible again; the timer goes with the page.
- */
-export function useBreakersView(): Resource<BreakersRead> {
-  return useResource<BreakersRead>(BREAKERS.view().path, breakersOf, { pollMs: BREAKERS_POLL_MS });
-}
+/** The page reads through this hook only (tests/onboarding-wiring.test.ts, W3-onboarding-18). */
+export { BREAKERS_POLL_MS, useBreakersView } from "./onboarding/use-breakers-view";
 
 export function Breakers() {
   const now = useNow();

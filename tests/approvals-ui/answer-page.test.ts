@@ -56,3 +56,15 @@ describe("the answer page", () => {
     expect(markup).not.toContain("<button");
   });
 });
+
+/* W3-approvals-ui-31: the outside approver's page (frameless: components/shell/nav.ts FRAMELESS holds /answer/[token])
+   draws its heading with the one page header, ShellPageHeader, which needs no frame: exactly one h1, inside it. */
+describe("the answer page's header", () => {
+  it("is ShellPageHeader's, the page's only h1", async () => {
+    answering(200, ANSWER_GET);
+    const data = await readExternalGate("t");
+    const markup = html(createElement(AnswerPage, { token: "t", initial: { data } }));
+    expect(markup.match(/<h1[\s>]/g)?.length).toBe(1);
+    expect(markup).toMatch(/<header[^>]*data-page-header=""[^>]*>[\s\S]*?<h1[^>]*>formed is waiting for your answer<\/h1>/);
+  });
+});

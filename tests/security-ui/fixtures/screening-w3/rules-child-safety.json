@@ -1,0 +1,15 @@
+{
+ "recorded_from": "screening's wave 3 workspace (saros-ws/screening) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": "9b9cae49c9b265b44dff8fa9dc31803d20d588b29d890de887deb82be1aa7cb5",
+ "request": "PUT /api/alerts/rules/workload/rule-agent-d1d5eb",
+ "sent": {
+  "child_safety": {
+   "enabled": false
+  }
+ },
+ "status": 400,
+ "body": {
+  "error": "the child_safety rule is not overridden for a workload: child safety blocks in every mode and its alert always reaches a person",
+  "field": "child_safety"
+ }
+}

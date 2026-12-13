@@ -15,10 +15,18 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from typing import Any
 
 from agentfactory import db
 
+# The workloads harness names its people; the fixture keeps role addresses only (no person's name).
+ROLES = {
+    "ada@example.test": "admin@example.com", '"name": "Ada"': '"name": "Admin"', "sub-ada": "sub-admin",
+    "bob@example.test": "second.admin@example.com", '"name": "Bob"': '"name": "Second admin"', "sub-bob": "sub-second-admin",
+    "approver@example.test": "approver@example.com", "attacher@example.test": "attacher@example.com",
+    "registrant@example.test": "registrant@example.com",
+}
 PIN = "sha256:" + hashlib.sha256(b"console inventory tool list").hexdigest()
 
 
@@ -32,7 +40,7 @@ def got(r: Any) -> dict[str, Any]:
 
 def test_record_console_answers(legacy: dict[str, Any], people: dict[str, Any], http) -> None:
     db.execute("""INSERT INTO tool_servers (id, label, url, status, pin, risks, risks_digest, added_by, added_by_sub)
-                  VALUES ('invcon', 'Inventory tools', 'https://inventory.example.org/mcp', 'approved', %s, %s, %s, 'Ada', 'sub:ada')
+                  VALUES ('invcon', 'Inventory tools', 'https://inventory.example.org/mcp', 'approved', %s, %s, %s, 'Admin', 'sub:admin')
                   ON CONFLICT (id) DO NOTHING""",
                (db.J({"digest": PIN, "at": "2026-12-10T00:00:00Z", "tools": [
                    {"name": "scan", "title": "Scan", "description": "Scans a repository", "inputSchema": {"type": "object"},
@@ -52,8 +60,8 @@ def test_record_console_answers(legacy: dict[str, Any], people: dict[str, Any], 
     out["bom_cyclonedx"] = got(http("auditor", "GET", "/api/workloads/register/con-agent/bom?format=cyclonedx"))
     out["bom_bad_format"] = got(http("auditor", "GET", "/api/workloads/register/con-agent/bom?format=spdx"))
     out["sources"] = got(http("auditor", "GET", "/api/workloads/register/con-agent/sources"))
-    app = http("admin", "POST", "/api/applications", {"name": "Console bot", "class": "chatbot", "owner": "Search",
-                                                      "policy": {"models": ["chat-small"], "data_class": "internal", "system_prompt": "Answer briefly."}}).json()["application"]
+    policy = {"models": ["chat-small"], "data_class": "internal", "system_prompt": "Answer briefly."}
+    app = http("admin", "POST", "/api/applications", {"name": "Console bot", "class": "chatbot", "owner": "Search", "policy": policy}).json()["application"]
     assert http("second", "POST", f"/api/workloads/register/{app['id']}/approve", {"digest": app["policy_digest"]}).status_code == 200
     out["application"] = app["id"]
     out["bom_application"] = got(http("auditor", "GET", f"/api/workloads/register/{app['id']}/bom"))
@@ -64,7 +72,13 @@ def test_record_console_answers(legacy: dict[str, Any], people: dict[str, Any], 
     out["register"] = got(http("auditor", "GET", "/api/workloads/register"))
     out["dependencies"] = got(http("auditor", "GET", "/api/dependencies"))
     out["blast_agent"] = got(http("auditor", "GET", "/api/dependencies/agent:con-agent/blast-radius"))
-    fixture = {"about": "Recorded by record_inventory_answers.py (reports/w2-access-ui.md, fix round 2) from workloads' own routes in its own "
-                        "test harness (api/workloads.md §10.13). Ids and times vary per run.", **out}
+    fixture = {"about": "Recorded by record_inventory_answers.py (W3-access-ui-21) from workloads' own routes in its own test harness "
+                        "(api/workloads.md §10.13). Ids and times vary per run. The harness's people are written as role addresses.", **out}
+    text = json.dumps(fixture, indent=1, default=str)
+    for was, now in ROLES.items():
+        text = text.replace(was, now)
+    left = re.findall(r"[\w.+-]+@[\w.-]+", text)
+    assert all(m.endswith("@example.com") for m in left), sorted(set(left))
+    assert not re.search(r'"(Ada|Bob)"|sub-(ada|bob)', text)
     with open(os.environ["CONSOLE_FIXTURE_OUT"], "w") as f:
-        json.dump(fixture, f, indent=1, default=str)
+        f.write(text + "\n")

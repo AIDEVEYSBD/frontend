@@ -53,7 +53,7 @@ describe("W-access-ui-01: a pending grant reads Waiting for a second person", ()
     expect(text(createElement(PendingLine))).toBe("Waiting for a second person: it decides nothing until approved in the inbox.");
     const detail = src("components/access/grants.tsx");
     expect(detail).toContain("size=\"md\" href={href} onClose={onClose}>");
-    expect(detail).toContain("{!ended && !pending && (");
+    expect(detail).toContain("{!ended && !pending && !gate.off && ("); // W3-access-ui-17: and only for a person holding iam
     expect(src("components/drill.tsx")).toContain("Go to page");
   });
   it("a 202 to the grant form, to a grid scopes PATCH and to a matrix role_actions create each read as sent, never done", async () => {

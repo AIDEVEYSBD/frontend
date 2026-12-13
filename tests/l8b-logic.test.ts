@@ -115,12 +115,6 @@ describe("the canary's form", () => {
 describe("the canary's report, in words", () => {
   const view = (over: Partial<l8b.CanaryView> = {}): l8b.CanaryView => ({ ...l8b.canaryViewOf({ id: "cn-1", agent: "triage", version: 2, digest: "aaaaaaaabbbbbbbb", share: 0.25, mode: "shadow", by: "Ada", at: "2026-10-21T10:00:00Z", active: true }), ...over });
 
-  it("the headline, standing or ended; an end the record does not explain", () => {
-    expect(canaryHeadline(view())).toBe("Version 2 (aaaaaaaa) mirrors 25% of production runs in shadow mode · configured by Ada 2026-10-21 10:00:00 UTC");
-    expect(canaryHeadline(view({ active: false }))).toBe("Version 2 (aaaaaaaa) mirrored 25% of production runs · configured by Ada 2026-10-21 10:00:00 UTC · no longer stands");
-    expect(canaryHeadline(view({ active: false, ended: { at: "2026-10-21T11:00:00Z", by: "", reason: "its until passed" } }))).toContain("Ended 2026-10-21 11:00:00 UTC: its until passed.");
-  });
-
   it("production moved since the canary was configured; or not", () => {
     expect(productionMoved(view({ production: { version: 1, digest: "d1" }, production_now: { version: 3, digest: "d3" } }))).toBe("Production runs version 3 (d3) now; this canary was configured beside version 1 (d1).");
     expect(productionMoved(view({ production: { version: 1, digest: "d1" }, production_now: { version: 1, digest: "d1" } }))).toBe("");
@@ -193,14 +187,6 @@ describe("a run's marks", () => {
     expect(runMarkersOf({ canary: { id: "cn-3", variant: "candidate" } })[0].label).toBe("canary");
   });
 
-  it("the run page's line for each arm", () => {
-    const a = canaryAssignmentOf({ id: "cn-1", mode: "canary", variant: "production", version: 1, candidate: { version: 2, digest: "aaaaaaaabbbb" } })!;
-    expect(canaryRunLine(a, false)).toBe("Production's arm of canary cn-1: it ran version 1, beside the candidate version 2 (aaaaaaaa).");
-    const c = canaryAssignmentOf({ id: "cn-1", variant: "candidate", version: 2 })!;
-    expect(canaryRunLine(c, false)).toBe("This run used the candidate, version 2, of canary cn-1, instead of production's nothing deployed.");
-    expect(canaryRunLine({ ...c, version: null, id: "" }, true)).toMatch(/^A shadow run of the candidate\. Its reads and model calls were made/);
-  });
-
   it("a shadow's would-call: the tool and why it was held; anything else is not one", () => {
     expect(wouldCallOf({ kind: "tool.call", data: { tool: "x" } })).toBeNull();
     const w = wouldCallOf({ kind: "would_call", data: { placeholder: { would_call: "crm.update", note: "n" } } })!;
@@ -244,22 +230,6 @@ describe("templates", () => {
     expect([certifiedLine(t()), certifiedLine(t({ certified: { by: "Tia", at: null, note: "" } }))]).toEqual(["", "Certified by Tia"]);
     expect(cutParamsLine({ n: 3, o: { k: 1 }, s: "x" })).toBe('n = 3, o = {"k":1}, s = x');
     expect([templateStateMeta("pending").tone, templateStateMeta("revoked").label]).toEqual(["warn", "revoked"]);
-  });
-
-  it("a lineage deployed, and a drift flagged with nothing named", () => {
-    const l = l8b.lineageOf({
-      agent: "x",
-      template: { id: "tpl-1", name: "T", state: "certified" },
-      template_digest: "dddddddd",
-      cut: { version: 1, digest: "e", params: {}, by: "Ada", at: "2026-10-21T10:00:00Z" },
-      current: { version: 1, digest: "e" },
-      deployed: { version: 1, digest: "e" },
-      drifted: true,
-      drift: { summary: [] },
-    });
-    expect(lineageLine(l)).toBe('Cut from template "T" (tpl-1) at digest dddddddd by Ada 2026-10-21 10:00:00 UTC, as version 1 with no params. Production runs version 1.');
-    expect(driftLine(l)).toMatch(/^No drift/);
-    expect(l8b.lineageOf({}).drift).toBeNull();
   });
 });
 

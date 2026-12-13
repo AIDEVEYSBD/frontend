@@ -15,36 +15,46 @@ import type { BlastRadius, DepEdge, DepKind, DepMap, DepNode } from "./api/l7";
 
 /* ═══════════════════ layers ═══════════════════ */
 
+/**
+ * The node kinds the map draws: the decoder's kinds and a knowledge store (`store:<id>`, which the service answers with `reads`
+ * edges, api/workloads.md §10.13). Until shell's decoder knows `store` (W3-access-ui-21, patch request to shell, lib/api/l7.ts) it
+ * reads a store as a tool; once it does, the store group below draws them.
+ */
+export type MapKind = DepKind | "store";
+export type MapEdgeKind = DepEdge["kind"] | "reads";
+
 export interface Layer {
   key: "applications" | "agents" | "reached" | "serving";
   title: string;
   /** Node kinds in this column, in the order their groups stack. */
-  kinds: DepKind[];
+  kinds: MapKind[];
 }
 
 export const LAYERS: Layer[] = [
   { key: "applications", title: "Applications", kinds: ["application"] },
   { key: "agents", title: "Agents", kinds: ["agent"] },
-  { key: "reached", title: "Models, peers and tools", kinds: ["model", "peer", "tool"] },
+  { key: "reached", title: "Models, peers, tools and stores", kinds: ["model", "peer", "tool", "store"] },
   { key: "serving", title: "Servers and connectors", kinds: ["server", "connector"] },
 ];
 
-export const KIND_TITLE: Record<DepKind, string> = {
+export const KIND_TITLE: Record<MapKind, string> = {
   application: "Applications",
   agent: "Agents",
   model: "Models",
   peer: "Peers",
   tool: "Tools",
+  store: "Knowledge stores",
   server: "Tool servers",
   connector: "Connectors",
 };
 
-export const KIND_ONE: Record<DepKind, string> = {
+export const KIND_ONE: Record<MapKind, string> = {
   application: "application",
   agent: "agent",
   model: "model",
   peer: "peer",
   tool: "tool",
+  store: "knowledge store",
   server: "tool server",
   connector: "connector",
 };
@@ -64,7 +74,7 @@ export function nodeTitle(n: Pick<DepNode, "id" | "kind" | "label">): { title: s
 }
 
 export interface LayerGroup {
-  kind: DepKind;
+  kind: MapKind;
   title: string;
   nodes: DepNode[];
 }
@@ -118,8 +128,9 @@ export function healthOf(health: string): { tone: HealthTone; label: string } {
 
 /* ═══════════════════ edges ═══════════════════ */
 
-export const EDGE_KIND_TEXT: Record<DepEdge["kind"], string> = {
+export const EDGE_KIND_TEXT: Record<MapEdgeKind, string> = {
   calls: "calls",
+  reads: "reads",
   sub_run: "invokes",
   peer: "hands work to",
   uses_model: "uses",

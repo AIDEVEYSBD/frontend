@@ -7,7 +7,9 @@ import { DrillLink, RecordModal, isRecordHref, useDrill } from "./drill";
 import { KillDialog } from "./kill-dialog";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
-import { auditLine, clearAttention, fleet, openableRun, portHealthLine, readAttention, setLockdown, steerRun, type AttentionItem, type PortHealth } from "@/lib/api/l5";
+import { postLockdown, type LockdownOutcome } from "./operate";
+import { everyWhileVisible } from "./security/visible-interval";
+import { auditLine, clearAttention, fleet, openableRun, portHealthLine, readAttention, steerRun, type AttentionItem, type PortHealth } from "@/lib/api/l5";
 import { killRefusalOf, killRun, rateLimitOfError } from "@/lib/api/l7";
 import { closeBreaker } from "@/lib/api/l7b";
 import { breakerOfAttention, breakerTarget } from "@/lib/breakers";
@@ -28,6 +30,7 @@ import {
   rollbackOfAttention,
   sideChannelOf,
   type ChannelEnd,
+  tabHidden,
 } from "@/lib/gates";
 import { conditionLabel } from "@/lib/lifecycle";
 import { TextDialog } from "./text-dialog";
@@ -227,9 +230,36 @@ const NOT_BUILT_KIND: Record<string, string> = { budget: "budget breaches", drif
 
 const ago = (s: number) => (s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`);
 
-export function useAttention(active = true, everyMs = 5000) {
+/**
+ * What lifting the lockdown came back with (W3-approvals-ui-07): lifted, with its audit row, or, while
+ * `second_person_admin` is on, 202 `{change, sent_for_approval}`, where nothing was lifted: the lift waits as a change
+ * for a second person, and the notice says so, never "lifted".
+ */
+export function liftNotice(o: LockdownOutcome): string {
+  if (o.sent) return `Lift sent for approval as change ${o.sent.id}: the lockdown stays on until a second person approves it on Approvals.`;
+  return `Lockdown lifted${auditLine(o.state.audit_id)}`;
+}
+
+/** The attention queue as one read holds it, for `AttentionPanel` (its own read, or one a page already made). */
+export interface AttentionRead {
+  items: AttentionItem[] | null;
+  /** The kinds of row the platform names as not built. */
+  notBuilt: string[];
+  /** The platform left out older ended runs. */
+  truncated: boolean;
+  /** Why the last read failed, or "". */
+  error: string;
+  /** When the queue last answered (ms since epoch); 0 before it has. */
+  readAt: number;
+  reload: () => void;
+}
+
+/**
+ * The attention queue, read on mount and every `everyMs` while `active` and the tab is visible: nothing is asked while
+ * the tab is hidden, and it is read once when the tab is shown again (W3-approvals-ui-08).
+ */
+export function useAttention(active = true, everyMs = 5000): AttentionRead {
   const [items, setItems] = useState<AttentionItem[] | null>(null);
-  /** The kinds of row the platform names as not built, and whether it left out older ended runs, as the last read said. */
   const [notBuilt, setNotBuilt] = useState<string[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState("");
@@ -251,11 +281,13 @@ export function useAttention(active = true, everyMs = 5000) {
   }, []);
   useEffect(() => {
     if (!active) return;
-    const cancel = soon(load);
-    const id = setInterval(load, everyMs);
+    const cancel = soon(() => {
+      if (!tabHidden()) load();
+    });
+    const stop = everyWhileVisible(load, everyMs);
     return () => {
       cancel();
-      clearInterval(id);
+      stop();
     };
   }, [active, everyMs, load]);
   return { items, notBuilt, truncated, error, readAt, reload: load };
@@ -266,6 +298,7 @@ export function AttentionPanel({
   onOpenRun,
   onNotice,
   onLockdown,
+  queue,
 }: {
   /** Open the inbox dialog for a run's gate. Resolves false when the gate is not in the inbox (yet). */
   onAnswer: (run: string) => boolean;
@@ -273,8 +306,11 @@ export function AttentionPanel({
   onNotice: (text: string) => void;
   /** The lockdown or an agent's hold changed from a row: the page reads them again. */
   onLockdown?: () => void;
+  /** The queue as the page already read it (W3-approvals-ui-09): given, the panel asks nothing of its own. */
+  queue?: AttentionRead;
 }) {
-  const { items, notBuilt, truncated, error, readAt, reload } = useAttention();
+  const own = useAttention(queue === undefined);
+  const { items, notBuilt, truncated, error, readAt, reload } = queue ?? own;
   /* A row's thing, over the page: the record's card when its page is one record (a run, an agent, a finding), else the row
      itself, its page the modal's Go to page. Approvals is not one record: a budget hold opens it, and its card lists gates. */
   const drill = useDrill();
@@ -509,8 +545,7 @@ export function AttentionPanel({
             const item = textAsk;
             setBusy(item.id);
             try {
-              const st = await setLockdown(false, reason);
-              onNotice(`Lockdown lifted${auditLine(st.audit_id)}`);
+              onNotice(liftNotice(await postLockdown(false, reason)));
               onLockdown?.();
               reload();
             } catch (e) {

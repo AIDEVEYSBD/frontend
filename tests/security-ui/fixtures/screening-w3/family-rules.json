@@ -1,0 +1,531 @@
+{
+ "recorded_from": "screening's wave 3 workspace (saros-ws/screening) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": "9b9cae49c9b265b44dff8fa9dc31803d20d588b29d890de887deb82be1aa7cb5",
+ "request": "GET /api/alerts/rules",
+ "status": 200,
+ "body": {
+  "rules": [
+   {
+    "family": "injection",
+    "label": "Prompt injection and jailbreak",
+    "enabled": true,
+    "threshold": 3,
+    "window_min": 10,
+    "severity": "error",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 3,
+     "window_min": 10,
+     "severity": "error",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "sensitive_data",
+    "label": "Secrets and sensitive data",
+    "enabled": true,
+    "threshold": 10,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 10,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "hidden_text",
+    "label": "Hidden characters",
+    "enabled": true,
+    "threshold": 5,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 5,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "malicious_uri",
+    "label": "Malicious URIs",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "error",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "error",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "responsible_ai",
+    "label": "Responsible AI filters",
+    "enabled": true,
+    "threshold": 3,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 3,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "child_safety",
+    "label": "Child safety",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "critical",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "critical",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "virus",
+    "label": "Virus scan",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "critical",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "critical",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "screener_unavailable",
+    "label": "Screener could not answer",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 5,
+    "severity": "error",
+    "per": "deployment",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 5,
+     "severity": "error",
+     "per": "deployment",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "tool_policy",
+    "label": "Tool-use policy",
+    "enabled": true,
+    "threshold": 5,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 5,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "outside_control",
+    "label": "Blocked outside Saros",
+    "enabled": true,
+    "threshold": 3,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 3,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "routing",
+    "label": "Routing rule refusals",
+    "enabled": true,
+    "threshold": 5,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 5,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "placement",
+    "label": "Wrong placement",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "error",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "error",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "build",
+    "label": "Undeclared or changed build",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "extraction",
+    "label": "Extraction and probing",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "error",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "error",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "loop",
+    "label": "Repeated identical calls",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "routing_drift",
+    "label": "Calls outside the routing rules",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "error",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "error",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "source_concentration",
+    "label": "Detections concentrated on one source",
+    "enabled": true,
+    "threshold": 5,
+    "window_min": 60,
+    "severity": "warning",
+    "per": "deployment",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 5,
+     "window_min": 60,
+     "severity": "warning",
+     "per": "deployment",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "privileged_use",
+    "label": "Privileged access used",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "error",
+    "per": "deployment",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "error",
+     "per": "deployment",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "evidence_tamper",
+    "label": "Evidence tampering refused",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "critical",
+    "per": "deployment",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "critical",
+     "per": "deployment",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "config_drift",
+    "label": "Controls differ from their recorded version",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "error",
+    "per": "deployment",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "error",
+     "per": "deployment",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "workload_drift",
+    "label": "Calls drifted from the approved baseline",
+    "enabled": true,
+    "threshold": 1,
+    "window_min": 60,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 1,
+     "window_min": 60,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "access",
+    "label": "Authorization refusals",
+    "enabled": true,
+    "threshold": 10,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 10,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "budget",
+    "label": "Budget refusals",
+    "enabled": true,
+    "threshold": 10,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 10,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "model_clearance",
+    "label": "Model clearance refusals",
+    "enabled": true,
+    "threshold": 5,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 5,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "validation",
+    "label": "Failed schema validations",
+    "enabled": true,
+    "threshold": 3,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 3,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   },
+   {
+    "family": "other",
+    "label": "Other screening verdicts",
+    "enabled": true,
+    "threshold": 10,
+    "window_min": 10,
+    "severity": "warning",
+    "per": "workload",
+    "action": "none",
+    "default": {
+     "enabled": true,
+     "threshold": 10,
+     "window_min": 10,
+     "severity": "warning",
+     "per": "workload",
+     "action": "none"
+    },
+    "updated_at": null,
+    "updated_by": null
+   }
+  ]
+ },
+ "note": "each family's deployment rule: what applies once an override is removed"
+}

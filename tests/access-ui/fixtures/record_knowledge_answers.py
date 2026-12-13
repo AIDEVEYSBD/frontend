@@ -107,7 +107,8 @@ def record_before_0203() -> dict[str, Any]:
             for n in [n for n in names if n < "0203"]:
                 conn.execute(files[n].read_text())
             conn.execute("""INSERT INTO datasets (id, name, kind, data_class, file_name, content_type, size_bytes, sha256, storage_key, owner_sub, owner_email)
-                            VALUES ('ds-old', 'old export', 'other', 'internal', 'a.csv', 'text/csv', 3, %s, 'datasets/ds-old/a.csv', 'user:1', 'old@example.com')""",
+                            VALUES ('ds-old', 'old export', 'other', 'internal', 'a.csv', 'text/csv', 3, %s, 'datasets/ds-old/a.csv',
+                                    'user:1', 'old@example.com')""",
                          ("a" * 64,))
             for n in [n for n in names if n >= "0203"]:  # 0203 moves the row to version 1; the rest as applied after it
                 conn.execute(files[n].read_text())

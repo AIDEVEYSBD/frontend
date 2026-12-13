@@ -158,6 +158,18 @@ export function declaresNote(gate: Pick<Gate, "shape" | "fields">): boolean {
   return gate.shape === "form" && gate.fields.some((f) => f.name === "note");
 }
 
+/** Whether the tab is hidden: a hidden tab asks nothing (contracts/12 section 5; useGates, useAttention). */
+export const tabHidden = (): boolean => typeof document !== "undefined" && document.visibilityState === "hidden";
+
+/**
+ * The field errors a refused answer marks (W3-approvals-ui-06, P-AUI-1): the service's own sentence (`error` in the 400's
+ * body) under the field it names, never the client's message, which ends in " (400 from POST ...)".
+ */
+export function refusalFieldErrors(gate: Pick<Gate, "fields" | "items">, e: { field?: string; message: string; body: Record<string, unknown> }): Record<string, string> {
+  const said = typeof e.body.error === "string" && e.body.error.trim() ? e.body.error : e.message;
+  return refusalErrors(gate, e.field, said);
+}
+
 /**
  * Where a 400's `field` belongs in the dialog: a form field by its name,
  * one verdict by its item id (`verdicts.<id>`), the decision itself
@@ -650,4 +662,62 @@ export const GATE_TIMEOUT_SHORT = "Then it escalates if set to, else the run fai
 export function gateDeadlineLine(deadline: string | null | undefined, when: (iso: string) => string = (iso) => iso): string {
   if (!deadline) return "Waits until answered; no deadline.";
   return `Deadline ${when(deadline)}: then escalates if set to, else the run fails.`;
+}
+
+/* ═══════════════════ content withheld from a reader (W3-approvals-ui-05) ═══════════════════ */
+
+/**
+ * The words for a field the service withheld (`{"withheld": "needs replay.read"}`, governance/runs.py `withheld_gate`), or
+ * null when the value is not withheld. Reads the marker itself, its JSON text, the Python text the inbox title carries
+ * while approvals builds it with `str()` (`{'withheld': 'needs replay.read'}`), and the "[object Object]" a reader that
+ * passed the marker through `String()` left behind (then without its reason).
+ */
+export function withheldText(v: unknown): string | null {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    const keys = Object.keys(o);
+    return keys.length === 1 && keys[0] === "withheld" ? `Content withheld${typeof o.withheld === "string" && o.withheld.trim() ? `: ${o.withheld.trim()}` : ""}` : null;
+  }
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  if (t === "[object Object]") return "Content withheld";
+  const m = /^\{\s*["']withheld["']\s*:\s*["']([^"']*)["']\s*\}$/.exec(t);
+  return m ? `Content withheld${m[1].trim() ? `: ${m[1].trim()}` : ""}` : null;
+}
+
+/** A text field shown as the service sent it, or as withheld; never "[object Object]". */
+export const shownText = (v: unknown): string => withheldText(v) ?? (typeof v === "string" ? v : v === null || v === undefined ? "" : typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v));
+
+/**
+ * A gate as the dialog draws it when the service withheld its content: what it asks, each item, its trail's details and
+ * summaries read as one short withheld line; what it presents and decides emptied, with the same line as the gate's
+ * warning. Who, when, the approvers and the shape stay as served. A gate with nothing withheld comes back unchanged.
+ */
+export function clearWithheld(g: Gate): Gate {
+  let reason = "";
+  const take = (v: unknown): string | null => {
+    const w = withheldText(v);
+    if (w && (!reason || w.length > reason.length)) reason = w;
+    return w;
+  };
+  const decided = take(g.decided) !== null;
+  const evDecided = take(g.evidence.decided) !== null;
+  const presented = take(g.evidence.presented) !== null;
+  // The shell's decoder (I3, lib/api/l5.ts `withheld`) serves a withheld `asks` as "" with its reason in `withheld`: that
+  // reason makes the line too, or a reader without replay.read would see an empty request and no word of why.
+  const own = (g as { withheld?: unknown }).withheld;
+  const ownLine = typeof own === "string" ? take({ withheld: own }) : null;
+  const asks = take(g.asks) ?? (ownLine !== null && !g.asks ? ownLine : null);
+  const HELD = "\u0000withheld";
+  const items = g.items.map((it) => (take(it.fields) !== null || take(it.title) !== null ? { ...it, title: HELD, fields: {} as Record<string, unknown> } : it));
+  const trail = g.evidence.trail.map((e) => ({ ...e, detail: take(e.detail) !== null ? HELD : e.detail, summary: take(e.summary) !== null ? "" : e.summary }));
+  if (!reason) return g;
+  return {
+    ...g,
+    asks: asks !== null ? reason : g.asks,
+    items: items.map((it) => (it.title === HELD ? { ...it, title: reason } : it)),
+    decided: decided ? {} : g.decided,
+    evidence: { ...g.evidence, decided: evDecided ? {} : g.evidence.decided, presented: presented ? {} : g.evidence.presented, trail: trail.map((e) => (e.detail === HELD ? { ...e, detail: reason } : e)) },
+    warning: g.warning || reason,
+  };
 }

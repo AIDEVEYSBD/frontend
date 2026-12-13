@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 
-/* W-approvals-ui-14: on /evals a person without `configure` (the auditor) is not offered enabled openers for writes. */
+/* W-approvals-ui-14: on /evals a person without `configure` (the auditor) is not offered enabled openers for writes.
+   W3-approvals-ui-02: shell's Button marks an off-for-a-reason control `aria-disabled="true"` with the reason as its title
+   (W-shell-39); that counts as off, and an enabled opener is a failure. */
 
 const who = vi.hoisted(() => ({ permissions: ["view"] as string[] }));
 vi.mock("@/lib/use-session", () => ({
@@ -10,21 +12,24 @@ vi.mock("@/lib/use-session", () => ({
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => "/evals" }));
 
 import { NewBenchmarkButton, NoEvaluations } from "@/components/evals";
-import { html } from "./support";
+import { html, offWithReason, textOf } from "./support";
 
-const opener = (markup: string) => [...markup.matchAll(/<button([^>]*)>/g)][0][1];
+/** The label of the first button in markup (the opener). */
+const openerLabel = (markup: string) => textOf([...markup.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)][0][1].replace(/<span[^>]*class="sr-only"[^>]*>[\s\S]*?<\/span>/g, ""));
 
 describe("the openers on /evals", () => {
   it("are disabled with the reason for a person without configure", () => {
     who.permissions = ["view"];
     for (const el of [createElement(NewBenchmarkButton, { onClick() {} }), createElement(NoEvaluations, { onBuild() {} })]) {
-      const attrs = opener(html(el));
-      expect(attrs).toMatch(/\sdisabled=""/);
-      expect(attrs).toContain("Needs the &quot;configure&quot; permission. Your roles: auditor.");
+      const markup = html(el);
+      expect(offWithReason(markup, openerLabel(markup), 'Needs the "configure" permission. Your roles: auditor.')).toBe(true);
     }
   });
   it("are enabled for a person with configure", () => {
     who.permissions = ["view", "configure"];
-    for (const el of [createElement(NewBenchmarkButton, { onClick() {} }), createElement(NoEvaluations, { onBuild() {} })]) expect(opener(html(el))).not.toMatch(/\sdisabled=""/);
+    for (const el of [createElement(NewBenchmarkButton, { onClick() {} }), createElement(NoEvaluations, { onBuild() {} })]) {
+      const markup = html(el);
+      expect(offWithReason(markup, openerLabel(markup))).toBe(false);
+    }
   });
 });

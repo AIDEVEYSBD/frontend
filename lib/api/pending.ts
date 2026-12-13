@@ -12,6 +12,8 @@
  * (`owner` on a run row, `agents` on a run row, `provider` on a model call,
  * `max_data_class` on a provider). The screen shows them when present.
  */
+import { request } from "./http";
+
 
 export type DoorId = keyof typeof DOORS;
 
@@ -342,11 +344,28 @@ export interface Finding {
   verification?: "verified" | "inferred" | "unverified";
   /** The checks not yet run, as the service names them. */
   missing_checks?: string[];
+  /**
+   * Whether every knowledge record the finding cites holds (the source exists and the version cited is the copy in use):
+   * true, false (one does not), or null when the finding cites no knowledge, which is never shown as valid.
+   */
+  citation_valid?: boolean | null;
+  /** Each knowledge record cited, with knowledge's verdict; absent when the finding cites none (results/findings.py). */
+  citations?: KnowledgeCitation[];
   detail?: SastDetail & PentestDetail & FirewallDetail & ThreatHuntDetail & Record<string, unknown>;
   owner?: Owner;
   created_at: string;
   updated_at?: string;
   history?: { at: string; by: string; from: FindingStatus | null; to: FindingStatus; note?: string }[];
+}
+/** One knowledge citation with its verdict; `cited` instead of store/source/version when the citation was not well formed. */
+export interface KnowledgeCitation {
+  store?: string;
+  source?: string;
+  version?: number;
+  cited?: unknown;
+  valid: boolean;
+  reason?: string;
+  in_use?: number | null;
 }
 export interface FindingList {
   findings: Finding[];
@@ -977,7 +996,7 @@ export async function ask<T>(
   }
   let res: Response;
   try {
-    res = await globalThis.fetch(doorUrl(door, opts.params, opts.query), init);
+    res = await request(doorUrl(door, opts.params, opts.query), init);
   } catch (e) {
     return { state: "error", message: (e as Error).message || "the request did not reach the server" };
   }

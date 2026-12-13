@@ -1,7 +1,9 @@
 "use client";
 import { Failure } from "./pending";
 import { PageHeader } from "./section";
-import { LimitsPanel } from "./security/limits";
+import { LimitsPanel, readLimits } from "./security/limits";
+import { useResource } from "@/components/shell/resource";
+import type { LimitView } from "@/lib/api/security-ui";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Status, Tag } from "./ui";
@@ -27,7 +29,8 @@ import { everyWhileVisible } from "@/components/security/visible-interval";
  * above write for a person, stops the run, or only raises it on the attention
  * queue. It also raises, rather than acts, when it cannot decide: a run whose
  * cost is unknown because a model has no price set. Every act is signed
- * "guardian" on the run's record. With no limit set it does nothing.
+ * "guardian" on the run's record. Per-run limits on the limits table are held by each run's own pass whatever the guardian's
+ * limits are, so the page never says "nothing is watched" while one is set (W3-security-ui-36).
  *
  * The limits change only through a reviewed policy change (`POST
  * /api/policy/changes`, target `guardian`): someone other than the proposer
@@ -63,6 +66,8 @@ interface Rules {
 
 interface View {
   enabled: boolean;
+  /** The model judge (`judge`, screening's view() once W3-screening-06 lands): null while the answer does not say. */
+  judge: "on" | "off" | null;
   rules: Rules;
   says: string;
   change: string;
@@ -99,6 +104,7 @@ function viewOf(v: unknown): View {
   const c = obj(o.counts);
   return {
     enabled: o.enabled === true,
+    judge: o.judge === "on" || o.judge === "off" ? o.judge : null,
     rules: {
       tool_calls_per_run: num(r.tool_calls_per_run), cost_per_run_usd: num(r.cost_per_run_usd), refusals_per_run: num(r.refusals_per_run),
       on_tool_calls: act(r.on_tool_calls), on_cost: act(r.on_cost), on_refusals: act(r.on_refusals),
@@ -218,10 +224,39 @@ function ago(iso: string | null): string {
 
 type Filter = "all" | "acted" | "attention";
 
+/**
+ * What is watched (W3-security-ui-36): the guardian's own limits (`GET /api/guardian` `enabled`), else the per-run limits on the
+ * limits table (`perRunLimits`), which hold runs while the guardian's flag reads false (oversight/guardian.py `watch()`). Null
+ * `perRun`: the limits table was not read, so it is never read as "none".
+ */
+export function guardianWatching(view: { enabled: boolean; judge?: "on" | "off" | null } | null, perRun: readonly unknown[] | null): { tone: "ok" | "neutral"; label: string; line: string } | null {
+  if (!view) return null;
+  if (view.enabled) return { tone: "ok", label: view.judge === "on" ? "watching · model judge on" : "watching", line: "" };
+  if (view.judge === "on") return { tone: "ok", label: "watching · model judge on", line: "the model judge holds runs" };
+  if (perRun === null) return { tone: "neutral", label: "no guardian limit set", line: "no guardian limit set; the per-run limits are not read" };
+  if (perRun.length) {
+    const n = `${perRun.length} per-run limit${perRun.length === 1 ? "" : "s"}`;
+    return { tone: "ok", label: `watching ${n}`, line: `watching ${n} in the limits below` };
+  }
+  return { tone: "neutral", label: "no limit set", line: "watching nothing" };
+}
+
+/**
+ * The metrics the guardian's pass measures on a run and acts on (oversight/guardian.py `RUN_METRICS`, the rule its `watch()` and
+ * `_per_run_limits()` count by). A limit on any other metric, per run or not (a per-run `cost_usd`), is the pipeline's to refuse at
+ * a call, and the guardian holds no run for it (W3-security-ui-V1-05).
+ */
+export const GUARDIAN_RUN_METRICS: readonly string[] = ["steps", "duration_s", "retries"];
+
+/** The per-run limits the guardian's pass holds a run to: on the limits table, a metric it measures, not disabled. */
+export const perRunLimits = (items: readonly LimitView[] | null | undefined): LimitView[] | null =>
+  items ? items.filter((l) => GUARDIAN_RUN_METRICS.includes(l.metric) && !l.disabled) : null;
+
 /** The run limits page's header: shell's one page header, titled "Run limits", with the limits' state beside it. */
-export function GuardianHeader({ view }: { view: { enabled: boolean } | null }) {
+export function GuardianHeader({ view, perRun = [] }: { view: { enabled: boolean; judge?: "on" | "off" | null } | null; perRun?: readonly unknown[] | null }) {
+  const w = guardianWatching(view, perRun);
   return (
-    <PageHeader title="Run limits" meta={view && <Status tone={view.enabled ? "ok" : "neutral"}>{view.enabled ? "watching" : "no limit set"}</Status>}>
+    <PageHeader title="Run limits" meta={w && <Status tone={w.tone}>{w.label}</Status>}>
       Holds runs in flight to the limits set here.
     </PageHeader>
   );
@@ -230,6 +265,9 @@ export function Guardian() {
   const { can, loaded } = useSession();
   const editable = !loaded || can("configure");
   const [view, setView] = useState<View | null>(null);
+  // The limits table, read by the same address the limits panel reads (one request in flight between them).
+  const limitsRead = useResource("/api/limits", readLimits);
+  const perRun = limitsRead.status === "ready" && limitsRead.data ? perRunLimits(limitsRead.data.items) : null;
   const [form, setForm] = useState<Form | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
@@ -311,7 +349,7 @@ export function Guardian() {
 
   return (
     <div className="mx-auto w-full max-w-[1520px] px-5 py-7" data-hue="red">
-      <GuardianHeader view={view} />
+      <GuardianHeader view={view} perRun={perRun} />
 
       {error && <Failure className="mt-4" what="The guardian could not be read" message={error} />}
       {knownError && <Failure className="mt-2" what="The agents could not be read" message={knownError} />}
@@ -405,7 +443,7 @@ export function Guardian() {
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
           <div data-hue={hueFor("activity")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12px] font-semibold">On record</span>
-            <span className="text-[11px] text-faint">{view ? (view.enabled ? `watching ${view.watching} run${view.watching === 1 ? "" : "s"} in flight` : "watching nothing") : ""}</span>
+            <span className="text-[11px] text-faint">{view ? (view.enabled ? `watching ${view.watching} run${view.watching === 1 ? "" : "s"} in flight` : (guardianWatching(view, perRun)?.line ?? "")) : ""}</span>
           </div>
           {view ? (
             <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4 xl:grid-cols-2">

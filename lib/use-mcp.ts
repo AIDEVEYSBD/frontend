@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { soon } from "./soon";
 import type { McpServer, PinnedTool } from "./api/l6";
 import { listToolServers, type BoundServer } from "./api/onboarding";
@@ -40,18 +40,36 @@ export function toolOf(server: Pick<McpServer, "id">, t: McpTool): Tool {
   };
 }
 
-export function useMcp() {
+export interface McpRegistry {
+  servers: BoundServer[] | null;
+  twoPerson: boolean;
+  /** The grants shown are cut to the workloads this person may see; optional so a reader passing the rest along still types. */
+  scoped?: boolean;
+  error: string;
+  refresh: () => Promise<void>;
+}
+
+export function useMcp(): McpRegistry {
   const [servers, setServers] = useState<BoundServer[] | null>(null);
   const [twoPerson, setTwoPerson] = useState(false);
+  /** The grants shown are cut to the workloads this person may see (`scoped` on GET /api/mcp). */
+  const [scoped, setScoped] = useState(false);
   const [error, setError] = useState("");
+  // Each read is numbered; an answer older than the newest read asked is dropped, so two reads landing out of order
+  // never put an older list over a newer one (W3-onboarding-16).
+  const asked = useRef(0);
   const refresh = useCallback(async () => {
+    const mine = ++asked.current;
     try {
       // Read with each server's registration digest, which an approval is bound to (lib/api/onboarding.ts listToolServers).
       const r = await listToolServers();
+      if (mine !== asked.current) return;
       setServers(r.servers);
       setTwoPerson(r.two_person);
+      setScoped(r.scoped);
       setError("");
     } catch (e) {
+      if (mine !== asked.current) return;
       setServers((s) => s ?? []);
       setError((e as Error).message);
     }
@@ -64,5 +82,5 @@ export function useMcp() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
-  return { servers, twoPerson, error, refresh };
+  return { servers, twoPerson, scoped, error, refresh };
 }

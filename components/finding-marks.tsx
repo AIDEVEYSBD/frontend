@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, lazy, useCallback, type ReactNode } from "react";
-import { useWorkloadOffers } from "@/lib/workloads";
+import { Suspense, createContext, lazy, useCallback, useContext, type ReactNode } from "react";
+import { OFFERS_PATH, workloadOffersOf, type WorkloadOffer } from "@/lib/workloads";
+import { useResource, type Resource } from "./shell/resource";
 import { RUN_STATE, Status, Tag, type Tone } from "./ui";
-import { FINDING_STATUSES, SEVERITIES, WORKLOADS, type Acceptance, type Finding, type FindingStatus, type Severity } from "@/lib/api/pending";
+import { FINDING_STATUSES, SEVERITIES, WORKLOADS, type Acceptance, type Finding, type FindingStatus, type KnowledgeCitation, type Severity } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
 
 /**
@@ -76,11 +77,30 @@ export function countBySeverity(findings: readonly Finding[]): Record<Severity, 
   return out;
 }
 
-/** A workload's name as the product says it; an id it does not know is shown as it came. */
+/**
+ * The workload register, read once for a whole page. The shell's `useResource` does not share reads between hook
+ * instances, so every component that read it on its own asked again (a findings drill link per count cell, each
+ * acceptance record): a page reads it once (`useWorkloadOffers`) and puts that read in `WorkloadOffersProvider`, and
+ * `useOffers` takes it from there.
+ */
+const OffersContext = createContext<Resource<WorkloadOffer[]> | null>(null);
+export const WorkloadOffersProvider = OffersContext.Provider;
+
+/** The register: the enclosing page's one read, else a read of its own (a component used outside such a page). */
+export function useOffers(): Resource<WorkloadOffer[]> {
+  const shared = useContext(OffersContext);
+  const own = useResource<WorkloadOffer[]>(shared ? null : OFFERS_PATH, workloadOffersOf);
+  return shared ?? own;
+}
+
+/** A workload's registered name from a register already read; an id the register does not list stays the id. */
+export function useNameFrom(offers: readonly WorkloadOffer[] | null | undefined): (id: string) => string {
+  return useCallback((id: string) => offers?.find((w) => w.id === id)?.name ?? id, [offers]);
+}
+
 /** A workload's name as the register lists it (`GET /api/workloads/offers`); its id while the register is not read or does not list it. */
 export function useWorkloadName(): (id: string) => string {
-  const offers = useWorkloadOffers().data;
-  return useCallback((id: string) => offers?.find((w: { id: string; name: string }) => w.id === id)?.name ?? id, [offers]);
+  return useNameFrom(useOffers().data);
 }
 
 /**
@@ -139,9 +159,13 @@ export function findingsFilterLine(href: string, name: (id: string) => string = 
   return parts.join(" · ") || "Every finding you may see";
 }
 
+/** The filter line of a findings drill, named from the register; drawn only when the drill opens, so a closed link reads nothing. */
+function FindingsFilterLine({ href }: { href: string }) {
+  return <>{findingsFilterLine(href, useWorkloadName())}</>;
+}
+
 /** The findings an href to the Findings page names, as a link that opens them in a modal; Go to page is the href. */
 export function FindingsDrillLink({ href, title, className, children }: { href: string; title: ReactNode; className?: string; children: ReactNode }) {
-  const workloadName = useWorkloadName();
   return (
     <Suspense
       fallback={
@@ -154,7 +178,7 @@ export function FindingsDrillLink({ href, title, className, children }: { href: 
         href={href}
         className={className}
         title={title}
-        subtitle={findingsFilterLine(href, workloadName)}
+        subtitle={<FindingsFilterLine href={href} />}
         modal={() => (
           <Suspense fallback={<p className="px-4 py-6 text-[12px] text-faint">Reading the findings…</p>}>
             <FindingsDrill href={href} />
@@ -276,6 +300,61 @@ export function VerificationMark({ finding }: { finding: Pick<Finding, "verifica
     <span title={missing ?? undefined} className="contents">
       <Tag tone={m.tone}>{m.label}</Tag>
     </span>
+  );
+}
+
+/**
+ * Whether the knowledge a finding cites holds, as three distinct states: valid, not valid, and "cites no knowledge" (null),
+ * which is never shown as valid. Nothing when the service does not send the field.
+ */
+export function citationState(f: { citation_valid?: unknown }): "valid" | "invalid" | "none" | null {
+  if (f.citation_valid === true) return "valid";
+  if (f.citation_valid === false) return "invalid";
+  if (f.citation_valid === null) return "none";
+  return null;
+}
+
+export const CITATION_META: Record<"valid" | "invalid" | "none", { label: string; tone: Tone }> = {
+  valid: { label: "Citations hold", tone: "ok" },
+  invalid: { label: "Citation not valid", tone: "err" },
+  none: { label: "Cites no knowledge", tone: "neutral" },
+};
+
+export function CitationMark({ finding }: { finding: { citation_valid?: unknown } }) {
+  const s = citationState(finding);
+  if (!s) return null;
+  return (
+    <span data-citation={s} className="contents">
+      <Tag tone={CITATION_META[s].tone}>{CITATION_META[s].label}</Tag>
+    </span>
+  );
+}
+
+/** One citation as a line: what it names, and why it does not hold when it does not. */
+export function citationLine(c: KnowledgeCitation): string {
+  const named =
+    typeof c.store === "string" && typeof c.source === "string"
+      ? `${c.store} / ${c.source}${typeof c.version === "number" ? ` v${c.version}` : ""}`
+      : typeof c.cited === "string" || typeof c.cited === "number"
+        ? String(c.cited)
+        : "A malformed citation";
+  if (c.valid === true) return `${named}: holds`;
+  const inUse = typeof c.in_use === "number" && c.version !== c.in_use ? ` (v${c.in_use} in use)` : "";
+  return `${named}: not valid${c.reason ? `, ${c.reason}` : ""}${inUse}`;
+}
+
+/** The citations a finding carries, each with its verdict; nothing when it carries none. */
+export function CitationList({ finding }: { finding: { citations?: unknown } }) {
+  const list = Array.isArray(finding.citations) ? (finding.citations as KnowledgeCitation[]).filter((c) => c && typeof c === "object") : [];
+  if (!list.length) return null;
+  return (
+    <ul className="flex flex-col gap-0.5" data-citations>
+      {list.map((c, n) => (
+        <li key={n} className={`text-[11.5px] [overflow-wrap:anywhere] ${c.valid === true ? "text-dim" : "text-err"}`} data-citation-valid={String(c.valid === true)}>
+          {citationLine(c)}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,0 +1,8 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/lockdown",
+ "status": 409,
+ "body": {
+  "error": "the estate is already locked down (by admin@example.com, 2026-12-11T08:56:55.389Z); lift it before locking it again, or send it with kill true to stop every run still in flight"
+ }
+}

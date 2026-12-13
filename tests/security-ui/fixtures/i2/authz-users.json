@@ -1,0 +1,30 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/authz/users?q=rev.iewer",
+ "status": 200,
+ "body": {
+  "users": [
+   {
+    "id": "fe8c25dc-12e8-4ebf-ab94-50458e3f8a15",
+    "subject": "accounts.google.com:aeacba6edb74d88a627d1",
+    "entra_oid": null,
+    "entra_tid": null,
+    "google_sub": "accounts.google.com:aeacba6edb74d88a627d1",
+    "email": "rev.iewer@example.com",
+    "iap_email": "rev.iewer@example.com",
+    "name": "Rev Iewer",
+    "state": "active",
+    "review_flag": false,
+    "created_at": "2026-12-11T08:56:42.358Z",
+    "last_seen_at": "2026-12-11T08:56:42.358Z",
+    "held": false,
+    "version": 1,
+    "attributes": {},
+    "sign_in": {
+     "path": "iap-google",
+     "last_at": "2026-12-11T08:56:42.358Z"
+    }
+   }
+  ]
+ }
+}

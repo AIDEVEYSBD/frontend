@@ -9,12 +9,12 @@ import { Mono } from "../ui";
  * service answers 202 `{change}` because `second_person_admin` is on (contracts/16 §7). One line, and a drill modal on
  * the request with "Go to page" to the approvals inbox as its secondary action. Nothing has applied yet.
  */
-export function SentForApprovalLine({ sent, what }: { sent: SentForApproval; what: string }) {
+export function SentForApprovalLine({ sent, what, who = "a second person" }: { sent: SentForApproval; what: string; /** Who approves it, as the control names them. */ who?: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2 text-[11.5px] text-dim" role="status" data-sent-for-approval={sent.id}>
       <span className="font-medium text-warn">Sent for approval</span>
       <span>
-        {what} waits for a second person{sent.waiting.length ? `: ${sent.waiting.join(", ")}` : ""}.
+        {what} waits for {who}{sent.waiting.length ? `: ${sent.waiting.join(", ")}` : ""}.
       </span>
       <DrillButton href={APPROVALS_PAGE} modal={(close) => <SentForApprovalModal sent={sent} what={what} onClose={close} />}>
         Open the request

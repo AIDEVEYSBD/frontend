@@ -92,7 +92,21 @@ export interface Draft {
   costPerDay: string;
   budget: string;
   budgetPeriod: BudgetPeriod;
+  /** Per-run caps (an agent's runs; RW-81): steps, seconds and dollars one run may take, blank for none. */
+  runSteps: string;
+  runSeconds: string;
+  runCost: string;
+  /** What happens to a run at a cap. */
+  runAction: RunAction;
 }
+
+/** What happens to a run that reaches a per-run cap (contracts/16 section 4 `action`). */
+export type RunAction = "refuse" | "hold" | "stop";
+export const RUN_ACTIONS: { value: RunAction; label: string }[] = [
+  { value: "refuse", label: "Refuse the next call" },
+  { value: "hold", label: "Hold for a person" },
+  { value: "stop", label: "Stop the run" },
+];
 
 /** A new use case is the default: a use case that already exists is picked by its id in `useCase`. */
 export const NEW_USE_CASE = "";
@@ -134,6 +148,10 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     costPerDay: "",
     budget: "",
     budgetPeriod: "month",
+    runSteps: "",
+    runSeconds: "",
+    runCost: "",
+    runAction: "refuse",
   };
 }
 
@@ -328,6 +346,12 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
         if (label && Number.isNaN(positive(v))) out.push(`${label} is a number above zero, or empty for none.`);
       }
       if (d.rpm.trim() && !Number.isInteger(positive(d.rpm))) out.push("Requests a minute is a whole number.");
+      if (d.kind === "agent") {
+        for (const [label, v, whole] of [["Steps a run", d.runSteps, true], ["Seconds a run", d.runSeconds, true], ["Dollars a run", d.runCost, false]] as const) {
+          const n = positive(v);
+          if (Number.isNaN(n) || (whole && n !== null && !Number.isInteger(n))) out.push(`${label} is a ${whole ? "whole " : ""}number above zero, or empty for none.`);
+        }
+      }
       break;
     default:
       break;
@@ -354,6 +378,20 @@ export function screeningFields(d: Draft, presets: { name: string; screening: Re
   return out;
 }
 
+/**
+ * An agent's per-run caps as the policy's `limits.per_run` (RW-81: per-run caps and the action at the limit go in the
+ * bundle policy's `limits`, evaluated through `budgets.limits.applicable(usage, policy)`): only the caps set, with the
+ * action; null when none is set, so a draft without caps sends what it sent before (and its digest is unchanged).
+ */
+export function perRunLimits(d: Draft): { steps?: number; duration_s?: number; cost_usd?: number; action: RunAction } | null {
+  if (d.kind !== "agent") return null;
+  const steps = positive(d.runSteps);
+  const seconds = positive(d.runSeconds);
+  const cost = positive(d.runCost);
+  if (!steps && !seconds && !cost) return null;
+  return { ...(steps ? { steps } : {}), ...(seconds ? { duration_s: seconds } : {}), ...(cost ? { cost_usd: cost } : {}), action: d.runAction };
+}
+
 /** `POST /api/attached`: the agent with its whole policy. */
 export function attachBody(d: Draft, presets: { name: string; screening: Record<string, "flag" | "block"> }[]): Record<string, unknown> {
   const limits: Record<string, number> = {};
@@ -363,6 +401,7 @@ export function attachBody(d: Draft, presets: { name: string; screening: Record<
   if (rpm) limits.requests_per_minute = rpm;
   if (tokens) limits.tokens_per_day = tokens;
   if (cost) limits.cost_per_day_usd = cost;
+  const run = perRunLimits(d);
   return {
     id: agentId(d),
     name: d.name.trim(),
@@ -378,7 +417,7 @@ export function attachBody(d: Draft, presets: { name: string; screening: Record<
     ...(d.fallbacks.length ? { fallbacks: d.fallbacks } : {}),
     grants: d.grants,
     gate_at: d.gateAt,
-    limits,
+    limits: run ? { ...limits, per_run: run } : limits,
     ...screeningFields(d, presets),
   };
 }

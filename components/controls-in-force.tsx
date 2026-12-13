@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { firingOf } from "@/lib/guardrails-watch";
 import { ask } from "@/lib/api/pending";
 import { notBuiltText } from "@/lib/api/client";
 
@@ -298,7 +299,8 @@ interface Counted {
  * its run). The evidence page, behind "Go to page", holds the rest.
  */
 function FiredOn({ control, agent, n, record }: { control: string; agent: string; n: number; record: Counted }) {
-  const latest = (record.recent ?? []).filter((e) => e.agent === agent && (resolveControl(e.control)?.id ?? e.control) === control);
+  // A withheld title or detail is drawn "withheld", never as an object (W3-security-ui-24).
+  const latest = (record.recent ?? []).filter((e) => e.agent === agent && (resolveControl(e.control)?.id ?? e.control) === control).map(firingOf);
   return (
     <div className="flex flex-col">
       <p className="border-b border-line px-4 py-2.5 text-[11.5px] text-dim">

@@ -123,7 +123,8 @@ describe("V2-02 (D-B) / W-access-ui-47: every caller of GET /api/agents and /api
       expect(s, f).toContain("readAgents().then((r) => !stop && setAgentsRead(r))");
       expect(s, f).not.toMatch(/listAgents\(/);
     }
-    expect(src("components/bom.tsx")).toMatch(/agentsRead\?\.state === "unavailable" \? \(\s*<ReadNote read=\{agentsRead\} \/>/);
+    // W3-access-ui-21: the BOM's pick is now the register's; on the router's 404 it says not available, no red failure.
+    expect(src("components/bom.tsx")).toContain('if (read?.state === "unavailable") return <ReadNote read={read} />;');
     expect(src("components/attestations.tsx")).toContain("<AgentsNote read={agentsRead} />");
   });
 
@@ -164,9 +165,10 @@ describe("V2-03 (D-C): a withheld inbox row (engine's withheld_gate) is never ha
   const GATE = JSON.parse(readFileSync(path.join(root, "tests/access-ui/fixtures/withheld-gate.json"), "utf8")) as { full: unknown; withheld: unknown };
   const suspension = { raw: { node: "review", approvers: ["platform_admin"] }, node: "review", approvers: ["platform_admin"], prompt: "" };
 
-  it("guard: the shell's decoder turns the withheld asks into \"[object Object]\" and keeps the evidence marker", () => {
+  it("guard: the shell's decoder gives the withheld asks as \"\" with its reason in `withheld` (I3), and keeps the evidence marker", () => {
     const row = gateOf(GATE.withheld);
-    expect(row.asks).toBe("[object Object]");
+    expect(row.asks).toBe("");
+    expect(row.withheld).toBe("needs replay.read");
     expect(row.evidence.decided).toEqual({ withheld: "needs replay.read" });
   });
 

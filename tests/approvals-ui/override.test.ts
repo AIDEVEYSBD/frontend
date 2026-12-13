@@ -5,26 +5,28 @@ vi.mock("@/components/drill", () => import("./support"));
 
 import { ApproveDialog } from "@/components/approve";
 import { Eligibility, GovernanceDialog } from "@/components/inbox/answer-dialog";
-import { answeredItems, serviceItems, OVERRIDE } from "@/components/inbox/model";
+import { answeredOf, serviceItems, OVERRIDE } from "@/components/inbox/model";
+import { AnsweredTable } from "@/components/inbox/answered";
 import { gateOf } from "@/lib/api/l5";
-import { readFileSync } from "node:fs";
 import { button, html, noop, served, textOf } from "./support";
 
 /* W-approvals-ui-32: platform-admin override answers are marked; with gate_admin_override=refused the platform admin's
    dialog shows the service's reason and disabled buttons (contracts/16 section 11.10, RW-02). */
 
 describe("override answers are marked", () => {
-  it("an answered gate or request with answered_as platform_admin_override carries the mark", () => {
-    const out = answeredItems({
-      closed: [{ run: "r1", approved: true, shape: "decision", by_name: "Platform Admin", at: "2026-12-10T10:00:00Z", answered_as: OVERRIDE }, { run: "r2", approved: true, shape: "decision", by_name: "Second Admin", at: "2026-12-10T09:00:00Z" }],
-      requests: [{ id: "ar-1", kind: "gate", state: "answered", approved: true, workload: { id: "w", name: "W" }, answer: {}, answered_by: { kind: "person", name: "Platform Admin", answered_as: OVERRIDE }, answered_at: "2026-12-10T08:00:00Z" }],
-    });
+  it("an answered item the listing serves with answered_as platform_admin_override carries the mark", () => {
+    const out = answeredOf([
+      { kind: "run_gate", id: "r1:3", title: "Gate", answered_by: { name: "Platform Admin" }, answered_at: "2026-12-10T10:00:00Z", approved: true, answered_as: OVERRIDE, run: "r1" },
+      { kind: "run_gate", id: "r2:3", title: "Gate", answered_by: { name: "Second Admin" }, answered_at: "2026-12-10T09:00:00Z", approved: true, answered_as: null, run: "r2" },
+      { kind: "gate", id: "ar-1", title: "Pay", answered_by: { name: "Platform Admin" }, answered_at: "2026-12-10T08:00:00Z", approved: true, answered_as: OVERRIDE },
+    ]);
     expect(out.map((a) => [a.id, a.override])).toEqual([
-      ["r1", true],
-      ["r2", false],
+      ["r1:3", true],
+      ["r2:3", false],
       ["ar-1", true],
     ]);
-    expect(readFileSync("components/inbox/inbox-page.tsx", "utf8")).toContain("a.override && <Tag tone=\"warn\">Platform-admin override</Tag>");
+    const m = html(createElement(AnsweredTable, { items: out }));
+    expect(m.match(/Platform-admin override/g)).toHaveLength(2);
   });
   it("an inbox item carries answered_as as the service sends it", () => {
     expect(serviceItems([{ kind: "run_gate", id: "r1", answered_as: OVERRIDE }])[0].answered_as).toBe(OVERRIDE);

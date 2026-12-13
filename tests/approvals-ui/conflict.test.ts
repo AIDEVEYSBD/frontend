@@ -5,8 +5,9 @@ vi.mock("@/components/drill", () => import("./support"));
 
 import { afterAnswer, OutcomeLine, settled } from "@/components/inbox/answer-dialog";
 import { answerItem } from "@/lib/api/approvals-ui";
-import { toolServerFacts, withFacts } from "@/components/inbox/model";
+import { serviceItems } from "@/components/inbox/model";
 import { buttons, html, served, textOf } from "./support";
+import { TOOL_SERVER } from "./i2-inbox";
 
 /* W-approvals-ui-08: after a 409 the answer buttons go, the service's sentence shows with Reload and Close, and the
    page reads everything again. */
@@ -41,9 +42,14 @@ describe("a 409 answer", () => {
 });
 
 describe("a 409 'changed' on a tool server's approval (W-approvals-ui-C-01)", () => {
+  it("reads 'Changed since you opened it' for the kinds approved at a reviewed digest (W3-approvals-ui-A-01)", () => {
+    const m = html(createElement(OutcomeLine, { outcome: { ok: false, status: 409, message: "saved again", notServed: false, conflict: true }, done: "Approved", conflictTitle: "Changed since you opened it (409)" }));
+    expect(textOf(m)).toContain("Changed since you opened it (409)");
+  });
+
   it("ends answering and asks for a forced read, without posting again", async () => {
-    const server = { id: "desk", label: "Service desk tools", status: "changed", credentials_waiting: false, registration_digest: "sha256:reg", pin: { digest: "sha256:new", tools: [{ name: "close_ticket", risk: null }] } };
-    const item = withFacts([served("tool_server", "desk")], toolServerFacts([server]))[0];
+    const [i] = serviceItems([TOOL_SERVER]);
+    const item = { ...i, detail: { ...i.detail, registration_digest: "sha256:reg" } };
     const posts: unknown[] = [];
     vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
       posts.push(JSON.parse(String(init?.body)));

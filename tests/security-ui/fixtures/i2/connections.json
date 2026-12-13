@@ -1,0 +1,98 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/models/connections",
+ "status": 200,
+ "body": {
+  "connections": [
+   {
+    "id": "default",
+    "kind": "openai",
+    "label": "Stand-in",
+    "source": "deployment",
+    "state": "active",
+    "base_url": "http://127.0.0.1:8602/v1",
+    "auth": "none",
+    "secret": null,
+    "model_names": []
+   },
+   {
+    "id": "conn-143b422f71d5",
+    "kind": "openai",
+    "label": "Gateway",
+    "source": "console",
+    "state": "proposed",
+    "proposed_by": "Admin <admin@example.com>",
+    "proposed_at": "2026-12-11T08:56:35.943Z",
+    "approved_by": null,
+    "approved_at": null,
+    "reason": null,
+    "base_url": "https://203.0.113.32/v1",
+    "auth": "none",
+    "secret": null,
+    "model_names": [],
+    "egress": null,
+    "attestation": null,
+    "not_attested": [
+     "data_terms_ref",
+     "retention",
+     "logging",
+     "training_opt_out"
+    ]
+   },
+   {
+    "id": "conn-2674e420b0af",
+    "kind": "openai",
+    "label": "Gateway",
+    "source": "console",
+    "state": "proposed",
+    "proposed_by": "Admin <admin@example.com>",
+    "proposed_at": "2026-12-11T08:56:35.937Z",
+    "approved_by": null,
+    "approved_at": null,
+    "reason": null,
+    "base_url": "https://203.0.113.31/v1",
+    "auth": "none",
+    "secret": null,
+    "model_names": [],
+    "egress": null,
+    "attestation": {
+     "retention": "none kept"
+    },
+    "not_attested": [
+     "data_terms_ref",
+     "logging",
+     "training_opt_out"
+    ]
+   },
+   {
+    "id": "conn-35fb4f08d3aa",
+    "kind": "openai",
+    "label": "Gateway",
+    "source": "console",
+    "state": "proposed",
+    "proposed_by": "Admin <admin@example.com>",
+    "proposed_at": "2026-12-11T08:56:35.930Z",
+    "approved_by": null,
+    "approved_at": null,
+    "reason": null,
+    "base_url": "https://203.0.113.30/v1",
+    "auth": "none",
+    "secret": null,
+    "model_names": [],
+    "egress": null,
+    "attestation": {
+     "logging": "prompts not logged",
+     "retention": "30 days, then deleted",
+     "data_terms_ref": "DPA-2026-114",
+     "training_opt_out": true
+    },
+    "not_attested": []
+   }
+  ],
+  "vault": {
+   "ok": true,
+   "store": "local",
+   "reason": null
+  }
+ }
+}

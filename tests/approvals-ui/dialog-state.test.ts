@@ -1,27 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { emptyTitle, focusFallback, keptTicks, openedFor } from "@/components/inbox/inbox-page";
-import { gateOf } from "@/lib/api/l5";
-import { serviceItems } from "@/components/inbox/model";
-import type { SourceState } from "@/lib/api/approvals-ui";
+import { emptyTitle, focusFallback, keptTicks } from "@/components/inbox/inbox-page";
 
 /* W-approvals-ui-52, -55, -58, -62, -65, -36 (inbox part): what the page keeps while a dialog is open. */
 
-const [gateItem] = serviceItems([{ kind: "run_gate", id: "r1", title: "Gate" }]);
-const ok: SourceState = { kinds: ["run_gate"], label: "Run gates", path: "/api/approvals", state: "ok", message: "" };
-
 describe("the opened item", () => {
-  it("takes the gate's own record from the read when it opens, and keeps it (the dialog renders from what was opened)", () => {
-    const gate = gateOf({ run: "r1", agent: "a", node: "n", shape: "decision" });
-    const opened = openedFor(gateItem, { gates: { r1: gate }, holds: {}, sources: [ok] });
-    expect(opened.gate).toBe(gate);
+  it("keeps the gate record it was opened on (the dialog renders from what was opened, not the polled read)", () => {
     const src = readFileSync("components/inbox/inbox-page.tsx", "utf8");
     expect(src).toContain("gates={[opened.gate]}");
-    expect(src).not.toMatch(/gates=\{\[read\.gates/);
-  });
-  it("a gate missing from the read opens the reason modal: the failed list's sentence, or that it may be answered", () => {
-    expect(openedFor(gateItem, { gates: {}, holds: {}, sources: [{ ...ok, state: "failed", message: "the run store did not answer" }] }).missing).toBe("the run store did not answer");
-    expect(openedFor(gateItem, { gates: {}, holds: {}, sources: [ok] }).missing).toContain("may have been answered or timed out");
+    expect(src).not.toMatch(/gates=\{\[read\./);
     expect(readFileSync("components/inbox/answer-dialog.tsx", "utf8")).toMatch(/export function MissingDialog[\s\S]*href=\{pageHref\(i\)\}/);
   });
 });
@@ -43,7 +30,8 @@ describe("ticks and focus", () => {
     expect(focusFallback({ isConnected: true }, body, list)).toBeNull();
   });
   it("both tables carry the tall list class", () => {
-    expect(readFileSync("components/inbox/inbox-page.tsx", "utf8").match(/af-list af-list-tall/g)).toHaveLength(2);
+    expect(readFileSync("components/inbox/inbox-page.tsx", "utf8").match(/af-list af-list-tall/g)).toHaveLength(1);
+    expect(readFileSync("components/inbox/answered.tsx", "utf8").match(/af-list af-list-tall/g)).toHaveLength(1);
   });
 });
 

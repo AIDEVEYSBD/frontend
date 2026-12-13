@@ -26,6 +26,7 @@ import { useResource } from "@/components/shell/resource";
 import { Button, Status } from "../ui";
 import { Textarea } from "../forms";
 import { DrillModal } from "../drill";
+import { AlertRuleOverrides } from "./alert-rule-overrides";
 import { Failure } from "../pending";
 import { LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
 import { useWorkloads } from "./use-workloads";
@@ -140,7 +141,7 @@ export function ScreeningModes() {
   );
 }
 
-/** One workload: its mode, each family's mode, and the controls in force for it. */
+/** One workload, agent or application: its mode, each family's mode, its alert-rule overrides, and the controls in force for it. */
 function WorkloadModal({ w, blocked, onClose, onChange }: { w: WorkloadMode; blocked: string; onClose: () => void; onChange: () => void }) {
   return (
     <DrillModal
@@ -155,6 +156,9 @@ function WorkloadModal({ w, blocked, onClose, onChange }: { w: WorkloadMode; blo
       }
     >
       <ScreeningCard w={w} />
+      <div className="pb-2">
+        <AlertRuleOverrides workload={w.id} kind={w.kind} />
+      </div>
       <div className="border-t border-line">
         <span className="block px-4 pt-3 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Controls in force for this workload</span>
         <WorkloadControls id={w.id} />

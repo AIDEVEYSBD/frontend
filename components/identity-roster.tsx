@@ -9,7 +9,7 @@ import {
   FLAGS,
   GROUPS,
   KINDS,
-  KIND_META,
+  kindMeta,
   KindGlyph,
   OwnerChip,
   STATUS_TONE,
@@ -52,6 +52,29 @@ export interface RosterFilter {
   q: string;
 }
 export const NO_FILTER: RosterFilter = { groups: [], kinds: [], statuses: [], risks: [], flags: [], roles: [], permissions: [], q: "" };
+
+const LISTS = ["groups", "kinds", "statuses", "risks", "flags", "roles", "permissions"] as const;
+const GROUP_IDS: readonly string[] = ["people", "agents", "machines"];
+
+/** The roster on its page with this filter (`/iam?groups=people#roster`): a filtered drill-down's "Go to page" (W3-access-ui-01, j9). */
+export function rosterHref(f: RosterFilter): string {
+  const p = new URLSearchParams();
+  for (const k of LISTS) if (f[k].length) p.set(k, f[k].join(","));
+  if (f.q.trim()) p.set("q", f.q.trim());
+  const q = p.toString();
+  return `/iam${q ? `?${q}` : ""}#roster`;
+}
+
+/** The roster filter an address names (the inverse of rosterHref); an unknown group is dropped, nothing else is guessed. */
+export function rosterFilterOf(params: Pick<URLSearchParams, "get">): RosterFilter {
+  const list = (k: string) => (params.get(k) ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  return {
+    ...NO_FILTER,
+    groups: list("groups").filter((g) => GROUP_IDS.includes(g)) as Group[],
+    kinds: list("kinds"), statuses: list("statuses"), risks: list("risks"), flags: list("flags"), roles: list("roles"), permissions: list("permissions"),
+    q: params.get("q") ?? "",
+  };
+}
 
 /** An API key that is active and has never been used, has been idle for thirty days, or is older than ninety. */
 export function keyToReview(i: Identity, now: number): boolean {
@@ -104,6 +127,7 @@ export function IdentityRoster({
   ownerStoreDown,
   unread = false,
   notBuiltKinds = [],
+  search = true,
 }: {
   entries: Entry[];
   findingsOf: Map<string, Finding[]>;
@@ -117,6 +141,11 @@ export function IdentityRoster({
   onAssignOwner: (key: string) => void;
   /** The register's own table (owners) cannot be written on this deployment. */
   ownerStoreDown: boolean;
+  /**
+   * The free-text search. Off in a drill-down that answers one question (a tile, a role): its "Go to page" opens the page's
+   * roster, which searches; a drill-down holds no field to fill (W3-access-ui-01, the auditor walk's details-view rule).
+   */
+  search?: boolean;
   /** Neither door read: the roster is drawn empty, with no counts. */
   unread?: boolean;
   /** The kinds the register names in `not_built`: their chip says "not built", never a zero. */
@@ -138,7 +167,7 @@ export function IdentityRoster({
       const hay =
         e.type === "person"
           ? [e.person.name, e.person.email, e.person.sub, e.person.preferred_username ?? "", ...e.person.last_app_roles]
-          : [e.identity.name, e.identity.id, e.identity.owner?.owner ?? "", e.identity.privileges, e.identity.credential, KIND_META[e.identity.kind].label];
+          : [e.identity.name, e.identity.id, e.identity.owner?.owner ?? "", e.identity.privileges, e.identity.credential, kindMeta(e.identity.kind).label];
       if (!hay.some((x) => x.toLowerCase().includes(term))) return false;
     }
     return true;
@@ -173,8 +202,8 @@ export function IdentityRoster({
   const groupChips: Chip[] = GROUPS.map((g) => ({ value: g.id, label: g.label, count: unread ? undefined : entries.filter((e) => groupOf(e) === g.id && matches(e, "group")).length, active: filter.groups.includes(g.id) }));
   const kindChips: Chip[] = KINDS.map((k) =>
     notBuiltKinds.includes(k)
-      ? { value: k, label: KIND_META[k].plural, active: false, note: "not built", off: `${KIND_META[k].plural} are not built on this platform: the register names ${k} as not built, so none is listed.` }
-      : { value: k, label: KIND_META[k].plural, count: unread ? undefined : entries.filter((e) => e.type === "identity" && e.identity.kind === k && matches(e, "kind")).length, active: filter.kinds.includes(k) },
+      ? { value: k, label: kindMeta(k).plural, active: false, note: "not built", off: `${kindMeta(k).plural} are not built on this platform: the register names ${k} as not built, so none is listed.` }
+      : { value: k, label: kindMeta(k).plural, count: unread ? undefined : entries.filter((e) => e.type === "identity" && e.identity.kind === k && matches(e, "kind")).length, active: filter.kinds.includes(k) },
   );
   const statusValues = [...new Set(entries.map((e) => statusOf(e).label))];
   const statusChips: Chip[] = statusValues.map((s) => {
@@ -192,7 +221,7 @@ export function IdentityRoster({
 
   const active = [
     ...filter.groups.map((g) => ({ key: `groups:${g}`, label: GROUPS.find((x) => x.id === g)?.label ?? g })),
-    ...filter.kinds.map((k) => ({ key: `kinds:${k}`, label: KIND_META[k as keyof typeof KIND_META]?.plural ?? k })),
+    ...filter.kinds.map((k) => ({ key: `kinds:${k}`, label: kindMeta(k).plural })),
     ...filter.statuses.map((s) => ({ key: `statuses:${s}`, label: s })),
     ...filter.risks.map((r) => ({ key: `risks:${r}`, label: riskLabel(r) })),
     ...filter.flags.map((f) => ({ key: `flags:${f}`, label: ROSTER_FLAGS.find((x) => x.value === f)?.label ?? f })),
@@ -225,7 +254,7 @@ export function IdentityRoster({
       <div className="flex flex-col gap-2.5 border-b border-line px-4 py-3">
         <FilterBar count={active.length} onClear={() => onFilter(NO_FILTER)}>
           <Chips items={groupChips} label="Kind" onToggle={(v) => flip("groups", v)} />
-          <SearchBox value={filter.q} onChange={(q) => onFilter({ ...filter, q })} placeholder="Name, email, id, role, owner" width="w-[260px]" />
+          {search && <SearchBox value={filter.q} onChange={(q) => onFilter({ ...filter, q })} placeholder="Name, email, id, role, owner" width="w-[260px]" />}
         </FilterBar>
         <MoreFilters open={more}>
           <Chips items={flagChips} label="Only show" onToggle={(v) => flip("flags", v)} />

@@ -73,6 +73,27 @@
    "not_built": []
   },
   {
+   "path": "/api/a2a/gateway/v1/deliverables",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/a2a/gateway/v1/evals/{set_id}/results",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/a2a/gateway/v1/findings",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/a2a/gateway/v1/models",
    "methods": [
     "GET"
@@ -309,6 +330,20 @@
    "not_built": []
   },
   {
+   "path": "/api/alerts/actions",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/alerts/actions/{action_id}/release",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/alerts/evaluate",
    "methods": [
     "POST"
@@ -317,6 +352,14 @@
   },
   {
    "path": "/api/alerts/rules",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/alerts/rules/workload/{workload_id}",
    "methods": [
     "GET",
     "PUT"
@@ -427,6 +470,13 @@
    "not_built": []
   },
   {
+   "path": "/api/approvals/exceptions",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/approvals/notifications",
    "methods": [
     "GET"
@@ -498,6 +548,20 @@
    "not_built": []
   },
   {
+   "path": "/api/assistant/history",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/assistant/history/{exchange_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/attached",
    "methods": [
     "DELETE",
@@ -536,6 +600,27 @@
    "not_built": []
   },
   {
+   "path": "/api/attention/health/recheck",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/attention/review/{detection_id}/clear",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/attention/{item:path}/dismiss",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/attestations",
    "methods": [
     "GET"
@@ -559,7 +644,8 @@
   {
    "path": "/api/auth/callback",
    "methods": [
-    "GET"
+    "GET",
+    "POST"
    ],
    "not_built": []
   },
@@ -581,6 +667,41 @@
    "path": "/api/auth/session",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/auth/signin",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/auth/signin/check",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/auth/signin/draft",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/auth/signin/draft/{draft_id}/activate",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/auth/signin/revert",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },
@@ -680,6 +801,13 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/apps/{app}/integration-sheet",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/apps/{app}/roles",
    "methods": [
     "POST"
@@ -696,7 +824,68 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/apps/{app}/saml-sp",
+   "methods": [
+    "DELETE",
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/saml-sp/metadata",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/saml-sp/sheet",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/sso-clients",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/sso-clients/validate",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/sso-clients/{client_id}",
+   "methods": [
+    "DELETE",
+    "GET",
+    "PATCH"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/decisions",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/explain",
    "methods": [
     "GET"
    ],
@@ -877,6 +1066,13 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/v1/check-many",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/v1/token",
    "methods": [
     "GET"
@@ -955,6 +1151,56 @@
    "not_built": []
   },
   {
+   "path": "/api/catalogue/admission",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/admission/probe",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/benchmarks",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/benchmarks/jobs/{job_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/benchmarks/{benchmark_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/class-locations",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/drift",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/catalogue/history",
    "methods": [
     "GET"
@@ -1002,6 +1248,29 @@
    "methods": [
     "GET",
     "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/rules",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/rules/dry-run",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/catalogue/rules/{rule_id}",
+   "methods": [
+    "DELETE",
+    "PATCH"
    ],
    "not_built": []
   },
@@ -1058,10 +1327,31 @@
    "not_built": []
   },
   {
+   "path": "/api/controls/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/controls/import",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/controls/settings",
    "methods": [
     "GET",
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/controls/workload/{workload_id}",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -1089,6 +1379,29 @@
    "not_built": []
   },
   {
+   "path": "/api/datasets/{dataset_id}/grants",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/datasets/{dataset_id}/versions",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/datasets/{dataset_id}/versions/{version}/approve",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/deliverables",
    "methods": [
     "GET"
@@ -1106,6 +1419,14 @@
    "path": "/api/deliverables/{deliverable_id}/file",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/deliverables/{deliverable_id}/shares",
+   "methods": [
+    "GET",
+    "POST"
    ],
    "not_built": []
   },
@@ -1132,6 +1453,84 @@
   },
   {
    "path": "/api/detections/counts",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/attributes",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/attributes/sample",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/check",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/import/apply",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/import/preview",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/import/previews/{preview_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/mapping",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/moves",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/run",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/runs",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/directory/status",
    "methods": [
     "GET"
    ],
@@ -1230,6 +1629,13 @@
    "not_built": []
   },
   {
+   "path": "/api/findings/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/findings/summary",
    "methods": [
     "GET"
@@ -1316,7 +1722,28 @@
    "not_built": []
   },
   {
+   "path": "/api/gateway/v1/deliverables",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/gateway/v1/embeddings",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/gateway/v1/evals/{set_id}/results",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/gateway/v1/findings",
    "methods": [
     "POST"
    ],
@@ -1360,6 +1787,13 @@
    "not_built": []
   },
   {
+   "path": "/api/health/detail",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/healthz",
    "methods": [
     "GET"
@@ -1392,6 +1826,13 @@
    "not_built": []
   },
   {
+   "path": "/api/inbox/answer-many",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/inbox/counts",
    "methods": [
     "GET"
@@ -1399,7 +1840,21 @@
    "not_built": []
   },
   {
+   "path": "/api/inbox/stream",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/inbox/{kind}/{item_id}/answer",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/inbox/{kind}/{item_id}/forward",
    "methods": [
     "POST"
    ],
@@ -1416,6 +1871,14 @@
    "path": "/api/ingress",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/ingress/allowed-origins",
+   "methods": [
+    "GET",
+    "PUT"
    ],
    "not_built": []
   },
@@ -1501,6 +1964,27 @@
    "not_built": []
   },
   {
+   "path": "/api/knowledge/domains",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/knowledge/domains/{domain_id}",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/knowledge/domains/{domain_id}/workloads",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/knowledge/fetch",
    "methods": [
     "POST"
@@ -1543,6 +2027,20 @@
    "not_built": []
   },
   {
+   "path": "/api/knowledge/searches",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/knowledge/searches/{search_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/knowledge/sources",
    "methods": [
     "POST"
@@ -1560,6 +2058,13 @@
    "path": "/api/knowledge/stale",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/knowledge/stores/{store_id}/domain",
+   "methods": [
+    "PUT"
    ],
    "not_built": []
   },
@@ -1627,6 +2132,28 @@
    "not_built": []
   },
   {
+   "path": "/api/limits",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/limits/standing",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/limits/{limit_id}",
+   "methods": [
+    "PATCH"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/links",
    "methods": [
     "GET"
@@ -1672,6 +2199,13 @@
    "not_built": []
   },
   {
+   "path": "/api/mcp/workloads/{workload_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/mcp/{server_id}",
    "methods": [
     "DELETE"
@@ -1680,6 +2214,13 @@
   },
   {
    "path": "/api/mcp/{server_id}/approve",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/mcp/{server_id}/reject",
    "methods": [
     "POST"
    ],
@@ -1764,6 +2305,41 @@
    "not_built": []
   },
   {
+   "path": "/api/observability/catalogue",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/observability/config-drift",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/observability/config-drift/restore",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/observability/drift",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/observability/drift/baselines",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/observability/export",
    "methods": [
     "GET",
@@ -1832,6 +2408,13 @@
   },
   {
    "path": "/api/peers/{peer_id}/approve",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/peers/{peer_id}/reject",
    "methods": [
     "POST"
    ],
@@ -1964,6 +2547,13 @@
    "not_built": [
     "GET"
    ]
+  },
+  {
+   "path": "/api/registers/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
   },
   {
    "path": "/api/registers/{name}/items",
@@ -2146,7 +2736,21 @@
    "not_built": []
   },
   {
+   "path": "/api/sdk/authz/v1/check-many",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/sdk/authz/v1/jwks.json",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/authz/v1/scopes",
    "methods": [
     "GET"
    ],
@@ -2202,6 +2806,42 @@
    "not_built": []
   },
   {
+   "path": "/api/sdk/sso/.well-known/openid-configuration",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/sso/jwks.json",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/sso/saml/{app}/metadata",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/sso/token",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/sso/userinfo",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/security/findings",
    "methods": [
     "GET"
@@ -2224,6 +2864,58 @@
   },
   {
    "path": "/api/sessions/{session_id}/end",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/authorize",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/denied-info",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/logout",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/logout/confirm",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/saml/{app}",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/saml/{app}/slo",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/saml/{app}/slo/confirm",
    "methods": [
     "POST"
    ],
@@ -2312,6 +3004,21 @@
    "not_built": []
   },
   {
+   "path": "/api/tools/backings/{tool}",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/egress-hosts",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/trigger/{agent}",
    "methods": [
     "GET",
@@ -2346,6 +3053,20 @@
    "path": "/api/use-cases/{use_case_id}",
    "methods": [
     "PATCH"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/use-cases/{use_case_id}/reject",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/use-cases/{use_case_id}/workloads/{workload_id}/approve",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },
@@ -2465,6 +3186,13 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/register/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/register/{workload_id}",
    "methods": [
     "GET",
@@ -2488,6 +3216,13 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/register/{workload_id}/bom",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/register/{workload_id}/build",
    "methods": [
     "POST"
@@ -2496,6 +3231,50 @@
   },
   {
    "path": "/api/workloads/register/{workload_id}/build/check",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/documents/{document_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/evals",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/evals/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/evals/{set_id}/results",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/issuers",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/issuers/retire",
    "methods": [
     "POST"
    ],
@@ -2530,9 +3309,23 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/register/{workload_id}/reject",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/register/{workload_id}/retire",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/sources",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -2542,6 +3335,22 @@
     "GET"
    ],
    "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/versions/{number}/documents",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/docs",
+   "methods": [
+    "GET"
+   ],
+   "not_built": [
+    "GET"
+   ]
   },
   {
    "path": "/healthz",
@@ -2562,7 +3371,9 @@
    "methods": [
     "GET"
    ],
-   "not_built": []
+   "not_built": [
+    "GET"
+   ]
   },
   {
    "path": "/readyz",

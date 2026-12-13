@@ -1,5 +1,6 @@
 "use client";
 
+import { controlPackHref } from "@/lib/evidence";
 import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -39,7 +40,7 @@ export function UnmappedNotice({ framework }: { framework: FrameworkInfo }) {
 
 /** A control's firings as a link to its evidence pack: a plain click builds the pack in a modal, as the Evidence page builds it. */
 function FiringsLink({ c }: { c: ObligationControl }) {
-  const href = `/evidence?control=${encodeURIComponent(c.id)}`;
+  const href = controlPackHref(c.id);
   return (
     <DrillLink
       href={href}

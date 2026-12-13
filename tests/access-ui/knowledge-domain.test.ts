@@ -5,6 +5,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import answers from "./fixtures/knowledge-answers.json";
 import { putDomain, putStoreDomain, readDomains, type KnowledgeDomain } from "@/lib/api/access-ui";
+
+// The real DrillModal portals into document.body; here it is the dialog element and its body, as the browser gets them.
+vi.mock("@/components/drill", async (actual) => ({
+  ...(await actual<object>()),
+  DrillModal: ({ title, children }: { title: string; children: unknown }) => createElement("div", { role: "dialog", "aria-label": title }, children as never),
+}));
+vi.mock("@/lib/use-session", () => ({ useSession: () => ({ loaded: true, session: { permissions: ["view", "configure"], appRoles: ["platform_admin"] } }) }));
 import { DomainDialog, DomainFacts, domainIdOf, domainOfStore, savePlan, splitUseCases } from "@/components/access/knowledge-domains";
 
 /*
@@ -87,5 +94,27 @@ describe("W-access-ui-08: a store's domain on the knowledge page", () => {
     expect(s).toContain("setError(failedText(put));");
     expect(s).toMatch(/text-err" role="alert">\s*\{error\}/);
     expect(s).toContain('permission="configure" onClick={() => setEditing(true)}');
+  });
+});
+
+describe("W3-access-ui-V1-11: the domain dialog is valid HTML (no block inside a <p>)", () => {
+  it("W3-access-ui-V1-11: its fields, the joins line, Cancel and Save sit in a block body, never in the shell Dialog's <p>", () => {
+    const html = renderToStaticMarkup(createElement(DomainDialog, { store: "default", domain: null, existing: [], onClose: () => {}, onSaved: () => {} }));
+    expect(html).toContain('role="dialog" aria-label="Put default in a new domain"');
+    expect(html).toContain("data-domain-form");
+    expect(html).not.toMatch(/<p[^>]*>(?:(?!<\/p>)[\s\S])*<(div|label|ul|ol|table)\b/);
+    expect(html).toMatch(/>Cancel</);
+    expect(html).toMatch(/>Save</);
+    expect(src("components/access/knowledge-domains.tsx")).not.toContain('from "../overlays"');
+  });
+});
+
+describe("W3-access-ui-V1-10: a store knowledge lists but holds no row (the default before its first source) is refused aloud", () => {
+  it("W3-access-ui-V1-10: the domain is saved first (the placing needs it), so a refused placing says both halves", () => {
+    // Seen on the merged pair: PUT /api/knowledge/stores/default/domain answered 404 "there is no knowledge store 'default'" on a
+    // fresh install, while GET /api/knowledge?namespaces=1 lists default (knowledge/store.py `stores`). Patch request to knowledge.
+    const s = src("components/access/knowledge-domains.tsx");
+    expect(s.indexOf("const put = await putDomain(")).toBeLessThan(s.indexOf("const placed = await putStoreDomain("));
+    expect(s).toContain("setError(`The domain ${id} was saved, but the store was not put in it: ${failedText(placed)}`);");
   });
 });

@@ -13,8 +13,11 @@ import { dataClassChoices } from "@/lib/bom";
 import { soon } from "@/lib/soon";
 import { controlLabel } from "@/lib/guardrails";
 import { DoorError } from "@/lib/api/l5";
-import { errorText } from "@/lib/api/client";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import { errorText, request } from "@/lib/api/client";
+import { type AgentSummary } from "@/lib/api/l2";
+import { rejectPeer, rejectionOf, Refused, type Rejection } from "@/lib/api/onboarding";
+import { RejectBody, RejectedLine } from "./onboarding/reject";
+import { useOfferPicker } from "./onboarding/use-offer-picker";
 import { addPeer, approvePeer, deletePeer, peerOfRefusal, peerRegistryOf, rescanPeer, type Peer } from "@/lib/api/l7b";
 import { type Me } from "@/lib/mcp-registry";
 import {
@@ -64,8 +67,12 @@ import {
 
 /** The key a peer's pinned card is signed with; null for an unsigned card, or when no card is pinned. */
 export type SignedBy = { kid: string; jku: string; thumbprint: string } | null;
-/** A peer as the registry answers it here: `signed_by` is left undefined only where a peer did not come from `readPeers`. */
-export type PeerWithKey = Peer & { signed_by?: SignedBy };
+/**
+ * A peer as the registry answers it here: `signed_by` is left undefined only where a peer did not come from `readPeers`.
+ * `rejection` is the record of a final rejection (api/tools.md section 9.1b), kept here because the shared parser reads
+ * an unknown status `rejected` as pending.
+ */
+export type PeerWithKey = Peer & { signed_by?: SignedBy; rejection?: Rejection | null };
 
 /** One agent offered to peers (`GET /api/peers/skills`). */
 interface PeerSkill {
@@ -82,7 +89,7 @@ interface PeerSkill {
 
 /** One request to the backend; a refusal is a DoorError carrying the body. */
 async function door(method: "GET" | "PUT" | "DELETE", path: string): Promise<unknown> {
-  const res = await fetch(path, { method, cache: "no-store", credentials: "include" });
+  const res = await request(path, { method, cache: "no-store", credentials: "include" });
   const text = await res.text();
   let json: unknown = null;
   try {
@@ -97,12 +104,18 @@ async function door(method: "GET" | "PUT" | "DELETE", path: string): Promise<unk
   return json;
 }
 
-/** `GET /api/peers`, keeping each peer's `signed_by`. */
-async function readPeers(): Promise<{ peers: PeerWithKey[]; two_person: boolean }> {
-  const raw = (await door("GET", "/api/peers")) as { peers?: { id?: unknown; signed_by?: unknown }[] } | null;
+/** `GET /api/peers`, keeping each peer's `signed_by` and `rejection`. */
+export async function readPeers(): Promise<{ peers: PeerWithKey[]; two_person: boolean }> {
+  return peersWithKeysOf(await door("GET", "/api/peers"));
+}
+
+/** The registry's answer with each peer's `signed_by` and `rejection`, which the shared parser does not keep. */
+export function peersWithKeysOf(body: unknown): { peers: PeerWithKey[]; two_person: boolean } {
+  const raw = body as { peers?: { id?: unknown; signed_by?: unknown; status?: unknown; rejection?: unknown }[] } | null;
   const keys = new Map((raw?.peers ?? []).map((p) => [String(p.id ?? ""), (p.signed_by ?? null) as SignedBy]));
+  const rejected = new Map((raw?.peers ?? []).map((p) => [String(p.id ?? ""), rejectionOf(p.rejection) ?? (p.status === "rejected" ? { by: "", at: "", reason: "" } : null)]));
   const r = peerRegistryOf(raw);
-  return { peers: r.peers.map((p) => ({ ...p, signed_by: keys.get(p.id) ?? null })), two_person: r.two_person };
+  return { peers: r.peers.map((p) => ({ ...p, signed_by: keys.get(p.id) ?? null, rejection: rejected.get(p.id) ?? null })), two_person: r.two_person };
 }
 
 function ago(iso: string): string {
@@ -254,11 +267,29 @@ function RegisterPeerForm({ onAdded, onCancel }: { onAdded: (p: Peer) => void; o
 /* ═══════════════════ one peer ═══════════════════ */
 
 export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithKey; twoPerson: boolean; me: Me | null; onChanged: () => void }) {
-  const [busy, setBusy] = useState<"approve" | "rescan" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "rescan" | "delete" | "reject" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  /** The reject dialog: the reason typed, and the service's refusal (a 400 names its field). */
+  const [rejecting, setRejecting] = useState<{ reason: string; error: { text: string; field: string } | null } | null>(null);
   const meta = PEER_STATUS_META[p.status];
+  const rejected = p.rejection ?? null;
+  const reject = async () => {
+    if (!rejecting) return;
+    setBusy("reject");
+    try {
+      await rejectPeer(p.id, rejecting.reason);
+      setRejecting(null);
+      setNotice({ tone: "ok", text: "Rejected: it takes and is sent no task." });
+      onChanged();
+    } catch (e) {
+      setRejecting({ ...rejecting, error: { text: (e as Error).message, field: e instanceof Refused ? e.field : "" } });
+      if (e instanceof Refused && e.status === 409) onChanged();
+    } finally {
+      setBusy(null);
+    }
+  };
   // An unsigned card is pinned and shown, and cannot be approved: nothing the peer sent could be verified.
   const unsigned = Boolean(p.card) && p.signed_by === null;
   const access = unsigned ? { ok: false, reason: "its card is not signed, so it cannot be approved" } : approvePeerAccess(p, me, twoPerson);
@@ -306,7 +337,7 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="text-[12.5px] font-semibold text-fg">{p.label}</span>
         <Mono className="text-[10.5px] text-faint">{p.id}</Mono>
-        <PeerStatusTag status={p.status} />
+        {rejected ? <Tag tone="err">Rejected</Tag> : <PeerStatusTag status={p.status} />}
         {!p.card && (
           <span title="No agent card is pinned: the last fetch failed. Rescan once the peer answers." className="inline-flex">
             <Tag tone="warn">No card</Tag>
@@ -339,20 +370,33 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
           </ConfirmModal>
         )}
         <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-          {p.status !== "approved" && (
+          {p.status !== "approved" && !rejected && (
             <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!access.ok || busy !== null} loading={busy === "approve"} onClick={() => act("approve")}>
               {p.status === "changed" ? "Approve new card" : "Approve"}
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null} loading={busy === "rescan"} onClick={() => act("rescan")}>
-            Rescan
-          </Button>
+          {p.status !== "approved" && !rejected && (
+            <Button size="sm" variant="solid" tone="err" permission="approve" disabled={busy !== null} onClick={() => setRejecting({ reason: "", error: null })}>
+              Reject
+            </Button>
+          )}
+          {!rejected && (
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null} loading={busy === "rescan"} onClick={() => act("rescan")}>
+              Rescan
+            </Button>
+          )}
           <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null} onClick={() => setConfirming(true)}>
             Delete
           </Button>
         </span>
       </div>
-      {p.status !== "approved" && !access.ok && access.reason && <span className="-mt-1 self-end text-[11px] text-warn">{access.reason}</span>}
+      {p.status !== "approved" && !rejected && !access.ok && access.reason && <span className="-mt-1 self-end text-[11px] text-warn">{access.reason}</span>}
+      {rejected && <RejectedLine rejection={rejected} />}
+      {rejecting && (
+        <DrillModal title={`Reject ${p.label}?`} subtitle={`${p.id} · final: remove and register again to have it reviewed anew`} size="md" onClose={() => busy !== "reject" && setRejecting(null)}>
+          <RejectBody what="this peer" reason={rejecting.reason} onReason={(reason) => setRejecting({ reason, error: null })} busy={busy === "reject"} error={rejecting.error} permission="approve" onReject={() => void reject()} />
+        </DrillModal>
+      )}
 
       <Mono className="block text-[10.5px] text-ghost [overflow-wrap:anywhere]">{p.url}</Mono>
       {(title.name || title.description) && (
@@ -572,11 +616,10 @@ export function PeerList({ peers, twoPerson, me, error, refresh }: { peers: Peer
  * when it cannot. While the tasks door takes no task at all, the block says
  * so, in the backend's words.
  */
-function OfferedSkills() {
+export function OfferedSkills() {
   const [read, setRead] = useState<{ skills: PeerSkill[]; accepted: boolean; why: string[] } | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  const [agents, setAgents] = useState<AgentSummary[] | null>(null);
-  const [agentsError, setAgentsError] = useState("");
+  const { picking, agents, agentsError, open: openPicker } = useOfferPicker();
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
@@ -593,17 +636,6 @@ function OfferedSkills() {
     }
   }, []);
   useEffect(() => soon(refresh), [refresh]);
-  useEffect(
-    () =>
-      soon(async () => {
-        try {
-          setAgents(await listAgents());
-        } catch (e) {
-          setAgentsError((e as Error).message);
-        }
-      }),
-    [],
-  );
 
   const act = async (what: "offer" | "withdraw", agent: string) => {
     setBusy(`${what}:${agent}`);
@@ -653,16 +685,55 @@ function OfferedSkills() {
           </Button>
         </div>
       ))}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-[220px]">
-          <Pick aria-label="Agent to offer to peers" value={choice} onChange={setChoice} loading={agents === null && !agentsError} disabled={choices.length === 0} options={[{ value: "", label: choices.length ? "Choose a deployed agent" : "No other deployed agent" }, ...choices]} />
-        </span>
-        <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!choice || busy !== null} loading={busy === `offer:${choice}`} onClick={() => act("offer", choice)}>
-          Offer to peers
-        </Button>
-        {agentsError && <span className="text-[11px] text-err">The agents could not be read: {agentsError}</span>}
-      </div>
+      <OfferPicker picking={picking} onOpen={() => void openPicker()} agents={agents} agentsError={agentsError} choices={choices} choice={choice} onChoice={setChoice} busy={busy} onOffer={() => act("offer", choice)} />
       {actionError && <Refusal error={actionError} />}
+    </div>
+  );
+}
+
+/**
+ * Offering an agent to peers: a button until a person opens it, then the picker over the deployed agents, read at that
+ * moment (`onOpen`). While the read runs the picker shows its spinner; a failed read says so in one line.
+ */
+export function OfferPicker({
+  picking,
+  onOpen,
+  agents,
+  agentsError,
+  choices,
+  choice,
+  onChoice,
+  busy,
+  onOffer,
+}: {
+  picking: boolean;
+  onOpen: () => void;
+  agents: AgentSummary[] | null;
+  agentsError: string;
+  choices: { value: string; label: string }[];
+  choice: string;
+  onChoice: (v: string) => void;
+  busy: string | null;
+  onOffer: () => void;
+}) {
+  if (!picking) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={busy !== null} onClick={onOpen}>
+          Offer an agent to peers
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="min-w-[220px]">
+        <Pick aria-label="Agent to offer to peers" value={choice} onChange={onChoice} loading={agents === null && !agentsError} disabled={choices.length === 0} options={[{ value: "", label: choices.length ? "Choose a deployed agent" : "No other deployed agent" }, ...choices]} />
+      </span>
+      <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!choice || busy !== null} loading={busy === `offer:${choice}`} onClick={onOffer}>
+        Offer to peers
+      </Button>
+      {agentsError && <span className="text-[11px] text-err">The agents could not be read: {agentsError}</span>}
     </div>
   );
 }

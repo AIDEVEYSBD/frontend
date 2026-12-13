@@ -11,7 +11,9 @@ import { GroupHeader } from "./page-tabs";
 import { Pick } from "./select";
 import { soon } from "@/lib/soon";
 import { whenText } from "@/lib/lifecycle";
-import { getHealth, type Latency, type PlatformHealth } from "@/lib/api/assurance";
+import { type Latency, type PlatformHealth } from "@/lib/api/assurance";
+import { readShownHealth } from "@/lib/api/access-ui";
+import { WithheldLine } from "./access/withheld";
 
 /**
  * Platform health, counted by the platform from its own records when asked
@@ -40,7 +42,7 @@ const rate = (r: number | null, why: string | null) => (r === null ? unknown(why
 const ms = (v: number | null, l: Latency) => (v === null ? unknown(l.why) : `${v} ms`);
 
 /** Every figure of one answer. Presentational. */
-export function HealthView({ h }: { h: PlatformHealth }) {
+export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A failure's error or an alert's detail was withheld (no replay.read): said once. */ withheld?: boolean }) {
   const m = h.model_calls;
   const t = h.tool_calls;
   const q = h.queue;
@@ -49,6 +51,7 @@ export function HealthView({ h }: { h: PlatformHealth }) {
       <p className="text-[11px] text-faint">
         Counted from {whenText(h.window.from)} to {whenText(h.window.to)}.
       </p>
+      {withheld && <WithheldLine />}
       <Section title="Runs" meta="ended in the window, and in flight now">
         <Figures
           items={[
@@ -204,14 +207,14 @@ function Dependencies({ h }: { h: PlatformHealth }) {
 
 function HealthPage() {
   const [hours, setHours] = useState("24");
-  const [health, setHealth] = useState<PlatformHealth | null>(null);
+  const [health, setHealth] = useState<{ health: PlatformHealth; withheld: boolean } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const read = useCallback(
     (dependencies: boolean) => {
       (dependencies ? setChecking : setBusy)(true);
-      getHealth({ hours: Number(hours), dependencies })
+      readShownHealth({ hours: Number(hours), dependencies })
         .then((h) => {
           setHealth(h);
           setError("");
@@ -241,7 +244,7 @@ function HealthPage() {
         Failures, queue, calls, controls and alerts, counted when you ask.
       </GroupHeader>
       {error && <FailureOrUnserved what="Platform health could not be read" message={error} />}
-      {health ? <HealthView h={health} /> : !error && <p className="text-[12px] text-faint">Counting…</p>}
+      {health ? <HealthView h={health.health} withheld={health.withheld} /> : !error && <p className="text-[12px] text-faint">Counting…</p>}
       <Section
         title="Dependencies"
         meta="each checked now, on request"
@@ -251,7 +254,7 @@ function HealthPage() {
           </Button>
         }
       >
-        {health ? <Dependencies h={health} /> : <p className="text-[12px] text-faint">{error ? "Not read." : "Reading…"}</p>}
+        {health ? <Dependencies h={health.health} /> : <p className="text-[12px] text-faint">{error ? "Not read." : "Reading…"}</p>}
       </Section>
     </div>
   );

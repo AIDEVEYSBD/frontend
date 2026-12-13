@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { alertDetailOf, detectionCountsOf, detectionOf, detectionPageOf, emptyLine, familyLabel, familyOptions, filterQuery, NO_FILTERS, workloadCount, type Detection } from "@/lib/api/security-ui";
+import { alertDetailOf, alertsOf, detectionCountsOf, detectionOf, detectionPageOf, emptyLine, familyLabel, familyOptions, filterQuery, NO_FILTERS, workloadCount, type Detection } from "@/lib/api/security-ui";
 import { errorFor } from "@/lib/api/shell";
 import { ClearFilters, ControlFilter, DetectionFacts, DetectionTable } from "@/components/security/detections";
-import { AlertBody } from "@/components/security/alerts";
+import { AlertBody, AlertRows } from "@/components/security/alerts";
 import { FailureLine } from "@/components/security/area";
 import { html, textOf } from "./harness";
 
@@ -94,6 +94,22 @@ describe("the alert modal", () => {
     const a = alertDetailOf({ id: "alr_1", family: "injection", workload_id: null, scope: "no_workload", state: "open", history: [], detections: [{ id: "det:9", control: "injection.override", action: "blocked", workload_id: null }] })!;
     const text = textOf(html(createElement(AlertBody, { a })));
     expect(text).toContain("injection.override blocked no workload");
+  });
+});
+
+describe("the alerts list (W3-security-ui-25)", () => {
+  it("shows a no_workload alert with a null workload_id as \"no workload\", never as every workload or blank", () => {
+    const list = alertsOf({
+      alerts: [
+        { id: "alr_7", family: "injection", workload_id: null, scope: "no_workload", state: "open", severity: "high", count: 3, threshold: 3, window_min: 10, last_at: "2026-12-11T09:00:00Z" },
+        { id: "alr_8", family: "pii", workload_id: "sast", scope: "workload", state: "acknowledged", severity: "medium", count: 5, threshold: 5, window_min: 10, last_at: "2026-12-11T09:05:00Z" },
+      ],
+    })!;
+    expect(list.map((a) => a.whom)).toEqual(["no workload (the service's own calls)", "sast"]);
+    const out = html(createElement(AlertRows, { list, onOpen: () => {}, onAct: () => {} }));
+    const row = textOf(out.match(/<li[^>]*data-alert="alr_7"[\s\S]*?<\/li>/)?.[0] ?? "");
+    expect(row).toContain("no workload (the service's own calls) · 3 detections");
+    expect(row).not.toMatch(/every workload|deployment-wide/i);
   });
 });
 

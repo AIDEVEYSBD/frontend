@@ -1,0 +1,186 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/approvals",
+ "status": 200,
+ "body": {
+  "pending": [
+   {
+    "run": "gated-agent-2026-12-11T08-56-47-m77jsd",
+    "agent": "gated-agent",
+    "node": "release",
+    "kind": "approval",
+    "asks": "Release report 1?",
+    "source": "runtime",
+    "shape": "decision",
+    "fields": [],
+    "items": [],
+    "verdicts": [],
+    "transitions": {},
+    "register": "",
+    "approvers": [
+     "sastx:reviewer"
+    ],
+    "chain": [],
+    "escalations": 0,
+    "original_approvers": [
+     "sastx:reviewer"
+    ],
+    "escalation_history": [],
+    "deadline": "2026-12-12T08:56:47Z",
+    "external": false,
+    "evidence": {
+     "decided": {},
+     "presented": {},
+     "tainted_by": [],
+     "trail": [
+      {
+       "id": "gated-agent-2026-12-11T08-56-47-m77jsd#3",
+       "t": 5,
+       "kind": "gate.open",
+       "node": "release",
+       "title": "Awaiting a human decision",
+       "detail": "sastx:reviewer",
+       "tool": "",
+       "summary": "sastx:reviewer",
+       "tainted": false
+      },
+      {
+       "id": "gated-agent-2026-12-11T08-56-47-m77jsd#2",
+       "t": 5,
+       "kind": "suspend",
+       "node": "release",
+       "title": "Release report 1?",
+       "detail": "awaiting approval from sastx:reviewer",
+       "tool": "",
+       "summary": "awaiting approval from sastx:reviewer",
+       "tainted": false
+      }
+     ]
+    },
+    "next": {
+     "refuse": "The agent is told it was refused, with your note; the platform does not decide what it does next. Stop the run to end it.",
+     "approve": "The agent is told it was approved, with your note, and goes on; what it does next is its own code, outside the platform."
+    },
+    "timeout_s": 86400.0,
+    "on_timeout": "abort",
+    "waiting_since": "2026-12-11T08:56:47Z",
+    "decided": {},
+    "job": null,
+    "warning": null,
+    "control": "gate",
+    "deliverables": [],
+    "answer_with": null,
+    "started_by": {
+     "sub": "attached:gated-agent",
+     "email": "",
+     "name": "Gated Agent (attached agent)"
+    },
+    "author": {
+     "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+     "email": "admin@example.com"
+    },
+    "authors": [
+     {
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+      "email": "admin@example.com"
+     }
+    ],
+    "spec_digest": "sha256:21dad607fd4fe7037cbec37347c762f89560b1b48f0304107c5fb452bc8dbcdb",
+    "deployed_digest": ""
+   },
+   {
+    "run": "gated-agent-2026-12-11T08-56-47-4jlukr",
+    "agent": "gated-agent",
+    "node": "release",
+    "kind": "approval",
+    "asks": "Release report 2?",
+    "source": "runtime",
+    "shape": "decision",
+    "fields": [],
+    "items": [],
+    "verdicts": [],
+    "transitions": {},
+    "register": "",
+    "approvers": [
+     "sastx:reviewer"
+    ],
+    "chain": [],
+    "escalations": 0,
+    "original_approvers": [
+     "sastx:reviewer"
+    ],
+    "escalation_history": [],
+    "deadline": "2026-12-12T08:56:47Z",
+    "external": false,
+    "evidence": {
+     "decided": {},
+     "presented": {},
+     "tainted_by": [],
+     "trail": [
+      {
+       "id": "gated-agent-2026-12-11T08-56-47-4jlukr#3",
+       "t": 4,
+       "kind": "gate.open",
+       "node": "release",
+       "title": "Awaiting a human decision",
+       "detail": "sastx:reviewer",
+       "tool": "",
+       "summary": "sastx:reviewer",
+       "tainted": false
+      },
+      {
+       "id": "gated-agent-2026-12-11T08-56-47-4jlukr#2",
+       "t": 4,
+       "kind": "suspend",
+       "node": "release",
+       "title": "Release report 2?",
+       "detail": "awaiting approval from sastx:reviewer",
+       "tool": "",
+       "summary": "awaiting approval from sastx:reviewer",
+       "tainted": false
+      }
+     ]
+    },
+    "next": {
+     "refuse": "The agent is told it was refused, with your note; the platform does not decide what it does next. Stop the run to end it.",
+     "approve": "The agent is told it was approved, with your note, and goes on; what it does next is its own code, outside the platform."
+    },
+    "timeout_s": 86400.0,
+    "on_timeout": "abort",
+    "waiting_since": "2026-12-11T08:56:47Z",
+    "decided": {},
+    "job": null,
+    "warning": null,
+    "control": "gate",
+    "deliverables": [],
+    "answer_with": null,
+    "started_by": {
+     "sub": "attached:gated-agent",
+     "email": "",
+     "name": "Gated Agent (attached agent)"
+    },
+    "author": {
+     "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+     "email": "admin@example.com"
+    },
+    "authors": [
+     {
+      "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+      "email": "admin@example.com"
+     }
+    ],
+    "spec_digest": "sha256:21dad607fd4fe7037cbec37347c762f89560b1b48f0304107c5fb452bc8dbcdb",
+    "deployed_digest": ""
+   }
+  ],
+  "closed": [],
+  "count": 2,
+  "scoped": false,
+  "not_built": [
+   "pending[].job",
+   "pending[].warning",
+   "pending[].answer_with"
+  ],
+  "how": "POST /api/approvals/{run} with {\"approved\": true, \"note\": \"why\"} to answer one gate. The signer is always the signed-in person."
+ }
+}

@@ -1,14 +1,12 @@
 "use client";
 import { Failure } from "./pending";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   CLASS_LABEL,
   GATEWAY_PATH,
-  activityOf,
   autonomyLabel,
   patchApplication,
-  readRegister,
   type Activity,
   type Application,
   type AnswerMode,
@@ -23,6 +21,7 @@ import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { DrillLink, RecordModal, useDrill } from "./drill";
 import { SearchBox } from "./filters";
 import { usePageFacts } from "./assistant";
+import { useApplicationsRegister } from "./onboarding/use-applications";
 
 /**
  * The applications register: the chatbots and RAG apps registered here, and
@@ -36,7 +35,10 @@ import { usePageFacts } from "./assistant";
  *
  * The figures beside a registered application (last seen, cost, controls
  * fired over 30 days) are read from its own metrics and conversations
- * addresses. A cost is null when its calls had no price set, and says so.
+ * addresses, two reads an application. They are read when its row is opened
+ * or on "Read 30-day activity", never on load, so the first load does not grow
+ * with the register; until then they read "not read", never 0. A cost is null
+ * when its calls had no price set, and says so.
  */
 
 const CLASS_TONE: Record<ApplicationClass, "queue" | "ok" | "run" | "warn"> = { chatbot: "queue", rag: "ok", agent: "run", multi_agent: "warn" };
@@ -73,24 +75,9 @@ export function policyLine(p: Policy): string {
   return `${p.data_class} · ${rate} · ${budget}`;
 }
 
-/** Read every registered application's activity, a few addresses at a time. */
-async function activities(ids: string[], onOne: (id: string, a: Activity) => void): Promise<void> {
-  const queue = [...ids];
-  const worker = async () => {
-    while (queue.length) {
-      const id = queue.shift()!;
-      onOne(id, await activityOf(id));
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
-}
-
 export function Applications() {
   const [now] = useState(() => Date.now());
-  const [apps, setApps] = useState<Application[] | null>(null);
-  const [notBuilt, setNotBuilt] = useState<Record<string, string>>({});
-  const [activity, setActivity] = useState<Record<string, Activity>>({});
-  const [error, setError] = useState("");
+  const { apps, notBuilt, error, setError, activity, asking, load, readActivity } = useApplicationsRegister();
   const [cls, setCls] = useState<ApplicationClass | "">("");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState("");
@@ -99,27 +86,6 @@ export function Applications() {
   // A row's Open and Agent buttons show its card over the register; the card's Open page goes on to its page.
   const drill = useDrill();
   const openRecord = (href: string) => drill.open((close) => <RecordModal href={href} onClose={close} />);
-
-  const load = useCallback(() => {
-    readRegister()
-      .then(({ rows, notBuilt: nb }) => {
-        setApps(rows);
-        setNotBuilt(nb);
-        setError("");
-        // Only a registered application has metrics and conversations; a deployed agent's calls are runs.
-        void activities(
-          rows.filter((r) => r.source === "application").map((r) => r.id),
-          (id, a) => setActivity((prev) => ({ ...prev, [id]: a })),
-        );
-      })
-      .catch((e: Error) => {
-        setApps([]);
-        setError(e.message);
-      });
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -130,8 +96,9 @@ export function Applications() {
   const count = (c: ApplicationClass) => (apps ?? []).filter((a) => a.class === c).length;
   const blocked = registered.filter((a) => a.blocked).length;
   const known = registered.map((a) => activity[a.id]).filter((a): a is Activity => Boolean(a) && !a.unknown);
-  const unread = registered.length - known.length - registered.filter((a) => !activity[a.id]).length;
-  const pending = registered.filter((a) => !activity[a.id]).length;
+  // Asked and not yet answered; everything else without a known figure (not asked, or its read failed) is "not read".
+  const pending = registered.filter((a) => asking[a.id] && !activity[a.id]).length;
+  const unread = registered.length - known.length - pending;
   const fired = known.reduce((s, a) => s + a.controls_fired, 0);
   const priced = known.filter((a) => a.cost !== null);
   const cost = priced.reduce((s, a) => s + (a.cost ?? 0), 0);
@@ -143,8 +110,8 @@ export function Applications() {
     applications: off ? "not read" : apps ? apps.length : "loading",
     byClass: apps ? Object.fromEntries((["chatbot", "rag", "agent", "multi_agent"] as ApplicationClass[]).map((c) => [c, count(c)])) : null,
     blocked,
-    controlsFired30d: pending ? "reading" : fired,
-    spend30d: pending ? "reading" : { priced_usd: cost, unpriced_calls: unpriced, unreadable_applications: unread },
+    controlsFired30d: pending ? "reading" : unread && !known.length ? "not read" : fired,
+    spend30d: pending ? "reading" : unread && !known.length ? "not read" : { priced_usd: cost, unpriced_calls: unpriced, unreadable_applications: unread },
     filter: cls || null,
   });
 
@@ -166,7 +133,7 @@ export function Applications() {
     { id: "agent", label: "Agents", value: apps ? String(count("agent")) : "…", sub: "deployed on the Agents page" },
     { id: "multi_agent", label: "Multi-agent systems", value: apps ? String(count("multi_agent")) : "…", sub: "deployed agents that start sub-runs" },
     { id: "blocked", label: "Blocked", value: apps ? String(blocked) : "…", sub: "the gateway refuses every call", tone: blocked ? "err" : undefined },
-    { id: "fired", label: "Controls fired", value: apps && !pending ? fired.toLocaleString("en-GB") : "…", sub: unread ? `last 30 days · ${unread} not read` : "last 30 days, refusals and screening hits", tone: fired ? "warn" : undefined },
+    { id: "fired", label: "Controls fired", value: apps && !pending ? (unread && !known.length ? "not read" : fired.toLocaleString("en-GB")) : "…", sub: unread ? `last 30 days · ${unread} not read` : "last 30 days, refusals and screening hits", tone: fired ? "warn" : undefined },
     {
       id: "cost",
       label: "Spend",
@@ -184,7 +151,20 @@ export function Applications() {
   return (
     <div className="min-h-full" data-hue="blue">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
-        <GroupHeader group="agents" tab="applications" actions={<Button size="sm" variant="solid" tone="ink" permission="configure" href="/onboarding?kind=application">Onboard an application</Button>}>
+        <GroupHeader
+          group="agents"
+          tab="applications"
+          actions={
+            <>
+              <Button size="sm" variant="solid" tone="neutral" loading={pending > 0} disabled={!registered.length} onClick={() => readActivity(registered.map((a) => a.id))}>
+                Read 30-day activity
+              </Button>
+              <Button size="sm" variant="solid" tone="ink" permission="configure" href="/onboarding?kind=application">
+                Onboard an application
+              </Button>
+            </>
+          }
+        >
           Chatbots and RAG apps registered here, and the agents deployed here.
         </GroupHeader>
 
@@ -253,6 +233,8 @@ export function Applications() {
                 {shown.map((a) => {
                   const own = a.source === "application";
                   const act = activity[a.id];
+                  // Not read yet: "…" while asked, else "not read" (never a 0 the page did not read).
+                  const waiting = asking[a.id] ? "…" : <span className="text-ghost">not read</span>;
                   return (
                     <tr key={a.id} className="group border-b border-line last:border-0 hover:bg-raise/50">
                       <td data-label="" className="px-4 py-2 align-top">
@@ -288,15 +270,23 @@ export function Applications() {
                           <span className="text-ghost">its definition&rsquo;s policy</span>
                         )}
                       </td>
-                      <td className="px-2 py-2 align-top whitespace-nowrap text-dim">{!own ? <span className="text-ghost">runs</span> : act ? (act.unknown ? "not read" : ago(act.last_seen, now)) : "…"}</td>
-                      <td className="tnum px-2 py-2 text-right align-top">{!own ? <span className="text-ghost">on Costs</span> : act ? (act.unknown ? "not read" : costLine(act.cost, act.unpriced)) : "…"}</td>
+                      <td className="px-2 py-2 align-top whitespace-nowrap text-dim">{!own ? <span className="text-ghost">runs</span> : act ? (act.unknown ? "not read" : ago(act.last_seen, now)) : waiting}</td>
+                      <td className="tnum px-2 py-2 text-right align-top">{!own ? <span className="text-ghost">on Costs</span> : act ? (act.unknown ? "not read" : costLine(act.cost, act.unpriced)) : waiting}</td>
                       <td className="tnum px-2 py-2 text-right align-top">
-                        {!own ? <span className="text-ghost">—</span> : act ? act.unknown ? <span className="text-ghost">not read</span> : <span className={act.controls_fired ? "text-warn" : "text-ghost"}>{act.controls_fired.toLocaleString("en-GB")}</span> : "…"}
+                        {!own ? <span className="text-ghost">—</span> : act ? act.unknown ? <span className="text-ghost">not read</span> : <span className={act.controls_fired ? "text-warn" : "text-ghost"}>{act.controls_fired.toLocaleString("en-GB")}</span> : waiting}
                       </td>
                       <td className="px-2 py-2 align-top">{!own ? <Status tone="ok">deployed</Status> : a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}</td>
                       {/* Held at the right edge while the row scrolls under it; the two buttons stack so the column stays narrow. */}
                       <td className="px-2 py-2 align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)] sm:group-hover:bg-[color-mix(in_srgb,var(--color-raise)_50%,var(--color-surface))]">
-                        <RowActions a={a} busy={busy === a.id} onOpen={openRecord} onToggle={() => toggleBlock(a)} />
+                        <RowActions
+                          a={a}
+                          busy={busy === a.id}
+                          onOpen={(href) => {
+                            if (own && !activity[a.id] && !asking[a.id]) readActivity([a.id]);
+                            openRecord(href);
+                          }}
+                          onToggle={() => toggleBlock(a)}
+                        />
                       </td>
                     </tr>
                   );

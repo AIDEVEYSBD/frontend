@@ -169,6 +169,9 @@ export function emptyLine(page: Pick<ExplorePage, "scoped">): string {
   return page.scoped ? "None you can see." : "Nothing recorded matches these filters.";
 }
 
+/** Wide enough for "Read again" with its spinner (measured in Chromium: 103 px in the console font, 101 px in Arial), so a read never resizes it. */
+export const READ_AGAIN_WIDTH = "min-w-[112px]";
+
 /** The pages read so far for one query: the first page again on "Read again" and whenever the query changes, the next one on "Show more". */
 function usePages(query: string, tick: number) {
   const [state, setState] = useState<{ of: string; first: ExplorePage | null; rows: Entry[]; next: string | null; error: ApiError | null; loading: boolean }>({
@@ -266,10 +269,12 @@ function Explore() {
       <PageHeader
         title={exploreTitle(view)}
         action={
-          <span className="flex flex-wrap items-center gap-2">
+          // Read again keeps one width while it reads (its spinner would widen it by 17 px), so the window pick beside it never
+          // moves under a click made during a read (W3-access-ui-30: the pick shifted on each read and a click met "not stable").
+          <span className="flex flex-wrap items-center gap-2" data-explore-actions>
             <span className="text-[11px] text-faint">{address.span ? "Window: the span dragged on the timeline" : "Window"}</span>
             <WindowPick value={win} onChange={address.window} inherited={Boolean(address.span)} />
-            <Button size="sm" variant="solid" tone="neutral" loading={loading} onClick={() => setTick((t) => t + 1)}>
+            <Button size="sm" variant="solid" tone="neutral" loading={loading} className={READ_AGAIN_WIDTH} onClick={() => setTick((t) => t + 1)}>
               Read again
             </Button>
           </span>

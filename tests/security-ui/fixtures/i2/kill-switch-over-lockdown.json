@@ -1,0 +1,46 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/lockdown",
+ "status": 200,
+ "body": {
+  "on": true,
+  "reason": "kill switch drill",
+  "by": "admin@example.com",
+  "at": "2026-12-11T08:56:55.389Z",
+  "controls": [
+   "No run starts: every start is refused until the lockdown is lifted.",
+   "No worker takes up a run that has not started yet; it waits on the queue.",
+   "Runs already under way go on, and each of their tool calls at write risk or above, and each call of a tool that acts outside, waits for a person to approve it."
+  ],
+  "audit_id": 80,
+  "killed": [],
+  "already": [
+   "desk-agent-2026-12-11T08-56-35-6bofyh",
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-934z2m",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-gmwqcf",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-ytrwjv",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-pdugjl",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hgg79q",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-6o5iaa"
+  ],
+  "ended": [],
+  "busy": [],
+  "failed": [],
+  "left": [],
+  "outcomes": {
+   "desk-agent-2026-12-11T08-56-35-6bofyh": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-934z2m": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-gmwqcf": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-ytrwjv": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-pdugjl": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hgg79q": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-6o5iaa": "already"
+  }
+ }
+}

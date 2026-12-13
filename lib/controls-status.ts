@@ -31,6 +31,8 @@ import { notBuiltOf } from "./not-built";
  *   controls[].evidence              one line on what the count is, or why there is none
  *   controls[].references[]          {std, ref, name}: the entries of a published standard the catalogue cites for it
  *   controls[].frameworks            framework id to the obligations it answers there, each with `basis` ("cited", "placed")
+ *   controls[].covers_kinds          the kinds of workload it acts on, a sublist of ["native", "attached", "application"]
+ *                                    (W3-screening-35, api/screening.md section 8.1); absent on a service that predates it (I2)
  *   frameworks[]                     each framework the mapping covers: id, short, name, basis, scope, and its obligations
  *                                    with the controls under each (assurance/mapping.py, the service's one copy)
  *   not_built                        a map of field to reason
@@ -79,6 +81,8 @@ export interface ControlStatus {
   firedWhy: string;
   /** The entries the catalogue cites for it, as the service serves them; null when its row carries no list. */
   references: ControlReference[] | null;
+  /** The kinds of workload it acts on, as the service states them (`covers_kinds`); null when its row leaves the field out. */
+  coversKinds: string[] | null;
 }
 
 export type ControlsRead =
@@ -137,7 +141,8 @@ function statusOf(v: unknown): ControlStatus | null {
   );
   const fired = typeof o.firings === "number" && Number.isFinite(o.firings) ? o.firings : null;
   const firedWhy = fired !== null ? "" : typeof o.firings_why === "string" && o.firings_why ? o.firings_why : typeof o.evidence === "string" && o.evidence ? o.evidence : "the answer gives no reason";
-  return { id: o.id, title: text(o.title), family: text(o.family), state, why, facts, fired, firedWhy, references: referencesOf(o.references) };
+  const coversKinds = Array.isArray(o.covers_kinds) ? o.covers_kinds.filter((k): k is string => typeof k === "string") : null;
+  return { id: o.id, title: text(o.title), family: text(o.family), state, why, facts, fired, firedWhy, references: referencesOf(o.references), coversKinds };
 }
 
 const CONTROLS_PATH = "/api/controls";
@@ -248,15 +253,29 @@ export function inForceGroups(byId: ReadonlyMap<string, Pick<ControlStatus, "sta
 /* ═══════════════════ baseline policies against what the service reports (W-security-ui-01) ═══════════════════ */
 
 /**
- * Controls that act only on the platform's own (native) agents: AF-IN-02, design-time validation, is the parser of a
- * native workflow at save and deploy (the service reads it from the native deploy door only). A policy or guardrail
- * resting on these alone is not enforced for external workloads (attached agents and applications), whatever the
- * answer says for native agents.
+ * The fallback for a service whose controls answer does not state `covers_kinds` (I2): controls the console knows act only
+ * on the platform's own (native) agents. AF-IN-02, design-time validation, is the parser of a native workflow at save and
+ * deploy. Where the service states the field, the service's answer is read and this list is not.
  */
 export const NATIVE_ONLY_CONTROLS: ReadonlySet<string> = new Set(["AF-IN-02"]);
 
-/** True when every one of `ids` is native-only (and there is at least one). */
-export const nativeOnly = (ids: readonly string[]): boolean => ids.length > 0 && ids.every((id) => NATIVE_ONLY_CONTROLS.has(id));
+/** The kinds of workload that are external: attached agents and applications. */
+const EXTERNAL_KINDS: ReadonlySet<string> = new Set(["attached", "application"]);
+
+/**
+ * Whether a control acts on native agents only, so a policy or guardrail resting on it alone is not enforced for external
+ * workloads, whatever the answer says for native agents. The service's `covers_kinds` decides when the control's row states
+ * it (`["native"]`: native only; `[]`, a control the service has no rule for, is not "native only"); otherwise
+ * `NATIVE_ONLY_CONTROLS` does (a service that predates the field, or a read not in yet).
+ */
+export function nativeOnlyControl(id: string, read: ControlsRead | null): boolean {
+  const kinds = read && read.state === "ok" ? (read.byId.get(id)?.coversKinds ?? null) : null;
+  if (kinds !== null) return kinds.includes("native") && !kinds.some((k) => EXTERNAL_KINDS.has(k));
+  return NATIVE_ONLY_CONTROLS.has(id);
+}
+
+/** True when every one of `ids` is native-only (and there is at least one), read from the service where it says (W-security-ui-01). */
+export const nativeOnly = (ids: readonly string[], read: ControlsRead | null = null): boolean => ids.length > 0 && ids.every((id) => nativeOnlyControl(id, read));
 
 export const NOT_FOR_EXTERNAL = "not enforced for external workloads";
 
@@ -273,7 +292,7 @@ export function baselineStanding(
   if (!read || read.state !== "ok") return null;
   const unreported = carriers.filter((id) => !read.byId.has(id));
   const enforced = carriers.filter((id) => read.byId.get(id)?.state === "enforced").length;
-  const external = nativeOnly(carriers) ? NOT_FOR_EXTERNAL : null;
+  const external = nativeOnly(carriers, read) ? NOT_FOR_EXTERNAL : null;
   // A policy resting only on native-only controls is never "all enforced": it does nothing for an external workload.
   return { enforced, of: carriers.length, all: carriers.length > 0 && enforced === carriers.length && external === null, unreported, external };
 }

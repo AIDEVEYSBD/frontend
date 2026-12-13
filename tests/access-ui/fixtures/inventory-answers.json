@@ -1,0 +1,1546 @@
+{
+ "about": "Recorded by record_inventory_answers.py (W3-access-ui-21) from workloads' own routes in its own test harness (api/workloads.md \u00a710.13). Ids and times vary per run. The harness's people are written as role addresses.",
+ "agent": "con-agent",
+ "bom_before_approval": {
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+   "error": "'con-agent' has no approved version yet",
+   "field": "version"
+  }
+ },
+ "bom": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "workload": "con-agent",
+   "kind": "agent",
+   "name": "Console agent",
+   "owner": "admin@example.com",
+   "team": null,
+   "version": 1,
+   "digest": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc",
+   "approved_at": "2026-12-11T12:07:59.222Z",
+   "approved_by": "second.admin@example.com",
+   "generated_at": "2026-12-11T12:07:59.256Z",
+   "runtime": {
+    "package": "agentfactory",
+    "version": ""
+   },
+   "data_class": "internal",
+   "models": [
+    {
+     "model": "chat-small",
+     "offered": true,
+     "endpoint": "default",
+     "cleared_for": [
+      "public",
+      "internal",
+      "confidential",
+      "restricted"
+     ]
+    }
+   ],
+   "tools": [
+    {
+     "name": "invcon.scan",
+     "registered": true,
+     "server": "invcon",
+     "risk": "read"
+    },
+    {
+     "name": "notify.send",
+     "registered": true,
+     "server": "builtin",
+     "risk": "write"
+    }
+   ],
+   "servers": [
+    {
+     "id": "builtin",
+     "label": "built into the platform",
+     "builtin": true,
+     "registered": true,
+     "status": "built in",
+     "url": "",
+     "version": "",
+     "tool_list_digest": "",
+     "tools": [
+      "notify.send"
+     ]
+    },
+    {
+     "id": "invcon",
+     "label": "Inventory tools",
+     "builtin": false,
+     "registered": true,
+     "status": "approved",
+     "url": "https://inventory.example.org/mcp",
+     "version": "",
+     "tool_list_digest": "sha256:fd82b30a88ce4353cdb4da65a70fee6290d1bd07fa93d9aef833451f0ef2a08f",
+     "pinned_at": "2026-12-10T00:00:00Z",
+     "tools": [
+      "invcon.scan"
+     ]
+    }
+   ],
+   "knowledge": [
+    "con-store"
+   ],
+   "prompt_digest": null,
+   "build": null,
+   "refs": {
+    "prompt": null,
+    "eval_sets": [],
+    "configuration": {
+     "digest": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc",
+     "limits": {}
+    }
+   },
+   "documents": [],
+   "digests": {
+    "policy": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc",
+    "prompt": null,
+    "image": null,
+    "tool_lists": {
+     "invcon": "sha256:fd82b30a88ce4353cdb4da65a70fee6290d1bd07fa93d9aef833451f0ef2a08f"
+    }
+   },
+   "count": {
+    "models": 1,
+    "tools": 2,
+    "servers": 2,
+    "knowledge": 1,
+    "documents": 0
+   },
+   "not_built": []
+  }
+ },
+ "bom_cyclonedx": {
+  "status": 200,
+  "content_type": "application/vnd.cyclonedx+json",
+  "body": {
+   "bomFormat": "CycloneDX",
+   "specVersion": "1.6",
+   "serialNumber": "urn:uuid:5561c302-2d5b-52d4-b519-abb0c66416d1",
+   "version": 1,
+   "metadata": {
+    "timestamp": "2026-12-11T12:07:59.264Z",
+    "tools": {
+     "components": [
+      {
+       "type": "application",
+       "name": "saros",
+       "version": "unknown"
+      }
+     ]
+    },
+    "component": {
+     "type": "application",
+     "bom-ref": "workload:con-agent",
+     "name": "Console agent",
+     "version": "1",
+     "description": "Saros workload con-agent (agent), approved version 1",
+     "properties": [
+      {
+       "name": "saros:kind",
+       "value": "agent"
+      },
+      {
+       "name": "saros:policy_digest",
+       "value": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc"
+      },
+      {
+       "name": "saros:approved_at",
+       "value": "2026-12-11T12:07:59.222Z"
+      },
+      {
+       "name": "saros:approved_by",
+       "value": "second.admin@example.com"
+      },
+      {
+       "name": "saros:data_class",
+       "value": "internal"
+      },
+      {
+       "name": "saros:owner",
+       "value": "admin@example.com"
+      }
+     ],
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc"
+      }
+     ]
+    }
+   },
+   "components": [
+    {
+     "type": "machine-learning-model",
+     "bom-ref": "model:chat-small",
+     "name": "chat-small",
+     "properties": [
+      {
+       "name": "saros:endpoint",
+       "value": "default"
+      },
+      {
+       "name": "saros:offered",
+       "value": "true"
+      },
+      {
+       "name": "saros:cleared_for",
+       "value": "public,internal,confidential,restricted"
+      }
+     ]
+    },
+    {
+     "type": "data",
+     "bom-ref": "store:con-store",
+     "name": "con-store",
+     "data": [
+      {
+       "type": "dataset",
+       "name": "con-store"
+      }
+     ]
+    }
+   ],
+   "services": [
+    {
+     "bom-ref": "server:builtin",
+     "name": "built into the platform",
+     "properties": [
+      {
+       "name": "saros:server_id",
+       "value": "builtin"
+      },
+      {
+       "name": "saros:status",
+       "value": "built in"
+      },
+      {
+       "name": "saros:builtin",
+       "value": "true"
+      }
+     ],
+     "services": [
+      {
+       "bom-ref": "tool:notify.send",
+       "name": "notify.send",
+       "properties": [
+        {
+         "name": "saros:risk",
+         "value": "write"
+        },
+        {
+         "name": "saros:registered",
+         "value": "true"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "bom-ref": "server:invcon",
+     "name": "Inventory tools",
+     "properties": [
+      {
+       "name": "saros:server_id",
+       "value": "invcon"
+      },
+      {
+       "name": "saros:status",
+       "value": "approved"
+      },
+      {
+       "name": "saros:tool_list_digest",
+       "value": "sha256:fd82b30a88ce4353cdb4da65a70fee6290d1bd07fa93d9aef833451f0ef2a08f"
+      },
+      {
+       "name": "saros:pinned_at",
+       "value": "2026-12-10T00:00:00Z"
+      },
+      {
+       "name": "saros:builtin",
+       "value": "false"
+      }
+     ],
+     "endpoints": [
+      "https://inventory.example.org/mcp"
+     ],
+     "services": [
+      {
+       "bom-ref": "tool:invcon.scan",
+       "name": "invcon.scan",
+       "properties": [
+        {
+         "name": "saros:risk",
+         "value": "read"
+        },
+        {
+         "name": "saros:registered",
+         "value": "true"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "dependencies": [
+    {
+     "ref": "workload:con-agent",
+     "dependsOn": [
+      "model:chat-small",
+      "store:con-store",
+      "server:builtin",
+      "server:invcon"
+     ]
+    },
+    {
+     "ref": "server:builtin",
+     "dependsOn": [
+      "tool:notify.send"
+     ]
+    },
+    {
+     "ref": "server:invcon",
+     "dependsOn": [
+      "tool:invcon.scan"
+     ]
+    }
+   ]
+  }
+ },
+ "bom_bad_format": {
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+   "error": "format is json or cyclonedx",
+   "field": "format"
+  }
+ },
+ "sources": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "workload": "con-agent",
+   "kind": "agent",
+   "sources": [
+    {
+     "kind": "tool_server",
+     "id": "invcon",
+     "name": "Inventory tools",
+     "where": "https://inventory.example.org/mcp",
+     "mode": "live",
+     "why": "its tools are called on https://inventory.example.org/mcp as it answers at the time (approved)"
+    },
+    {
+     "kind": "knowledge_source",
+     "id": "handbook",
+     "name": "Handbook",
+     "store": "con-store",
+     "where": null,
+     "mode": "file",
+     "why": "an uploaded copy, kept as it was uploaded"
+    },
+    {
+     "kind": "knowledge_source",
+     "id": "nist",
+     "name": "NIST feed",
+     "store": "con-store",
+     "where": "https://feeds.example.org/nist.json",
+     "mode": "live",
+     "why": "fetched from its address when the store is refreshed"
+    }
+   ],
+   "counts": {
+    "live": 2,
+    "file": 1
+   }
+  }
+ },
+ "application": "app-a87a2b98e445",
+ "bom_application": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "workload": "app-a87a2b98e445",
+   "kind": "application",
+   "name": "Console bot",
+   "owner": "admin@example.com",
+   "team": "Search",
+   "version": 1,
+   "digest": "sha256:9505b022fd6ea6d2fdcd724046d1eaa4e064b4e6525c7a723a2b90f95cd23aef",
+   "approved_at": "2026-12-11T12:07:59.288Z",
+   "approved_by": "second.admin@example.com",
+   "generated_at": "2026-12-11T12:07:59.306Z",
+   "runtime": {
+    "package": "agentfactory",
+    "version": ""
+   },
+   "data_class": "internal",
+   "models": [
+    {
+     "model": "chat-small",
+     "offered": true,
+     "endpoint": "default",
+     "cleared_for": [
+      "public",
+      "internal",
+      "confidential",
+      "restricted"
+     ]
+    }
+   ],
+   "tools": [],
+   "servers": [],
+   "knowledge": [],
+   "prompt_digest": "sha256:e68562472088cf0fec6124d5268608b01b1e248afb408e748738d39c6352d169",
+   "build": null,
+   "refs": {
+    "prompt": {
+     "digest": "sha256:e68562472088cf0fec6124d5268608b01b1e248afb408e748738d39c6352d169",
+     "version": 1
+    },
+    "eval_sets": [],
+    "configuration": {
+     "digest": "sha256:9505b022fd6ea6d2fdcd724046d1eaa4e064b4e6525c7a723a2b90f95cd23aef",
+     "limits": {}
+    }
+   },
+   "documents": [],
+   "digests": {
+    "policy": "sha256:9505b022fd6ea6d2fdcd724046d1eaa4e064b4e6525c7a723a2b90f95cd23aef",
+    "prompt": "sha256:e68562472088cf0fec6124d5268608b01b1e248afb408e748738d39c6352d169",
+    "image": null,
+    "tool_lists": {}
+   },
+   "count": {
+    "models": 1,
+    "tools": 0,
+    "servers": 0,
+    "knowledge": 0,
+    "documents": 0
+   },
+   "not_built": []
+  }
+ },
+ "sources_application": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "workload": "app-a87a2b98e445",
+   "kind": "application",
+   "sources": [],
+   "counts": {
+    "live": 0,
+    "file": 0
+   }
+  }
+ },
+ "bom_declared": {
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+   "error": "'con_declared' is a declared workload: it holds no key, so Saros sees none of what it is made of",
+   "field": "workload"
+  }
+ },
+ "register": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "workloads": [
+    {
+     "id": "sast",
+     "kind": "agent",
+     "name": "Sast",
+     "line": "Find and validate vulnerabilities in a code snapshot",
+     "capabilities": [
+      "runs",
+      "journal",
+      "broker",
+      "gateway"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-attacher",
+      "email": "attacher@example.com",
+      "name": "Attacher"
+     },
+     "team": "AppSec",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+     "approved_digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+      "by": {
+       "sub": "sub-approver",
+       "email": "approver@example.com",
+       "name": "Approver"
+      },
+      "at": "2026-11-01T10:00:00.000Z",
+      "basis": "backfill",
+      "proposed_by": [
+       "attacher@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "https://sast.example.test",
+     "runner": "",
+     "position": 0,
+     "key": {
+      "prefix": "afatt_JO1Sn4oC",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": {
+      "id": "uc-sast",
+      "name": "Use case sast",
+      "state": "approved",
+      "workload": "sast",
+      "binding": null
+     },
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.416Z",
+     "updated_at": "2026-12-11T12:07:59.230Z"
+    },
+    {
+     "id": "pentest",
+     "kind": "declared",
+     "name": "Penetration testing",
+     "line": "Test agreed targets inside signed rules of engagement",
+     "capabilities": [],
+     "state": "approved",
+     "owner": null,
+     "team": "",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": null,
+     "approved_digest": null,
+     "approval": null,
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1,
+     "key": null,
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": null,
+     "use_case": null,
+     "screening_mode": null,
+     "screening_modes": null,
+     "reach": null,
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.492Z",
+     "updated_at": "2026-12-11T12:07:58.492Z"
+    },
+    {
+     "id": "firewall",
+     "kind": "declared",
+     "name": "Firewall rule review",
+     "line": "Review rules, objects and NAT for risk and propose changes",
+     "capabilities": [],
+     "state": "approved",
+     "owner": null,
+     "team": "",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": null,
+     "approved_digest": null,
+     "approval": null,
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "firewall-review",
+     "position": 2,
+     "key": null,
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": null,
+     "use_case": null,
+     "screening_mode": null,
+     "screening_modes": null,
+     "reach": null,
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.492Z",
+     "updated_at": "2026-12-11T12:07:59.230Z"
+    },
+    {
+     "id": "threat_hunt",
+     "kind": "declared",
+     "name": "Threat hunting",
+     "line": "Investigate telemetry against threat intelligence",
+     "capabilities": [],
+     "state": "approved",
+     "owner": null,
+     "team": "",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": null,
+     "approved_digest": null,
+     "approval": null,
+     "blocked": null,
+     "retired": null,
+     "console_url": "https://hunt.example.test",
+     "runner": "hunter",
+     "position": 3,
+     "key": null,
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": null,
+     "use_case": null,
+     "screening_mode": null,
+     "screening_modes": null,
+     "reach": null,
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.492Z",
+     "updated_at": "2026-12-11T12:07:59.230Z"
+    },
+    {
+     "id": "app-00000000beef",
+     "kind": "application",
+     "name": "Legacy search",
+     "line": "",
+     "capabilities": [
+      "gateway",
+      "embeddings"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-registrant",
+      "email": "registrant@example.com",
+      "name": "Reg"
+     },
+     "team": "Search team",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:cb98b1d4c1f985c049d7075bdcc497a08040e1a9425ef5a239bd2ac3cb5a60fa",
+     "approved_digest": "sha256:cb98b1d4c1f985c049d7075bdcc497a08040e1a9425ef5a239bd2ac3cb5a60fa",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:cb98b1d4c1f985c049d7075bdcc497a08040e1a9425ef5a239bd2ac3cb5a60fa",
+      "by": null,
+      "at": "2026-12-11T12:07:58.418Z",
+      "basis": "grandfathered",
+      "proposed_by": [
+       "registrant@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afapp_H8nGlLRa",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [
+       "docs"
+      ],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.418Z",
+     "updated_at": "2026-12-11T12:07:58.418Z"
+    },
+    {
+     "id": "app-0123456789ab",
+     "kind": "application",
+     "name": "Legacy bot",
+     "line": "",
+     "capabilities": [
+      "gateway",
+      "hosted_prompt",
+      "conversations",
+      "embeddings"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-registrant",
+      "email": "registrant@example.com",
+      "name": "Reg"
+     },
+     "team": "Support team",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:2efe33ebf62a3c37229012105c4f5deb335b0e799b88a6b9f28572547ece04e2",
+     "approved_digest": "sha256:2efe33ebf62a3c37229012105c4f5deb335b0e799b88a6b9f28572547ece04e2",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:2efe33ebf62a3c37229012105c4f5deb335b0e799b88a6b9f28572547ece04e2",
+      "by": null,
+      "at": "2026-12-11T12:07:58.417Z",
+      "basis": "grandfathered",
+      "proposed_by": [
+       "registrant@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afapp_paLQOoES",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.417Z",
+     "updated_at": "2026-12-11T12:07:58.417Z"
+    },
+    {
+     "id": "app-a87a2b98e445",
+     "kind": "application",
+     "name": "Console bot",
+     "line": "",
+     "capabilities": [
+      "gateway",
+      "hosted_prompt",
+      "conversations",
+      "embeddings"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-admin",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "team": "Search",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:9505b022fd6ea6d2fdcd724046d1eaa4e064b4e6525c7a723a2b90f95cd23aef",
+     "approved_digest": "sha256:9505b022fd6ea6d2fdcd724046d1eaa4e064b4e6525c7a723a2b90f95cd23aef",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:9505b022fd6ea6d2fdcd724046d1eaa4e064b4e6525c7a723a2b90f95cd23aef",
+      "by": {
+       "sub": "sub-second-admin",
+       "email": "second.admin@example.com",
+       "name": "Second admin"
+      },
+      "at": "2026-12-11T12:07:59.288Z",
+      "basis": "second_person",
+      "proposed_by": [
+       "admin@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afapp_SqRzHGkb",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:59.277Z",
+     "updated_at": "2026-12-11T12:07:59.288Z"
+    },
+    {
+     "id": "con-agent",
+     "kind": "agent",
+     "name": "Console agent",
+     "line": "",
+     "capabilities": [
+      "runs",
+      "journal",
+      "broker",
+      "gateway"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-admin",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "team": "",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc",
+     "approved_digest": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:3f4e037cc5488ecd22b70ff0b4df149a16e0bdd281c69c76ca6915c3b63365cc",
+      "by": {
+       "sub": "sub-second-admin",
+       "email": "second.admin@example.com",
+       "name": "Second admin"
+      },
+      "at": "2026-12-11T12:07:59.222Z",
+      "basis": "second_person",
+      "proposed_by": [
+       "admin@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afatt_Exv9udv4",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [
+       "invcon.scan",
+       "notify.send"
+      ],
+      "stores": [
+       "con-store"
+      ],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:59.195Z",
+     "updated_at": "2026-12-11T12:07:59.222Z"
+    },
+    {
+     "id": "con_declared",
+     "kind": "declared",
+     "name": "Declared",
+     "line": "",
+     "capabilities": [],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-admin",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "team": "",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": null,
+     "approved_digest": null,
+     "approval": null,
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": null,
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": null,
+     "use_case": null,
+     "screening_mode": null,
+     "screening_modes": null,
+     "reach": null,
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:59.315Z",
+     "updated_at": "2026-12-11T12:07:59.315Z"
+    },
+    {
+     "id": "legacy-agent",
+     "kind": "agent",
+     "name": "Legacy Agent",
+     "line": "",
+     "capabilities": [
+      "runs",
+      "journal",
+      "broker",
+      "gateway"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-attacher",
+      "email": "attacher@example.com",
+      "name": "Attacher"
+     },
+     "team": "AppSec",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+     "approved_digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+      "by": {
+       "sub": "sub-approver",
+       "email": "approver@example.com",
+       "name": "Approver"
+      },
+      "at": "2026-11-01T10:00:00.000Z",
+      "basis": "backfill",
+      "proposed_by": [
+       "attacher@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afatt_3Wc7oxE6",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.415Z",
+     "updated_at": "2026-12-11T12:07:58.415Z"
+    },
+    {
+     "id": "legacy_wl",
+     "kind": "declared",
+     "name": "legacy_wl",
+     "line": "",
+     "capabilities": [],
+     "state": "approved",
+     "owner": null,
+     "team": "",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": null,
+     "approved_digest": null,
+     "approval": null,
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": null,
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": null,
+     "use_case": {
+      "id": "uc-legacy",
+      "name": "Use case legacy_wl",
+      "state": "approved",
+      "workload": "legacy_wl",
+      "binding": null
+     },
+     "screening_mode": null,
+     "screening_modes": null,
+     "reach": null,
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.492Z",
+     "updated_at": "2026-12-11T12:07:58.492Z"
+    },
+    {
+     "id": "rotor-agent",
+     "kind": "agent",
+     "name": "Rotor Agent",
+     "line": "",
+     "capabilities": [
+      "runs",
+      "journal",
+      "broker",
+      "gateway"
+     ],
+     "state": "approved",
+     "owner": {
+      "sub": "sub-attacher",
+      "email": "attacher@example.com",
+      "name": "Attacher"
+     },
+     "team": "AppSec",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+     "approved_digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+     "approval": {
+      "state": "approved",
+      "digest": "sha256:20b2c208786fd4def140ff3dae3c022c03070355dc4ff89e45392c32849854dc",
+      "by": {
+       "sub": "sub-approver",
+       "email": "approver@example.com",
+       "name": "Approver"
+      },
+      "at": "2026-11-01T10:00:00.000Z",
+      "basis": "backfill",
+      "proposed_by": [
+       "attacher@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afatt_-R9-cl9e",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": 1,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [],
+      "grants": []
+     },
+     "last_run": {
+      "id": "rotor-agent-open1",
+      "at": "2026-12-11T12:07:58.419Z",
+      "state": "running"
+     },
+     "created_at": "2026-12-11T12:07:58.417Z",
+     "updated_at": "2026-12-11T12:07:58.417Z"
+    },
+    {
+     "id": "waiting-agent",
+     "kind": "agent",
+     "name": "Waiting Agent",
+     "line": "",
+     "capabilities": [
+      "runs",
+      "journal",
+      "broker",
+      "gateway"
+     ],
+     "state": "proposed",
+     "owner": {
+      "sub": "sub-attacher",
+      "email": "attacher@example.com",
+      "name": "Attacher"
+     },
+     "team": "AppSec",
+     "cmdb_ref": null,
+     "scopes": [],
+     "policy_digest": "sha256:ac716922ab2023f6cb25c01364d84d79c97a2d0aa17679a34d436255b731aea8",
+     "approved_digest": null,
+     "approval": {
+      "state": "awaiting",
+      "digest": "sha256:ac716922ab2023f6cb25c01364d84d79c97a2d0aa17679a34d436255b731aea8",
+      "proposed_by": [
+       "attacher@example.com"
+      ]
+     },
+     "blocked": null,
+     "retired": null,
+     "console_url": "",
+     "runner": "",
+     "position": 1000,
+     "key": {
+      "prefix": "afatt_OIbNEw1Q",
+      "live": 1,
+      "environment": null,
+      "environment_verified": false
+     },
+     "risk_tier": "unset",
+     "allowed_environments": [],
+     "issuers": [],
+     "version": null,
+     "use_case": null,
+     "screening_mode": "enforce",
+     "screening_modes": null,
+     "reach": {
+      "tools": [],
+      "stores": [],
+      "grants": []
+     },
+     "last_run": null,
+     "created_at": "2026-12-11T12:07:58.416Z",
+     "updated_at": "2026-12-11T12:07:58.416Z"
+    }
+   ],
+   "count": 13,
+   "scoped": false
+  }
+ },
+ "dependencies": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "window": "7d",
+   "since": "2026-12-04T12:07:59.330Z",
+   "until": "2026-12-11T12:07:59.330Z",
+   "how": "edges point from what depends to what it depends on (serves: from a server to the tool it serves); declared comes from the agents' latest versions and the registered workloads' approved policies, seen from the journals and gateway calls in the window; an application is a registered use case or a registered application",
+   "nodes": [
+    {
+     "id": "agent:con-agent",
+     "kind": "agent",
+     "label": "Console agent",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "an attached agent: it runs outside the platform and calls it with its own key",
+     "registered": "agent"
+    },
+    {
+     "id": "agent:legacy-agent",
+     "kind": "agent",
+     "label": "Legacy Agent",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "an attached agent: it runs outside the platform and calls it with its own key",
+     "registered": "agent"
+    },
+    {
+     "id": "agent:rotor-agent",
+     "kind": "agent",
+     "label": "rotor-agent",
+     "health": "ok",
+     "declared": true,
+     "observed": true,
+     "count": 1,
+     "failures": 0,
+     "detail": "an attached agent: it runs outside the platform and calls it with its own key",
+     "registered": "agent"
+    },
+    {
+     "id": "agent:sast",
+     "kind": "agent",
+     "label": "sast",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "an attached agent: it runs outside the platform and calls it with its own key",
+     "registered": "agent"
+    },
+    {
+     "id": "agent:waiting-agent",
+     "kind": "agent",
+     "label": "Waiting Agent",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "an attached agent: it runs outside the platform and calls it with its own key",
+     "registered": "agent"
+    },
+    {
+     "id": "application:app-00000000beef",
+     "kind": "application",
+     "label": "Legacy search",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "a registered rag application",
+     "registered": "application",
+     "app_class": "rag"
+    },
+    {
+     "id": "application:app-0123456789ab",
+     "kind": "application",
+     "label": "Legacy bot",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "a registered chatbot application",
+     "registered": "application",
+     "app_class": "chatbot"
+    },
+    {
+     "id": "application:app-a87a2b98e445",
+     "kind": "application",
+     "label": "Console bot",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "a registered chatbot application",
+     "registered": "application",
+     "app_class": "chatbot"
+    },
+    {
+     "id": "application:uc-legacy",
+     "kind": "application",
+     "label": "Use case legacy_wl",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "use case for the workload legacy_wl (approved)",
+     "workload": "legacy_wl"
+    },
+    {
+     "id": "application:uc-sast",
+     "kind": "application",
+     "label": "Use case sast",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "use case for the workload sast (approved)",
+     "workload": "sast"
+    },
+    {
+     "id": "model:chat-small",
+     "kind": "model",
+     "label": "chat-small",
+     "health": null,
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": null,
+     "detail": "not measured: a failed model call is recorded as its run's failure, so a model's failures are not counted apart"
+    },
+    {
+     "id": "server:builtin",
+     "kind": "server",
+     "label": "built into the platform",
+     "health": "ok",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": "the platform's own tools"
+    },
+    {
+     "id": "server:invcon",
+     "kind": "server",
+     "label": "Inventory tools",
+     "health": "ok",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": ""
+    },
+    {
+     "id": "store:con-store",
+     "kind": "store",
+     "label": "con-store",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": ""
+    },
+    {
+     "id": "store:docs",
+     "kind": "store",
+     "label": "docs",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": ""
+    },
+    {
+     "id": "tool:invcon.scan",
+     "kind": "tool",
+     "label": "invcon.scan",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": ""
+    },
+    {
+     "id": "tool:notify.send",
+     "kind": "tool",
+     "label": "notify.send",
+     "health": "idle",
+     "declared": true,
+     "observed": false,
+     "count": 0,
+     "failures": 0,
+     "detail": ""
+    }
+   ],
+   "edges": [
+    {
+     "from": "application:uc-sast",
+     "to": "agent:sast",
+     "kind": "calls",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "agent:con-agent",
+     "to": "tool:invcon.scan",
+     "kind": "calls",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "server:invcon",
+     "to": "tool:invcon.scan",
+     "kind": "serves",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "agent:con-agent",
+     "to": "tool:notify.send",
+     "kind": "calls",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "server:builtin",
+     "to": "tool:notify.send",
+     "kind": "serves",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "agent:con-agent",
+     "to": "model:chat-small",
+     "kind": "uses_model",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "agent:con-agent",
+     "to": "store:con-store",
+     "kind": "reads",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "application:app-00000000beef",
+     "to": "model:chat-small",
+     "kind": "uses_model",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "application:app-00000000beef",
+     "to": "store:docs",
+     "kind": "reads",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "application:app-0123456789ab",
+     "to": "model:chat-small",
+     "kind": "uses_model",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    },
+    {
+     "from": "application:app-a87a2b98e445",
+     "to": "model:chat-small",
+     "kind": "uses_model",
+     "count": 0,
+     "cost": null,
+     "failures": 0,
+     "refusals": 0,
+     "last_at": null,
+     "declared": true,
+     "observed": false,
+     "unpriced": [],
+     "evidence": "declared"
+    }
+   ],
+   "scoped": false,
+   "counts": {
+    "nodes": 17,
+    "edges": 11,
+    "seen": 0,
+    "declared_only": 11
+   },
+   "not_built": [
+    "sub_run.declared"
+   ]
+  }
+ },
+ "blast_agent": {
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+   "node": {
+    "id": "agent:con-agent",
+    "kind": "agent",
+    "label": "Console agent",
+    "health": "idle",
+    "declared": true,
+    "observed": false,
+    "count": 0,
+    "failures": 0,
+    "detail": "an attached agent: it runs outside the platform and calls it with its own key",
+    "registered": "agent"
+   },
+   "window": "7d",
+   "agents": [],
+   "runs_in_flight": [],
+   "applications": [],
+   "how": "a tool fails with the server serving it; an agent fails with any tool, model, peer or agent it depends on; an application fails with the agent that serves its workload. direct: reached without passing through another agent",
+   "counts": {
+    "direct": 0,
+    "transitive": 0,
+    "agents": 0,
+    "runs_in_flight": 0,
+    "applications": 0
+   },
+   "not_built": [
+    "sub_run.declared"
+   ]
+  }
+ }
+}

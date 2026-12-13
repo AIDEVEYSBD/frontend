@@ -1,6 +1,31 @@
 import { redactText } from "./redact";
 
 /**
+ * A text field of `GET /api/guardrails` or a run journal as a reader draws it (W3-security-ui-24): a string as given; a field
+ * the service withheld (`{"withheld": "needs replay.read"}`, contracts/16 section 8) as "withheld (needs replay.read)", never
+ * "[object Object]" and never its marker; anything else as "".
+ */
+export function shownText(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { withheld?: unknown }).withheld === "string") {
+    const why = (v as { withheld: string }).withheld.trim();
+    return why ? `withheld (${why})` : "withheld";
+  }
+  return typeof v === "number" ? String(v) : "";
+}
+
+/** A served watch event with its text fields (title, detail, excerpt, principal) made drawable by `shownText`. */
+export function watchEventShown(e: WatchEvent): WatchEvent {
+  const raw = e as unknown as Record<string, unknown>;
+  return { ...e, title: shownText(raw.title), detail: shownText(raw.detail), excerpt: shownText(raw.excerpt), principal: shownText(raw.principal) };
+}
+
+/** One recorded firing (`GET /api/guardrails` `recent[]`) with its text fields made drawable by `shownText`. */
+export function firingOf<T extends { title?: unknown; detail?: unknown }>(e: T): Omit<T, "title" | "detail"> & { title: string; detail: string } {
+  return { ...e, title: shownText(e.title), detail: shownText(e.detail) };
+}
+
+/**
  * The injection and exfiltration watch: every screened hit, every
  * taint-to-sink refusal and every egress refusal, read from the journals.
  *
@@ -91,7 +116,7 @@ export function watchEventsOf(record: WatchRecord, at: string, live: readonly st
     if (!kind) continue;
     const d = e.data ?? {};
     const action = d.action === "flag" || d.action === "flagged" || d.verdict === "flag" ? "flagged" : "refused";
-    const rawExcerpt = typeof d.excerpt === "string" ? d.excerpt : typeof d.reason === "string" ? d.reason : Array.isArray(d.reasons) ? d.reasons.map(String).join("; ") : "";
+    const rawExcerpt = d.excerpt !== undefined ? shownText(d.excerpt) : typeof d.reason === "string" ? d.reason : Array.isArray(d.reasons) ? d.reasons.map(shownText).join("; ") : "";
     const perEntryApplication = typeof d.application === "string" && d.application ? { kind: "application" as const, id: d.application } : subject;
     out.push({
       id: `${record.id}:${e.id ?? ""}`,
@@ -104,8 +129,8 @@ export function watchEventsOf(record: WatchRecord, at: string, live: readonly st
       principal: typeof d.principal === "string" ? d.principal : "",
       node: String(e.node ?? ""),
       tool: typeof d.tool === "string" ? d.tool : "",
-      title: redactText(String(e.title ?? ""), live).slice(0, 200),
-      detail: redactText(String(e.detail ?? ""), live).slice(0, 400),
+      title: redactText(shownText(e.title), live).slice(0, 200),
+      detail: redactText(shownText(e.detail), live).slice(0, 400),
       excerpt: redactText(rawExcerpt, live).slice(0, 600),
       t: Number(e.t ?? 0) || 0,
       at,

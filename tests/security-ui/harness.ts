@@ -14,15 +14,21 @@ export const answer = (status: number, body: unknown, headers: Record<string, st
 
 export type Asked = { url: string; method: string; body: unknown };
 
+/** The origin relative requests resolve against in tests (node has no page address); stripped from what `stubFetch` records. */
+export const CONSOLE_ORIGIN = "http://console.test";
+
 /** Stub fetch: `reply` answers each request; returns the list of what was asked. */
 export function stubFetch(reply: (url: string, init: RequestInit) => Response | Promise<Response>): Asked[] {
   const asked: Asked[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string | Request, init: RequestInit = {}) => {
-      const u = typeof url === "string" ? url : url.url;
+      const u = (typeof url === "string" ? url : url.url).replace(CONSOLE_ORIGIN, "");
       asked.push({ url: u, method: String(init.method ?? (typeof url === "string" ? "GET" : url.method)), body: init.body === undefined ? undefined : JSON.parse(String(init.body)) });
-      return reply(u, init);
+      const res = await reply(u, init);
+      // A browser's answer carries the address it came from; the typed client names it in its sentences.
+      if (!res.url && typeof url !== "string") Object.defineProperty(res, "url", { value: url.url });
+      return res;
     }),
   );
   return asked;
@@ -115,4 +121,45 @@ export function page() {
       delete g.HTMLIFrameElement;
     },
   };
+}
+
+/**
+ * Buttons as shell's Button draws them (components/ui.tsx, W-shell-39): a button that is off for a reason is
+ * `aria-disabled="true"`, keeps its title and points `aria-describedby` at a screen-reader-only span holding the reason; a
+ * button off with no reason is `disabled=""`. Both count as off. An enabled button is neither, so a case that expects an
+ * off control still fails on an enabled one.
+ */
+export type Drawn = { element: string; tag: string; text: string; off: boolean; reason: string };
+
+const SR_ONLY = /<span\b[^>]*class="sr-only"[^>]*>[\s\S]*?<\/span>/g;
+
+/** The opening tag of a drawn element (the whole string when it holds no tag). */
+const openingTag = (element: string) => element.match(/^<\w+\b[^>]*>/)?.[0] ?? element;
+
+/** The reason an off control gives: its title, else the text of its screen-reader-only description. */
+export function reasonOf(element: string): string {
+  const title = openingTag(element).match(/\stitle="([^"]*)"/)?.[1];
+  if (title) return textOf(title);
+  return textOf((element.match(SR_ONLY) ?? []).join(" "));
+}
+
+/** Whether a drawn control is off: `disabled=""`, or `aria-disabled="true"` with a reason a person can read. */
+export function isOff(element: string): boolean {
+  const open = openingTag(element);
+  if (/\sdisabled=""/.test(open)) return true;
+  return /\saria-disabled="true"/.test(open) && reasonOf(element) !== "";
+}
+
+/** The text a sighted person reads on a control: the screen-reader-only reason left out, entities decoded. */
+export const visibleText = (inner: string) => textOf(inner.replace(SR_ONLY, " "));
+
+/** Every <button> of a static render, with its opening tag, visible text, whether it is off, and its reason. */
+export function buttonsOf(h: string): Drawn[] {
+  return [...h.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => ({
+    element: m[0],
+    tag: m[1],
+    text: visibleText(m[2]),
+    off: isOff(m[0]),
+    reason: isOff(m[0]) ? reasonOf(m[0]) : "",
+  }));
 }

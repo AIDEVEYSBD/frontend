@@ -10,7 +10,8 @@ import { Button, Status, TableScroll, Tag } from "./ui";
 import { Checkbox } from "./forms";
 import { GroupHeader } from "./page-tabs";
 import { hueFor } from "@/lib/hue";
-import { errorText } from "@/lib/api/client";
+import { getJson } from "@/lib/api/http";
+import { dispositionField, driftVerdict, measureLabel, windowsLine } from "@/lib/drift";
 import { fmtUsd } from "@/lib/run-tree";
 import { stamp } from "@/lib/when";
 
@@ -52,6 +53,8 @@ interface Window {
 
 interface AgentDrift {
   agent: string;
+  /** The field a `disposition_mix` measure read (the spec's outcome field), when the answer names one; null otherwise. */
+  outcome_field: string | null;
   recent: Window;
   baseline: Window;
   enough: boolean;
@@ -69,14 +72,6 @@ interface Report {
   windows: { recent_h?: number; baseline_d?: number };
 }
 
-const MEASURE_LABEL: Record<string, string> = {
-  refusal_rate: "Refusal rate",
-  outcome_mix: "How runs ended",
-  cost_per_run: "Cost per run",
-  latency_ms: "Working time per run",
-  model_mix: "Model mix",
-  severity_mix: "Finding severities",
-};
 
 const STATISTIC_LABEL: Record<Statistic, string> = { jensen_shannon: "Jensen–Shannon distance", welch_z: "Welch's z", proportion_z: "two-proportion z" };
 
@@ -101,18 +96,15 @@ function reportOf(v: unknown): Report {
   const o = obj(v);
   const agents = (Array.isArray(o.agents) ? o.agents : []).map((x): AgentDrift => {
     const a = obj(x);
-    return { agent: str(a.agent), recent: windowOf(a.recent), baseline: windowOf(a.baseline), enough: a.enough === true, drifted: a.drifted === true,
+    return { agent: str(a.agent), outcome_field: str(a.outcome_field) || null, recent: windowOf(a.recent), baseline: windowOf(a.baseline), enough: a.enough === true, drifted: a.drifted === true,
              says: str(a.says), measures: (Array.isArray(a.measures) ? a.measures : []).map(measureOf) };
   });
   return { agents, count: num(o.count) ?? agents.length, now: str(o.now), thresholds: obj(o.thresholds), min_runs: obj(o.min_runs), windows: obj(o.windows) };
 }
 
-async function readDrift(agent: string): Promise<Report> {
-  const path = agent ? `/api/drift?agent=${encodeURIComponent(agent)}` : "/api/drift";
-  const res = await fetch(path, { cache: "no-store" });
-  const d: unknown = await res.json().catch(() => null);
-  if (!res.ok || !d || obj(d).error) throw new Error(errorText(d, res, "GET", "/api/drift"));
-  return reportOf(d);
+/** The drift report through the shell's read; a refusal throws the service's sentence (ApiError). */
+function readDrift(agent: string): Promise<Report> {
+  return getJson(agent ? `/api/drift?agent=${encodeURIComponent(agent)}` : "/api/drift", { read: reportOf });
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -261,11 +253,6 @@ function DriftInner() {
 const LINK_BUTTON =
   "focusable inline-flex h-7 max-sm:h-8 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium whitespace-nowrap text-fg transition-[filter] duration-100 select-none hover:brightness-[1.08] active:brightness-95";
 
-function verdictOf(a: AgentDrift) {
-  const moved = a.measures.filter((m) => m.drifted).map((m) => MEASURE_LABEL[m.name] ?? m.name);
-  return a.drifted ? { tone: "err" as const, label: "Drifted", detail: `shifted: ${moved.join(", ")}` } : !a.measures.some((m) => m.enough)
-    ? { tone: "neutral" as const, label: "Not enough runs", detail: a.says } : { tone: "ok" as const, label: "Within thresholds", detail: a.says };
-}
 
 /** No measure had enough runs on both sides: the card would hold only "not enough data" rows. */
 const isThin = (a: AgentDrift) => !a.drifted && !a.measures.some((m) => m.enough);
@@ -303,8 +290,6 @@ function ThinList({ agents, windows }: { agents: AgentDrift[]; windows: Report["
   );
 }
 
-const windowsLine = (a: AgentDrift, windows: Report["windows"]) =>
-  `${a.recent.runs} ended run${a.recent.runs === 1 ? "" : "s"} in the last ${windows.recent_h ?? 24} h against ${a.baseline.runs} in the ${windows.baseline_d ?? 30} days before`;
 
 /** The agent's two drill-downs: its node on the dependency map, and a new benchmark for it, each a modal over the page. */
 function AgentActions({ agent }: { agent: string }) {
@@ -339,7 +324,8 @@ function MeasuresTable({ a }: { a: AgentDrift }) {
         {a.measures.map((m) => (
           <tr key={m.name} className={`border-b border-line align-top last:border-0 ${m.drifted ? "bg-err-bg/30" : ""}`}>
             <td data-label="" className="px-4 py-2">
-              <span className={`font-medium ${m.drifted ? "text-err" : "text-fg"}`}>{MEASURE_LABEL[m.name] ?? m.name}</span>
+              <span className={`font-medium ${m.drifted ? "text-err" : "text-fg"}`}>{measureLabel(m.name)}</span>
+              {m.name === "disposition_mix" && <span className="block text-[10.5px] text-faint">{dispositionField(a)}</span>}
             </td>
             <td className="px-3 py-2 whitespace-nowrap text-dim">{STATISTIC_LABEL[m.statistic]}</td>
             <td className="px-3 py-2 text-right whitespace-nowrap">
@@ -366,7 +352,7 @@ function MeasuresTable({ a }: { a: AgentDrift }) {
 
 /** One agent's drift as a modal's body: the verdict, its two drill-downs, and the measures. */
 function AgentDriftBody({ drift: a, line }: { drift: AgentDrift; line?: string }) {
-  const verdict = verdictOf(a);
+  const verdict = driftVerdict(a);
   return (
     <div className="flex flex-col gap-3 p-4">
       {line && <span className="text-[11px] text-faint">{line}</span>}
@@ -435,7 +421,7 @@ export function DriftModal({ agent, onClose }: { agent: string; onClose: () => v
 
 /** One agent's drift: its verdict, both windows, and each measure side by side. The agent's name opens it in a modal. */
 export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; single: boolean; windows: Report["windows"] }) {
-  const verdict = verdictOf(a);
+  const verdict = driftVerdict(a);
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
       <div data-hue={hueFor(a.drifted ? "refusal" : "agent")} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-raise/55 px-4 py-2.5">
@@ -456,7 +442,7 @@ export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; si
               </DrillLink>
             )}
             <Status tone={verdict.tone}>{verdict.label}</Status>
-            {a.drifted && <span className="min-w-0 text-[11.5px] text-dim">{verdict.detail}</span>}
+            {verdict.detail && <span className={`min-w-0 text-[11.5px] ${a.drifted ? "text-dim" : "text-faint"}`}>{verdict.detail}</span>}
           </span>
           <span className="text-[11px] text-faint">{windowsLine(a, windows)}</span>
         </span>

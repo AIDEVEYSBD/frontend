@@ -13,8 +13,7 @@ const IDS = /["'`](sast|pentest|firewall|threat_hunt)["'`]/;
 
 export const OTHER_TEAMS: Record<string, string> = {
   "lib/api/pending.ts": "approvals-ui: the WORKLOADS table (ids, names, lines); drop it once finding-marks and the inbox read names from the register",
-  "components/access/apps.tsx": "access-ui: a workload id written in the apps page",
-  "lib/api/access-ui.ts": "access-ui: a workload id written in the client",
+  // components/access/apps.tsx and lib/api/access-ui.ts name no workload id since I3 and left the list.
 };
 
 function sources(): string[] {

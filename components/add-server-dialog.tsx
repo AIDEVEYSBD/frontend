@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
-import { Field, Input, Textarea } from "./forms";
+import { Field, Input, Select, Textarea } from "./forms";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
 import { listVault } from "@/lib/api/l2";
 import { addBody, addServer, EMPTY_FORM, RegistryError, type AddForm, type McpServer, type NewServer, type RegisteredServer, type Transport } from "@/lib/api/l6";
-import { credentialsWaiting, formProblem, pinnedTools, toolHints, toolRisk } from "@/lib/mcp-registry";
+import { credentialsWaiting, EMPTY_EXTRAS, extrasBody, extrasLine, extrasProblem, formProblem, IDENTITY_OPTIONS, LIMIT_MOST, pinnedTools, toolHints, toolRisk, type ServerExtras } from "@/lib/mcp-registry";
 import { useDoorOff } from "@/lib/use-doors";
 
 /**
@@ -193,6 +193,9 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
+/** The section 9.1 fields the add body may carry beside l6's `NewServer`. */
+type ServerFields = { identity?: string; max_result_bytes?: number; calls_per_minute?: number };
+
 const unset = (text: string) => <span className="text-ghost">{text}</span>;
 
 /** What `POST /api/mcp` will be sent, read back from the body itself. */
@@ -210,6 +213,7 @@ function Summary({ body, transport, mode, complete }: { body: NewServer; transpo
           <Mono className="text-[11px] text-fg">{body.version}</Mono>
         </Row>
       )}
+      {extrasLine(body as ServerFields) && <Row k="Identity and limits">{extrasLine(body as ServerFields)}</Row>}
       {transport === "stdio" && (
         <Row k="Container">
           {body.isolate ? (
@@ -265,6 +269,8 @@ export function AddServerDialog({
   const panel = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [server, setServer] = useState<AddForm>(EMPTY_FORM);
+  /** How each call proves where it comes from, and the per-entry limits (api/tools.md section 9.1); each sent only when set. */
+  const [extras, setExtras] = useState<ServerExtras>(EMPTY_EXTRAS);
   const [mode, setMode] = useState<SignIn>("shared");
   const [shared, setShared] = useState<Shared>(EMPTY_SHARED);
   const [manual, setManual] = useState({ env: "", headers: "" });
@@ -293,9 +299,9 @@ export function AddServerDialog({
   const stdio = false;
   const addDoor = useDoorOff("POST", "/api/mcp");
   const form = useMemo(() => formOf(server, mode, shared, manual), [server, mode, shared, manual]);
-  const body = useMemo(() => addBody(form), [form]);
+  const body = useMemo(() => ({ ...addBody(form), ...extrasBody(extras) }) as NewServer, [form, extras]);
   // Step one answers for the server alone: the sign-in is checked on its own step.
-  const serverProblem = formProblem({ ...server, env: "", headers: "" });
+  const serverProblem = formProblem({ ...server, env: "", headers: "" }) || extrasProblem(extras);
   const problem = serverProblem || signInProblem(server, mode, shared, form);
   const dirty = Boolean(server.label || server.id || server.command || server.url || server.version || server.image || server.network || manual.env || manual.headers || shared.typed || shared.picked);
 
@@ -492,6 +498,19 @@ export function AddServerDialog({
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Version (optional)" hint="The version you expect; kept on the row.">
                       <Input value={server.version} onChange={(v) => patch({ version: v })} mono autoComplete="off" />
+                    </Field>
+                    <Field label="Identity on each call">
+                      <Select
+                        options={IDENTITY_OPTIONS.map((o) => o.label)}
+                        value={IDENTITY_OPTIONS.find((o) => o.value === extras.identity)?.label}
+                        onChange={(label) => setExtras((x) => ({ ...x, identity: IDENTITY_OPTIONS.find((o) => o.label === label)?.value ?? "none" }))}
+                      />
+                    </Field>
+                    <Field label="Largest answer, bytes (optional)" hint={`Up to ${LIMIT_MOST.max_result_bytes.toLocaleString("en-GB")}; blank for none.`}>
+                      <Input value={extras.maxResultBytes} onChange={(v) => setExtras((x) => ({ ...x, maxResultBytes: v }))} mono autoComplete="off" />
+                    </Field>
+                    <Field label="Calls a minute (optional)" hint="Blank for no limit.">
+                      <Input value={extras.callsPerMinute} onChange={(v) => setExtras((x) => ({ ...x, callsPerMinute: v }))} mono autoComplete="off" />
                     </Field>
                   </div>
                 </>

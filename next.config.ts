@@ -49,12 +49,19 @@ const nextConfig: NextConfig = {
     // default). Paths the service owns can hold longer: a slow model call on
     // the gateway, a long-poll on the SDK door. Cloud Run's own limit is an hour.
     proxyTimeout: 3_600_000,
-    // Next hands proxy.ts at most this much of a request body (10 MB by default) and cuts the rest. The service takes
-    // up to 100 MB (a dataset, DATASET_MAX_BYTES); proxy.ts refuses a longer body with 413 (MAX_BODY_BYTES there).
-    proxyClientMaxBodySize: "100mb",
+    // Next hands proxy.ts at most this much of a request body (10 MB by default) and cuts the rest with no sign. The
+    // service takes up to 100 MB (a dataset, DATASET_MAX_BYTES; proxy.ts MAX_BODY_BYTES). This sits 1 MB
+    // (BODY_LIMIT_MARGIN) above it, so a body Next cut still shows proxy.ts more than 100 MB and is refused 413.
+    proxyClientMaxBodySize: "101mb",
   },
   async headers() {
-    return [{ source: "/((?!api/|\\.well-known/).*)", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/((?!api/|\\.well-known/).*)", headers: SECURITY_HEADERS },
+      // The console's single sign-on pages (`/sso/denied`, addenda/sso-broker.md §3): never cached. `same-origin`, as on
+      // every page: nothing in the address reaches another site, and a form posted from the page keeps its Origin, which
+      // `no-referrer` would turn into `Origin: null` and proxy.ts refuse (the reason SECURITY_HEADERS gives).
+      { source: "/sso/:path*", headers: [{ key: "Cache-Control", value: "no-store" }, { key: "Referrer-Policy", value: "same-origin" }] },
+    ];
   },
 };
 

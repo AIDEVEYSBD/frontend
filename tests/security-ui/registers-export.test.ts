@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { RegistersExportView, downloadExport, exportUrl, type Downloader } from "@/components/security/registers-export";
-import { answer, html, stubFetch, textOf } from "./harness";
+import { answer, buttonsOf, html, stubFetch, textOf } from "./harness";
 
 /** The registers export on /compliance (tools' GET /api/registers/export). */
 
@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const recorder = () => {
   const done: string[] = [];
-  const d: Downloader = { save: (name, body, type) => done.push(`save ${name} ${type} ${body.length > 0}`) };
+  const d: Downloader = { save: (name, body, type) => done.push(`save ${name} ${type} ${body.size > 0}`) };
   return { d, done };
 };
 
@@ -31,6 +31,23 @@ describe("registers export", () => {
     expect(asked.map((a) => a.url)).toEqual(["/api/registers/export?format=json", "/api/registers/export?format=csv"]);
   });
 
+  it("a file name the service gives is kept, and a press that gets no answer says so through shell's ApiError", async () => {
+    stubFetch(() => new Response("a,b\n", { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="registers-2026-12-11.csv"', "x-request-id": "req-test" } }));
+    const r = recorder();
+    expect(await downloadExport("csv", r.d)).toEqual({ state: "saved" });
+    expect(r.done).toEqual(["save registers-2026-12-11.csv text/csv true"]);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    const gone = await downloadExport("json", r.d);
+    expect(gone.state).toBe("error");
+    expect((gone as { message: string }).message).toMatch(/offline.*\(no answer from GET \/api\/registers\/export\)$/);
+  });
+
+  it("goes through shell's getBlob: the file calls no fetch of its own (W3-security-ui-12)", async () => {
+    const src = (await import("node:fs")).readFileSync("components/security/registers-export.tsx", "utf8");
+    expect(src).not.toMatch(/(?<![\w`.])fetch\(|globalThis\s*\.\s*fetch\(/);
+    expect(src).toContain('import { ApiError, getBlob } from "@/lib/api/client";');
+  });
+
   it("a CSV press that is refused stays on the page as one line with the service's sentence", async () => {
     stubFetch(() => answer(403, { error: "you need the view permission", needs: "view" }));
     const r = recorder();
@@ -46,6 +63,6 @@ describe("registers export", () => {
     expect(r.done).toEqual([]);
     const view = html(createElement(RegistersExportView, { busy: null, outcome: out, onDownload: () => {} }));
     expect(textOf(view)).toBe("Registers export JSON CSV Not available on this service yet GET /api/registers/export answers 404");
-    expect((view.match(/<button[^>]*>/g) ?? []).every((b) => b.includes('disabled=""'))).toBe(true);
+    expect(buttonsOf(view).every((b) => b.off)).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useResource, type Resource } from "@/components/shell/resource";
 import { DataState } from "@/components/shell/states";
 import { HISTORY_PATH, historyOf, suggestionsFor, type PastExchange } from "@/lib/use-assistant";
@@ -14,9 +15,21 @@ import { stamp } from "@/lib/when";
 /** How many earlier exchanges the list shows. */
 const SHOWN = 6;
 
-/** The person's earlier exchanges, read once when the assistant opens. */
-export function useAssistantHistory(): Resource<PastExchange[]> {
-  return useResource(HISTORY_PATH, historyOf);
+/**
+ * The person's earlier exchanges: read when the assistant first opens, and again each time an exchange ends (`busy`
+ * falls), because the service has recorded it by then. The panel stays mounted once opened, so a single read would
+ * keep saying "You have asked nothing yet" after the person has asked (W3-shell-V1-11). `busy` has no default, so a call
+ * site that leaves it out fails the type check instead of reading once (W3-shell-V2-02).
+ */
+export function useAssistantHistory(busy: boolean): Resource<PastExchange[]> {
+  const history = useResource(HISTORY_PATH, historyOf);
+  const { reload } = history;
+  const was = useRef(busy);
+  useEffect(() => {
+    if (was.current && !busy) reload();
+    was.current = busy;
+  }, [busy, reload]);
+  return history;
 }
 
 /** The earlier exchanges, newest first; one click takes an exchange up again. Unserved, it says so (DataState). */

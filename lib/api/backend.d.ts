@@ -4491,6 +4491,10 @@ export interface components {
             kind: "agent" | "tool" | "server" | "peer" | "connector" | "model" | "application";
             /** Label */
             label: string;
+            /** Registered: `agent` or `application` for a workload on the register (agentfactory/quality/dependencies.py); absent otherwise */
+            registered?: string | null;
+            /** App Class: a registered application's class; absent otherwise */
+            app_class?: string | null;
             /**
              * Observed
              * @default false

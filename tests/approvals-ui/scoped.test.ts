@@ -4,12 +4,13 @@ import { readFileSync } from "node:fs";
 
 /* W-approvals-ui-36: scoped lists say "None you can see" (contracts/16 section 6); a 404 record read is not a broken page. */
 
-vi.mock("@/lib/workloads", () => ({ useWorkloadOffers: () => ({ status: "ready", data: [], error: null, refreshing: false, reload() {} }) }));
+vi.mock("@/lib/workloads", async (real) => ({ ...(await real<Record<string, unknown>>()), useWorkloadOffers: () => ({ status: "ready", data: [], error: null, refreshing: false, reload() {} }) }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => "/" }));
 vi.mock("@/components/drill", async () => ({ ...(await import("./support")), DrillLink: () => null, useDrill: () => ({ open() {} }) }));
 
 import { NOT_FOUND_LINE, emptyListTitle, isNotFound } from "@/components/finding-marks";
 import { DeliverablesListView } from "@/components/deliverables";
+import { listDeliverables } from "@/lib/api/l8b";
 import { WorkloadCard } from "@/components/outcomes";
 import { emptyTitle } from "@/components/inbox/inbox-page";
 import { html, textOf } from "./support";
@@ -34,6 +35,23 @@ describe("an empty list", () => {
   });
   it("inbox: the same rule", () => {
     expect(emptyTitle("mine", true, false)).toMatch(/None you can see/);
+  });
+});
+
+/* W3-approvals-ui-38: the deliverables half proved through the real path: the answer I2's `GET /api/deliverables`
+   gives (api/routes/results.py list_deliverables: `{deliverables, count, states, scoped}`), read by `listDeliverables`
+   through `deliverableListOf`, into the list view. */
+describe("deliverables, from the served answer", () => {
+  const served = (scoped: boolean) =>
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ deliverables: [], count: 0, states: {}, scoped }), { status: 200, headers: { "content-type": "application/json" } }));
+  it("scoped true says None you can see; scoped false says no match", async () => {
+    for (const [scoped, line] of [[true, "None you can see."], [false, "No deliverable matches."]] as const) {
+      served(scoped);
+      const list = await listDeliverables();
+      expect(list.scoped).toBe(scoped);
+      expect(textOf(html(createElement(DeliverablesListView, { list })))).toBe(line);
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -1,4 +1,4 @@
-import { api, errorText, type Schemas } from "./client";
+import { api, errorText, withheldOf, type Schemas } from "./client";
 import { DoorError, type AttentionItem } from "./l5";
 
 /**
@@ -618,7 +618,10 @@ export interface SignedDecision {
   aborted: boolean;
   by: string;
   at: string;
+  /** The approver's note, or "" (also when the reader may not see it: then `withheld` says why). */
   note: string;
+  /** The service's note when it withheld the decision's note from this reader (`{"withheld": "needs replay.read"}`), else null. */
+  withheld: string | null;
   shape: string;
   /** resume, timeout, an external link, or `journal` for one read back from an older record. */
   via: string;
@@ -715,7 +718,8 @@ export function signedDecisionOf(v: unknown): SignedDecision {
     aborted: o.aborted === true,
     by: str(o.by),
     at: str(o.at),
-    note: str(o.note),
+    note: typeof o.note === "string" ? o.note : "",
+    withheld: withheldOf(o.note),
     shape: str(o.shape),
     via: str(o.via),
     chained: o.chained === true,

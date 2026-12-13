@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Mono } from "../ui";
+import { Button, Mono, useGate } from "../ui";
 import { Field, Input } from "../forms";
 import { Pick, PickMany } from "../select";
 import { ConfirmModal, DrillModal } from "../drill";
@@ -113,6 +113,18 @@ export function PendingFact({ grant: g }: { grant: Grant }) {
   return <Fact k="Inbox request">{g.requestId ? <Mono className="text-[11px]">{g.requestId}</Mono> : "not named by the service"}</Fact>;
 }
 
+/** Why a grant is flagged, in one line: the directory sync flags the grants of a person who moved or left in Entra. */
+export const FLAG_LINE = "Its holder moved or left in Entra: review whether it still fits.";
+export function FlagFact() {
+  return (
+    <Fact k="Flagged">
+      <span className="text-warn" data-flag-line>
+        {FLAG_LINE}
+      </span>
+    </Fact>
+  );
+}
+
 export function PendingLine() {
   return (
     <p className="text-[12px] text-dim" data-pending>
@@ -123,6 +135,11 @@ export function PendingLine() {
 
 export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Grant; now: number; onClose: () => void; onChanged: (text: string) => void }) {
   const users = useUsers();
+  /**
+   * The dates and Revoke change the grant: without `iam` the dialog is the record alone (its Expires and Review due are facts
+   * above) with the read-only line, never fields beside a Save the reader cannot press (QJ-F12, W3-access-ui-17).
+   */
+  const gate = useGate("iam");
   const [expires, setExpires] = useState(g.expiresAt?.slice(0, 10) ?? "");
   const [review, setReview] = useState(g.reviewDueAt?.slice(0, 10) ?? "");
   const [busy, setBusy] = useState("");
@@ -164,6 +181,7 @@ export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Gran
           </Fact>
           {pending && <PendingFact grant={g} />}
           <BreakGlassFact grant={g} />
+          {g.reviewFlag && <FlagFact />}
           <Fact k="Scopes">
             <ScopeChips grant={g} />
           </Fact>
@@ -179,7 +197,12 @@ export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Gran
           </Fact>
         </div>
         {pending && <PendingLine />}
-        {!ended && !pending && (
+        {!ended && !pending && gate.off && (
+          <span className="text-[11.5px] text-faint" data-read-only>
+            {gate.why}
+          </span>
+        )}
+        {!ended && !pending && !gate.off && (
           <div className="flex flex-col gap-3 rounded-md border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               {!isEnvSeedGrant(g.ticket) && (
@@ -191,6 +214,7 @@ export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Gran
                 <DateInput label="Review by" value={review} onChange={setReview} />
               </Field>
             </div>
+
             <span className="flex flex-wrap justify-end gap-2">
               {isEnvSeedGrant(g.ticket) ? (
                 <span className="self-center text-[11.5px] text-faint" data-env-seed>

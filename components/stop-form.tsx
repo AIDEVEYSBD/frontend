@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Field, Textarea } from "./forms";
 import { api, errorText, type RunRow } from "@/lib/api/client";
-import { auditLine, fleet, FLEET_ACTIONS, getFleet, stoppable, type FleetAction, type FleetResult, type LockdownState, type PauseInfo } from "@/lib/api/l5";
+import { auditLine, FLEET_ACTIONS, getFleet, stoppable, type FleetAction, type FleetResult, type LockdownState, type PauseInfo } from "@/lib/api/l5";
 import { FLEET_LINE, LOCKDOWN_HOLDS } from "./operate";
 import type { Owner } from "@/lib/api/pending";
 import { useDoorBuilt } from "@/lib/use-doors";
@@ -13,6 +13,9 @@ import { DrillModal } from "./drill";
 import { postLockdown } from "./operate";
 import type { SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
+import { StopAnswerView, runsWith, stopAnswerOf, type StopAnswer } from "./security/stop-outcomes";
+import { ApiError, sendJson } from "@/lib/api/shell";
+import { fleetStateOf, lockdownOf } from "@/lib/api/l5";
 
 /**
  * One form for stopping things.
@@ -34,18 +37,56 @@ import { SentForApprovalLine } from "./security/sent-for-approval";
  * which the door gives to configure, as it does switching it on).
  */
 
-export type StopScope = "all" | "agents" | "lockdown" | "pause" | "drain" | "resume" | "unlock";
+/** `killswitch`: lock down and stop every run in one request (`POST /api/lockdown {on: true, kill: true}`), sent again after a partial answer or over a standing lockdown. */
+export type StopScope = "all" | "agents" | "lockdown" | "killswitch" | "pause" | "drain" | "resume" | "unlock";
 
 /** The fleet action a choice sends; null for the two that are not fleet actions on agents. */
 const FLEET_OF: Partial<Record<StopScope, FleetAction>> = { agents: "kill", pause: "pause", drain: "drain", resume: "resume" };
 /** Choices whose runs in flight are stopped, and choices that leave them to finish. */
-const STOPS_RUNS: StopScope[] = ["all", "agents", "pause"];
-const READS_RUNS: StopScope[] = ["all", "agents", "pause", "lockdown", "drain"];
+const STOPS_RUNS: StopScope[] = ["all", "agents", "pause", "killswitch"];
+const READS_RUNS: StopScope[] = ["all", "agents", "pause", "lockdown", "killswitch", "drain"];
 
 export type StopOutcome =
-  | { scope: "all"; killed: string[]; already: string[]; by: string; at: string; reason: string }
-  | { scope: "agents"; result: FleetResult }
-  | { scope: "lockdown"; state: LockdownState; sent?: SentForApproval | null };
+  | { scope: "all"; killed: string[]; already: string[]; by: string; at: string; reason: string; answer?: StopAnswer | null }
+  | { scope: "agents"; result: FleetResult; answer?: StopAnswer | null }
+  | { scope: "lockdown"; state: LockdownState; sent?: SentForApproval | null; answer?: StopAnswer | null };
+
+/** A `POST /api/fleet` answer (200, or a partial 503's body) as the form shows it. */
+export function fleetResultOf(action: FleetAction, agents: string[], reason: string, body: unknown): FleetResult {
+  const o = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const id = o.audit_id;
+  return {
+    action,
+    agents: strs(o.agents).length ? strs(o.agents) : agents,
+    reason: typeof o.reason === "string" && o.reason ? o.reason : reason,
+    by: typeof o.by === "string" ? o.by : "",
+    at: typeof o.at === "string" ? o.at : "",
+    killed: strs(o.killed),
+    already: strs(o.already),
+    paused: fleetStateOf({ paused: o.paused }).paused,
+    audit_id: typeof id === "number" && Number.isFinite(id) ? id : null,
+  };
+}
+
+/**
+ * Whether a kill switch's 503 is a partial stop, in the shape the service sends one (I2 `api/routes/lockdown.py`: the stop's
+ * outcome with the lockdown state, `on: true`, added): the body says what the stop reached (outcomes or run lists) AND that the
+ * lockdown is on. Any other 503 (`service_busy` when a bounded wait ran out, a draining replica, a front proxy, a body with
+ * outcomes but no lockdown state or `on: false`) may have locked nothing down, so it is a refusal and never reads as
+ * "locked down" or "lifted".
+ */
+export function killSwitchPartial(body: unknown): boolean {
+  return !!body && typeof body === "object" && (body as { on?: unknown }).on === true && stopAnswerOf(503, body) !== null;
+}
+
+/** A kill switch's answer (a 200, or a 503 that `killSwitchPartial` accepted) as the form shows it. */
+export function killSwitchOutcome(status: number, body: unknown, standing: LockdownState | null, reason: string): StopOutcome {
+  const answer = stopAnswerOf(status, body);
+  const on = !!body && typeof body === "object" && typeof (body as { on?: unknown }).on === "boolean";
+  const state = on ? lockdownOf(body) : { ...(standing ?? { reason, by: "", at: null, controls: [], audit_id: null }), on: true };
+  return { scope: "lockdown", state, answer };
+}
 
 /** The one-line notice a page shows behind the form once the door has answered. */
 export function stopNotice(o: StopOutcome): string {
@@ -159,13 +200,15 @@ export function StopForm({
     all: built.all === false ? notBuiltLine("/api/runs/kill-all") : "",
     agents: fleetOff || unticked,
     lockdown: lockOff || (lockdown === null ? "The lockdown state has not been read yet." : lockdown.on ? "The estate is already locked down." : ""),
+    // The kill switch may be sent over a standing lockdown: it stops what is still in flight.
+    killswitch: lockOff,
     pause: fleetOff || unticked,
     drain: fleetOff || unticked,
     resume: fleetOff || unticked,
     unlock: lockOff || (lockdown === null ? "The lockdown state has not been read yet." : lockdown.on ? "" : "The estate is not locked down."),
   };
   const action = FLEET_OF[scope] ?? null;
-  const locks = scope === "lockdown" || scope === "unlock";
+  const locks = scope === "lockdown" || scope === "unlock" || scope === "killswitch";
   const agentList = agents.map((id) => labels[id] ?? id).join(", ");
 
   /* The ledger, read now: every run in flight, whoever drives it. */
@@ -230,18 +273,46 @@ export function StopForm({
       let o: StopOutcome;
       if (scope === "all") {
         const { data, error, response } = await api.POST("/api/runs/kill-all", { body: { reason: text } });
-        if (!data) throw new Error(errorText(error, response));
-        const already = (data as { already?: unknown }).already;
+        // A partial stop is a 503 that carries each run's outcome and the audit id: shown, with Send again.
+        const partial = !data && response?.status === 503 ? stopAnswerOf(503, error) : null;
+        if (!data && !partial) throw new Error(errorText(error, response));
+        const body = (data ?? error) as { killed?: unknown; already?: unknown; kill?: { by?: string; at?: string; reason?: string } };
+        const answer = partial ?? stopAnswerOf(200, data);
+        const listOf = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
         o = {
           scope: "all",
-          killed: Array.isArray(data.killed) ? data.killed : [],
-          already: Array.isArray(already) ? already.filter((x): x is string => typeof x === "string") : [],
-          by: data.kill?.by ?? "",
-          at: data.kill?.at ?? "",
-          reason: data.kill?.reason ?? text,
+          killed: answer ? runsWith(answer, "killed") : listOf(body.killed),
+          already: answer ? runsWith(answer, "already") : listOf(body.already),
+          by: body.kill?.by ?? "",
+          at: body.kill?.at ?? "",
+          reason: body.kill?.reason ?? text,
+          answer,
         };
       } else if (action) {
-        o = { scope: "agents", result: await fleet(action, agents, text) };
+        // POST /api/fleet read through shell's data layer, so each run's outcome is read on a 200 as on a partial 503.
+        let body: unknown;
+        let status = 200;
+        try {
+          body = await sendJson("POST", "/api/fleet", { action, agents, reason: text }, { read: (b) => b });
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.status !== 503 || !stopAnswerOf(503, e.body)) throw e;
+          body = e.body;
+          status = 503;
+        }
+        o = { scope: "agents", result: fleetResultOf(action, agents, text, body), answer: stopAnswerOf(status, body) };
+      } else if (scope === "killswitch") {
+        // The kill switch: lock down and stop every run, one request (api/reliability.md §7.4). Sent again after a partial
+        // answer or over a standing lockdown it answers 200 or 503, never 409.
+        let body: unknown;
+        let status = 200;
+        try {
+          body = await sendJson("POST", "/api/lockdown", { on: true, kill: true, reason: text }, { read: (b) => b });
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.status !== 503 || !killSwitchPartial(e.body)) throw e;
+          body = e.body;
+          status = 503;
+        }
+        o = killSwitchOutcome(status, body, lockdown, text);
       } else {
         // Lifting may answer 202 (second_person_admin on): nothing was lifted, the lockdown stands and the request is shown.
         const out = await postLockdown(scope === "lockdown", text);
@@ -265,6 +336,7 @@ export function StopForm({
     },
     { id: "agents", title: "The selected agents' runs", line: agents.length ? `${agentList}. ${FLEET_LINE.kill}` : FLEET_LINE.kill },
     { id: "lockdown", title: "Lock the estate down", line: LOCKDOWN_HOLDS },
+    { id: "killswitch", title: "Kill switch: lock down and stop every run", line: "One request: the lockdown, and every run in flight stopped. Send it again to stop what a partial answer left." },
     { id: "pause", title: "Pause the selected agents", line: FLEET_LINE.pause },
     { id: "drain", title: "Drain the selected agents", line: FLEET_LINE.drain },
     { id: "resume", title: "Resume the selected agents", line: "Lifts a pause or a drain: their runs start again." },
@@ -275,13 +347,14 @@ export function StopForm({
     all: "Stop every run",
     agents: `Stop ${agents.length === 1 ? "this agent's" : "these agents'"} runs`,
     lockdown: "Lock down",
+    killswitch: "Lock down and stop every run",
     pause: `Pause ${these}`,
     drain: `Drain ${these}`,
     resume: `Resume ${these}`,
     unlock: "Lift lockdown",
   };
   /** What a refusal is called, per choice. */
-  const refused: Record<StopScope, string> = { all: "Stop refused", agents: "Stop refused", lockdown: "Lockdown refused", pause: "Pause refused", drain: "Drain refused", resume: "Resume refused", unlock: "Lifting the lockdown refused" };
+  const refused: Record<StopScope, string> = { all: "Stop refused", agents: "Stop refused", lockdown: "Lockdown refused", killswitch: "Kill switch refused", pause: "Pause refused", drain: "Drain refused", resume: "Resume refused", unlock: "Lifting the lockdown refused" };
   /** Letting work go again is not a stop: its confirm is the ink button, the rest stay red. */
   const releases = scope === "resume" || scope === "unlock";
   const permission = locks ? "configure" : "run";
@@ -289,7 +362,8 @@ export function StopForm({
   const reached = outcome ? (outcome.scope === "all" ? outcome.killed : outcome.scope === "agents" ? outcome.result.killed : []) : [];
   /** Runs an earlier stop request is already stopping, which this one did not ask again. */
   const alreadyStopping = outcome ? (outcome.scope === "all" ? outcome.already : outcome.scope === "agents" ? outcome.result.already : []) : [];
-  const notReached = listed && outcome && outcome.scope !== "lockdown" ? listed.filter((id) => !reached.includes(id) && !alreadyStopping.includes(id)) : [];
+  // With the service's outcomes, who was not reached is what it says; the list shown at review is only a fallback for an older service.
+  const notReached = listed && outcome && outcome.scope !== "lockdown" && !outcome.answer ? listed.filter((id) => !reached.includes(id) && !alreadyStopping.includes(id)) : [];
   const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.sent ? "Sent for approval" : outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : "Stopped";
 
   return (
@@ -454,6 +528,7 @@ export function StopForm({
 
           {step === "done" && outcome && (
             <>
+              {outcome.answer && <StopAnswerView answer={outcome.answer} busy={busy} runHref={runHref} onSendAgain={() => void confirm()} />}
               {outcome.scope === "lockdown" && outcome.sent ? (
                 <SentForApprovalLine sent={outcome.sent} what="Lifting the lockdown" />
               ) : outcome.scope === "lockdown" ? (

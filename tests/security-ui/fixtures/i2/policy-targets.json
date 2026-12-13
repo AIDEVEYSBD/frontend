@@ -1,0 +1,534 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/policy/targets",
+ "status": 200,
+ "body": {
+  "targets": [
+   {
+    "kind": "rate_limits",
+    "what": "How many runs and sub-runs one agent, and one run tree, may start in a minute. 0 turns a limit off.",
+    "ids": "estate",
+    "fields": [
+     "run_starts_per_minute",
+     "sub_runs_per_minute",
+     "tree_per_minute"
+    ],
+    "labels": {
+     "run_starts_per_minute": "runs one agent may start per minute",
+     "sub_runs_per_minute": "sub-runs one agent may start per minute",
+     "tree_per_minute": "runs one run tree may start per minute"
+    },
+    "types": {
+     "run_starts_per_minute": {
+      "kind": "whole",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "sub_runs_per_minute": {
+      "kind": "whole",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "tree_per_minute": {
+      "kind": "whole",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     }
+    },
+    "replaces": "the settings RATE_*",
+    "enforced": "read before every start (control/rates.py); a refused start answers 429",
+    "settings": {
+     "run_starts_per_minute": "RATE_RUN_STARTS_PER_MINUTE",
+     "sub_runs_per_minute": "RATE_SUB_RUNS_PER_MINUTE",
+     "tree_per_minute": "RATE_TREE_PER_MINUTE"
+    },
+    "current": {
+     "run_starts_per_minute": 30,
+     "sub_runs_per_minute": 60,
+     "tree_per_minute": 120
+    },
+    "set_by_change": {},
+    "by_id": {}
+   },
+   {
+    "kind": "breakers",
+    "what": "When a breaker cuts off a tool that acts outside, and for how long. 0 turns a rule off; a cooldown of 0 turns breakers off.",
+    "ids": "estate",
+    "fields": [
+     "failures",
+     "calls",
+     "window_s",
+     "cooldown_s"
+    ],
+    "labels": {
+     "failures": "failures in a row that open a breaker",
+     "calls": "calls across the estate within the window above which a breaker opens",
+     "window_s": "the window the calls rule counts over, in seconds",
+     "cooldown_s": "how long a breaker stays open, in seconds"
+    },
+    "types": {
+     "failures": {
+      "kind": "whole",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "calls": {
+      "kind": "whole",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "window_s": {
+      "kind": "number",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "cooldown_s": {
+      "kind": "number",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     }
+    },
+    "replaces": "the settings BREAKER_*",
+    "enforced": "read on every outcome of a call of a tool that acts outside (control/breakers.py)",
+    "settings": {
+     "failures": "BREAKER_FAILURES",
+     "calls": "BREAKER_CALLS",
+     "window_s": "BREAKER_WINDOW_SECONDS",
+     "cooldown_s": "BREAKER_COOLDOWN_SECONDS"
+    },
+    "current": {
+     "failures": 5,
+     "calls": 0,
+     "window_s": 60,
+     "cooldown_s": 300
+    },
+    "set_by_change": {},
+    "by_id": {}
+   },
+   {
+    "kind": "guardian",
+    "what": "The limits the guardian holds runs in flight to, and what it does when a run passes one: hold the run's next call at or above write for a person, stop the run, or only raise it for a person. An empty limit is off; with no limit set the guardian does nothing.",
+    "ids": "estate",
+    "fields": [
+     "tool_calls_per_run",
+     "cost_per_run_usd",
+     "refusals_per_run",
+     "on_tool_calls",
+     "on_cost",
+     "on_refusals",
+     "agents"
+    ],
+    "labels": {
+     "tool_calls_per_run": "tool calls one run may make",
+     "cost_per_run_usd": "what one run may cost, in US dollars",
+     "refusals_per_run": "refused calls one run may have",
+     "on_tool_calls": "past the tool calls limit",
+     "on_cost": "past the cost limit",
+     "on_refusals": "past the refusals limit",
+     "agents": "the agents it watches"
+    },
+    "types": {
+     "tool_calls_per_run": {
+      "kind": "whole",
+      "nullable": true,
+      "low": 1,
+      "hint": ""
+     },
+     "cost_per_run_usd": {
+      "kind": "number",
+      "nullable": true,
+      "low": 0,
+      "hint": ""
+     },
+     "refusals_per_run": {
+      "kind": "whole",
+      "nullable": true,
+      "low": 1,
+      "hint": ""
+     },
+     "on_tool_calls": {
+      "kind": "act",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "on_cost": {
+      "kind": "act",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "on_refusals": {
+      "kind": "act",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "agents": {
+      "kind": "agents",
+      "nullable": false,
+      "low": 0,
+      "hint": "agent ids; * for every agent"
+     }
+    },
+    "replaces": "PUT /api/guardian (answers 409 now)",
+    "enforced": "watched about every ten seconds by every worker process's clock (oversight/guardian.py)",
+    "settings": {},
+    "current": {
+     "tool_calls_per_run": null,
+     "cost_per_run_usd": null,
+     "refusals_per_run": null,
+     "on_tool_calls": "raise",
+     "on_cost": "raise",
+     "on_refusals": "raise",
+     "agents": "*"
+    },
+    "set_by_change": {},
+    "by_id": {}
+   },
+   {
+    "kind": "release_threshold",
+    "what": "The share of an evaluation's cases, from 0 to 1, a version must pass before it is released: the estate's, or one agent's own (an agent with none of its own takes the estate's).",
+    "ids": "estate_or_agent",
+    "fields": [
+     "threshold"
+    ],
+    "labels": {
+     "threshold": "share of cases a version must pass"
+    },
+    "types": {
+     "threshold": {
+      "kind": "share",
+      "nullable": true,
+      "low": 0,
+      "hint": "0 to 1; empty on an agent goes back to the estate's"
+     }
+    },
+    "replaces": "the setting EVAL_RELEASE_THRESHOLD",
+    "enforced": "read by the deploy condition on every deploy (quality/evals.py release_check)",
+    "settings": {
+     "threshold": "EVAL_RELEASE_THRESHOLD"
+    },
+    "current": {
+     "threshold": 0.8
+    },
+    "set_by_change": {},
+    "by_id": {}
+   },
+   {
+    "kind": "attached",
+    "what": "An approved attached agent's policy: the tools it is granted and the argument values each may take, the gates its tool calls wait at, the most sensitive data class its model calls carry, its routing, its limits, its screening profile and mode, and whether a blocked call is diagnosed. The person who attached the agent does not approve a change to it, nor does the person who proposed it. Its block changes at once (PATCH /api/attached).",
+    "ids": "attached",
+    "fields": [
+     "grants",
+     "scope",
+     "gates",
+     "gate_at",
+     "data_class",
+     "model",
+     "models",
+     "fallbacks",
+     "limits",
+     "screening",
+     "injection",
+     "diagnose_blocks",
+     "screening_off",
+     "screening_mode",
+     "screening_modes",
+     "review_before_sinks",
+     "argument_limits",
+     "mass_action",
+     "handoff",
+     "on_behalf"
+    ],
+    "labels": {
+     "grants": "tools granted",
+     "scope": "argument values each granted tool may be called with",
+     "gates": "gate rules",
+     "gate_at": "one gate a platform admin answers, at or above this risk",
+     "data_class": "the most sensitive data class its model calls carry",
+     "model": "the model a call asking for auto goes to",
+     "models": "the models and tiers it may name",
+     "fallbacks": "fallbacks, tried in order",
+     "limits": "limits",
+     "screening": "the screener's blocks it flags instead",
+     "injection": "what a prompt-injection verdict does",
+     "diagnose_blocks": "ask Gemini's native API why a blocked call was blocked",
+     "screening_off": "no screener is asked for this agent",
+     "screening_mode": "whether a screener's verdict blocks or is only recorded",
+     "screening_modes": "the screening mode of each control family",
+     "review_before_sinks": "a person reviews output before it reaches a sink",
+     "argument_limits": "argument limits",
+     "mass_action": "mass action",
+     "handoff": "handoff",
+     "on_behalf": "on behalf"
+    },
+    "types": {
+     "grants": {
+      "kind": "list",
+      "nullable": false,
+      "low": 0,
+      "hint": "tool names, as GET /api/attached/registry lists them"
+     },
+     "scope": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "gates": {
+      "kind": "rules",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "gate_at": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": "read, write, risky or destructive; empty for no gate; it replaces the gate rules"
+     },
+     "data_class": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "model": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": "a model offered, a tier, or empty for the deployment's default"
+     },
+     "models": {
+      "kind": "list",
+      "nullable": false,
+      "low": 0,
+      "hint": "empty: any model offered"
+     },
+     "fallbacks": {
+      "kind": "list",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "limits": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": "requests_per_minute, tokens_per_day, cost_per_day_usd"
+     },
+     "screening": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": "control to \"flag\", as GET /api/attached/screening-controls lists them; child safety is never softened"
+     },
+     "injection": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": "block or flag; flag softens the screener's prompt-injection verdicts on prompts and tool results"
+     },
+     "diagnose_blocks": {
+      "kind": "bool",
+      "nullable": false,
+      "low": 0,
+      "hint": "true or false; a Google model's refusal on Vertex AI is asked again for the reason, which costs a second call"
+     },
+     "screening_off": {
+      "kind": "bool",
+      "nullable": false,
+      "low": 0,
+      "hint": "true or false; every call records that screening was off"
+     },
+     "screening_mode": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": "enforce or monitor; monitor never stops detection, logging or alerting"
+     },
+     "screening_modes": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": "family to enforce or monitor; child safety is always enforced"
+     },
+     "review_before_sinks": {
+      "kind": "bool",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "argument_limits": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "mass_action": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "handoff": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "on_behalf": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     }
+    },
+    "replaces": "PATCH /api/attached for these fields once the agent is approved (answers 409, control policy_change)",
+    "enforced": "read on the agent's next call by the gateway (routing, data class, limits, screening) and the broker (grants); a run opened after the change carries its grants, scope and gates in its definition, and a run already open keeps those its definition was written with (attached/register.py)",
+    "settings": {},
+    "current": null,
+    "set_by_change": null,
+    "by_id": {
+     "desk-agent": {
+      "grants": [
+       "finding.record"
+      ],
+      "scope": {},
+      "gates": [
+       {
+        "approvers": [
+         "platform_admin"
+        ],
+        "timeout_s": 86400.0,
+        "on_timeout": "escalate",
+        "at_or_above": "risky"
+       }
+      ],
+      "data_class": "internal",
+      "model": "stand-chat",
+      "models": [],
+      "fallbacks": [],
+      "limits": {},
+      "injection": "block",
+      "gate_at": "risky",
+      "screening": {},
+      "diagnose_blocks": false,
+      "screening_off": false,
+      "screening_mode": null
+     }
+    }
+   },
+   {
+    "kind": "application",
+    "what": "An approved application's policy: the models it may call, its knowledge stores, data class, rate, budget, system prompt, answers and screening mode. The approved policy keeps serving until a second person approves the change; neither the person who registered it nor the proposer approves it.",
+    "ids": "application",
+    "fields": [
+     "models",
+     "knowledge_stores",
+     "data_class",
+     "rate_per_minute",
+     "budget",
+     "system_prompt",
+     "answers",
+     "screening_mode",
+     "screening_modes"
+    ],
+    "labels": {
+     "models": "the models it may call; the first is the one chat uses",
+     "knowledge_stores": "the knowledge stores it may search (retrieval applications)",
+     "data_class": "the most sensitive data class its calls carry",
+     "rate_per_minute": "calls it may make per minute",
+     "budget": "what it may spend in a period",
+     "system_prompt": "the chatbot's system prompt",
+     "answers": "how it answers",
+     "screening_mode": "whether a screener's verdict blocks or is only recorded",
+     "screening_modes": "the screening mode of each control family"
+    },
+    "types": {
+     "models": {
+      "kind": "list",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "knowledge_stores": {
+      "kind": "list",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "data_class": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "rate_per_minute": {
+      "kind": "whole",
+      "nullable": true,
+      "low": 0,
+      "hint": ""
+     },
+     "budget": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": "amount_usd and period (day, week, month)"
+     },
+     "system_prompt": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": ""
+     },
+     "answers": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": "text or blocks"
+     },
+     "screening_mode": {
+      "kind": "text",
+      "nullable": false,
+      "low": 0,
+      "hint": "enforce or monitor"
+     },
+     "screening_modes": {
+      "kind": "object",
+      "nullable": false,
+      "low": 0,
+      "hint": "family to enforce or monitor"
+     }
+    },
+    "replaces": "PATCH /api/applications for these fields once the application is approved (answers 409, control policy_change)",
+    "enforced": "read on the application's next call by its gateway (applications/register.py)",
+    "settings": {},
+    "current": null,
+    "set_by_change": null,
+    "by_id": null
+   }
+  ],
+  "door": "POST /api/policy/changes",
+  "not_built": [
+   {
+    "kind": "peer",
+    "what": "a peer's data classes",
+    "why": "a peer's data classes are set when it is registered and approved by a second person (/api/peers); changing them through a reviewed change is not built"
+   },
+   {
+    "kind": "retention",
+    "what": "how long each kind of record is kept",
+    "why": "retention periods come from the RETENTION_DAYS setting (assurance/retention.py); changing one through a reviewed change is not built"
+   }
+  ]
+ }
+}

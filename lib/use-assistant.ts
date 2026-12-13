@@ -129,9 +129,12 @@ export interface PastExchange {
   reason: string;
 }
 
-/** The history answer, read defensively: `{exchanges: [...]}`; a row without a question is left out, never invented. */
+/**
+ * The history answer, read defensively: `{items: [...], count, own: true}` (api/pipeline.md, the service's
+ * `GET /api/assistant/history`); a row without a question is left out, never invented.
+ */
 export function historyOf(body: unknown): PastExchange[] {
-  const rows = body && typeof body === "object" && Array.isArray((body as { exchanges?: unknown }).exchanges) ? (body as { exchanges: unknown[] }).exchanges : null;
+  const rows = body && typeof body === "object" && Array.isArray((body as { items?: unknown }).items) ? (body as { items: unknown[] }).items : null;
   if (!rows) throw new Error(`GET ${HISTORY_PATH} answered without a list of exchanges`);
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   return rows.flatMap((r): PastExchange[] => {

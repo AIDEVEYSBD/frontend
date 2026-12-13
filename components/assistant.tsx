@@ -376,8 +376,9 @@ function AssistantPanel({
   const { session: me } = useSession();
   const expanded = size === "expanded" && !docked;
   const { turns, busy, cannot } = chat;
-  // The person's earlier exchanges: read when the panel first opens (it mounts on first open), never on a page load.
-  const history = useAssistantHistory();
+  // The person's earlier exchanges: read when the panel first opens (it mounts on first open), never on a page load,
+  // and again when an exchange ends, so the one just asked is listed (W3-shell-V1-11).
+  const history = useAssistantHistory(busy);
 
   useEffect(() => {
     if (open) setTimeout(() => input.current?.focus(), 50);

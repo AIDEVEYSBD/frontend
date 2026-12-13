@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { ControlHeader, PostureBody, QueuePanel, triggerQueueReader, type Posture } from "@/components/control";
@@ -5,7 +7,19 @@ import { GuardianHeader } from "@/components/guardian";
 import { LockdownSwitch, postLockdown } from "@/components/operate";
 import { FactChecks, factCountLine, factVerdict } from "@/components/control-ref";
 import { fmtUsd } from "@/components/finops";
-import { answer, html, stubFetch, textOf } from "./harness";
+import { answer, buttonsOf, html, stubFetch, textOf } from "./harness";
+
+// The typed client (openapi-fetch) takes the Request class when lib/api/client.ts loads, and node refuses a relative address
+// without a page origin: resolve relative addresses against the harness's CONSOLE_ORIGIN before any import runs.
+vi.hoisted(() => {
+  const Base = globalThis.Request;
+  globalThis.Request = class extends Base {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === "string" && input.startsWith("/") ? new URL(input, "http://console.test") : input, init);
+    }
+  } as typeof Request;
+});
+
 
 /** The pages this team inherited: Control, Run limits, the control reference, Costs. */
 
@@ -137,10 +151,38 @@ describe("the trigger queue", () => {
     expect(textOf(out)).toBe("The trigger queue: not available on this service yet GET /api/queue answers 501");
   });
 
+  // W3-security-ui-V1-04: the I2 service answers 501 for /api/queue (a contract not-built door, above). A service that does not
+  // route it at all answers 404 "this service has no address" (its 404 handler, agentfactory/api/app.py), as once the native doors
+  // are unmounted (I-05). That answer, a 405 "does not take GET" and a router's bare 404/405 are "not served" (RW-78): one
+  // not-available line and no further poll.
+  for (const [status, body, door] of [
+    [404, { error: "this service has no address /api/queue" }, "GET /api/queue answers 404"],
+    [405, { error: "/api/queue does not take GET" }, "GET /api/queue answers 405"],
+    [404, { detail: "Not Found" }, "GET /api/queue answers 404"],
+    [405, { detail: "Method Not Allowed" }, "GET /api/queue answers 405"],
+  ] as const) {
+    it(`a ${status} ${JSON.stringify(body)} from /api/queue is not served: one not-available line and no further poll`, async () => {
+      const asked = stubFetch(() => answer(status, body));
+      const read = triggerQueueReader();
+      expect(await read()).toEqual({ state: "unavailable", door });
+      expect(await read()).toEqual({ state: "skipped" });
+      expect(asked.map((a) => a.url)).toEqual(["/api/queue"]);
+    });
+  }
+
+  it("a 404 that names a missing record is a failure, asked again on the next refresh", async () => {
+    const asked = stubFetch(() => answer(404, { error: "no queue q1" }));
+    const read = triggerQueueReader();
+    expect(await read()).toMatchObject({ state: "error", message: expect.stringMatching(/^no queue q1 \(404/) });
+    await read();
+    expect(asked).toHaveLength(2);
+  });
+
   it("a plain failure is said with its door and asked again on the next refresh", async () => {
     const asked = stubFetch(() => answer(500, { error: "the queue table could not be read" }));
     const read = triggerQueueReader();
-    expect(await read()).toEqual({ state: "error", message: "the queue table could not be read (500 from GET /api/queue)" });
+    // The service's sentence and its status, through lib/api/l2.ts readQueue (a browser's answer also names the address).
+    expect(await read()).toMatchObject({ state: "error", message: expect.stringMatching(/^the queue table could not be read \(500/) });
     await read();
     expect(asked).toHaveLength(2);
   });
@@ -151,9 +193,10 @@ describe("the policy page opener", () => {
     const { PolicyView } = await import("@/components/policy");
     me.permissions = ["view"];
     const out = html(createElement(PolicyView));
-    const button = out.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Propose a change<\/button>/)?.[0] ?? "";
-    expect(button).toContain("disabled=\"\"");
-    expect(button).toContain("Needs the &quot;configure&quot; permission");
+    const opener = buttonsOf(out).filter((b) => b.text === "Propose a change");
+    expect(opener).toHaveLength(1);
+    expect(opener[0].off).toBe(true);
+    expect(opener[0].reason).toContain('Needs the "configure" permission');
   });
 });
 
@@ -181,5 +224,31 @@ describe("a lockdown answer that states nothing (W-security-ui-V1-03)", () => {
   it("a 2xx with neither a change nor `on` is not read as the value asked: it fails, saying the state is not known", async () => {
     stubFetch(() => answer(200, { reason: "incident closed" }));
     await expect(postLockdown(false, "incident closed")).rejects.toThrow(/without the lockdown's state or a request/);
+  });
+});
+
+describe("no control over an unserved door on /control (W3-security-ui-A-04, QS-19)", () => {
+  it("no security-ui file names an address QS-19 lists as unserved (the scanner's own pattern, comment lines left out)", () => {
+    const root = join(__dirname, "..", "..");
+    const QS19 = new Set(["/api/authz/explain", "/api/queue", "/api/queue/jobs", "/api/registers", "/api/roster"]);
+    const API = /["'`](\/api\/[A-Za-z0-9_./{}$\-]*)/g;
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : /\.tsx?$/.test(n) ? [join(d, n)] : []));
+    const files = ["components/control.tsx", "components/run-limits.tsx", "components/guardian.tsx", "components/finops.tsx", "components/policy.tsx", "components/stop-form.tsx", "components/operate.tsx", "lib/api/security-ui.ts"]
+      .map((f) => join(root, f))
+      .concat(walk(join(root, "components", "security")));
+    const hits: string[] = [];
+    for (const f of files) {
+      const code = readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+      for (const m of code.matchAll(API)) {
+        const address = m[1].replace(/\$\{[^}]*\}/g, "{p}").split("?")[0].replace(/\/$/, "");
+        if (QS19.has(address)) hits.push(`${f.slice(root.length + 1)}: ${address}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("the queue's Show turns off with the reason once the service says it does not serve the door", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "components", "control.tsx"), "utf8");
+    expect(src).toMatch(/onClick=\{toggleQueue\} aria-expanded=\{queueShown\} disabled=\{Boolean\(queueUnserved\) && !queueShown\} title=\{queueUnserved \? `Not built on this service: \$\{queueUnserved\}` : undefined\}/);
   });
 });

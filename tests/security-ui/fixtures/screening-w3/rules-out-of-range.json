@@ -1,0 +1,15 @@
+{
+ "recorded_from": "screening's wave 3 workspace (saros-ws/screening) on a scratch database, tests/security_ui_record",
+ "workload_rules_sha256": "9b9cae49c9b265b44dff8fa9dc31803d20d588b29d890de887deb82be1aa7cb5",
+ "request": "PUT /api/alerts/rules/workload/rule-agent-d1d5eb",
+ "sent": {
+  "injection": {
+   "threshold": 0
+  }
+ },
+ "status": 400,
+ "body": {
+  "error": "injection.threshold is a whole number of detections from 1 to 10000",
+  "field": "injection.threshold"
+ }
+}

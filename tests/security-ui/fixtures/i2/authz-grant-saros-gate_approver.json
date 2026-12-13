@@ -1,0 +1,42 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/authz/grants",
+ "status": 201,
+ "body": {
+  "id": "a89321ac-6ddb-487d-9287-1621132741f1",
+  "principal": {
+   "kind": "user",
+   "id": "fe8c25dc-12e8-4ebf-ab94-50458e3f8a15",
+   "label": "rev.iewer@example.com"
+  },
+  "app": "saros",
+  "role": "gate_approver",
+  "actions": [
+   "approve",
+   "view"
+  ],
+  "scopes": [],
+  "global": true,
+  "granted_via": "RITM0042001",
+  "granted_by": {
+   "sub": "accounts.google.com:258d8dc916db8cea2cafb",
+   "name": "Admin"
+  },
+  "granted_at": "2026-12-11T08:56:42.399Z",
+  "expires_at": null,
+  "review_due_at": null,
+  "review_flag": false,
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "revoked_at": null,
+  "revoked_by": null,
+  "revoke_reason": null,
+  "live": true,
+  "state": "live",
+  "replaces": null,
+  "version": 1,
+  "attributes": {},
+  "request_id": null,
+  "break_glass_reason": null
+ }
+}

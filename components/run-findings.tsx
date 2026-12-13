@@ -6,6 +6,8 @@ import { NotConnected, useDoor, Failure } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { FindingStatusMark, SEVERITIES, SEVERITY_META, SeverityTag, bySeverityThenRecent, count, severityMeta } from "./finding-marks";
 import type { Finding, FindingList } from "@/lib/api/pending";
+import { NONE_YOU_CAN_SEE } from "./shell/states";
+import { scopedOf } from "@/lib/api/access-ui";
 
 /**
  * The results workspace of one run (feature 2.5): the findings it reported,
@@ -55,7 +57,7 @@ export function RunFindings({ run }: { run: string }) {
       {answer?.state === "error" && <Failure className="m-3" what="This run's findings could not be read" message={answer.message} />}
       {answer?.state === "ok" && rows.length === 0 && (
         <p className="px-3 py-2.5 text-[11.5px] text-faint">
-          {notBuilt(notBuiltOf(answer.data), "producer") ? "Not built" : "No finding is recorded for this run."}
+          {notBuilt(notBuiltOf(answer.data), "producer") ? "Not built" : scopedOf(answer.data) ? NONE_YOU_CAN_SEE : "No finding is recorded for this run."}
         </p>
       )}
 

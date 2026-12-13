@@ -88,15 +88,16 @@ export const AREAS: Area[] = [
     label: "Security",
     icon: "shield",
     pages: [
-      // Ids as security-ui's SECURITY_PAGES (components/security/area.tsx) names them.
-      { id: "controls", label: "Controls", href: "/guardrails", exact: true },
+      // Order and ids as security-ui's SECURITY_PAGES (components/security/pages.ts) names them, Alerts first, so the
+      // area lands on Alerts (contracts/12 §1). Controls and Policy are not security-ui tabs and close the list.
       { id: "alerts", label: "Alerts", href: "/guardrails/alerts" },
       // Replaces "Security events" (the Explore view stays reachable and is placed here).
       { id: "detections", label: "Detections", href: "/guardrails/detections", also: ["/explore?view=security"] },
-      { id: "screening", label: "Screening modes", href: "/guardrails/screening" },
       { id: "watch", label: "Guardrail watch", href: "/guardrails/watch" },
+      { id: "screening", label: "Screening modes", href: "/guardrails/screening" },
+      { id: "controls", label: "Controls", href: "/guardrails", exact: true },
       // Deployment-wide; the per-native-agent panel at /observability/controls is placed here too.
-      { id: "enforcement", label: "In force", href: "/guardrails/in-force", also: ["/observability/controls"] },
+      { id: "inforce", label: "In force", href: "/guardrails/in-force", also: ["/observability/controls"] },
       { id: "policy", label: "Policy changes", href: "/policy" },
     ],
   },
@@ -108,6 +109,8 @@ export const AREAS: Area[] = [
       { id: "providers", label: "Providers", href: "/configuration?tab=providers" },
       { id: "models", label: "Models", href: "/configuration?tab=models" },
       { id: "costs", label: "Costs", href: "/finops" },
+      // security-ui's page; the label is the page's own heading.
+      { id: "routing", label: "Models and routing", href: "/finops/catalogue" },
       { id: "limits", label: "Run limits", href: "/guardian" },
     ],
   },
@@ -144,6 +147,10 @@ export const AREAS: Area[] = [
       { id: "reviews", label: "Reviews", href: "/access/reviews", needs: "identity" },
       { id: "decisions", label: "Decisions", href: "/access/decisions", needs: "identity" },
       { id: "machines", label: "Machine identities", href: "/access/machines", needs: "identity" },
+      // The SSO broker's setup (I3): Saros's own sign-in with Entra, the use-case apps that sign in through Saros, the directory sync.
+      { id: "signin", label: "Sign-in", href: "/iam/sign-in", needs: "identity" },
+      { id: "appsignin", label: "App sign-in", href: "/access/sign-in", needs: "identity" },
+      { id: "directory", label: "Directory", href: "/access/directory", needs: "identity" },
       // Any signed-in person: what they themselves may do.
       { id: "me", label: "My access", href: "/access/me" },
       { id: "sessions", label: "Sessions", href: "/sessions", needs: "identity" },
@@ -184,31 +191,24 @@ export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/bom", label: "Bill of materials" },
   { path: "/evals", label: "Quality" },
   { path: "/drift", label: "Quality" },
-  { path: "/datasets", label: "Data" },
+  { path: "/datasets", label: "Datasets" },
   { path: "/dependencies", label: "Resilience" },
 ];
 
-/**
- * Native agent development, which leaves the ABB console: no navigation entry points at these. The backend routers
- * behind the first four (agents.py, templates.py, canary.py, the native parts of lifecycle.py) are unmounted by the
- * integrator at I-05; until then the pages still answer for the links other pages hold to them. /builder and /design
- * already answer not found. The breadcrumb still names each, so a person who lands on one knows where they are.
- */
-export const RETIRED: { path: string; label: string; doors: string[] }[] = [
-  { path: "/agents", label: "Agents (retired)", doors: ["/api/agents", "/api/roster"] },
-  { path: "/agent", label: "Agent configuration (retired)", doors: ["/api/agents/{agent}"] },
-  { path: "/templates", label: "Templates (retired)", doors: ["/api/templates"] },
-  { path: "/lifecycle", label: "Agent versions (retired)", doors: ["/api/agents/{agent}/lifecycle", "/api/agents/{agent}/canary"] },
-  { path: "/builder", label: "Builder (retired)", doors: [] },
-  { path: "/design", label: "Design workbench (retired)", doors: [] },
-];
 
 /** Retired addresses that forward elsewhere (each keeps its query): app/<path>/page.tsx calls redirect(). */
 export const REDIRECTS: { path: string; to: string }[] = [
   { path: "/settings", to: "/configuration?tab=deployment" },
   { path: "/peers", to: "/configuration#peers" },
   { path: "/roster", to: "/agents" },
-  { path: "/workflows", to: "/agents" },
+  // Native agent development left the console in Wave 3 (CONTRACTS §8, §9.6): each address lands on the Workloads register.
+  { path: "/agents", to: "/workloads" },
+  { path: "/agent", to: "/workloads" },
+  { path: "/templates", to: "/workloads" },
+  { path: "/lifecycle", to: "/workloads" },
+  { path: "/builder", to: "/workloads" },
+  { path: "/design", to: "/workloads" },
+  { path: "/workflows", to: "/workloads" },
   { path: "/observability", to: "/explore?view=tools" },
   { path: "/observability/activity", to: "/explore?view=activity" },
   { path: "/observability/security", to: "/explore?view=security" },
@@ -281,7 +281,7 @@ export function resolve(pathname: string, search: URLSearchParams | null, hash =
     }
   }
   if (best) return { kind: "area", area: best.area, page: best.page };
-  const out = [...OUTSIDE, ...RETIRED].find((o) => under(pathname, o.path));
+  const out = OUTSIDE.find((o) => under(pathname, o.path));
   return out ? { kind: "outside", label: out.label } : { kind: "none" };
 }
 

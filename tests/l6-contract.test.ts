@@ -1140,7 +1140,7 @@ describe("POST /api/mcp", () => {
     const form = { ...l6.EMPTY_FORM, label: "Ticket desk", id: "tickets", transport: "http" as const, url: "http://127.0.0.1:65400/mcp", headers: "Authorization: Bearer ${secret:tools-token}\nX-Tenant: ${secret:tenant}" };
     expect(formProblem(form)).toBe("");
     // A literal header value is refused before sending: every header takes its value from the vault.
-    expect(formProblem({ ...form, headers: "X-Tenant: acme-tenant-value-77" })).toBe('The header "X-Tenant" must take its value from the vault, as ${secret:name}.');
+    expect(formProblem({ ...form, headers: "X-Tenant: acme-tenant-value-77" })).toBe('The header "X-Tenant" must take its value from the vault, as ${secret:name} or ${google:access:<service account>}.');
     const http = await l6.addServer(l6.addBody(form));
     expect(calls[0].body).toEqual({ label: "Ticket desk", id: "tickets", url: "http://127.0.0.1:65400/mcp", headers: { Authorization: "Bearer ${secret:tools-token}", "X-Tenant": "${secret:tenant}" } });
     // The version is the one the server reported when none was given.

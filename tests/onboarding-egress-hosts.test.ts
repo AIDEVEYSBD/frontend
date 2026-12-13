@@ -12,6 +12,7 @@ vi.mock("@/lib/use-session", async (importOriginal) => {
 
 import { EGRESS_HOSTS_PATH, egressHostsOf, hostsOf, Refused, saveEgressHosts } from "@/lib/api/onboarding";
 import { COST_LINE, EgressHostsEdit, EgressHostsView, refusalLine, unreadLine } from "@/components/onboarding/egress-hosts";
+import { buttons, controls, enabledControls } from "./onboarding/markup";
 
 interface Call {
   method: string;
@@ -42,8 +43,8 @@ const STORED = { hosts: ["api.vendor.example", "tickets.example.com"], source: "
 const SEEDED = { hosts: ["api.vendor.example"], source: "environment", set_by: null, set_at: null, seed: ["api.vendor.example"] };
 const READY = { status: "ready" as const, data: egressHostsOf(STORED), error: null };
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
-const controls = (markup: string) => [...markup.matchAll(/<(button|textarea|input)\b[^>]*>/g)].map((m) => m[0]);
-const enabled = (markup: string) => controls(markup).filter((t) => !/\sdisabled=""/.test(t));
+// A control is off when it is disabled, or aria-disabled with its reason (the shell's Button, W-shell-39; tests/onboarding/markup.ts).
+const enabled = (markup: string) => enabledControls(markup).map((c) => c.tag);
 
 describe("the allowed egress hosts (W-onboarding-11)", () => {
   it("renders the list the service holds, who changed it, and one line on cost", () => {
@@ -89,14 +90,21 @@ describe("the allowed egress hosts (W-onboarding-11)", () => {
     const panel = html(createElement(EgressHostsView, { read: READY, mayEdit: false, onEdit: () => {} }));
     expect(panel).toContain('data-host="api.vendor.example"');
     expect(enabled(panel)).toEqual([]);
+    expect(buttons(panel).map((b) => b.text)).toEqual(["Edit hosts"]);
+    expect(buttons(panel)[0].reason).toMatch(/configure/);
     const modal = html(createElement(EgressHostsEdit, { text: "api.vendor.example", onText: () => {}, error: "", busy: false, mayEdit: false, onSave: () => {} }));
     expect(enabled(modal)).toEqual([]);
+    // The field is plainly disabled; Save is off with the permission it needs as its reason.
+    const fields = controls(modal).filter((c) => c.kind === "textarea" || c.kind === "input");
+    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.every((c) => /\sdisabled=""/.test(c.tag))).toBe(true);
+    expect(buttons(modal).map((b) => [b.text, b.off])).toEqual([["Save hosts", true]]);
+    expect(buttons(modal)[0].reason).toMatch(/configure/);
   });
 
   it("has one button of its own in the edit modal, Save; dismissing is the modal's Close (W-onboarding-V1-08)", () => {
     const modal = html(createElement(EgressHostsEdit, { text: "api.vendor.example", onText: () => {}, error: "", busy: false, mayEdit: true, onSave: () => {} }));
-    const buttons = [...modal.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
-    expect(buttons).toEqual(["Save hosts"]);
+    expect(buttons(modal).map((b) => b.text)).toEqual(["Save hosts"]);
   });
 
   it("says when the service does not serve the address, and claims no list", () => {

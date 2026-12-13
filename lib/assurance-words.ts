@@ -116,19 +116,8 @@ export function packLine(p: EvidencePack): string {
 
 export const periodLine = (p: Pick<EvidencePack["pack"], "from" | "to">): string => `${when(p.from)} to ${when(p.to)}`;
 
-/** A signed decision in a line: the answer, who, and through what. */
-export function decisionLine(d: Answer): string {
-  const said = d.aborted ? "Closed at the gate" : d.approved ? "Approved" : "Refused";
-  return `${said} by ${d.by || "someone"} ${when(d.at)}${d.via && d.via !== "resume" ? ` (${d.via})` : ""}${d.note ? `: ${d.note}` : ""}`;
-}
-
-/** Where a decision was read from: the hash chain, or a stamp only the record's own copy holds. */
-export const stampLine = (d: { chained: boolean; disagrees: { field: string }[] }): string =>
-  d.disagrees.length
-    ? `The record's copy disagrees with the chain on ${d.disagrees.map((x) => x.field).join(", ")}: this is the chain's`
-    : d.chained
-      ? "Recorded on the run"
-      : "Controls stamped on the record, outside the chain";
+/** A decision in a line, and where it was read from: one wording each, lib/evidence.ts's (W3-access-ui-02, 20). */
+export { decisionLine, stampLine } from "./evidence";
 
 /** Why a pack has no firing: said plainly, since an assessor reads silence as a pass. */
 export const noFiringLine = (p: EvidencePack): string =>

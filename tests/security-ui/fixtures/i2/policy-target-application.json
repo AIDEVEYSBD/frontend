@@ -1,0 +1,24 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/policy/targets/application/app-7b73daa03373",
+ "status": 200,
+ "body": {
+  "kind": "application",
+  "id": "app-7b73daa03373",
+  "current": {
+   "models": [
+    "stand-chat",
+    "stand-spare"
+   ],
+   "knowledge_stores": [],
+   "data_class": "internal",
+   "rate_per_minute": null,
+   "budget": null,
+   "answers": "text",
+   "screening_mode": "monitor",
+   "system_prompt": ""
+  },
+  "inherits": null,
+  "set_by_change": null
+ }
+}

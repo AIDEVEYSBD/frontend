@@ -1,0 +1,11 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/sdk/runs/gated-agent-2026-12-11T08-56-47-4jlukr/gate",
+ "status": 201,
+ "body": {
+  "gate": "release",
+  "run": "gated-agent-2026-12-11T08-56-47-4jlukr",
+  "state": "suspended",
+  "deadline": "2026-12-12T08:56:47Z"
+ }
+}

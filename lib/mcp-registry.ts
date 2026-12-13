@@ -161,6 +161,18 @@ export function hitLine(h: ScreenHit): string {
 /* ═══════════════════ who may approve ═══════════════════ */
 
 /** The person at the console, as the session names them. */
+/**
+ * Whether this person may reject a tool server now (api/tools.md section 9.1b): only a waiting one (not approved, not
+ * already refused or rejected) is offered Reject; only a platform admin rejects, the registrant too. `shown` is false
+ * when Reject is not offered at all.
+ */
+export function rejectAccess(s: { status: string; rejection?: unknown }, me: Me | null): { shown: boolean; ok: boolean; reason: string } {
+  if (s.status === "approved" || s.status === "refused" || s.rejection) return { shown: false, ok: false, reason: "" };
+  if (!me) return { shown: true, ok: false, reason: "who you are is not known yet" };
+  if (!isPlatformAdmin(me.roles)) return { shown: true, ok: false, reason: "only a platform admin rejects a tool server" };
+  return { shown: true, ok: true, reason: "" };
+}
+
 export interface Me {
   name: string;
   email: string;
@@ -200,7 +212,16 @@ export interface Access {
 }
 
 /** A server row with the registry's credentials flag, which the generated schema does not carry. */
-type WithCredentials = McpServer & { credentials_waiting?: boolean; credentials?: string[] };
+type WithCredentials = McpServer & { credentials_waiting?: boolean; credentials?: string[]; google_credentials?: string[]; address_review?: boolean };
+
+/** It waits only because its address was not shown to be public (`address_review`): no credential is named. */
+const addressOnly = (s: WithCredentials): boolean => s.address_review === true && !(s.credentials ?? []).length && !(s.google_credentials ?? []).length;
+
+/** Why nothing has been sent to a waiting server, in one short line; "" when it does not wait. */
+export function waitingLine(s: WithCredentials): string {
+  if (!credentialsWaiting(s)) return "";
+  return addressOnly(s) ? "Nothing sent yet: its address was not shown to be public, so a second platform admin approves reaching it." : "Nothing sent yet: its credentials wait for a second platform admin.";
+}
 
 /** Whether nothing has been sent to the server yet because its vault credentials wait for a second person (`credentials_waiting`). */
 export const credentialsWaiting = (s: WithCredentials): boolean => s.credentials_waiting === true;
@@ -316,42 +337,34 @@ export const sameReview = (a: Reviewed, b: Reviewed): boolean => a.registration 
  * decision with both digests. With neither digest it is exactly the body sent before they existed (SAST and Pentest
  * call the same door without them).
  */
-export function boundApprovalBody(reviewed: Reviewed, decided?: ReturnType<typeof riskApprovalBody>): Record<string, unknown> | undefined {
+export function boundApprovalBody(reviewed: Reviewed, decided?: ReturnType<typeof riskApprovalBody>, changeRef = ""): Record<string, unknown> | undefined {
   const registration = reviewed.registration ? { registration_digest: reviewed.registration } : {};
-  if (!decided) return reviewed.registration ? registration : undefined;
-  return { ...decided, ...registration, ...(reviewed.pin ? { digest: reviewed.pin } : {}) };
+  // The change ticket the approval answers (api/tools.md section 9.1), sent only when given; the door keeps 200 characters.
+  const ref = changeRef.trim() ? { change_ref: changeRef.trim().slice(0, CHANGE_REF_MOST) } : {};
+  if (!decided) return reviewed.registration || ref.change_ref ? { ...registration, ...ref } : undefined;
+  return { ...decided, ...registration, ...(reviewed.pin ? { digest: reviewed.pin } : {}), ...ref };
 }
+
+/** The longest change reference the approve door keeps. */
+export const CHANGE_REF_MOST = 200;
 
 /** How many tools the decision leaves unset, which the platform counts destructive. */
 export const leftDestructive = (tools: RiskTool[], d: RiskDecision): number => tools.filter((t) => !d.risks[t.name]).length;
 
 /* ═══════════════════ the workloads granted each tool ═══════════════════ */
 
-/** The attached agents, each with the tool names its policy grants (`GET /api/attached`, `view`). Applications take no tool grants. */
-export const ATTACHED_PATH = "/api/attached";
-
 /**
- * Who is granted each tool, by the tool's full name (`<server>.<tool>`, as
- * `GET /api/attached/registry` names it): the attached agents whose policy
- * lists it. A tool no agent lists is absent, which reads as none granted.
+ * Who is granted each of a server's tools, by the tool's full name (`<server>.<tool>`), from the server's own
+ * `granted_to` on GET /api/mcp (cut to the workloads the caller may see). null when the service did not answer it,
+ * which reads as "grants not read", never as none granted.
  */
-export function grantsByTool(body: unknown): Record<string, string[]> {
-  const agents = body && typeof body === "object" && Array.isArray((body as { agents?: unknown }).agents) ? ((body as { agents: unknown[] }).agents) : [];
-  const out: Record<string, string[]> = {};
-  for (const a of agents) {
-    if (!a || typeof a !== "object") continue;
-    const r = a as { id?: unknown; grants?: unknown };
-    const id = typeof r.id === "string" ? r.id : "";
-    if (!id || !Array.isArray(r.grants)) continue;
-    for (const g of r.grants) {
-      if (typeof g !== "string" || !g) continue;
-      const who = (out[g] ??= []);
-      if (!who.includes(id)) who.push(id);
-    }
-  }
-  for (const k of Object.keys(out)) out[k].sort();
-  return out;
+export function grantsOfServer(s: { id: string; granted_to?: Record<string, string[]> | null }): Record<string, string[]> | null {
+  if (!s.granted_to) return null;
+  return Object.fromEntries(Object.entries(s.granted_to).map(([tool, ids]) => [`${s.id}.${tool}`, [...ids].sort()]));
 }
+
+/** The one line under the registry when the grants shown are cut to what this person may see. */
+export const SCOPED_LINE = "Grants show only the workloads you may see.";
 
 /** The workloads granted one pinned tool, in words: null grants mean the list was not read, so nothing is claimed. */
 export function grantedLine(serverId: string, tool: string, grants: Record<string, string[]> | null): string {
@@ -370,6 +383,7 @@ export interface HeldServer {
 
 /** Why the builder holds a server's tools back, in one line. */
 export function heldReason(s: WithCredentials): string {
+  if (credentialsWaiting(s) && addressOnly(s)) return "its address was not shown to be public; a second platform admin approves reaching it, and until then nothing has been sent to it";
   if (credentialsWaiting(s)) return "its headers name vault credentials a second platform admin has not yet approved sending to its address; nothing has been sent to it and its tool list has not been read";
   if (s.status === "pending") return s.adopted && !s.last_scan ? "adopted from before the registry and never screened; its tools appear once someone approves the pin in Configuration" : "pending approval; its tools appear once the pin is approved in Configuration";
   if (s.status === "changed") {
@@ -423,8 +437,8 @@ const ID = /^[a-z][a-z0-9_-]{0,62}$/;
  */
 export const RESERVED_IDS = ["builtin", "server", "agents", "code", "dataset", "document", "documents", "engines", "events", "finding", "notify", "peers", "records", "retrieval", "sandbox", "spec", "store", "web"];
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
-/** A vault reference inside a header value. */
-const SECRET_REF = /\$\{secret:[A-Za-z0-9_-]{1,64}\}/;
+/** A vault reference inside a header value, or a Google credential minted at call time (`${google:access|id:<service account>}`). */
+const SECRET_REF = /\$\{secret:[A-Za-z0-9_-]{1,64}\}|\$\{google:(access|id):[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com\}/;
 
 /** The name on each line, split as lib/api/l6.ts kvLines splits it; `split` false when the line has no separator. */
 function lineNames(text: string, seps: string): { name: string; split: boolean }[] {
@@ -457,6 +471,60 @@ export function formProblem(f: AddForm): string {
   if (bad) return bad.split ? `"${bad.name}" is not a header name.` : `"${bad.name}" needs a value: one Name: value per line.`;
   // Every header value takes its value from the vault: no credential, and no other literal, is stored with a registration.
   const literal = Object.entries(kvLines(f.headers, ":=")).find(([, v]) => !SECRET_REF.test(v));
-  if (literal) return `The header "${literal[0]}" must take its value from the vault, as \${secret:name}.`;
+  if (literal) return `The header "${literal[0]}" must take its value from the vault, as \${secret:name} or \${google:access:<service account>}.`;
   return "";
+}
+
+/* ═══════════════════ identity and per-entry limits (api/tools.md section 9.1) ═══════════════════ */
+
+/** How each call proves where it comes from: nothing, or a Saros-signed assertion minted per call. */
+export type ServerIdentity = "none" | "saros_assertion";
+export const IDENTITY_OPTIONS: { value: ServerIdentity; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "saros_assertion", label: "A Saros-signed assertion on each call" },
+];
+/** The largest value each limit takes (the registry's LIMITS). */
+export const LIMIT_MOST = { max_result_bytes: 8 * 1024 * 1024, calls_per_minute: 100_000 } as const;
+
+export interface ServerExtras {
+  identity: ServerIdentity;
+  /** Blank for none. */
+  maxResultBytes: string;
+  /** Blank for none. */
+  callsPerMinute: string;
+}
+export const EMPTY_EXTRAS: ServerExtras = { identity: "none", maxResultBytes: "", callsPerMinute: "" };
+
+const whole = (t: string): number | null => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null);
+
+/** The first problem with the identity and limits, in the registry's words; "" when they can be sent. */
+export function extrasProblem(x: ServerExtras): string {
+  for (const [name, text, label] of [["max_result_bytes", x.maxResultBytes, "The largest answer"], ["calls_per_minute", x.callsPerMinute, "Calls a minute"]] as const) {
+    if (!text.trim()) continue;
+    const n = whole(text);
+    if (n === null || n < 1 || n > LIMIT_MOST[name]) return `${label} is a whole number from 1 to ${LIMIT_MOST[name].toLocaleString("en-GB")}, or blank for none.`;
+  }
+  return "";
+}
+
+/** What the identity and limits add to the add body: each only when set (none and blank send nothing). */
+export function extrasBody(x: ServerExtras): { identity?: ServerIdentity; max_result_bytes?: number; calls_per_minute?: number } {
+  const bytes = whole(x.maxResultBytes);
+  const rate = whole(x.callsPerMinute);
+  return {
+    ...(x.identity !== "none" ? { identity: x.identity } : {}),
+    ...(bytes ? { max_result_bytes: bytes } : {}),
+    ...(rate ? { calls_per_minute: rate } : {}),
+  };
+}
+
+/** A server's identity and limits in one short line; "" when it has none. */
+export function extrasLine(s: { identity?: string; max_result_bytes?: number | null; calls_per_minute?: number | null }): string {
+  return [
+    s.identity === "saros_assertion" ? "each call carries a Saros-signed assertion" : "",
+    s.max_result_bytes ? `answers up to ${s.max_result_bytes.toLocaleString("en-GB")} bytes` : "",
+    s.calls_per_minute ? `${s.calls_per_minute.toLocaleString("en-GB")} calls a minute` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

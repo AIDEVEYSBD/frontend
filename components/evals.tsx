@@ -1,6 +1,7 @@
 "use client";
 import { useDoorOff } from "@/lib/use-doors";
-import { errorText, notBuiltText } from "@/lib/api/client";
+import { notBuiltText } from "@/lib/api/client";
+import { getJson, sendJson } from "@/lib/api/http";
 import { ask } from "@/lib/api/pending";
 import { Failure } from "./pending";
 
@@ -24,8 +25,8 @@ import { RateLimitNote } from "./rate-limit";
 import type { RateLimit } from "@/lib/api/l7";
 import { listAgents } from "@/lib/api/l2";
 import { editableDocument, evalRunViewOf, isEvalOver, retiredOf, retiredRefusalOf, saveAgent, startEval, type EvalCaseResult, type EvalRunView, type ModelSummary, type Retired } from "@/lib/api/l8";
-import { historyRowFromView, historyRowOf, lastComparison, liveOf, mergeHistory, mergeSetRows, rowStateText, settleOf, thresholdText, thresholdTone, thresholdWord, throttleOf, unfinishedComparison, type CompareResult, type HistoryRow, type SetRow, type UnfinishedComparison } from "@/lib/evals";
-import { getEvalSet, listEvalSets, type EvalSetDocument } from "@/lib/api/l8b";
+import { historyRowFromView, historyRowOf, lastComparison, liveOf, mergeHistory, rowStateText, settleOf, thresholdText, thresholdTone, thresholdWord, throttleOf, unfinishedComparison, type CompareResult, type HistoryRow, type SetRow, type UnfinishedComparison } from "@/lib/evals";
+import { getEvalSet, type EvalSetDocument } from "@/lib/api/l8b";
 import { retiredLine } from "@/lib/lifecycle";
 
 /**
@@ -124,10 +125,14 @@ async function readSet(id: string): Promise<FullSet> {
   } catch (e) {
     first = (e as Error).message;
   }
-  const res = await fetch(`/api/evals?id=${encodeURIComponent(id)}`);
-  const d = await res.json().catch(() => null);
-  if (res.ok && d?.set) return d.set as FullSet;
-  throw new Error(`${first}; and GET /api/evals?id=${id}: ${res.ok ? "the answer holds no set" : errorText(d, res, "GET", "/api/evals")}`);
+  let d: { set?: FullSet } | null;
+  try {
+    d = await getJson<{ set?: FullSet } | null>(`/api/evals?id=${encodeURIComponent(id)}`);
+  } catch (e) {
+    throw new Error(`${first}; and GET /api/evals?id=${id}: ${(e as Error).message}`);
+  }
+  if (d?.set) return d.set;
+  throw new Error(`${first}; and GET /api/evals?id=${id}: the answer holds no set`);
 }
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -362,6 +367,39 @@ export function NoEvaluations({ onBuild }: { onBuild: () => void }) {
   );
 }
 
+/** What /evals reads on arrival: every set with its latest score, and which agents are retired. */
+export interface EvalsPageRead {
+  sets: SetRow[];
+  retired: Record<string, Retired>;
+  /** Each read that failed, with its reason: while any is set, an empty list means "not read", never "none created". */
+  failures: { what: string; message: string }[];
+}
+
+/**
+ * The page's first load, two reads side by side (W3-approvals-ui-14): `GET /api/evals` (every set, each with its latest finished
+ * evaluation and whether it is its agent's suite: quality/evals.py `set_rows`) and `GET /api/agents` (which agents are retired).
+ * The per-agent `GET /api/agents/{id}/eval-sets` fan-out it replaced asked once per agent for the same sets.
+ */
+export async function readEvalsPage(): Promise<EvalsPageRead> {
+  const failures: EvalsPageRead["failures"] = [];
+  const [history, agents] = await Promise.all([
+    ask<{ sets?: SetRow[] }>("evals"),
+    listAgents().catch((e) => {
+      failures.push({ what: "The agents could not be read", message: (e as Error).message });
+      return [] as Awaited<ReturnType<typeof listAgents>>;
+    }),
+  ]);
+  let sets: SetRow[] = [];
+  if (history.state === "ok") sets = Array.isArray(history.data?.sets) ? history.data.sets!.map((r) => ({ ...r, source: r.source ?? "db" })) : [];
+  else failures.unshift({ what: "The benchmarks could not be read", message: history.state === "pending" ? notBuiltText(history.door.method, history.door.path) : history.message });
+  const retired: Record<string, Retired> = {};
+  for (const a of agents) {
+    const r = retiredOf(a.retired);
+    if (r) retired[a.id] = r;
+  }
+  return { sets, retired, failures };
+}
+
 export function Evals() {
   const params = useSearchParams();
   const [sets, setSets] = useState<SetRow[] | null>(null);
@@ -375,32 +413,10 @@ export function Evals() {
   /* Each read that failed, with its reason: while any is set, an empty list means "not read", never "none created". */
   const [failures, setFailures] = useState<{ what: string; message: string }[]>([]);
   const refresh = useCallback(async () => {
-    const failed: { what: string; message: string }[] = [];
-    // The latest finished score per set: the history of eval runs (GET /api/evals).
-    let consoleRows: SetRow[] = [];
-    const history = await ask<{ sets?: SetRow[] }>("evals");
-    if (history.state === "ok") consoleRows = Array.isArray(history.data?.sets) ? history.data.sets! : [];
-    else failed.push({ what: "The evaluation history could not be read", message: history.state === "pending" ? notBuiltText(history.door.method, history.door.path) : history.message });
-    // The sets themselves, as the backend's runner reads them, agent by agent.
-    let agents: Awaited<ReturnType<typeof listAgents>> = [];
-    try {
-      agents = await listAgents();
-    } catch (e) {
-      failed.push({ what: "The agents could not be read", message: (e as Error).message });
-    }
-    try {
-      setSets(mergeSetRows(await listEvalSets(agents.map((a) => a.id)), consoleRows));
-    } catch (e) {
-      setSets(consoleRows);
-      failed.push({ what: "The benchmarks could not be read", message: (e as Error).message });
-    }
-    setFailures(failed);
-    const out: Record<string, Retired> = {};
-    for (const a of agents) {
-      const r = retiredOf(a.retired);
-      if (r) out[a.id] = r;
-    }
-    setRetired(out);
+    const read = await readEvalsPage();
+    setSets(read.sets);
+    setFailures(read.failures);
+    setRetired(read.retired);
   }, []);
 
   useEffect(() => soon(refresh), [refresh]);
@@ -500,12 +516,7 @@ function SetBuilder({
   const csvRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetch("/api/agents")
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d || d.error) throw new Error(errorText(d, r, "GET", "/api/agents"));
-        return d;
-      })
+    getJson<{ agents?: { id: string; name: string; retired?: unknown }[] }>("/api/agents")
       .then((d) => setAgents((d.agents ?? []).map((a: { id: string; name: string; retired?: unknown }) => ({ id: a.id, name: a.name, retired: Boolean(retiredOf(a.retired)) }))))
       .catch((e) => {
         setAgents([]);
@@ -526,11 +537,10 @@ function SetBuilder({
   useEffect(() => {
     if (!agent) return;
     let stop = false;
-    fetch(`/api/agents?id=${encodeURIComponent(agent)}`)
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d?.spec) throw new Error(r.ok ? `the answer for ${agent} holds no definition` : errorText(d, r, "GET", "/api/agents"));
-        return d;
+    getJson<{ spec?: { metadata?: { name?: string } } } | null>(`/api/agents?id=${encodeURIComponent(agent)}`)
+      .then((d) => {
+        if (!d?.spec) throw new Error(`the answer for ${agent} holds no definition`);
+        return d as { spec: { metadata?: { name?: string } } };
       })
       .then((d) => {
         if (stop) return;
@@ -591,13 +601,8 @@ function SetBuilder({
             .map((ch) => checkForSave(ch) as Check),
         })),
       };
-      const res = await fetch("/api/evals", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ set }),
-      });
-      const d = await res.json().catch(() => null);
-      if (!res.ok || !d || d.error) throw new Error(errorText(d, res, "POST", "/api/evals"));
+      const d = await sendJson<{ id?: unknown } | null>("POST", "/api/evals", { set });
+      if (!d || typeof d.id !== "string") throw new Error("POST /api/evals answered without the saved set's id, so whether it was saved is not known; read the benchmarks again.");
       onDone(d.id);
     } catch (e) {
       setError((e as Error).message);
@@ -1024,9 +1029,7 @@ async function followRaw(
       if (opts.stopped()) return all();
       const seen = last.get(id);
       if (seen && isEvalOver(seen)) continue;
-      const res = await fetch(`/api/evals/runs/${encodeURIComponent(id)}`, { cache: "no-store" });
-      const d: unknown = await res.json().catch(() => null);
-      if (!res.ok || !d || (d as { error?: unknown }).error) throw new Error(errorText(d, res, "GET", "/api/evals/runs/{id}"));
+      const d = await getJson<unknown>(`/api/evals/runs/${encodeURIComponent(id)}`);
       const v = evalRunViewOf(d);
       last.set(id, v);
       opts.onView(v, gradesOf(d));
@@ -1118,12 +1121,7 @@ function SetCard({
     if (!open) return;
     let stop = false;
     // The set's evaluations, newest first, with each case's grade kept beside the typed history rows.
-    fetch(`/api/evals?id=${encodeURIComponent(row.id)}`, { cache: "no-store" })
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d || d.error) throw new Error(errorText(d, r, "GET", "/api/evals"));
-        return d as { runs?: unknown[] };
-      })
+    getJson<{ runs?: unknown[] }>(`/api/evals?id=${encodeURIComponent(row.id)}`)
       .then((d) => {
         if (stop) return;
         const raw = Array.isArray(d.runs) ? d.runs : [];
@@ -1202,13 +1200,11 @@ function SetCard({
       setRunError(`The set ${row.id} could not be read.`);
       return;
     }
-    const res = await fetch("/api/evals", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ set: { ...d, model: id } }),
-    });
-    const said = await res.json().catch(() => null);
-    if (!res.ok || !said || said.error) setRunError(errorText(said, res, "POST", "/api/evals"));
+    try {
+      await sendJson("POST", "/api/evals", { set: { ...d, model: id } });
+    } catch (e) {
+      setRunError((e as Error).message);
+    }
     onChanged();
   };
 
@@ -1398,9 +1394,11 @@ function SetCard({
                   setTimeout(() => setConfirmDelete(false), 3000);
                   return;
                 }
-                const res = await fetch(`/api/evals?id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
-                const said = await res.json().catch(() => null);
-                if (!res.ok || !said || said.error) setRunError(errorText(said, res, "DELETE", "/api/evals"));
+                try {
+                  await sendJson("DELETE", `/api/evals?id=${encodeURIComponent(row.id)}`);
+                } catch (e) {
+                  setRunError((e as Error).message);
+                }
                 onChanged();
               }}
             >
@@ -1684,10 +1682,8 @@ export function EvalRunModal({ id, onClose }: { id: string; onClose: () => void 
   const [error, setError] = useState("");
   useEffect(() => {
     let stop = false;
-    fetch(`/api/evals/runs/${encodeURIComponent(id)}`, { cache: "no-store" })
-      .then(async (res) => {
-        const d: unknown = await res.json().catch(() => null);
-        if (!res.ok || !d || (d as { error?: unknown }).error) throw new Error(errorText(d, res, "GET", "/api/evals/runs/{id}"));
+    getJson<unknown>(`/api/evals/runs/${encodeURIComponent(id)}`)
+      .then((d) => {
         if (stop) return;
         setRead({ view: evalRunViewOf(d), grades: gradesOf(d) });
         setError("");

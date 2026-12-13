@@ -1,18 +1,56 @@
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUseCases } from "@/components/finops";
 import { controlsCarryFirings } from "@/components/compliance";
 import { useGuardianActions, useKnownAgents } from "@/components/guardian";
 import { agentsWanted } from "@/components/policy";
-import { ledgerWanted } from "@/components/control";
+import { ledgerWanted, useSpines, useTriggerQueue } from "@/components/control";
 import { useResource } from "@/components/shell/resource";
 import { PENDING_CHANGES_PATH } from "@/lib/api/security-ui";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { useFirings } from "@/components/compliance-parts";
 import { controlsOf } from "@/lib/controls-status";
 import { CONTROLS } from "@/lib/guardrails";
 import { VERTEX_FAILURE_SHARED_MS, forgetVertex, useVertex } from "@/components/vertex-detected";
 import { answer, page, stubFetch, type Asked } from "./harness";
+
+// The typed client (openapi-fetch) takes the Request class when lib/api/client.ts loads, and node refuses a relative address
+// without a page origin: resolve relative addresses against the harness's CONSOLE_ORIGIN before any import runs.
+vi.hoisted(() => {
+  const Base = globalThis.Request;
+  globalThis.Request = class extends Base {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === "string" && input.startsWith("/") ? new URL(input, "http://console.test") : input, init);
+    }
+  } as typeof Request;
+});
+
+
+/** This team's named files outside its folders (tools/ownership.json, team security-ui). */
+const OWNED_FILES = [
+  ...["guardrails", "guardrails-watch", "controls-in-force", "screening-profile", "screener-health", "policy", "policy-baseline", "run-flags", "control",
+    "control-ref", "operate", "steer", "run-limits", "kill-dialog", "stop-form", "guardian", "finops", "compliance", "compliance-icl-load",
+    "compliance-matrix", "compliance-parts", "model-connections", "model-clearance", "clearance-hint", "providers", "vertex-detected", "rate-limit",
+    "deployment-controls", "observability-controls"].map((n) => `components/${n}.tsx`),
+  ...["guardrails", "guardrails-watch", "controls-status", "data-guardrails", "steer", "providers", "use-models", "rate-limit", "route-policy", "connections"].map((n) => `lib/${n}.ts`),
+  "lib/api/security-ui.ts",
+];
+
+/** Every .ts or .tsx file under a folder of the tree, relative to the tree. */
+function filesUnder(root: string, dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(n)) out.push(relative(root, p));
+    }
+  };
+  walk(join(root, dir));
+  return out;
+}
 
 /**
  * W-security-ui-55, first-load half: reads a page's first view does not need are asked when the part that needs them opens.
@@ -197,21 +235,11 @@ describe("each page passes its open state to the read (source)", () => {
     expect(g).toContain("{(dirty || proposals > 0) && <OpenChanges");
   });
 
-  it("Control asks the trigger queue only while its panel is open, and the agent list only after the estate read came back empty-handed", () => {
+  it("Control reads the run ledger only when something runs or waits", () => {
     const c = read("components/control.tsx");
-    expect(c).toContain("const [queueShown, setQueueShown] = useState(false);");
-    expect(c).toContain("if (queueOpen.current) await readQueue();");
-    expect(c).toContain("useAgentList(estateAnswer !== null && !data)");
-    expect(c).toContain("useFleetAndLockdown()");
-    expect(c).not.toMatch(/useLockdown\(|getLockdown\(/);
-  });
-
-  it("Control reads the agents' spines only once the lifecycle board is opened, and the run ledger only when something runs or waits", () => {
-    const c = read("components/control.tsx");
-    expect(c).toContain("const [spinesShown, setSpinesShown] = useState(false);");
-    expect(c).toContain("if (!agentIds || !spinesShown) return;");
-    expect(c).toContain("}, [agentIds, spineTick, spinesShown]);");
     expect(c).toMatch(/if \(!ledgerWanted\(a\.state === "ok" && !shapeError \? a\.data : null\)\) \{\s*\/\/[^\n]*\n\s*setLiveRows\(null\);/);
+    expect(c).toContain("useAgentList(estateAnswer !== null && !data)");
+    expect(c).not.toMatch(/useLockdown\(|getLockdown\(/);
   });
 
   it("Costs asks the use cases only when a budget dialog opens", () => {
@@ -220,16 +248,15 @@ describe("each page passes its open state to the read (source)", () => {
 });
 
 describe("one data layer (W-security-ui-V2-03)", () => {
-  it("this team's pages read and write through shell's layer: no raw fetch( is left but the export's blob download", () => {
+  it("this team's files read and write through shell's layer: no raw fetch( is left in any of them (W3-security-ui-12)", () => {
     const root = join(__dirname, "..", "..");
-    const files = [
-      "components/control.tsx", "components/finops.tsx", "components/model-connections.tsx", "components/guardian.tsx", "components/model-clearance.tsx",
-      "components/providers.tsx", "components/vertex-detected.tsx", "components/run-limits.tsx", "components/operate.tsx", "components/compliance.tsx",
-      "components/compliance-parts.tsx", "components/policy.tsx", "components/security/catalogue.tsx", "components/security/limits.tsx",
+    const owned = [
+      ...["components/security", "app/guardrails", "app/policy", "app/control", "app/guardian", "app/finops", "app/compliance", "app/observability/controls"].flatMap((d) => filesUnder(root, d)),
+      ...OWNED_FILES,
     ];
-    for (const f of files) expect(readFileSync(join(root, f), "utf8"), f).not.toMatch(/(^|[^.\w])fetch\(/m);
-    // The one left: a file download needs the body as a blob, which I1's lib/api/shell.ts does not offer (shell's wave 2 getBlob does).
-    expect(readFileSync(join(root, "components/security/registers-export.tsx"), "utf8")).toContain("globalThis.fetch(path");
+    expect(owned.length).toBeGreaterThan(60);
+    const callers = owned.filter((f) => /(?<![\w`.])fetch\((?!\))|globalThis\s*\.\s*fetch\(/.test(readFileSync(join(root, f), "utf8")));
+    expect(callers).toEqual([]);
   });
 });
 
@@ -282,5 +309,38 @@ describe("Control: when the run ledger is read", () => {
     // An SDK run held open at a gate is live in the ledger: a waiting gate reads it.
     expect(ledgerWanted({ ...quiet, totals: { active: 0, pending: 2 } })).toBe(true);
     expect(ledgerWanted(null)).toBe(true);
+  });
+});
+
+describe("Control's first-load cuts, by behaviour (W3-security-ui-30)", () => {
+  it("the trigger queue asks nothing on mount, once on opening and every 4 s while open; closed again, nothing", async () => {
+    asked = stubFetch(() => answer(200, { depth: 0, workers: [], agents: {}, oldest: null }));
+    let q: ReturnType<typeof useTriggerQueue> | null = null;
+    p.mount(() => ((q = useTriggerQueue()), null));
+    await p.wait(20_000);
+    expect(asked).toEqual([]);
+    await p.wait(0);
+    act(() => (q as unknown as ReturnType<typeof useTriggerQueue>).toggleQueue());
+    await p.wait(0);
+    expect(asked.map((a) => a.url)).toEqual(["/api/queue"]);
+    await p.wait(8000);
+    expect(asked).toHaveLength(3);
+    act(() => (q as unknown as ReturnType<typeof useTriggerQueue>).toggleQueue());
+    await p.wait(20_000);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("the spines ask nothing on mount; opening the board asks one per agent; a deploy asks them again", async () => {
+    asked = stubFetch(() => answer(200, { agent: "x", stages: {} }));
+    let s: ReturnType<typeof useSpines> | null = null;
+    p.mount(() => ((s = useSpines("triage,sast")), null));
+    await p.wait(20_000);
+    expect(asked).toEqual([]);
+    act(() => (s as unknown as ReturnType<typeof useSpines>).setSpinesShown(true));
+    await p.wait(0);
+    expect(asked.map((a) => a.url.split("?")[0]).sort()).toEqual(["/api/agents/sast/lifecycle", "/api/agents/triage/lifecycle"]);
+    act(() => (s as unknown as ReturnType<typeof useSpines>).rereadSpines());
+    await p.wait(0);
+    expect(asked).toHaveLength(4);
   });
 });

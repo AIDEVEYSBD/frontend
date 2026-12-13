@@ -1,0 +1,19 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/authz/apps",
+ "status": 201,
+ "body": {
+  "id": "ee539ef8-549a-4d83-b820-b83d75b4bab0",
+  "name": "sastx",
+  "label": "sastx",
+  "workload_id": null,
+  "built_in": false,
+  "retired_at": null,
+  "version": 1,
+  "attributes": {},
+  "actions": [],
+  "roles": [],
+  "scopes": [],
+  "clients": []
+ }
+}

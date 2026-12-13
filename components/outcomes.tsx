@@ -7,10 +7,10 @@ import { GroupHeader } from "./page-tabs";
 import { WindowPick, type Win } from "./window-pick";
 import { NotConnected, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SEVERITIES, SeverityBar, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
+import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SEVERITIES, SeverityBar, WorkloadOffersProvider, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
+import { useWorkloadOffers } from "@/lib/workloads";
 import { hueFor } from "@/lib/hue";
 import { type Answer, type FindingsSummary } from "@/lib/api/pending";
-import { useWorkloadOffers } from "@/lib/workloads";
 
 /**
  * The Results summary (feature 2.4): each security workload over a time
@@ -170,7 +170,7 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
   const others = entries.filter((e) => e && typeof e.workload === "string" && !known.has(e.workload));
 
   return (
-    <>
+    <WorkloadOffersProvider value={offered}>
       {answer?.state === "pending" && <NotConnected door={answer.door} compact={compact} />}
       {answer?.state === "error" && (
         <Banner tone="err" title="Could not read the summary" action={<Button size="sm" variant="solid" tone="neutral" onClick={reload}>Try again</Button>}>
@@ -192,7 +192,7 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
           <WorkloadCard key={e.workload} id={e.workload} name={e.workload} line="" entry={e} state={state} win={win} unproduced={unproduced} scoped={scoped} />
         ))}
       </div>
-    </>
+    </WorkloadOffersProvider>
   );
 }
 

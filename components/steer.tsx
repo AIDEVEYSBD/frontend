@@ -9,7 +9,7 @@ import { CURRENT_USER } from "@/lib/user";
 import { signerName, useSession } from "@/lib/use-session";
 import { notBuiltDoorOf } from "@/lib/api/client";
 import { useDoorBuilt } from "@/lib/use-doors";
-import { useModels } from "@/lib/use-models";
+import { useModels, type OfferedModel } from "@/lib/use-models";
 import { Failure, NotConnected, type NamedDoor } from "./pending";
 
 /**
@@ -36,6 +36,18 @@ const DELIVERED: Record<SteerResult["delivery"], string> = {
   sdk: "handed to the agent on its next control poll",
   broker: "taken at the broker on its next call",
 };
+
+/**
+ * The steer picker's choices (W3-security-ui-29): every offered model, and one the service says it will refuse now
+ * (`GET /api/config` `unusable`: held until its admission probe passes, a failed probe, an expired scan) is marked not usable
+ * with the service's sentence; Apply stays off for it.
+ */
+export function steerModelOptions(models: readonly OfferedModel[], read: boolean, error: string): { value: string; label: string }[] {
+  return [
+    { value: "", label: !read && !error ? "reading the offered models…" : models.length ? "choose a model" : "no model offered" },
+    ...models.map((m) => ({ value: m.id, label: m.unusable ? `${m.label || m.id} · not usable: ${m.unusable}` : m.label || m.id })),
+  ];
+}
 
 export function SteerPanel({ runId, atGate = false }: { runId: string; /** The run waits at a gate: each lever is taken at its next step after the gate. */ atGate?: boolean }) {
   const { session } = useSession();
@@ -77,7 +89,8 @@ export function SteerPanel({ runId, atGate = false }: { runId: string; /** The r
       <NotConnected door={notBuilt} compact title="Steering a run is not built yet" />
     );
 
-  const modelOptions = [{ value: "", label: !modelsRead && !modelsError ? "reading the offered models…" : models.length ? "choose a model" : "no model offered" }, ...models.map((m) => ({ value: m.id, label: m.label || m.id }))];
+  const modelOptions = steerModelOptions(models, modelsRead, modelsError);
+  const unusable = models.find((m) => m.id === model)?.unusable ?? null;
 
   return (
     <div className="relative flex flex-col gap-3 overflow-hidden rounded-md border border-line bg-surface p-3 pl-4">
@@ -118,7 +131,7 @@ export function SteerPanel({ runId, atGate = false }: { runId: string; /** The r
           <div className="min-w-0 grow">
             <Pick value={model} onChange={setModel} options={modelOptions} disabled={busy !== null || models.length === 0} aria-label="Model for the next model call" />
           </div>
-          <Button size="sm" variant="solid" tone="ink" permission="run" loading={busy === "model"} disabled={!model || busy !== null} onClick={() => send("model", { model }, `Model ${model}`)}>
+          <Button size="sm" variant="solid" tone="ink" permission="run" loading={busy === "model"} disabled={!model || busy !== null || unusable !== null} title={unusable ? `Not usable now: ${unusable}` : undefined} onClick={() => send("model", { model }, `Model ${model}`)}>
             Apply
           </Button>
         </div>

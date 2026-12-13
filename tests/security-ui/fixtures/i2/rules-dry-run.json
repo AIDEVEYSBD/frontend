@@ -1,0 +1,19 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/catalogue/rules/dry-run",
+ "status": 200,
+ "body": {
+  "days": 7,
+  "calls": 1,
+  "changed": 0,
+  "findings": [],
+  "refused": 0,
+  "passes": true,
+  "class_unknown": 1,
+  "not_replayed": [],
+  "untested": [
+   "1 of the 1 calls record no data class (an application's call, or an attached agent's call that named no run): no class condition, clearance or location check could be applied to them"
+  ],
+  "catalogue_version": 6
+ }
+}

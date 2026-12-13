@@ -1,0 +1,37 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/fleet",
+ "status": 503,
+ "body": {
+  "error": "not every run was stopped: 2 run(s) stopped, 1 not reached in this request; send the request again to stop the rest",
+  "killed": [
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap"
+  ],
+  "already": [],
+  "ended": [],
+  "busy": [],
+  "failed": [],
+  "left": [
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x"
+  ],
+  "outcomes": {
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr": "killed",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap": "killed",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x": "left"
+  },
+  "action": "pause",
+  "agents": [
+   "stop-agent-4bf3dc"
+  ],
+  "audit_id": 62,
+  "paused": {
+   "stop-agent-4bf3dc": {
+    "mode": "pause",
+    "reason": "partial pause",
+    "by": "admin@example.com",
+    "at": "2026-12-11T08:56:55.038Z"
+   }
+  }
+ }
+}

@@ -32,6 +32,7 @@ import { answerGate, fleet, getFleet, listGates, type AnswerResult, type Gate, t
 import { killRefusalOf, killRun } from "./api/l7";
 import { dependentsText } from "./run-tree";
 import { PAGES as PAGE_INFO } from "./assistant";
+import { recordView } from "@/components/access/withheld";
 
 /* ═══════════════════ the href ═══════════════════ */
 
@@ -118,6 +119,8 @@ export interface RunCard {
   refusalsUnread: string;
   error: string;
   result: unknown;
+  /** The service withheld the record's content (error, result, values) from this reader: the card says so once and draws none of it. */
+  withheld: boolean;
   waitingOn: string;
   useCase: string;
   /** A kill asked of the run and not yet taken; null when none is on the record. */
@@ -238,7 +241,8 @@ async function loadFinding(id: string): Promise<CardLoad> {
 async function loadRun(id: string): Promise<CardLoad> {
   const { data, error, response } = await api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } });
   if (!data) return missing(errorText(error, response, "GET", "/api/runs/{run_id}"), response.status);
-  const r = data as unknown as Record<string, unknown>;
+  // Read through access-ui's recordView: a reader without replay.read gets markers in place of content, never text.
+  const { record: r, withheld } = recordView(data as unknown as Record<string, unknown>);
   const spent = isObj(r.spent) ? r.spent : {};
   const agent = str(r.agent) || str(r.system);
   // The refusals are counted on the run's ledger row (the record carries none): one read of the agent's rows.
@@ -274,6 +278,7 @@ async function loadRun(id: string): Promise<CardLoad> {
         refusalsUnread,
         error: str(r.error),
         result: r.result ?? null,
+        withheld,
         waitingOn: str(r.waiting_on),
         useCase: str(r.use_case),
         kill: isObj(r.kill) ? { by: str(r.kill.by), at: str(r.kill.at), reason: str(r.kill.reason) } : null,

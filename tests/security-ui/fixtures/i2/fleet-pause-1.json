@@ -1,0 +1,39 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "POST /api/fleet",
+ "status": 200,
+ "body": {
+  "action": "pause",
+  "agents": [
+   "stop-agent-4bf3dc"
+  ],
+  "reason": "partial pause",
+  "by": "admin@example.com",
+  "at": "2026-12-11T08:56:55.074Z",
+  "killed": [
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x"
+  ],
+  "already": [
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap"
+  ],
+  "ended": [],
+  "busy": [],
+  "failed": [],
+  "left": [],
+  "outcomes": {
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-24ce9x": "killed",
+   "stop-agent-4bf3dc-2026-12-11T08-56-54-0tacxr": "already",
+   "stop-agent-4bf3dc-2026-12-11T08-56-55-hj0vap": "already"
+  },
+  "paused": {
+   "stop-agent-4bf3dc": {
+    "mode": "pause",
+    "reason": "partial pause",
+    "by": "admin@example.com",
+    "at": "2026-12-11T08:56:55.074Z"
+   }
+  },
+  "audit_id": 64
+ }
+}

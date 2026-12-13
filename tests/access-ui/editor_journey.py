@@ -191,7 +191,8 @@ def journey(page: Page) -> None:
         expect(dlg.get_by_role("button", name="Apply")).to_be_disabled()
         said = errors.inner_text().replace("\n", " ")
         status = page.evaluate(
-            """async (csv) => (await fetch('/api/authz/tables/scope_values/import?dry_run=false', {method: 'POST', headers: {'content-type': 'text/csv'}, body: csv})).status""",
+            """async (csv) => (await fetch('/api/authz/tables/scope_values/import?dry_run=false',
+                 {method: 'POST', headers: {'content-type': 'text/csv'}, body: csv})).status""",
             csv.read_text(),
         )
         if status != 400:
@@ -372,9 +373,9 @@ def fixes(page: Page) -> None:
         seen = []
         for path, what in (("/access/users", "Open "), ("/access/grants", "Open the grant"), ("/access/decisions", "Open the decision")):
             page.goto(f"{BASE}{path}", wait_until="load", timeout=90000)
-            opener = page.locator(f'table button[aria-label^="{what}"]').first
+            opener = page.locator(f'table button[title^="{what}"]').first
             opener.wait_for(timeout=30000)
-            label = opener.get_attribute("aria-label")
+            label = opener.get_attribute("title")
             opener.focus()
             page.keyboard.press("Enter")
             dlg = page.locator('[role="dialog"]')
@@ -383,7 +384,7 @@ def fixes(page: Page) -> None:
             page.screenshot(path=str(OUT / f"f7-{path.strip('/').replace('/', '-')}-modal.png"))
             page.keyboard.press("Escape")
             expect(dlg).to_be_hidden(timeout=15000)
-            back = page.evaluate("() => document.activeElement && document.activeElement.getAttribute('aria-label')")
+            back = page.evaluate("() => document.activeElement && document.activeElement.getAttribute('title')")
             if back != label:
                 raise AssertionError(f"{path}: focus went to {back!r}, not back to {label!r}")
             seen.append(path)
@@ -459,7 +460,7 @@ def fixes2(page: Page) -> None:
             raise AssertionError(f"rows marked env-seed {shown} are not the service's live env-seed grants {seed_ids}")
         page.screenshot(path=str(OUT / "g3a-grid-env-seed.png"))
         page.goto(f"{BASE}/access/grants", wait_until="load", timeout=90000)
-        opener = page.get_by_role("button", name=re.compile(r"^Open the grant of .*admin.* to .*second", re.I)).first
+        opener = page.get_by_title(re.compile(r"^Open the grant of .*admin.* to .*second", re.I)).first
         opener.click()
         modal = page.get_by_role("dialog")
         expect(modal).to_contain_text("Comes from IAP_ROLE_MAP (env-seed)", timeout=15000)
@@ -504,7 +505,8 @@ def auditor(page: Page) -> None:
                 raise AssertionError(f"an auditor sees {name}")
         if page.locator('table[aria-label="Scope values"] button[aria-label^="Edit "]').count():
             raise AssertionError("an auditor can edit a cell")
-        status = page.evaluate("""async () => (await fetch('/api/authz/tables/scope_types/rows', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({values: {name: 'x'}})})).status""")
+        status = page.evaluate("""async () => (await fetch('/api/authz/tables/scope_types/rows',
+            {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({values: {name: 'x'}})})).status""")
         if status != 403:
             raise AssertionError(f"the service took an auditor's write (answered {status})")
         open_table(page, "Role × action matrix")
@@ -635,7 +637,8 @@ def wave2(page: Page) -> None:
             if len(found) != 1:
                 raise AssertionError(f"Switzerland is not one row: {found}")
             bumped = other.request.patch(f"{BASE}/api/authz/tables/scope_values/rows/{found[0]['id']}", headers={"content-type": "application/json"},
-                                         data=json.dumps({"values": {"label": "Switzerland (second admin)"}, "version": found[0]["version"], "reason": "RITM0099011"}))
+                                         data=json.dumps({"values": {"label": "Switzerland (second admin)"}, "version": found[0]["version"],
+                                                          "reason": "RITM0099011"}))
             if bumped.status != 200:
                 raise AssertionError(f"the second admin's write answered {bumped.status}: {bumped.text()[:200]}")
         finally:
@@ -646,13 +649,15 @@ def wave2(page: Page) -> None:
         box.press("Enter")
         reload_btn = page.get_by_role("button", name="Reload")
         expect(reload_btn.first).to_be_visible(timeout=15000)
-        said = page.locator("[role=alert]").filter(has=reload_btn).first.inner_text() if page.locator("[role=alert]").filter(has=reload_btn).count() else page.locator("[role=alert]").first.inner_text()
+        with_reload = page.locator("[role=alert]").filter(has=reload_btn)
+        said = with_reload.first.inner_text() if with_reload.count() else page.locator("[role=alert]").first.inner_text()
         page.screenshot(path=str(OUT / "v2a-two-writers-stale.png"))
         reload_btn.first.click()
         expect(t.locator("tr[data-row]", has_text="Switzerland (second admin)")).to_have_count(1, timeout=15000)
         if t.locator("tr[data-row]", has_text="Schweiz").count():
             raise AssertionError("the refused value is on screen after Reload")
-        return f"the second admin changed the label first; the first admin's write was refused ('{said[:140]}') with Reload; Reload reads 'Switzerland (second admin)'"
+        return (f"the second admin changed the label first; the first admin's write was refused ('{said[:140]}') with Reload; "
+                "Reload reads 'Switzerland (second admin)'")
 
     check("v2-two-writers", page, two_writers)
 
@@ -710,10 +715,11 @@ def wave2(page: Page) -> None:
         fp.goto(f"{BASE}/access/me", wait_until="load", timeout=90000)  # signs them in once, so they are a platform user
         fp.wait_for_timeout(1500)
         fourth.close()
-        made = need_ok(fetch_json(page, "POST", "/api/authz/grants", {"principal": {"user": user_of(page, "fourth.person@example.com")}, "app": "sast", "role": "triager",
+        fourth_id = user_of(page, "fourth.person@example.com")
+        made = need_ok(fetch_json(page, "POST", "/api/authz/grants", {"principal": {"user": fourth_id}, "app": "sast", "role": "triager",
                                                                    "granted_via": "RITM0099030"}), "the grant to revoke")
         page.goto(f"{BASE}/access/grants", wait_until="load", timeout=90000)
-        page.get_by_role("button", name=re.compile(r"^Open the grant of triager .*fourth", re.I)).first.click()
+        page.get_by_title(re.compile(r"^Open the grant of triager .*fourth", re.I)).first.click()
         modal = page.get_by_role("dialog")
         modal.get_by_role("button", name="Revoke", exact=True).click()
         page.get_by_label("Reason").last.fill("Journey: revoked, then the list fails")
@@ -731,7 +737,7 @@ def wave2(page: Page) -> None:
             failed = page.get_by_text("The grants could not be read")
             expect(failed).to_be_visible(timeout=15000)
             said = failed.first.inner_text()
-            if page.get_by_role("button", name=re.compile(r"^Open the grant of triager .*fourth", re.I)).count():
+            if page.get_by_title(re.compile(r"^Open the grant of triager .*fourth", re.I)).count():
                 raise AssertionError("the revoked grant still reads in the list after the reload failed")
             page.screenshot(path=str(OUT / "v2b-reload-failure.png"))
         finally:
@@ -779,7 +785,8 @@ def wave2(page: Page) -> None:
         auditor = user_of(page, "auditor@example.com")
         # f3 reissued the auditor's triager grant at country:DE and region:EU; a grant's scopes of several types all apply,
         # so it covers country:DE (inside region:EU), not the whole of region:EU.
-        held = [g for g in need_ok(fetch_json(page, "GET", f"/api/authz/grants?principal=user:{auditor}&app=sast&role=triager"), "the auditor's grants")["grants"]
+        listed = need_ok(fetch_json(page, "GET", f"/api/authz/grants?principal=user:{auditor}&app=sast&role=triager"), "the auditor's grants")
+        held = [g for g in listed["grants"]
                 if g.get("state") == "live" and any(x.get("ref") == "country:DE" for x in g.get("scopes", []))]
         if not held:
             raise AssertionError("the auditor holds no live triager grant at country:DE to explain")
@@ -805,7 +812,8 @@ def wave2(page: Page) -> None:
 
     def expiring_grant() -> str:
         ends = (datetime.now(UTC) + timedelta(seconds=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        made = need_ok(fetch_json(page, "POST", "/api/authz/grants", {"principal": {"user": user_of(page, "auditor@example.com")}, "app": "sast", "role": "scanner",
+        auditor_id = user_of(page, "auditor@example.com")
+        made = need_ok(fetch_json(page, "POST", "/api/authz/grants", {"principal": {"user": auditor_id}, "app": "sast", "role": "scanner",
                                                                    "granted_via": "RITM0099020", "expires_at": ends}), "a grant that ends in 25 s")
         live = grant_of(page, made["id"])["state"]
         if live != "live":
@@ -821,9 +829,9 @@ def wave2(page: Page) -> None:
             raise AssertionError("Revoke is offered on the expired grant in the grid")
         page.goto(f"{BASE}/access/grants", wait_until="load", timeout=90000)
         page.get_by_role("button", name="Expired", exact=False).first.click()
-        opener = page.locator(f'table button[aria-label^="Open the grant of scanner"]').filter(has_text="auditor").first
+        opener = page.locator('table button[title^="Open the grant of scanner"]').filter(has_text="auditor").first
         if not opener.count():
-            opener = page.get_by_role("button", name=re.compile(r"^Open the grant of scanner .*auditor", re.I)).first
+            opener = page.get_by_title(re.compile(r"^Open the grant of scanner .*auditor", re.I)).first
         opener.click()
         modal = page.get_by_role("dialog")
         expect(modal).to_contain_text("expired", timeout=15000)
@@ -840,7 +848,7 @@ def wave2(page: Page) -> None:
         if key_call("/api/runs", minted["key"]) != 200:
             raise AssertionError("the new key cannot read /api/runs")
         page.goto(f"{BASE}/access/machines", wait_until="load", timeout=90000)
-        opener = page.get_by_role("button", name="Open journey-machine", exact=True)
+        opener = page.locator('button[title="Open journey-machine"]')
         opener.wait_for(timeout=30000)
         opener.focus()
         page.keyboard.press("Enter")
@@ -851,10 +859,11 @@ def wave2(page: Page) -> None:
         page.screenshot(path=str(OUT / "v2f-machine-modal.png"))
         page.keyboard.press("Escape")
         expect(dlg).to_be_hidden(timeout=15000)
-        back = page.evaluate("() => document.activeElement && document.activeElement.getAttribute('aria-label')")
+        back = page.evaluate("() => document.activeElement && document.activeElement.getAttribute('title')")
         if back != "Open journey-machine":
             raise AssertionError(f"focus went to {back!r}")
-        return f"key {minted['prefix']}… minted and used once; its machine principal is listed; Enter opens its modal (names {minted['id']}), Escape closes, focus returns"
+        return (f"key {minted['prefix']}… minted and used once; its machine principal is listed; Enter opens its modal (names {minted['id']}), "
+                "Escape closes, focus returns")
 
     check("v2-machine-from-key", page, machine_from_key)
 
@@ -869,10 +878,13 @@ def wave2(page: Page) -> None:
     setup_failed = ""
     try:
         sp.goto(f"{BASE}/iam", wait_until="load", timeout=90000)
-        second_key = second.request.post(f"{BASE}/api/keys", headers={"content-type": "application/json"}, data=json.dumps({"name": "second-admin-script"})).json()
-        role = fetch_json(page, "POST", "/api/authz/apps/saros/roles", {"name": "access_admin", "label": "Access admin", "actions": ["iam", "identity", "view"]})
+        second_key = second.request.post(f"{BASE}/api/keys", headers={"content-type": "application/json"},
+                                          data=json.dumps({"name": "second-admin-script"})).json()
+        role = fetch_json(page, "POST", "/api/authz/apps/saros/roles",
+                          {"name": "access_admin", "label": "Access admin", "actions": ["iam", "identity", "view"]})
         need_ok(role, "the custom role access_admin", (201, 409))
-        need_ok(fetch_json(page, "POST", "/api/authz/grants", {"principal": {"user": user_of(page, "fourth.person@example.com")}, "app": "saros", "role": "access_admin",
+        fourth_id = user_of(page, "fourth.person@example.com")
+        need_ok(fetch_json(page, "POST", "/api/authz/grants", {"principal": {"user": fourth_id}, "app": "saros", "role": "access_admin",
                                                               "granted_via": "RITM0099040"}), "granting access_admin")
         open_editor(fp)
         open_table(fp, "Grants")
@@ -903,7 +915,7 @@ def wave2(page: Page) -> None:
         refused = second.request.get(f"{BASE}/api/authz/grants").status
         if refused != 403:
             raise AssertionError(f"the held-out admin's request answered {refused}")
-        return f"held out from /iam with their key revoked in the same act: the key answers 401, their console requests 403"
+        return "held out from /iam with their key revoked in the same act: the key answers 401, their console requests 403"
 
     check("v2-hold-out", page, hold_out)
 
@@ -921,13 +933,15 @@ def wave2(page: Page) -> None:
         open_table(fp, "Grants")
         locked = fp.locator(f'table[aria-label="Grants"] tr[data-row="{rid}"]')
         expect(locked.locator("[data-lock]")).to_contain_text("The last platform admin grant: cannot be revoked", timeout=15000)
-        if locked.locator('button[aria-label^="Edit Scopes"], button[aria-label^="Edit Expires"]').count() or locked.get_by_role("button", name="Revoke", exact=True).count():
+        editable = locked.locator('button[aria-label^="Edit Scopes"], button[aria-label^="Edit Expires"]').count()
+        if editable or locked.get_by_role("button", name="Revoke", exact=True).count():
             raise AssertionError("the locked grant still offers an edit or Revoke")
         forced = fetch_json(fp, "POST", f"/api/authz/grants/{rid}/revoke", {"reason": "forced by the journey"})
         if forced["status"] != 409 or "last live platform admin grant" not in json.dumps(forced["body"]):
             raise AssertionError(f"a forced revoke answered {forced['status']}: {str(forced['body'])[:200]}")
         fp.screenshot(path=str(OUT / "v2i-last-admin-lock.png"))
-        return f"PATCH {body['values']} refused in the cell ('{said[:100]}'); after a reload the row shows the lock and offers nothing; a forced revoke answers 409"
+        return (f"PATCH {body['values']} refused in the cell ('{said[:100]}'); after a reload the row shows the lock and offers nothing; "
+                "a forced revoke answers 409")
 
     check("v2-last-admin", fp, last_admin)
 
@@ -942,7 +956,8 @@ def wave2(page: Page) -> None:
             expect(back).to_be_disabled()
             why = back.get_attribute("title") or ""
             ap.screenshot(path=str(OUT / "v2j-auditor-iam.png"))
-            enabled = [b.inner_text() for b in ap.get_by_role("button").filter(has_text=re.compile(r"^(Hold out|Let back in|Sign out everywhere|Revoke|Rotate)$")).all() if b.is_enabled()]
+            acts = ap.get_by_role("button").filter(has_text=re.compile(r"^(Hold out|Let back in|Sign out everywhere|Revoke|Rotate)$"))
+            enabled = [b.inner_text() for b in acts.all() if b.is_enabled()]
             if enabled:
                 raise AssertionError(f"the auditor has enabled controls: {enabled}")
             return f"Let back in is off for the auditor ('{why[:80]}'); no hold, sign-out, revoke or rotate control is enabled"
@@ -1009,7 +1024,8 @@ def wave2(page: Page) -> None:
                 reached.add(k)
             if len(reached) == count:
                 break
-        missed = page.evaluate("(got) => [...document.querySelectorAll('[data-kb]')].filter(e => !got.includes(e.getAttribute('data-kb'))).map(e => e.getAttribute('aria-label') || e.innerText || e.outerHTML.slice(0, 60))", list(reached))
+        missed = page.evaluate("(got) => [...document.querySelectorAll('[data-kb]')].filter(e => !got.includes(e.getAttribute('data-kb')))"
+                               ".map(e => e.getAttribute('aria-label') || e.innerText || e.outerHTML.slice(0, 60))", list(reached))
         if missed:
             raise AssertionError(f"Tab never reaches {len(missed)} of {count} controls: {missed[:8]}")
         return f"Tab alone reaches all {count} controls of the Scope values editor (toolbar, filters, every cell's Edit, row actions, tree)"
@@ -1052,7 +1068,8 @@ def scale(page: Page) -> None:
         if not shown or not shown.group(0).endswith(f"of {total}"):
             raise AssertionError(f"the grid does not count the {total} rows: {shown.group(0) if shown else 'no count'}")
         page.screenshot(path=str(OUT / "s1-1200.png"))
-        return f"{total} scope values (1 200 sites, read in pages of 500): the tree draws all 1 200 sites, no cap line; the grid pages them ('{shown.group(0)}')"
+        return (f"{total} scope values (1 200 sites, read in pages of 500): the tree draws all 1 200 sites, no cap line; "
+                f"the grid pages them ('{shown.group(0)}')")
 
     check("v2-scale-1200", page, scale_1200)
 
@@ -1072,7 +1089,8 @@ def picker(page: Page, engine: str) -> None:
     """Item 71: f1 and f2 (the action picker keeps the role's actions; a new role takes several) in another browser engine."""
     open_editor(page)
     role = f"{engine}_scanner"
-    need_ok(fetch_json(page, "POST", "/api/authz/apps/sast/roles", {"name": role, "label": f"Scanner ({engine})", "actions": ["read", "scan"]}), f"the role {role}", (201, 409))
+    need_ok(fetch_json(page, "POST", "/api/authz/apps/sast/roles", {"name": role, "label": f"Scanner ({engine})", "actions": ["read", "scan"]}),
+            f"the role {role}", (201, 409))
 
     def run() -> str:
         import json

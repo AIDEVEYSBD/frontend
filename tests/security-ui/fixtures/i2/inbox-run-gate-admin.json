@@ -1,0 +1,124 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/inbox?kind=run_gate",
+ "status": 200,
+ "body": {
+  "items": [
+   {
+    "kind": "run_gate",
+    "id": "gated-agent-2026-12-11T08-56-47-m77jsd",
+    "subject": {
+     "type": "run",
+     "id": "gated-agent-2026-12-11T08-56-47-m77jsd",
+     "name": "gated-agent"
+    },
+    "title": "Release report 1?",
+    "asked_by": {
+     "sub": "attached:gated-agent",
+     "email": "",
+     "name": "Gated Agent (attached agent)"
+    },
+    "asked_at": "2026-12-11T08:56:47Z",
+    "deadline": "2026-12-12T08:56:47Z",
+    "state": "suspended",
+    "source_path": "/api/runs/gated-agent-2026-12-11T08-56-47-m77jsd",
+    "detail": {
+     "node": "release",
+     "shape": "decision",
+     "approvers": [
+      "sastx:reviewer"
+     ],
+     "external": false,
+     "control": "gate"
+    },
+    "can_answer": false,
+    "why_not": "this gate is answered by sastx:reviewer; a platform admin answers it only with one of those roles, because this deployment refuses the platform-admin override (control gate_admin_override)",
+    "answers_as": null,
+    "nobody_can_answer": true,
+    "nobody_why": "nobody can answer this item: 3 people hold a role today, and none of them may answer it: this gate is answered by sastx:reviewer; a platform admin answers it only with one of those roles, because this deployment refuses the platform-admin override (control gate_admin_override); this gate is answered by sastx:reviewer; you hold gate_approver; you wrote the version of the agent this run uses, so its gate must be answered by a second person",
+    "permission": "approve",
+    "decisions": [
+     "approve",
+     "reject",
+     "answer"
+    ],
+    "keeps_note": [
+     "approve",
+     "reject",
+     "answer"
+    ],
+    "answer_path": "/api/inbox/run_gate/gated-agent-2026-12-11T08-56-47-m77jsd/answer",
+    "changes_requested": []
+   },
+   {
+    "kind": "run_gate",
+    "id": "gated-agent-2026-12-11T08-56-47-4jlukr",
+    "subject": {
+     "type": "run",
+     "id": "gated-agent-2026-12-11T08-56-47-4jlukr",
+     "name": "gated-agent"
+    },
+    "title": "Release report 2?",
+    "asked_by": {
+     "sub": "attached:gated-agent",
+     "email": "",
+     "name": "Gated Agent (attached agent)"
+    },
+    "asked_at": "2026-12-11T08:56:47Z",
+    "deadline": "2026-12-12T08:56:47Z",
+    "state": "suspended",
+    "source_path": "/api/runs/gated-agent-2026-12-11T08-56-47-4jlukr",
+    "detail": {
+     "node": "release",
+     "shape": "decision",
+     "approvers": [
+      "sastx:reviewer"
+     ],
+     "external": false,
+     "control": "gate"
+    },
+    "can_answer": false,
+    "why_not": "this gate is answered by sastx:reviewer; a platform admin answers it only with one of those roles, because this deployment refuses the platform-admin override (control gate_admin_override)",
+    "answers_as": null,
+    "nobody_can_answer": true,
+    "nobody_why": "nobody can answer this item: 3 people hold a role today, and none of them may answer it: this gate is answered by sastx:reviewer; a platform admin answers it only with one of those roles, because this deployment refuses the platform-admin override (control gate_admin_override); this gate is answered by sastx:reviewer; you hold gate_approver; you wrote the version of the agent this run uses, so its gate must be answered by a second person",
+    "permission": "approve",
+    "decisions": [
+     "approve",
+     "reject",
+     "answer"
+    ],
+    "keeps_note": [
+     "approve",
+     "reject",
+     "answer"
+    ],
+    "answer_path": "/api/inbox/run_gate/gated-agent-2026-12-11T08-56-47-4jlukr/answer",
+    "changes_requested": []
+   }
+  ],
+  "count": 2,
+  "can_answer": 0,
+  "by_kind": {
+   "run_gate": 2
+  },
+  "kinds": [
+   "run_gate",
+   "budget_hold",
+   "approval_request",
+   "workload_budget_hold",
+   "grant",
+   "routing",
+   "workload",
+   "policy_change",
+   "use_case",
+   "tool_server",
+   "peer",
+   "model_connection",
+   "dataset"
+  ],
+  "scoped": false,
+  "deadlines_paused": false
+ },
+ "note": "read by the second platform admin, who did not write the agent: refused by gate_admin_override=refused"
+}

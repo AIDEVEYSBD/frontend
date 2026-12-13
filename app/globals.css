@@ -3,7 +3,9 @@
 /* ════════════════════════════════════════════════════════════════
    Saros — design tokens
 
-   Two themes, built independently rather than inverted. Dark mode
+   Two themes, built independently rather than inverted. The page is
+   light (app/layout.tsx pins data-theme="light"); dark is drawn only
+   inside a [data-theme="dark"] subtree (the run board's stage). Dark
    uses a lighter surface for elevation (shadows are invisible on
    dark) and desaturated accents (saturated hues vibrate on dark).
    Neutrals carry a slight warm bias so the greys never read clinical.
@@ -36,6 +38,7 @@
 
   /* The mark's tile. The ink unless a brand block names a colour. */
   --color-brand: var(--t-brand, var(--t-ink));
+  --color-brand-fill: var(--t-brand-fill, var(--color-brand));
   --color-on-brand: var(--t-on-brand, var(--t-on-ink));
 
   /* Text that sits on a solid semantic fill, in either theme. */
@@ -196,8 +199,9 @@
   --t-fg: #f2f0ed;
   --t-fg-2: #cdc9c3;
   --t-fg-3: #a29d96;
-  --t-fg-4: #7d7871;
-  --t-fg-5: #5c5852;
+  /* Both clear 4.5:1 on the dark canvas, surface and raise (W3-shell-32: #7d7871 was 3.98:1 on raise, #5c5852 2.47:1). */
+  --t-fg-4: #8f8a83;
+  --t-fg-5: #8a857e;
 
   --t-line: #232120;
   --t-line-strong: #34312d;
@@ -254,75 +258,6 @@
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.45);
   --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.55);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --t-canvas: #0a0a09;
-    --t-surface: #121211;
-    --t-raise: #1b1a18;
-    --t-sunken: #050504;
-
-    --t-fg: #f2f0ed;
-    --t-fg-2: #cdc9c3;
-    --t-fg-3: #a29d96;
-    --t-fg-4: #7d7871;
-    --t-fg-5: #5c5852;
-
-    --t-line: #232120;
-    --t-line-strong: #34312d;
-
-    --t-ink: #f2f0ed;
-    --t-on-ink: #0a0a09;
-    --t-on-solid: #0a0a09;
-    --t-on-grain: #ffffff;
-    --t-field: #0d0d0c;
-
-    --t-run: #d9a441;
-    --t-run-bg: #1c160b;
-    --t-run-line: #3d3018;
-
-    --t-ok: #6cbb8f;
-    --t-ok-bg: #0d1913;
-    --t-ok-line: #1d3628;
-
-    --t-warn: #d99a5b;
-    --t-warn-bg: #1c140d;
-    --t-warn-line: #3d2b1a;
-
-    --t-err: #e0817a;
-    --t-err-bg: #1c0f0e;
-    --t-err-line: #3f201d;
-
-    --t-queue: #8aa4c8;
-    --t-queue-bg: #0e1319;
-    --t-queue-line: #222b36;
-
-  /* Categorical — lifted and desaturated so they don't vibrate on dark. */
-    --t-c1: #8c90e0;
-    --t-c2: #6fb2e0;
-    --t-c3: #59bdb0;
-    --t-c4: #6fbe86;
-    --t-c5: #a9bc63;
-    --t-c6: #d3b155;
-    --t-c7: #dfa05c;
-    --t-c8: #e08a66;
-    --t-c9: #dc8098;
-    --t-c10: #b48adf;
-
-    --material-grain: 0.05;
-    --material-grain-chrome: 0.14;
-    --material-grain-blend: screen;
-    --material-cast: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.035) 0%,
-      rgba(255, 255, 255, 0) 46%
-    );
-
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.45);
-    --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.55);
-  }
 }
 
 /* ─────────────── Base ─────────────── */
@@ -412,18 +347,6 @@ body {
 }
 [data-theme="dark"] .elev-3 {
   background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .elev-1 {
-    background-image: linear-gradient(rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.025));
-  }
-  :root:not([data-theme="light"]) .elev-2 {
-    background-image: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05));
-  }
-  :root:not([data-theme="light"]) .elev-3 {
-    background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
-  }
 }
 
 /* ─────────────── Motion ─────────────── */
@@ -602,22 +525,6 @@ body {
   --hue-fill: 0.15;
   --hue-line: 0.34;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --t-accent: #ffe600;
-    --t-accent-text: #f2dc3d;
-    --hue-green: 96, 196, 134;
-    --hue-amber: 232, 176, 84;
-    --hue-blue: 110, 165, 232;
-    --hue-red: 228, 118, 108;
-    --hue-violet: 168, 140, 236;
-    --hue-teal: 94, 178, 172;
-    --hue-indigo: 138, 150, 236;
-    --hue-slate: 150, 160, 176;
-    --hue-fill: 0.15;
-    --hue-line: 0.34;
-  }
-}
 /* everything below applies only while the console's appearance setting is on (default) */
 html:not([data-accent="off"]) {
 [data-hue="green"]  { --hue: var(--hue-green); }
@@ -733,6 +640,9 @@ header nav a[aria-current="page"] {
 [data-theme="light"] {
   --t-brand: #ff000f;
   --t-on-brand: #ffffff;
+  /* ABB red one step darker where it fills behind small white text (the Approvals count): #ff000f gives 3.99:1 under
+     white, this gives 5.03:1 (W3-shell-32). */
+  --t-brand-fill: #e0000d;
   --t-accent: #ff000f;
   --t-accent-text: #6b665f;
   /* The sidebar: the ink in light mode, a surface step with a hairline in dark. */
@@ -749,16 +659,6 @@ header nav a[aria-current="page"] {
   --material-grain: 0;
   --material-grain-chrome: 0;
   --material-cast: none;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --t-accent-text: #a29d96;
-    --t-side: #121211;
-    --t-side-line: #232120;
-    --material-grain: 0;
-    --material-grain-chrome: 0;
-    --material-cast: none;
-  }
 }
 /* ── ABB brand end ── */
 
@@ -1113,40 +1013,6 @@ header nav a[aria-current="page"] {
   --ask-on-action: #0a0a09;
   --ask-well-mix: 0%;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --ask-red: #e5534b;
-    --ask-red-ink: #f4a39d;
-    --ask-orange: #e8803a;
-    --ask-orange-ink: #f5b68c;
-    --ask-amber: #c38406;
-    --ask-amber-ink: #ecc66e;
-    --ask-green: #4cb87a;
-    --ask-green-ink: #93d8ae;
-    --ask-blue: #398ad6;
-    --ask-blue-ink: #a0c8f2;
-    --ask-teal: #099b8f;
-    --ask-teal-ink: #86d5cc;
-    --ask-violet: #8e71d6;
-    --ask-violet-ink: #c6b5f3;
-    --ask-olive: #82972f;
-    --ask-olive-ink: #c3d27e;
-    --ask-magenta: #c65b93;
-    --ask-magenta-ink: #eeabcf;
-    --ask-slate: #8a929e;
-    --ask-slate-ink: #c0c6ce;
-    --ask-wash: 9%;
-    --ask-tint: 20%;
-    --ask-tint-strong: 30%;
-    --ask-edge: 38%;
-    --ask-accent: #ff2a35;
-    --ask-on-accent: #ffffff;
-    --ask-action: #398ad6;
-    --ask-on-action: #0a0a09;
-    --ask-well-mix: 0%;
-  }
-}
-
 /* The named tokens. Declared on every theme root, not :root alone: a var() resolves where it is declared, so a
    nested [data-theme] subtree must work its own out. */
 :root,

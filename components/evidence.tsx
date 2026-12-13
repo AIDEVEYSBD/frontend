@@ -12,13 +12,17 @@ import { DigestChip } from "./digest-chip";
 import { Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { ChainStatus } from "./chain";
-import { DrillLink } from "./drill";
+import { DrillLink, DrillModal } from "./drill";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
-import { getControls, saveFile, type ControlsCatalogue } from "@/lib/api/l9";
-import { downloadEvidence, getEvidence, listFrameworks, type EvidencePack, type FrameworkInfo } from "@/lib/api/assurance";
+import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
+import { downloadEvidence, listFrameworks, type EvidencePack, type FrameworkInfo } from "@/lib/api/assurance";
+import { readShownEvidence } from "@/lib/api/access-ui";
+import { controlPackHref, placeAsked } from "@/lib/evidence";
 import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packChainLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
+import { WithheldLine } from "./access/withheld";
+import { NONE_YOU_CAN_SEE } from "./shell/states";
 
 /**
  * Evidence packs: what an assessor asks for. For a control or a framework's
@@ -66,7 +70,7 @@ const Run = ({ run, entry }: { run: string; entry?: string }) => (
 );
 
 /** The pack as an assessor reads it. Presentational. */
-export function EvidencePackView({ pack }: { pack: EvidencePack }) {
+export function EvidencePackView({ pack, withheld = false, scoped = false }: { pack: EvidencePack; /** Firings' detail or gate notes were withheld (no replay.read): said once. */ withheld?: boolean; /** The pack was cut to the reader's scopes: an empty list reads "None you can see." */ scoped?: boolean }) {
   const p = pack;
   const chain = packChainLine(p.chain);
   const notBuilt = Object.entries(p.not_built);
@@ -76,6 +80,7 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
         {packLine(p)} · {periodLine(p.pack)}
         {p.pack.agent ? ` · ${p.pack.agent}` : ""} · built by {p.pack.generated_by}
       </p>
+      {withheld && <WithheldLine />}
       {p.pack.framework && !p.controls.length && (
         <Banner tone="warn" title={`No control is mapped to ${p.pack.framework}`} />
       )}
@@ -147,7 +152,7 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
             ))}
           </Rows>
         ) : (
-          <p className="text-[12px] text-faint">{noFiringLine(p)}</p>
+          <p className="text-[12px] text-faint">{scoped ? NONE_YOU_CAN_SEE : noFiringLine(p)}</p>
         )}
       </Section>
 
@@ -176,7 +181,7 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
             ))}
           </Rows>
         ) : (
-          <p className="text-[12px] text-faint">No gate of these controls was answered in the period.</p>
+          <p className="text-[12px] text-faint">{scoped ? NONE_YOU_CAN_SEE : "No gate of these controls was answered in the period."}</p>
         )}
       </Section>
 
@@ -313,7 +318,7 @@ export function EvidencePackView({ pack }: { pack: EvidencePack }) {
  * "Go to page" (the page with that form filled in) builds the same pack.
  */
 export function EvidencePackPanel({ form }: { form: PackForm }) {
-  const [pack, setPack] = useState<EvidencePack | null>(null);
+  const [shown, setShown] = useState<{ pack: EvidencePack; withheld: boolean; scoped: boolean } | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -322,8 +327,8 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
   useEffect(() => {
     let stop = false;
     const cancel = soon(() =>
-      getEvidence(JSON.parse(query))
-        .then((p) => !stop && setPack(p))
+      readShownEvidence(JSON.parse(query))
+        .then((p) => !stop && setShown(p))
         .catch((e) => !stop && setError(failureText(e, "GET", "/api/evidence"))),
     );
     return () => {
@@ -348,7 +353,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
     <div className="flex flex-col gap-4 p-4">
       {error ? (
         <FailureOrUnserved what="The pack could not be built" message={error} />
-      ) : pack ? (
+      ) : shown ? (
         <>
           <span className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="solid" tone="ink" loading={saving} onClick={download}>
@@ -357,7 +362,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
             {saved && <Mono className="text-[10.5px] break-all text-faint">{saved}</Mono>}
             {saveError && <span className="text-[11.5px] text-err">The zip was not saved: {saveError}</span>}
           </span>
-          <EvidencePackView pack={pack} />
+          <EvidencePackView pack={shown.pack} withheld={shown.withheld} scoped={shown.scoped} />
         </>
       ) : (
         <p className="text-[12px] text-faint">Building the pack…</p>
@@ -366,12 +371,51 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
   );
 }
 
+/**
+ * The catalogue's controls as a list (W3-access-ui-18): a row builds that control's pack over the last 30 days in a modal,
+ * without leaving the page; the modal's "Go to page" is this page with the control asked for.
+ */
+export function ControlPacks({ controls }: { controls: CatalogueControl[] }) {
+  const [open, setOpen] = useState<CatalogueControl | null>(null);
+  return (
+    <Section title="Packs by control" hue="control" meta={`${controls.length} control${controls.length === 1 ? "" : "s"} · the last 30 days`}>
+      {controls.length ? (
+        <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-md border border-line" data-control-packs>
+          {controls.map((c) => (
+            <li key={c.id}>
+              <button type="button" className="focusable flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-raise/40" onClick={() => setOpen(c)}>
+                <span className="flex flex-wrap items-baseline gap-2">
+                  <Mono className="text-[10.5px] text-dim">{c.id}</Mono>
+                  <span className="text-[12px] font-semibold text-fg">{c.title}</span>
+                </span>
+                {c.evidence && <span className="text-[11px] leading-[1.5] text-faint">{c.evidence}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[12px] text-faint">The catalogue lists no control.</p>
+      )}
+      {open && <ControlPackModal control={open} onClose={() => setOpen(null)} />}
+    </Section>
+  );
+}
+
+/** One control's pack in the shared modal, with "Go to page" to the Evidence page asking for it. */
+export function ControlPackModal({ control, onClose }: { control: Pick<CatalogueControl, "id" | "title">; onClose: () => void }) {
+  return (
+    <DrillModal title={`Evidence pack · ${control.id}`} subtitle={control.title} href={controlPackHref(control.id)} onClose={onClose}>
+      <EvidencePackPanel form={{ ...EMPTY_PACK_FORM, control: control.id }} />
+    </DrillModal>
+  );
+}
+
 function EvidencePage() {
   const params = useSearchParams();
   const [catalogue, setCatalogue] = useState<ControlsCatalogue | null>(null);
   const [frameworkList, setFrameworkList] = useState<FrameworkInfo[] | null>(null);
   const [form, setForm] = useState<PackForm>(() => ({ ...EMPTY_PACK_FORM, control: params.get("control") ?? "", framework: params.get("framework") ?? "", agent: params.get("agent") ?? "" }));
-  const [pack, setPack] = useState<EvidencePack | null>(null);
+  const [pack, setPack] = useState<{ pack: EvidencePack; withheld: boolean; scoped: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -385,7 +429,7 @@ function EvidencePage() {
   const build = useCallback((f: PackForm) => {
     setBusy(true);
     setError("");
-    getEvidence(packQuery(f))
+    readShownEvidence(packQuery(f))
       .then(setPack)
       .catch((e) => {
         setPack(null);
@@ -395,7 +439,10 @@ function EvidencePage() {
   }, []);
   useEffect(() => {
     getControls()
-      .then(setCatalogue)
+      .then((c) => {
+        setCatalogue(c);
+        setForm((f) => placeAsked(f, c.controls.map((x) => x.id)));
+      })
       .catch((e) => setLoadError((e as Error).message));
     listFrameworks()
       .then(setFrameworkList)
@@ -467,9 +514,14 @@ function EvidencePage() {
         </span>
       </Section>
       {pack ? (
-        <EvidencePackView pack={pack} />
+        <EvidencePackView pack={pack.pack} withheld={pack.withheld} scoped={pack.scoped} />
       ) : (
-        !busy && !error && <p className="text-[12px] text-faint">Name a control or a framework to build a pack.</p>
+        !busy && !error && (
+          <>
+            <p className="text-[12px] text-faint">Name a control or a framework to build a pack, or open one control&rsquo;s below.</p>
+            {catalogue && <ControlPacks controls={catalogue.controls} />}
+          </>
+        )
       )}
       </>
     </div>

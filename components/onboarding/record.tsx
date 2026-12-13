@@ -10,17 +10,18 @@ import { EmptyState } from "../overlays";
 import { Failure } from "../pending";
 import { PageHeader } from "../section";
 import { NavIcon } from "../nav-icons";
-import { useResource, type Resource } from "@/lib/data/resource";
+import { useResource } from "@/lib/data/resource";
 import { useSession } from "@/lib/use-session";
-import { controlsPath, pageOf, recordPath, rotateKey, workloadControlsOf, type ControlInForce, type Rotated, type WorkloadControls, type WorkloadPage } from "@/lib/api/onboarding";
-import { familyLabel } from "@/lib/api/security-ui";
+import { pageOf, recordPath, rotateKey, type Rotated, type WorkloadPage } from "@/lib/api/onboarding";
+import { WorkloadControls } from "../security/workload-controls";
 import { utc } from "./logic";
 import { RecordAction, RecordRows, Row } from "./register";
 
 /**
  * A workload's own page (`/workloads/{id}`, console-ia.md section 3): its record from the register
  * (`GET /api/workloads/register/{id}`), with its digests, keys, approved versions and worker identities; the controls in
- * force for it and where each value comes from (`GET /api/controls/workload/{id}`, contracts/16 section 11.20); and key
+ * force for it and where each value comes from (security-ui's `WorkloadControls`, the console's one reader of that
+ * door, contracts/16 section 11.20; W3-onboarding-11); and key
  * rotation (`POST .../keys/rotate`, api/workloads.md section 4), the one way to a working key once the key shown at
  * submission is gone. When the service does not serve an address, one line says so; a workload the register does not
  * hold says that.
@@ -31,7 +32,6 @@ const th = "px-3 py-2 font-medium";
 
 export function WorkloadRecordPage({ id }: { id: string }) {
   const record = useResource<WorkloadPage>(recordPath(id), pageOf);
-  const controls = useResource<WorkloadControls>(record.data ? controlsPath(id) : null, (b) => workloadControlsOf(b, (f) => familyLabel(f)));
   const [rotating, setRotating] = useState(false);
   const w = record.data ?? null;
   const missing = record.status === "error" && record.error?.status === 404;
@@ -75,14 +75,14 @@ export function WorkloadRecordPage({ id }: { id: string }) {
       )}
       {record.status === "error" && !missing && <Failure what="The workload could not be read" message={record.error?.text ?? ""} />}
       {missing && <EmptyState title="No such workload" detail={`There is no workload ${id}.`} />}
-      {w && <RecordBody w={w} controls={controls} />}
+      {w && <RecordBody w={w} />}
       {rotating && w && <RotateDialog w={w} onClose={() => setRotating(false)} onDone={record.reload} />}
     </div>
   );
 }
 
 /** Everything the record page shows of a workload it has read: rows, digests, keys, versions, workers and controls. */
-export function RecordBody({ w, controls }: { w: WorkloadPage; controls: Resource<WorkloadControls> }) {
+export function RecordBody({ w }: { w: WorkloadPage }) {
   return (
     <>
       <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
@@ -94,7 +94,7 @@ export function RecordBody({ w, controls }: { w: WorkloadPage; controls: Resourc
         </Row>
         {w.runner && <Row k="Run by">{w.runner}</Row>}
       </section>
-      <ControlsInForce controls={controls} />
+      <ControlsInForce id={w.id} />
       <section className="flex flex-col rounded-md border border-line bg-surface">
         <header className="border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">Keys</header>
         {w.keys.length === 0 ? (
@@ -166,61 +166,16 @@ export function RecordBody({ w, controls }: { w: WorkloadPage; controls: Resourc
   );
 }
 
-/** The groups of the controls table, in the order the door answers them. */
-const groupsOf = (c: WorkloadControls): [string, ControlInForce[]][] =>
-  ([
-    ["Screening", [...(c.mode ? [c.mode] : []), ...c.families]],
-    ["Its policy", c.policy],
-    ["Deployment controls", c.controls],
-  ] as [string, ControlInForce[]][]).filter(([, rows]) => rows.length > 0);
-
-/** The controls in force for the workload (refused_tool_result among them), read only, with where each value comes from. */
-export function ControlsInForce({ controls }: { controls: Resource<WorkloadControls> }) {
-  const groups = controls.data ? groupsOf(controls.data) : [];
+/** The controls in force for the workload, read only, with where each value comes from: security-ui's shared list. */
+export function ControlsInForce({ id }: { id: string }) {
   return (
-    <section className="flex flex-col rounded-md border border-line bg-surface">
+    <section className="flex flex-col rounded-md border border-line bg-surface" data-controls-in-force>
       <header className="flex items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">
         Controls in force
         <span className="grow" />
         <span className="text-[11px] font-normal text-faint">read only; changed on Configuration › Controls or in its policy</span>
       </header>
-      {controls.status === "loading" && <p className="px-3 py-2 text-[12px] text-faint">Reading the controls…</p>}
-      {controls.status === "unavailable" && <p className="px-3 py-2 text-[12px] text-dim">Not available on this service yet ({controls.error?.text}).</p>}
-      {controls.status === "error" && <Failure inline className="px-3 py-2" what="The controls could not be read" message={controls.error?.text ?? ""} />}
-      {controls.data && groups.length === 0 && <p className="px-3 py-2 text-[12px] text-dim">The service names no control for this workload.</p>}
-      {groups.length > 0 && (
-        <TableScroll>
-          <table className="w-full text-left text-[12px]">
-            <thead className="text-[11px] text-faint">
-              <tr>
-                <th className={th}>Control</th>
-                <th className={th}>Value</th>
-                <th className={th}>From</th>
-              </tr>
-            </thead>
-            {groups.map(([group, rows]) => (
-              <tbody key={group} className="divide-y divide-line border-t border-line" data-group={group}>
-                <tr>
-                  <th scope="rowgroup" colSpan={3} className="bg-raise/35 px-3 py-1 text-[11px] font-semibold text-dim">
-                    {group}
-                  </th>
-                </tr>
-                {rows.map((c) => (
-                  <tr key={c.key} data-control={c.key}>
-                    <td className="px-3 py-2 text-fg">
-                      {c.label} <Mono className="text-[10.5px] text-faint">{c.key}</Mono>
-                    </td>
-                    <td className="px-3 py-2">
-                      <Mono className="text-[11px] break-all">{c.value || "unset"}</Mono>
-                    </td>
-                    <td className="px-3 py-2 text-dim">{c.source || "not said"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
-        </TableScroll>
-      )}
+      <WorkloadControls id={id} />
     </section>
   );
 }

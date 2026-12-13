@@ -1,0 +1,42 @@
+{
+ "recorded_from": "the I2 backend (saros-checkpoints/i2/backend) on a scratch database, tests/security_ui_record",
+ "request": "GET /api/guardian",
+ "status": 200,
+ "body": {
+  "enabled": false,
+  "rules": {
+   "tool_calls_per_run": null,
+   "cost_per_run_usd": null,
+   "refusals_per_run": null,
+   "on_tool_calls": "raise",
+   "on_cost": "raise",
+   "on_refusals": "raise",
+   "agents": "*"
+  },
+  "says": "No limit is set, so the guardian does nothing. Its limits are set by a reviewed policy change (target guardian).",
+  "change": "",
+  "set_at": null,
+  "set_by": "",
+  "every_s": 10,
+  "watching": 0,
+  "last_pass": {
+   "at": null,
+   "process": "",
+   "watched": null,
+   "wrote": null,
+   "age_s": null,
+   "recent": false
+  },
+  "actions_last_hour": 0,
+  "counts": {
+   "acted": 0,
+   "attention": 0,
+   "failed": 0
+  },
+  "acts": [
+   "hold",
+   "stop",
+   "raise"
+  ]
+ }
+}
