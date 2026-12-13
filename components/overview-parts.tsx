@@ -9,6 +9,8 @@ import { BarSpark } from "./data";
 import { CAT } from "./charts";
 import { RUN_STATE, Status } from "./ui";
 import { DrillLink, DrillTable, useDrill, type DrillSize } from "./drill";
+import { readInbox, type InboxRead } from "@/lib/api/approvals-ui";
+import { kindLabel, type InboxItem } from "./inbox/model";
 import { fmtCount, fmtMoney, fmtMs, plural, runsIn, spendText, unpricedWords, useRunLedger, type EstateFigures, type RankRow } from "./overview-data";
 
 /**
@@ -117,6 +119,39 @@ export function RunsDrill({ since, states, names = {}, none }: { since: string |
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * Everything the approvals inbox holds, as the Approvals page lists it (`GET /api/inbox`, one read when the drill opens): run gates,
+ * attachments, policy changes, tool servers and every other kind, so the list behind "Awaiting approval" is the inbox the figure
+ * counts, not only the run gates. Each row carries `data-inbox-id` (browser journeys count them).
+ */
+export function InboxDrill({ none }: { /** What the list says when nothing waits. */ none: string }) {
+  const [read, setRead] = useState<InboxRead | null>(null);
+  useEffect(() => {
+    let live = true;
+    readInbox().then((r) => live && setRead(r));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!read) return <Nothing>Reading the approvals inbox.</Nothing>;
+  if (read.failure) return <ReadError>The approvals inbox could not be read: {read.failure}</ReadError>;
+  return (
+    <DrillTable<InboxItem>
+      columns={[
+        { label: "Kind", cell: (i) => <span className="whitespace-nowrap text-dim" data-inbox-id={i.id}>{kindLabel(i.kind)}</span> },
+        { label: "Waiting on", cell: (i) => <span className="break-words">{i.title}</span>, className: "min-w-[14rem]" },
+        { label: "Asked by", cell: (i) => <span className="text-dim">{i.asked_by?.name || i.asked_by?.email || "—"}</span> },
+        { label: "Asked", cell: (i) => <span className="whitespace-nowrap text-dim">{shortWhen(i.asked_at)}</span> },
+      ]}
+      rows={read.items}
+      keyOf={(i) => `${i.kind}:${i.id}`}
+      empty={none}
+      stack
+      stickyFirst
+    />
   );
 }
 

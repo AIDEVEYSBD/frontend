@@ -35,7 +35,7 @@ import {
   type RunMeasure,
   type ToolMeasure,
 } from "./overview-data";
-import { Card, CardFigure, Facts, FigureBand, FigureTile, FootNote, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
+import { Card, CardFigure, Facts, FigureBand, FigureTile, FootNote, InboxDrill, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 
 /**
  * Overview: what the estate is doing and what needs a person, on one screen.
@@ -298,6 +298,7 @@ function Overview() {
             off={unread}
             tone={f?.now.waiting ? "warn" : undefined}
             sub={sub(f?.now.waiting === null ? "this service does not count its inbox" : f?.now.waiting ? [f.now.at_gate ? `${plural(f.now.at_gate, "run gate")}` : "", oldest !== null ? `oldest gate ${fmtAge(oldest)}` : ""].filter(Boolean).join(" · ") || "in the approvals inbox" : "nothing waiting")}
+            drill={f && { title: "Awaiting approval", subtitle: "Everything in the approvals inbox: run gates, attachments, policy changes and the rest", size: "xl", body: () => <InboxDrill none="Nothing is waiting for a person." /> }}
           />
           <FigureTile
             label="Failed"
