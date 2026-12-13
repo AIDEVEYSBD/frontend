@@ -180,21 +180,25 @@ export function Button({
 
   // Off with a reason (a missing permission, a caller's title): the button stays focusable and hoverable so the reason
   // shows (a disabled element takes no pointer or focus), is marked aria-disabled, does nothing when pressed, and
-  // carries the reason as its accessible description. Off without one (loading, nothing to say): plainly disabled.
+  // carries the reason as its accessible description. The reason sits beside the button, not inside it, so the button's
+  // accessible name stays its label and the reason is read once, as the description. Off without one (loading, nothing to
+  // say): plainly disabled.
   if (disabled && !loading && why) {
     return (
-      <button
-        type="button"
-        aria-disabled="true"
-        aria-describedby={reasonId}
-        title={why}
-        onClick={(e) => e.preventDefault()}
-        className={`${base} cursor-not-allowed opacity-40 hover:brightness-100 active:brightness-100`}
-        {...aria}
-      >
-        {children}
+      <>
+        <button
+          type="button"
+          aria-disabled="true"
+          aria-describedby={reasonId}
+          title={why}
+          onClick={(e) => e.preventDefault()}
+          className={`${base} cursor-not-allowed opacity-40 hover:brightness-100 active:brightness-100`}
+          {...aria}
+        >
+          {children}
+        </button>
         <span id={reasonId} className="sr-only">{why}</span>
-      </button>
+      </>
     );
   }
 
