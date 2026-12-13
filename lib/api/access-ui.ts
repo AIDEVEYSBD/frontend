@@ -1977,6 +1977,11 @@ export interface SamlSp {
   cert_expires_at: string | null;
   name_id_format: "persistent" | "email";
   slo_url: string | null;
+  /** The SP's SOAP single logout address: where Saros sends a LogoutRequest when a Saros session ends. */
+  slo_backchannel_url: string | null;
+  /** A private back-channel address a second person approved reaching, or one waiting for that approval. */
+  private_address_approved: boolean;
+  private_address_waiting: boolean;
   metadata_url: string | null;
   retired_at: string | null;
 }
@@ -1993,6 +1998,9 @@ export function samlSpOf(v: unknown): SamlSp {
     cert_expires_at: strOrNull(o.cert_expires_at),
     name_id_format: o.name_id_format === "email" ? "email" : "persistent",
     slo_url: strOrNull(o.slo_url),
+    slo_backchannel_url: strOrNull(o.slo_backchannel_url),
+    private_address_approved: o.private_address_approved === true,
+    private_address_waiting: o.private_address_waiting === true,
     metadata_url: strOrNull(o.metadata_url),
     retired_at: strOrNull(o.retired_at),
   };
@@ -2013,6 +2021,7 @@ export interface SamlSpForm {
   sp_cert: string;
   name_id_format: "persistent" | "email";
   slo_url: string;
+  slo_backchannel_url: string;
 }
 
 export function samlSpBody(f: SamlSpForm): Record<string, unknown> {
@@ -2023,6 +2032,7 @@ export function samlSpBody(f: SamlSpForm): Record<string, unknown> {
     ...(f.sp_cert.trim() ? { sp_cert: f.sp_cert.trim() } : {}),
     name_id_format: f.name_id_format,
     ...(f.slo_url.trim() ? { slo_url: f.slo_url.trim() } : {}),
+    ...(f.slo_backchannel_url.trim() ? { slo_backchannel_url: f.slo_backchannel_url.trim() } : {}),
   };
 }
 

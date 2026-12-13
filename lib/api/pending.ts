@@ -75,27 +75,27 @@ export const DOORS = {
   authServerRemove: { method: "DELETE", path: "/api/authorization-servers/{id}", purpose: "Removing an authorization server", rows: ["1.4", "7.1"] },
   authServerProbe: { method: "POST", path: "/api/authorization-servers/probe", purpose: "Reading the metadata an issuer publishes, before it is added", rows: ["1.4", "7.1"] },
 
-  /* ── retrieval access: the RAG kill switch (GUI access matrix 1.3) ── */
-  retrievalAccess: { method: "GET", path: "/api/retrieval/access", purpose: "Which agent may read, write or delete in which knowledge store, whether retrieval from each store is on, and the history of every revocation", rows: ["GUI 1.3"] },
-  retrievalRevoke: { method: "POST", path: "/api/retrieval/access/revoke", purpose: "Revoking an agent's read, write or delete access to a knowledge store, or to all of them", rows: ["GUI 1.3"] },
-  retrievalRestore: { method: "POST", path: "/api/retrieval/access/restore", purpose: "Restoring access that was revoked", rows: ["GUI 1.3"] },
-  retrieverDisable: { method: "POST", path: "/api/retrieval/stores/{id}/disable", purpose: "Switching retrieval from a data store off for every agent", rows: ["GUI 1.3"] },
-  retrieverEnable: { method: "POST", path: "/api/retrieval/stores/{id}/enable", purpose: "Switching retrieval from a data store back on", rows: ["GUI 1.3"] },
-  retrievalUseCases: { method: "POST", path: "/api/retrieval/stores/{id}/use-cases", purpose: "Naming the use cases whose runs may read a store", rows: ["GUI 1.3"] },
+  /* ── retrieval access: the RAG kill switch ── */
+  retrievalAccess: { method: "GET", path: "/api/retrieval/access", purpose: "Which agent may read, write or delete in which knowledge store, whether retrieval from each store is on, and the history of every revocation", rows: [] },
+  retrievalRevoke: { method: "POST", path: "/api/retrieval/access/revoke", purpose: "Revoking an agent's read, write or delete access to a knowledge store, or to all of them", rows: [] },
+  retrievalRestore: { method: "POST", path: "/api/retrieval/access/restore", purpose: "Restoring access that was revoked", rows: [] },
+  retrieverDisable: { method: "POST", path: "/api/retrieval/stores/{id}/disable", purpose: "Switching retrieval from a data store off for every agent", rows: [] },
+  retrieverEnable: { method: "POST", path: "/api/retrieval/stores/{id}/enable", purpose: "Switching retrieval from a data store back on", rows: [] },
+  retrievalUseCases: { method: "POST", path: "/api/retrieval/stores/{id}/use-cases", purpose: "Naming the use cases whose runs may read a store", rows: [] },
 
-  /* ── a run paused at its budget (GUI access matrix 1.12) ── */
-  budgetHolds: { method: "GET", path: "/api/budget/holds", purpose: "Runs paused because they reached their budget, waiting for a person to decide whether they continue or stop", rows: ["GUI 1.12"] },
-  budgetHoldDecide: { method: "POST", path: "/api/budget/holds/{id}/decide", purpose: "Deciding a run paused at its budget: continue with a raised budget, or stop", rows: ["GUI 1.12"] },
+  /* ── a run paused at its budget ── */
+  budgetHolds: { method: "GET", path: "/api/budget/holds", purpose: "Runs paused because they reached their budget, waiting for a person to decide whether they continue or stop", rows: [] },
+  budgetHoldDecide: { method: "POST", path: "/api/budget/holds/{id}/decide", purpose: "Deciding a run paused at its budget: continue with a raised budget, or stop", rows: [] },
 
-  /* ── compliance view: the catalogue against ABB's own control list (GUI access matrix 1.18) ── */
-  compliance: { method: "GET", path: "/api/compliance", purpose: "The ABB ICL as loaded, which of its controls each catalogue control answers, and what this deployment has changed about a control", rows: ["GUI 1.18"] },
-  complianceSave: { method: "PUT", path: "/api/compliance", purpose: "Saving the ICL mapping and the changes to controls", rows: ["GUI 1.18"] },
-  iclLoad: { method: "POST", path: "/api/compliance/icl", purpose: "Loading ABB's control list (multipart: one field, `file`, a CSV of id, title, domain; the list takes its name from the file's)", rows: ["GUI 1.18"] },
+  /* ── compliance view: the catalogue against ABB's own control list ── */
+  compliance: { method: "GET", path: "/api/compliance", purpose: "The ABB ICL as loaded, which of its controls each catalogue control answers, and what this deployment has changed about a control", rows: [] },
+  complianceSave: { method: "PUT", path: "/api/compliance", purpose: "Saving the ICL mapping and the changes to controls", rows: [] },
+  iclLoad: { method: "POST", path: "/api/compliance/icl", purpose: "Loading ABB's control list (multipart: one field, `file`, a CSV of id, title, domain; the list takes its name from the file's)", rows: [] },
 
-  /* ── use-case onboarding and gate set-up (GUI access matrix 1.14) ── */
-  useCases: { method: "GET", path: "/api/use-cases", purpose: "The registered use cases: who owns each, the data classes it handles, its autonomy level, the workload it uses and the gates where a person decides", rows: ["GUI 1.14"] },
-  useCaseRegister: { method: "POST", path: "/api/use-cases", purpose: "Registering a use case with its owner, data classes, autonomy level, workload and gates", rows: ["GUI 1.14"] },
-  useCase: { method: "PATCH", path: "/api/use-cases/{id}", purpose: "Changing a registered use case, or moving it on: sending a draft for approval, approving it", rows: ["GUI 1.14"] },
+  /* ── use-case onboarding and gate set-up ── */
+  useCases: { method: "GET", path: "/api/use-cases", purpose: "The registered use cases: who owns each, the data classes it handles, its autonomy level, the workload it uses and the gates where a person decides", rows: [] },
+  useCaseRegister: { method: "POST", path: "/api/use-cases", purpose: "Registering a use case with its owner, data classes, autonomy level, workload and gates", rows: [] },
+  useCase: { method: "PATCH", path: "/api/use-cases/{id}", purpose: "Changing a registered use case, or moving it on: sending a draft for approval, approving it", rows: [] },
 
   /* ── screens first written for the console's own server, now read from the platform ── */
   control: { method: "GET", path: "/api/control", purpose: "The estate in one read: every agent with its runs, spend, gates, limits and the activity behind them", rows: [] },
@@ -111,8 +111,8 @@ export const DOORS = {
   mcpServer: { method: "GET", path: "/api/mcp/server", purpose: "The platform's own MCP server: the tools it exposes to an MCP client", rows: [] },
   authAccess: { method: "GET", path: "/api/auth/access", purpose: "Who Google sign-in lets through to this console", rows: [] },
 
-  /* ── cloud security findings (GUI access matrix 1.16) ── */
-  cloudFindings: { method: "GET", path: "/api/security/findings", purpose: "The findings the cloud provider's security centre holds for this deployment's resources", rows: ["GUI 1.16"] },
+  /* ── cloud security findings ── */
+  cloudFindings: { method: "GET", path: "/api/security/findings", purpose: "The findings the cloud provider's security centre holds for this deployment's resources", rows: [] },
 } as const satisfies Record<string, Door>;
 
 /* ═══════════════════ shapes ═══════════════════ */
@@ -716,7 +716,7 @@ export interface AuthServerAdd {
 }
 export type AuthServerAdded = AuthServer | { server: AuthServer };
 
-/* ═══════════════════ retrieval access (GUI access matrix 1.3) ═══════════════════ */
+/* ═══════════════════ retrieval access ═══════════════════ */
 
 export type RetrievalRight = "read" | "write" | "delete";
 export const RETRIEVAL_RIGHTS: RetrievalRight[] = ["read", "write", "delete"];
@@ -795,7 +795,7 @@ export interface RetrievalUseCases {
   reason: string;
 }
 
-/* ═══════════════════ a run paused at its budget (GUI access matrix 1.12) ═══════════════════ */
+/* ═══════════════════ a run paused at its budget ═══════════════════ */
 
 export type BudgetMeasure = "tool_calls" | "tokens" | "cost_usd" | "wall_clock_s";
 
@@ -834,7 +834,7 @@ export interface BudgetHoldDecision {
   reason: string;
 }
 
-/* ═══════════════════ compliance view (GUI access matrix 1.18) ═══════════════════ */
+/* ═══════════════════ compliance view ═══════════════════ */
 
 /** One control of ABB's own control list, as loaded. */
 export interface IclControl {
@@ -871,7 +871,7 @@ export interface ComplianceSave {
   custom?: Record<string, ControlCustom>;
 }
 
-/* ═══════════════════ use cases (GUI access matrix 1.14) ═══════════════════ */
+/* ═══════════════════ use cases ═══════════════════ */
 
 export type UseCaseState = "draft" | "awaiting_approval" | "approved";
 
@@ -924,7 +924,7 @@ export interface UseCaseRegistration {
 /** PATCH /api/use-cases/{id}: only the parts sent change. `state` moves it on: a draft to awaiting approval, awaiting approval to approved. */
 export type UseCaseChange = Partial<UseCaseRegistration> & { state?: UseCaseState };
 
-/* ═══════════════════ cloud security findings (GUI access matrix 1.16) ═══════════════════ */
+/* ═══════════════════ cloud security findings ═══════════════════ */
 
 export interface CloudFinding {
   id: string;

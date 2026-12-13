@@ -28,7 +28,7 @@ export function isPlatformAdmin(appRoles: readonly string[] | undefined | null):
 }
 
 /**
- * The roles of this console, as the GUI access matrix names them. Which
+ * The roles of this console (the two locked built-ins of the IAM model). Which
  * permissions each carries is the service's (identity/roles.py), answered on
  * the session and on the IAM page; the console holds no copy.
  *

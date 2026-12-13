@@ -248,7 +248,7 @@ describe("W3-access-ui-33: SAML service providers", () => {
   it("W3-access-ui-33: register: PUT with persistent as the default NameID; the answer is the SP", async () => {
     const f = reply(S.put_created);
     vi.stubGlobal("fetch", f);
-    const r = ok(await putSamlSp("frr", { entity_id: " https://frr.example.test/saml ", acs_urls: ["https://frr.example.test/acs", " "], sp_cert: "", name_id_format: "persistent", slo_url: "" }));
+    const r = ok(await putSamlSp("frr", { entity_id: " https://frr.example.test/saml ", acs_urls: ["https://frr.example.test/acs", " "], sp_cert: "", name_id_format: "persistent", slo_url: "", slo_backchannel_url: "" }));
     expect(bodyOf(f)).toEqual({ entity_id: "https://frr.example.test/saml", acs_urls: ["https://frr.example.test/acs"], name_id_format: "persistent" });
     expect(r.sp?.name_id_format).toBe("persistent");
     const html = render(createElement(SamlDialog, { app: "frr", sp: null, onClose: () => {}, onDone: () => {} }));
@@ -271,14 +271,14 @@ describe("W3-access-ui-33: SAML service providers", () => {
   it("W3-access-ui-33: a bad certificate's, an http ACS's and a bad NameID's sentences are the service's", async () => {
     for (const [name, words] of [["put_bad_cert", "sp_cert expired on"], ["put_http_acs", "each ACS URL is an absolute https address"], ["put_bad_name_id", "persistent (the Saros user id) or email"]] as const) {
       vi.stubGlobal("fetch", reply(S[name]));
-      const r = await putSamlSp("frr", { entity_id: "https://frr.example.test/saml", acs_urls: ["https://frr.example.test/acs"], sp_cert: "", name_id_format: "persistent", slo_url: "" });
+      const r = await putSamlSp("frr", { entity_id: "https://frr.example.test/saml", acs_urls: ["https://frr.example.test/acs"], sp_cert: "", name_id_format: "persistent", slo_url: "", slo_backchannel_url: "" });
       expect(r.state === "error" && r.message).toContain(words);
     }
   });
 
   it("W3-access-ui-33: a change waiting for a second person, and no SP yet (the service's 404 for this app is an answer)", async () => {
     vi.stubGlobal("fetch", reply(S.put_pending));
-    const r = ok(await putSamlSp("frr", { entity_id: "https://frr.example.test/saml", acs_urls: ["https://frr.example.test/acs"], sp_cert: "", name_id_format: "email", slo_url: "" }));
+    const r = ok(await putSamlSp("frr", { entity_id: "https://frr.example.test/saml", acs_urls: ["https://frr.example.test/acs"], sp_cert: "", name_id_format: "email", slo_url: "", slo_backchannel_url: "" }));
     expect(r.waiting).toEqual({ id: "ar_recorded1", summary: "SAML service provider for 'frr': https://frr.example.test/saml" });
     vi.stubGlobal("fetch", reply(S.get_none));
     expect(ok(await readSamlSp("frr"))).toBeNull();

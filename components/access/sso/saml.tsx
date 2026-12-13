@@ -35,6 +35,16 @@ export function SamlCard({ app, sp, onEdit, onRetire, onNotice }: { app: string;
         <Fact k="NameID">{sp.name_id_format === "persistent" ? "persistent (the Saros user id)" : "email address"}</Fact>
         <Fact k="Requests">{sp.sp_cert ? `must be signed (${sp.cert_subject ?? "certificate"}${sp.cert_expires_at ? `, expires ${whenText(sp.cert_expires_at)}` : ""})` : "unsigned accepted (no SP certificate)"}</Fact>
         <Fact k="Single logout">{sp.slo_url ? <Mono className="text-[11.5px] break-all">{sp.slo_url}</Mono> : "not registered"}</Fact>
+        <Fact k="Saros sign-out">
+          {sp.slo_backchannel_url ? (
+            <span data-backchannel>
+              <Mono className="text-[11.5px] break-all">{sp.slo_backchannel_url}</Mono>
+              {sp.private_address_waiting ? <span className="text-faint"> · private address, waiting for a second person</span> : null}
+            </span>
+          ) : (
+            <span className="text-err" data-backchannel="none">no back-channel address: sign-outs are logged as not acknowledged</span>
+          )}
+        </Fact>
       </div>
       {sp.metadata_url ? (
         <span className="flex flex-wrap items-center gap-2 text-[12px]" data-metadata-url>
@@ -66,6 +76,7 @@ const formOf = (sp: SamlSp | null): SamlSpForm => ({
   sp_cert: sp?.sp_cert ?? "",
   name_id_format: sp?.name_id_format ?? "persistent",
   slo_url: sp?.slo_url ?? "",
+  slo_backchannel_url: sp?.slo_backchannel_url ?? "",
 });
 
 /** The line under the NameID choice: why email is weaker. */
@@ -109,6 +120,9 @@ export function SamlDialog({ app, sp, onClose, onDone }: { app: string; sp: Saml
         </Field>
         <Field label="Single logout URL (optional)" error={err("slo_url")}>
           <Input value={f.slo_url} onChange={(v) => set({ slo_url: v })} mono aria-label="Single logout URL" />
+        </Field>
+        <Field label="Back-channel logout URL (SOAP, optional)" hint="Saros signs the person out here when their Saros session ends." error={err("slo_backchannel_url")}>
+          <Input value={f.slo_backchannel_url} onChange={(v) => set({ slo_backchannel_url: v })} mono aria-label="Back-channel logout URL" />
         </Field>
         <ReasonField />
         {problem && <Problem message={problem.text} />}
