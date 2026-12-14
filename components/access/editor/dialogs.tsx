@@ -233,7 +233,11 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
     if (!file) return;
     setProblem("");
     const r = await run((reason) => sendWorkbook(file, { dryRun, reason }));
-    if (r.state === "ok") return dryRun ? setPreview(r.data) : setSent(r.data);
+    if (r.state === "ok") {
+      if (dryRun) return setPreview(r.data);
+      if (r.data.nothing) return onDone("Nothing to import: everything in the workbook is already in Saros.");
+      return setSent(r.data);
+    }
     const refused = workbookOf(r);
     if (refused) setPreview(refused);
     setProblem(refused ? `Nothing was sent: ${refused.problems.length} row(s) to fix.` : sentenceOf(r));
@@ -338,6 +342,11 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
                 </table>
               </div>
             )}
+            {preview.notes.map((n, i) => (
+              <span key={i} className="text-[11.5px] text-dim">
+                {n}.
+              </span>
+            ))}
             {preview.notApplied.length > 0 && (
               <span className="flex flex-col text-[11.5px] text-dim">
                 {preview.notApplied.map((n, i) => (

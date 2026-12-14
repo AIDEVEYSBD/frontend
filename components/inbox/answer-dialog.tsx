@@ -99,11 +99,43 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof 
 /** A value in words: a person by name, a withheld field as withheld, anything else as sent; never "[object Object]". */
 /** A held change's values without the client secret's hash (the Add an app wizard keeps it in the request, never shows it). */
 const withoutSecrets = (v: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(
-    Object.entries(v)
-      .filter(([k]) => k !== "secret_hash")
-      .map(([k, x]) => [k, x && typeof x === "object" && !Array.isArray(x) ? withoutSecrets(x as Record<string, unknown>) : x]),
+  Object.fromEntries(Object.entries(v).filter(([k]) => k !== "secret_hash").map(([k, x]) => [k, stripped(x)]));
+const stripped = (x: unknown): unknown =>
+  Array.isArray(x) ? x.map(stripped) : x && typeof x === "object" ? withoutSecrets(x as Record<string, unknown>) : x;
+
+/** The words for each change an access workbook makes (authz/workbook.py `changes`). */
+const WORKBOOK_OPS: Record<string, string> = {
+  scope_type: "Scope types", scope_value: "Scope values", app: "Apps", action: "Actions", role: "Roles", person: "People", grant: "Grants",
+  oidc: "OIDC sign-in clients", saml: "SAML sign-in apps", move: "Moves", retire: "Retirements", not_applied: "Not applied",
+};
+const SHOWN_GRANTS = 40;
+
+/** An access workbook held for approval: how many of each change, and every grant as who, role and where. */
+function WorkbookFacts({ changes }: { changes: Record<string, unknown>[] }) {
+  const counts = new Map<string, number>();
+  for (const c of changes) counts.set(String(c.op), (counts.get(String(c.op)) ?? 0) + 1);
+  const grants = changes.filter((c) => c.op === "grant");
+  return (
+    <>
+      <Fact k="Rows">{[...counts].map(([op, n]) => `${n} ${(WORKBOOK_OPS[op] ?? op).toLowerCase()}`).join(" · ")}</Fact>
+      {grants.length > 0 && (
+        <Fact k="Grants">
+          <span className="flex flex-col">
+            {grants.slice(0, SHOWN_GRANTS).map((g, i) => {
+              const where = Array.isArray(g.scopes) && g.scopes.length ? (g.scopes as string[]).join(", ") : "everywhere";
+              return (
+                <span key={i}>
+                  {text(g.label) || <Mono className="text-[11px]">{text(g.oid)}</Mono>} · {text(g.app)}:{text(g.role)} · {where}
+                </span>
+              );
+            })}
+            {grants.length > SHOWN_GRANTS && <span className="text-faint">and {grants.length - SHOWN_GRANTS} more</span>}
+          </span>
+        </Fact>
+      )}
+    </>
   );
+}
 
 const text = (v: unknown): string => {
   if (v && typeof v === "object" && !Array.isArray(v) && ("name" in v || "email" in v || "sub" in v) && !("withheld" in v)) return personLabel(personOf(v)) || shownText(v);
@@ -304,6 +336,15 @@ export function Facts({ item: i }: { item: InboxItem }) {
       if (g.op === "change") {
         // An access model change held for a second person (authz/held.py): what it does, and the values it sends.
         const sent = Array.isArray(g.args) ? g.args.filter((a): a is Record<string, unknown> => Boolean(a) && typeof a === "object" && !Array.isArray(a)) : [];
+        const book = g.call === "workbook" && Array.isArray(sent[0]?.changes) ? (sent[0].changes as unknown[]).filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object") : null;
+        if (book) {
+          return (
+            <>
+              <Fact k="Change">{text(g.what) || i.title}</Fact>
+              <WorkbookFacts changes={book} />
+            </>
+          );
+        }
         return (
           <>
             <Fact k="Change">{text(g.what) || i.title}</Fact>

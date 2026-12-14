@@ -1085,6 +1085,10 @@ export interface WorkbookResult {
   /** Each new OIDC client, with its secret: shown once, when the import is sent. */
   clients: { app: string; clientId: string; clientSecret: string | null }[];
   pending: string | null;
+  /** Short lines the preview adds (a SAML certificate still to add; people behind IAP). */
+  notes: string[];
+  /** True when everything in the workbook is already in Saros: nothing was sent. */
+  nothing: boolean;
 }
 
 export function readWorkbook(body: unknown): WorkbookResult {
@@ -1113,6 +1117,8 @@ export function readWorkbook(body: unknown): WorkbookResult {
       return { app: str(o.app) ?? "", clientId: str(o.client_id) ?? "", clientSecret: str(o.client_secret) };
     }),
     pending: pendingOf(body),
+    notes: strings(b.notes),
+    nothing: b.nothing === true,
   };
 }
 
