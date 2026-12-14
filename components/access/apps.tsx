@@ -6,8 +6,9 @@ import { Checkbox, Field, Input } from "../forms";
 import { Pick } from "../select";
 import { ReasonField, useReason } from "./editor/reason";
 import { ConfirmModal, DrillModal } from "../drill";
-import { APP_NAME, bindClient, changeRole, createAction, createApp, createRole, readAppByName, readApps, unavailableText, unbindClient, type App, type Machine, type Read, type Role } from "@/lib/api/access-ui";
+import { bindClient, changeRole, createAction, createRole, readAppByName, readApps, unavailableText, unbindClient, type App, type Machine, type Read, type Role } from "@/lib/api/access-ui";
 import { AccessPage, Answered, Notice, Problem, useRead, writeOutcome } from "./parts";
+import { AddAppWizard } from "./app-wizard";
 
 /**
  * Apps and roles: each app Saros authorizes (Saros itself, SAST, Pentest, future ones), its actions, and its roles
@@ -37,7 +38,7 @@ export function AppsView() {
       line="Each app's actions, and its roles as sets of those actions."
       actions={
         <Button size="sm" variant="solid" tone="ink" permission="iam" disabled={read?.state !== "ok"} title={read?.state === "unavailable" ? unavailableText(read) : undefined} onClick={() => setDialog({ kind: "app" })}>
-          Add app
+          Add an app
         </Button>
       }
     >
@@ -70,7 +71,7 @@ export function AppsView() {
           );
         }}
       </Answered>
-      {dialog?.kind === "app" && <AppDialog onClose={() => setDialog(null)} onDone={done} />}
+      {dialog?.kind === "app" && <AddAppWizard onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "role" && <RoleDialog app={dialog.app} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "action" && <ActionDialog app={dialog.app} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "edit" && <RoleActionsDialog app={dialog.app} role={dialog.role} onClose={() => setDialog(null)} onDone={done} />}
@@ -226,33 +227,6 @@ function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose:
 }
 
 const opt = (s: string) => (s.trim() ? s.trim() : undefined);
-
-function AppDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
-  const [name, setName] = useState("");
-  const [label, setLabel] = useState("");
-  const [workload, setWorkload] = useState("");
-  const { busy, problem, send, reason } = useSend(onDone);
-  const bad = name !== "" && !APP_NAME.test(name);
-  return (
-    <DrillModal title="Add app" size="md" onClose={() => !busy && onClose()}>
-      <div className="flex flex-col gap-3 p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Name" hint="Lower case, digits and dashes." error={bad ? "Starts with a letter; 2 to 63 of a-z, 0-9 and -." : undefined}>
-            <Input value={name} onChange={setName} placeholder="code-review" mono />
-          </Field>
-          <Field label="Label">
-            <Input value={label} onChange={setLabel} placeholder="Code review" />
-          </Field>
-        </div>
-        <Field label="Workload id" hint="The governed workload this app is, if any.">
-          <Input value={workload} onChange={setWorkload} mono />
-        </Field>
-        {problem && <Problem message={problem} />}
-        <Footer busy={busy} onClose={onClose} go="Add app" disabled={!name || bad} onGo={() => send(() => createApp({ name, label: opt(label), workload_id: opt(workload) }, reason), `Added ${name}.`)} />
-      </div>
-    </DrillModal>
-  );
-}
 
 function ActionDialog({ app, onClose, onDone }: { app: App; onClose: () => void; onDone: (text: string) => void }) {
   const [name, setName] = useState("");

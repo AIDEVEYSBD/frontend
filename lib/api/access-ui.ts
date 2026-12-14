@@ -41,6 +41,7 @@ export const AUTHZ = {
   machines: { method: "GET", path: "/api/authz/machines" },
   apps: { method: "GET", path: "/api/authz/apps" },
   appCreate: { method: "POST", path: "/api/authz/apps" },
+  appSetup: { method: "POST", path: "/api/authz/apps/setup" },
   app: { method: "GET", path: "/api/authz/apps/{app}" },
   actionCreate: { method: "POST", path: "/api/authz/apps/{app}/actions" },
   roleCreate: { method: "POST", path: "/api/authz/apps/{app}/roles" },
@@ -753,6 +754,31 @@ export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string
 export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }, reason = "") => call("userCreate", readUser, { body: withReason(body, reason) });
 export const changeUser = (id: string, patch: { state?: "active" | "disabled"; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => call("userChange", readUser, { params: { id }, body: withReason(patch, reason) });
 export const createApp = (body: { name: string; label?: string; workload_id?: string }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
+/** The Add an app wizard's one request (authz/held.py `propose_setup`): the app, its actions and roles and its sign-in client. */
+export interface AppSetup {
+  name: string;
+  label?: string;
+  workload_id?: string;
+  actions: { name: string; means?: string }[];
+  roles: { name: string; label?: string; actions: string[] }[];
+  client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; jwks_uri?: string };
+}
+
+/** What the wizard's last step shows: the request it waits on, and the values the app team configures (the secret, once). */
+export interface AppSetupSent {
+  requestId: string | null;
+  clientId: string | null;
+  clientSecret: string | null;
+  team: Record<string, string | string[] | null> | null;
+  notConfigured: string | null;
+}
+
+export const setupApp = (body: AppSetup, reason: string) =>
+  call("appSetup", (b): AppSetupSent => {
+    const o = obj(b);
+    const team = o.for_the_app_team && typeof o.for_the_app_team === "object" ? (o.for_the_app_team as Record<string, string | string[] | null>) : null;
+    return { requestId: pendingOf(b), clientId: str(o.client_id), clientSecret: str(o.client_secret), team, notConfigured: str(o.not_configured) };
+  }, { body: withReason(body, reason) });
 export const createAction = (app: string, body: { name: string; means?: string }, reason = "") => call("actionCreate", done, { params: { app }, body: withReason(body, reason) });
 export const createRole = (app: string, body: { name: string; label?: string; actions: string[] }, reason = "") => call("roleCreate", done, { params: { app }, body: withReason(body, reason) });
 export const changeRole = (app: string, role: string, body: { label?: string; actions: string[] }, reason = "") => call("roleChange", done, { params: { app, role }, body: withReason(body, reason) });
@@ -760,7 +786,7 @@ export const bindClient = (app: string, body: { kind: "api_key" | "service"; ref
 export const unbindClient = (app: string, machineId: string, reason = "") => call("clientUnbind", done, { params: { app, machine_id: machineId }, query: reason.trim() ? { reason: reason.trim() } : {} });
 export const createScopeType = (body: { name: string; label?: string }, reason = "") => call("scopeTypeCreate", done, { body: withReason(body, reason) });
 export const createScope = (body: { type: string; value: string; label?: string; parent?: string }, reason = "") => call("scopeCreate", done, { body: withReason(body, reason) });
-export const setResourceScopes = (kind: string, id: string, scopes: string[], reason = "") => call("resourceScopesSet", (b) => rows(b, "scopes").map(readScopeValue), { params: { kind, id }, body: withReason({ scopes }, reason) });
+export const setResourceScopes = (kind: string, id: string, scopes: string[], reason = "") => call("resourceScopesSet", done, { params: { kind, id }, body: withReason({ scopes }, reason) });
 
 /** The app-name rule the service enforces (api/authz.md: `^[a-z][a-z0-9-]{1,62}$`), checked before asking. */
 export const APP_NAME = /^[a-z][a-z0-9-]{1,62}$/;
@@ -881,6 +907,8 @@ export interface ImportResult {
   lines: ImportLine[];
   /** True when the change set was written; null when the service does not say. */
   applied: boolean | null;
+  /** The second-person request an applied import waits on (authz/held.py); absent when it applied at once. */
+  pending?: string | null;
 }
 
 /** The reference counts a refused delete carries (`{error, references: {grants: n, ...}}`). */
@@ -1016,6 +1044,7 @@ export function readImport(body: unknown): ImportResult {
   const b = obj(body);
   return {
     applied: bool(b.applied),
+    pending: pendingOf(body),
     lines: rows(body, "rows").map((x) => {
       const o = obj(x);
       const changes = Object.entries(obj(o.changes)).map(([column, v]) => (Array.isArray(v) ? { column, before: v[0], after: v[1] } : { column, before: null, after: v }));

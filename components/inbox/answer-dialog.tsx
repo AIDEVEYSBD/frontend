@@ -97,6 +97,14 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : typeof x === "object" && x && "name" in x ? String((x as { name: unknown }).name) : shownText(x))) : []);
 /** A value in words: a person by name, a withheld field as withheld, anything else as sent; never "[object Object]". */
+/** A held change's values without the client secret's hash (the Add an app wizard keeps it in the request, never shows it). */
+const withoutSecrets = (v: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(v)
+      .filter(([k]) => k !== "secret_hash")
+      .map(([k, x]) => [k, x && typeof x === "object" && !Array.isArray(x) ? withoutSecrets(x as Record<string, unknown>) : x]),
+  );
+
 const text = (v: unknown): string => {
   if (v && typeof v === "object" && !Array.isArray(v) && ("name" in v || "email" in v || "sub" in v) && !("withheld" in v)) return personLabel(personOf(v)) || shownText(v);
   return shownText(v);
@@ -293,6 +301,16 @@ export function Facts({ item: i }: { item: InboxItem }) {
     case "grant": {
       // A grant's subject is what the IAM change asks for (authz/admin.py `open_change`): each of its fields, as sent.
       const g = d.subject && typeof d.subject === "object" ? (d.subject as Record<string, unknown>) : {};
+      if (g.op === "change") {
+        // An access model change held for a second person (authz/held.py): what it does, and the values it sends.
+        const sent = Array.isArray(g.args) ? g.args.filter((a): a is Record<string, unknown> => Boolean(a) && typeof a === "object" && !Array.isArray(a)) : [];
+        return (
+          <>
+            <Fact k="Change">{text(g.what) || i.title}</Fact>
+            {sent.length > 0 && <EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="Values" />}
+          </>
+        );
+      }
       return (
         <>
           <Fact k="Change">{i.title}</Fact>

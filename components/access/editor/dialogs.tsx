@@ -12,6 +12,7 @@ import {
   deleteRow,
   importOf,
   importRows,
+  pendingOf,
   readRowHistory,
   referencesOf,
   sentenceOf,
@@ -23,6 +24,7 @@ import {
   type References,
 } from "@/lib/api/access-ui";
 import { Answered, Problem } from "../parts";
+import { sentText } from "../logic";
 import { canApply, changedKeys, fieldTables, formatCell, importCounts, isGrantScopes, referencesLine, rowLabel, startKind, type ColumnKind } from "./logic";
 import { ReasonField, useReason } from "./reason";
 
@@ -66,7 +68,10 @@ export function DeleteDialog({ table, row, onClose, onDone }: { table: EditorTab
   const go = async (retire: boolean) => {
     setProblem("");
     const r = await run((reason) => deleteRow(table.name, row.id, { version: row.version, reason, retire }));
-    if (r.state === "ok") return onDone(retire ? `Retired ${name}.` : `Deleted ${name}.`);
+    if (r.state === "ok") {
+      const waiting = pendingOf(r.data);
+      return onDone(waiting ? sentText(waiting) : retire ? `Retired ${name}.` : `Deleted ${name}.`);
+    }
     const counts = referencesOf(r);
     if (counts && !retire) setRefs(counts);
     else setProblem(sentenceOf(r));
@@ -229,8 +234,9 @@ export function ImportDialog({ table, onClose, onDone }: { table: EditorTable; o
       if (refused) setPreview(refused);
       return setProblem(refused ? `Nothing was applied: ${sentenceOf(r)}` : sentenceOf(r));
     }
-    if (r.data.applied === false) return setProblem("The service did not apply the change set.");
     const c = importCounts(r.data.lines);
+    if (r.data.pending) return onDone(`${sentText(r.data.pending)} ${c.create} to create, ${c.update} to update in ${table.label}.`);
+    if (r.data.applied === false) return setProblem("The service did not apply the change set.");
     onDone(`Imported into ${table.label}: ${c.create} created, ${c.update} updated.`);
   };
   const counts = preview ? importCounts(preview.lines) : null;
