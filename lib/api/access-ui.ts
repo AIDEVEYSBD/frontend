@@ -73,6 +73,9 @@ export const AUTHZ = {
   rowHistory: { method: "GET", path: "/api/authz/tables/{table}/rows/{id}/history" },
   tableExport: { method: "GET", path: "/api/authz/tables/{table}/export.csv" },
   tableImport: { method: "POST", path: "/api/authz/tables/{table}/import" },
+  /* The access and SSO workbook (authz/workbook.py): a preview keeps nothing; an import waits for one second administrator. */
+  workbookPreview: { method: "POST", path: "/api/authz/workbook/preview" },
+  workbookImport: { method: "POST", path: "/api/authz/workbook" },
   fields: { method: "GET", path: "/api/authz/fields" },
   fieldCreate: { method: "POST", path: "/api/authz/fields" },
   fieldChange: { method: "PATCH", path: "/api/authz/fields/{id}" },
@@ -1062,6 +1065,75 @@ export function importOf(r: Read<unknown>): ImportResult | null {
   } catch {
     return null;
   }
+}
+
+/* ═══════════════════ the access and SSO workbook ═══════════════════ */
+
+export interface WorkbookProblem {
+  sheet: string;
+  line: number | null;
+  problem: string;
+}
+
+export interface WorkbookResult {
+  version: number | null;
+  problems: WorkbookProblem[];
+  /** Per sheet, how many rows would be (or were) made, moved, retired, left unchanged, not applied. */
+  summary: Record<string, Record<string, number>>;
+  grants: { rows: number; everywhere: number; sarosRoles: number };
+  notApplied: { sheet: string; line: number | null; ref: string; why: string }[];
+  /** Each new OIDC client, with its secret: shown once, when the import is sent. */
+  clients: { app: string; clientId: string; clientSecret: string | null }[];
+  pending: string | null;
+}
+
+export function readWorkbook(body: unknown): WorkbookResult {
+  const b = obj(body);
+  const g = obj(b.grants);
+  const num = (x: unknown) => (typeof x === "number" ? x : 0);
+  const summary: Record<string, Record<string, number>> = {};
+  for (const [sheet, counts] of Object.entries(obj(b.summary))) {
+    summary[sheet] = Object.fromEntries(Object.entries(obj(counts)).map(([k, v]) => [k, num(v)]));
+  }
+  if (!Array.isArray(b.problems)) throw new Error("no problems list");
+  return {
+    version: typeof b.version === "number" ? b.version : null,
+    problems: b.problems.map((x) => {
+      const o = obj(x);
+      return { sheet: str(o.sheet) ?? "", line: typeof o.line === "number" ? o.line : null, problem: str(o.problem) ?? "" };
+    }),
+    summary,
+    grants: { rows: num(g.rows), everywhere: num(g.everywhere), sarosRoles: num(g.saros_roles) },
+    notApplied: (Array.isArray(b.not_applied) ? b.not_applied : []).map((x) => {
+      const o = obj(x);
+      return { sheet: str(o.sheet) ?? "", line: typeof o.line === "number" ? o.line : null, ref: str(o.ref) ?? "", why: str(o.why) ?? "" };
+    }),
+    clients: (Array.isArray(b.clients) ? b.clients : []).map((x) => {
+      const o = obj(x);
+      return { app: str(o.app) ?? "", clientId: str(o.client_id) ?? "", clientSecret: str(o.client_secret) };
+    }),
+    pending: pendingOf(body),
+  };
+}
+
+/** The problems a refused import carries (400 with the preview's body), or null. */
+export function workbookOf(r: Read<unknown>): WorkbookResult | null {
+  if (r.state !== "error" || !Array.isArray(obj(r.body).problems)) return null;
+  try {
+    return readWorkbook(r.body);
+  } catch {
+    return null;
+  }
+}
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** Preview the workbook (`dryRun`), or send it for a second administrator's approval. */
+export async function sendWorkbook(file: Blob, opts: { dryRun: boolean; reason?: string }): Promise<Read<WorkbookResult>> {
+  const door = opts.dryRun ? AUTHZ.workbookPreview : AUTHZ.workbookImport;
+  const url = doorUrl(door, {}, { reason: opts.reason?.trim() || undefined });
+  const sent = await sendFile(door, url, () => sendText("POST", url, file, XLSX));
+  return sent.state === "ok" ? mapped(door, { state: "answered", body: sent.data }, readWorkbook) : sent;
 }
 
 /** The reference counts of a refused delete, or null when the refusal is not about references. */

@@ -385,7 +385,7 @@ async function once(method: string, path: string, init: RequestInit): Promise<{ 
  * A write whose body is not JSON (a CSV import, a document): the content type and body go as given. Never shared,
  * never retried; the answer is read as JSON when it is JSON, else as text. Failures are ApiErrors, as for sendJson.
  */
-export async function sendText<T = unknown>(method: "POST" | "PUT" | "PATCH", path: string, body: string, contentType: string, opts: { signal?: AbortSignal; read?: (body: unknown) => T } = {}): Promise<T> {
+export async function sendText<T = unknown>(method: "POST" | "PUT" | "PATCH", path: string, body: string | Blob, contentType: string, opts: { signal?: AbortSignal; read?: (body: unknown) => T } = {}): Promise<T> {
   const { r } = await once(method, path, { signal: opts.signal, headers: { "content-type": contentType }, body });
   let answer: unknown;
   try {

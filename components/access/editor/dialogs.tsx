@@ -5,6 +5,7 @@ import { Button, Mono, Tag } from "../../ui";
 import { Checkbox, Field, Input } from "../../forms";
 import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
+import { CopyButton } from "../../code";
 import {
   changeRow,
   createField,
@@ -12,6 +13,9 @@ import {
   deleteRow,
   importOf,
   importRows,
+  sendWorkbook,
+  workbookOf,
+  type WorkbookResult,
   pendingOf,
   readRowHistory,
   referencesOf,
@@ -203,6 +207,157 @@ export function HistoryDialog({ table, row, onClose }: { table: EditorTable; row
             )
           }
         </Answered>
+      </div>
+    </DrillModal>
+  );
+}
+
+/* ═══════════════════ the access and SSO workbook ═══════════════════ */
+
+const WB_COLUMNS: { key: string; label: string }[] = [
+  { key: "made", label: "New" },
+  { key: "moved", label: "Moved" },
+  { key: "retired", label: "Retired" },
+  { key: "unchanged", label: "Already there" },
+  { key: "not applied", label: "Not applied" },
+];
+
+/** Upload the access workbook, preview what it makes, then send it all for one second administrator's approval. */
+export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
+  const { busy, run } = useWrite();
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<WorkbookResult | null>(null);
+  const [sent, setSent] = useState<WorkbookResult | null>(null);
+  const [problem, setProblem] = useState("");
+  const send = async (dryRun: boolean) => {
+    if (!file) return;
+    setProblem("");
+    const r = await run((reason) => sendWorkbook(file, { dryRun, reason }));
+    if (r.state === "ok") return dryRun ? setPreview(r.data) : setSent(r.data);
+    const refused = workbookOf(r);
+    if (refused) setPreview(refused);
+    setProblem(refused ? `Nothing was sent: ${refused.problems.length} row(s) to fix.` : sentenceOf(r));
+  };
+  if (sent) {
+    return (
+      <DrillModal title="Workbook sent for approval" subtitle="A second administrator approves it under Approvals." size="lg" onClose={() => onDone(sentText(sent.pending ?? "not named"))}>
+        <div className="flex flex-col gap-3 p-4" data-dialog="workbook-sent">
+          <p className="text-[12.5px]">{sentText(sent.pending ?? "not named")}</p>
+          {sent.clients.some((c) => c.clientSecret) && (
+            <section className="flex flex-col gap-2">
+              <span className="text-[11.5px] font-medium">Sign-in client secrets: shown once, give each to its app team.</span>
+              {sent.clients.map((c) => (
+                <div key={c.clientId} className="flex flex-wrap items-center gap-2 rounded-md border border-line px-3 py-2 text-[11.5px]">
+                  <span className="font-medium">{c.app}</span>
+                  <Mono className="text-[11px]">{c.clientId}</Mono>
+                  <CopyButton text={c.clientId} label="Copy id" />
+                  {c.clientSecret && <CopyButton text={c.clientSecret} label="Copy secret" />}
+                </div>
+              ))}
+            </section>
+          )}
+          <span className="flex justify-end">
+            <Button size="sm" variant="solid" tone="ink" onClick={() => onDone(sentText(sent.pending ?? "not named"))}>
+              Done
+            </Button>
+          </span>
+        </div>
+      </DrillModal>
+    );
+  }
+  const sheets = preview ? Object.keys(preview.summary) : [];
+  return (
+    <DrillModal title="Import the access workbook" subtitle="Preview first; the import waits for a second administrator." size="lg" onClose={() => !busy && onClose()}>
+      <div className="flex flex-col gap-3 p-4" data-dialog="workbook">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="focusable inline-flex h-7 cursor-pointer items-center rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium text-fg hover:brightness-[1.08]">
+            Choose the workbook
+            <input
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              aria-label="Access workbook"
+              onChange={(e) => {
+                setPreview(null);
+                setProblem("");
+                setFile(e.target.files?.[0] ?? null);
+              }}
+            />
+          </label>
+          {file ? <Mono className="text-[11.5px]">{file.name}</Mono> : <span className="text-[11.5px] text-faint">No file chosen.</span>}
+        </div>
+        <ReasonField />
+        {preview && (
+          <section className="flex flex-col gap-2" data-workbook-preview>
+            <span className="flex flex-wrap gap-2 text-[11.5px]">
+              <Tag tone="ok">{preview.grants.rows} grants</Tag>
+              <Tag tone={preview.grants.everywhere ? "run" : "neutral"}>{preview.grants.everywhere} everywhere</Tag>
+              <Tag tone={preview.grants.sarosRoles ? "run" : "neutral"}>{preview.grants.sarosRoles} Saros roles</Tag>
+              <Tag tone={preview.problems.length ? "err" : "neutral"}>{preview.problems.length} to fix</Tag>
+            </span>
+            {sheets.length > 0 && (
+              <div className="overflow-auto rounded-md border border-line">
+                <table className="w-full border-collapse text-[11.5px]">
+                  <thead className="bg-surface">
+                    <tr className="border-b border-line text-left text-[10.5px] text-faint">
+                      <th className="px-3 py-1.5 font-medium">Sheet</th>
+                      {WB_COLUMNS.map((c) => (
+                        <th key={c.key} className="px-3 py-1.5 text-right font-medium">
+                          {c.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheets.map((s) => (
+                      <tr key={s} className="border-b border-line last:border-0">
+                        <td className="px-3 py-1.5">{s}</td>
+                        {WB_COLUMNS.map((c) => (
+                          <td key={c.key} className="tnum px-3 py-1.5 text-right">
+                            {preview.summary[s][c.key] ?? 0}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {preview.problems.length > 0 && (
+              <div className="max-h-[240px] overflow-auto rounded-md border border-err/40" data-workbook-problems>
+                <table className="w-full border-collapse text-[11.5px]">
+                  <tbody>
+                    {preview.problems.map((p, i) => (
+                      <tr key={i} className="border-b border-line align-top last:border-0">
+                        <td className="px-3 py-1.5 whitespace-nowrap">{p.sheet}</td>
+                        <td className="tnum px-3 py-1.5 text-dim">{p.line ?? ""}</td>
+                        <td className="px-3 py-1.5 text-err">{p.problem}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {preview.notApplied.length > 0 && (
+              <span className="flex flex-col text-[11.5px] text-dim">
+                {preview.notApplied.map((n, i) => (
+                  <span key={i}>
+                    Not applied: <Mono className="text-[11px]">{n.ref}</Mono> ({n.why})
+                  </span>
+                ))}
+              </span>
+            )}
+          </section>
+        )}
+        {problem && <Problem message={problem} />}
+        <Footer busy={busy} onClose={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" loading={busy && !preview} disabled={!file} onClick={() => send(true)}>
+            Preview
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" loading={busy && Boolean(preview)} disabled={!preview || preview.problems.length > 0} onClick={() => send(false)}>
+            Send for approval
+          </Button>
+        </Footer>
       </div>
     </DrillModal>
   );

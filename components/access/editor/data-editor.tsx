@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { readEditorTables, type EditorTable } from "@/lib/api/access-ui";
 import { AccessPage, Answered, Notice, useRead } from "../parts";
+import { Button } from "../../ui";
+import { WorkbookDialog } from "./dialogs";
 import { FieldsView } from "./fields";
 import { TableView } from "./grid";
 import { RoleMatrix } from "./matrix";
@@ -37,6 +39,7 @@ function Editor({ tables, onSchema }: { tables: EditorTable[]; onSchema: () => v
   const groups = groupTables(tables);
   const [chosen, setChosen] = useState<string>(groups[0]?.tables[0]?.name ?? FIELDS);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [workbook, setWorkbook] = useState(false);
   const table = tables.find((t) => t.name === chosen) ?? null;
   const entry = (id: string, label: string) => (
     <button
@@ -71,6 +74,20 @@ function Editor({ tables, onSchema }: { tables: EditorTable[]; onSchema: () => v
         </div>
       </nav>
       <div className="flex min-w-0 flex-col gap-3">
+        <span className="flex justify-end">
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setWorkbook(true)}>
+            Import workbook
+          </Button>
+        </span>
+        {workbook && (
+          <WorkbookDialog
+            onClose={() => setWorkbook(false)}
+            onDone={(text) => {
+              setWorkbook(false);
+              setNotice({ tone: "ok", text });
+            }}
+          />
+        )}
         <Notice notice={notice} onDismiss={() => setNotice(null)} />
         {chosen === MATRIX && <RoleMatrix tables={tables} />}
         {chosen === FIELDS && (
