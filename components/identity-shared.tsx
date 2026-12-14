@@ -99,7 +99,7 @@ export interface People {
   events: AuthEvent[];
   /** `configured`: the service names an IAP_AUDIENCE, so it can verify a Google sign-in. Nobody the role map leaves out is given a role. */
   sso: { configured: boolean; issuer: string };
-  roles: { role: string; permissions: string[] }[];
+  roles: { role: string; permissions: string[]; label?: string; locked?: boolean; actions?: string[] }[];
   permissions: { permission: string; means: string }[];
   store: string;
 }

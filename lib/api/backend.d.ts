@@ -8223,6 +8223,12 @@ export interface components {
             permissions: string[];
             /** Role */
             role: string;
+            /** Label */
+            label?: string;
+            /** Locked */
+            locked?: boolean;
+            /** Actions */
+            actions?: string[];
         };
         /** RollbackRequest */
         RollbackRequest: {

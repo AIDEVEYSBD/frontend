@@ -28,26 +28,23 @@ export function isPlatformAdmin(appRoles: readonly string[] | undefined | null):
 }
 
 /**
- * The roles of this console (the two locked built-ins of the IAM model). Which
- * permissions each carries is the service's (identity/roles.py), answered on
- * the session and on the IAM page; the console holds no copy.
+ * Saros's four seeded roles. Which actions each holds is the service's (authz,
+ * seeded by migration 0244), answered on the session and on the IAM page; the
+ * console holds no copy. Only platform_admin is locked.
  *
- *   platform_admin     every screen, and every action the matrix gives the
- *                      role: write, execute and second-person approval
- *   auditor            reads every screen, the identity register and the
- *                      audit trail included, and changes nothing
- *   use_case_reviewer  no access to this console; they work in the
- *   analyst            workloads' own consoles
+ *   platform_admin     everything; the bootstrap
+ *   governance_admin   iam, identity, configure, approve
+ *   operator           run, deploy, view, approve (its own runs' gates by default)
+ *   auditor            view, audit.read, replay.read
  */
 
 /** A role as a person reads it. */
 export const ROLE_LABEL: Record<string, string> = {
   platform_admin: "Platform admin",
   administrator: "Platform admin",
-  auditor: "Auditor",
-  use_case_reviewer: "Use-case reviewer",
-  analyst: "Analyst",
+  governance_admin: "Governance admin",
   operator: "Operator",
+  auditor: "Auditor",
   viewer: "Viewer",
 };
 export const roleLabel = (role: string): string => ROLE_LABEL[role] ?? role;
