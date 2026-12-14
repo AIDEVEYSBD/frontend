@@ -126,8 +126,15 @@ roles, scopes, grants, sign-in) must be approved by a second admin, so with one 
 IAP_ROLE_MAP={"first.admin@abb.com":"platform_admin","second.admin@abb.com":"platform_admin"}
 ```
 
-With `AUTH_MODE=entra`, use `"oid:ENTRA_OBJECT_ID"` instead of the email address. The only role names are `platform_admin`,
-`governance_admin`, `operator` and `auditor`. Any other name gives nothing. Everyone else gets their access in the console later.
+With `AUTH_MODE=entra`, use `"oid:ENTRA_OBJECT_ID"` instead of the email address. A value is one of the role names
+`platform_admin`, `governance_admin`, `operator` and `auditor`, or a list of them. Any other name is refused:
+`preflight.sh` (3.3) stops the pipeline before anything is deployed and names the entry, and the service would not start with
+it either. `preflight.sh` also stops when fewer than two people can approve (platform_admin or governance_admin), or when
+nobody is a platform_admin.
+
+This is only the start. Once the two admins have signed in, they add everyone else in the console (Identity and access →
+Grants), with the four roles or their own custom roles. Each grant waits for the other admin to approve it. You do not need to
+change `IAP_ROLE_MAP` again.
 
 ### 3.3 Check and store
 
@@ -274,6 +281,7 @@ Do these as the two admins named in `IAP_ROLE_MAP`. A change one admin makes wai
 | `kubectl` hangs | a private cluster without its DNS endpoint | create the cluster with `--enable-dns-access` (`deploy/GCP.md` 4.1) |
 | The console shows Google's "Server Error" | the load balancer's health check asks `/` | set the health check path and port on the backend service |
 | The assistant's answer stops after about 30 seconds | the load balancer's timeout | set the backend service timeout to 3600 s |
+| `preflight.sh` lists `IAP_ROLE_MAP` | a role name is wrong, or fewer than two admins are named | section 3.2; the line says which entry |
 | Signed in, but "no role" at the bottom left | the person is not in `IAP_ROLE_MAP` and has no grant | an admin grants a role (section 8, step 2) |
 | Every change says "Sent for a second administrator's approval" | the rule since this release | the other admin approves it under Approvals |
 | An agent's calls answer 403 `attachment_not_approved` | the second admin has not approved the agent | approve it under Approvals |
