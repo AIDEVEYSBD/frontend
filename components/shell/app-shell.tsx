@@ -24,8 +24,9 @@ import { useResource } from "./resource";
 import { LoadingBlock } from "./states";
 
 /**
- * The application shell: the sidebar of areas, the header band with the breadcrumb and the open area's pages as
- * tabs, the page's <main>, and the drawer that replaces the sidebar below 1024 px. The map is components/shell/nav.ts.
+ * The application shell: the sidebar of areas with each area's pages beneath it, the header band with the breadcrumb (and
+ * the open area's pages as tabs while the sidebar is the icon rail), the page's <main>, and the drawer that replaces the
+ * sidebar below 1024 px. The map is components/shell/nav.ts.
  *
  * Performance: the assistant (a large part of the console's script) is loaded after the page is interactive, not
  * with every page; the "room for the launcher" check writes an attribute instead of re-rendering the shell; reads
@@ -184,27 +185,77 @@ const SIDE_FOCUS_INSET = `${SIDE_RING} focus-visible:-outline-offset-2`;
 const SIDE_RAISED = "bg-[color-mix(in_srgb,white_8%,var(--t-side))] hover:bg-[color-mix(in_srgb,white_14%,var(--t-side))]";
 const ROW = "relative flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-left text-[13px] font-semibold transition-colors duration-100";
 
+/**
+ * The full sidebar's (and the drawer's) navigation: each area, and under an area of several pages its pages, so every page is one
+ * click from the sidebar. An area of one page is a plain link. The open area starts expanded; any other opens and closes with its
+ * row, and stays as the person left it while they move around.
+ */
 function AreaLinks({ areas, here, badge, onNavigate }: { areas: Area[]; here: Here; badge: Badge; onNavigate?: () => void }) {
+  const current = here.kind === "area" ? here.area.id : null;
+  // What the person chose per area; an area they have not touched is open when it is the one they are in.
+  const [chosen, setChosen] = useState<Readonly<Record<string, boolean>>>({});
+  const isOpen = (id: string) => chosen[id] ?? id === current;
+  const toggle = (id: string) => setChosen((c) => ({ ...c, [id]: !(c[id] ?? id === current) }));
   return (
     <nav aria-label="Main" className="flex min-h-0 grow flex-col gap-0.5 overflow-y-auto px-2.5 py-3 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
       {areas.map((a) => {
-        const active = here.kind === "area" && here.area.id === a.id;
+        const active = current === a.id;
+        if (a.pages.length < 2) {
+          return (
+            <NavLink
+              key={a.id}
+              href={areaHref(a)}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              onKeyDown={a.id === "approvals" ? noteKeys : undefined}
+              onBlur={a.id === "approvals" ? noteReset : undefined}
+              className={`group ${SIDE_FOCUS} ${ROW} ${active ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/8 hover:text-white"}`}
+            >
+              {active && <span aria-hidden className="absolute inset-y-2 -left-2.5 w-[3px] rounded-r-[2px] bg-brand" />}
+              <NavIcon name={a.icon} />
+              <span className="grow truncate">{a.label}</span>
+              {a.id === "approvals" && <BadgeMark badge={badge} />}
+              {a.id === "approvals" && badge?.kind === "failed" && <BadgeNote text={badge.text} />}
+            </NavLink>
+          );
+        }
+        const expanded = isOpen(a.id);
+        const list = `nav-pages-${a.id}`;
         return (
-          <NavLink
-            key={a.id}
-            href={areaHref(a)}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            onKeyDown={a.id === "approvals" ? noteKeys : undefined}
-            onBlur={a.id === "approvals" ? noteReset : undefined}
-            className={`group ${SIDE_FOCUS} ${ROW} ${active ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/8 hover:text-white"}`}
-          >
-            {active && <span aria-hidden className="absolute inset-y-2 -left-2.5 w-[3px] rounded-r-[2px] bg-brand" />}
-            <NavIcon name={a.icon} />
-            <span className="grow truncate">{a.label}</span>
-            {a.id === "approvals" && <BadgeMark badge={badge} />}
-            {a.id === "approvals" && badge?.kind === "failed" && <BadgeNote text={badge.text} />}
-          </NavLink>
+          <div key={a.id} className="flex flex-col">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={list}
+              onClick={() => toggle(a.id)}
+              className={`${SIDE_FOCUS} ${ROW} w-full cursor-pointer ${active ? (expanded ? "text-white" : "bg-white/10 text-white") : "text-white/75 hover:bg-white/8 hover:text-white"}`}
+            >
+              {active && !expanded && <span aria-hidden className="absolute inset-y-2 -left-2.5 w-[3px] rounded-r-[2px] bg-brand" />}
+              <NavIcon name={a.icon} />
+              <span className="grow truncate">{a.label}</span>
+              <NavIcon name="chevron-right" size={13} className={`shrink-0 text-white/45 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`} />
+            </button>
+            {expanded && (
+              <ul id={list} aria-label={`${a.label} pages`} className="mt-0.5 mb-1.5 ml-[17px] flex flex-col gap-px border-l border-white/12 pl-2">
+                {a.pages.map((pg) => {
+                  const on = active && here.kind === "area" && here.page.id === pg.id;
+                  return (
+                    <li key={pg.id}>
+                      <NavLink
+                        href={pg.href}
+                        onClick={onNavigate}
+                        aria-current={on ? "page" : undefined}
+                        className={`${SIDE_FOCUS} relative block truncate rounded-md px-2.5 py-[5px] text-[12.5px] transition-colors duration-100 ${on ? "bg-white/10 font-semibold text-white" : "font-medium text-white/65 hover:bg-white/8 hover:text-white"}`}
+                      >
+                        {on && <span aria-hidden className="absolute inset-y-1.5 -left-[9px] w-[2px] rounded-full bg-brand" />}
+                        {pg.label}
+                      </NavLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         );
       })}
     </nav>
@@ -638,7 +689,9 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
         ? `${failure.status ? `the platform answered ${failure.status}: ` : ""}${failure.reason}`
         : CURRENT_USER.role;
   const me: Who = { name: who.name, initials: who.initials, email: who.email, role: roleLabel, sso: who.sso && session?.canSignOut !== false, signOut };
-  // The tabs show only the pages the person may open.
+  // The pages live in the sidebar; the header repeats them as tabs only while the sidebar is the icon rail, which has no room
+  // for them (and below 1024 px the drawer lists them). The tabs show only the pages the person may open.
+  const { rail } = usePrefs();
   const shownArea = here.kind === "area" ? areas.find((a) => a.id === here.area.id) : undefined;
 
   return (
@@ -668,7 +721,11 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
               <span aria-hidden className="h-5 w-px shrink-0 bg-line lg:hidden" />
               {!noRole && <Breadcrumbs here={here} />}
             </div>
-            {!noRole && shownArea && here.kind === "area" && <AreaTabs area={shownArea} page={here.page} />}
+            {!noRole && rail && shownArea && here.kind === "area" && (
+              <div className="hidden lg:block">
+                <AreaTabs area={shownArea} page={here.page} />
+              </div>
+            )}
           </header>
           {idle && !noRole && <Assistant />}
 

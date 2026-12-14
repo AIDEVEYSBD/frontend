@@ -4,8 +4,9 @@ import type { Permission } from "@/lib/permissions";
  * The console's navigation map: eleven areas, the pages of each in tab order,
  * and the routes that stay reachable but are outside the ABB navigation.
  *
- * The sidebar lists the areas; the shell header draws the open area's pages
- * as tabs under a breadcrumb (components/shell/). Routes are the console's
+ * The sidebar lists the areas with each area's pages beneath it; while the
+ * sidebar is the icon rail, the shell header draws the open area's pages as
+ * tabs under a breadcrumb (components/shell/). Routes are the console's
  * existing addresses: the map groups and names them and changes none, so
  * every link that already exists still lands. The spec other teams build
  * against is abb-tools/rebuild/api/console-ia.md on the board.
