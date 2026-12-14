@@ -208,6 +208,7 @@ export function RoleMatrix({ tables }: { tables: readonly EditorTable[] }) {
             if (r.state === "ok") {
               used();
               setAdding(null);
+              setSent(tickOutcome(r.data));
               setTick((x) => x + 1);
             }
             return r;

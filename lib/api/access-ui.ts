@@ -1168,7 +1168,7 @@ export const changeField = (id: string, patch: { label?: string; choices?: strin
   if (patch.required !== undefined) body.required = patch.required;
   if (patch.version !== undefined && patch.version !== null) body.version = patch.version;
   if (patch.reason?.trim()) body.reason = patch.reason.trim();
-  return call("fieldChange", (b) => readField(b), { params: { id }, body });
+  return call("fieldChange", answered, { params: { id }, body });
 };
 export const deleteField = (id: string, opts: { dropValues?: boolean; reason?: string }) =>
   call("fieldDelete", answered, { params: { id }, query: { drop_values: opts.dropValues ? "true" : undefined, reason: opts.reason?.trim() || undefined } });

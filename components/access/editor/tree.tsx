@@ -5,9 +5,9 @@ import { Button, Mono, Tag } from "../../ui";
 import { Field } from "../../forms";
 import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
-import { ALL_ROWS_CAP, changeRow, readAllRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type ScopeValue } from "@/lib/api/access-ui";
+import { ALL_ROWS_CAP, changeRow, pendingOf, readAllRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type ScopeValue } from "@/lib/api/access-ui";
 import { Answered, Problem } from "../parts";
-import { flatten, nestedLine, scopeForest, scopePath, typeGroups } from "../logic";
+import { flatten, nestedLine, scopeForest, scopePath, sentText, typeGroups } from "../logic";
 import { asScopeValues, may, refId, reparentChoices, rowLabel } from "./logic";
 import { ReasonField, useReason } from "./reason";
 
@@ -134,7 +134,8 @@ function MoveDialog({ table, row, parentColumn, values, onClose, onDone }: { tab
     setBusy(false);
     if (r.state === "ok") {
       used();
-      onDone(`Moved ${me?.ref ?? rowLabel(row.values, row.id)}.`);
+      const waiting = pendingOf(r.data);
+      onDone(waiting ? sentText(waiting) : `Moved ${me?.ref ?? rowLabel(row.values, row.id)}.`);
     } else setProblem(sentenceOf(r));
   };
   return (

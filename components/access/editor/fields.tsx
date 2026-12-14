@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button, Mono, Tag } from "../../ui";
 import { Checkbox, Field, Input } from "../../forms";
 import { DrillModal } from "../../drill";
-import { changeField, deleteField, readFields, sentenceOf, type CustomField, type EditorTable } from "@/lib/api/access-ui";
+import { changeField, deleteField, pendingOf, readFields, sentenceOf, type CustomField, type EditorTable } from "@/lib/api/access-ui";
+import { sentText } from "../logic";
 import { Answered, Problem, useRead } from "../parts";
 import { AddColumnDialog } from "./dialogs";
 import { choicesOf, fieldPatch } from "./logic";
@@ -130,7 +131,8 @@ function RemoveField({ field, onClose, onDone }: { field: CustomField; onClose: 
     setBusy(false);
     if (r.state === "ok") {
       used();
-      return onDone(`Deleted the field ${field.name}${dropValues ? " and its values" : ""}.`);
+      const waiting = pendingOf(r.data);
+      return onDone(waiting ? sentText(waiting) : `Deleted the field ${field.name}${dropValues ? " and its values" : ""}.`);
     }
     if (r.state === "error" && r.status === 409 && !dropValues) {
       setHolds(true);
@@ -177,7 +179,8 @@ function EditField({ field, onClose, onDone }: { field: CustomField; onClose: ()
     setBusy(false);
     if (r.state === "ok") {
       used();
-      return onDone(`Changed the field ${field.name}.`);
+      const waiting = pendingOf(r.data);
+      return onDone(waiting ? sentText(waiting) : `Changed the field ${field.name}.`);
     }
     setProblem(sentenceOf(r));
   };

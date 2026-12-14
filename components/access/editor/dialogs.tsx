@@ -387,7 +387,10 @@ export function AddColumnDialog({
               ...(reason.trim() ? { reason: reason.trim() } : {}),
             }),
           );
-    if (r.state === "ok") onDone(kind === "scope" ? `Added the scope type ${name.trim()}.` : `Added the field ${name.trim()} to ${table}.`);
+    if (r.state === "ok") {
+      const waiting = pendingOf(r.data);
+      onDone(waiting ? sentText(waiting) : kind === "scope" ? `Added the scope type ${name.trim()}.` : `Added the field ${name.trim()} to ${table}.`);
+    }
     else setProblem(sentenceOf(r));
   };
   const blocked = kind === "scope" ? !scopeTypes || !scopeTypes.ops.includes("create") : !withFields.length;
