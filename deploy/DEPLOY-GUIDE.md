@@ -126,7 +126,10 @@ roles, scopes, grants, sign-in) must be approved by a second admin, so with one 
 IAP_ROLE_MAP={"first.admin@abb.com":"platform_admin","second.admin@abb.com":"platform_admin"}
 ```
 
-With `AUTH_MODE=entra`, use `"oid:ENTRA_OBJECT_ID"` instead of the email address. A value is one of the role names
+With `AUTH_MODE=entra` (production and DR), use `"oid:ENTRA_OBJECT_ID"` instead of the email address: Saros matches
+Entra users by object id only, so an email address there would give nobody a role, and `preflight.sh` refuses it.
+
+A value is one of the role names
 `platform_admin`, `governance_admin`, `operator` and `auditor`, or a list of them. Any other name is refused:
 `preflight.sh` (3.3) stops the pipeline before anything is deployed and names the entry, and the service would not start with
 it either. `preflight.sh` also stops when fewer than two people can approve (platform_admin or governance_admin), or when
