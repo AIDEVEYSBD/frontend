@@ -1,5 +1,8 @@
 # Deploying this release, and joining the SAST tool
 
+> **This page describes an earlier build.** For the current release (branches `abb-rebuild` and `abb-platform-rebuild`), follow
+> [`DEPLOY-GUIDE.md`](DEPLOY-GUIDE.md).
+
 For the team deploying Saros on its own Google Cloud. One page: what to deploy, in what order, what to click
 afterwards, and how the SAST tool joins. The same file is in both repositories. The detail behind every step is in
 `deploy/GCP.md`; the links below point to its sections.
