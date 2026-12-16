@@ -8,7 +8,7 @@ import { ConfirmModal, DrillModal } from "../drill";
 import { Chips, type Chip } from "../filters";
 import { changeGrant, createGrant, readApps, readGrants, readMachines, readScopeTree, readUsers, revokeGrant, unavailableText, type Grant, type GrantFilter, type PrincipalRef, type Read } from "@/lib/api/access-ui";
 import { AccessPage, Answered, DateInput, Fact, GrantStateTag, GrantTable, Notice, Problem, ScopeChips, Unserved, WhenBy, useRead, useUsers, writeOutcome } from "./parts";
-import { APPROVALS_HREF, WAITING_LINE, day, isBreakGlassGrant, endOfDay, ENV_SEED_LINE, flatten, grantProblems, grantState, isEnvSeedGrant, scopeForest } from "./logic";
+import { APPROVALS_HREF, WAITING_LINE, day, isBreakGlassGrant, endOfDay, flatten, grantProblems, grantState, isEnvSeedGrant, scopeForest, seedLine } from "./logic";
 
 /**
  * Grants: a role of an app, held by a person, a machine or an Entra group, at some scopes (none means global),
@@ -218,7 +218,7 @@ export function GrantDetail({ grant: g, now, onClose, onChanged }: { grant: Gran
             <span className="flex flex-wrap justify-end gap-2">
               {isEnvSeedGrant(g.ticket) ? (
                 <span className="self-center text-[11.5px] text-faint" data-env-seed>
-                  {ENV_SEED_LINE}
+                  {seedLine(g.ticket)}
                 </span>
               ) : (
                 <Button size="sm" variant="solid" tone="err" permission="iam" disabled={Boolean(busy)} onClick={() => setRevoking(true)}>

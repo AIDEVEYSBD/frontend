@@ -8,7 +8,7 @@ import { ReasonField, useReason } from "./editor/reason";
 import { DrillModal } from "../drill";
 import { readPendingReviews, reviewGrant, type Grant, type ReviewKind, type Reviews } from "@/lib/api/access-ui";
 import { AccessPage, Answered, DateInput, Fact, GrantStateTag, LIST_POLL_MS, Notice, Problem, ScopeChips, StaleLine, WhenBy, useUsers, useRead, writeOutcome } from "./parts";
-import { day, endOfDay, ENV_SEED_LINE, isEnvSeedGrant } from "./logic";
+import { day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
 
 /**
  * Pending reviews, as the service groups them: grants whose review date has come, grants whose holder Entra reports
@@ -115,7 +115,7 @@ function ReviewDialog({ grant: g, now, onClose, onDone }: { grant: Grant; now: n
         <span className="flex flex-wrap justify-end gap-2">
           {isEnvSeedGrant(g.ticket) ? (
             <span className="self-center text-[11.5px] text-faint" data-env-seed>
-              {ENV_SEED_LINE}
+              {seedLine(g.ticket)}
             </span>
           ) : (
             <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy === "revoke"} disabled={Boolean(busy)} onClick={() => decide("revoke")}>

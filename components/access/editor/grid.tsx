@@ -6,7 +6,7 @@ import { Checkbox, Input, Switch } from "../../forms";
 import { changeRow, createRow, entraText, pendingOf, exportRows, fieldOf, isStale, readAllRows, readRows, sentenceOf, type EditorColumn, type EditorRow, type EditorTable, type Read, type RowPage, type User } from "@/lib/api/access-ui";
 import { NotAvailable, Problem, useUsers } from "../parts";
 import { GrantDialog } from "../grants";
-import { ENV_SEED_LINE, NOT_A_USER, WAITING_LINE, isEnvSeedGrant, sentText, whoIs } from "../logic";
+import { NOT_A_USER, WAITING_LINE, isEnvSeedGrant, seedLine, seedShort, sentText, whoIs } from "../logic";
 import { CellEditor, ListField, RefPicker } from "./cells";
 import { AddColumnDialog, DeleteDialog, HistoryDialog, ImportDialog, RevokeDialog } from "./dialogs";
 import { ENTRA_COLUMN, NOT_SORTABLE, SET_ONCE, emptyText, entraColumn, fieldChange, sortable, endedGrantScope, fieldColumn, filterQuery, formatCell, isFieldColumn, isLiveGrant, listOf, may, nextSort, onceLocked, parseCell, readOnlyLine, refLabel, rowLabel, selfReference, shownColumns, writable, type Sort } from "./logic";
@@ -483,8 +483,8 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                                 </Button>
                               )}
                               {canUpdate && !locked && isGrants(table) && isLiveGrant(row.values) && isEnvSeedGrant(row.values.granted_via) && (
-                                <span className="text-[11px] text-faint" title={ENV_SEED_LINE} data-env-seed>
-                                  from IAP_ROLE_MAP
+                                <span className="text-[11px] text-faint" title={seedLine(row.values.granted_via)} data-env-seed>
+                                  {seedShort(row.values.granted_via)}
                                 </span>
                               )}
                               {canWrite && !locked && !off && !isGrants(table) && !endedGrantScope(table, row.values) && (may(table, "delete") || may(table, "retire")) && (

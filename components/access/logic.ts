@@ -192,8 +192,11 @@ export function day(iso: string | null): string {
 /** The ticket IAP_ROLE_MAP grants carry: the service refuses to revoke or end them (409 `env_seed`). */
 export const ENV_SEED = "env-seed";
 
-/** A grant made from IAP_ROLE_MAP: ending it means changing the map, not the console. */
-export const isEnvSeedGrant = (ticket: unknown): boolean => ticket === ENV_SEED;
+/** The ticket Google Cloud IAM's grants carry (ROLE_SOURCE=iam): the service refuses to revoke or end them too (409 `gcp_iam`). */
+export const IAM_SEED = "gcp-iam";
+
+/** A grant a seed made (IAP_ROLE_MAP or Google Cloud IAM): ending it means changing its source, not the console. */
+export const isEnvSeedGrant = (ticket: unknown): boolean => ticket === ENV_SEED || ticket === IAM_SEED;
 
 /** A grant taken through break-glass (contract 16 section 11.13): an ordinary grant with a reason and a short expiry. */
 export const BREAK_GLASS = "break_glass";
@@ -201,6 +204,15 @@ export const isBreakGlassGrant = (ticket: unknown): boolean => ticket === BREAK_
 
 /** The one line shown on a Revoke the service would refuse for an env-seed grant. */
 export const ENV_SEED_LINE = "Comes from IAP_ROLE_MAP (env-seed): to end it, change the map or hold the person out.";
+
+/** The same for a grant from Google Cloud IAM. */
+export const IAM_SEED_LINE = "Comes from Google Cloud IAM (gcp-iam): to end it, remove the binding in Google Cloud or hold the person out.";
+
+/** The line for a seeded grant, by its ticket. */
+export const seedLine = (ticket: unknown): string => (ticket === IAM_SEED ? IAM_SEED_LINE : ENV_SEED_LINE);
+
+/** The few words a table shows on a seeded grant in place of Revoke. */
+export const seedShort = (ticket: unknown): string => (ticket === IAM_SEED ? "from Google Cloud IAM" : "from IAP_ROLE_MAP");
 
 /* ═══════════════════ who did it ═══════════════════ */
 

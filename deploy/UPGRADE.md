@@ -14,6 +14,14 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 16 December 2026: Saros roles from Google Cloud IAM (optional)
+
+The backend's `ROLE_SOURCE=iam` (its `deploy/DEPLOY-GUIDE.md` 3.2a) makes grants from the project's Google Cloud IAM policy. The
+IAM page shows such a grant as locked, marked "from Google Cloud IAM", like one from `IAP_ROLE_MAP`: it is changed in Google
+Cloud, not in the console. Nothing else changes in the console; no new setting.
+
+---
+
 ## 4 December 2026: backend `abb` at `8e3bae4`, console `abb-platform` at `ff23cdc`
 
 **Five database migrations (`0036` to `0040`), nothing else in your pipeline.** Run your migrate step before rolling
