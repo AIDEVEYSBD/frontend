@@ -36,6 +36,8 @@ import {
   type People,
   type Person,
   type Register,
+  rolesNow,
+  roleSourceText,
 } from "./identity-shared";
 import { IdentityRoster, NO_FILTER, keyToReview, type RosterFilter } from "./identity-roster";
 import { IdentityPage, OwnerDialog, type IamActions, type OwnerDraft } from "./identity-page";
@@ -176,7 +178,9 @@ function IamPage() {
   const noReach = live.length - actors.length;
   const permList = people?.permissions.map((p) => p.permission) ?? [];
   const roleList = people?.roles ?? [];
-  const holders = (role: string) => persons.filter((p) => p.last_app_roles.includes(role)).length;
+  const holders = (role: string) => persons.filter((p) => rolesNow(p).includes(role)).length;
+  const roleSource = people?.role_source;
+  const iamRole = (role: string) => roleSource?.roles?.find((r) => r.role === role)?.iam_role;
 
   usePageFacts(
     reg && people
@@ -684,7 +688,7 @@ function IamPage() {
           ) : (
             <span className="text-[12px] text-faint">{peopleError ? notRead("Each role is listed here with the permissions it carries and how many people hold it.") : "Reading…"}</span>
           )}
-          <span className="mt-auto text-[10.5px] text-faint">Roles come from this deployment&rsquo;s email-to-role map.</span>
+          <span className="mt-auto text-[10.5px] text-faint">{roleSourceText(roleSource)}</span>
         </section>
       </div>
 
@@ -693,17 +697,36 @@ function IamPage() {
         id="roles"
         {...fold("roles")}
         title="Roles and permissions"
-        caption="Each person's role comes from this deployment's role map."
+        caption={roleSource?.mode === "iam" ? "Each person's roles come from Google Cloud IAM, read live, and from the role map for break-glass admins." : "Each person's role comes from this deployment's role map."}
         meta={people ? <Tag>{roleList.length} roles</Tag> : null}
       >
         {!people && <p className="px-4 py-3 text-[12px] text-faint">{peopleError ? notRead("Roles are listed here with their permissions and holders, beside what each permission lets a person do.") : "Reading…"}</p>}
         {people && (
           <div className="grid gap-px bg-line lg:grid-cols-2">
             <div className="flex flex-col bg-surface">
-              <span className="border-b border-line px-4 py-2 text-[11px] text-faint">Roles this deployment recognises, as its role map names them</span>
+              <span className="border-b border-line px-4 py-2 text-[11px] text-faint">
+                {roleSource?.mode === "iam" ? "Roles this deployment recognises, and the IAM role that grants each" : "Roles this deployment recognises, as its role map names them"}
+              </span>
+              {roleSource?.mode === "iam" && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-[11.5px]">
+                  <Status tone={roleSource.state === "live" ? "ok" : roleSource.state === "stale" ? "warn" : "err"}>
+                    {roleSource.state === "live" ? "IAM read" : roleSource.state === "stale" ? "IAM not reachable: last read in use" : "IAM not read: role map only"}
+                  </Status>
+                  {roleSource.ignored_conditional ? <span className="text-warn">{roleSource.ignored_conditional} conditional binding(s) ignored</span> : null}
+                  {roleSource.change_url && (
+                    <a href={roleSource.change_url} target="_blank" rel="noopener noreferrer" className="focusable ml-auto underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                      Change roles in Google Cloud IAM
+                    </a>
+                  )}
+                  {roleSource.state !== "live" && roleSource.error && <span className="basis-full break-words text-[11px] text-faint">{roleSource.error}</span>}
+                </div>
+              )}
               {roleList.map((r) => (
                 <button key={r.role} type="button" onClick={() => show(`People holding ${r.role}`, { groups: ["people"], roles: [r.role] })} className="focusable flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-left last:border-0 hover:bg-raise/40">
-                  <Mono className="w-[120px] shrink-0 pt-px text-[11.5px] text-fg">{r.role}</Mono>
+                  <span className="flex w-[120px] shrink-0 flex-col pt-px">
+                    <Mono className="text-[11.5px] text-fg">{r.role}</Mono>
+                    {iamRole(r.role) && <Mono className="break-all text-[10px] text-faint">{iamRole(r.role)!.split("/").pop()}</Mono>}
+                  </span>
                   <span className="flex min-w-0 grow basis-[180px] flex-wrap gap-1">
                     {r.permissions.map((p) => (
                       <Tag key={p}>{p}</Tag>

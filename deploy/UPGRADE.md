@@ -14,6 +14,30 @@ git diff FROM_COMMIT origin/BRANCH > changes.patch  # the full diff
 
 ---
 
+## 16 December 2026, third release: platform roles read live from Google Cloud IAM (optional)
+
+**No migration. Nothing changes until you set `ROLE_SOURCE=iam`.** Without it the backend reads roles from
+`IAP_ROLE_MAP` exactly as before. With it, people's roles come from the project's IAM policy, read live (cached 60
+seconds), so adding or changing a person no longer needs a redeploy. `IAP_ROLE_MAP` keeps counting beside IAM for
+break-glass admins.
+
+| What | Where |
+|---|---|
+| `ROLE_SOURCE=iam` (default `map`), `IAM_ROLES_PROJECT` (default `GCP_PROJECT`), optional `IAM_ROLE_IDS`. Each platform role is one project custom role: `agentFactoryPlatformAdmin`, `agentFactoryAuditor`. `user:`, `group:` (Cloud Identity, transitive) and `domain:` (matched on IAP's `hd` claim) members count; bindings with an IAM condition are ignored | backend settings |
+| A person holds every role IAM or the map gives them, never more. If IAM cannot be read, the last policy is used for up to 10 minutes, then the map alone decides. Holds, "nobody holds themselves out" and "the last admin named one by one cannot be held out" (now counting IAM `user:` admins too) are unchanged | backend |
+| People page: each person's roles and where each comes from (IAM, an IAM group or domain, or the role map), whether IAM was read, and a link to Google Cloud's IAM page to change a role. The console never writes IAM | backend + console |
+| Preflight: new `roles from IAM` line (a warning, not a failure); `roles` counts IAM admins | backend |
+| The backend calls `cloudresourcemanager.googleapis.com` and, for `group:` bindings, `cloudidentity.googleapis.com` | egress (GCP.md 2.4) |
+
+To turn it on (GCP.md 10.6, one time): create the two custom roles and the reader role
+(`resourcemanager.projects.getIamPolicy`), bind the reader to the backend's Google service account, grant every
+person who holds a role today the matching IAM role, then set `ROLE_SOURCE=iam` and restart the backend. Check
+preflight's `roles from IAM` line, then trim `IAP_ROLE_MAP` to one or two break-glass admins. To go back, remove
+`ROLE_SOURCE` (or set `map`) and restart. The old console keeps working against the new backend; it just does not
+show where roles come from.
+
+---
+
 ## 4 December 2026: backend `abb` at `8e3bae4`, console `abb-platform` at `ff23cdc`
 
 **Five database migrations (`0036` to `0040`), nothing else in your pipeline.** Run your migrate step before rolling

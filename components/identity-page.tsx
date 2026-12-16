@@ -29,6 +29,8 @@ import {
   type Identity,
   type People,
   type Person,
+  grantText,
+  rolesNow,
 } from "./identity-shared";
 
 /**
@@ -264,12 +266,15 @@ export function IdentityPage({
         theirKeys.length ? `; ${theirKeys.length === 1 ? "one API key still works" : `${theirKeys.length} API keys still work`}: ${theirKeys.map((k) => k.name).join(", ")}` : ""
       }.`,
     });
-  if (p && !p.disabled_at && p.last_app_roles.length === 0)
+  const iamRoles = people?.role_source?.mode === "iam" ? people.role_source : null;
+  if (p && !p.disabled_at && rolesNow(p).length === 0)
     personIssues.push({
       tone: "warn",
       title: "No role in this app",
-      // Behind Google IAP a person's roles come from this deployment's role map, never from the sign-in.
-      detail: "Give them a role in this deployment's role map.",
+      // Behind Google IAP a person's roles come from Google Cloud IAM (when the deployment reads it) or its role map, never from the sign-in.
+      detail: iamRoles
+        ? `Grant them one of this platform's roles in Google Cloud IAM (project ${iamRoles.project ?? ""}); it counts within a minute.`
+        : "Give them a role in this deployment's role map.",
     });
   const unowned = Boolean(i && !i.owner && i.status !== "revoked");
   const attention = findings.length + personIssues.length + (unowned ? 1 : 0);
@@ -457,8 +462,30 @@ export function IdentityPage({
           <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
             <div className="flex flex-col bg-surface px-4 py-1.5">
               <Fact k="Roles in this app">
-                <span className="flex flex-wrap gap-1">{p.last_app_roles.length ? p.last_app_roles.map((r) => <Tag key={r}>{r}</Tag>) : <Tag tone="warn">none</Tag>}</span>
+                <span className="flex flex-wrap gap-1">{rolesNow(p).length ? rolesNow(p).map((r) => <Tag key={r}>{r}</Tag>) : <Tag tone="warn">none</Tag>}</span>
               </Fact>
+              {p.role_sources && (
+                <Fact k="Where they come from">
+                  {p.role_sources.length ? (
+                    <span className="flex flex-col gap-0.5">
+                      {p.role_sources.map((g) => (
+                        <span key={`${g.role}:${g.source}:${g.member}`} className="break-words text-[11.5px]">
+                          <Mono className="text-fg">{g.role}</Mono> <span className="text-dim">from {grantText(g)}</span>
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="text-faint">no source gives them a role</span>
+                  )}
+                </Fact>
+              )}
+              {iamRoles?.change_url && (
+                <Fact k="Change a role">
+                  <a href={iamRoles.change_url} target="_blank" rel="noopener noreferrer" className="focusable underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                    Google Cloud IAM
+                  </a>
+                </Fact>
+              )}
               <Fact k="Directory roles">{p.last_roles.length ? p.last_roles.join(", ") : <span className="text-faint">none carried by the sign-in</span>}</Fact>
               <Fact k="Email verified">{p.email_verified === null ? <span className="text-faint">not stated by the sign-in</span> : p.email_verified ? "yes" : "no"}</Fact>
               {p.preferred_username && <Fact k="Username">{p.preferred_username}</Fact>}
@@ -482,7 +509,7 @@ export function IdentityPage({
               <span className="border-b border-line px-4 py-2 text-[11px] text-faint">What this person may do here, and the role that grants it</span>
               {(people?.permissions ?? []).map((perm) => {
                 const may = p.permissions.includes(perm.permission);
-                const by = (people?.roles ?? []).filter((r) => r.permissions.includes(perm.permission) && p.last_app_roles.includes(r.role)).map((r) => r.role);
+                const by = (people?.roles ?? []).filter((r) => r.permissions.includes(perm.permission) && rolesNow(p).includes(r.role)).map((r) => r.role);
                 return (
                   <div key={perm.permission} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-4 py-2 last:border-0">
                     <Mono className="w-[84px] shrink-0 text-[11.5px] text-fg">{perm.permission}</Mono>

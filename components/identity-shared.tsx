@@ -80,6 +80,33 @@ export interface Person {
   disabled_at: string | null;
   /** Who held them out; null while they are not held out. */
   disabled_by: string | null;
+  /** The roles they hold now, as the next request would read them (still listed while held out). */
+  roles_now?: string[];
+  /** Where each of `roles_now` comes from. */
+  role_sources?: RoleGrant[];
+}
+/** One role a person holds and where it comes from: an IAM binding to them, to a group or domain they are in, or the deploy-time role map. */
+export interface RoleGrant {
+  role: string;
+  source: "iam" | "group" | "domain" | "map";
+  /** The custom role's full name for the IAM sources; the map entry for "map". */
+  via: string;
+  /** The IAM member that matched ("group:eng@example.com"); empty for "map". */
+  member: string;
+}
+/** Where roles come from on this deployment: the role map alone, or the project's IAM policy read live with the map beside it. */
+export interface RoleSource {
+  mode: "map" | "iam";
+  map_entries: number;
+  project?: string;
+  roles?: { role: string; iam_role: string }[];
+  /** How the last read of the IAM policy went: `stale` is an older read served while Google cannot be asked. */
+  state?: "live" | "stale" | "unread";
+  age_s?: number | null;
+  error?: string | null;
+  ignored_conditional?: number;
+  /** Google Cloud's IAM page, where a role is granted or taken away. */
+  change_url?: string;
 }
 export interface AuthEvent {
   id: number;
@@ -102,6 +129,25 @@ export interface People {
   roles: { role: string; permissions: string[] }[];
   permissions: { permission: string; means: string }[];
   store: string;
+  /** Absent from a service that predates roles from IAM: the role map alone. */
+  role_source?: RoleSource;
+}
+
+/** The roles a person holds now; a service that does not say gives the roles of their last request. */
+export const rolesNow = (p: Person): string[] => p.roles_now ?? p.last_app_roles;
+
+export const SOURCE_LABEL: Record<RoleGrant["source"], string> = { iam: "IAM", group: "IAM group", domain: "IAM domain", map: "role map" };
+
+/** Where a role comes from, in words: "IAM group eng@example.com", "role map". */
+export function grantText(g: RoleGrant): string {
+  const who = g.member.includes(":") ? g.member.slice(g.member.indexOf(":") + 1) : g.member;
+  return g.source === "group" || g.source === "domain" ? `${SOURCE_LABEL[g.source]} ${who}` : SOURCE_LABEL[g.source];
+}
+
+/** Where a person's role is given or changed on this deployment, as one sentence. */
+export function roleSourceText(rs: RoleSource | undefined): string {
+  if (rs?.mode !== "iam") return "Roles come from this deployment\u2019s email-to-role map.";
+  return `Roles come from Google Cloud IAM in ${rs.project ?? "the project"}, read live, and from this deployment\u2019s role map for break-glass admins.`;
 }
 
 /* ═══════════════════ kinds ═══════════════════ */

@@ -25,6 +25,8 @@ import {
   type Finding,
   type Group,
   type Identity,
+  grantText,
+  rolesNow,
 } from "./identity-shared";
 
 /**
@@ -131,13 +133,13 @@ export function IdentityRoster({
     if (skip !== "status" && f.statuses.length && !f.statuses.includes(statusOf(e).label)) return false;
     if (skip !== "risk" && f.risks.length && !(e.type === "identity" && f.risks.includes(e.identity.risk || "none"))) return false;
     if (skip !== "flag" && f.flags.length && !f.flags.every((x) => hasFlag(e, x, now, findingsOf))) return false;
-    if (f.roles.length && !(e.type === "person" && e.person.last_app_roles.some((r) => f.roles.includes(r)))) return false;
+    if (f.roles.length && !(e.type === "person" && rolesNow(e.person).some((r) => f.roles.includes(r)))) return false;
     if (f.permissions.length && !(e.type === "person" && e.person.permissions.some((p) => f.permissions.includes(p)))) return false;
     const term = f.q.trim().toLowerCase();
     if (term) {
       const hay =
         e.type === "person"
-          ? [e.person.name, e.person.email, e.person.sub, e.person.preferred_username ?? "", ...e.person.last_app_roles]
+          ? [e.person.name, e.person.email, e.person.sub, e.person.preferred_username ?? "", ...rolesNow(e.person)]
           : [e.identity.name, e.identity.id, e.identity.owner?.owner ?? "", e.identity.privileges, e.identity.credential, KIND_META[e.identity.kind].label];
       if (!hay.some((x) => x.toLowerCase().includes(term))) return false;
     }
@@ -296,7 +298,20 @@ export function IdentityRoster({
                   <td className="px-3 py-2.5 whitespace-nowrap text-dim max-xl:hidden">{kindLabel(e)}</td>
                   <td className="px-3 py-2.5" onClick={e.type === "identity" && !e.identity.owner && !ownerStoreDown && e.identity.status !== "revoked" ? (ev) => ev.stopPropagation() : undefined}>
                     {e.type === "person" ? (
-                      <span className="flex flex-wrap gap-1">{e.person.last_app_roles.length ? e.person.last_app_roles.map((r) => <Tag key={r}>{r}</Tag>) : <Tag tone="warn">no role in this app</Tag>}</span>
+                      <span className="flex flex-wrap gap-1">
+                        {rolesNow(e.person).length ? (
+                          rolesNow(e.person).map((r) => {
+                            const from = (e.person.role_sources ?? []).filter((g) => g.role === r).map(grantText);
+                            return (
+                              <span key={r} title={from.length ? `from ${from.join(", ")}` : undefined}>
+                                <Tag>{r}</Tag>
+                              </span>
+                            );
+                          })
+                        ) : (
+                          <Tag tone="warn">no role in this app</Tag>
+                        )}
+                      </span>
                     ) : e.identity.owner ? (
                       <OwnerChip owner={e.identity.owner} />
                     ) : e.identity.status === "revoked" ? (
