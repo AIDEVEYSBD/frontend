@@ -3,7 +3,8 @@
 import { Suspense, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
-import { Button, Card, Chip, SearchField, Segmented, TableHead, TableRow } from "../kit/primitives";
+import { Button, Card, Chip, SearchField, TableHead, TableRow } from "../kit/primitives";
+import { Pick } from "../select";
 import { OnboardWizard } from "../onboard/wizard";
 import { onboardOf } from "../onboarding/register";
 import { RegisterUseCases } from "../onboarding/register";
@@ -48,6 +49,8 @@ function Body() {
   const { can, loaded } = useSession();
   const [q, setQ] = useState("");
   const [done, setDone] = useState("");
+  /** The open record changed something its own panel shows: the list is read again when it closes. */
+  const [dirty, setDirty] = useState(false);
   const filter = filterOf(params?.get("tab"));
   const openId = params?.get("open") ?? "";
   const recTab = (TABS as string[]).includes(params?.get("rec") ?? "") ? (params?.get("rec") as Tab) : "overview";
@@ -93,13 +96,14 @@ function Body() {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented<Filter>
-          label="Show"
-          size="filter"
-          value={filter}
-          onChange={(f) => go({ tab: f === "all" ? null : f })}
-          options={FILTER_WORDS.map((f) => ({ value: f.value, label: counts[f.value] !== null && f.value !== "all" ? `${f.label} ${counts[f.value]}` : f.label }))}
-        />
+        <span className="w-full sm:w-64">
+          <Pick<Filter>
+            aria-label="Show"
+            value={filter}
+            onChange={(f) => go({ tab: f === "all" ? null : f })}
+            options={FILTER_WORDS.map((f) => ({ value: f.value, label: counts[f.value] !== null && f.value !== "all" ? `${f.label} (${counts[f.value]})` : f.label }))}
+          />
+        </span>
         <span className="grow" />
         <SearchField value={q} onChange={setQ} placeholder="Name, owner or kind" label="Search apps and agents" style={{ width: 260, maxWidth: "100%" }} />
       </div>
@@ -132,8 +136,15 @@ function Body() {
           row={open}
           tab={recTab}
           onTab={(t) => go({ rec: t === "overview" ? null : t })}
-          onClose={() => go({ open: null, rec: null })}
+          onClose={() => {
+            go({ open: null, rec: null });
+            if (dirty) {
+              setDirty(false);
+              reload();
+            }
+          }}
           onChanged={reload}
+          onSoftChange={() => setDirty(true)}
         />
       )}
       {openId && rows && !open && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}

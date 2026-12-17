@@ -39,7 +39,7 @@ const TOPICS: Topic[] = [
   { title: "Agents", icon: "bot", colour: "var(--ask-cat-3, var(--t-ab-teal))", pages: ["/chat", "/evals", "/dashboards"] },
   { title: "Security and policy", icon: "shield", colour: "var(--ask-cat-4, var(--t-ab-violet))", pages: ["/policy", "/guardian", "/guardrails", "/breakers"] },
   { title: "Costs and models", icon: "wallet", colour: "var(--ask-cat-5, var(--t-ab-olive))", pages: ["/finops", "/configuration"] },
-  { title: "Saros and its records", icon: "badge-check", colour: "var(--ask-cat-6, var(--t-ab-magenta))", pages: ["/ask", "/iam", "/evidence", "/knowledge"] },
+  { title: "Saros and its records", icon: "badge-check", colour: "var(--ask-cat-6, var(--t-ab-magenta))", pages: ["/ask", "/access/users", "/evidence", "/knowledge"] },
 ];
 
 /** A question bound to the page it is asked on. */

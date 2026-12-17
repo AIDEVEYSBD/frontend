@@ -178,7 +178,7 @@ function ScopesField({ value, onChange, disabled }: { value: string; onChange: (
     );
   return (
     <Field label="Scopes (optional)" hint="With none, only access that applies everywhere sees it.">
-      <PickSome label="Scopes" options={options} value={scopesOf(value)} onChange={(keys) => onChange(keys.join(" "))} empty="No scope values yet." moreTitle="Choose scopes" />
+      <PickSome label="Scopes" options={options} value={scopesOf(value)} onChange={(keys) => onChange(keys.join(", "))} empty="No scope values yet." moreTitle="Choose scopes" />
     </Field>
   );
 }

@@ -45,8 +45,8 @@ export interface AppRow {
   /** The access service's app that is this thing (a sign-in app) or is bound to it. */
   app: App | null;
   acceptance: Acceptance | null;
-  /** Where each half stands. */
-  halves: { register: HalfState; policy: HalfState };
+  /** Where each half stands; `access` is the access service's app (sign-in and roles), which needs the identity permission. */
+  halves: { register: HalfState; policy: HalfState; access: HalfState };
 }
 
 const missing = (h: Half<unknown>, hit: boolean): HalfState => (hit ? "here" : h.rows === null ? "unread" : h.scoped ? "hidden" : "none");
@@ -100,13 +100,14 @@ export function joinRows(reg: Half<RegisterRow>, apps: Half<Application>, attach
       application: a,
       attached: t,
       app: bound.get(id) ?? null,
-      acceptance: accept.get(id) ?? (r?.use_case ? (accept.get(r.use_case.id) ?? null) : null),
-      halves: { register: registerState, policy: policyHalf ? missing(policyHalf, policyHere) : "here" },
+      // A record is keyed by the workload its use case belongs to, which may be another workload this one is bound to.
+      acceptance: accept.get(r?.use_case?.workload || id) ?? accept.get(id) ?? null,
+      halves: { register: registerState, policy: policyHalf ? missing(policyHalf, policyHere) : "here", access: missing(authz, bound.has(id)) },
     };
   });
   for (const a of authz.rows ?? [])
     if (!a.workloadId && !a.builtIn && a.name !== "saros")
-      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here" } });
+      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here", access: "here" } });
   return out;
 }
 

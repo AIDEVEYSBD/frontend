@@ -688,7 +688,9 @@ export function readExplained(body: unknown): Explained {
 
 /* ═══════════════════ reads ═══════════════════ */
 
-export const readUsers = (query: { q?: string; state?: string } = {}) => call("users", (b) => rows(b, "users").map(readUser), { query });
+/** The most people one read lists (authz `LIST_MOST`); a list this long is cut, and the pickers say so. */
+export const USERS_MOST = 500;
+export const readUsers = (query: { q?: string; state?: string; limit?: number } = {}) => call("users", (b) => rows(b, "users").map(readUser), { query: { limit: USERS_MOST, ...query } });
 export const readUserById = (id: string) => call("user", readUserDetail, { params: { id } });
 export const readMachines = () => call("machines", (b) => rows(b, "machines").map(readMachine));
 export const readApps = () => call("apps", (b) => rows(b, "apps").map(readApp));

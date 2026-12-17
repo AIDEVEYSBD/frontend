@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
 import { Embedded } from "../shell/views";
@@ -25,7 +25,13 @@ import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApp
  * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
  * (a modal with Go to page) or as /workloads/[id]. Every action either half had stays here, through the dialog it had.
  */
-export function RecordTabs({ row, tab, onTab, onChanged }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void }) {
+/**
+ * `onChanged`: something the list shows changed and is read again now (access, keys, acceptance). `onSoftChange`: the
+ * dashboard's or the agent panel's own change (block, remove, approve, detach), which they show themselves; the list is
+ * read again when the record closes, so a removed app's record does not vanish under the person reading it.
+ */
+export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void; onSoftChange?: () => void }) {
+  const soft = onSoftChange ?? (() => {});
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
   return (
@@ -46,13 +52,9 @@ export function RecordTabs({ row, tab, onTab, onChanged }: { row: AppRow; tab: T
         ))}
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
-        {shown === "overview" && <Overview row={row} onChanged={onChanged} />}
-        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={onChanged} />}
-        {shown === "policy" && !row.application && row.attached && (
-          <div className="overflow-hidden rounded-lg border border-line">
-            <AttachedAgents only={row.id} />
-          </div>
-        )}
+        {shown === "overview" && <Overview row={row} onChanged={soft} />}
+        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
+        {shown === "policy" && !row.application && row.attached && <AgentPanel id={row.id} onChanged={soft} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
@@ -61,8 +63,24 @@ export function RecordTabs({ row, tab, onTab, onChanged }: { row: AppRow; tab: T
   );
 }
 
+/** An attached agent's own panel; each read after its first follows one of its actions (approve, block, detach, policy). */
+function AgentPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const loads = useRef(0);
+  return (
+    <div className="overflow-hidden rounded-lg border border-line">
+      <AttachedAgents
+        only={id}
+        onLoaded={() => {
+          loads.current += 1;
+          if (loads.current > 1) onChanged();
+        }}
+      />
+    </div>
+  );
+}
+
 /** The modal a row opens: the record over the list, with Go to page to its own page. */
-export function RecordModal({ row, tab, onTab, onClose, onChanged }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onClose: () => void; onChanged: () => void }) {
+export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onClose: () => void; onChanged: () => void; onSoftChange?: () => void }) {
   return (
     <DrillModal
       title={row.name}
@@ -71,7 +89,7 @@ export function RecordModal({ row, tab, onTab, onClose, onChanged }: { row: AppR
       size="xl"
       onClose={onClose}
     >
-      <RecordTabs row={row} tab={tab} onTab={onTab} onChanged={onChanged} />
+      <RecordTabs row={row} tab={tab} onTab={onTab} onChanged={onChanged} onSoftChange={onSoftChange} />
     </DrillModal>
   );
 }
@@ -143,6 +161,8 @@ function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
       live = false;
     };
   }, [app, tick]);
+  if (!app && row.halves.access === "unread")
+    return <p className="m-0 text-[12.5px] text-dim">Its sign-in and roles could not be read: reading them needs the identity permission.</p>;
   if (!app)
     return (
       <p className="m-0 text-[12.5px] text-dim">
@@ -300,7 +320,7 @@ function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
         <CriteriaDialog
           record={null}
           name={r.use_case.name}
-          choices={[{ key: r.id, name: r.use_case.name }]}
+          choices={[{ key: r.use_case.workload || r.id, name: r.use_case.name }]}
           onClose={() => setOpening(false)}
           onDone={() => {
             setOpening(false);

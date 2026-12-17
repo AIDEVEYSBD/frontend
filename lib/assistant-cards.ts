@@ -51,10 +51,10 @@ export interface CardTarget {
 /** The pages the service may link, with the name it gives each (agentfactory/answers/blocks.py PAGES). */
 export const SERVICE_PAGES: Record<string, string> = {
   "/overview": "Overview", "/control": "Control", "/agents": "Agents", "/runs": "Runs", "/approvals": "Approvals",
-  "/findings": "Findings", "/workloads": "Apps and agents", "/acceptance": "Acceptance", "/applications": "Applications",
+  "/findings": "Findings", "/workloads": "Apps and agents", "/acceptance": "Apps and agents", "/applications": "Apps and agents",
   "/chat": "Chat", "/knowledge": "Knowledge", "/configuration": "Configuration", "/configuration?tab=models": "Models",
   "/finops": "Costs", "/compliance": "Compliance", "/guardrails": "Controls", "/evidence": "Evidence", "/policy": "Policy",
-  "/lifecycle": "Lifecycle", "/datasets": "Datasets", "/iam": "People and agents", "/access": "Access log",
+  "/lifecycle": "Lifecycle", "/datasets": "Datasets", "/iam": "Users and access", "/access": "Audit log", "/access/users": "Users and access", "/audit-log": "Audit log",
   "/explore": "Explore", "/dashboards": "Dashboards", "/outcomes": "Results", "/templates": "Templates", "/evals": "Quality",
   "/guardian": "Guardian", "/sessions": "Sessions", "/authorization": "Authorization servers", "/dependencies": "Resilience",
 };

@@ -515,7 +515,8 @@ export interface RegisterRow {
   approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[] } | null;
   /** `live`: how many keys work now; null when the service does not say. */
   key: { prefix: string; live: number | null } | null;
-  use_case: { id: string; name: string; state: string } | null;
+  /** `workload`: the workload the use case belongs to, which keys its acceptance record ("" when the service does not say). */
+  use_case: { id: string; name: string; state: string; workload?: string } | null;
   /** null when the kind's policy holds no screening mode yet. */
   screening_mode: string | null;
   /** The approved version number; null when the service does not say or none is approved. */
@@ -550,7 +551,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     scopes: list(w.scopes).map(str).filter(Boolean),
     approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str) } : null,
     key: k ? { prefix: str(k.prefix), live: typeof k.live === "number" ? k.live : null } : null,
-    use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state) } : null,
+    use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state), workload: str(u.workload) } : null,
     screening_mode: typeof w.screening_mode === "string" ? w.screening_mode : null,
     version: typeof w.version === "number" ? w.version : null,
     last_run: r && str(r.id) ? { id: str(r.id), at: str(r.at), state: str(r.state) } : null,

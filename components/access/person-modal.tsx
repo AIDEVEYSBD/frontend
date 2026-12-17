@@ -288,7 +288,7 @@ function ReviewDialog({ grant: g, apps, onClose, onDone }: { grant: Grant; apps:
   const go = async () => {
     if (!outcomeOf) return setProblem("Keep it or remove it.");
     setBusy(true);
-    const out = outcome(await reviewGrant(g.id, outcomeOf, note, outcomeOf === "keep" && next ? (endOfDay(next) ?? next) : null), outcomeOf === "keep" ? `${accessText(g, apps)} kept.` : `${accessText(g, apps)} removed.`);
+    const out = outcome(await reviewGrant(g.id, outcomeOf, note, outcomeOf === "keep" && next ? (endOfDay(next) ?? next) : null, note), outcomeOf === "keep" ? `${accessText(g, apps)} kept.` : `${accessText(g, apps)} removed.`);
     setBusy(false);
     if (out.ok) onDone(out.text);
     else setProblem(out.text);

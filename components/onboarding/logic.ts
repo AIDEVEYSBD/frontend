@@ -202,7 +202,8 @@ const MOST_SCOPES = 20;
 
 /** The scopes typed, split on commas and spaces, each once, in order. */
 export function scopesOf(text: string): string[] {
-  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+  // Commas and new lines separate; a space separates only before the next `type:` (a value may hold spaces: "country:Germany DE").
+  return [...new Set(text.split(/[,\n]+|\s+(?=[a-z][a-z0-9_-]*:)/).map((s) => s.trim()).filter(Boolean))];
 }
 
 /** What is wrong with the scopes typed, in plain sentences; empty when they would be taken. */

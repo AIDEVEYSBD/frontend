@@ -106,7 +106,7 @@ function personDrill(f: EstateFigures, win: Win) {
     return {
       title: row.label,
       subtitle: `Runs started and model calls made in ${windowWords(win)}`,
-      goTo: "/iam",
+      goTo: "/access/users",
       body: () => (
         <Facts
           rows={[
@@ -364,7 +364,7 @@ function Overview() {
             footer={
               <>
                 <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys and services included` : "Who started the runs and made the calls"}</FootNote>
-                <Button size="sm" href="/iam">
+                <Button size="sm" href="/access/users">
                   View all
                 </Button>
               </>

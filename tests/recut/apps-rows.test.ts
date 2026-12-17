@@ -55,3 +55,22 @@ describe("Apps and agents: every onboarded thing once, joined by id", () => {
     expect(applicationTarget("a b")).toBe("/workloads?open=a%20b");
   });
 });
+
+describe("Apps and agents: the review's corrections", () => {
+  it("finds the acceptance record by the workload the use case belongs to", () => {
+    const bound = reg("helper", "agent", { use_case: { id: "uc-9", name: "Triage", state: "approved", workload: "triage-main" } } as Partial<RegisterRow>);
+    const rows = joinRows({ rows: [bound] }, { rows: [] }, { rows: [att("helper")] }, { rows: null }, [{ use_case: "triage-main", status: "not_started" } as unknown as Acceptance]);
+    expect(rows[0].acceptance?.status).toBe("not_started");
+  });
+  it("says sign-in and roles were not read, rather than that there are none", () => {
+    const [unread] = joinRows({ rows: [reg("bot", "application")] }, { rows: [app("bot", "chatbot")] }, { rows: [] }, { rows: null }, null);
+    expect(unread.halves.access).toBe("unread");
+    const [none] = joinRows({ rows: [reg("bot", "application")] }, { rows: [app("bot", "chatbot")] }, { rows: [] }, { rows: [] }, null);
+    expect(none.halves.access).toBe("none");
+  });
+  it("keeps a scope value that holds spaces whole", async () => {
+    const { scopesOf } = await import("@/components/onboarding/logic");
+    expect(scopesOf("country:Germany DE, division:Motion")).toEqual(["country:Germany DE", "division:Motion"]);
+    expect(scopesOf("business_unit:motion region:eu")).toEqual(["business_unit:motion", "region:eu"]);
+  });
+});

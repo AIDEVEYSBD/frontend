@@ -11,7 +11,7 @@ import { SessionsView } from "../sessions";
 import { WorkbookDialog } from "./editor/dialogs";
 import { ReasonProvider } from "./editor/reason";
 import { useSession } from "@/lib/use-session";
-import { createUser, readApps, readGrants, readPendingReviews, readUsers, sentenceOf, type App, type Grant, type Reviews, type User } from "@/lib/api/access-ui";
+import { USERS_MOST, createUser, readApps, readGrants, readPendingReviews, readUsers, sentenceOf, type App, type Grant, type Reviews, type User } from "@/lib/api/access-ui";
 import { readUsers as readSignIns } from "@/lib/api/l2";
 import { day } from "./logic";
 import { FIRST_SIGN_IN_LINE, ROW_FILTERS, accessRows, accessText, addPeopleOffered, appliesTo, filterRows, teamsOf, type AccessRow, type RowFilter, type SignedIn } from "./people-logic";
@@ -183,6 +183,7 @@ function Body() {
             <SearchField value={q} onChange={setQ} placeholder="Name, address, team or role" label="Search people" style={{ width: 280, maxWidth: "100%" }} />
           </div>
           {!entra && loaded && <p className="m-0 text-[12px] text-faint">{FIRST_SIGN_IN_LINE}</p>}
+          {data && data.users.length >= USERS_MOST && <p className="m-0 text-[12px] text-warn">Showing the {USERS_MOST} people seen most recently; search finds only among them.</p>}
           <Card>
             <TableHead template={T} cols={[{ label: "Who" }, { label: "Access" }, { label: "Applies to" }, { label: "Ends" }, { label: "Status" }]} />
             {error && <p className="px-4 py-3 text-[12.5px] text-err">{error}</p>}

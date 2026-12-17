@@ -33,8 +33,8 @@ export const PAGES: Record<string, PageInfo> = {
     suggested: ["What is Saros?", "How many runs failed this week and why?", "What requires attention?"],
   },
   "/workloads": {
-    title: "Workloads",
-    shows: "The security use cases: register, approve and run them.",
+    title: "Apps and agents",
+    shows: "Everything onboarded, once each: chatbots, chatbots with documents, agents, workloads and apps that sign people in through Saros, each with its record (activity, policy and prompts, sign-in and access, keys, approvals and acceptance), and the use cases under the list.",
     suggested: ["Which use cases are registered, and in what state?", "Which findings are open?", "How is a use case approved?"],
   },
   "/approvals": {
@@ -207,10 +207,30 @@ export const PAGES: Record<string, PageInfo> = {
     shows: "The outside issuers this deployment trusts: how people sign in to the console, the services trusted to issue a per-person token for a tool, and the issuers whose tokens an agent or worker may exchange for a short session without a stored key.",
     suggested: ["What can I do on this page?", "How do people sign in here?", "What happens when trust in an issuer is withdrawn?"],
   },
-  "/iam": {
-    title: "Identity and access",
-    shows: "People, roles and non-human identities authorized to use or act within this deployment, including ownership, permissions, credential age and observed activity.",
-    suggested: ["Who changed what recently?", "Which identities require review?", "How are permissions derived?"],
+  "/access/users": {
+    title: "Users and access",
+    shows: "Everyone who can sign in or holds access, what each may do and where, when it ends, and what waits for a second admin; Give access, Add people and Import from Excel.",
+    suggested: ["Who has access to which app?", "What is waiting for approval?", "Whose access is due for review?"],
+  },
+  "/access/machines": {
+    title: "Agents and API keys",
+    shows: "Everything that acts here without being a person: agents, keys, services and tool servers with their owners and findings, API keys, stored credentials and trusted issuers.",
+    suggested: ["Which keys have no owner?", "Which credentials need review?", "How do I rotate a key?"],
+  },
+  "/access/roles": {
+    title: "Roles and permissions",
+    shows: "Each app's roles and what each may do, and the scope tree access can be limited to.",
+    suggested: ["What may each role do?", "How do I add a role?", "Which scope values exist?"],
+  },
+  "/access/sign-in": {
+    title: "Single sign-on",
+    shows: "How people sign in to Saros and, through Saros, to each app, and the directory Saros reads people from.",
+    suggested: ["Which apps sign in through Saros?", "Is the directory connected?", "How do people sign in here?"],
+  },
+  "/audit-log": {
+    title: "Audit log",
+    shows: "Every change and approval, every record opened, and every access check, newest first.",
+    suggested: ["Who changed what recently?", "Which access checks were refused?", "Who opened this record?"],
   },
 };
 
