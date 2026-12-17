@@ -31,7 +31,6 @@ import { IngressActivity } from "./ingress-activity";
 import { VendorConnectors } from "./vendor-connectors";
 import { PeerList, meOf, usePeers } from "./peers";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
-import { Appearance } from "./appearance";
 import { DeploymentControls } from "./deployment-controls";
 import { peerCounts } from "@/lib/peers";
 
@@ -220,7 +219,7 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
   },
   {
     id: "deployment",
-    panels: ["deployment", "controls", "appearance"],
+    panels: ["deployment", "controls"],
     about: "Where records are kept, how strictly the platform holds, and how the console looks.",
   },
 ];
@@ -243,7 +242,6 @@ const TITLES: Record<string, string> = {
   gates: "Where a person signs",
   deployment: "Deployment",
   controls: "Controls",
-  appearance: "Appearance",
 };
 
 /** The tab that holds a panel. */
@@ -1089,15 +1087,6 @@ function ConfigurationTabs() {
             {/* ── controls: how strictly the platform holds, set by a platform admin ── */}
             <Panel id="controls" {...fold("controls")} title={TITLES.controls} caption="How strictly the platform holds; a save applies at once and is audited.">
               <DeploymentControls />
-            </Panel>
-            {/* ── appearance: the console's own look ── */}
-            <Panel
-              id="appearance"
-              {...fold("appearance")}
-              title={TITLES.appearance}
-              caption="One choice for every person and browser."
-            >
-              <Appearance />
             </Panel>
           </>,
         )}
