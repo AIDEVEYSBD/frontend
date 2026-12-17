@@ -18,6 +18,7 @@ import { readApps, readGrants, sentenceOf, type App, type Grant } from "@/lib/ap
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
+import { agentHref } from "@/lib/agent-link";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
@@ -96,6 +97,11 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
         {row.kind === "declared" && (
           <ButtonLink href={workloadHref(row.id)} variant="primary" h={32}>
             Set up a run
+          </ButtonLink>
+        )}
+        {row.application && row.application.source !== "application" && (
+          <ButtonLink href={agentHref(row.id)} variant="secondary" h={32}>
+            Open the agent
           </ButtonLink>
         )}
       </span>
