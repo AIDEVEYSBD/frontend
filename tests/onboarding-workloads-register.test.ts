@@ -12,7 +12,8 @@ vi.mock("@/lib/use-session", async (importOriginal) => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/workloads" }));
 
 import { registerOf, type RegisterRow } from "@/lib/api/onboarding";
-import { FILTERS, filterOf, lastRunCell, placementCell, RegisterView, rowsFor, versionCell } from "@/components/onboarding/register";
+import { lastRunCell, placementCell, RegisterUseCases, versionCell } from "@/components/onboarding/register";
+import { joinRows } from "@/components/apps/rows";
 import { approveBar, ApproveCell, workloadChoicesOf } from "@/components/use-cases";
 import { buttons } from "./onboarding/markup";
 
@@ -27,8 +28,8 @@ const REGISTER = registerOf({
     { id: "w-gone", kind: "agent", name: "Gone", state: "approved", retired: { at: "2026-12-01T00:00:00Z" } },
   ],
 });
-const view = (rows: RegisterRow[] | null, filter = filterOf(null)) =>
-  renderToStaticMarkup(createElement(RegisterView, { rows, error: "", filter, onFilter: () => {}, onOpen: () => {}, open: null, onClose: () => {}, onboard: null }));
+// Apps and agents draws the use cases under its list from the rows it read (components/apps/page.tsx).
+const view = (rows: RegisterRow[] | null) => renderToStaticMarkup(createElement(RegisterUseCases, { rows }));
 
 describe("the workload list comes from the register (W-onboarding-06, W-onboarding-07)", () => {
   it("offers a fifth onboarded workload to a use case, and no retired one", () => {
@@ -49,41 +50,11 @@ describe("version and last run (W-onboarding-16)", () => {
     const [one, two, three] = REGISTER;
     expect([versionCell(one), versionCell(two), versionCell(three)]).toEqual(["v3", "none approved", "not said"]);
     expect([lastRunCell(one), lastRunCell(two)]).toEqual(["2026-12-10 08:00 UTC · completed", "no run yet"]);
-    const out = view(REGISTER);
-    expect(out).toContain('data-cell="version">v3<');
-    expect(out).toContain('data-cell="last-run">no run yet<');
   });
 
   it("says the placement the register records, and 'not recorded' when it answers none", () => {
     expect(placementCell(REGISTER[0])).toBe("high risk · runs in high");
     expect(placementCell(REGISTER[1])).toBe("not recorded");
-  });
-});
-
-describe("filters (W-onboarding-40, W-onboarding-52, W-onboarding-76)", () => {
-  it("has a Declared filter, and the kinds' counts add up to All, each listing exactly its count", () => {
-    const counts = FILTERS.map((f) => rowsFor(REGISTER, f.value).length);
-    // Sign-in apps come from the access service, not the register: the register's kinds still add up to its All.
-    expect(FILTERS.map((f) => f.value)).toEqual(["all", "agent", "application", "declared", "signin"]);
-    expect(counts[1] + counts[2] + counts[3]).toBe(counts[0]);
-    for (const f of FILTERS.slice(1)) {
-      const out = view(REGISTER, f.value);
-      const listed = (out.match(/<tr class="cursor-pointer/g) ?? []).length;
-      expect(listed, f.value).toBe(rowsFor(REGISTER, f.value).length);
-    }
-  });
-
-  it("is a tab list whose selected tab says so", () => {
-    const out = view(REGISTER, "application");
-    expect(out).toContain('role="tablist"');
-    expect(out).toMatch(/role="tab" aria-selected="true"[^>]*>Applications 1</);
-    expect((out.match(/aria-selected="true"/g) ?? []).length).toBe(1);
-  });
-
-  it("opens the filter a ?tab= link names, and All for anything else", () => {
-    expect([filterOf("agent"), filterOf("application"), filterOf("declared"), filterOf("nonsense"), filterOf(null)]).toEqual(["agent", "application", "declared", "all", "all"]);
-    // The plural a link from another page may write.
-    expect([filterOf("agents"), filterOf("applications")]).toEqual(["agent", "application"]);
   });
 });
 
@@ -121,13 +92,12 @@ describe("the proposer's own use case (W-onboarding-37)", () => {
 });
 
 describe("the register at size (W-onboarding-75)", () => {
-  it("renders 200 rows from one answer", () => {
+  it("joins 200 rows from one answer, each once", () => {
     const many = registerOf({ workloads: Array.from({ length: 200 }, (_, i) => ({ id: `w-${i}`, kind: i % 3 ? "agent" : "application", name: `W ${i}`, state: "approved" })) });
     const t = performance.now();
-    const out = view(many);
-    const ms = performance.now() - t;
-    expect((out.match(/<tr class="cursor-pointer/g) ?? []).length).toBe(200);
-    expect(ms).toBeLessThan(2000);
-    console.info(`register render, 200 rows: ${ms.toFixed(1)} ms`);
+    const rows = joinRows({ rows: many }, { rows: [] }, { rows: [] }, { rows: null }, null);
+    expect(rows).toHaveLength(200);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(200);
+    expect(performance.now() - t).toBeLessThan(2000);
   });
 });

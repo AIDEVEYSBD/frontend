@@ -1,21 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Mono, Status, TableScroll, Button } from "../ui";
 import { CopyButton } from "../code";
 import { DrillModal } from "../drill";
 import { Field, Input } from "../forms";
-import { EmptyState } from "../overlays";
-import { Failure } from "../pending";
-import { PageHeader } from "../section";
-import { NavIcon } from "../nav-icons";
-import { useResource } from "@/lib/data/resource";
 import { useSession } from "@/lib/use-session";
-import { pageOf, recordPath, rotateKey, type Rotated, type WorkloadPage } from "@/lib/api/onboarding";
+import { rotateKey, type Rotated, type WorkloadPage } from "@/lib/api/onboarding";
 import { WorkloadControls } from "../security/workload-controls";
 import { utc } from "./logic";
-import { RecordAction, RecordRows, Row } from "./register";
+import { RecordRows, Row } from "./register";
 
 /**
  * A workload's own page (`/workloads/{id}`, console-ia.md section 3): its record from the register
@@ -29,57 +23,6 @@ import { RecordAction, RecordRows, Row } from "./register";
 
 const short = (d: string): string => (d ? `${d.slice(0, 19)}…` : "");
 const th = "px-3 py-2 font-medium";
-
-export function WorkloadRecordPage({ id }: { id: string }) {
-  const record = useResource<WorkloadPage>(recordPath(id), pageOf);
-  const [rotating, setRotating] = useState(false);
-  const w = record.data ?? null;
-  const missing = record.status === "error" && record.error?.status === 404;
-
-  return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-5 py-7">
-      <div className="flex flex-col gap-2">
-        <Link href="/workloads" className="focusable flex w-fit items-center gap-1.5 rounded-sm text-[12px] font-medium text-dim hover:text-fg max-sm:min-h-8">
-          <NavIcon name="chevron-right" size={12} className="rotate-180" />
-          Workloads
-        </Link>
-        <PageHeader
-          title={w?.name ?? id}
-          action={
-            <span className="flex flex-wrap items-center gap-2">
-              {w && <RecordAction w={w} />}
-              {w && w.kind !== "declared" && !w.retired && (
-                <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setRotating(true)}>
-                  Rotate key
-                </Button>
-              )}
-              <Button size="sm" variant="solid" tone="neutral" onClick={record.reload}>
-                Refresh
-              </Button>
-            </span>
-          }
-        >
-          {w ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <Mono className="text-[12px]">{w.id}</Mono>
-              {w.line && <span>{w.line}</span>}
-            </span>
-          ) : null}
-        </PageHeader>
-      </div>
-      {record.status === "loading" && <p className="text-[12px] text-faint">Reading the workload…</p>}
-      {record.status === "unavailable" && (
-        <p className="flex flex-wrap items-center gap-2 text-[12px] text-dim">
-          <Status tone="neutral">record</Status>A workload&apos;s own page is not available on this service yet ({record.error?.text}).
-        </p>
-      )}
-      {record.status === "error" && !missing && <Failure what="The workload could not be read" message={record.error?.text ?? ""} />}
-      {missing && <EmptyState title="No such workload" detail={`There is no workload ${id}.`} />}
-      {w && <RecordBody w={w} />}
-      {rotating && w && <RotateDialog w={w} onClose={() => setRotating(false)} onDone={record.reload} />}
-    </div>
-  );
-}
 
 /** Everything the record page shows of a workload it has read: rows, digests, keys, versions, workers and controls. */
 export function RecordBody({ w }: { w: WorkloadPage }) {

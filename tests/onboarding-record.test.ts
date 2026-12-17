@@ -53,7 +53,7 @@ describe("the controls in force for a workload: one reader, security-ui's (W3-on
   });
 
   it("no onboarding file reads the controls door itself", () => {
-    const owned = ["components/onboarding", "lib/api/onboarding.ts", "components/workloads.tsx", "components/applications.tsx"];
+    const owned = ["components/onboarding", "lib/api/onboarding.ts", "components/workloads.tsx", "components/apps"];
     const files: string[] = [];
     const walk = (p: string) => (statSync(p).isDirectory() ? readdirSync(p).forEach((n) => walk(join(p, n))) : files.push(p));
     owned.forEach((p) => walk(join(process.cwd(), p)));

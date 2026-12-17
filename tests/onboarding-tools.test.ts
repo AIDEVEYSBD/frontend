@@ -105,7 +105,7 @@ describe("the one risk table (W-onboarding-25)", () => {
 
 describe("buttons are solid in the source too (W-onboarding-36)", () => {
   it("no owned page asks for a quiet or outline button", () => {
-    const files = ["components/applications.tsx", "components/tool-servers.tsx", "components/peers.tsx", "components/use-cases.tsx", "components/workloads.tsx", "components/onboarding/egress-hosts.tsx", "components/onboarding/wizard.tsx", "components/onboarding/status.tsx", "components/onboarding/record.tsx", "components/onboarding/register.tsx", "components/onboarding/review.tsx", "components/onboarding/steps.tsx", "components/onboarding/gates.tsx"];
+    const files = ["components/tool-servers.tsx", "components/peers.tsx", "components/use-cases.tsx", "components/workloads.tsx", "components/onboarding/egress-hosts.tsx", "components/onboarding/wizard.tsx", "components/onboarding/status.tsx", "components/onboarding/record.tsx", "components/onboarding/register.tsx", "components/onboarding/review.tsx", "components/onboarding/steps.tsx", "components/onboarding/gates.tsx"];
     for (const f of files) expect(readFileSync(join(process.cwd(), f), "utf8"), f).not.toMatch(/variant="(quiet|outline|ghost)"/);
   });
 });
