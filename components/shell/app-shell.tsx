@@ -22,6 +22,8 @@ import { applyAccent } from "../appearance";
 import { ShellHere } from "./context";
 import { useResource } from "./resource";
 import { LoadingBlock } from "./states";
+import { NoAccessScreen } from "./no-access";
+import { MyAccessModal } from "./my-access";
 
 /**
  * The application shell: the sidebar of areas with each area's pages beneath it, the header band with the breadcrumb (and
@@ -308,7 +310,7 @@ function CollapseButton({ rail }: { rail: boolean }) {
 }
 
 /** Who is signed in, as the shell shows them. */
-interface Who { name: string; initials: string; email: string; role: string; sso: boolean; signOut: () => void }
+interface Who { name: string; initials: string; email: string; role: string; sso: boolean; signOut: () => void; /** Opens My access (absent while nobody is read). */ myAccess?: () => void }
 
 function Person({ who }: { who: Who }) {
   return (
@@ -318,6 +320,9 @@ function Person({ who }: { who: Who }) {
         <span className="truncate text-[12.5px] font-medium text-white">{who.name}</span>
         <span className="truncate text-[10.5px] text-white/55">{who.role}</span>
       </span>
+      {who.myAccess && (
+        <Button size="sm" tone="neutral" onClick={who.myAccess}>My access</Button>
+      )}
       {who.sso && (
         <Button size="sm" tone="neutral" onClick={who.signOut}>Sign out</Button>
       )}
@@ -349,6 +354,9 @@ function RailPerson({ who }: { who: Who }) {
             {who.email && <span className="truncate text-[11.5px] text-faint">{who.email}</span>}
             <span className="mt-1 text-[11.5px] text-dim">{who.role}</span>
           </span>
+          {who.myAccess && (
+            <Button size="sm" tone="neutral" onClick={() => (setOpen(false), who.myAccess?.())}>My access</Button>
+          )}
           {who.sso && (
             <Button size="sm" tone="neutral" onClick={who.signOut}>Sign out</Button>
           )}
@@ -471,16 +479,6 @@ function NoPermission({ page, needs, roles }: { page: string; needs: Permission;
       <span className="text-[11px] font-medium tracking-[0.08em] text-faint uppercase">Not available to you</span>
       <ShellPageHeader title={<>{page} needs the &ldquo;{needs}&rdquo; permission.</>} />
       <p className="text-[12.5px] leading-[1.6] text-faint">Your roles: {roles.length ? roles.map(roleName).join(", ") : "none assigned"}.</p>
-    </div>
-  );
-}
-
-function NoRole({ roles }: { roles: string[] }) {
-  return (
-    <div className="mx-auto flex max-w-[560px] flex-col gap-3 px-6 py-16">
-      <span className="text-[11px] font-medium tracking-[0.08em] text-faint uppercase">Not available to you</span>
-      <ShellPageHeader title="This console is open to the platform admin and the auditor." />
-      <p className="text-[13px] leading-[1.6] text-dim">{roles.length ? `Your roles: ${roles.map(roleName).join(", ")}.` : "You hold no role on this console."}</p>
     </div>
   );
 }
@@ -688,7 +686,15 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
       : failure
         ? `${failure.status ? `the platform answered ${failure.status}: ` : ""}${failure.reason}`
         : CURRENT_USER.role;
-  const me: Who = { name: who.name, initials: who.initials, email: who.email, role: roleLabel, sso: who.sso && session?.canSignOut !== false, signOut };
+  // My access opens over any page; `?me=access` (where the retired /access/me lands) opens it too.
+  const [myAccess, setMyAccess] = useState(false);
+  const askedMe = params.get("me") === "access";
+  const [askedSeen, setAskedSeen] = useState(false);
+  if (askedMe && !askedSeen && session && !noRole) {
+    setAskedSeen(true);
+    setMyAccess(true);
+  }
+  const me: Who = { name: who.name, initials: who.initials, email: who.email, role: roleLabel, sso: who.sso && session?.canSignOut !== false, signOut, ...(session && !noRole ? { myAccess: () => setMyAccess(true) } : {}) };
   // The pages live in the sidebar; the header repeats them as tabs only while the sidebar is the icon rail, which has no room
   // for them (and below 1024 px the drawer lists them). The tabs show only the pages the person may open.
   const { rail } = usePrefs();
@@ -731,7 +737,15 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
 
           {/* The app never scrolls the document — pages scroll inside main. A canvas page fills it exactly. */}
           <main id="main" ref={mainRef} tabIndex={-1} className="min-h-0 grow overflow-y-auto overscroll-contain outline-none data-[roomy]:pb-24 sm:data-[roomy]:pb-20">
-            {!loaded ? <LoadingBlock rows={6} label="Reading who you are" /> : noRole ? <NoRole roles={who.appRoles} /> : barred?.needs ? <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} /> : children}
+            {!loaded ? (
+              <LoadingBlock rows={6} label="Reading who you are" />
+            ) : noRole ? (
+              <NoAccessScreen name={who.name} email={who.email} help={session?.accessHelp} canSignOut={me.sso} signOut={signOut} />
+            ) : barred?.needs ? (
+              <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} />
+            ) : (
+              children
+            )}
           </main>
           {/* After <main>: a click that changes only the query keeps the page where it is (components/scroll.tsx). */}
           <HoldScroll target={mainRef} />
@@ -754,6 +768,8 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
             </div>
           </div>
         )}
+
+        {myAccess && <MyAccessModal onClose={() => setMyAccess(false)} />}
 
         {denied && (
           <div role="alert" className="fixed bottom-5 left-1/2 z-50 flex w-max max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2 rounded-md border border-err/50 bg-surface px-3 py-2 text-[12px] text-err elev-3">

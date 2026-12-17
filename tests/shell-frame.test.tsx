@@ -68,15 +68,27 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
     expect(html).toContain("Reading who you are");
   });
 
-  it("a person with no role: no page, one sentence, no breadcrumb, no tabs, no launcher, and the badge is never asked", () => {
+  it("a person with no role: no page, the no-access screen, no breadcrumb, no tabs, no launcher, and the badge is never asked", () => {
     who.now = { session: person([]), loaded: true, failure: null };
     const html = draw("/configuration", "tab=connections");
     expect(html).not.toContain("PAGE BODY");
-    expect(html.match(/This console is open to the platform admin and the auditor\./g)).toHaveLength(1);
+    expect(html.match(/You&#x27;re signed in, but you don&#x27;t have access to Saros yet/g)).toHaveLength(1);
+    // Without the roles and admins from the session, a sentence stands in for the lists: nothing is named from a fixed list.
+    expect(html).not.toContain("The roles you can ask for");
     expect(html).not.toContain('aria-label="Breadcrumb"');
     expect(html).not.toMatch(/aria-label="[^"]* pages"/);
     expect(html).not.toContain("needs the");
     expect(reads.calls.every((c) => c.path === null)).toBe(true);
+  });
+
+  it("a person with no role reads the roles that exist and who can give access, from the session, never a fixed list", () => {
+    who.now = { session: person([], { accessHelp: { roles: [{ name: "case_reviewer", may: ["See cases"] }], admins: ["Admin One", "Admin Two"] } }), loaded: true, failure: null };
+    const html = draw("/overview");
+    expect(html).toContain("The roles you can ask for");
+    expect(html).toContain("Case reviewer");
+    expect(html).toContain("May: See cases");
+    expect(html).toContain("Admin One, Admin Two");
+    expect(html).not.toContain("platform admin and the auditor");
   });
 
   it("a person with a role sees the page", () => {
