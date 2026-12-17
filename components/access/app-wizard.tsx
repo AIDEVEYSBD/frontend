@@ -283,17 +283,17 @@ function Value({ label, value }: { label: string; value: string }) {
 const one = (v: string | string[] | null | undefined): string => (Array.isArray(v) ? v.join(" ") : (v ?? ""));
 
 /** The app team's personalised guide: what their OpenID Connect library needs, filled in, once the request is sent. */
-function Guide({ name, sent, onClose }: { name: string; sent: AppSetupSent; onClose: () => void }) {
+export function Guide({ name, sent, onClose, line }: { name: string; sent: AppSetupSent; onClose: () => void; /** The line under the title; the request's own sentence when not given. */ line?: string }) {
   const t = sent.team;
   const env = t
     ? [`SAROS_ISSUER=${one(t.issuer)}`, `SAROS_CLIENT_ID=${one(t.client_id)}`, ...(sent.clientSecret ? [`SAROS_CLIENT_SECRET=${sent.clientSecret}`] : []), `SAROS_REDIRECT_URI=${one(t.redirect_uris).split(" ")[0] ?? ""}`, `SAROS_SCOPES="${one(t.scopes)}"`].join("\n")
     : "";
   return (
-    <DrillModal title={`Guide for ${name}`} subtitle={`${SENT_LINE}: request ${sent.requestId ?? "not named"}`} size="lg" onClose={onClose}>
+    <DrillModal title={`Guide for ${name}`} subtitle={line ?? `${SENT_LINE}: request ${sent.requestId ?? "not named"}`} size="lg" onClose={onClose}>
       <div className="flex flex-col gap-4 p-4" data-dialog="app-guide">
         <p className="text-[12.5px] text-fg">
           Send these values to the app&apos;s team with the integration guide. Sign-in works once a second administrator approves the request, and a person gets in once they hold a grant of
-          one of the app&apos;s roles (Identity and access, Grants).
+          one of the app&apos;s roles (Users and access).
         </p>
         {sent.clientSecret && (
           <div className="flex flex-col gap-2 rounded-md border border-err/40 bg-err/5 p-3">

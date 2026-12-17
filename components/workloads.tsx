@@ -139,7 +139,7 @@ function Index({ answer, reload }: { answer: Answer<WorkloadList> | null; reload
   const offers = offersOf(answer);
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="blue">
-      <PageHeader title="Workloads">The workloads this deployment offers, as the control plane lists them.</PageHeader>
+      <PageHeader title="Apps and agents">The workloads this deployment offers, as the control plane lists them.</PageHeader>
 
       {answer?.state === "error" && (
         <Banner

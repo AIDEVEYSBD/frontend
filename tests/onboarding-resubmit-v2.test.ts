@@ -280,10 +280,10 @@ describe("the workload's own waiting use case is edited with it (W3-onboarding-V
     const on = (choices: Choices) => controls(draw(createElement(UseCaseStep, { draft: d, set: () => {}, choices, tried: false, editing: true })));
     const label = (cs: ReturnType<typeof controls>, find: string) => cs.find((c) => c.tag.includes(find));
     const waiting = on({ ...CHOICES, edit: { useCase: true, workloadWaiting: true } });
-    for (const f of ['id="ob-uc"', 'aria-label="Autonomy level"', 'aria-label="Data-class ceiling"']) expect(label(waiting, f)?.off, f).toBe(false);
+    for (const f of ['id="ob-uc"', 'aria-label="How much it may do on its own"', 'aria-label="Most sensitive data it handles"']) expect(label(waiting, f)?.off, f).toBe(false);
     expect(draw(createElement(UseCaseStep, { draft: d, set: () => {}, choices: { ...CHOICES, edit: { useCase: true, workloadWaiting: true } }, tried: false, editing: true }))).toContain(EDIT_USE_CASE_SENT_LINE);
     const approved = on({ ...CHOICES, edit: { useCase: true, workloadWaiting: false } });
-    expect(label(approved, 'aria-label="Data-class ceiling"')?.off).toBe(true);
+    expect(label(approved, 'aria-label="Most sensitive data it handles"')?.off).toBe(true);
     expect(label(approved, 'id="ob-uc"')?.off).toBe(false);
   });
 });

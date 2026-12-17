@@ -63,7 +63,8 @@ describe("version and last run (W-onboarding-16)", () => {
 describe("filters (W-onboarding-40, W-onboarding-52, W-onboarding-76)", () => {
   it("has a Declared filter, and the kinds' counts add up to All, each listing exactly its count", () => {
     const counts = FILTERS.map((f) => rowsFor(REGISTER, f.value).length);
-    expect(FILTERS.map((f) => f.value)).toEqual(["all", "agent", "application", "declared"]);
+    // Sign-in apps come from the access service, not the register: the register's kinds still add up to its All.
+    expect(FILTERS.map((f) => f.value)).toEqual(["all", "agent", "application", "declared", "signin"]);
     expect(counts[1] + counts[2] + counts[3]).toBe(counts[0]);
     for (const f of FILTERS.slice(1)) {
       const out = view(REGISTER, f.value);

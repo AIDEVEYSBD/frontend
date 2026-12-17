@@ -5,7 +5,7 @@ import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
 import { Pick } from "../select";
 import { Failure } from "../pending";
-import { TIER_CHOICES } from "../use-cases-dialog";
+import { TIER_CHOICES, tierLabel } from "../use-cases-dialog";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
@@ -319,8 +319,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
     // The ceiling is the workload's policy as well: locked with it once the workload is approved.
     const ceilingOff = readOnly || choices.edit?.workloadWaiting === false;
     const ceiling = (
-      <Field label="Data-class ceiling" hint="The most sensitive data it handles; models must be cleared for it.">
-        <Pick<DataClass> size="md" aria-label="Data-class ceiling" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={ceilingOff} />
+      <Field label="Most sensitive data it handles" hint="Only models cleared for this data are offered.">
+        <Pick<DataClass> size="md" aria-label="Most sensitive data it handles" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={ceilingOff} />
       </Field>
     );
     if (!choices.edit?.useCase)
@@ -341,8 +341,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
           </Field>
           {ceiling}
           <div className="md:col-span-2">
-            <Field label="Autonomy level" hint={TIER_CHOICES.find((t) => t.value === draft.autonomy)?.means || "How much it may do without a person."}>
-              <Pick size="md" aria-label="Autonomy level" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={readOnly} />
+            <Field label="How much it may do on its own" hint={TIER_CHOICES.find((t) => t.value === draft.autonomy)?.means || "How much it may do without a person."}>
+              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={readOnly} />
             </Field>
           </div>
         </div>
@@ -381,12 +381,12 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
             <Field label="Use case name" htmlFor="ob-uc" hint="Left blank, it takes the workload's name.">
               <Input id="ob-uc" value={draft.useCaseName} onChange={(v) => set({ useCaseName: v })} placeholder={draft.name || ""} autoComplete="off" disabled={readOnly} />
             </Field>
-            <Field label="Data-class ceiling" hint="The most sensitive data it handles; models must be cleared for it.">
-              <Pick<DataClass> size="md" aria-label="Data-class ceiling" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
+            <Field label="Most sensitive data it handles" hint="Only models cleared for this data are offered.">
+              <Pick<DataClass> size="md" aria-label="Most sensitive data it handles" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
             </Field>
             <div className="md:col-span-2">
-              <Field label="Autonomy level" hint={TIER_CHOICES.find((t) => t.value === draft.autonomy)?.means || "How much it may do without a person."}>
-                <Pick size="md" aria-label="Autonomy level" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={readOnly} />
+              <Field label="How much it may do on its own" hint={TIER_CHOICES.find((t) => t.value === draft.autonomy)?.means || "How much it may do without a person."}>
+                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={readOnly} />
               </Field>
             </div>
           </div>
@@ -394,7 +394,7 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
         </>
       ) : (
         <p className="text-[12px] text-dim">
-          Ceiling <Mono className="text-[11px]">{draft.ceiling}</Mono> and autonomy <Mono className="text-[11px]">{draft.autonomy || "not set"}</Mono>, as the use case records them.
+          Most sensitive data: {draft.ceiling}; how much it may do on its own: {draft.autonomy ? tierLabel(draft.autonomy) : "not set"}, as the use case records them.
         </p>
       )}
     </div>

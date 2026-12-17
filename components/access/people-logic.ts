@@ -138,6 +138,12 @@ export function roleName(app: string, role: string, apps: readonly App[] | null)
   return r?.label || words(role);
 }
 
+/** What a role may do, as the app's actions say it. */
+export function mayText(app: Pick<App, "actions">, role: { actions: readonly string[] }): string {
+  const said = role.actions.map((a) => app.actions?.find((x) => x.name === a)?.means || words(a));
+  return said.length ? said.join(", ") : "Nothing yet";
+}
+
 /** "Saros: Platform admin". */
 export const accessText = (g: Pick<Grant, "app" | "role">, apps: readonly App[] | null): string => `${appName(g.app, apps)}: ${roleName(g.app, g.role, apps)}`;
 

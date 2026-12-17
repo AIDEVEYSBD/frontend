@@ -17,6 +17,24 @@ import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, probl
 import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
 import { IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
 import { FOR_SUBMITTERS, Review } from "./review";
+import { DrillModal } from "../drill";
+import { Summary, WizardModal } from "../pick/wizard";
+import { Button as KitButton } from "../kit/primitives";
+import { alwaysOpen, summaryOf, withDefaults } from "../onboard/defaults";
+import type { What } from "../onboard/logic";
+import { Embedded } from "../shell/views";
+
+/**
+ * The wizard drawn in the Onboard modal (Apps and agents): step 1, what it is, was the Onboard wizard's own; `onBack`
+ * returns there. Every step after the name and owner starts from defaults shown as one line with Change, and "Review
+ * with defaults" goes straight to the review.
+ */
+export interface ModalMode {
+  what: Exclude<What, "signin">;
+  onBack: () => void;
+  onClose: () => void;
+  onDone: (text: string) => void;
+}
 
 /**
  * The guided onboarding of an agent or an application: one flow, a step at a time, ending in a review of every
@@ -164,7 +182,7 @@ export const RESUBMITTED_TITLE = "Resubmitted for approval";
 /** While editing, an application's threshold is checked by its PATCH (the bundle's dry run would refuse the existing record). */
 const EDIT_GATE_AT: GateAtSupport = { taken: true, reason: "" };
 
-export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting record to edit and resubmit after "Request changes" (RW-81). */ edit?: string }) {
+export function OnboardingWizard({ start, edit, modal }: { start?: Kind; /** A waiting record to edit and resubmit after "Request changes" (RW-81). */ edit?: string; /** Drawn in the Onboard modal. */ modal?: ModalMode }) {
   const { session, loaded, can } = useSession();
   const router = useRouter();
   const canSubmit = loaded && can("configure");
@@ -187,7 +205,11 @@ export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting 
   const [scope, setScope] = useState<EditScope | null>(null);
   const kept = scope?.kept ?? [];
   const steps = useMemo(() => stepsOf(draft.kind), [draft.kind]);
-  const step = steps[Math.min(at, steps.length - 1)];
+  // In the modal, "what it is" was step 1 of the Onboard wizard: this one starts at the name and owner.
+  if (modal && at === 0 && restored !== null) setAt(1);
+  const step = steps[Math.min(modal ? Math.max(at, 1) : at, steps.length - 1)];
+  /** The steps opened with Change (the rest show their defaults in one line). */
+  const [opened, setOpened] = useState<StepId[]>([]);
   // A step change moves focus to the new step's heading, so a keyboard user goes on from the step, not the page's top
   // (the Next or Back that was pressed is gone with the old step). Not on the first render: nothing has moved yet.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -214,6 +236,13 @@ export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting 
     setSeeded((s) => ({ ...s, grant: true }));
     // Not into a record being edited: its grants are what was registered, and an added one would be sent unasked.
     if (!restored && !edit && choices.tools.value?.some((t) => t.name === MINIMUM_GRANT)) setDraft((d) => (d.grants.length ? d : { ...d, grants: [MINIMUM_GRANT] }));
+  }
+
+  // The modal's defaults: once the catalogue is read, every empty default is filled (a kept draft keeps what it holds).
+  const [defaulted, setDefaulted] = useState(false);
+  if (modal && !edit && !defaulted && restored !== null && choices.models?.value) {
+    setDefaulted(true);
+    setDraft((d) => withDefaults(d, choices.models?.value ?? null));
   }
 
   /** The step's own component (rendered as one, so a step may keep state of its own); the review has its own. */
@@ -340,6 +369,82 @@ export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting 
     if (r.created.length) forget(fresh());
   };
   const shown = [...problems, ...said];
+
+  if (modal) {
+    const what = modal.what;
+    const close = () => {
+      // Closing keeps nothing back: the tab's unsent draft stays only for an edit, which was never kept.
+      if (!edit) window.sessionStorage.removeItem(DRAFT_STORE);
+      modal.onClose();
+    };
+    if (edit && editing.done)
+      return (
+        <DrillModal title={RESUBMITTED_TITLE} size="md" onClose={() => modal.onDone(`${edit} was resubmitted for approval.`)}>
+          <div className="p-5">
+            <Embedded.Provider value>
+              <Resubmission kind={draft.kind} id={edit} done={editing.done} />
+            </Embedded.Provider>
+          </div>
+        </DrillModal>
+      );
+    if (result)
+      return (
+        <DrillModal
+          title={result.answer.failed ? "Submission stopped" : "Sent for approval"}
+          size="lg"
+          onClose={() => modal.onDone(result.answer.failed ? `${result.sent.name} was not sent: ${result.answer.failed.message}` : `${result.sent.name} was sent for approval.`)}
+        >
+          <Embedded.Provider value>
+            <Result result={result.answer} draft={result.sent} appApproval={choices.appApproval?.value ?? null} onBack={() => setResult(null)} />
+          </Embedded.Provider>
+        </DrillModal>
+      );
+    const index = Math.max(at, 1);
+    const isReview = step === "review";
+    const open = alwaysOpen(step, what) || opened.includes(step) || Boolean(edit);
+    const reviewWithDefaults = () => {
+      if (problems.length) return setTried(true);
+      setDraft((d) => withDefaults(d, choices.models?.value ?? null));
+      setTried(false);
+      setSaid([]);
+      setAt(steps.indexOf("review"));
+    };
+    return (
+      <WizardModal
+        title={edit ? `Edit ${edit}` : what === "agent" ? "Onboard an agent" : what === "rag" ? "Onboard a chatbot with documents" : "Onboard a chatbot"}
+        steps={["What is it?", ...steps.slice(1).map((s) => STEP_LABEL[s])]}
+        at={index}
+        busy={busy}
+        problems={tried ? shown : []}
+        onClose={close}
+        onBack={() => (index <= 1 ? modal.onBack() : goTo(steps[index - 1]))}
+        extra={!isReview && !edit ? { label: "Review with defaults", onClick: reviewWithDefaults } : undefined}
+        primary={
+          isReview
+            ? { label: edit ? "Resubmit for approval" : "Send for approval", onClick: () => void send(), disabled: readOnly || choices.bundle?.served !== true, title: choices.bundle && !choices.bundle.served ? choices.bundle.reason : readOnly ? READ_ONLY_LINE : undefined }
+            : { label: "Next", onClick: () => void next() }
+        }
+      >
+        {readOnly && <p className="text-[12.5px] text-dim">{READ_ONLY_LINE}</p>}
+        {restored && !readOnly && !edit && (
+          <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-dim">
+            Your unsent draft was restored.
+            <KitButton variant="secondary" h={28} onClick={() => forget(withDefaults(fresh(), choices.models?.value ?? null))}>
+              Start over
+            </KitButton>
+          </p>
+        )}
+        {edit && <p className="text-[12.5px] text-dim">{editing.error || (!editing.read ? `Reading ${edit}…` : workloadLocked ? `Editing the use case of ${edit}. ${EDIT_APPROVED_LINE}` : `Editing ${edit}; nothing is written until you resubmit.`)}</p>}
+        {isReview ? (
+          <Review draft={final} choices={stepChoices} clientKey={clientKey} onEdit={(s) => (setOpened((o) => (o.includes(s) ? o : [...o, s])), goTo(s))} canSubmit={canSubmit} editing={Boolean(edit)} />
+        ) : open && Body ? (
+          <Body draft={draft} set={set} choices={stepChoices} tried={tried} readOnly={readOnly || (workloadLocked && step !== "usecase")} editing={Boolean(edit)} />
+        ) : (
+          <Summary label={STEP_LABEL[step]} value={summaryOf(step, draft, what)} onChange={() => setOpened((o) => [...o, step])} />
+        )}
+      </WizardModal>
+    );
+  }
 
   if (edit && editing.done) return <Resubmission kind={draft.kind} id={edit} done={editing.done} />;
   if (result) return <Result result={result.answer} draft={result.sent} appApproval={choices.appApproval?.value ?? null} onBack={() => setResult(null)} />;

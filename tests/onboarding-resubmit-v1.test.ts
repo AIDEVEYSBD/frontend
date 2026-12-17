@@ -93,7 +93,7 @@ const WHERE: Partial<Record<keyof Draft, { step: ComponentType<StepProps>; find:
   cardUrl: { step: IdentityStep, find: 'id="ob-card"' },
   useCase: { step: UseCaseStep, find: 'aria-label="Use case"' },
   useCaseName: { step: UseCaseStep, find: 'id="ob-uc"' },
-  autonomy: { step: UseCaseStep, find: 'aria-label="Autonomy level"' },
+  autonomy: { step: UseCaseStep, find: 'aria-label="How much it may do on its own"' },
   gates: { step: UseCaseStep, find: "Approver role" },
 };
 
@@ -195,7 +195,7 @@ describe("the cases verify-1 found dropped (W3-onboarding-V1-01)", () => {
   it("while editing, the steps draw the one line for what stays, and the application's threshold is offered", () => {
     expect(render(IdentityStep, agentDraft(), true)).toContain(EDIT_KEPT_LINE.replace(/'/g, "&#x27;"));
     expect(render(UseCaseStep, appDraft(), true)).toContain(EDIT_USE_CASE_LINE);
-    expect(state(render(UseCaseStep, appDraft(), true), 'aria-label="Data-class ceiling"')).toBe("on");
+    expect(state(render(UseCaseStep, appDraft(), true), 'aria-label="Most sensitive data it handles"')).toBe("on");
     expect(state(render(ScreeningStep, appDraft(), true), 'aria-label="Application gate at"')).toBe("on");
     // The sent fields stay editable while editing.
     expect(state(render(ModelsStep, agentDraft(), true), 'aria-label="Fall back to Small"')).toBe("on");

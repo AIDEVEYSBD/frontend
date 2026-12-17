@@ -29,10 +29,9 @@ vi.mock("@/lib/use-session", async (orig) => {
     }),
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/onboarding" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/workloads" }));
 
-import OnboardingPage from "@/app/onboarding/page";
-import { useKeptDraft } from "@/components/onboarding/wizard";
+import { OnboardingWizard, useKeptDraft } from "@/components/onboarding/wizard";
 import { draftFromAgent, draftFromApplication, EDIT_APPROVED_LINE, keptOf, readForEdit, resubmit, resubmitBody, type EditScope } from "@/components/onboarding/resubmit";
 import { DRAFT_STORE, emptyDraft, stepsOf, type Kind } from "@/components/onboarding/logic";
 import { wizardKey } from "@/components/onboarding/wizard-key";
@@ -42,7 +41,10 @@ import { bundleView, StatusScreen } from "@/components/onboarding/status";
 const OWNER = "lead@example.com";
 
 describe("leaving an edit inside the app mounts a fresh wizard (W3-onboarding-V3-01)", () => {
-  const page = async (q: { kind?: string; edit?: string }) => (await OnboardingPage({ searchParams: Promise.resolve(q) })) as ReactElement<{ edit?: string; start?: Kind }>;
+  // The Onboard wizard (Apps and agents, components/onboard/wizard.tsx) mounts the bundle's wizard keyed by its edit, as the
+  // retired /onboarding page did: the element it mounts for an address's kind and edit.
+  const page = async (q: { kind?: string; edit?: string }) =>
+    createElement(OnboardingWizard, { key: wizardKey(q.edit || undefined), start: q.kind === "application" || q.kind === "agent" ? q.kind : undefined, edit: q.edit || undefined }) as ReactElement<{ edit?: string; start?: Kind }>;
 
   it("the page keys the wizard by its edit: one key per record, one for the new submission, a record named 'new' apart", async () => {
     const editing = await page({ kind: "application", edit: "app-1" });

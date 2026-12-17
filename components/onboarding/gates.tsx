@@ -34,7 +34,7 @@ export function GatesEditor({ gates, onChange, disabled = false, showErrors = fa
           Add a gate
         </Button>
       </div>
-      {gates.length === 0 && <p className="text-[12px] text-faint">No gate: a run never waits for a person.</p>}
+      {gates.length === 0 && <p className="text-[12px] text-faint">No named approval steps yet.</p>}
       {gates.map((g, i) => {
         const need = showErrors ? gateFieldProblems(g) : {};
         const err = (p: string | undefined) => (p ? `This gate ${p}` : undefined);

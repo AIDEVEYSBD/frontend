@@ -214,6 +214,8 @@ export function setupBody(d: SigninDraft): AppSetup {
       ...(lines(d.logouts).length ? { post_logout_redirect_uris: lines(d.logouts) } : {}),
       ...(d.backchannel.trim() ? { backchannel_logout_uri: d.backchannel.trim() } : {}),
       ...(d.home.trim() ? { home_url: d.home.trim() } : {}),
+      // What Saros shows a person it turns away: who to ask.
+      ...(d.owner.trim() ? { request_access: `Ask ${d.owner.trim()} for access.`.slice(0, 200) } : {}),
     },
   };
   if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, scopes: a.scopes, granted_via: d.ticket.trim() }));
