@@ -11,6 +11,8 @@ import { Pick } from "./select";
 import { Cross, Row, Text } from "./builder/controls";
 import { listVault, removeVaultKey, setVaultKey } from "@/lib/api/l2";
 import { DrillModal } from "./drill";
+import { sentForApprovalOf, type SentForApproval } from "@/lib/api/security-ui";
+import { SentForApprovalLine } from "./security/sent-for-approval";
 import { useSession } from "@/lib/use-session";
 import { ModelPricesEdit, type EditField, type PriceEdit } from "./model-prices-edit";
 import type { Listed } from "./list-prices";
@@ -96,6 +98,11 @@ export interface WriterEvents {
   saved: () => void;
   /** A refusal, or no answer; `more` is true when a newer change is queued behind it (the panel then need not read again). */
   refused: (e: unknown, more: boolean) => void;
+  /**
+   * The write was sent for approval (202 `{change}`: a second person must approve it, `second_person_admin`): nothing
+   * applied. The panel shows the request and the stored list again; `more` as for `refused`.
+   */
+  sentForApproval?: (sent: SentForApproval, more: boolean) => void;
 }
 
 /**
@@ -103,7 +110,8 @@ export interface WriterEvents {
  * configuration: the panel is optimistic, the wire is serialised, the last one wins. Each write carries the catalogue
  * version the service last gave, from the read (`seen`) or from the previous write's answer (`POST /api/config` answers
  * the configuration as it now stands, `version` included), so a second change in one visit is never refused 409 for the
- * version its own first change moved on. A write sent for approval (202, no configuration) leaves the version as it was.
+ * version its own first change moved on. A write sent for approval (202, no configuration) leaves the version as it was,
+ * and is reported as sent for approval, never as saved: nothing applied until a second person approves it.
  */
 export function configWriter(send: (body: Config) => Promise<unknown>, events?: WriterEvents) {
   let on: WriterEvents = events ?? { saved: () => {}, refused: () => {} };
@@ -124,8 +132,14 @@ export function configWriter(send: (body: Config) => Promise<unknown>, events?: 
     try {
       while (next) {
         try {
-          seen(await send(version === undefined ? next : { ...next, version }));
-          on.saved();
+          const answer = await send(version === undefined ? next : { ...next, version });
+          const sent = sentForApprovalOf(answer);
+          if (sent) {
+            on.sentForApproval?.(sent, queued !== null);
+          } else {
+            seen(answer);
+            on.saved();
+          }
         } catch (e) {
           on.refused(e, queued !== null);
         }
@@ -192,6 +206,8 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   const [connected, setConnected] = useState(true);
   /** Why the service refused the last change, when it did. */
   const [refused, setRefused] = useState("");
+  /** The last change was sent for approval (202): shown instead of "saved"; the stored list is shown again. */
+  const [sent, setSent] = useState<SentForApproval | null>(null);
   /** Per endpoint, why its model list could not be read (`errors` in `GET /api/models`). */
   const [listErrors, setListErrors] = useState<Record<string, string>>({});
   const [config, setConfig] = useState<Config | null>(null);
@@ -293,6 +309,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
     writer.listen({
       saved: () => {
         setRefused("");
+        setSent(null);
         setSavedTick(true);
         setTimeout(() => setSavedTick(false), 1200);
         onChanged?.();
@@ -302,6 +319,13 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
       refused: (e, more) => {
         // A refusal (or no answer) leaves the stored list as it was: say why, and show what is stored again.
         setRefused(failureText(e as ApiError | Error));
+        if (!more) reloadConfig();
+      },
+      sentForApproval: (s, more) => {
+        // Nothing applied: no "saved", no announcement; the request is shown and the stored list read again, so the panel never
+        // shows as offered (or priced) what waits for a second person.
+        setRefused("");
+        setSent(s);
         if (!more) reloadConfig();
       },
     });
@@ -412,6 +436,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
 
       {unread && <PanelFailure title="The offered models could not be read">{unread}</PanelFailure>}
       {refused && <PanelFailure title="The change was not saved">{refused}</PanelFailure>}
+      {sent && (
+        <div className="border-b border-line px-4 py-2">
+          <SentForApprovalLine sent={sent} what="The change to the offered models" />
+        </div>
+      )}
       {catalogueError && !noCatalogue && (
         <p className="border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] text-warn">
           <span className="font-medium">The catalogue could not be read.</span> {catalogueError}.
