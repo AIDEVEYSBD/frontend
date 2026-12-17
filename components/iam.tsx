@@ -258,7 +258,8 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
       `owner:${i.id}`,
       () =>
         // The service takes every register kind (identity/register.py KINDS); the generated OwnerRequest predates `application`.
-        setIdentityOwner({ kind: i.kind as Parameters<typeof setIdentityOwner>[0]["kind"], id: i.id, owner: draft.owner, purpose: draft.purpose, review_due_at: draft.review || null, by: byName }).catch((e: Error) => {
+        // `owner_sub` names a signed-in person picked as the owner (the service checks they have signed in); ahead of the generated type.
+        setIdentityOwner({ kind: i.kind as Parameters<typeof setIdentityOwner>[0]["kind"], id: i.id, owner: draft.owner, purpose: draft.purpose, review_due_at: draft.review || null, by: byName, ...(draft.ownerSub ? { owner_sub: draft.ownerSub } : {}) } as Parameters<typeof setIdentityOwner>[0]).catch((e: Error) => {
           refused = e.message || "the request failed";
           throw e;
         }),
@@ -487,7 +488,7 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
           </div>
         </DrillModal>
       )}
-      {ownerKey && ownerIdentity && <OwnerDialog key={ownerKey} identity={ownerIdentity} busy={busy} onSave={saveOwner} onClose={() => setOwnerKey(null)} />}
+      {ownerKey && ownerIdentity && <OwnerDialog key={ownerKey} identity={ownerIdentity} busy={busy} onSave={saveOwner} onClose={() => setOwnerKey(null)} people={people?.users ?? null} />}
       {record && <RecordModal href={record} onClose={() => setRecord(null)} />}
       {rotating && (
         <ConfirmModal

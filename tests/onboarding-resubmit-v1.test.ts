@@ -83,7 +83,8 @@ const WHERE: Partial<Record<keyof Draft, { step: ComponentType<StepProps>; find:
   id: { step: IdentityStep, find: 'id="ob-id"' },
   owner: { step: IdentityStep, find: 'id="ob-owner"' },
   team: { step: IdentityStep, find: 'id="ob-team"' },
-  scopes: { step: IdentityStep, find: 'id="ob-scopes"' },
+  // The scopes are a picker over the scope tree (a named group); typed only where the tree cannot be read.
+  scopes: { step: IdentityStep, find: 'aria-label="Scopes"' },
   riskTier: { step: IdentityStep, find: 'aria-label="Risk tier"' },
   environments: { step: IdentityStep, find: "environment" },
   issuers: { step: IdentityStep, find: "ob-iss" },

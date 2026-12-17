@@ -7,10 +7,12 @@ import { Pick } from "../select";
 import { Failure } from "../pending";
 import { TIER_CHOICES, tierLabel } from "../use-cases-dialog";
 import { AUTONOMY_WORDS, gateFor } from "../onboard/defaults";
+import { PickSome } from "../pick/pick";
+import { scopeOptions, useScopes } from "../access/who-picker";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
-import { agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
+import { scopesOf, agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
 import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
 import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
 import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE, type KeptField } from "./resubmit";
@@ -161,6 +163,26 @@ function noWorkers(read: Read<WorkloadIssuer[]> | null): string {
   return read.value.length ? "" : "No workload issuer is registered at Access; a worker's token must come from one, so register it there first.";
 }
 
+/**
+ * Where it sits in the scope tree: picked from the scope values Saros knows. Typed (`type:value`) only where the tree cannot
+ * be read (it needs the identity permission). With none, only access that applies everywhere sees it.
+ */
+function ScopesField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
+  const { scopes, failed } = useScopes();
+  const options = scopeOptions(scopes);
+  if (failed || disabled)
+    return (
+      <Field label="Scopes (optional)" htmlFor="ob-scopes" hint="type:value, separated by spaces; with none, only access that applies everywhere sees it.">
+        <Input id="ob-scopes" value={value} onChange={onChange} disabled={disabled} mono autoComplete="off" />
+      </Field>
+    );
+  return (
+    <Field label="Scopes (optional)" hint="With none, only access that applies everywhere sees it.">
+      <PickSome label="Scopes" options={options} value={scopesOf(value)} onChange={(keys) => onChange(keys.join(" "))} empty="No scope values yet." moreTitle="Choose scopes" />
+    </Field>
+  );
+}
+
 export function IdentityStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
   const frameworks = draft.connect === "sdk" ? FRAMEWORKS.filter((f) => !f.a2aOnly) : FRAMEWORKS;
   const off = readOnly;
@@ -191,9 +213,7 @@ export function IdentityStep({ draft, set, choices, readOnly = false, editing = 
         </Field>
       )}
       <div className="md:col-span-2">
-        <Field label="Scopes (optional)" htmlFor="ob-scopes" hint="type:value, e.g. business_unit:motion region:eu; with none, only global grants see it.">
-          <Input id="ob-scopes" value={draft.scopes} onChange={(v) => set({ scopes: v })} disabled={off} mono autoComplete="off" />
-        </Field>
+        <ScopesField value={draft.scopes} onChange={(v) => set({ scopes: v })} disabled={off} />
       </div>
       {draft.kind === "agent" && (
         <>

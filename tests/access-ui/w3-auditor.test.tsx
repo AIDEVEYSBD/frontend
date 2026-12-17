@@ -102,9 +102,11 @@ describe("W3-access-ui-28: Decisions: the Explain dialog for an auditor", () => 
     const { ExplainDialog } = await import("@/components/access/decisions");
     const { AUTHZ } = await import("@/lib/api/access-ui");
     const html = renderToStaticMarkup(createElement(ExplainDialog, { onClose: () => {} }));
+    // Who, app, action and where are pickers over what the service knows (named groups); a record's kind and id is typed.
+    const groups = [...html.matchAll(/role="group" aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(groups).toEqual(["Principal", "App", "Action", "Scope"]);
     const inputs = html.match(/<input[^>]*>/g) ?? [];
-    expect(inputs).toHaveLength(5);
-    expect(inputs.map((i) => i.match(/aria-label="([^"]+)"/)?.[1])).toEqual(["Principal", "App", "Action", "Scope", "Resource"]);
+    expect(inputs.map((i) => i.match(/aria-label="([^"]+)"/)?.[1])).toEqual(["Resource"]);
     expect(AUTHZ.explain.method).toBe("GET");
   });
 });

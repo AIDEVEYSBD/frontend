@@ -5,7 +5,11 @@ import { Button, Mono, Tag } from "../ui";
 import { Field, Input } from "../forms";
 import { Chips, type Chip } from "../filters";
 import { DrillModal } from "../drill";
-import { explain, probe, readDecisions, sentenceOf, type Decision, type Explained, type Read } from "@/lib/api/access-ui";
+import { explain, probe, readApps, readDecisions, readScopeTree, readUsers, sentenceOf, type App, type Decision, type Explained, type Read } from "@/lib/api/access-ui";
+import { PickOne } from "../pick/pick";
+import type { PickOption } from "../pick/logic";
+import { scopeOptions } from "./who-picker";
+import { appName, words } from "./people-logic";
 import { stamp } from "@/lib/when";
 import { AccessPage, Answered, Fact, LIST_POLL_MS, NotAvailable, Problem, RowOpen, StaleLine, nextShown, startPoll, type Shown } from "./parts";
 
@@ -137,7 +141,11 @@ export function explainQuery(f: { principal: string; app: string; action: string
   return { principal: f.principal.trim(), app: f.app.trim(), action: f.action.trim(), scope: f.scope.trim() || undefined, resource: f.resource.trim() || undefined };
 }
 
-/** Explain is a read (`GET /api/authz/explain`): every field has a stable name, so the auditor walk can allowlist and probe them (W3-access-ui-28). */
+/**
+ * Explain is a read (`GET /api/authz/explain`): who, which app, which action, and optionally where (a scope value) or which
+ * record. Who, app, action and scope are picked from what the service knows, read live; a record's kind and id are typed.
+ * Every field keeps a stable accessible name, so the auditor walk can allowlist and probe them (W3-access-ui-28).
+ */
 export function ExplainDialog({ onClose }: { onClose: () => void }) {
   const [principal, setPrincipal] = useState("");
   const [app, setApp] = useState("saros");
@@ -146,6 +154,23 @@ export function ExplainDialog({ onClose }: { onClose: () => void }) {
   const [resource, setResource] = useState("");
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Read<Explained> | null>(null);
+  const [lists, setLists] = useState<{ people: PickOption[] | null; apps: App[] | null; scopes: PickOption[] | null; failed: string | null }>({ people: null, apps: null, scopes: null, failed: null });
+  useEffect(() => {
+    let live = true;
+    void Promise.all([readUsers(), readApps(), readScopeTree()]).then(([u, a, t]) => {
+      if (!live) return;
+      setLists({
+        people: u.state === "ok" ? u.data.map((x) => ({ key: `user:${x.id}`, title: x.name, sub: x.email ?? undefined, also: x.email ?? undefined })) : null,
+        apps: a.state === "ok" ? a.data : null,
+        scopes: t.state === "ok" ? [{ key: "", title: "Anywhere (no scope)" }, ...(scopeOptions(t.data) ?? [])] : null,
+        failed: u.state !== "ok" ? sentenceOf(u) : a.state !== "ok" ? sentenceOf(a) : null,
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const appRow = lists.apps?.find((x) => x.name === app);
   const go = async () => {
     setBusy(true);
     setAnswer(await explain(explainQuery({ principal, app, action, scope, resource })));
@@ -154,25 +179,21 @@ export function ExplainDialog({ onClose }: { onClose: () => void }) {
   return (
     <DrillModal title="Explain a decision" subtitle="Why the service would decide as it would; nothing is done." size="md" onClose={onClose}>
       <div className="flex flex-col gap-3 p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Principal">
-            <Input value={principal} onChange={setPrincipal} placeholder="user:<id>" mono aria-label="Principal" />
-          </Field>
-          <Field label="App">
-            <Input value={app} onChange={setApp} mono aria-label="App" />
-          </Field>
-          <Field label="Action">
-            <Input value={action} onChange={setAction} placeholder="approve" mono aria-label="Action" />
-          </Field>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Scope" hint="Optional.">
-            <Input value={scope} onChange={setScope} placeholder="region:EU" mono aria-label="Scope" />
-          </Field>
-          <Field label="Resource" hint="Optional, instead of a scope.">
-            <Input value={resource} onChange={setResource} placeholder="workload:<id>" mono aria-label="Resource" />
-          </Field>
-        </div>
+        <Field label="Person">
+          <PickOne label="Principal" options={lists.people} failed={lists.failed} value={principal} onChange={setPrincipal} moreTitle="Choose a person" />
+        </Field>
+        <Field label="App">
+          <PickOne label="App" options={lists.apps ? lists.apps.map((x) => ({ key: x.name, title: appName(x.name, lists.apps) })) : null} failed={lists.failed} value={app} onChange={(k) => (setApp(k), setAction(""))} moreTitle="Choose an app" />
+        </Field>
+        <Field label="Action">
+          <PickOne label="Action" options={appRow ? (appRow.actions ?? []).map((x) => ({ key: x.name, title: x.means || words(x.name) })) : null} failed={lists.failed} value={action} onChange={setAction} empty="This app has no actions." moreTitle="Choose an action" />
+        </Field>
+        <Field label="Where" hint="Optional: a scope value, or a record below instead.">
+          <PickOne label="Scope" options={lists.scopes} value={scope} onChange={setScope} moreTitle="Choose where" />
+        </Field>
+        <Field label="A record (optional)" hint="Its kind and id, for example workload:the-id.">
+          <Input value={resource} onChange={setResource} mono aria-label="Resource" />
+        </Field>
         {answer?.state === "unavailable" && <NotAvailable read={answer} compact />}
         {answer?.state === "error" && <Problem message={answer.message} />}
         {answer?.state === "ok" && (

@@ -5,6 +5,10 @@ import { sendJson } from "@/lib/api/http";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
 import { Figures, PageHeader } from "./section";
+import { Button as KitButton, TextField } from "./kit/primitives";
+import { PickOne } from "./pick/pick";
+import type { PickOption } from "./pick/logic";
+import { Part } from "./pick/wizard";
 import { ConfirmModal, DrillLink, DrillModal } from "./drill";
 import { useDoor } from "./pending";
 import { IssuerDetail } from "./authorization-parts";
@@ -44,6 +48,8 @@ import {
 
 export interface OwnerDraft {
   owner: string;
+  /** The signed-in person picked as the owner, when one was. */
+  ownerSub?: string;
   purpose: string;
   review: string;
 }
@@ -139,12 +145,15 @@ function TeamLine({ sub, who, team, from }: { sub: string; who: string; team: st
 }
 
 /**
- * Who answers for a non-human identity, and why it exists, as a dialog over
- * where it was asked (the roster's and a finding's "Assign owner", the Access
- * card's "Change owner"). The same three fields and the same door as ever.
+ * Who answers for a non-human identity, and why it exists, as a dialog over where it was asked (the roster's and a
+ * finding's "Assign owner", the Access card's "Change owner"). The owner is picked from the people who have signed in;
+ * "Someone else…" (first) takes a name for an owner who has not, and "No owner" clears it. The same door as ever.
  */
-export function OwnerDialog({ identity: i, busy, onSave, onClose }: { identity: Identity; busy: string; onSave: (i: Identity, draft: OwnerDraft) => Promise<string | null>; onClose: () => void }) {
-  const [draft, setDraft] = useState<OwnerDraft>({ owner: i.owner?.owner ?? "", purpose: i.owner?.purpose ?? "", review: i.owner?.review_due_at?.slice(0, 10) ?? "" });
+export function OwnerDialog({ identity: i, busy, onSave, onClose, people }: { identity: Identity; busy: string; onSave: (i: Identity, draft: OwnerDraft) => Promise<string | null>; onClose: () => void; /** The people who have signed in; null while unread (a typed name then). */ people?: Person[] | null }) {
+  const current = i.owner?.owner ?? "";
+  const known = people?.find((p) => (i.owner?.owner_sub && p.sub === i.owner.owner_sub) || (current && (p.email === current || p.name === current)));
+  const [draft, setDraft] = useState<OwnerDraft>({ owner: current, ownerSub: known?.sub, purpose: i.owner?.purpose ?? "", review: i.owner?.review_due_at?.slice(0, 10) ?? "" });
+  const [typed, setTyped] = useState(Boolean(current) && !known);
   const [refused, setRefused] = useState("");
   const saving = busy === `owner:${i.id}`;
   const save = async () => {
@@ -153,37 +162,61 @@ export function OwnerDialog({ identity: i, busy, onSave, onClose }: { identity: 
     if (why === null) onClose();
     else setRefused(why);
   };
+  const options: PickOption[] | null = people
+    ? [{ key: NO_OWNER, title: "No owner", sub: "Nobody answers for it; it is flagged until someone does" }, ...people.map((p) => ({ key: p.sub, title: p.name || p.email, sub: p.email || undefined, also: p.email }))]
+    : null;
   return (
-    <DrillModal title={`${i.owner ? "Change the owner of" : "Assign an owner to"} ${i.name || i.id}`} subtitle={`${kindMeta(i.kind).label} · ${i.id}`} size="md" onClose={() => !saving && onClose()}>
-      <form
-        className="flex flex-col gap-3 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <Field label="Person">
-          <Input value={draft.owner} onChange={(v) => setDraft((d) => ({ ...d, owner: v }))} placeholder="Name or email" />
-        </Field>
-        <Field label="Purpose">
-          <Input value={draft.purpose} onChange={(v) => setDraft((d) => ({ ...d, purpose: v }))} placeholder="Why this identity exists" />
-        </Field>
-        <Field label="Review due" hint="YYYY-MM-DD; empty for none.">
-          <Input value={draft.review} onChange={(v) => setDraft((d) => ({ ...d, review: v }))} placeholder="YYYY-MM-DD" mono />
-        </Field>
-        {refused && <span className="text-[11.5px] leading-[1.5] text-err">Not saved: {refused}</span>}
-        <span className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={onClose}>
+    <DrillModal
+      title={`${i.owner ? "Change the owner of" : "Assign an owner to"} ${i.name || i.id}`}
+      subtitle={kindMeta(i.kind).label}
+      size="md"
+      onClose={() => !saving && onClose()}
+      foot={
+        <>
+          <KitButton variant="secondary" h={32} disabled={saving} onClick={onClose}>
             Cancel
-          </Button>
-          <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={saving}>
-            Save
-          </Button>
-        </span>
-      </form>
+          </KitButton>
+          <KitButton variant="primary" h={32} disabled={saving} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save"}
+          </KitButton>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 px-[22px] py-4">
+        <Part label="Owner">
+          {options && !typed ? (
+            <PickOne
+              label="Owner"
+              options={options}
+              value={draft.ownerSub ?? (draft.owner ? "" : NO_OWNER)}
+              onChange={(k) => {
+                const p = people?.find((x) => x.sub === k);
+                setDraft((d) => ({ ...d, owner: p ? p.name || p.email : "", ownerSub: p?.sub }));
+              }}
+              newLabel="Someone else…"
+              onNew={() => {
+                setTyped(true);
+                setDraft((d) => ({ ...d, owner: "", ownerSub: undefined }));
+              }}
+              moreTitle="Choose the owner"
+            />
+          ) : (
+            <TextField value={draft.owner} onChange={(e) => setDraft((d) => ({ ...d, owner: e.target.value, ownerSub: undefined }))} h={34} aria-label="Owner" placeholder="Name or work address" />
+          )}
+        </Part>
+        <Part label="Why it exists">
+          <TextField value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} h={34} aria-label="Why it exists" />
+        </Part>
+        <Part label="Review by (optional)">
+          <TextField type="date" value={draft.review} onChange={(e) => setDraft((d) => ({ ...d, review: e.target.value }))} h={34} aria-label="Review by" />
+        </Part>
+        {refused && <p role="alert" className="m-0 text-[12.5px] text-err">Not saved: {refused}</p>}
+      </div>
     </DrillModal>
   );
 }
+
+const NO_OWNER = "\u0000none";
 
 /** The trusted issuer an identity signs in through, read from the authorization servers door; what it does not list is said, never filled in. */
 function IssuerLookup({ server, issuer, now }: { server: string; issuer: string; now: number }) {
@@ -504,7 +537,7 @@ export function IdentityPage({
           </div>
         </Card>
       )}
-      {i && <IdentityAccess key={`${i.kind}:${i.id}`} identity={i} now={now} busy={busy} ownerStoreDown={ownerStoreDown} editOwner={editOwner} actions={actions} />}
+      {i && <IdentityAccess key={`${i.kind}:${i.id}`} people={people} identity={i} now={now} busy={busy} ownerStoreDown={ownerStoreDown} editOwner={editOwner} actions={actions} />}
 
       {/* ── usage: only what the register measured ── */}
       {i && <Usage identity={i} now={now} />}
@@ -532,7 +565,7 @@ export function IdentityPage({
 }
 
 /** A non-human identity's access: what it may reach and how, and who answers for it. */
-function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, actions }: { identity: Identity; now: number; busy: string; ownerStoreDown: boolean; editOwner: boolean; actions: IamActions }) {
+function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, actions, people }: { people?: People | null; identity: Identity; now: number; busy: string; ownerStoreDown: boolean; editOwner: boolean; actions: IamActions }) {
   /** The owner dialog; open at once when the address asked for it (`&owner=1`). */
   const [editing, setEditing] = useState(editOwner && i.status !== "revoked");
   const f = i.facts;
@@ -658,7 +691,7 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
           {ownerStoreDown && (<span className="text-[11.5px] leading-[1.5] text-faint">Owners cannot be saved: their table is not reachable.</span>)}
         </div>
       </div>
-      {editing && <OwnerDialog identity={i} busy={busy} onSave={actions.saveOwner} onClose={() => setEditing(false)} />}
+      {editing && <OwnerDialog identity={i} busy={busy} onSave={actions.saveOwner} onClose={() => setEditing(false)} people={people?.users ?? null} />}
     </Card>
   );
 }
