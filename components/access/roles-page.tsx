@@ -16,6 +16,7 @@ import { flatten, scopeForest, scopePath } from "./logic";
 import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
 import { useApprovers } from "./use-approvers";
 import { OnboardWizard } from "../onboard/wizard";
+import { TagDialog } from "./bind-and-tag";
 
 /**
  * Roles and permissions: each app's roles and what each may do, and the scope tree access can be limited to. New role,
@@ -53,7 +54,8 @@ type Open =
   | { kind: "app" }
   | { kind: "values" }
   | { kind: "move"; value: ScopeValue }
-  | { kind: "action"; app: App };
+  | { kind: "action"; app: App }
+  | { kind: "tag" };
 
 function Body() {
   const [view, setView] = useView<View>(IDS);
@@ -87,9 +89,14 @@ function Body() {
               </Button>
             </>
           ) : (
-            <Button variant={may && tree ? "primary" : "disabled"} h={32} disabled={!may || !tree} title={off} onClick={() => setOpen({ kind: "values" })}>
-              Add scope values
-            </Button>
+            <>
+              <Button variant="secondary" h={32} disabled={!may} title={off} onClick={() => setOpen({ kind: "tag" })}>
+                Tag a record
+              </Button>
+              <Button variant={may && tree ? "primary" : "disabled"} h={32} disabled={!may || !tree} title={off} onClick={() => setOpen({ kind: "values" })}>
+                Add scope values
+              </Button>
+            </>
           )
         }
       >
@@ -121,6 +128,7 @@ function Body() {
         </Embedded.Provider>
       )}
       {open?.kind === "values" && tree && <AddValuesWizard scopes={tree} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === "tag" && <TagDialog onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "action" && <AddActionDialog app={open.app} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "move" && tree && <ReorganiseDialog scopes={tree} value={open.value} onClose={() => setOpen(null)} onDone={done} />}
     </div>

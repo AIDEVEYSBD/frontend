@@ -1,5 +1,6 @@
 "use client";
 
+import { BindDialog } from "./access/bind-and-tag";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag, TableScroll } from "./ui";
 import { Checkbox, Field, Input } from "./forms";
@@ -84,6 +85,8 @@ export function actsAsHint(read: Read<{ id: string; name: string }[]> | null): s
 }
 
 export function ApiKeys() {
+  /** The key being bound to an app, so it may ask that app's access checks (the doors answer 403 "not_bound" until then). */
+  const [binding, setBinding] = useState<{ id: string; name: string } | null>(null);
   const [list, setList] = useState<KeyList | null>(null);
   const [listError, setListError] = useState("");
   const [name, setName] = useState("");
@@ -367,9 +370,14 @@ export function ApiKeys() {
                   </td>
                   <td data-label="" className="py-2 pr-4 pl-3 text-right">
                     {!k.revoked_at && !expired(k) && (
-                      <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setRevoking(k)}>
-                        Revoke
-                      </Button>
+                      <span className="inline-flex flex-wrap justify-end gap-1.5">
+                        <Button size="sm" variant="solid" tone="neutral" permission="iam" onClick={() => setBinding(k)}>
+                          Let it ask about access
+                        </Button>
+                        <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setRevoking(k)}>
+                          Revoke
+                        </Button>
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -379,6 +387,17 @@ export function ApiKeys() {
         </TableScroll>
       )}
 
+      {binding && (
+        <BindDialog
+          keyRef={`api_key:${binding.id}`}
+          keyName={binding.name}
+          onClose={() => setBinding(null)}
+          onDone={(text) => {
+            setBinding(null);
+            setRevokeNote({ tone: "ok", text });
+          }}
+        />
+      )}
       {revoking && (
         <Dialog modal tone="err" cancel="Cancel" confirm="Revoke key" title={`Revoke ${revoking.name}?`} loading={revokeBusy} onConfirm={revoke} onClose={() => !revokeBusy && setRevoking(null)}>
           <span>

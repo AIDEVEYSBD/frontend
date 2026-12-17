@@ -14,7 +14,8 @@ import { AppSignInModal } from "../access/sso/apps";
 import { GiveAccessWizard } from "../access/give-access";
 import { accessText, appliesTo, mayText, words } from "../access/people-logic";
 import { ReviewRows } from "../pick/wizard";
-import { readApps, readGrants, sentenceOf, type App, type Grant } from "@/lib/api/access-ui";
+import { readApps, readGrants, readResourceScopes, sentenceOf, type App, type Grant } from "@/lib/api/access-ui";
+import { BoundKeys, TagDialog } from "../access/bind-and-tag";
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
@@ -141,6 +142,50 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
 }
 
 /** The authz app that is this thing, or is bound to it: roles, who holds them, Give access, its sign-in set-up. */
+/** The scopes a record is tagged with, and the button that changes them (the record's kind: a workload, or a sign-in app). */
+function Scopes({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
+  const { can } = useSession();
+  const kind = row.kind === "signin" ? "app" : "workload";
+  const id = row.kind === "signin" ? (row.app?.name ?? "") : row.id;
+  const [refs, setRefs] = useState<{ list: string[] | null; error: string }>({ list: null, error: "" });
+  const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    void readResourceScopes(kind, id).then((r) => live && setRefs(r.state === "ok" ? { list: r.data.map((v) => v.label || v.value), error: "" } : { list: null, error: sentenceOf(r) }));
+    return () => {
+      live = false;
+    };
+  }, [kind, id, tick]);
+  return (
+    <section className="flex flex-col gap-2">
+      <span className="flex flex-wrap items-center gap-2">
+        <h3 className="m-0 grow text-[13px] font-semibold">Its scopes</h3>
+        <Button variant={can("iam") ? "secondary" : "disabled"} h={30} disabled={!can("iam")} onClick={() => setOpen(true)}>
+          Change its scopes
+        </Button>
+      </span>
+      <p className="m-0 text-[12.5px] text-dim">
+        {refs.error ? `They could not be read: ${refs.error}` : !refs.list ? "Reading…" : refs.list.length ? refs.list.join(", ") : "None: only access that applies everywhere sees it."}
+      </p>
+      {open && (
+        <TagDialog
+          kind={kind}
+          id={id}
+          name={row.name}
+          onClose={() => setOpen(false)}
+          onDone={() => {
+            setOpen(false);
+            setTick((t) => t + 1);
+            onChanged();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   const { can } = useSession();
   const may = can("iam");
@@ -162,15 +207,24 @@ function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
     };
   }, [app, tick]);
   if (!app && row.halves.access === "unread")
-    return <p className="m-0 text-[12.5px] text-dim">Its sign-in and roles could not be read: reading them needs the identity permission.</p>;
+    return (
+      <>
+        <Scopes row={row} onChanged={onChanged} />
+        <p className="m-0 text-[12.5px] text-dim">Its sign-in and roles could not be read: reading them needs the identity permission.</p>
+      </>
+    );
   if (!app)
     return (
-      <p className="m-0 text-[12.5px] text-dim">
-        {row.kind === "agent" ? "An agent signs in with its key, not through Saros's sign-in; who may run it is set by its policy." : "It has no roles or sign-in of its own in Saros."}
-      </p>
+      <>
+        <Scopes row={row} onChanged={onChanged} />
+        <p className="m-0 text-[12.5px] text-dim">
+          {row.kind === "agent" ? "An agent signs in with its key, not through Saros's sign-in; who may run it is set by its policy." : "It has no roles or sign-in of its own in Saros."}
+        </p>
+      </>
     );
   return (
     <>
+      <Scopes row={row} onChanged={onChanged} />
       <span className="flex flex-wrap items-center gap-2">
         <Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={may ? undefined : "Needs the access admin permission."} onClick={() => setOpen("give")}>
           Give access
@@ -209,6 +263,7 @@ function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
           </div>
         ))}
       </section>
+      <BoundKeys app={app} onChanged={() => onChanged()} />
       {open === "give" && (
         <GiveAccessWizard
           apps={apps}
