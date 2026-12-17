@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DrillModal, ConfirmModal } from "../drill";
-import { Button, ButtonLink, Chip, TextField } from "../kit/primitives";
+import { Button, ButtonLink, Chip, SelectBox, TextField } from "../kit/primitives";
 import { KebabMenu } from "../kit/Menu";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
@@ -10,12 +10,12 @@ import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
 import { changeGrant, changeUser, readUserById, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read, type User } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
-import { setUserAccess, signOutUser } from "@/lib/api/l2";
+import { revokeKey, setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import type { Session, SessionList } from "@/lib/api/pending";
 import { APPROVALS_HREF, day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
-import { type AccessRow, accessText, appliesTo, breakGlassLine, directoryAttributes, lastSeenText, sentLine } from "./people-logic";
+import { type AccessRow, type PersonKey, accessText, appliesTo, breakGlassLine, directoryAttributes, keysAfterSignOut, lastSeenText, sentLine, signOutLine, withRevoked } from "./people-logic";
 import { WhereAccess, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 
@@ -479,27 +479,102 @@ function TeamDialog({ sub, who, current, teams, onClose, onDone }: { sub: string
   );
 }
 
-/** Signing out everywhere holds the person out until let back in: reversible, so its confirm is not a danger one. */
+/**
+ * Signing out everywhere holds the person out until let back in: reversible, so its confirm is not a danger one. Their API
+ * keys keep working unless "Also revoke their API keys" is ticked (`?revoke_keys=true`). After it is done the dialog stays
+ * open on what the answer said: the keys it revoked and the keys that still work, each with Revoke.
+ */
 function SignOutDialog({ sub, who, onClose, onDone }: { sub: string; who: string; onClose: () => void; onDone: (t: string) => void }) {
+  const [revoke, setRevoke] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [result, setResult] = useState<{ keys: ReturnType<typeof keysAfterSignOut> } | null>(null);
+  /** Keys revoked here, one by one, after the sign-out: the line the page gets on close counts them. */
+  const [gone, setGone] = useState<string[]>([]);
   const go = async () => {
     setBusy(true);
+    setProblem("");
     try {
-      await signOutUser(sub);
-      onDone(`${who} is signed out everywhere and held out until let back in.`);
+      const keys = keysAfterSignOut(await signOutUser(sub, revoke));
+      setResult({ keys });
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+  if (result) {
+    // The line as it stands now: keys revoked here, one by one, count as revoked (shown here and sent to the page on close).
+    const line = signOutLine(who, revoke, withRevoked(result.keys, gone));
+    const close = () => onDone(line);
+    return (
+      <DrillModal
+        title={`${who} is signed out everywhere`}
+        size="md"
+        onClose={close}
+        foot={
+          <Button variant="primary" h={32} onClick={close}>
+            Close
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-3 px-[22px] py-4" data-signed-out="">
+          <p className="m-0 text-[12.5px] text-fg">{line}</p>
+          {result.keys.stillWork === null && <p role="alert" className="m-0 text-[12.5px] text-err">The answer did not list their API keys that still work.</p>}
+          {result.keys.stillWork && result.keys.stillWork.length > 0 && (
+            <section className="flex flex-col gap-1.5" data-keys-still-work="">
+              <h3 className="m-0 text-[13px] font-semibold">Still working</h3>
+              <p className="m-0 text-[12px] text-dim">A key acts with its own authority, so signing out does not stop it.</p>
+              {result.keys.stillWork.map((k) => (
+                <KeyRow key={k.id} k={k} onRevoked={() => setGone((g) => [...g, k.id])} />
+              ))}
+            </section>
+          )}
+        </div>
+      </DrillModal>
+    );
+  }
   return (
-    <DrillModal title={`Sign ${who} out everywhere?`} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label="Sign out everywhere" onClose={onClose} />}>
-      <div className="flex flex-col gap-2 px-[22px] py-4">
+    <DrillModal title={`Sign ${who} out everywhere?`} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label={revoke ? "Sign out and revoke keys" : "Sign out everywhere"} onClose={onClose} />}>
+      <div className="flex flex-col gap-3 px-[22px] py-4">
         <p className="m-0 text-[12.5px] text-dim">Every session ends now, and every request they make is refused until you let them back in. Their access stays.</p>
+        <div className="flex items-center gap-2 text-[12.5px] text-fg">
+          <SelectBox checked={revoke} onToggle={() => setRevoke((r) => !r)} label="Also revoke their API keys" />
+          <span aria-hidden="true">Also revoke their API keys</span>
+        </div>
+        <p className="m-0 text-[12px] text-faint">{revoke ? "Their API keys are revoked in the same act; a revoked key cannot be restored." : "Their API keys keep working; the next step lists them."}</p>
         {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
       </div>
     </DrillModal>
+  );
+}
+
+/** One of their keys that still works, with Revoke and what revoking answered. */
+function KeyRow({ k, onRevoked }: { k: PersonKey; onRevoked: () => void }) {
+  const [state, setState] = useState<{ busy: boolean; done: boolean; problem: string }>({ busy: false, done: false, problem: "" });
+  const revoke = async () => {
+    setState({ busy: true, done: false, problem: "" });
+    try {
+      await revokeKey(k.id);
+      setState({ busy: false, done: true, problem: "" });
+      onRevoked();
+    } catch (e) {
+      setState({ busy: false, done: false, problem: (e as Error).message });
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-2" data-key={k.id}>
+      <span className="font-mono text-[11.5px] text-faint">{k.prefix ? `${k.prefix}…` : k.id}</span>
+      <span className="min-w-0 grow truncate text-[12.5px] text-fg">{k.name}</span>
+      <span className="text-[12px] text-dim">{k.agent ? `acts only as ${k.agent}` : "not bound to an agent"}</span>
+      {state.done ? (
+        <Chip>Revoked</Chip>
+      ) : (
+        <Button variant="danger" h={28} disabled={state.busy} onClick={() => void revoke()}>
+          {state.busy ? "Revoking…" : "Revoke"}
+        </Button>
+      )}
+      {state.problem && <p role="alert" className="m-0 basis-full text-[12px] text-err">Not revoked: {state.problem}</p>}
+    </div>
   );
 }

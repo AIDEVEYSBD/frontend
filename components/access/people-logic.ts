@@ -217,3 +217,58 @@ export function lastSeenText(iso: string | null | undefined): string {
   if (Number.isNaN(t)) return "Not signed in yet";
   return `Last signed in ${new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
 }
+
+/* ═══════════════════ signing out: their API keys ═══════════════════ */
+
+/** An API key of the person's, as the sign-out answer names it (`live_keys`, `revoked_keys`). */
+export interface PersonKey {
+  id: string;
+  name: string;
+  prefix: string;
+  /** The agent it acts only as; null when it is not bound to one. */
+  agent: string | null;
+}
+
+/** A list of keys from the answer; null when the field is absent, not a list, or holds an entry that is not a key (never read as none). */
+function keysIn(x: unknown): PersonKey[] | null {
+  if (!Array.isArray(x)) return null;
+  const out: PersonKey[] = [];
+  for (const k of x) {
+    if (!k || typeof k !== "object") return null;
+    const o = k as Record<string, unknown>;
+    if (typeof o.id !== "string" || !o.id) return null;
+    out.push({ id: o.id, name: typeof o.name === "string" && o.name ? o.name : o.id, prefix: typeof o.prefix === "string" ? o.prefix : "", agent: typeof o.agent === "string" && o.agent ? o.agent : null });
+  }
+  return out;
+}
+
+/**
+ * What signing a person out answered about their API keys (`DELETE /api/iam/users`): the keys it revoked and the keys that
+ * still work. Either is null when the answer did not list it: unknown, never empty.
+ */
+export function keysAfterSignOut(answer: unknown): { revoked: PersonKey[] | null; stillWork: PersonKey[] | null } {
+  const o = answer && typeof answer === "object" ? (answer as Record<string, unknown>) : {};
+  return { revoked: keysIn(o.revoked_keys), stillWork: keysIn(o.live_keys) };
+}
+
+/** A key in a line: "build bot (sk_ab12…)". */
+export const keyText = (k: PersonKey): string => (k.prefix ? `${k.name} (${k.prefix}…)` : k.name);
+
+/** The one line a sign-out ends with: done, what it revoked when asked, and how many keys still work (or that it is not known). */
+export function signOutLine(who: string, askedRevoke: boolean, keys: { revoked: PersonKey[] | null; stillWork: PersonKey[] | null }): string {
+  const parts = [`${who} is signed out everywhere and held out until let back in.`];
+  if (keys.revoked === null) {
+    if (askedRevoke) parts.push("Which keys were revoked is not known: the answer did not list them.");
+  } else if (keys.revoked.length) parts.push(`Revoked: ${keys.revoked.map(keyText).join(", ")}.`);
+  if (keys.stillWork === null) parts.push("Which of their API keys still work is not known: the answer did not list them.");
+  else if (!keys.stillWork.length) parts.push("No API key of theirs still works.");
+  else parts.push(keys.stillWork.length === 1 ? "One API key of theirs still works." : `${keys.stillWork.length} API keys of theirs still work.`);
+  return parts.join(" ");
+}
+
+/** The keys after some that still worked were revoked one by one (`ids`, each revoke answered): they move from still working to revoked. */
+export function withRevoked(keys: { revoked: PersonKey[] | null; stillWork: PersonKey[] | null }, ids: readonly string[]): { revoked: PersonKey[] | null; stillWork: PersonKey[] | null } {
+  if (!ids.length || keys.stillWork === null) return keys;
+  const gone = keys.stillWork.filter((k) => ids.includes(k.id));
+  return { revoked: [...(keys.revoked ?? []), ...gone], stillWork: keys.stillWork.filter((k) => !ids.includes(k.id)) };
+}
