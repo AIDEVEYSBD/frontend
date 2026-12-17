@@ -17,8 +17,10 @@ export interface SessionInfo {
   signedIn: boolean;
   sso: boolean;
   mode: "sso";
-  /** Which way a signed-in person came in: always Identity-Aware Proxy. */
-  via: "iap";
+  /** Which way a signed-in person came in: Identity-Aware Proxy (Google), or Microsoft Entra directly (`oidc`). */
+  via: "iap" | "oidc";
+  /** The person's Saros user id, when the service names it. */
+  userId?: string | null;
   /** Whether a sign-out button means anything (behind IAP it needs IAP's own sign-out address). */
   canSignOut?: boolean;
   sub: string;
@@ -46,6 +48,11 @@ export interface SessionInfo {
    * none (an older backend) or a blank one, never "".
    */
   signInCutoff?: string | null;
+  /**
+   * For a signed-in person with no role who is not held out: the console roles that exist and who can give access now
+   * (names only). Null or absent otherwise, and from an older backend.
+   */
+  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[] } | null;
 }
 
 /**

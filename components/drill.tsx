@@ -323,10 +323,12 @@ export interface DrillModalProps {
   actions?: ReactNode;
   /** The body. It scrolls and has no padding of its own: a table runs edge to edge, a form adds its own. */
   children: ReactNode;
+  /** A footer row that stays put under the scrolling body: a wizard's Cancel, Back and its one primary, right-aligned. */
+  foot?: ReactNode;
 }
 
 /** The modal shell for a drill-down or an action over the page the person is on. */
-export function DrillModal({ title, subtitle, href, onClose, size = "xl", count, actions, children }: DrillModalProps) {
+export function DrillModal({ title, subtitle, href, onClose, size = "xl", count, actions, children, foot }: DrillModalProps) {
   const titleId = useId();
   return (
     <Layer
@@ -355,6 +357,7 @@ export function DrillModal({ title, subtitle, href, onClose, size = "xl", count,
         </Button>
       </header>
       <div className="min-h-0 grow overflow-y-auto overscroll-contain">{children}</div>
+      {foot && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-[22px] py-3">{foot}</footer>}
       {href && (
         <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-[22px] py-3">
           <Button size="sm" variant="solid" tone="ink" href={href}>

@@ -1,0 +1,196 @@
+/**
+ * Users and access, as data: who can sign in or holds access (people and directory groups), what each holds and where,
+ * who may approve, and the lines the page and its wizards say. Pure: the page reads the doors, this joins them.
+ */
+import type { App, Grant, Reviews, ScopeValue, User } from "@/lib/api/access-ui";
+
+/** The app that is Saros itself (authz catalog `SAROS`): its roles are the console's roles. */
+export const SAROS_APP = "saros";
+
+/** A person as `GET /api/iam/users` answers them: the sign-in register (team, hold, last seen, live sessions). */
+export interface SignedIn {
+  sub: string;
+  email: string | null;
+  name: string | null;
+  team: string | null;
+  team_from: string | null;
+  disabled_at: string | null;
+  last_seen: string | null;
+  sessions: number | null;
+}
+
+/** One row of the page: a person (a Saros user) or a directory group that holds access. */
+export interface AccessRow {
+  key: string;
+  kind: "user" | "group";
+  /** The Saros user id (people), or the group's directory id (groups). Never shown. */
+  id: string;
+  name: string;
+  email: string | null;
+  /** The person's sign-in register entry, when they have signed in; none for a person added before their first sign-in, or a group. */
+  signedIn: SignedIn | null;
+  /** Live and waiting grants. */
+  grants: Grant[];
+  waiting: number;
+  reviewDue: boolean;
+  held: boolean;
+  /** The earliest end of a live grant, ISO; null when none ends. */
+  ends: string | null;
+}
+
+const lower = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+
+/**
+ * The sign-in register entry of a Saros user. Matched by the sign-in subject the register keys on (the user's recorded
+ * subject, IAP subject or Entra object id); failing that, by address. A user added before their first sign-in has
+ * none, so no team, hold or sessions are offered for them until they sign in.
+ */
+export function signedInOf(u: Pick<User, "subject" | "googleSub" | "entraOid" | "email" | "id">, people: readonly SignedIn[]): SignedIn | null {
+  const subs = [u.subject, u.googleSub, u.entraOid, `user:${u.id}`].filter((s): s is string => Boolean(s));
+  const bySub = people.find((p) => subs.includes(p.sub));
+  if (bySub) return bySub;
+  const mail = lower(u.email);
+  return mail ? (people.find((p) => lower(p.email) === mail) ?? null) : null;
+}
+
+/** Whether a grant ends (expires) before `now`. */
+const live = (g: Grant, now: number) => g.state !== "revoked" && !g.revokedAt && g.state !== "expired" && !(g.expiresAt && Date.parse(g.expiresAt) <= now);
+
+/** The rows: every Saros user, then every directory group that holds a live or waiting grant. */
+export function accessRows(users: readonly User[], people: readonly SignedIn[], grants: readonly Grant[], reviews: Reviews | null, now: number): AccessRow[] {
+  const due = new Set([...(reviews?.due ?? []), ...(reviews?.flagged ?? [])].map((g) => g.id));
+  const held = (g: Grant[]) => g.filter((x) => live(x, now));
+  const ends = (g: Grant[]) => g.filter((x) => x.state !== "pending" && x.expiresAt).map((x) => x.expiresAt as string).sort()[0] ?? null;
+  const rows: AccessRow[] = users.map((u) => {
+    const mine = held(grants.filter((g) => g.principal.kind === "user" && g.principal.id === u.id));
+    const s = signedInOf(u, people);
+    return {
+      key: `user:${u.id}`,
+      kind: "user",
+      id: u.id,
+      name: u.name || u.email || "Unnamed person",
+      email: u.email,
+      signedIn: s,
+      grants: mine,
+      waiting: mine.filter((g) => g.state === "pending").length,
+      reviewDue: mine.some((g) => due.has(g.id)) || u.reviewFlag === true,
+      held: u.held === true || Boolean(s?.disabled_at) || u.state === "disabled",
+      ends: ends(mine),
+    };
+  });
+  const groups = new Map<string, Grant[]>();
+  for (const g of grants) if (g.principal.kind === "group" && live(g, now)) groups.set(g.principal.id, [...(groups.get(g.principal.id) ?? []), g]);
+  for (const [id, gs] of groups)
+    rows.push({
+      key: `group:${id}`,
+      kind: "group",
+      id,
+      name: gs.find((g) => g.principal.label && g.principal.label !== id)?.principal.label || "Directory group",
+      email: null,
+      signedIn: null,
+      grants: gs,
+      waiting: gs.filter((g) => g.state === "pending").length,
+      reviewDue: gs.some((g) => due.has(g.id)),
+      held: false,
+      ends: ends(gs),
+    });
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export type RowFilter = "all" | "waiting" | "review" | "held" | "none";
+
+export const ROW_FILTERS: { value: RowFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "waiting", label: "Waiting for approval" },
+  { value: "review", label: "Review due" },
+  { value: "held", label: "Held out" },
+  { value: "none", label: "No access" },
+];
+
+export function filterRows(rows: readonly AccessRow[], f: RowFilter, query: string): AccessRow[] {
+  const q = lower(query);
+  return rows.filter((r) => {
+    if (f === "waiting" && !r.waiting) return false;
+    if (f === "review" && !r.reviewDue) return false;
+    if (f === "held" && !r.held) return false;
+    if (f === "none" && r.grants.length) return false;
+    if (!q) return true;
+    const hay = [r.name, r.email, r.signedIn?.team, ...r.grants.map((g) => `${g.app} ${g.role}`)].map(lower).join(" ");
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  });
+}
+
+/** A role or app id in words: `platform_admin` reads "Platform admin". */
+export function words(id: string): string {
+  const s = id.replace(/[_\-.:]+/g, " ").trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : id;
+}
+
+/** An app's name as people read it. */
+export function appName(app: string, apps: readonly App[] | null): string {
+  const a = apps?.find((x) => x.name === app);
+  return a?.label || (app === SAROS_APP ? "Saros" : words(app));
+}
+
+/** A role's name as people read it: its label, else its id in words. */
+export function roleName(app: string, role: string, apps: readonly App[] | null): string {
+  const r = apps?.find((x) => x.name === app)?.roles?.find((x) => x.name === role);
+  return r?.label || words(role);
+}
+
+/** "Saros: Platform admin". */
+export const accessText = (g: Pick<Grant, "app" | "role">, apps: readonly App[] | null): string => `${appName(g.app, apps)}: ${roleName(g.app, g.role, apps)}`;
+
+/** Where a grant applies: "Everywhere", or its scope values by their labels. */
+export function appliesTo(g: Pick<Grant, "global" | "scopes">): string {
+  if (g.global || !g.scopes.length) return "Everywhere";
+  return g.scopes.map((s: ScopeValue) => s.label || s.value).join(", ");
+}
+
+/**
+ * Who may approve an access change now: people and groups holding a live Saros role that may change access (`iam`),
+ * the asker left out. Built from the live grants and the live roles, never a fixed list. Null when either is unread.
+ */
+export function approvers(apps: readonly App[] | null, grants: readonly Grant[] | null, me: { userId?: string | null; email?: string | null }): string[] | null {
+  if (!apps || !grants) return null;
+  const saros = apps.find((a) => a.name === SAROS_APP);
+  if (!saros?.roles) return null;
+  const can = new Set(saros.roles.filter((r) => r.actions.includes("iam")).map((r) => r.name));
+  const names = grants
+    .filter((g) => g.app === SAROS_APP && can.has(g.role) && g.state !== "pending" && !g.revokedAt)
+    .filter((g) => !(g.principal.kind === "user" && me.userId && g.principal.id === me.userId))
+    .filter((g) => !(me.email && lower(g.principal.label) === lower(me.email)))
+    .map((g) => g.principal.label)
+    .filter(Boolean);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+/** What a sent access change says, from what the service answered and who may approve it. */
+export function sentLine(pending: boolean, who: string[] | null): string {
+  if (!pending) return "Done: the access is in place now.";
+  if (who === null) return "Waiting for a second admin to approve it. Nothing changes until then.";
+  if (!who.length) return "Waiting for a second admin, but nobody else can approve access yet: give a second person the platform admin role first.";
+  return `Waiting for a second admin: ${who.join(", ")}. Nothing changes until one of them approves.`;
+}
+
+/** Groups can be given access only where Saros knows the asker's groups (signed in with Entra directly). */
+export const groupsOffered = (via: string | null | undefined): boolean => via === "oidc";
+
+/** Add people asks only what the deployment's sign-in needs: in Entra mode an object id; under Google sign-in nobody is added ahead. */
+export const addPeopleOffered = (via: string | null | undefined): boolean => via === "oidc";
+
+/** The line in place of Add people where it is not offered. */
+export const FIRST_SIGN_IN_LINE = "People appear here after they first sign in.";
+
+/** The teams in use, for the team picker: every team the sign-in register names, sorted, once. */
+export function teamsOf(people: readonly SignedIn[]): string[] {
+  return [...new Set(people.map((p) => (p.team ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+/** The words for when a person last signed in. */
+export function lastSeenText(iso: string | null | undefined): string {
+  if (!iso) return "Not signed in yet";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "Not signed in yet";
+  return `Last signed in ${new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
+}

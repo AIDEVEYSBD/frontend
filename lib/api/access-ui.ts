@@ -764,7 +764,9 @@ export interface AppSetup {
   workload_id?: string;
   actions: { name: string; means?: string }[];
   roles: { name: string; label?: string; actions: string[] }[];
-  client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; jwks_uri?: string };
+  client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; home_url?: string; jwks_uri?: string };
+  /** Access made in the same approval as the app: a role of this set-up, at scopes (none: everywhere), under a ticket. */
+  grants?: { principal: string; role: string; scopes: string[]; granted_via: string; expires_at?: string; review_due_at?: string }[];
 }
 
 /** What the wizard's last step shows: the request it waits on, and the values the app team configures (the secret, once). */
@@ -774,13 +776,15 @@ export interface AppSetupSent {
   clientSecret: string | null;
   team: Record<string, string | string[] | null> | null;
   notConfigured: string | null;
+  /** The service's own one-line account of what was sent ("... 3 actions, 2 roles, a sign-in client, 4 grants"). */
+  summary: string | null;
 }
 
 export const setupApp = (body: AppSetup, reason: string) =>
   call("appSetup", (b): AppSetupSent => {
     const o = obj(b);
     const team = o.for_the_app_team && typeof o.for_the_app_team === "object" ? (o.for_the_app_team as Record<string, string | string[] | null>) : null;
-    return { requestId: pendingOf(b), clientId: str(o.client_id), clientSecret: str(o.client_secret), team, notConfigured: str(o.not_configured) };
+    return { requestId: pendingOf(b), clientId: str(o.client_id), clientSecret: str(o.client_secret), team, notConfigured: str(o.not_configured), summary: str(o.summary) };
   }, { body: withReason(body, reason) });
 export const createAction = (app: string, body: { name: string; means?: string }, reason = "") => call("actionCreate", done, { params: { app }, body: withReason(body, reason) });
 export const createRole = (app: string, body: { name: string; label?: string; actions: string[] }, reason = "") => call("roleCreate", done, { params: { app }, body: withReason(body, reason) });
