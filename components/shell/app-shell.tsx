@@ -743,7 +743,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
             <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Navigation" className={`af-drawer-in relative flex h-full w-[280px] max-w-[86vw] flex-col elev-3 ${SIDE}`} data-sidebar="drawer">
               <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 pr-2.5 pl-4">
                 <BrandLockup onDark />
-                <button type="button" data-drawer-close aria-label="Close the navigation" onClick={() => setDrawer(false)} className={`${SIDE_FOCUS} grid size-9 shrink-0 cursor-pointer place-items-center rounded-md bg-err text-on-solid transition-[filter] duration-100 hover:brightness-[1.08]`}>
+                <button type="button" data-drawer-close aria-label="Close the navigation" onClick={() => setDrawer(false)} className={`${SIDE_FOCUS} grid size-9 shrink-0 cursor-pointer place-items-center rounded-md bg-[color-mix(in_srgb,white_8%,var(--t-side))] text-white transition-colors duration-100 hover:bg-[color-mix(in_srgb,white_14%,var(--t-side))]`}>
                   <NavIcon name="x" size={15} />
                 </button>
               </div>

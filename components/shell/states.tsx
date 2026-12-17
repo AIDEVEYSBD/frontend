@@ -26,9 +26,9 @@ import { Button } from "../ui";
 
 export function LoadingBlock({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
   return (
-    <div role="status" aria-live="polite" aria-label={label} className="flex flex-col gap-2 rounded-md border border-line bg-surface p-4" data-state="loading">
+    <div role="status" aria-live="polite" aria-label={label} className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4" data-state="loading">
       {Array.from({ length: rows }).map((_, i) => (
-        <span key={i} aria-hidden className="af-pulse block h-3 rounded-xs bg-raise" style={{ width: `${[100, 88, 72, 94, 64][i % 5]}%`, animationDelay: `${i * 110}ms` }} />
+        <span key={i} aria-hidden className="af-pulse block h-3 rounded-[3px] bg-hover" style={{ width: `${[100, 88, 72, 94, 64][i % 5]}%`, animationDelay: `${i * 110}ms` }} />
       ))}
     </div>
   );
@@ -36,8 +36,8 @@ export function LoadingBlock({ rows = 4, label = "Loading" }: { rows?: number; l
 
 export function EmptyBlock({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-4 py-6" data-state="empty">
-      <span className="text-[13px] text-dim">{children}</span>
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-6" data-state="empty">
+      <span className="text-[13px] text-faint">{children}</span>
       {action && <span className="ml-auto">{action}</span>}
     </div>
   );
@@ -81,7 +81,7 @@ export function ErrorBlock({ error, onRetry, retryAt = null, asking = false }: {
   // Without onRetry (a failed action inside a dialog) the block only states the failure; the dialog offers the rest.
   const action = onRetry ? errorAction(error, retryAt !== null) : "none";
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-err-line bg-surface px-4 py-4" data-state="error">
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-err-line bg-err-bg px-4 py-4" data-state="error">
       <span className="min-w-0 grow text-[13px] leading-[1.5] [overflow-wrap:anywhere] text-err">{error.text}</span>
       {action === "countdown" && retryAt !== null && <Countdown at={retryAt} />}
       {asking && action !== "retry" && action !== "reload" && <span className="shrink-0 text-[12.5px] text-dim">Asking again</span>}
@@ -101,7 +101,7 @@ export function ErrorBlock({ error, onRetry, retryAt = null, asking = false }: {
 
 export function UnavailableBlock({ error, what }: { error: Pick<ApiError, "method" | "path" | "status">; what?: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-line bg-surface px-4 py-4" data-state="unavailable">
+    <div className="flex flex-col gap-1 rounded-lg border border-line bg-surface px-4 py-4" data-state="unavailable">
       <span className="text-[13px] font-medium text-fg">{what ? `${what}: not available on this service yet` : "Not available on this service yet"}</span>
       <span className="font-mono text-[11.5px] text-faint">
         {error.method} {error.path.split("?")[0]} answers {error.status}

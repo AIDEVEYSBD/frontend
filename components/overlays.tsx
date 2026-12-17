@@ -3,12 +3,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { notBuiltDoorOf } from "@/lib/api/client";
 import { NotConnected } from "./pending";
-import { Avatar, Button, IconButton, Kbd, Mono, Spinner, type Tone } from "./ui";
+import { Avatar, Button, IconButton, Kbd, Spinner, type Tone } from "./ui";
 import { useDismiss } from "./dismiss";
 
 /* ═══════════════════ Banner ═══════════════════
-   Inline, in the flow. A solid tonal rule on the leading edge carries the
-   meaning; the surface behind the text stays legible rather than tinted. */
+   Inline, in the flow: the design system's Callout (components/kit/primitives.tsx),
+   a raised note with a hairline. A solid tonal rule on the leading edge carries
+   the meaning; the surface behind the text stays legible rather than tinted. */
 
 const RULE: Record<string, string> = {
   run: "bg-run",
@@ -50,15 +51,15 @@ export function Banner({
   const door = notBuiltDoorOf(typeof children === "string" ? children : title);
   if (door) return <NotConnected door={door} compact>{title && !notBuiltDoorOf(title) ? notBuiltLine(title) : undefined}</NotConnected>;
   return (
-    <div className="relative flex flex-wrap gap-3 overflow-hidden rounded-lg border border-line bg-surface p-3.5 pl-4 elev-1 sm:flex-nowrap">
+    <div className="relative flex flex-wrap gap-3 overflow-hidden rounded-md border border-line bg-raise px-3.5 py-2.5 pl-4 sm:flex-nowrap">
       <span className={`absolute inset-y-0 left-0 w-[3px] ${RULE[tone]}`} />
       <span className={`mt-px shrink-0 ${ICON_TONE[tone]}`}>
         <BannerGlyph tone={tone} />
       </span>
       <div className="flex min-w-0 flex-1 basis-[12rem] flex-col gap-1">
-        <span className="text-[13px] font-medium break-words text-fg">{title}</span>
+        <span className="text-[13px] font-semibold break-words text-fg">{title}</span>
         {children && (
-          <span className="text-[12.5px] leading-[1.55] break-words text-dim">{children}</span>
+          <span className="text-[12.5px] leading-[1.5] break-words text-mist">{children}</span>
         )}
       </div>
       {action && <div className="max-w-full shrink-0 self-center max-sm:ml-[27px]">{action}</div>}
@@ -129,14 +130,14 @@ export function Toast({
     <div
       role="status"
       aria-live="polite"
-      className="flex w-full max-w-[380px] items-start gap-3 rounded-lg border border-line bg-surface p-3 elev-3 af-pop"
+      className="flex w-full max-w-[380px] items-start gap-3 rounded-lg border border-line-strong bg-raise p-3 shadow-[var(--ar-shadow-menu)] af-pop"
     >
       <span className={`mt-px shrink-0 ${ICON_TONE[tone]}`}>
         {loading ? <Spinner size={15} /> : <BannerGlyph tone={tone} />}
       </span>
       <div className="flex min-w-0 grow flex-col gap-0.5">
-        <span className="text-[13px] font-medium">{title}</span>
-        {detail && <span className="text-[12px] text-dim">{detail}</span>}
+        <span className="text-[12.5px] font-medium">{title}</span>
+        {detail && <span className="text-[12px] text-faint">{detail}</span>}
       </div>
       <IconButton size="sm" label="Dismiss" className="-my-1 -mr-1 shrink-0" onClick={onDismiss}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
@@ -151,16 +152,17 @@ export function Toast({
 
 export function Tooltip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex rounded-sm bg-ink px-2 py-1 text-[11.5px] font-medium text-on-ink elev-2">
+    <span className="inline-flex rounded-md border border-line-strong bg-raise px-2 py-1 text-[12px] text-fg shadow-[var(--ar-shadow-tip)]">
       {children}
     </span>
   );
 }
 
 /* ═══════════════════ Menu ═══════════════════
-   Floats at elev-3 with a hairline, dismisses on Escape and on a click
-   outside whenever `onClose` is supplied. The destructive item sits last,
-   after a rule, and its hover is the neutral raise step: hue is in the text. */
+   The design system's menu (components/kit/kit.css .ar-menu): raised, with a
+   strong edge and the menu shadow; dismisses on Escape and on a click outside
+   whenever `onClose` is supplied. The destructive item sits last, after a rule,
+   in the error colour with the error tint on hover. */
 
 export interface MenuItem {
   label: string;
@@ -188,9 +190,9 @@ export function Menu({
 }) {
   const ref = useDismiss<HTMLDivElement>(!!onClose, onClose ?? (() => {}));
   const row =
-    "focusable flex w-full cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 text-[13px] transition-colors duration-100 hover:bg-raise active:bg-sunken disabled:pointer-events-none disabled:opacity-40";
+    "focusable flex w-full cursor-pointer items-center justify-between rounded-[5px] px-2.5 py-[7px] text-[12.5px] transition-colors duration-100 disabled:pointer-events-none disabled:text-faint";
   return (
-    <div ref={ref} role="menu" className={`w-[220px] rounded-lg border border-line bg-surface p-1 elev-3 ${className}`}>
+    <div ref={ref} role="menu" className={`w-[220px] rounded-lg border border-line-strong bg-raise p-1 shadow-[var(--ar-shadow-menu)] ${className}`}>
       {items.map((i) => (
         <button
           key={i.label}
@@ -201,7 +203,7 @@ export function Menu({
             i.onSelect?.();
             onClose?.();
           }}
-          className={`${row} text-mist hover:text-fg`}
+          className={`${row} text-mist hover:bg-hover hover:text-fg`}
         >
           {i.label}
           {i.kbd && <Kbd>{i.kbd}</Kbd>}
@@ -218,7 +220,7 @@ export function Menu({
               destructive.onSelect?.();
               onClose?.();
             }}
-            className={`${row} text-err`}
+            className={`${row} text-err hover:bg-err-bg`}
           >
             {destructive.label}
             {destructive.kbd && <Kbd>{destructive.kbd}</Kbd>}
@@ -232,7 +234,9 @@ export function Menu({
 /* ═══════════════════ Dialog ═══════════════════
    States the consequence before it asks. Escape and a click on the scrim
    close it; focus lands on the primary action and stays inside while open.
-   Rendered inline (the design page specimen) or modal, over a scrim. */
+   Rendered inline (the design page specimen) or modal, over a scrim. Drawn as
+   the design system's Dialog (components/kit/Dialog.tsx): Cancel is secondary,
+   the action primary, or danger with a red edge when it destroys. */
 
 export function Dialog({
   title = "Are you sure?",
@@ -303,20 +307,20 @@ export function Dialog({
       role="dialog"
       aria-modal={modal || undefined}
       aria-labelledby="af-dialog-title"
-      className={`flex w-full max-w-[420px] flex-col rounded-xl border border-line bg-surface elev-3 ${modal ? "max-h-[calc(100dvh-1.5rem)] af-pop" : ""}`}
+      className={`flex w-full max-w-[420px] flex-col rounded-xl border bg-surface shadow-[var(--ar-shadow-dialog)] ${tone === "err" ? "border-err-line" : "border-line-strong"} ${modal ? "max-h-[calc(100dvh-1.5rem)] af-pop" : ""}`}
     >
-      <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain p-5 pb-4">
-        <h3 id="af-dialog-title" className="text-[16px] font-semibold tracking-tight">
+      <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain px-[22px] pt-5">
+        <h3 id="af-dialog-title" className="text-[17px] leading-[1.3] font-semibold">
           {title}
         </h3>
-        {children && <p className="text-[13px] leading-[1.55] text-dim">{children}</p>}
+        {children && <p className="text-[12.5px] leading-[1.5] text-faint">{children}</p>}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
-        <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={loading}>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-[22px] pt-[18px] pb-5">
+        <Button variant="solid" tone="neutral" onClick={onClose} disabled={loading}>
           {cancel}
         </Button>
         <span data-dialog-primary className="contents">
-          <Button tone={tone} variant="solid" size="sm" onClick={onConfirm} loading={loading}>
+          <Button tone={tone} variant="solid" onClick={onConfirm} loading={loading}>
             {confirm}
           </Button>
         </span>
@@ -326,7 +330,7 @@ export function Dialog({
 
   if (!modal) return body;
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-3 sm:p-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--ar-scrim)] p-3 sm:p-4">
       {body}
     </div>
   );
@@ -345,7 +349,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-line-strong px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-line-strong px-6 py-10 text-center">
       <span className="text-faint">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -353,8 +357,8 @@ export function EmptyState({
         </svg>
       </span>
       <div className="flex flex-col gap-1">
-        <span className="text-[14px] font-medium">{title}</span>
-        {detail && <span className="max-w-[42ch] text-[12.5px] leading-[1.55] text-dim">{detail}</span>}
+        <span className="text-[14px] font-semibold">{title}</span>
+        {detail && <span className="max-w-[42ch] text-[12.5px] leading-[1.5] text-faint">{detail}</span>}
       </div>
       {action}
     </div>
@@ -365,11 +369,15 @@ export function EmptyState({
 
 export function Breadcrumb({ path }: { path: string[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[12px]">
       {path.map((p, i) => (
-        <span key={p} className="flex items-center gap-1.5">
-          {i > 0 && <span className="text-ghost">/</span>}
-          <span className={i === path.length - 1 ? "font-medium text-fg" : "text-faint"}>
+        <span key={p} className="flex items-center gap-2">
+          {i > 0 && (
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-muted" aria-hidden>
+              <path d="M6 4l4 4-4 4" />
+            </svg>
+          )}
+          <span className={i === path.length - 1 ? "text-fg" : "text-mist"}>
             {p}
           </span>
         </span>
@@ -397,9 +405,9 @@ export function Pagination({
   const shown = Array.from({ length: Math.min(3, pages) }, (_, i) => start + i);
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <Mono className="text-[11.5px] text-faint">
+      <span className="tnum text-[11.5px] text-faint">
         {from}–{to} of {total}
-      </Mono>
+      </span>
       <div className="flex items-center gap-1">
         <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPage?.(page - 1)}>
           Previous
@@ -410,8 +418,8 @@ export function Pagination({
             type="button"
             aria-current={n === page ? "page" : undefined}
             onClick={() => onPage?.(n)}
-            className={`focusable size-7 cursor-pointer rounded-sm text-[12px] transition-colors duration-100 max-sm:size-8 ${
-              n === page ? "bg-ink font-medium text-on-ink" : "bg-raise text-fg hover:brightness-[1.08]"
+            className={`focusable tnum h-7 min-w-7 cursor-pointer rounded-[5px] px-[7px] text-[11.5px] transition-colors duration-100 max-sm:h-8 max-sm:min-w-8 ${
+              n === page ? "bg-hover text-fg" : "bg-transparent text-faint hover:text-fg"
             }`}
           >
             {n}
@@ -430,9 +438,9 @@ export function Pagination({
 export function ReviewerRow() {
   return (
     <div className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
-      <Avatar name="Sana Rahman" />
+      <Avatar name="Engagement Partner" />
       <div className="flex min-w-0 grow flex-col">
-        <span className="truncate text-[13px] font-medium">Sana Rahman</span>
+        <span className="truncate text-[13px] font-medium">Engagement partner</span>
         <span className="truncate text-[11.5px] text-faint">Engagement partner · approval gate</span>
       </div>
       <Button size="sm" tone="ok" variant="solid">

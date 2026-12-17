@@ -123,12 +123,12 @@ describe("the tool gateways screen (W-onboarding-C-01)", () => {
     expect(approvalLine(gatewayOf(view()))).toMatch(/^Not approved as configured now/);
   });
 
-  it("approving is a modal dialog with one solid action; dismissing is the modal's Close", () => {
+  it("approving is a modal dialog with one primary action; dismissing is the modal's Close", () => {
     me.permissions = ["view", "configure"];
     const out = html(createElement(GatewayApproval, { g: gatewayOf(view()), busy: false, error: "", moved: "", mayApprove: true, onApprove: () => {} }));
     const buttons = [...out.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)];
     expect(buttons.map((m) => m[1])).toEqual(["Approve at this digest"]);
-    expect(buttons[0][0]).toMatch(/\bbg-ink\b/);
+    expect(buttons[0][0]).toMatch(/\bbg-accent\b/);
     expect(buttons[0][0]).not.toMatch(/bg-transparent/);
     // The panel opens the dialog through DrillModal, never by navigating.
     const src = readFileSync(join(process.cwd(), "components/onboarding/tool-gateways.tsx"), "utf8");

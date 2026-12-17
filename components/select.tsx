@@ -203,11 +203,11 @@ export function Pick<T extends string>({
           setOpen((v) => !v);
         }}
         onKeyDown={onKey}
-        className={`focusable flex w-full cursor-pointer items-center gap-2 rounded-md border bg-field px-2.5 text-left text-[13px] transition-colors duration-100 active:brightness-95 disabled:cursor-not-allowed disabled:bg-raise disabled:text-ghost disabled:hover:border-line-strong ${height} ${
-          bad ? "border-err hover:border-err" : "border-line-strong hover:border-fg/40"
-        } ${open ? "border-fg" : ""}`}
+        className={`focusable flex w-full cursor-pointer items-center gap-2 rounded-md border bg-field pr-2.5 pl-3 text-left text-[12.5px] transition-colors duration-100 disabled:cursor-not-allowed disabled:text-faint disabled:opacity-70 disabled:hover:border-line-strong ${height} ${
+          bad ? "border-err hover:border-err" : "border-line-strong hover:border-faint"
+        } ${open ? "border-accent" : ""}`}
       >
-        <span className={`min-w-0 grow truncate ${selected?.label && !inert ? "text-fg" : "text-ghost"}`} title={selected?.label}>
+        <span className={`min-w-0 grow truncate ${selected?.label && !inert ? "text-fg" : "text-faint"}`} title={selected?.label}>
           {selected?.label ?? options[0]?.label ?? ""}
         </span>
         {loading ? (
@@ -248,7 +248,7 @@ export function Pick<T extends string>({
                 maxWidth: `calc(100vw - ${box.left + 8}px)`,
                 maxHeight: 280,
               }}
-              className={`z-[90] overflow-y-auto rounded-md border border-line bg-surface p-1 elev-3 ${
+              className={`z-[90] overflow-y-auto rounded-lg border border-line-strong bg-raise p-1 shadow-[var(--ar-shadow-menu)] ${
                 box.up ? "af-pop-up" : "af-pop"
               }`}
             >
@@ -263,8 +263,8 @@ export function Pick<T extends string>({
                     aria-selected={isSel}
                     onPointerEnter={() => setActive(i)}
                     onClick={() => commit(i)}
-                    className={`flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[12.5px] transition-colors max-sm:py-2 ${
-                      i === active ? "bg-raise" : ""
+                    className={`flex cursor-pointer items-center gap-2 rounded-[5px] px-2 py-[7px] text-[12.5px] transition-colors max-sm:py-2 ${
+                      i === active ? "bg-hover text-fg" : ""
                     } ${isSel ? "font-medium text-fg" : "text-mist"}`}
                   >
                     <span className="min-w-0 grow truncate" title={o.label}>{o.label}</span>
@@ -278,7 +278,7 @@ export function Pick<T extends string>({
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        className="shrink-0"
+                        className="shrink-0 text-accent"
                         aria-hidden
                       >
                         <path d="M4 13l5 5 11-13" />
@@ -419,9 +419,9 @@ export function PickMany<T extends string>({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         onKeyDown={onKey}
-        className={`focusable flex w-full cursor-pointer items-center gap-2 rounded-md border bg-field px-2.5 text-left text-[13px] transition-colors duration-100 active:brightness-95 disabled:cursor-not-allowed disabled:bg-raise disabled:text-ghost ${height} border-line-strong hover:border-fg/40 ${open ? "border-fg" : ""}`}
+        className={`focusable flex w-full cursor-pointer items-center gap-2 rounded-md border bg-field pr-2.5 pl-3 text-left text-[12.5px] transition-colors duration-100 disabled:cursor-not-allowed disabled:text-faint disabled:opacity-70 ${height} ${open ? "border-accent" : "border-line-strong hover:border-faint"}`}
       >
-        <span className={`min-w-0 grow truncate ${chosen.length && !disabled ? "text-fg" : "text-ghost"}`}>{text}</span>
+        <span className={`min-w-0 grow truncate ${chosen.length && !disabled ? "text-fg" : "text-faint"}`}>{text}</span>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-faint transition-transform duration-150 ease-[var(--ease-out)] ${open ? "rotate-180" : ""}`} aria-hidden>
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -437,7 +437,7 @@ export function PickMany<T extends string>({
               tabIndex={-1}
               onKeyDown={onKey}
               style={{ position: "fixed", left: box.left, top: box.top, minWidth: box.width, maxWidth: `calc(100vw - ${box.left + 8}px)`, maxHeight: 320 }}
-              className={`z-[90] flex flex-col overflow-hidden rounded-md border border-line bg-surface elev-3 ${box.up ? "af-pop-up" : "af-pop"}`}
+              className={`z-[90] flex flex-col overflow-hidden rounded-lg border border-line-strong bg-raise shadow-[var(--ar-shadow-menu)] ${box.up ? "af-pop-up" : "af-pop"}`}
             >
               <div className="overflow-y-auto p-1">
                 {options.map((o, i) => {
@@ -451,14 +451,14 @@ export function PickMany<T extends string>({
                       aria-disabled={o.locked || undefined}
                       onPointerEnter={() => setActive(i)}
                       onClick={() => toggle(o.value)}
-                      className={`flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-[12.5px] transition-colors max-sm:py-2 ${o.locked ? "cursor-default" : "cursor-pointer"} ${i === active ? "bg-raise" : ""} ${on ? "text-fg" : "text-mist"}`}
+                      className={`flex items-center gap-2.5 rounded-[5px] px-2 py-[7px] text-[12.5px] transition-colors max-sm:py-2 ${o.locked ? "cursor-default" : "cursor-pointer"} ${i === active ? "bg-hover" : ""} ${on ? "text-fg" : "text-mist"}`}
                     >
                       <span
-                        className={`grid size-4 shrink-0 place-items-center rounded-[3px] border transition-colors ${on ? "border-fg bg-fg" : "border-line-strong bg-field"} ${o.locked ? "opacity-60" : ""}`}
+                        className={`grid size-4 shrink-0 place-items-center rounded-sm border transition-colors ${on ? "border-accent bg-accent" : "border-line-strong bg-surface"} ${o.locked ? "opacity-60" : ""}`}
                         aria-hidden
                       >
                         {on && (
-                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--t-on-ink)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--t-on-accent)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M20 6L9 17l-5-5" />
                           </svg>
                         )}
@@ -470,8 +470,8 @@ export function PickMany<T extends string>({
                 })}
               </div>
               <div className="flex items-center gap-3 border-t border-line px-2.5 py-1.5 text-[11px]">
-                <button type="button" onClick={() => onChange(options.map((o) => o.value))} className="focusable cursor-pointer rounded-sm border border-ghost bg-raise px-1.5 text-fg hover:brightness-[1.08]">All</button>
-                <button type="button" onClick={() => onChange(options.filter((o) => o.locked).map((o) => o.value))} className="focusable cursor-pointer rounded-sm border border-ghost bg-raise px-1.5 text-fg hover:brightness-[1.08]">None</button>
+                <button type="button" onClick={() => onChange(options.map((o) => o.value))} className="focusable cursor-pointer rounded-[5px] border border-line-strong bg-raise px-1.5 text-fg hover:bg-hover">All</button>
+                <button type="button" onClick={() => onChange(options.filter((o) => o.locked).map((o) => o.value))} className="focusable cursor-pointer rounded-[5px] border border-line-strong bg-raise px-1.5 text-fg hover:bg-hover">None</button>
                 <span className="grow" />
                 <span className="text-faint">{chosen.length} of {options.length}</span>
               </div>

@@ -11,7 +11,8 @@ import type { Permission } from "@/lib/permissions";
  * next model call. The backend proposed the text (the drift item's reason,
  * the guardian's guidance); it is still the person's to change, and nothing
  * is sent until it is there. Escape and the backdrop cancel; Cancel is
- * solid red, as every cancel is.
+ * secondary, as every cancel is. Drawn as the design system's Dialog
+ * (components/kit/Dialog.tsx).
  */
 export function TextDialog({
   title,
@@ -76,21 +77,21 @@ export function TextDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/70 p-4" onClick={busy ? undefined : onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--ar-scrim)] p-4" onClick={busy ? undefined : onClose}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby="af-text-dialog-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[480px] rounded-xl border border-line bg-surface elev-3 af-pop"
+        className={`w-full max-w-[480px] rounded-xl border bg-surface shadow-[var(--ar-shadow-dialog)] af-pop ${tone === "err" ? "border-err-line" : "border-line-strong"}`}
       >
-        <div className="flex flex-col gap-3 p-5 pb-4">
+        <div className="flex flex-col gap-3 px-[22px] pt-5">
           <div className="flex flex-col gap-1.5">
-            <h3 id="af-text-dialog-title" className="text-[16px] font-semibold tracking-tight">
+            <h3 id="af-text-dialog-title" className="text-[17px] leading-[1.3] font-semibold">
               {title}
             </h3>
-            <p className="text-[13px] leading-[1.55] text-dim">{what}</p>
+            <p className="text-[12.5px] leading-[1.5] text-faint">{what}</p>
           </div>
           <Field label={label} error={missing ? missingText : undefined} hint={missing ? undefined : hint}>
             <Textarea
@@ -104,11 +105,11 @@ export function TextDialog({
             />
           </Field>
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+        <div className="flex items-center justify-end gap-2 px-[22px] pt-[18px] pb-5">
+          <Button variant="solid" tone="neutral" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="solid" tone={tone} size="sm" permission={permission} onClick={fire} loading={busy}>
+          <Button variant="solid" tone={tone} permission={permission} onClick={fire} loading={busy}>
             {confirm}
           </Button>
         </div>

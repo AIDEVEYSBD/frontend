@@ -24,8 +24,9 @@ const Chevron = ({ open }: { open: boolean }) => (
   </svg>
 );
 
+/** The design system's menu (components/kit/kit.css .ar-menu): raised, a strong edge, the menu shadow. */
 const surface =
-  "absolute z-30 mt-1.5 min-w-full rounded-lg border border-line bg-surface p-1 elev-3 origin-top";
+  "absolute z-30 mt-1.5 min-w-full rounded-lg border border-line-strong bg-raise p-1 shadow-[var(--ar-shadow-menu)] origin-top";
 
 /* ═══════════════════ Multi-select filter ═══════════════════ */
 
@@ -52,7 +53,7 @@ export function FilterMenu({
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="focusable flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-field px-3 text-[13px] transition-colors duration-100 hover:bg-raise"
+        className="focusable flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-field px-3 text-[12.5px] transition-colors duration-100 hover:border-faint"
       >
         <span className="text-faint">{label}</span>
         <span className="text-fg">{selected.length ? `${selected.length} selected` : "Any"}</span>
@@ -62,7 +63,7 @@ export function FilterMenu({
       {open && (
         <div className={`${surface} w-[220px]`}>
           {options.map((o) => (
-            <div key={o} className="rounded-sm px-2 py-1.5 transition-colors hover:bg-raise">
+            <div key={o} className="rounded-[5px] px-2.5 py-[7px] transition-colors hover:bg-hover">
               <Checkbox label={o} checked={selected.includes(o)} onChange={() => toggle(o)} />
             </div>
           ))}
@@ -70,7 +71,7 @@ export function FilterMenu({
           <button
             type="button"
             onClick={() => setSelected([])}
-            className="focusable w-full cursor-pointer rounded-sm px-2 py-1.5 text-left text-[12.5px] text-faint transition-colors hover:bg-raise hover:text-fg"
+            className="focusable w-full cursor-pointer rounded-[5px] px-2.5 py-[7px] text-left text-[12.5px] text-faint transition-colors hover:bg-hover hover:text-fg"
           >
             Clear
           </button>
@@ -104,7 +105,7 @@ export function ActionMenu({
         aria-expanded={open}
         aria-label="Row actions"
         onClick={() => setOpen((v) => !v)}
-        className="focusable grid size-7 cursor-pointer place-items-center rounded-md text-faint transition-colors hover:bg-raise hover:text-fg"
+        className="focusable grid size-7 cursor-pointer place-items-center rounded-[5px] text-faint transition-colors hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
       >
         {trigger ?? (
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -125,7 +126,7 @@ export function ActionMenu({
               key={i.label}
               type="button"
               role="menuitem"
-              className="focusable flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-[13px] text-mist transition-colors hover:bg-raise hover:text-fg"
+              className="focusable flex w-full cursor-pointer items-center justify-between gap-3 rounded-[5px] px-2.5 py-[7px] text-left text-[12.5px] text-mist transition-colors hover:bg-hover hover:text-fg"
             >
               {i.label}
               {i.kbd && <Kbd>{i.kbd}</Kbd>}
@@ -137,7 +138,7 @@ export function ActionMenu({
               <button
                 type="button"
                 role="menuitem"
-                className="focusable w-full cursor-pointer rounded-sm px-2 py-1.5 text-left text-[13px] text-err transition-colors hover:bg-raise"
+                className="focusable w-full cursor-pointer rounded-[5px] px-2.5 py-[7px] text-left text-[12.5px] text-err transition-colors hover:bg-err-bg"
               >
                 {destructive}
               </button>

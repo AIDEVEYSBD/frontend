@@ -7,7 +7,9 @@ import { FieldContext, useField } from "./field-context";
 /* ═══════════════════ Field wrapper ═══════════════════
    A field is a label, a control, and one line of help or error. The label
    is bound to the control through context, so no caller has to thread ids
-   by hand, and the error line describes the control to assistive tech. */
+   by hand, and the error line describes the control to assistive tech.
+   Drawn as the design system's settings field (components/kit/formParts.tsx):
+   an upper-case label above, the hint below in the caption colour. */
 
 export function Field({
   label,
@@ -31,7 +33,7 @@ export function Field({
   return (
     <FieldContext.Provider value={{ id, describedBy: hasMsg ? msgId : undefined, invalid: !!error }}>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={id} className="text-[12.5px] font-medium text-mist">
+        <label htmlFor={id} className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">
           {label}
         </label>
         {children}
@@ -41,7 +43,7 @@ export function Field({
             {error}
           </span>
         ) : hint ? (
-          <span id={msgId} className="text-[11.5px] text-faint">
+          <span id={msgId} className="text-[11.5px] leading-[1.5] text-faint">
             {hint}
           </span>
         ) : null}
@@ -72,9 +74,9 @@ function ErrorGlyph({ size = 13 }: { size?: number }) {
 }
 
 const fieldBase =
-  "w-full rounded-md border bg-field px-3 text-[13px] text-fg transition-[border-color,box-shadow] duration-100 ease-[var(--ease-out)] placeholder:text-ghost focus:outline-none focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg/15 disabled:cursor-not-allowed disabled:bg-raise disabled:text-ghost";
+  "w-full rounded-md border bg-field px-3 text-[13px] text-fg transition-[border-color] duration-100 ease-[var(--ease-out)] placeholder:text-faint focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:text-faint disabled:opacity-70";
 
-const invalidRing = "border-err focus-visible:border-err focus-visible:ring-err/20";
+const invalidRing = "border-err focus:border-err";
 
 /* ═══════════════════ Text inputs ═══════════════════ */
 
@@ -129,14 +131,14 @@ export function Input({
   if (prefix) {
     return (
       <div
-        className={`flex h-9 items-center rounded-md border bg-field pl-3 transition-colors focus-within:border-fg focus-within:ring-2 focus-within:ring-fg/15 ${
-          bad ? "border-err focus-within:border-err focus-within:ring-err/20" : "border-line-strong"
-        } ${disabled ? "cursor-not-allowed bg-raise" : ""}`}
+        className={`flex h-9 items-center rounded-md border bg-field pl-3 transition-colors focus-within:border-accent ${
+          bad ? "border-err focus-within:border-err" : "border-line-strong"
+        } ${disabled ? "cursor-not-allowed opacity-70" : ""}`}
       >
         <span className="shrink-0 text-[13px] text-faint">{prefix}</span>
         <input
           {...shared}
-          className={`h-full w-full bg-transparent px-2 text-[13px] text-fg placeholder:text-ghost focus:outline-none disabled:cursor-not-allowed disabled:text-ghost ${mono ? "font-mono text-[12.5px]" : ""}`}
+          className={`h-full w-full bg-transparent px-2 text-[13px] text-fg placeholder:text-faint focus:outline-none disabled:cursor-not-allowed disabled:text-faint ${mono ? "font-mono text-[12.5px]" : ""}`}
         />
         {bad && (
           <span className="pr-2.5 text-err">
@@ -301,8 +303,8 @@ export function Checkbox({
         aria-label={label ? undefined : ariaLabel}
         disabled={disabled}
         onClick={flip}
-        className={`focusable relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-xs border transition-all max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] duration-100 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
-          on || mixed ? "border-ink bg-ink text-on-ink" : "border-line-strong bg-field"
+        className={`focusable relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm border transition-all max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] duration-100 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
+          on || mixed ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface"
         }`}
       >
         {mixed ? (
@@ -383,11 +385,11 @@ export function Radio({
               disabled={off}
               tabIndex={on || (!enabled.some((x) => x.value === current) && enabled[0]?.value === o.value) ? 0 : -1}
               onClick={() => pick(o.value)}
-              className={`focusable relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-full border transition-all max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] duration-100 disabled:cursor-not-allowed disabled:opacity-40 ${
-                on ? "border-ink" : "border-line-strong bg-field"
+              className={`focusable relative grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] transition-all max-sm:before:absolute max-sm:before:-inset-2 max-sm:before:content-[''] duration-100 disabled:cursor-not-allowed disabled:opacity-40 ${
+                on ? "border-accent" : "border-line-strong bg-surface"
               }`}
             >
-              {on && <span className="size-2 rounded-full bg-ink" />}
+              {on && <span className="size-1.5 rounded-full bg-accent" />}
             </button>
             <label htmlFor={id} className={`cursor-pointer text-[13px] ${off ? "text-ghost" : "text-mist"}`}>
               {o.label}
@@ -428,13 +430,13 @@ export function Switch({
         aria-label={label ?? "Toggle"}
         disabled={disabled}
         onClick={flip}
-        className={`focusable relative h-5 w-9 shrink-0 cursor-pointer rounded-sm border transition-colors max-sm:before:absolute max-sm:before:-inset-x-1 max-sm:before:-inset-y-1.5 max-sm:before:content-[''] duration-150 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
-          on ? "border-ink bg-ink" : "border-line-strong bg-raise"
+        className={`focusable relative h-[18px] w-8 shrink-0 cursor-pointer rounded-full transition-colors max-sm:before:absolute max-sm:before:-inset-x-1 max-sm:before:-inset-y-1.5 max-sm:before:content-[''] duration-150 ease-[var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${
+          on ? "bg-accent" : "bg-line-strong"
         }`}
       >
         <span
-          className={`absolute top-1/2 h-3.5 w-3 -translate-y-1/2 rounded-[2px] transition-[left] duration-150 ease-[var(--ease-out)] ${
-            on ? "left-[19px] bg-on-ink" : "left-[2px] bg-faint"
+          className={`absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full transition-[left] duration-150 ease-[var(--ease-out)] ${
+            on ? "left-4 bg-on-accent" : "left-[2px] bg-faint"
           }`}
         />
       </button>
@@ -456,7 +458,7 @@ export function Segmented({
   return (
     <div
       role="radiogroup"
-      className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px"
+      className="inline-flex items-stretch overflow-hidden rounded-md border border-line bg-surface"
     >
       {options.map((o) => (
         <button
@@ -465,10 +467,10 @@ export function Segmented({
           role="radio"
           aria-checked={value === o}
           onClick={() => setValue(o)}
-          className={`focusable cursor-pointer rounded-sm px-2.5 py-1 text-[12.5px] transition-colors duration-100 max-sm:min-h-8 ${
+          className={`focusable h-8 cursor-pointer border-line px-[11px] text-[11.5px] font-medium transition-colors duration-100 not-last:border-r ${
             value === o
-              ? "bg-surface font-medium text-fg shadow-[var(--shadow-1)]"
-              : "text-faint hover:text-dim"
+              ? "bg-hover text-fg"
+              : "text-faint hover:text-fg"
           }`}
         >
           {o}
@@ -504,7 +506,7 @@ export function Tabs({
             className={`focusable relative -mb-px cursor-pointer pb-2.5 text-[13px] transition-colors duration-100 ${
               active === t
                 ? "font-medium text-fg"
-                : "text-faint hover:text-dim"
+                : "text-mist hover:text-fg"
             }`}
           >
             {t}

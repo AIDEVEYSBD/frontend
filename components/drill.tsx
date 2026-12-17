@@ -278,7 +278,7 @@ function Layer({
       >
         <div
           aria-hidden
-          className={`absolute inset-0 backdrop-blur-[2px] ${depth > 0 ? "bg-canvas/40" : "bg-canvas/70"}`}
+          className={`absolute inset-0 ${depth > 0 ? "bg-[var(--ar-scrim-info)]" : "bg-[var(--ar-scrim)]"}`}
           style={{ animation: "af-fade-in 160ms var(--ease-out) both" }}
           onPointerDown={(e) => {
             downOnBackdrop.current = e.target === e.currentTarget;
@@ -332,34 +332,31 @@ export function DrillModal({ title, subtitle, href, onClose, size = "xl", count,
     <Layer
       onClose={onClose}
       labelledBy={titleId}
-      panelClassName={`flex max-h-[calc(100dvh-1rem)] sm:max-h-[min(88dvh,980px)] ${WIDTH[size]} flex-col overflow-hidden rounded-xl border border-line-strong bg-surface elev-3`}
+      panelClassName={`flex max-h-[calc(100dvh-1rem)] sm:max-h-[min(88dvh,980px)] ${WIDTH[size]} flex-col overflow-hidden rounded-xl border border-line-strong bg-surface shadow-[var(--ar-shadow-dialog)]`}
     >
-      {/* The same shell as a record's modal (RecordModal's card): the title and a quiet line on the left, a solid red
-          Close at the top right, and a footer row with the solid Go to page. The modal's own controls (a filter, a
-          count, a button) sit under the title, above what they act on. */}
-      <header
-        className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3"
-        style={{ background: "color-mix(in srgb, var(--t-raise) 55%, var(--t-surface))" }}
-      >
+      {/* The design system's Dialog (components/kit/Dialog.tsx) as a record's modal draws it: the title and a quiet
+          line on the left, Close (secondary) at the top right, and a footer row with Go to page (primary). The modal's
+          own controls (a filter, a count, a button) sit under the title, above what they act on. */}
+      <header className="flex shrink-0 items-start gap-3 border-b border-line px-[22px] pt-5 pb-4">
         <span className="flex min-w-0 grow flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2">
-            <h2 id={titleId} className="min-w-0 text-[15px] leading-snug font-semibold tracking-[-0.01em] break-words text-fg">
+            <h2 id={titleId} className="min-w-0 text-[17px] leading-[1.3] font-semibold break-words text-fg">
               {title}
             </h2>
             {count !== undefined && (
-              <span className="tnum shrink-0 rounded-full border border-line bg-surface px-1.5 py-px text-[11px] leading-none text-dim">{count.toLocaleString("en-GB")}</span>
+              <span className="tnum shrink-0 rounded-full border border-line bg-raise px-1.5 py-px text-[10.5px] leading-none font-semibold text-mist">{count.toLocaleString("en-GB")}</span>
             )}
           </span>
-          {subtitle && <span className="max-w-[100ch] text-[12px] leading-[1.5] text-faint">{subtitle}</span>}
+          {subtitle && <span className="mt-1 max-w-[100ch] text-[12.5px] leading-[1.5] text-faint">{subtitle}</span>}
           {actions && <span className="mt-1.5 flex max-w-full min-w-0 flex-wrap items-center gap-2 empty:hidden">{actions}</span>}
         </span>
-        <Button size="sm" variant="solid" tone="err" onClick={onClose} className="shrink-0">
+        <Button size="sm" variant="solid" tone="neutral" onClick={onClose} className="shrink-0">
           Close
         </Button>
       </header>
       <div className="min-h-0 grow overflow-y-auto overscroll-contain">{children}</div>
       {href && (
-        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-canvas px-4 py-2.5">
+        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-[22px] py-3">
           <Button size="sm" variant="solid" tone="ink" href={href}>
             <span className="inline-flex items-center gap-1.5">
               Go to page
@@ -563,7 +560,7 @@ export function TakeLinkClicks({ take, children }: { take: (href: string) => boo
   );
 }
 
-/** A solid button that is a link (its href opens in a new tab) and, on a plain click, opens `modal` over the page instead. */
+/** A button that is a link (its href opens in a new tab) and, on a plain click, opens `modal` over the page instead. */
 export function DrillButton({
   href,
   modal,
@@ -603,7 +600,7 @@ export function DrillButton({
 
 /**
  * A question before an action that cannot be taken back, over where it was
- * asked: Cancel, or the action (both solid red). One asked from inside another
+ * asked: Cancel (secondary), or the action (danger). One asked from inside another
  * modal stacks above it, and its Escape and outside click close only the question.
  */
 export function ConfirmModal({
@@ -627,10 +624,10 @@ export function ConfirmModal({
 }) {
   return (
     <DrillModal title={title} size="md" onClose={() => !loading && onClose()}>
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3 px-[22px] py-4">
         {children}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={loading} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={loading} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="err" permission={permission} loading={loading} onClick={onGo}>
@@ -722,25 +719,25 @@ export function DrillTable<T>({
 }) {
   const stacked = stack === false ? "" : DRILL_STACK[stack === true ? "sm" : stack];
   return (
-    <table className={`w-full border-collapse text-[11.5px] ${stacked} ${stickyFirst ? "af-sticky-first" : ""}`}>
+    <table className={`w-full border-collapse text-[12px] ${stacked} ${stickyFirst ? "af-sticky-first" : ""}`}>
       <thead className="sticky top-0 z-10 bg-surface">
-        <tr className="border-b border-line text-left text-[10.5px] text-faint">
+        <tr className="border-b border-line text-left text-[11px] text-mist">
           {columns.map((c, i) => (
-            <th key={i} className={`px-4 py-2 font-medium whitespace-nowrap ${c.right ? "text-right" : ""}`}>{c.label}</th>
+            <th key={i} className={`px-4 py-[9px] font-medium whitespace-nowrap ${c.right ? "text-right" : ""}`}>{c.label}</th>
           ))}
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={keyOf(r)} onClick={onRow ? () => onRow(r) : undefined} className={`border-b border-line last:border-0 ${onRow ? "cursor-pointer hover:bg-raise/40" : ""}`}>
+          <tr key={keyOf(r)} onClick={onRow ? () => onRow(r) : undefined} className={`border-b border-raise last:border-0 ${onRow ? "cursor-pointer hover:bg-raise" : ""}`}>
             {columns.map((c, i) => (
-              <td key={i} data-label={c.label} className={`px-4 py-2 align-top ${c.right ? "tnum text-right" : ""} ${c.className ?? ""}`}>{c.cell(r)}</td>
+              <td key={i} data-label={c.label} className={`px-4 py-[9px] align-top ${c.right ? "tnum text-right" : ""} ${c.className ?? ""}`}>{c.cell(r)}</td>
             ))}
           </tr>
         ))}
         {rows.length === 0 && (
           <tr>
-            <td colSpan={columns.length} className="px-4 py-4 text-center text-[11.5px] text-faint">{empty}</td>
+            <td colSpan={columns.length} className="px-4 py-4 text-center text-[12px] text-faint">{empty}</td>
           </tr>
         )}
       </tbody>

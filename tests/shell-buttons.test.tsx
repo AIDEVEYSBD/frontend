@@ -72,7 +72,9 @@ describe("the neutral tone on white, and solid by default (W-shell-40)", () => {
   });
 });
 
-/* ── Every raw <button> in shell-owned files is solid, or a listed pattern with its reason (W-shell-41, W-shell-64) ── */
+/* ── Every raw <button> in shell-owned files is solid, or a listed pattern with its reason (W-shell-41, W-shell-64) ──
+   The console now follows the design system (components/kit), whose secondary, ghost and menu-row looks are not solid
+   fills; those are the "kit" pattern below. */
 
 const SHELL_FILES = [
   "components/application-dashboard.tsx", "components/ask-page.tsx", "components/ask.tsx", "components/assistant-cards.tsx",
@@ -91,8 +93,10 @@ const SHELL_FILES = [
  * - disclosure: a row that folds or unfolds its own section (aria-expanded): the section's heading.
  * - list-row: a row of a list that selects it or opens its drill-down modal (aria-current, or opening a modal):
  *   COMMON's drill-down rule; the row is the record, not an action.
+ * - kit: a look from the design system (components/kit/kit.css) that is not a fill: the shared Button off with a reason
+ *   (`offLook`, components/ui.tsx), and a ghost button or menu row, transparent with the hover fill (`hover:bg-hover`).
  */
-type Kind = "solid" | "control" | "text-link" | "disclosure" | "list-row";
+type Kind = "solid" | "control" | "text-link" | "disclosure" | "list-row" | "kit";
 
 function openingTags(source: string): { line: number; tag: string }[] {
   const out: { line: number; tag: string }[] = [];
@@ -118,6 +122,7 @@ function kindOf(tag: string): Kind | null {
   if (/[\s"`]underline[\s"`]/.test(tag)) return "text-link";
   if (/aria-expanded=/.test(tag)) return "disclosure";
   if (/aria-current=|setDrill\(|modal\.open\(|onSelect\?\.\(|open\(c\)|pick\(/.test(tag)) return "list-row";
+  if (/className=\{offLook\}|[\s"`]hover:bg-hover[\s"`]/.test(tag)) return "kit";
   return null;
 }
 

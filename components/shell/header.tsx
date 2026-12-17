@@ -11,7 +11,7 @@ export function ShellPageHeader({ title, meta, actions, children, srOnly }: { ti
     // srOnly: a full-height page (the assistant) whose own toolbar names it visibly; the heading is still this one.
     <header className={srOnly ? "sr-only" : "flex flex-col gap-1.5"} data-page-header="">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="min-w-0 text-[20px] leading-tight font-semibold tracking-[-0.02em] break-words text-fg sm:text-[22px]">{title}</h1>
+        <h1 className="min-w-0 text-[22px] leading-tight font-semibold tracking-[-0.02em] break-words text-fg sm:text-[26px]">{title}</h1>
         {meta}
         {actions && (
           <>
@@ -20,7 +20,7 @@ export function ShellPageHeader({ title, meta, actions, children, srOnly }: { ti
           </>
         )}
       </div>
-      {children && <p className="max-w-[92ch] text-[12.5px] leading-[1.5] text-dim">{children}</p>}
+      {children && <p className="max-w-[92ch] text-[13px] leading-[1.5] text-faint">{children}</p>}
     </header>
   );
 }
