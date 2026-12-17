@@ -363,7 +363,7 @@ export function WorkloadAcceptance({ profile }: { profile: WorkloadProfile }) {
   const id = profile.id;
   const { answer, reload } = useDoor<AcceptanceList>("acceptance");
   const record = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? (answer.data.use_cases.find((u) => u && u.use_case === id) ?? null) : null;
-  const href = `/acceptance#${encodeURIComponent(id)}`;
+  const href = `/workloads?open=${encodeURIComponent(id)}&rec=approvals`;
 
   const criteria = record && Array.isArray(record.criteria) ? record.criteria : [];
   const issues = record && Array.isArray(record.issues) ? record.issues : [];
@@ -386,7 +386,7 @@ export function WorkloadAcceptance({ profile }: { profile: WorkloadProfile }) {
               {status.label}
             </Status>
           )}
-          <Button size="sm" variant="solid" tone="neutral" href={record ? href : "/acceptance"}>
+          <Button size="sm" variant="solid" tone="neutral" href={record ? href : "/workloads?tab=acceptance"}>
             Open Acceptance
           </Button>
         </span>

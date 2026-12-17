@@ -99,8 +99,9 @@ describe("inbox kind sso_app, a sign-in app change (W3-approvals-ui-A-50)", () =
     const [saml] = await read();
     expect(kindLabel(saml.kind)).toBe("Sign-in app change");
     expect(saml.title).toBe("SAML service provider for 'claims-portal': https://claims.example.test/saml");
-    expect(pageHref(saml)).toBe("/access");
-    expect(existsSync("app/access/page.tsx")).toBe(true);
+    // Single sign-on, where each app's sign-in is kept.
+    expect(pageHref(saml)).toBe("/access/sign-in");
+    expect(existsSync("app/access/sign-in/page.tsx")).toBe(true);
   });
 
   it("draws its inbox row as a sign-in app change, naming the app, with Answer", async () => {

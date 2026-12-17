@@ -78,7 +78,7 @@ function ChatBody() {
           title="No chatbot is registered on this deployment"
           detail="Register one on the Applications page."
           action={
-            <Button size="sm" variant="solid" tone="ink" href="/applications">
+            <Button size="sm" variant="solid" tone="ink" href="/workloads?tab=chatbot">
               Open Applications
             </Button>
           }

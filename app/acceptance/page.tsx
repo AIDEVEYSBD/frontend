@@ -1,10 +1,7 @@
-import { AcceptanceView } from "@/components/acceptance";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Acceptance — Saros",
-  description: "The acceptance record of each use case: criteria and results, outstanding issues and sign-offs by role.",
-};
-
-export default function AcceptancePage() {
-  return <AcceptanceView />;
+/** Acceptance is a status and a filter on Apps and agents (Waiting for acceptance); each record's Approvals and acceptance tab holds it. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/workloads?tab=acceptance", await searchParams));
 }

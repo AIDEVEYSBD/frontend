@@ -8,7 +8,7 @@ import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { VertexDetected, useVertex } from "./vertex-detected";
 import { ModelConnections } from "./model-connections";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Mono, Status, TableScroll, Tag } from "./ui";
 import { usePageFacts } from "./assistant";
 import { GroupHeader } from "./page-tabs";
@@ -351,6 +351,11 @@ function ConfigurationTabs() {
   /** With no `?tab=`, the tab the panel after `#` names, read in the browser; null until then (no tab is mounted). */
   const [fromHash, setFromHash] = useState<TabId | null>(null);
   const tab: TabId | null = named ?? fromHash;
+  // Attached agents are on Apps and agents now (each one's record holds its policy, approval, block and detach).
+  const router = useRouter();
+  useEffect(() => {
+    if (tab === "connections") router.replace("/workloads?tab=agent");
+  }, [tab, router]);
   const [data, setData] = useState<Data | null>(null);
   /** Why the configuration record was not read, when it was not: shown with its status and address. */
   const [failed, setFailed] = useState("");

@@ -27,7 +27,7 @@ describe("the navigation map", () => {
 
   it("resolves a path, a path beneath it, and the longest match", () => {
     expect(label("/runs")).toBe("Runs and activity › Runs");
-    expect(label("/applications/app-1")).toBe("Workloads › Applications");
+    expect(label("/workloads/app-1")).toBe("Workloads › Apps and agents");
     expect(label("/observability/controls")).toBe("Security › In force");
     expect(label("/observability/health")).toBe("Runs and activity › Platform health");
     expect(label("/approvals")).toBe("Approvals › Approvals");
@@ -49,12 +49,13 @@ describe("the navigation map", () => {
     expect(label("/configuration")).toBe("Models and cost › Models");
     expect(label("/configuration", "tab=models")).toBe("Models and cost › Models");
     expect(label("/configuration", "tab=tools")).toBe("Tools › Tool servers");
-    expect(label("/configuration", "tab=connections")).toBe("Workloads › Attached agents");
+    // Attached agents are on Apps and agents; the Configuration tab forwards there and is in no area.
+    expect(label("/configuration", "tab=connections")).toBe("none");
     // API keys and stored credentials moved to Agents and API keys; the tab that keeps ingress and gates sits under Settings.
     expect(label("/configuration", "tab=access")).toBe("Settings › Settings");
     expect(label("/configuration", "tab=deployment")).toBe("Settings › Settings");
     expect(label("/configuration", "tab=sources")).toBe("Tools › Sources and peers");
-    expect(label("/configuration", "", "#agents")).toBe("Workloads › Attached agents");
+    expect(label("/configuration", "", "#agents")).toBe("none");
     expect(label("/configuration", "", "#peers")).toBe("Tools › Sources and peers");
     expect(label("/configuration", "", "#peer-abc")).toBe("Tools › Sources and peers");
     expect(label("/configuration", "", "#egress")).toBe("Tools › Sources and peers");

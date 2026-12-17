@@ -35,7 +35,7 @@ export const PAGE_GROUPS = {
   agents: {
     title: "Agents",
     tabs: [
-      { id: "applications", label: "Applications", href: "/applications" },
+      { id: "applications", label: "Apps and agents", href: "/workloads" },
     ],
   },
   /** One agent's pages. The header takes the agent's name as its title and the agent's id as its subject. */
@@ -51,7 +51,7 @@ export const PAGE_GROUPS = {
     tabs: [
       { id: "evals", label: "Evaluations", href: "/evals" },
       { id: "drift", label: "Drift", href: "/drift" },
-      { id: "acceptance", label: "Acceptance", href: "/acceptance" },
+      { id: "acceptance", label: "Acceptance", href: "/workloads?tab=acceptance" },
     ],
   },
   data: {
@@ -77,7 +77,7 @@ export const PAGE_GROUPS = {
       { id: "providers", label: "Providers", href: "/configuration?tab=providers" },
       { id: "models", label: "Models", href: "/configuration?tab=models" },
       { id: "tools", label: "Tools", href: "/configuration?tab=tools" },
-      { id: "connections", label: "Attached agents", href: "/configuration?tab=connections" },
+      { id: "connections", label: "Attached agents", href: "/workloads?tab=agent" },
       { id: "sources", label: "Sources and peers", href: "/configuration?tab=sources" },
       { id: "access", label: "Access", href: "/configuration?tab=access" },
       { id: "deployment", label: "Deployment", href: "/configuration?tab=deployment" },

@@ -100,10 +100,10 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
 describe("the breadcrumb on first paint (W-shell-33)", () => {
   it("a ?tab= page is placed by its query in the first render", () => {
     who.now = { session: person(["view", "configure", "approve"]), loaded: true, failure: null };
-    const html = draw("/configuration", "tab=connections");
+    const html = draw("/configuration", "tab=sources");
     const crumb = html.slice(html.indexOf('aria-label="Breadcrumb"'), html.indexOf("</nav>", html.indexOf('aria-label="Breadcrumb"')));
-    expect(crumb).toContain("Workloads");
-    expect(crumb).toContain("Attached agents");
+    expect(crumb).toContain("Tools");
+    expect(crumb).toContain("Sources and peers");
     expect(crumb).not.toContain("Models");
   });
 

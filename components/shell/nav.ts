@@ -54,14 +54,11 @@ export const AREAS: Area[] = [
     label: "Workloads",
     icon: "target",
     pages: [
-      // Everything onboarded: agents, chatbots and sign-in apps; Onboard opens its wizard here (the retired /onboarding lands on it).
+      // Everything onboarded, once each (chatbots, agents, workloads, sign-in apps): the applications register, the
+      // attached agents and acceptance are parts of each one's record here. Onboard opens its wizard on this page.
       { id: "workloads", label: "Apps and agents", href: "/workloads" },
-      { id: "applications", label: "Applications", href: "/applications" },
-      // The Configuration tab that holds the attached-agent register, on its own.
-      { id: "attached", label: "Attached agents", href: "/configuration?tab=connections" },
-      // Talking to a registered chatbot (starting a turn needs `run`; the page says so) or to a security workload.
+      // Using a chatbot, not managing it (starting a turn needs `run`; the page says so). A chatbot's record has Try it.
       { id: "chat", label: "Chat", href: "/chat" },
-      { id: "acceptance", label: "Acceptance", href: "/acceptance" },
     ],
   },
   {
@@ -216,6 +213,10 @@ export const REDIRECTS: { path: string; to: string }[] = [
   { path: "/ledger", to: "/evidence?tab=record" },
   { path: "/access/me", to: "/overview?me=access" },
   { path: "/onboarding", to: "/workloads?onboard=1" },
+  // Step 2: Apps and agents is one page; the applications register, an application's dashboard and acceptance are parts of it.
+  { path: "/applications", to: "/workloads" },
+  { path: "/applications/[id]", to: "/workloads" },
+  { path: "/acceptance", to: "/workloads?tab=acceptance" },
 ];
 
 /**
@@ -236,7 +237,7 @@ const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [{ prefi
 export const FRAMELESS: string[] = ["/login", "/no-access", "/answer/[token]"];
 
 /** Detail routes beneath a tab, reached by a drill-down's "Go to page", never a tab of their own. */
-export const DETAILS: string[] = ["/applications/[id]", "/workloads/[id]", "/onboarding/[kind]/[id]"];
+export const DETAILS: string[] = ["/workloads/[id]", "/onboarding/[kind]/[id]"];
 
 /**
  * The Configuration page picks its tab from the address after `#` when no `?tab=` is given (the retired /settings

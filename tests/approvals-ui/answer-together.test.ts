@@ -108,7 +108,7 @@ describe("the new kinds and targets", () => {
     expect(t).toContain("actions iam, view");
     expect(t).toContain("scope business_unit:motion");
     expect(t).not.toContain("[object Object]");
-    expect(pageHref(g)).toBe("/access/grants");
+    expect(pageHref(g)).toBe("/access/users");
   });
 
   it("a routing notice shows rule, reason and call metadata, no content field, and says approving does not replay the call", () => {

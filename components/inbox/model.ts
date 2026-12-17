@@ -457,10 +457,10 @@ export function pageHref(i: Pick<InboxItem, "kind" | "id" | "detail" | "subject"
     case "routing":
       return workload;
     case "grant":
-      return "/access/grants";
+      return "/access/users";
     case "sso_app":
       // Access, where the sign-in apps are kept (access-ui's own apps page is not in this tree yet).
-      return "/access";
+      return "/access/sign-in";
     case "dataset":
       return "/datasets";
     default:

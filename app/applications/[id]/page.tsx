@@ -1,11 +1,8 @@
-import { ApplicationDashboard } from "@/components/application-dashboard";
+import { redirect } from "next/navigation";
+import { applicationTarget } from "@/components/apps/rows";
 
-export const metadata = {
-  title: "Application — Saros",
-  description: "Volume, cost, latency, refusals, screened hits and the model mix of one governed application, with every conversation replayable.",
-};
-
-export default async function ApplicationPage({ params }: { params: Promise<{ id: string }> }) {
+/** An application's dashboard is the Overview of its record on Apps and agents, opened in place. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <ApplicationDashboard id={id} />;
+  redirect(applicationTarget(decodeURIComponent(id)));
 }

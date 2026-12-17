@@ -395,7 +395,7 @@ export function AcceptanceRecordModal({ useCase, name, onClose }: { useCase: str
   const { session } = useSession();
   const record = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? (answer.data.use_cases.find((r) => r.use_case === useCase) ?? null) : null;
   return (
-    <DrillModal title={name || workloadName(useCase)} subtitle={`acceptance record · ${useCase}`} href={`/acceptance#${encodeURIComponent(useCase)}`} size="xl" onClose={onClose}>
+    <DrillModal title={name || workloadName(useCase)} subtitle={`acceptance record · ${useCase}`} href={`/workloads?open=${encodeURIComponent(useCase)}&rec=approvals`} size="xl" onClose={onClose}>
       <div className="p-4">
         {answer === null && <p className="text-[12px] text-faint">Reading the acceptance record…</p>}
         {answer?.state === "error" && <Banner tone="err" title="Could not read the acceptance records">{answer.message}</Banner>}

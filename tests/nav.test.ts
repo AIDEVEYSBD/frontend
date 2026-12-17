@@ -62,7 +62,8 @@ describe("every page has one place (W-shell-12, W-shell-15)", () => {
 
   it("a detail route sits beneath an area tab, and its breadcrumb is that tab", () => {
     expect(label("/workloads/sast")).toBe("Workloads › Apps and agents");
-    expect(label("/applications/app-1")).toBe("Workloads › Applications");
+    // An application's old address is a redirect to its record on Apps and agents.
+    expect(REDIRECTS.find((r) => r.path === "/applications/[id]")?.to).toBe("/workloads");
     // The onboarding status page sits under Apps and agents: /onboarding itself is a redirect to the Onboard wizard there.
     expect(label("/onboarding/agent/a-1")).toBe("Workloads › Apps and agents");
   });

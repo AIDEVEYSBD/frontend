@@ -23,7 +23,7 @@ const CASES: [Kind, string, Record<string, unknown>][] = [
   ["approval_request", "/workloads/claims-bot", {}],
   ["workload_budget_hold", "/workloads/claims-bot", {}],
   ["routing", "/workloads/claims-bot", {}],
-  ["grant", "/access/grants", {}],
+  ["grant", "/access/users", {}],
   ["dataset", "/datasets", {}],
 ];
 

@@ -148,7 +148,7 @@ const AREAS: Area[] = [
       { href: "/workloads", label: "Workloads", what: "Configure security workloads and access their findings and reports." },
       { href: "/chat", label: "Chat", what: "Talk to a registered chatbot or ask a security workload in plain words." },
       { href: "/evals", label: "Evaluations", what: "Run benchmark cases against an agent version before release." },
-      { href: "/acceptance", label: "Acceptance", what: "Review acceptance criteria, results and accountable sign-off." },
+      { href: "/workloads?tab=acceptance", label: "Acceptance", what: "Review acceptance criteria, results and accountable sign-off." },
     ],
   },
   {
