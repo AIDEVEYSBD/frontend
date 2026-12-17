@@ -1,7 +1,7 @@
-import { AppsView } from "@/components/access/apps";
+import { RolesPage } from "@/components/access/roles-page";
 
-export const metadata = { title: "Apps and roles — Saros" };
+export const metadata = { title: "Roles and permissions — Saros" };
 
 export default function Page() {
-  return <AppsView />;
+  return <RolesPage />;
 }
