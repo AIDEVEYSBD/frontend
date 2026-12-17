@@ -61,11 +61,11 @@ describe("every page has one place (W-shell-12, W-shell-15)", () => {
   });
 
   it("a detail route sits beneath an area tab, and its breadcrumb is that tab", () => {
-    expect(label("/workloads/sast")).toBe("Workloads › Apps and agents");
+    expect(label("/workloads/sast")).toBe("Apps and agents › Apps and agents");
     // An application's old address is a redirect to its record on Apps and agents.
     expect(REDIRECTS.find((r) => r.path === "/applications/[id]")?.to).toBe("/workloads");
     // The onboarding status page sits under Apps and agents: /onboarding itself is a redirect to the Onboard wizard there.
-    expect(label("/onboarding/agent/a-1")).toBe("Workloads › Apps and agents");
+    expect(label("/onboarding/agent/a-1")).toBe("Apps and agents › Apps and agents");
   });
 
   it("each redirect's page calls redirect()", () => {
@@ -128,7 +128,7 @@ describe("the new pages' lines (W-shell-12, W-shell-13)", () => {
 describe("Dashboards and Chat are in the navigation (W-shell-14)", () => {
   it("each inside an area, open to anyone holding view (chat's own page asks for run before a turn)", () => {
     expect(label("/dashboards")).toBe("Overview › Dashboards");
-    expect(label("/chat")).toBe("Workloads › Chat");
+    expect(label("/chat")).toBe("Apps and agents › Chat");
     for (const p of ["/dashboards", "/chat"]) {
       const page = AREAS.flatMap((a) => a.pages).find((x) => x.href === p)!;
       expect(page.needs).toBeUndefined();

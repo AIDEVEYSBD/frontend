@@ -27,7 +27,7 @@ describe("the navigation map", () => {
 
   it("resolves a path, a path beneath it, and the longest match", () => {
     expect(label("/runs")).toBe("Runs and activity › Runs");
-    expect(label("/workloads/app-1")).toBe("Workloads › Apps and agents");
+    expect(label("/workloads/app-1")).toBe("Apps and agents › Apps and agents");
     expect(label("/observability/controls")).toBe("Security › In force");
     expect(label("/observability/health")).toBe("Runs and activity › Platform health");
     expect(label("/approvals")).toBe("Approvals › Approvals");

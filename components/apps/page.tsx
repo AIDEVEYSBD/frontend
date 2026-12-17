@@ -114,7 +114,7 @@ function Body() {
       ))}
       <Card>
         <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
-        {error && <p className="px-4 py-3 text-[12.5px] text-err">The register could not be read: {error}</p>}
+        {error && <p className="px-4 py-3 text-[12.5px] text-err">Registrations, approvals and keys could not be read ({error}); below is what the other parts hold.</p>}
         {!rows && !error && <p className="px-4 py-3 text-[12.5px] text-faint">Reading what is onboarded…</p>}
         {rows && !shown.length && <p className="px-4 py-3 text-[12.5px] text-faint">{rows.length ? "Nothing matches." : "Nothing is onboarded yet. Onboard starts here."}</p>}
         {shown.map((r) => (

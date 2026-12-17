@@ -84,3 +84,20 @@ describe("Roles and permissions", () => {
     expect([...descendants("a", [v("a", null), v("b", "a"), v("c", "b"), v("d", null)])].sort()).toEqual(["b", "c"]);
   });
 });
+
+describe("the person's directory facts", () => {
+  it("say the directory's attributes in plain words, with no ids", async () => {
+    const { directoryAttributes } = await import("@/components/access/people-logic");
+    expect(directoryAttributes({ department: "Claims", job_title: "Analyst", manager_oid: "0000-1111", nested: { a: 1 }, empty: "" })).toEqual(["Department: Claims", "Job title: Analyst"]);
+    expect(directoryAttributes(null)).toEqual([]);
+  });
+});
+
+describe("Apps and agents without the register", () => {
+  it("still lists what the other parts hold, each saying its registration was not read", async () => {
+    const { joinRows, halfLine } = await import("@/components/apps/rows");
+    const rows = joinRows({ rows: null }, { rows: [{ id: "bot", name: "Bot", class: "chatbot", source: "application", owner: "o", removed_at: null } as never] }, { rows: [] }, { rows: null }, null);
+    expect(rows.map((r) => r.id)).toEqual(["bot"]);
+    expect(halfLine(rows[0])).toBe("Its registration could not be read.");
+  });
+});

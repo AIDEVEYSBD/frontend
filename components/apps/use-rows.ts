@@ -40,6 +40,7 @@ export function useAppRows(): AppRows {
     ]).then(([r, a, t, z, acc]) => {
       if (!live) return;
       if (!r.ok && isAbort(r.e)) return;
+      if ([a, t].some((x) => !x.ok && isAbort(x.e))) return;
       const partial: string[] = [];
       const reg: Half<RegisterRow> = r.ok ? { rows: registerOf(r.v), scoped: r.v?.scoped === true } : { rows: null };
       const apps: Half<Application> = a.ok ? { rows: a.v.rows } : { rows: null };
@@ -49,7 +50,8 @@ export function useAppRows(): AppRows {
       // The access service's apps need the identity permission; without it the sign-in apps are not listed (not an error to show).
       const authz: Half<App> = z.ok && z.v.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
       const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
-      setGot({ rows: r.ok ? joinRows(reg, apps, attached, authz, acceptance) : null, error: r.ok ? "" : msg(r.e), partial });
+      // Without the register the other parts are still listed: each row then says its registration was not read.
+      setGot({ rows: joinRows(reg, apps, attached, authz, acceptance), error: r.ok ? "" : msg(r.e), partial });
     });
     return () => {
       live = false;

@@ -51,7 +51,7 @@ export const AREAS: Area[] = [
   },
   {
     id: "workloads",
-    label: "Workloads",
+    label: "Apps and agents",
     icon: "target",
     pages: [
       // Everything onboarded, once each (chatbots, agents, workloads, sign-in apps): the applications register, the
