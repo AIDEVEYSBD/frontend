@@ -2,20 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { DrillModal, ConfirmModal } from "../drill";
-import { Button, Chip, TextField } from "../kit/primitives";
+import { Button, ButtonLink, Chip, TextField } from "../kit/primitives";
 import { KebabMenu } from "../kit/Menu";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
-import { changeGrant, changeUser, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read } from "@/lib/api/access-ui";
+import { changeGrant, changeUser, readUserById, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read, type User } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
 import { setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import type { Session, SessionList } from "@/lib/api/pending";
-import { day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
-import { type AccessRow, accessText, appliesTo, breakGlassLine, lastSeenText, sentLine } from "./people-logic";
+import { APPROVALS_HREF, day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
+import { type AccessRow, accessText, appliesTo, breakGlassLine, directoryAttributes, lastSeenText, sentLine } from "./people-logic";
 import { WhereAccess, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 
@@ -24,7 +24,7 @@ import { useApprovers } from "./use-approvers";
  * live sessions, and every change to them as a button: Give access, Change and Remove on each piece of access, Sign out
  * everywhere and Let back in, the team picker.
  */
-export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
+export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; /** Directory groups' names, where a group holds access (its id otherwise is never shown). */ groupNames?: Record<string, string>; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
   const { session, can } = useSession();
   const may = can("iam");
   const [act, setAct] = useState<{ kind: "ends" | "where" | "review" | "remove"; grant: Grant } | { kind: "team" } | { kind: "out" } | { kind: "link" } | null>(null);
@@ -50,18 +50,11 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
     onChanged(text);
   };
   const u = row.user;
-  const patchUser = async (body: Parameters<typeof changeUser>[1], did: string) => {
-    if (!u) return;
-    setBusy(true);
-    setProblem("");
-    const r = await changeUser(u.id, body);
-    setBusy(false);
-    if (r.state === "ok") onChanged(did);
-    else setProblem(sentenceOf(r));
-  };
+  /** A change to the person's own record (review flag, account state), asked in a small dialog with the optional ticket. */
+  const [userChange, setUserChange] = useState<{ title: string; line: string; body: Parameters<typeof changeUser>[1]; did: string } | null>(null);
   const more = [
-    ...(u?.reviewFlag ? [{ label: "Mark their move as reviewed", onSelect: () => void patchUser({ review_flag: false }, `${row.name}'s move is marked as reviewed.`) }] : []),
-    ...(u?.state === "disabled" ? [{ label: "Enable their account", onSelect: () => void patchUser({ state: "active" }, `${row.name}'s account is enabled.`) }] : []),
+    ...(u?.reviewFlag ? [{ label: "Mark their move as reviewed", onSelect: () => setUserChange({ title: `Mark ${row.name}'s move as reviewed?`, line: "Their access was checked after they moved or left in the directory.", body: { review_flag: false }, did: `${row.name}'s move is marked as reviewed.` }) }] : []),
+    ...(u?.state === "disabled" ? [{ label: "Enable their account", onSelect: () => setUserChange({ title: `Enable ${row.name}'s account?`, line: "Their requests are answered again, by the access they hold.", body: { state: "active" }, did: `${row.name}'s account is enabled.` }) }] : []),
     ...(u && !u.entraOid && session?.via === "oidc" ? [{ label: "Link to their Entra account", onSelect: () => setAct({ kind: "link" }) }] : []),
   ];
   return (
@@ -111,6 +104,7 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
           />
         )}
         {row.kind === "user" && !sub && <p className="text-[12px] text-faint">Team and sessions show once they first sign in.</p>}
+        {row.user && <DirectoryFacts user={row.user} groupNames={groupNames} />}
         <section className="flex flex-col gap-2">
           <h3 className="m-0 text-[13px] font-semibold">Access</h3>
           {!row.grants.length && <p className="text-[12.5px] text-faint">{row.kind === "group" ? "This group holds no access." : "No access yet. Give access to let them in."}</p>}
@@ -126,6 +120,11 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
               </span>
               {breakGlassLine(g) && <Chip tone="warn" title={breakGlassLine(g)}>Break-glass</Chip>}
               {g.state === "pending" && <Chip tone="warn">Waiting for approval</Chip>}
+              {g.state === "pending" && (
+                <ButtonLink href={APPROVALS_HREF} variant="ghost" h={32}>
+                  Open in Approvals
+                </ButtonLink>
+              )}
               {isEnvSeedGrant(g.ticket) && <Chip title={seedLine(g.ticket)}>set by the deployment</Chip>}
               {may && g.state !== "pending" && !isEnvSeedGrant(g.ticket) && (
                 <KebabMenu
@@ -151,7 +150,50 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
       {act?.kind === "team" && sub && <TeamDialog sub={sub} who={row.name} current={row.signedIn?.team_from === "set" ? (row.signedIn.team ?? "") : ""} teams={teams} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "out" && sub && <SignOutDialog sub={sub} who={row.name} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "link" && u && <LinkDialog id={u.id} who={row.name} onClose={() => setAct(null)} onDone={done} />}
+      {userChange && u && (
+        <UserChangeDialog
+          id={u.id}
+          change={userChange}
+          onClose={() => setUserChange(null)}
+          onDone={(t) => {
+            setUserChange(null);
+            done(t);
+          }}
+        />
+      )}
     </DrillModal>
+  );
+}
+
+/**
+ * What the directory says about the person, in one compact section: the attributes the directory sync mapped (plain
+ * words, no ids), the groups their last sign-in carried (by name where a group holds access here, else counted), and
+ * when they moved or left in the directory since their access was last reviewed.
+ */
+function DirectoryFacts({ user, groupNames }: { user: User; groupNames: Record<string, string> }) {
+  const [groups, setGroups] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void readUserById(user.id).then((r) => live && setGroups(r.state === "ok" ? (r.data.groupsSeen ?? []) : null));
+    return () => {
+      live = false;
+    };
+  }, [user.id]);
+  const attrs = directoryAttributes(user.entra ?? null);
+  const named = (groups ?? []).map((g) => groupNames[g]).filter(Boolean);
+  const others = (groups ?? []).length - named.length;
+  if (!attrs.length && !(groups ?? []).length && !user.reviewFlag) return null;
+  return (
+    <section className="flex flex-col gap-1.5 rounded-lg border border-line px-3 py-2.5" data-directory="">
+      <h3 className="m-0 text-[13px] font-semibold">From the directory</h3>
+      {user.reviewFlag && <p className="m-0 text-[12.5px] text-warn">They moved or left in the directory since their access was last reviewed: check it still fits.</p>}
+      {attrs.length > 0 && <p className="m-0 text-[12.5px] text-dim">{attrs.join(" · ")}</p>}
+      {groups && groups.length > 0 && (
+        <p className="m-0 text-[12.5px] text-dim">
+          Groups at their last sign-in: {[...named, ...(others ? [`${others} other${others === 1 ? "" : "s"}`] : [])].join(", ")}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -345,18 +387,45 @@ function RemoveDialog({ grant: g, apps, who, onClose, onDone }: { grant: Grant; 
   );
 }
 
+/** A change to a person's own record, with the optional ticket the change is made under. */
+function UserChangeDialog({ id, change, onClose, onDone }: { id: string; change: { title: string; line: string; body: Parameters<typeof changeUser>[1]; did: string }; onClose: () => void; onDone: (t: string) => void }) {
+  const [ticket, setTicket] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const outcome = useOutcome();
+  const go = async () => {
+    setBusy(true);
+    const out = outcome(await changeUser(id, change.body, ticket), change.did);
+    setBusy(false);
+    if (out.ok) onDone(out.text);
+    else setProblem(out.text);
+  };
+  return (
+    <DrillModal title={change.title} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label="Send" onClose={onClose} />}>
+      <div className="flex flex-col gap-3 px-[22px] py-4">
+        <p className="m-0 text-[12.5px] text-dim">{change.line}</p>
+        <Part label="Ticket or reason (optional)">
+          <TextField value={ticket} onChange={(e) => setTicket(e.target.value)} h={34} aria-label="Ticket or reason" />
+        </Part>
+        {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
+      </div>
+    </DrillModal>
+  );
+}
+
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Link a person added ahead (or seen first through another path) to their Entra account, by its object id. */
 function LinkDialog({ id, who, onClose, onDone }: { id: string; who: string; onClose: () => void; onDone: (t: string) => void }) {
   const [oid, setOid] = useState("");
+  const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const outcome = useOutcome();
   const go = async () => {
     if (!GUID.test(oid.trim())) return setProblem("The Entra object id is the 36-character id from their Entra profile (8-4-4-4-12).");
     setBusy(true);
-    const out = outcome(await changeUser(id, { entra_oid: oid.trim() }), `${who}: the link to Entra was sent.`);
+    const out = outcome(await changeUser(id, { entra_oid: oid.trim() }, ticket), `${who}: the link to Entra was sent.`);
     setBusy(false);
     if (out.ok) onDone(out.text);
     else setProblem(out.text);
@@ -366,6 +435,9 @@ function LinkDialog({ id, who, onClose, onDone }: { id: string; who: string; onC
       <div className="flex flex-col gap-3 px-[22px] py-4">
         <Part label="Entra object id" hint="Set once: whoever signs in with it becomes this person.">
           <TextField value={oid} onChange={(e) => setOid(e.target.value)} h={34} aria-label="Entra object id" style={{ fontFamily: "var(--ar-mono)" }} />
+        </Part>
+        <Part label="Ticket or reason (optional)">
+          <TextField value={ticket} onChange={(e) => setTicket(e.target.value)} h={34} aria-label="Ticket or reason" />
         </Part>
         {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
       </div>

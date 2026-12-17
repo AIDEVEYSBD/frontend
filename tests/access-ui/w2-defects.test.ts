@@ -179,15 +179,22 @@ describe("W-access-ui-25: every typed access write carries the reason", () => {
     const html = renderToStaticMarkup(AccessPage({ title: "Users", children: createElement(ReasonField) }));
     expect(html).toContain('value="CHG0042"');
   });
-  it("the roles and scope wizards, and a person's access changes, pass the ticket or reason to every write", () => {
-    // The console re-cut: Roles and permissions and the person's modal replaced the users, reviews, apps and scopes pages.
-    const roles = src("components/access/roles-page.tsx");
-    for (const fn of ["createAction", "createRole", "changeRole", "createScopeType", "createScope", "changeScope"]) expect(roles, fn).toMatch(new RegExp(`${fn}\\([^;]*, reason\\)`));
-    const person = src("components/access/person-modal.tsx");
-    expect(person).toMatch(/changeGrant\(g\.id, patch, ticket\)/);
-    expect(person).toMatch(/changeGrant\(g\.id, \{ scopes: value \}, ticket\)/);
-    expect(person).toMatch(/revokeGrant\(g\.id, reason\.trim\(\)\)/);
+  it("every typed access write passes the ticket or reason: people, reviews, apps and roles, keys, scopes", () => {
+    // The console re-cut: the person's modal, Users and access, Roles and permissions, the Onboard wizard and the
+    // bind and tag dialogs replaced the users, reviews, apps and scopes pages. The same writes, the same rule.
+    const carries = (file: string, fns: string[]) => {
+      const text = src(file);
+      for (const fn of fns) expect(text, `${file}: ${fn}`).toMatch(new RegExp(`${fn}\\([^;]*, (reason|ticket|note|reason \\|\\| d\\.ticket)\\)`));
+    };
+    carries("components/access/person-modal.tsx", ["changeUser", "changeGrant", "reviewGrant"]);
+    expect(src("components/access/person-modal.tsx")).toMatch(/changeUser\(id, change\.body, ticket\)/);
+    expect(src("components/access/person-modal.tsx")).toMatch(/changeUser\(id, \{ entra_oid: oid\.trim\(\) \}, ticket\)/);
+    expect(src("components/access/person-modal.tsx")).toMatch(/revokeGrant\(g\.id, reason\.trim\(\)\)/);
+    expect(src("components/access/people.tsx")).toMatch(/createUser\(\{[^;]*\}, ticket\)/);
     expect(src("components/access/give-access.tsx")).toContain("reason: d.ticket.trim(),");
+    carries("components/access/roles-page.tsx", ["createAction", "createRole", "changeRole", "createScopeType", "createScope", "changeScope"]);
+    carries("components/access/bind-and-tag.tsx", ["bindClient", "unbindClient", "setResourceScopes"]);
+    expect(src("components/onboard/wizard.tsx")).toMatch(/setupApp\(setupBody\(d\), reason \|\| d\.ticket\)/);
   });
 });
 

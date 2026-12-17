@@ -148,6 +148,14 @@ export function mayText(app: Pick<App, "actions">, role: { actions: readonly str
   return said.length ? said.join(", ") : "Nothing yet";
 }
 
+/** The directory's attributes on a person (`attributes.entra`), in plain words: "Department: Claims"; ids and empty values left out. */
+export function directoryAttributes(entra: Record<string, unknown> | null): string[] {
+  if (!entra) return [];
+  return Object.entries(entra)
+    .filter(([k, v]) => v !== null && v !== undefined && v !== "" && typeof v !== "object" && !/(^|_)(id|oid|tid|sub|guid)$/i.test(k))
+    .map(([k, v]) => `${words(k)}: ${String(v)}`);
+}
+
 /** A break-glass grant's one line (its reason; its end is the grant's own); "" for any other grant. */
 export function breakGlassLine(g: Pick<Grant, "ticket" | "breakGlassReason">): string {
   return g.ticket === "break_glass" ? `Break-glass: ${g.breakGlassReason || "no reason recorded"}` : "";

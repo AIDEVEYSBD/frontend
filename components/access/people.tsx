@@ -208,6 +208,7 @@ function Body() {
               </TableRow>
             ))}
           </Card>
+          {session?.signInCutoff && <p className="m-0 text-[12px] text-faint" data-cutoff="">{session.signInCutoff}</p>}
         </div>
       )}
       {open && data && (
@@ -215,6 +216,7 @@ function Body() {
           row={open}
           apps={data.apps}
           teams={teams}
+          groupNames={Object.fromEntries(rows.filter((r) => r.kind === "group").map((r) => [r.id, r.name]))}
           onClose={() => setOpenKey(null)}
           onGive={() => setGiving({ who: `${open.kind}:${open.id}` })}
           onChanged={changed}
@@ -276,13 +278,14 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [oid, setOid] = useState("");
+  const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const go = async () => {
     if (!name.trim()) return setProblem("Give their name.");
     if (!GUID.test(oid.trim())) return setProblem("Their Entra object id is the 36-character id from Entra (8-4-4-4-12).");
     setBusy(true);
-    const r = await createUser({ entra_oid: oid.trim(), name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) });
+    const r = await createUser({ entra_oid: oid.trim(), name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) }, ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblem(sentenceOf(r));
     onDone(`${name.trim()} is added. Give them access next.`, r.data.id);
@@ -313,6 +316,9 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
         </Part>
         <Part label="Entra object id" hint="From their Entra profile; Saros matches them by it when they first sign in.">
           <TextField value={oid} onChange={(e) => setOid(e.target.value)} h={34} aria-label="Entra object id" style={{ fontFamily: "var(--ar-mono)" }} />
+        </Part>
+        <Part label="Ticket or reason (optional)">
+          <TextField value={ticket} onChange={(e) => setTicket(e.target.value)} h={34} aria-label="Ticket or reason" />
         </Part>
         {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
       </div>
