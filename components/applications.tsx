@@ -159,7 +159,7 @@ export function Applications() {
               <Button size="sm" variant="solid" tone="neutral" loading={pending > 0} disabled={!registered.length} onClick={() => readActivity(registered.map((a) => a.id))}>
                 Read 30-day activity
               </Button>
-              <Button size="sm" variant="solid" tone="ink" permission="configure" href="/onboarding?kind=application">
+              <Button size="sm" variant="solid" tone="ink" permission="configure" href="/workloads?onboard=1&kind=application">
                 Onboard an application
               </Button>
             </>

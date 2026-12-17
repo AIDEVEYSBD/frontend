@@ -200,7 +200,7 @@ export function SessionDetail({
           <span>{who}</span>
           {s.principal.email && <span className={sub}>{s.principal.email}</span>}
           <Mono className="text-[10.5px] break-all">{s.principal.id}</Mono>
-          <Link href={`/iam?identity=${encodeURIComponent(s.principal.id)}`} className={link}>
+          <Link href={s.principal.kind === "agent" ? `/access/machines?identity=${encodeURIComponent(s.principal.id)}` : `/access/users?person=${encodeURIComponent(s.principal.id)}`} className={link}>
             Open this identity
           </Link>
         </Fact>

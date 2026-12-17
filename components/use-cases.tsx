@@ -212,7 +212,7 @@ export function UseCases({
           <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
             Register for a listed workload
           </Button>
-          <Button size="sm" variant="solid" tone="ink" permission="configure" href="/onboarding">
+          <Button size="sm" variant="solid" tone="ink" permission="configure" href="/workloads?onboard=1">
             Onboard an agent or application
           </Button>
         </span>

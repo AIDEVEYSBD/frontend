@@ -36,6 +36,8 @@ export interface AccessRow {
   held: boolean;
   /** The earliest end of a live grant, ISO; null when none ends. */
   ends: string | null;
+  /** The Saros user behind a person's row (none for a group). */
+  user?: User;
 }
 
 const lower = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -74,8 +76,10 @@ export function accessRows(users: readonly User[], people: readonly SignedIn[], 
       grants: mine,
       waiting: mine.filter((g) => g.state === "pending").length,
       reviewDue: mine.some((g) => due.has(g.id)) || u.reviewFlag === true,
-      held: u.held === true || Boolean(s?.disabled_at) || u.state === "disabled",
+      // Held out (signed out everywhere, let back in from here); an account disabled in the access data is its own state (Enable).
+      held: u.held === true || Boolean(s?.disabled_at),
       ends: ends(mine),
+      user: u,
     };
   });
   const groups = new Map<string, Grant[]>();

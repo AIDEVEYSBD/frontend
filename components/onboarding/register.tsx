@@ -115,8 +115,22 @@ export function WorkloadRegister({ fallback }: { fallback: ReactNode }) {
   const filter = filterOf(params.get("tab"));
   const register = useResource<RegisterRow[]>(REGISTER_PATH, registerOf);
   const [open, setOpen] = useState<RegisterRow | null>(null);
-  const asked = onboardOf(params);
-  const [wizard, setWizard] = useState<{ start?: What; edit?: { id: string; kind: "agent" | "application" } } | null>(asked.open ? { start: asked.start, edit: asked.edit } : null);
+  // `?onboard=1` opens the wizard whenever the address comes to say it (a link on this page changes only the query).
+  const query = params?.toString() ?? "";
+  const [wizard, setWizard] = useState<{ start?: What; edit?: { id: string; kind: "agent" | "application" } } | null>(() => {
+    const asked = onboardOf(params);
+    return asked.open ? { start: asked.start, edit: asked.edit } : null;
+  });
+  const [seenQuery, setSeenQuery] = useState<string>(query);
+  if (seenQuery !== query) {
+    setSeenQuery(query);
+    const asked = onboardOf(params);
+    if (asked.open) setWizard({ start: asked.start, edit: asked.edit });
+  }
+  const closeWizard = () => {
+    setWizard(null);
+    if (params?.get("onboard")) router.replace(filter === "all" ? "/workloads" : `/workloads?tab=${filter}`, { scroll: false });
+  };
   const [done, setDone] = useState("");
   const apps = useSigninApps();
   const { can, loaded } = useSession();
@@ -131,9 +145,9 @@ export function WorkloadRegister({ fallback }: { fallback: ReactNode }) {
     <OnboardWizard
       start={wizard.start}
       edit={wizard.edit}
-      onClose={() => setWizard(null)}
+      onClose={closeWizard}
       onDone={(text) => {
-        setWizard(null);
+        closeWizard();
         setDone(text);
         register.reload?.();
       }}

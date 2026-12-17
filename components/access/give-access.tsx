@@ -78,6 +78,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
       role: d.role,
       scopes: d.scopes ?? [],
       granted_via: d.ticket.trim(),
+      reason: d.ticket.trim(),
       ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}),
       ...(d.review ? { review_due_at: endOfDay(d.review) ?? d.review } : {}),
     });

@@ -446,7 +446,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         <Button size="sm" variant="solid" tone="neutral" onClick={() => setCode(!code)}>
           {code ? "Hide the code" : "Show the code"}
         </Button>
-        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/onboarding?kind=agent">
+        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/workloads?onboard=1&kind=agent">
           Onboard an agent
         </Button>
       </div>

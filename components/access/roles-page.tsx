@@ -10,7 +10,7 @@ import { PickOne, PickSome } from "../pick/pick";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
 import { NEW_KEY, type PickOption } from "../pick/logic";
 import { useSession } from "@/lib/use-session";
-import { changeRole, changeScope, createRole, createScope, createScopeType, readApps, readScopeTree, sentenceOf, type App, type Read, type Role, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
+import { changeRole, changeScope, createAction, createRole, createScope, createScopeType, readApps, readScopeTree, sentenceOf, type App, type Read, type Role, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
 import { Answered, Notice, useRead } from "./parts";
 import { flatten, scopeForest, scopePath } from "./logic";
 import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
@@ -52,7 +52,8 @@ type Open =
   | { kind: "edit"; app: App; role: Role }
   | { kind: "app" }
   | { kind: "values" }
-  | { kind: "move"; value: ScopeValue };
+  | { kind: "move"; value: ScopeValue }
+  | { kind: "action"; app: App };
 
 function Body() {
   const [view, setView] = useView<View>(IDS);
@@ -101,7 +102,7 @@ function Body() {
           {(list) => (
             <div className="flex flex-col gap-4">
               {list.map((a) => (
-                <AppRoles key={a.name} app={a} may={may} onNewRole={() => setOpen({ kind: "role", app: a.name })} onEdit={(r) => setOpen({ kind: "edit", app: a, role: r })} />
+                <AppRoles key={a.name} app={a} may={may} onNewRole={() => setOpen({ kind: "role", app: a.name })} onEdit={(r) => setOpen({ kind: "edit", app: a, role: r })} onAction={() => setOpen({ kind: "action", app: a })} />
               ))}
             </div>
           )}
@@ -120,12 +121,13 @@ function Body() {
         </Embedded.Provider>
       )}
       {open?.kind === "values" && tree && <AddValuesWizard scopes={tree} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === "action" && <AddActionDialog app={open.app} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "move" && tree && <ReorganiseDialog scopes={tree} value={open.value} onClose={() => setOpen(null)} onDone={done} />}
     </div>
   );
 }
 
-function AppRoles({ app, may, onNewRole, onEdit }: { app: App; may: boolean; onNewRole: () => void; onEdit: (r: Role) => void }) {
+function AppRoles({ app, may, onNewRole, onEdit, onAction }: { app: App; may: boolean; onNewRole: () => void; onEdit: (r: Role) => void; onAction: () => void }) {
   const roles = app.roles ?? [];
   return (
     <Card>
@@ -133,9 +135,12 @@ function AppRoles({ app, may, onNewRole, onEdit }: { app: App; may: boolean; onN
         title={appName(app.name, [app])}
         sub={app.name === SAROS_APP ? "The console itself" : `${roles.length} role${roles.length === 1 ? "" : "s"}`}
         right={
-          <Button variant="secondary" h={28} disabled={!may} onClick={onNewRole}>
-            New role here
-          </Button>
+          <span className="flex items-center gap-2">
+            <Button variant="secondary" h={28} disabled={!may} onClick={onNewRole}>
+              New role here
+            </Button>
+            {may && app.name !== SAROS_APP && <KebabMenu label={`More for ${appName(app.name, [app])}`} items={[{ label: "Add something people do…", onSelect: onAction }]} />}
+          </span>
         }
       />
       {app.roles === null && <p className="px-[18px] py-3 text-[12.5px] text-faint">The service did not list this app&rsquo;s roles.</p>}
@@ -281,6 +286,58 @@ function EditPermissionsWizard({ app, role, onClose, onDone }: { app: App; role:
         </>
       )}
     </WizardModal>
+  );
+}
+
+/** Add one thing people do in an app (an action): its words, and the short name the app's code checks. */
+function AddActionDialog({ app, onClose, onDone }: { app: App; onClose: () => void; onDone: (t: string) => void }) {
+  const [means, setMeans] = useState("");
+  const [name, setName] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const sent = useSent();
+  const key = name || roleKey(means);
+  const go = async () => {
+    if (!means.trim()) return setProblem("Say what it lets a person do.");
+    if (!/^[a-z][a-z0-9_.:-]{0,62}$/.test(key)) return setProblem("The short name is lower case (letters, digits, . _ : -) and starts with a letter.");
+    if (app.actions?.some((a) => a.name === key)) return setProblem("The app already has this action.");
+    setBusy(true);
+    const r = await createAction(app.name, { name: key, means: means.trim() }, reason);
+    setBusy(false);
+    const out = sent(r, `${means.trim()} was sent for ${appName(app.name, [app])}.`);
+    if (out.ok) onDone(out.text);
+    else setProblem(out.text);
+  };
+  return (
+    <DrillModal
+      title={`Add something people do in ${appName(app.name, [app])}`}
+      size="md"
+      onClose={() => !busy && onClose()}
+      foot={
+        <>
+          <Button variant="secondary" h={32} disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" h={32} disabled={busy} onClick={() => void go()}>
+            {busy ? "Sending…" : "Send for approval"}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 px-[22px] py-4">
+        <Part label="What it lets a person do" hint="For example: Close a case.">
+          <TextField value={means} onChange={(e) => setMeans(e.target.value)} h={34} aria-label="What it lets a person do" autoFocus />
+        </Part>
+        <Part label="Short name" hint="What the app's code checks.">
+          <TextField value={key} onChange={(e) => setName(e.target.value)} h={34} aria-label="Short name" style={{ fontFamily: "var(--ar-mono)" }} />
+        </Part>
+        <Part label="Ticket or reason (optional)">
+          <TextField value={reason} onChange={(e) => setReason(e.target.value)} h={34} aria-label="Ticket or reason" />
+        </Part>
+        {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
+      </div>
+    </DrillModal>
   );
 }
 

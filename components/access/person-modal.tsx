@@ -7,7 +7,7 @@ import { KebabMenu } from "../kit/Menu";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
-import { changeGrant, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read } from "@/lib/api/access-ui";
+import { changeGrant, changeUser, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
 import { setUserAccess, signOutUser } from "@/lib/api/l2";
@@ -27,7 +27,7 @@ import { useApprovers } from "./use-approvers";
 export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
   const { session, can } = useSession();
   const may = can("iam");
-  const [act, setAct] = useState<{ kind: "ends" | "where" | "review" | "remove"; grant: Grant } | { kind: "team" } | { kind: "out" } | null>(null);
+  const [act, setAct] = useState<{ kind: "ends" | "where" | "review" | "remove"; grant: Grant } | { kind: "team" } | { kind: "out" } | { kind: "link" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const sub = row.signedIn?.sub ?? null;
@@ -49,6 +49,21 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
     setAct(null);
     onChanged(text);
   };
+  const u = row.user;
+  const patchUser = async (body: Parameters<typeof changeUser>[1], did: string) => {
+    if (!u) return;
+    setBusy(true);
+    setProblem("");
+    const r = await changeUser(u.id, body);
+    setBusy(false);
+    if (r.state === "ok") onChanged(did);
+    else setProblem(sentenceOf(r));
+  };
+  const more = [
+    ...(u?.reviewFlag ? [{ label: "Mark their move as reviewed", onSelect: () => void patchUser({ review_flag: false }, `${row.name}'s move is marked as reviewed.`) }] : []),
+    ...(u?.state === "disabled" ? [{ label: "Enable their account", onSelect: () => void patchUser({ state: "active" }, `${row.name}'s account is enabled.`) }] : []),
+    ...(u && !u.entraOid && session?.via === "oidc" ? [{ label: "Link to their Entra account", onSelect: () => setAct({ kind: "link" }) }] : []),
+  ];
   return (
     <DrillModal
       title={row.name}
@@ -69,6 +84,7 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
               Sign out everywhere
             </Button>
           ))}
+          {may && !isMe && more.length > 0 && <KebabMenu label={`More for ${row.name}`} items={more} />}
         </>
       }
     >
@@ -77,7 +93,7 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
         {row.kind === "user" && (
           <ReviewRows
             rows={[
-              ["Status", row.held ? <Chip tone="err">Held out</Chip> : row.grants.some((g) => g.state !== "pending") ? <Chip tone="ok">Has access</Chip> : <Chip>No access yet</Chip>],
+              ["Status", row.user?.state === "disabled" ? <Chip tone="err">Account disabled</Chip> : row.held ? <Chip tone="err">Held out</Chip> : row.grants.some((g) => g.state !== "pending") ? <Chip tone="ok">Has access</Chip> : <Chip>No access yet</Chip>],
               ["Signed in", lastSeenText(row.signedIn?.last_seen)],
               [
                 "Team",
@@ -132,6 +148,7 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
       {act?.kind === "remove" && <RemoveDialog grant={act.grant} apps={apps} who={row.name} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "team" && sub && <TeamDialog sub={sub} who={row.name} current={row.signedIn?.team_from === "set" ? (row.signedIn.team ?? "") : ""} teams={teams} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "out" && sub && <SignOutDialog sub={sub} who={row.name} onClose={() => setAct(null)} onDone={done} />}
+      {act?.kind === "link" && u && <LinkDialog id={u.id} who={row.name} onClose={() => setAct(null)} onDone={done} />}
     </DrillModal>
   );
 }
@@ -326,6 +343,34 @@ function RemoveDialog({ grant: g, apps, who, onClose, onDone }: { grant: Grant; 
   );
 }
 
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Link a person added ahead (or seen first through another path) to their Entra account, by its object id. */
+function LinkDialog({ id, who, onClose, onDone }: { id: string; who: string; onClose: () => void; onDone: (t: string) => void }) {
+  const [oid, setOid] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const outcome = useOutcome();
+  const go = async () => {
+    if (!GUID.test(oid.trim())) return setProblem("The Entra object id is the 36-character id from their Entra profile (8-4-4-4-12).");
+    setBusy(true);
+    const out = outcome(await changeUser(id, { entra_oid: oid.trim() }), `${who}: the link to Entra was sent.`);
+    setBusy(false);
+    if (out.ok) onDone(out.text);
+    else setProblem(out.text);
+  };
+  return (
+    <DrillModal title={`Link ${who} to Entra`} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label="Link" onClose={onClose} />}>
+      <div className="flex flex-col gap-3 px-[22px] py-4">
+        <Part label="Entra object id" hint="Set once: whoever signs in with it becomes this person.">
+          <TextField value={oid} onChange={(e) => setOid(e.target.value)} h={34} aria-label="Entra object id" style={{ fontFamily: "var(--ar-mono)" }} />
+        </Part>
+        {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
+      </div>
+    </DrillModal>
+  );
+}
+
 const NO_TEAM = "\u0000none";
 
 /** The team: a pick of the teams in use, "New team..." first; none clears it (their address's default applies again). */
@@ -360,6 +405,7 @@ function TeamDialog({ sub, who, current, teams, onClose, onDone }: { sub: string
   );
 }
 
+/** Signing out everywhere holds the person out until let back in: reversible, so its confirm is not a danger one. */
 function SignOutDialog({ sub, who, onClose, onDone }: { sub: string; who: string; onClose: () => void; onDone: (t: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -375,9 +421,11 @@ function SignOutDialog({ sub, who, onClose, onDone }: { sub: string; who: string
     }
   };
   return (
-    <ConfirmModal title={`Sign ${who} out everywhere?`} go="Sign out everywhere" loading={busy} permission="iam" onGo={() => void go()} onClose={onClose}>
-      <p className="m-0 text-[12.5px] text-dim">Every session ends now, and every request they make is refused until you let them back in. Their access stays.</p>
-      {problem && <p role="alert" className="mt-2 text-[12.5px] text-err">{problem}</p>}
-    </ConfirmModal>
+    <DrillModal title={`Sign ${who} out everywhere?`} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label="Sign out everywhere" onClose={onClose} />}>
+      <div className="flex flex-col gap-2 px-[22px] py-4">
+        <p className="m-0 text-[12.5px] text-dim">Every session ends now, and every request they make is refused until you let them back in. Their access stays.</p>
+        {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
+      </div>
+    </DrillModal>
   );
 }

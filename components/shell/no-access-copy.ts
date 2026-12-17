@@ -20,6 +20,9 @@ export interface NoAccessCopy {
   second: string;
 }
 
+/** Where this deployment's sign-in offers no sign-out of its own (Google sign-in without its sign-out address set). */
+export const SWITCH_LINE = "To use another account, sign out of your Google account in this browser, or open Saros in a private window.";
+
 /** A role id in words: `platform_admin` reads "Platform admin". */
 export function roleWords(id: string): string {
   const s = id.replace(/[_\-.:]+/g, " ").trim();

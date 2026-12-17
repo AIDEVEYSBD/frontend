@@ -110,14 +110,21 @@ function Body() {
     setNotice(text);
     setTick((t) => t + 1);
   };
-  // `?person=<sign-in subject>` (an old /iam link) or `?user=<id>` (a directory move's Go to page) opens that person once read.
-  const [asked] = useState(() => ({ person: params?.get("person") ?? "", user: params?.get("user") ?? "" }));
-  const [askedOpen, setAskedOpen] = useState(false);
-  if (!askedOpen && data && (asked.person || asked.user)) {
-    setAskedOpen(true);
-    const hit = rows.find((r) => (asked.user && r.id === asked.user) || (asked.person && r.signedIn?.sub === asked.person));
-    if (hit) setOpenKey(hit.key);
-    else setNotice("The person in the link is not on the list.");
+  // `?person=<sign-in subject>` (an old /iam link), `?user=<id>` (a directory move's Go to page) or `?filter=` act whenever the
+  // address comes to say them, once the list is read (a link on this page changes only the query).
+  const query = params?.toString() ?? "";
+  const [handled, setHandled] = useState<string | null>(null);
+  if (data && handled !== query) {
+    setHandled(query);
+    const person = params?.get("person") ?? "";
+    const user = params?.get("user") ?? "";
+    const f = params?.get("filter");
+    if (f === "review" || f === "waiting" || f === "held" || f === "none") setFilter(f);
+    if (person || user) {
+      const hit = rows.find((r) => (user && r.id === user) || (person && r.signedIn?.sub === person));
+      if (hit) setOpenKey(hit.key);
+      else setNotice("The person in the link is not on the list.");
+    }
   }
   const open = openKey ? rows.find((r) => r.key === openKey) : null;
   const entra = addPeopleOffered(session?.via);
@@ -191,6 +198,7 @@ function Body() {
                 <span className="min-w-0 truncate text-[12.5px] text-dim">{whereCell(r)}</span>
                 <span className="text-[12.5px] text-dim">{r.ends ? day(r.ends) : r.grants.length ? "No end" : ""}</span>
                 <span className="flex flex-wrap gap-1">
+                  {r.user?.state === "disabled" && <Chip tone="err">Account disabled</Chip>}
                   {r.held && <Chip tone="err">Held out</Chip>}
                   {r.waiting > 0 && <Chip tone="warn">{r.waiting === 1 ? "Waiting for approval" : `${r.waiting} waiting for approval`}</Chip>}
                   {r.reviewDue && <Chip tone="warn">Review due</Chip>}

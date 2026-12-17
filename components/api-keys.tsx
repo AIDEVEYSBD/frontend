@@ -288,7 +288,7 @@ export function ApiKeys() {
             setMinting(true);
           }}
         >
-          Mint a key
+          New key
         </Button>
       </div>
 
@@ -296,7 +296,7 @@ export function ApiKeys() {
       {minted && shownOnce}
 
       {minting && (
-        <DrillModal title={justMinted && minted ? `${minted.name} is minted` : "Mint a key"} size="lg" onClose={() => !busy && setMinting(false)}>
+        <DrillModal title={justMinted && minted ? `${minted.name} is ready` : "New key"} size="lg" onClose={() => !busy && setMinting(false)}>
           {justMinted && minted ? shownOnce : mintForm}
         </DrillModal>
       )}

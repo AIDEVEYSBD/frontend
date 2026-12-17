@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BrandLockup } from "../kit/BrandLockup";
 import { Button } from "../kit/primitives";
-import { noAccessCopy, type AccessHelp } from "./no-access-copy";
+import { SWITCH_LINE, noAccessCopy, type AccessHelp } from "./no-access-copy";
 
 /**
  * The screen a signed-in person with no role sees: who they are signed in as, how to sign out or switch account, what to
@@ -25,6 +25,7 @@ export function NoAccessScreen({ name, email, help, canSignOut, signOut }: { nam
             Sign out or switch account
           </Button>
         )}
+        {!canSignOut && <span className="basis-full text-[12px] text-faint">{SWITCH_LINE}</span>}
       </div>
       <section className="flex flex-col gap-2">
         <h2 className="m-0 text-[15px] font-semibold">What to do</h2>

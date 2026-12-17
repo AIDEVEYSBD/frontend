@@ -39,7 +39,7 @@ import {
 } from "./identity-shared";
 import { IdentityRoster, NO_FILTER, keyToReview, rosterFilterOf, rosterHref, type RosterFilter } from "./identity-roster";
 import { IdentityPage, OwnerDialog, type IamActions, type OwnerDraft } from "./identity-page";
-import { DrillModal, RecordModal } from "./drill";
+import { ConfirmModal, DrillModal, RecordModal } from "./drill";
 import { PageHeader } from "./section";
 
 /** The page's name, as the shell's navigation labels it. */
@@ -106,11 +106,19 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
   const [now] = useState(() => Date.now());
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   /* What is open over the page. Each is a key into the latest read, so an action's re-read shows in the modal at once. */
-  const [openKey, setOpenKey] = useState<string | null>(() => (machinesOnly ? params.get("identity") : null));
+  // On Agents and API keys, `?identity=` opens that identity whenever the address comes to name it.
+  const named = machinesOnly ? params.get("identity") : null;
+  const [openKey, setOpenKey] = useState<string | null>(named);
+  const [seenNamed, setSeenNamed] = useState<string | null>(named);
+  if (named !== seenNamed) {
+    setSeenNamed(named);
+    if (named) setOpenKey(named);
+  }
   const [ownerKey, setOwnerKey] = useState<string | null>(null);
   const [rosterView, setRosterView] = useState<{ title: string; filter: RosterFilter; n: number } | null>(null);
   const [findingsOpen, setFindingsOpen] = useState(false);
   const [record, setRecord] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<Identity | null>(null);
   const fold = (id: string) => ({ folded: Boolean(folded[id]), onToggle: () => setFolded((f) => ({ ...f, [id]: !f[id] })) });
 
   /* The two doors are read apart: one failing leaves the other on the page. */
@@ -310,7 +318,8 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
   };
   const actions: IamActions = {
     revokeKey: (i) => void revokeKey(i),
-    rotateKey: (i) => void rotateKey(i),
+    // Rotating revokes the old key once the new one is minted: asked first, since it cannot be taken back.
+    rotateKey: (i) => setRotating(i),
     blockAgent: (i, b) => void blockAgent(i, b),
     disconnectService: (i) => void disconnectService(i),
     gateAgent: (i) => void gateAgent(i),
@@ -461,7 +470,7 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
         <DrillModal
           title={openEntry ? entryName(openEntry) : openKey}
           subtitle={openEntry ? `${kindLabel(openEntry)} · ${openEntry.type === "person" ? openEntry.person.email || openEntry.person.sub : openEntry.identity.id}` : undefined}
-          href={identityUrl(openKey)}
+          href={machinesOnly ? undefined : identityUrl(openKey)}
           size="xl"
           onClose={() => setOpenKey(null)}
         >
@@ -480,6 +489,22 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
       )}
       {ownerKey && ownerIdentity && <OwnerDialog key={ownerKey} identity={ownerIdentity} busy={busy} onSave={saveOwner} onClose={() => setOwnerKey(null)} />}
       {record && <RecordModal href={record} onClose={() => setRecord(null)} />}
+      {rotating && (
+        <ConfirmModal
+          title={`Rotate ${rotating.name || rotating.id}?`}
+          go="Rotate now"
+          loading={busy === `rotate:${rotating.id}`}
+          permission="iam"
+          onGo={() => {
+            const i = rotating;
+            setRotating(null);
+            void rotateKey(i);
+          }}
+          onClose={() => setRotating(null)}
+        >
+          <p className="text-[12.5px] text-dim">A new key with the same permissions is made and shown once; the old key stops working at once.</p>
+        </ConfirmModal>
+      )}
     </>
   );
 
