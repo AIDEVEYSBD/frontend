@@ -11,6 +11,9 @@ import { Pick } from "./select";
 import { Cross, Row, Text } from "./builder/controls";
 import { listVault, removeVaultKey, setVaultKey } from "@/lib/api/l2";
 import { DrillModal } from "./drill";
+import { useSession } from "@/lib/use-session";
+import { ModelPricesEdit, type EditField, type PriceEdit } from "./model-prices-edit";
+import type { Listed } from "./list-prices";
 
 /** A failed read or write as one sentence: the service's own (with its status and address), else the reader's. */
 const failureText = (e: ApiError | Error): string => ("text" in e ? e.text : e.message);
@@ -71,6 +74,9 @@ interface Config {
     /** Where the prices came from: google_list (filled from Google's price list, which the service keeps current), entered or
      *  agreed_rate (a person's, never replaced). */
     price_source?: string | null;
+    /** A person's cached-input and cache-write prices; absent or null: Google's list price. */
+    price_cached_in?: number | null;
+    price_cache_write?: number | null;
     provider?: string;
     max_data_class?: DataClass;
     /** Marked on each read: its endpoint did not answer the platform's last call. */
@@ -176,6 +182,10 @@ function vaultKeyOf(v: unknown): VaultKey | null {
 export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   /** Offer, tier and price change the deployment: without `configure` they are drawn read-only with the reason (QJ-F7). */
   const gate = useGate("configure");
+  // Prices are a platform admin's to change: the Edit button and its modal are drawn for them alone (a governance admin, who also
+  // holds configure, sees the prices and no button).
+  const { session } = useSession();
+  const priceAdmin = !gate.off && Boolean(session?.roles?.includes("platform_admin"));
   const [catalogue, setCatalogue] = useState<CatalogueModel[] | null>(null);
   const [catalogueError, setCatalogueError] = useState("");
   /** Whether the deployment has any model endpoint to list (`connected` in `GET /api/models`). Without one there is nothing to browse, which is not a failed read. */
@@ -187,6 +197,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   const [config, setConfig] = useState<Config | null>(null);
   /** Google's list prices, by model id. A model gets one only when a person offers it or asks, and only when it has no price. */
   const [listPrices, setListPrices] = useState<Record<string, ListPrice>>({});
+  // Offered models with a rate Google's list does not give, by model: those rates are charged at full price (no discount).
+  const [fullPrice, setFullPrice] = useState<Record<string, string[]>>({});
+  // Google's list prices by "endpoint|model": every rate, as the service's scheduled read kept them (the default prices shown).
+  const [listRows, setListRows] = useState<Record<string, Listed>>({});
+  const [editing, setEditing] = useState<string | null>(null);
   /** Why Google's price list could not be read, when it could not. */
   const [listPricesError, setListPricesError] = useState("");
   /** Why the configuration's read failed, when it did: nothing is counted and nothing is said to be offered or not. */
@@ -230,9 +245,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
         setCatalogueError(failureText(e));
         setCatalogue([]);
       });
-    getJson<{ prices?: unknown; error?: unknown }>("/api/models/prices")
+    getJson<{ prices?: unknown; error?: unknown; full_price?: { model: string; rates: string[] }[]; models?: Listed[] }>("/api/models/prices")
       .then((d) => {
         setListPrices(d.prices && typeof d.prices === "object" ? (d.prices as Record<string, ListPrice>) : {});
+        setFullPrice(Object.fromEntries((Array.isArray(d.full_price) ? d.full_price : []).map((f) => [f.model, f.rates])));
+        setListRows(Object.fromEntries((Array.isArray(d.models) ? d.models : []).map((r) => [`${r.endpoint}|${r.model}`, r])));
         setListPricesError(d.error ? String(d.error) : "");
       })
       .catch((e: ApiError | Error) => !isAbort(e) && setListPricesError(failureText(e)));
@@ -457,19 +474,39 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                   <span className="truncate font-mono text-[10.5px] text-faint" title={m.id}>{m.id}</span>
                 </div>
                 <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                  {m.price != null && m.price > 0 && (
-                    <span className="tnum font-mono text-[10px] text-ghost">
-                      {(m.price_out ?? 0) > 0
-                        ? `$${m.price.toFixed(2)} in · $${(m.price_out ?? 0).toFixed(2)} out /M`
-                        : `$${m.price.toFixed(2)}/M in`}
-                    </span>
-                  )}
-                  {(m.price == null || m.price <= 0) && listed(listPrices[m.id]) && (
-                    <span
-                      className="tnum font-mono text-[10px] text-ghost"
-                      title={`Google's list price at ${listPrices[m.id].location ?? "its location"}${listPrices[m.id].effective ? `, from ${listPrices[m.id].effective}` : ""}`}
-                    >
-                      ${usd(listed(listPrices[m.id])!.price_in)} in · ${usd(listed(listPrices[m.id])!.price_out)} out /M list
+                  {(() => {
+                    // The default prices: Google's list prices for this model at its endpoint's location, read on a schedule.
+                    const lr = listRows[`${m.provider ?? offered?.provider ?? "vertex"}|${m.id}`];
+                    const r = lr?.rates ?? {};
+                    if (lr && r.price_in && r.price_out)
+                      return (
+                        <span
+                          className="tnum font-mono text-[10.5px] text-dim"
+                          title={`Default: Google's list price at ${lr.location}, read ${new Date(lr.read_at).toLocaleString()}. ${r.price_in.item}; ${r.price_out.item}`}
+                        >
+                          ${usd(r.price_in.usd)} in · ${usd(r.price_out.usd)} out{r.price_cached_in ? ` · $${usd(r.price_cached_in.usd)} cached` : ""} /M
+                          <span className="text-ghost"> Google list</span>
+                        </span>
+                      );
+                    if (lr)
+                      return (
+                        <span className="text-[10.5px] text-warn" title={lr.reason || Object.values(lr.missing ?? {}).join(" ")}>
+                          No Google price
+                        </span>
+                      );
+                    if (m.price != null && m.price > 0)
+                      return (
+                        <span className="tnum font-mono text-[10px] text-ghost">
+                          {(m.price_out ?? 0) > 0 ? `$${m.price.toFixed(2)} in · $${(m.price_out ?? 0).toFixed(2)} out /M` : `$${m.price.toFixed(2)}/M in`}
+                        </span>
+                      );
+                    return null;
+                  })()}
+                  {on && offered && offered.price_source !== "google_list" && offered.price_in != null && offered.price_out != null && (
+                    <span className="tnum font-mono text-[10.5px] font-semibold text-fg" title="A price a platform admin set; it is used instead of Google's and never replaced">
+                      ${usd(offered.price_in)} in · ${usd(offered.price_out)} out
+                      {offered.price_cached_in != null ? ` · $${usd(offered.price_cached_in)} cached` : ""} /M
+                      <span className="font-normal text-dim"> set by an admin</span>
                     </span>
                   )}
                   {m.context != null && m.context > 0 && (
@@ -508,31 +545,20 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                       options={MODEL_CLASSES.map((c) => ({ value: c, label: c }))}
                     />
                   </div>
-                  {/* Cost per million tokens. Filled from Google's price list when the model is offered (kept current by the
-                      service); a price typed here is a person's (an agreed rate) and is never replaced. */}
-                  {(["price_in", "price_out"] as const).map((k) => (
-                    <label key={k} className="flex items-center gap-1 text-[10px] text-faint">
-                      <span>{k === "price_in" ? "$/M in" : "$/M out"}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={offered[k] ?? ""}
-                        placeholder={listed(listPrices[m.id]) ? `list ${usd(listed(listPrices[m.id])![k])}` : "unpriced"}
-                        disabled={gate.off}
-                        title={gate.off ? gate.why : undefined}
-                        onChange={(e) =>
-                          save({
-                            ...config,
-                            models: config.models.map((x) =>
-                              x.id === m.id ? { ...x, [k]: e.target.value === "" ? undefined : Number(e.target.value), price_source: "entered" } : x,
-                            ),
-                          })
-                        }
-                        className="focusable h-7 w-[88px] rounded-md border border-line-strong bg-field px-1.5 font-mono text-[11px] text-fg placeholder:text-ghost max-sm:h-8"
-                      />
-                    </label>
-                  ))}
+                  {/* Prices: Google's list prices by default (shown above); a platform admin sets the model's own in a modal. */}
+                  {priceAdmin && (
+                    <Button size="sm" variant="outline" className="shrink-0" aria-label={`Edit the prices of ${m.label}`} onClick={() => setEditing(m.id)}>
+                      Edit prices
+                    </Button>
+                  )}
+                  {fullPrice[m.id] && (
+                    <span
+                      className="rounded-[3px] border border-warn/50 px-1.5 py-px text-[10px] font-semibold text-warn"
+                      title={`Google's price list does not give ${fullPrice[m.id].join(", ")} for this model: those are charged at full price, with no discount, until a rate is set.`}
+                    >
+                      full price: {fullPrice[m.id].map((x) => x.replace(/^price_/, "").replace(/_/g, " ")).join(", ")}
+                    </span>
+                  )}
                   <span className="ml-auto flex flex-wrap items-center gap-2">
                     {offered.class && config.class_defaults?.[offered.class] !== m.id && (
                       <Button
@@ -567,6 +593,46 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
           </p>
         )}
       </div>
+      {editing &&
+        priceAdmin &&
+        (() => {
+          const offered = config.models.find((x) => x.id === editing);
+          if (!offered) return null;
+          const own = offered.price_source !== "google_list";
+          const current: Record<EditField, number | null> = {
+            price_in: own ? (offered.price_in ?? null) : null,
+            price_out: own ? (offered.price_out ?? null) : null,
+            price_cached_in: offered.price_cached_in ?? null,
+            price_cache_write: offered.price_cache_write ?? null,
+          };
+          return (
+            <ModelPricesEdit
+              model={editing}
+              claude={editing.startsWith("anthropic/")}
+              current={current}
+              listed={listRows[`${offered.provider ?? "vertex"}|${editing}`]}
+              onClose={() => setEditing(null)}
+              onSave={(edit: PriceEdit) => {
+                setEditing(null);
+                save({
+                  ...config,
+                  models: config.models.map((x) =>
+                    x.id === editing
+                      ? {
+                          ...x,
+                          price_in: edit.price_in ?? undefined,
+                          price_out: edit.price_out ?? undefined,
+                          price_source: edit.price_source,
+                          price_cached_in: edit.price_cached_in,
+                          ...(editing.startsWith("anthropic/") ? { price_cache_write: edit.price_cache_write } : {}),
+                        }
+                      : x,
+                  ),
+                });
+              }}
+            />
+          );
+        })()}
     </>
   );
 }

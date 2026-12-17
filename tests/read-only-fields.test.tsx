@@ -46,13 +46,16 @@ describe("the configure gate (W-shell-44, W-shell-45)", () => {
 
 describe("each control takes its disabled state from the gate", () => {
   const src = (f: string) => readFileSync(join(__dirname, "..", f), "utf8");
-  it("OfferedModels: Offer, Tier and both prices; and a change is never auto-sent while off", () => {
+  it("OfferedModels: Offer, Tier and the price editor; and a change is never auto-sent while off", () => {
     const s = src("components/settings.tsx");
     const body = s.slice(s.indexOf("export function OfferedModels"));
     expect(body).toMatch(/const gate = useGate\("configure"\)/);
     expect(body).toMatch(/aria-label=\{`Offer \$\{m\.label\}`\} disabled=\{gate\.off\}/);
     expect(body).toMatch(/aria-label=\{`Tier of \$\{m\.label\}`\}\s+disabled=\{gate\.off\}/);
-    expect(body).toMatch(/placeholder="unpriced"\s+disabled=\{gate\.off\}/);
+    // Prices: shown to everyone (Google's list prices by default); the Edit button, and the modal, only for platform admins.
+    expect(body).toMatch(/\{priceAdmin && \(\s+<Button[^>]*aria-label=\{`Edit the prices of \$\{m\.label\}`\}/);
+    expect(body).toMatch(/\{editing &&\s+priceAdmin &&/);
+    expect(body).toMatch(/const priceAdmin = !gate\.off && Boolean\(session\?\.roles\?\.includes\("platform_admin"\)\)/);
     expect(body).toMatch(/if \(gate\.off\) return;\s+setConfig\(next\);/);
     expect(body).toMatch(/\{gate\.off && gate\.why && \(/);
   });

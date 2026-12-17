@@ -13,13 +13,13 @@ import { DrillModal } from "./drill";
  * missing. The service reads both lists on its own schedule; nothing here is typed or estimated. A row opens the model.
  */
 
-interface Rate {
+export interface Rate {
   usd: number;
   item: string;
   sku: string;
   effective: string;
 }
-interface Listed {
+export interface Listed {
   endpoint: string;
   location: string;
   model: string;
@@ -33,13 +33,15 @@ interface Listed {
   offered: boolean;
   read_at: string;
 }
-interface Answer {
+export interface Answer {
   source?: string;
   every_hours?: number;
   read?: { started_at: string; ok: boolean; error: string | null; by: string } | null;
   last_good_read_at?: string | null;
   next_read_at?: string | null;
   models?: Listed[];
+  /** Offered models with a rate Google's list does not give: charged at full price, with no discount, until a person sets it. */
+  full_price?: { model: string; endpoint: string; rates: string[] }[];
 }
 type Field = "price_in" | "price_out" | "price_cached_in" | "price_cache_write" | "long_in" | "long_out" | "long_cached_in";
 type Show = "all" | "offered" | "gaps";
@@ -60,10 +62,20 @@ const T = "minmax(220px,1.6fr) 120px 78px 78px 92px 120px 110px";
 
 /** Dollars per million tokens as the list gives them: cents above a dollar, up to four places below. */
 const usd = (n: number) => `$${n >= 1 ? n.toFixed(2) : String(Number(n.toFixed(4)))}`;
+const RATE_WORDS: Record<string, string> = {
+  price_cached_in: "cached input",
+  price_cache_write: "cache writes",
+  long_in: "long-prompt input",
+  long_out: "long-prompt output",
+  long_cached_in: "long-prompt cached input",
+  long_threshold: "long-prompt threshold",
+  long_context: "long prompts",
+  long_cache_write: "long-prompt cache writes",
+};
 const where = (r: Listed) => (r.endpoint === "vertex" ? `${r.location} · deployment` : `${r.location} · ${r.endpoint}`);
 const gaps = (r: Listed) => (r.reason ? 1 : Object.keys(r.missing).length);
 
-function Price({ rate, missing }: { rate?: Rate; missing?: string }) {
+export function Price({ rate, missing }: { rate?: Rate; missing?: string }) {
   if (rate) return <span className="font-mono text-[12px] tabular-nums text-fg" title={`${rate.item} · effective ${rate.effective}`}>{usd(rate.usd)}</span>;
   return <span className="text-[12px] text-faint" title={missing ?? "Google's list prices none apart"}>{missing ? "not fetched" : "—"}</span>;
 }
@@ -77,14 +89,14 @@ function Long({ r }: { r: Listed }) {
   );
 }
 
-function Status({ r }: { r: Listed }) {
+export function Status({ r }: { r: Listed }) {
   if (r.reason) return <Chip tone="warn" title={r.reason}>No price</Chip>;
   const n = Object.keys(r.missing).length;
   if (n) return <Chip tone="warn" title={Object.values(r.missing).join("\n")}>{n} not fetched</Chip>;
   return <Chip tone="ok">From Google</Chip>;
 }
 
-function ModelModal({ r, onClose }: { r: Listed; onClose: () => void }) {
+export function ModelModal({ r, onClose }: { r: Listed; onClose: () => void }) {
   const rows = ORDER.filter((f) => r.rates[f] || r.missing[f]);
   return (
     <DrillModal
@@ -197,6 +209,19 @@ export function ListPrices() {
           {answer?.every_hours ? ` · every ${answer.every_hours} h` : ""}
         </span>
         {last && !last.ok && <span className="text-err">The last read failed: {last.error}</span>}
+        {(answer?.full_price ?? []).length > 0 && (
+          <div className="basis-full rounded-md border border-warn/50 bg-surface px-3 py-2 text-[12px] leading-[1.5] text-fg" role="status">
+            <span className="font-semibold text-warn">Charged at full price, no discount:</span>{" "}
+            {(answer?.full_price ?? []).map((f, i) => (
+              <span key={`${f.endpoint}/${f.model}`}>
+                {i > 0 ? "; " : ""}
+                <span className="font-mono">{f.model}</span> ({f.rates.map((x) => RATE_WORDS[x] ?? x).join(", ")})
+              </span>
+            ))}
+            . Google&apos;s price list does not give these rates, so each such call is costed as if no discount applied, which may
+            overstate cost. Set the rate on the model to change it.
+          </div>
+        )}
         <span className="ml-auto">
           {loaded && can("configure") && (
             <Button variant="secondary" h={30} disabled={reading} onClick={readNow}>
@@ -239,6 +264,11 @@ export function ListPrices() {
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-mono text-[12px] text-fg">{r.model}</span>
                 {r.offered && <Chip>offered</Chip>}
+                {r.note && (
+                  <span className="truncate text-[11px] text-dim" title={r.note}>
+                    {r.note}
+                  </span>
+                )}
               </span>
               <span className="truncate text-[12px] text-dim">{where(r)}</span>
               <span className="text-right"><Price rate={r.rates.price_in} missing={r.reason || r.missing.price_in} /></span>

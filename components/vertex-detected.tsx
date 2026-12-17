@@ -7,6 +7,7 @@ import { Button, Status, Tag } from "./ui";
 import { BrandMark } from "./brand";
 import { Text } from "./builder/controls";
 import type { VertexAnswer, VertexGroup } from "@/lib/service-answers";
+import { ModelModal, Price, Status as PriceStatus, type Answer as PriceAnswer, type Listed } from "./list-prices";
 
 /**
  * What the Vertex connection can see (`GET /api/providers/vertex`).
@@ -29,6 +30,25 @@ const recentFailure = (): string => (failed && Date.now() - failed.at < VERTEX_F
 export function forgetVertex(): void {
   cached = null;
   failed = null;
+}
+
+/** Google's list prices of the deployment's own endpoint ("vertex"), by model id ("google/gemini-2.5-pro"): what the service's
+    scheduled read of Google's price list kept (GET /api/models/prices). */
+function usePrices(): Record<string, Listed> {
+  const [byModel, setByModel] = useState<Record<string, Listed>>({});
+  useEffect(() => {
+    let live = true;
+    getJson<PriceAnswer>("/api/models/prices")
+      .then((d) => {
+        if (!live) return;
+        setByModel(Object.fromEntries((d.models ?? []).filter((r) => r.endpoint === "vertex").map((r) => [r.model, r])));
+      })
+      .catch(() => undefined); // the detected list stands without prices; the Models tab says why the prices could not be read
+    return () => {
+      live = false;
+    };
+  }, []);
+  return byModel;
 }
 
 export function useVertex(): { answer: VertexAnswer | null; error: string; busy: boolean; reload: () => void } {
@@ -74,6 +94,8 @@ export function VertexDetected() {
   const { answer, error, busy, reload } = useVertex();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string>("");
+  const prices = usePrices();
+  const [priced, setPriced] = useState<Listed | null>(null);
 
   const groups = useMemo(() => (answer?.groups ?? []).filter((g) => !g.error && g.models.length > 0), [answer]);
   const current: VertexGroup | undefined = groups.find((g) => g.id === open) ?? groups[0];
@@ -149,6 +171,14 @@ export function VertexDetected() {
                   <th className="px-4 py-2 font-medium">Model</th>
                   <th className="px-3 py-2 font-medium">{current?.kind === "deployed" ? "Serving" : "Version"}</th>
                   <th className="px-3 py-2 font-medium">{current?.kind === "publisher" ? "Stage" : "Resource"}</th>
+                  {current?.kind === "publisher" && (
+                    <>
+                      <th className="px-3 py-2 text-right font-medium" title="USD per million tokens, from Google's price list">Input</th>
+                      <th className="px-3 py-2 text-right font-medium">Output</th>
+                      <th className="px-3 py-2 text-right font-medium">Cached input</th>
+                      <th className="px-3 py-2 font-medium">Price</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -165,11 +195,27 @@ export function VertexDetected() {
                         <span className="font-mono text-[10.5px] text-faint">{m.id}</span>
                       )}
                     </td>
+                    {current?.kind === "publisher" && (() => {
+                      const r = prices[`${current.id}/${m.id}`];
+                      if (!r) return <td colSpan={4} className="px-3 py-2 text-faint">not read yet</td>;
+                      return (
+                        <>
+                          <td className="px-3 py-2 text-right"><Price rate={r.rates.price_in} missing={r.reason || r.missing.price_in} /></td>
+                          <td className="px-3 py-2 text-right"><Price rate={r.rates.price_out} missing={r.reason || r.missing.price_out} /></td>
+                          <td className="px-3 py-2 text-right"><Price rate={r.rates.price_cached_in} missing={r.reason || r.missing.price_cached_in} /></td>
+                          <td className="px-3 py-2">
+                            <button type="button" className="focusable cursor-pointer" onClick={() => setPriced(r)} title={`Every price of ${r.model} and where it came from`}>
+                              <PriceStatus r={r} />
+                            </button>
+                          </td>
+                        </>
+                      );
+                    })()}
                   </tr>
                 ))}
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="px-4 py-3 text-faint">
+                    <td colSpan={current?.kind === "publisher" ? 7 : 3} className="px-4 py-3 text-faint">
                       No detected model matches &ldquo;{q}&rdquo;.
                     </td>
                   </tr>
@@ -179,7 +225,11 @@ export function VertexDetected() {
           </div>
         </>
       )}
-      <p className="border-t border-line px-4 py-2.5 text-[11.5px] leading-[1.55] text-faint">Detected only; add a model to the offered models to use it.</p>
+      <p className="border-t border-line px-4 py-2.5 text-[11.5px] leading-[1.55] text-faint">
+        Detected only; add a model to the offered models to use it. Prices are Google&apos;s list prices for this region, read on a
+        schedule; a price that is not fetched says why (hover, or open the model).
+      </p>
+      {priced && <ModelModal r={priced} onClose={() => setPriced(null)} />}
     </div>
   );
 
