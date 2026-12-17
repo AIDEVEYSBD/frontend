@@ -1,0 +1,3 @@
+/* The brand lockup: the product's wordmark, a rule, the name over the sub-line. */
+.ar-brand { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--ar-text, inherit); }
+.ar-brand[data-brand="rail"] { justify-content: center; }

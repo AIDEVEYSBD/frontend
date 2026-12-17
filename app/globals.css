@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The design system's component classes, in Tailwind's components layer: a utility on an element still wins. */
+@import "../components/kit/kit.css" layer(components);
 
 /* ════════════════════════════════════════════════════════════════
    Saros — design tokens

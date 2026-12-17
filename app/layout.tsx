@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { Chrome } from "@/components/chrome";
 import { InlineScript } from "@/components/inline-script";
+import { KitRoot } from "@/components/kit/KitRoot";
 import { ASSISTANT_ATTRIBUTE, ORIGIN_NOT_SET, serverOrigin } from "@/lib/site";
 import { serverAccent, serverAssistant } from "@/lib/accent-server";
 
@@ -41,8 +42,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <InlineScript html={`try{var d=document.documentElement.dataset;if(!d.accentKnown){var a=localStorage.getItem("af.ui.accent");if(a)d.accent=a;}}catch(e){}`} />
       </head>
-      <body className="min-h-full font-sans">
-        <Chrome>{children}</Chrome>
+      {/* "ar": the design system's root class (components/kit/kit.css); KitRoot holds its layers and toasts. */}
+      <body className="ar min-h-full font-sans">
+        <KitRoot>
+          <Chrome>{children}</Chrome>
+        </KitRoot>
       </body>
     </html>
   );
