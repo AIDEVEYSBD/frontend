@@ -12,6 +12,9 @@ export const DEFAULT_AUTONOMY: Record<"agent" | "application", string> = { agent
 /** Where a person approves an agent's actions at each level, so the level's promise holds (L1: destructive calls wait). */
 const GATE_FOR: Record<string, Draft["gateAt"]> = { L1: "destructive", L2: "risky", L3: "write", L4: "risky", L5: "" };
 
+/** Where a person approves an agent's actions at a level; L0 and unknown levels approve nothing of their own. */
+export const gateFor = (level: string): Draft["gateAt"] => GATE_FOR[level] ?? "";
+
 /** Plain words for each level. */
 export const AUTONOMY_WORDS: Record<string, string> = {
   L0: "Answers only; a person takes every action that matters",
@@ -64,5 +67,5 @@ export function summaryOf(step: StepId, d: Draft, what: What): string {
   }
 }
 
-/** The steps shown open rather than as a summary: the name and owner always; the documents of a chatbot with documents. */
-export const alwaysOpen = (step: StepId, what: What): boolean => step === "identity" || step === "review" || (what === "rag" && step === "prompt");
+/** The steps shown open rather than as a summary: the review, and the documents of a chatbot with documents (the name and owner have their own short step). */
+export const alwaysOpen = (step: StepId, what: What): boolean => step === "review" || (what === "rag" && step === "prompt");

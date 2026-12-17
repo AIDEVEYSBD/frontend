@@ -21,6 +21,7 @@ import { DrillModal } from "../drill";
 import { Summary, WizardModal } from "../pick/wizard";
 import { Button as KitButton } from "../kit/primitives";
 import { alwaysOpen, summaryOf, withDefaults } from "../onboard/defaults";
+import { QuickIdentity } from "../onboard/quick-identity";
 import type { What } from "../onboard/logic";
 import { Embedded } from "../shell/views";
 
@@ -437,6 +438,8 @@ export function OnboardingWizard({ start, edit, modal }: { start?: Kind; /** A w
         {edit && <p className="text-[12.5px] text-dim">{editing.error || (!editing.read ? `Reading ${edit}…` : workloadLocked ? `Editing the use case of ${edit}. ${EDIT_APPROVED_LINE}` : `Editing ${edit}; nothing is written until you resubmit.`)}</p>}
         {isReview ? (
           <Review draft={final} choices={stepChoices} clientKey={clientKey} onEdit={(s) => (setOpened((o) => (o.includes(s) ? o : [...o, s])), goTo(s))} canSubmit={canSubmit} editing={Boolean(edit)} />
+        ) : step === "identity" && !open ? (
+          <QuickIdentity draft={draft} set={set} readOnly={readOnly} onMore={() => setOpened((o) => [...o, "identity"])} />
         ) : open && Body ? (
           <Body draft={draft} set={set} choices={stepChoices} tried={tried} readOnly={readOnly || (workloadLocked && step !== "usecase")} editing={Boolean(edit)} />
         ) : (
