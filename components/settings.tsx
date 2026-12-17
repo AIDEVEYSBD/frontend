@@ -68,6 +68,9 @@ interface Config {
     /** USD per million tokens; null or absent when no price is set: a run on it is "not priced", never $0. */
     price_in?: number | null;
     price_out?: number | null;
+    /** Where the prices came from: google_list (filled from Google's price list, which the service keeps current), entered or
+     *  agreed_rate (a person's, never replaced). */
+    price_source?: string | null;
     provider?: string;
     max_data_class?: DataClass;
     /** Marked on each read: its endpoint did not answer the platform's last call. */
@@ -320,7 +323,9 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
             class: "medium" as ModelClass,
             ...(m.provider ? { provider: m.provider } : {}),
             // Google's list price, when the list gives a sure one; the admin changes it for a rate agreed with Google.
-            ...(listed(listPrices[m.id]) ? { price_in: listed(listPrices[m.id])!.price_in, price_out: listed(listPrices[m.id])!.price_out } : {}),
+            ...(listed(listPrices[m.id])
+              ? { price_in: listed(listPrices[m.id])!.price_in, price_out: listed(listPrices[m.id])!.price_out, price_source: "google_list" }
+              : {}),
           },
         ];
     const default_model = models.some((x) => x.id === config.default_model) ? config.default_model : (models[0]?.id ?? "");
@@ -336,7 +341,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
       ...config,
       models: config.models.map((x) => {
         const lp = ids.has(x.id) ? listed(listPrices[x.id]) : null;
-        return lp ? { ...x, price_in: lp.price_in, price_out: lp.price_out } : x;
+        return lp ? { ...x, price_in: lp.price_in, price_out: lp.price_out, price_source: "google_list" } : x;
       }),
     });
   };
@@ -503,8 +508,8 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                       options={MODEL_CLASSES.map((c) => ({ value: c, label: c }))}
                     />
                   </div>
-                  {/* Cost per million tokens, recorded by the operator: no endpoint
-                      publishes a sheet the console reads. The service keeps no price (null) until one is entered. */}
+                  {/* Cost per million tokens. Filled from Google's price list when the model is offered (kept current by the
+                      service); a price typed here is a person's (an agreed rate) and is never replaced. */}
                   {(["price_in", "price_out"] as const).map((k) => (
                     <label key={k} className="flex items-center gap-1 text-[10px] text-faint">
                       <span>{k === "price_in" ? "$/M in" : "$/M out"}</span>
@@ -513,14 +518,14 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                         min={0}
                         step="0.01"
                         value={offered[k] ?? ""}
-                        placeholder="unpriced"
+                        placeholder={listed(listPrices[m.id]) ? `list ${usd(listed(listPrices[m.id])![k])}` : "unpriced"}
                         disabled={gate.off}
                         title={gate.off ? gate.why : undefined}
                         onChange={(e) =>
                           save({
                             ...config,
                             models: config.models.map((x) =>
-                              x.id === m.id ? { ...x, [k]: e.target.value === "" ? undefined : Number(e.target.value) } : x,
+                              x.id === m.id ? { ...x, [k]: e.target.value === "" ? undefined : Number(e.target.value), price_source: "entered" } : x,
                             ),
                           })
                         }
