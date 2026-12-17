@@ -117,6 +117,8 @@ export interface AnsweredItem {
   digest: string;
   /** The run a run gate's answer belongs to; "" for other kinds. */
   run: string;
+  /** How it was answered, in the service's word (`via`); "" when the service sent none. */
+  via: string;
 }
 
 /* ═══════════════════ reading people ═══════════════════ */
@@ -274,8 +276,34 @@ export function answeredOf(raw: unknown[]): AnsweredItem[] {
       override: str(r.answered_as) === OVERRIDE,
       digest: str(r.digest),
       run: str(r.run),
+      via: str(r.via),
     };
   });
+}
+
+/**
+ * How an answer was given, from the service's `via` (approvals/answered.py): a request is answered in the console, through
+ * a signed link, by its deadline, or withdrawn by its workload; a run gate is `link`, or `person` for every other answer
+ * (the service does not tell the console, a resume or a deadline apart there, so neither does this line). The previous
+ * console's words (`inbox`, `resume`, `timeout`, `journal`) are kept for answers recorded with them. A word this console
+ * does not know is shown as the service sent it; no `via` is "not recorded", never a guess.
+ */
+const VIA: Record<string, string> = {
+  console: "In the console",
+  inbox: "In the console",
+  resume: "By resuming the run",
+  link: "Through a signed link",
+  deadline: "By timeout, nobody answered",
+  timeout: "By timeout, nobody answered",
+  workload: "Withdrawn by the workload",
+  journal: "Read back from the journal",
+  person: "Not through a link",
+};
+
+export function viaLabel(via: string | null | undefined): string {
+  const v = (via ?? "").trim();
+  if (!v) return "not recorded";
+  return VIA[v] ?? v.replace(/_/g, " ");
 }
 
 /** One gate on a run's approval path (`GET /api/inbox?run=<id>`), in journal order: what it asked and its answer, or none while it waits. */

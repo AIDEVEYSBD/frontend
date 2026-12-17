@@ -7,11 +7,11 @@ import { useResource } from "../shell/resource";
 import { DataState } from "../shell/states";
 import { runPathPath } from "@/lib/api/approvals-ui";
 import { stamp } from "@/lib/when";
-import { answeredKindLabel, runPathOf, type AnsweredItem, type RunPath } from "./model";
+import { answeredKindLabel, runPathOf, viaLabel, type AnsweredItem, type RunPath } from "./model";
 
 /**
  * Answered approvals as the service lists them (`GET /api/inbox?state=answered`, approvals/answered.py): who answered,
- * when, on which digest, and whether a platform admin answered past the named role. A run gate's row opens that run's
+ * how (`via`), when, on which digest, and whether a platform admin answered past the named role. A run gate's row opens that run's
  * approval path (`GET /api/inbox?run=<id>`) in a modal, every gate in journal order.
  */
 export function AnsweredTable({ items }: { items: readonly AnsweredItem[] }) {
@@ -19,13 +19,14 @@ export function AnsweredTable({ items }: { items: readonly AnsweredItem[] }) {
   return (
     <>
       <TableScroll stack className="-mx-4 -mb-4 af-list af-list-tall max-w-none! border-t border-line max-sm:max-h-none!">
-        <table className="w-full min-w-[900px] border-collapse text-[12px]">
+        <table className="w-full min-w-[1020px] border-collapse text-[12px]">
           <thead>
             <tr className="border-b border-line text-left text-[10.5px] text-faint">
               <th className="py-2 pr-3 pl-4 font-medium">Answered</th>
               <th className="px-3 py-2 font-medium">What</th>
               <th className="px-3 py-2 font-medium">Answer</th>
               <th className="px-3 py-2 font-medium">By</th>
+              <th className="px-3 py-2 font-medium">How</th>
               <th className="px-3 py-2 font-medium">Digest</th>
               <th className="py-2 pr-4 pl-3 font-medium">Note</th>
             </tr>
@@ -57,6 +58,9 @@ export function AnsweredTable({ items }: { items: readonly AnsweredItem[] }) {
                   </span>
                 </td>
                 <td className="max-w-[200px] px-3 py-2.5 break-words text-fg max-sm:max-w-none">{a.by || "not recorded"}</td>
+                <td className={`max-w-[180px] px-3 py-2.5 max-sm:max-w-none ${a.via ? "text-dim" : "text-faint"}`} data-answered-via={a.via}>
+                  {viaLabel(a.via)}
+                </td>
                 <td className="max-w-[160px] px-3 py-2.5">{a.digest ? <Mono className="text-[10.5px] break-all text-dim">{a.digest}</Mono> : <span className="text-faint">none</span>}</td>
                 <td className="max-w-[320px] py-2.5 pr-4 pl-3 leading-[1.45] text-dim max-sm:max-w-none">{a.note}</td>
               </tr>
