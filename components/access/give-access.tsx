@@ -1,0 +1,147 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { TextField } from "../kit/primitives";
+import { PickOne } from "../pick/pick";
+import type { PickOption } from "../pick/logic";
+import { Part, ReviewRows, WizardModal } from "../pick/wizard";
+import { createGrant, sentenceOf, type App } from "@/lib/api/access-ui";
+import { endOfDay } from "./logic";
+import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
+import { WhereAccess, WhoPick, scopeOptions, useScopes, useWhoOptions } from "./who-picker";
+import { useApprovers } from "./use-approvers";
+
+/**
+ * Give access: who, then the app and role (each role says what it may do), then where it applies (Everywhere, or scope
+ * values), then until when and under which ticket, then a review. It goes to a second admin, and the answer says so with
+ * the names of the people who can approve it now, read live.
+ */
+
+export interface GiveDraft {
+  who: string;
+  app: string;
+  role: string;
+  scopes: string[] | null;
+  ends: string;
+  review: string;
+  ticket: string;
+}
+
+export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "", scopes: null, ends: "", review: "", ticket: "" });
+
+/** What stops a step, in plain words. The ticket is required: the service refuses a grant without one. */
+export function giveProblems(step: number, d: GiveDraft, now: number): string[] {
+  if (step === 0 && !d.who) return ["Choose who gets access."];
+  if (step === 1) return [...(!d.app ? ["Choose the app."] : []), ...(!d.role ? ["Choose the role."] : [])];
+  if (step === 2 && d.scopes === null) return ["Choose Everywhere, or pick where it applies."];
+  if (step === 3) {
+    const out: string[] = [];
+    const day = (v: string) => (v ? Date.parse(endOfDay(v) ?? v) : null);
+    const ends = day(d.ends);
+    const review = day(d.review);
+    if (ends !== null && (Number.isNaN(ends) || ends <= now)) out.push("The end date must be in the future.");
+    if (review !== null && (Number.isNaN(review) || review <= now)) out.push("The review date must be in the future.");
+    if (!d.ticket.trim()) out.push("Give the ticket that asked for this access.");
+    else if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
+    return out;
+  }
+  return [];
+}
+
+const STEPS = ["Who", "App and role", "Where", "Until when", "Review"];
+
+export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onDone, onNewPerson }: { apps: App[] | null; who?: string; app?: string; onClose: () => void; onDone: (text: string) => void; onNewPerson?: () => void }) {
+  const [d, setD] = useState<GiveDraft>(() => emptyGive(start ?? "", startApp ?? ""));
+  const [at, setAt] = useState(start ? 1 : 0);
+  const [busy, setBusy] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [now] = useState(() => Date.now());
+  const who = useWhoOptions();
+  const { scopes, failed } = useScopes();
+  const approvers = useApprovers();
+  const set = (p: Partial<GiveDraft>) => setD((x) => ({ ...x, ...p }));
+  const app = apps?.find((a) => a.name === d.app);
+  const appOptions: PickOption[] | null = apps ? apps.map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "The console itself" : undefined })) : null;
+  const roleOptions: PickOption[] | null = app ? (app.roles ?? []).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` })) : null;
+  const whoTitle = who.options?.find((o) => o.key === d.who)?.title ?? "";
+  const where = useMemo(() => (d.scopes && d.scopes.length ? d.scopes.map((r) => scopeOptions(scopes)?.find((o) => o.key === r)?.title ?? r).join(", ") : "Everywhere"), [d.scopes, scopes]);
+  const next = async () => {
+    const p = giveProblems(at, d, now);
+    setProblems(p);
+    if (p.length) return;
+    if (at < STEPS.length - 1) return setAt(at + 1);
+    setBusy(true);
+    const [kind, id] = [d.who.slice(0, d.who.indexOf(":")), d.who.slice(d.who.indexOf(":") + 1)];
+    const r = await createGrant({
+      principal: kind === "group" ? { group: id, label: whoTitle } : { user: id },
+      app: d.app,
+      role: d.role,
+      scopes: d.scopes ?? [],
+      granted_via: d.ticket.trim(),
+      ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}),
+      ...(d.review ? { review_due_at: endOfDay(d.review) ?? d.review } : {}),
+    });
+    setBusy(false);
+    if (r.state !== "ok") return setProblems([sentenceOf(r)]);
+    const pending = "pending" in r.data || r.data.state === "pending";
+    onDone(`${whoTitle}: ${appName(d.app, apps)}, ${roleOptions?.find((o) => o.key === d.role)?.title ?? d.role}. ${sentLine(pending, approvers)}`);
+  };
+  return (
+    <WizardModal title="Give access" steps={STEPS} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} primary={{ label: at === STEPS.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}>
+      {at === 0 && (
+        <Part label="Who gets access" hint={who.groups ? undefined : "People appear here after they first sign in."}>
+          <WhoPick who={who} value={d.who} onChange={(k) => set({ who: k })} newLabel={onNewPerson ? "New person…" : undefined} onNew={onNewPerson} />
+        </Part>
+      )}
+      {at === 1 && (
+        <>
+          <Part label="App">
+            <PickOne label="App" options={appOptions} value={d.app} onChange={(k) => set({ app: k, role: "" })} moreTitle="Choose an app" />
+          </Part>
+          {d.app && (
+            <Part label="Role">
+              <PickOne label="Role" options={roleOptions} value={d.role} onChange={(k) => set({ role: k })} empty="This app has no roles yet." moreTitle="Choose a role" />
+            </Part>
+          )}
+        </>
+      )}
+      {at === 2 && (
+        <Part label="Where it applies">
+          <WhereAccess scopes={scopes} failed={failed} value={d.scopes} onChange={(v) => set({ scopes: v })} />
+        </Part>
+      )}
+      {at === 3 && (
+        <>
+          <Part label="Ends (optional)" hint="Blank: it lasts until someone removes it.">
+            <TextField type="date" value={d.ends} onChange={(e) => set({ ends: e.target.value })} h={34} aria-label="Ends" />
+          </Part>
+          <Part label="Review by (optional)" hint="When someone checks it is still needed.">
+            <TextField type="date" value={d.review} onChange={(e) => set({ review: e.target.value })} h={34} aria-label="Review by" />
+          </Part>
+          <Part label="Ticket" hint="The request that asked for this access.">
+            <TextField value={d.ticket} onChange={(e) => set({ ticket: e.target.value })} h={34} aria-label="Ticket" />
+          </Part>
+        </>
+      )}
+      {at === 4 && (
+        <>
+          <ReviewRows
+            rows={[
+              ["Who", whoTitle],
+              ["App", appName(d.app, apps)],
+              ["Role", roleOptions?.find((o) => o.key === d.role)?.title ?? d.role],
+              ["May", app ? mayText(app, app.roles?.find((r) => r.name === d.role) ?? { actions: [] }) : ""],
+              ["Applies to", where],
+              ["Ends", d.ends || "When someone removes it"],
+              ...(d.review ? [["Review by", d.review] as [string, string]] : []),
+              ["Ticket", d.ticket.trim()],
+            ]}
+          />
+          <p className="text-[12.5px] leading-[1.5] text-dim">
+            {approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can approve access yet."}
+          </p>
+        </>
+      )}
+    </WizardModal>
+  );
+}

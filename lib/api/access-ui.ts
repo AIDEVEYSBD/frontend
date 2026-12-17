@@ -52,6 +52,7 @@ export const AUTHZ = {
   scopeTypeCreate: { method: "POST", path: "/api/authz/scope-types" },
   scopes: { method: "GET", path: "/api/authz/scopes" },
   scopeCreate: { method: "POST", path: "/api/authz/scopes" },
+  scopeChange: { method: "PATCH", path: "/api/authz/scopes/{value}" },
   resourceScopes: { method: "GET", path: "/api/authz/resources/{kind}/{id}/scopes" },
   resourceScopesSet: { method: "PUT", path: "/api/authz/resources/{kind}/{id}/scopes" },
   grants: { method: "GET", path: "/api/authz/grants" },
@@ -750,7 +751,7 @@ export function grantBody(d: GrantDraft): Record<string, unknown> {
 }
 
 export const createGrant = (d: GrantDraft) => call("grantCreate", readGrantWrite, { body: grantBody(d) });
-export const changeGrant = (id: string, patch: { expires_at?: string; review_due_at?: string; review_flag?: boolean }, reason = "") => call("grantChange", readGrant, { params: { id }, body: withReason(patch, reason) });
+export const changeGrant = (id: string, patch: { expires_at?: string; review_due_at?: string; review_flag?: boolean; scopes?: string[] }, reason = "") => call("grantChange", readGrantWrite, { params: { id }, body: withReason(patch, reason) });
 export const revokeGrant = (id: string, reason: string) => call("grantRevoke", readGrant, { params: { id }, body: { reason } });
 export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
   call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
@@ -764,7 +765,7 @@ export interface AppSetup {
   workload_id?: string;
   actions: { name: string; means?: string }[];
   roles: { name: string; label?: string; actions: string[] }[];
-  client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; home_url?: string; jwks_uri?: string };
+  client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; home_url?: string; request_access?: string; jwks_uri?: string };
   /** Access made in the same approval as the app: a role of this set-up, at scopes (none: everywhere), under a ticket. */
   grants?: { principal: string; role: string; scopes: string[]; granted_via: string; expires_at?: string; review_due_at?: string }[];
 }
@@ -793,6 +794,8 @@ export const bindClient = (app: string, body: { kind: "api_key" | "service"; ref
 export const unbindClient = (app: string, machineId: string, reason = "") => call("clientUnbind", done, { params: { app, machine_id: machineId }, query: reason.trim() ? { reason: reason.trim() } : {} });
 export const createScopeType = (body: { name: string; label?: string }, reason = "") => call("scopeTypeCreate", done, { body: withReason(body, reason) });
 export const createScope = (body: { type: string; value: string; label?: string; parent?: string }, reason = "") => call("scopeCreate", done, { body: withReason(body, reason) });
+/** Move (new parent, "" for the top), rename or retire a scope value; waits for a second administrator like every catalogue change. */
+export const changeScope = (ref: string, body: { label?: string; parent?: string | null; retired?: boolean }, reason = "") => call("scopeChange", done, { params: { value: ref }, body: withReason(body, reason) });
 export const setResourceScopes = (kind: string, id: string, scopes: string[], reason = "") => call("resourceScopesSet", done, { params: { kind, id }, body: withReason({ scopes }, reason) });
 
 /** The app-name rule the service enforces (api/authz.md: `^[a-z][a-z0-9-]{1,62}$`), checked before asking. */
