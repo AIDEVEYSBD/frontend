@@ -20,6 +20,7 @@ import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
 import { agentHref } from "@/lib/agent-link";
+import { OwnConsole } from "./own-console";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
@@ -118,6 +119,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
             Set up a run
           </ButtonLink>
         )}
+        <OwnConsole url={row.register?.console_url} />
         {row.application && row.application.source !== "application" && (
           <ButtonLink href={agentHref(row.id)} variant="secondary" h={32}>
             Open the agent
