@@ -311,7 +311,7 @@ export function runPathOf(body: unknown): RunPath {
 
 /* ═══════════════════ filters, order, batches ═══════════════════ */
 
-export type View = "mine" | "others" | "answered" | "exceptions";
+export type View = "mine" | "others" | "overdue" | "answered" | "exceptions";
 
 /** The two views of what still waits. */
 export type Waiting = "mine" | "others";
@@ -322,6 +322,21 @@ export type Waiting = "mine" | "others";
  */
 export function viewOf(i: Pick<InboxItem, "can_answer">): Waiting {
   return i.can_answer === false ? "others" : "mine";
+}
+
+/** Whether a waiting item's deadline has passed: a deadline the service did not send, or one that does not parse, is never overdue. */
+export function isOverdue(i: Pick<InboxItem, "deadline">, now: number): boolean {
+  const t = i.deadline ? Date.parse(i.deadline) : NaN;
+  return !Number.isNaN(t) && t <= now;
+}
+
+/**
+ * The Overdue chip's figure: how many waiting items are overdue, from a read that succeeded. Undefined (no figure) while
+ * the inbox is unread or after a failed read (`failure` from the read, `error` thrown), so a failure never shows as zero.
+ */
+export function overdueFigure(read: { failure: string; items: readonly Pick<InboxItem, "deadline">[] } | null, error: string, now: number): number | undefined {
+  if (!read || error || read.failure) return undefined;
+  return read.items.filter((i) => isOverdue(i, now)).length;
 }
 
 /** Overdue first, then the nearest deadline, then the longest wait; kind and id keep the order total. */
@@ -408,10 +423,8 @@ export function counts(items: readonly InboxItem[], now: number): { mine: number
     if (viewOf(i) === "mine") mine++;
     else others++;
     const t = i.deadline ? Date.parse(i.deadline) : NaN;
-    if (!Number.isNaN(t)) {
-      if (t <= now) overdue++;
-      else if (t - now <= 3_600_000) soon++;
-    }
+    if (isOverdue(i, now)) overdue++;
+    else if (!Number.isNaN(t) && t - now <= 3_600_000) soon++;
   }
   return { mine, others, overdue, soon };
 }
