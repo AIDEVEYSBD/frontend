@@ -26,6 +26,7 @@ import { JOB_STATUS_META, queueTotals } from "@/lib/queue";
 import { Providers, useConfigChanges } from "./providers";
 import { Keys, OfferedModels } from "./settings";
 import { ModelClearance } from "./model-clearance";
+import { ListPrices } from "./list-prices";
 import { ApiKeys } from "./api-keys";
 import { IngressActivity } from "./ingress-activity";
 import { VendorConnectors } from "./vendor-connectors";
@@ -193,7 +194,7 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
   },
   {
     id: "models",
-    panels: ["models"],
+    panels: ["models", "list-prices"],
     about: "The models teams may pick, with tier, price, data clearance and fallbacks.",
   },
   {
@@ -230,6 +231,7 @@ const TITLES: Record<string, string> = {
   "model-connections": "Connections",
   providers: "Providers",
   models: "Models",
+  "list-prices": "Google's models and prices",
   registry: "Tool servers",
   tools: "Tool registry",
   mcp: "Saros as an MCP server",
@@ -689,6 +691,15 @@ function ConfigurationTabs() {
                   changed();
                 }}
               />
+            </Panel>
+            {/* ── every model this deployment's locations list, with every rate from Google's price list ── */}
+            <Panel
+              id="list-prices"
+              {...fold("list-prices")}
+              title={TITLES["list-prices"]}
+              caption="Every model Vertex AI lists at this deployment's locations, with each price read from Google's price list on a schedule."
+            >
+              <ListPrices />
             </Panel>
           </>,
         )}

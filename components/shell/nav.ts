@@ -244,7 +244,7 @@ export const DETAILS: string[] = ["/workloads/[id]", "/onboarding/[kind]/[id]"];
  * and /peers addresses land that way). The panels each tab holds, as components/configuration.tsx lays them out.
  */
 const CONFIG_PANEL_TAB: Record<string, string> = {
-  vertex: "providers", "model-connections": "providers", providers: "providers", models: "models",
+  vertex: "providers", "model-connections": "providers", providers: "providers", models: "models", "list-prices": "models",
   registry: "tools", tools: "tools", mcp: "tools",
   agents: "connections", sources: "sources", peers: "sources", egress: "sources",
   credentials: "access", ingress: "access", gates: "access",
