@@ -388,7 +388,7 @@ export function TableView({ table, tables, onSchema }: { table: EditorTable; tab
                           <Button
                             size="sm"
                             variant="solid"
-                            tone="err"
+                            tone="neutral"
                             disabled={draftBusy}
                             onClick={() => {
                               setDraft(null);

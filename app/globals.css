@@ -1425,12 +1425,6 @@ button.ask-tile:hover {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
 }
 
-/* The drawer's Close stays a solid red in dark too (the console's dark error colour is a salmon that reads as off). */
-[data-assistant="panel"] > header .bg-err {
-  background: #d6302b;
-  color: #fff;
-}
-
 /* A solid button that acts (a link to a console page, "Open page"): never red. */
 .ask-action {
   color: var(--ask-on-action);

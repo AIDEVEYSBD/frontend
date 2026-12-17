@@ -1062,7 +1062,7 @@ function NamespacePicker({ value, options, loading, onChange }: { value: string;
             className={`focusable h-8 w-[180px] rounded-md border bg-canvas px-2.5 font-mono text-[12px] text-fg placeholder:text-ghost ${draft && !valid ? "border-err" : "border-line"}`}
           />
           <Button size="sm" variant="solid" tone="ink" disabled={!valid} onClick={create}>Open</Button>
-          <Button size="sm" variant="solid" tone="err" onClick={() => { setAdding(false); setDraft(""); }}>Cancel</Button>
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => { setAdding(false); setDraft(""); }}>Cancel</Button>
         </>
       )}
     </div>
@@ -1275,7 +1275,7 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                 </span>
               )}
             </span>
-            <Button size="sm" variant="solid" tone="err" className="shrink-0" onClick={onClose}>Close</Button>
+            <Button size="sm" variant="solid" tone="neutral" className="shrink-0" onClick={onClose}>Close</Button>
           </header>
 
           {failed && (<p className="px-4 py-4 text-[12px] text-err">{failed}</p>)}
@@ -1474,7 +1474,7 @@ function Frame({ title, subtitle, mark, width = "w-[min(640px,100%)]", locked = 
             {subtitle && <span className="text-[11.5px] leading-[1.5] text-faint">{subtitle}</span>}
           </span>
           <span className="shrink-0">
-            <Button size="sm" variant="solid" tone="err" disabled={locked} onClick={onClose}>Close</Button>
+            <Button size="sm" variant="solid" tone="neutral" disabled={locked} onClick={onClose}>Close</Button>
           </span>
         </header>
         <div className="min-h-0 grow overflow-y-auto">{children}</div>
@@ -2247,7 +2247,7 @@ function ConnectorDialog({ connector, namespace, accepts, onClose, onDone }: { c
       footer={
         <>
           <span className="min-w-0 grow text-[11.5px] leading-[1.5] text-faint">{missing.length ? `Still needed: ${missing.join(", ")}.` : `Feeds the "${connector?.namespace ?? namespace}" corpus.`}</span>
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={missing.length > 0 || badSize} loading={busy} onClick={save}>
             {connector ? "Save the change" : "Register"}
           </Button>
@@ -2333,7 +2333,7 @@ function AdmitConnectorDialog({ connector, onClose, onDone }: { connector: Conne
       footer={
         <>
           <span className="grow" />
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button size="sm" variant="solid" tone="ok" permission="configure" loading={busy} onClick={admit}>Admit rule</Button>
         </>
       }

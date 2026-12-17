@@ -194,7 +194,7 @@ export function FetchModal({
                   : ""}
             </span>
           </span>
-          <Button size="sm" variant="solid" tone="err" className="shrink-0" onClick={onClose}>Close</Button>
+          <Button size="sm" variant="solid" tone="neutral" className="shrink-0" onClick={onClose}>Close</Button>
         </header>
 
         {phase === "failed" && (<p className="px-4 py-4 text-[12px] text-err">{error}</p>)}

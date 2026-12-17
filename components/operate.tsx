@@ -115,7 +115,7 @@ function ReasonDialog({
           </Field>
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="solid" tone={tone} size="sm" permission={permission} onClick={fire} loading={busy}>

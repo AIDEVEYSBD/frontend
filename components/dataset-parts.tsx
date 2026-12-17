@@ -126,7 +126,7 @@ export function DatasetDialog({
             {subtitle && <span className="text-[11.5px] leading-[1.5] text-faint">{subtitle}</span>}
           </span>
           <span className="shrink-0">
-            <Button size="sm" variant="solid" tone="err" disabled={locked} onClick={onClose}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={locked} onClick={onClose}>
               Close
             </Button>
           </span>

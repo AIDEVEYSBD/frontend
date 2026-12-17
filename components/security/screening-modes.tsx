@@ -269,7 +269,7 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
             </Button>
           ) : (
             <>
-              <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+              <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
                 Cancel
               </Button>
               <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!change || (reviewed && !reason.trim())} onClick={go}>

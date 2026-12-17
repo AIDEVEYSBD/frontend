@@ -660,7 +660,7 @@ export function AddServerDialog({
               <span className="min-w-0 grow text-[11.5px] leading-[1.5] text-faint">
                 {step === 1 ? (dirty ? serverProblem : "") : addDoor.off ? "" : problem && !error ? problem : busy ? (sendsCredentials ? "Registering…" : "Reading its tool list…") : ""}
               </span>
-              <Button size="sm" variant="solid" tone="err" onClick={onClose} disabled={busy}>
+              <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
               {step === 2 && (

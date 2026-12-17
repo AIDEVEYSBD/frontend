@@ -151,7 +151,7 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
         <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
         {error && <p className="text-[11.5px] text-err">{error}</p>}
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" onClick={onClose} disabled={busy}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!changed} onClick={save}>

@@ -83,7 +83,7 @@ async function send(id: DoorId, params: Record<string, string>, body: unknown): 
 /**
  * A titled panel over a scrim, with a body that scrolls and a footer for the
  * outcome and the two actions. Escape and a click on the scrim close it while
- * nothing is in flight. Cancel is solid red.
+ * nothing is in flight. Cancel is secondary.
  */
 function FormDialog({
   title,
@@ -162,7 +162,7 @@ function FormDialog({
               <span className="text-err">{problem}</span>
             ) : null}
           </span>
-          <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="solid" tone={tone} size="sm" permission={permission} onClick={onConfirm} loading={busy}>

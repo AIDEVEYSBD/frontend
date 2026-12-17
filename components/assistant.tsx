@@ -449,7 +449,7 @@ function AssistantPanel({
             <path d="M7 17L17 7M9 7h8v8" />
           </svg>
         </Link>
-        <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
           Close
         </Button>
       </header>

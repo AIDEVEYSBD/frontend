@@ -367,7 +367,7 @@ export function StopForm({
   const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.sent ? "Sent for approval" : outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : "Stopped";
 
   return (
-    // The shell's modal (components/drill.tsx): Escape, the backdrop and the solid red Close shut it, except while a stop is being sent.
+    // The shell's modal (components/drill.tsx): Escape, the backdrop and its Close shut it, except while a stop is being sent.
     <DrillModal
       title={step === "done" ? doneTitle : "Stop, pause or resume"}
       size="md"
@@ -635,8 +635,8 @@ export function StopForm({
 }
 
 /**
- * The form's buttons. Cancel and Close are solid red; a stop's confirm ("Stop every run", "Lock down", ...) is solid red
- * too, and only letting work go again (resume, lift) confirms with the ink button.
+ * The form's buttons. Cancel and Close are secondary; a stop's confirm ("Stop every run", "Lock down", ...) is the danger
+ * button, and only letting work go again (resume, lift) confirms with the primary one.
  */
 export function StopFooter({
   step,
@@ -665,7 +665,7 @@ export function StopFooter({
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
           {step === "what" && (
             <>
-              <Button variant="solid" tone="err" size="sm" onClick={onClose}>
+              <Button variant="solid" tone="neutral" size="sm" onClick={onClose}>
                 Cancel
               </Button>
               <Button variant="solid" tone="ink" size="sm" permission={permission} onClick={onReview} disabled={blocked}>
@@ -679,7 +679,7 @@ export function StopFooter({
                 Back
               </Button>
               <span className="grow" />
-              <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+              <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
               <Button variant="solid" tone={releases ? "ink" : "err"} size="sm" permission={permission} onClick={onConfirm} loading={busy}>
@@ -688,7 +688,7 @@ export function StopFooter({
             </>
           )}
           {step === "done" && (
-            <Button variant="solid" tone="err" size="sm" onClick={onClose}>
+            <Button variant="solid" tone="neutral" size="sm" onClick={onClose}>
               Close
             </Button>
           )}

@@ -32,11 +32,11 @@ import { sentText } from "../logic";
 import { canApply, changedKeys, fieldTables, formatCell, importCounts, isGrantScopes, referencesLine, rowLabel, startKind, type ColumnKind } from "./logic";
 import { ReasonField, useReason } from "./reason";
 
-/** Cancel (solid red) and the dialog's action. */
+/** Cancel (secondary) and the dialog's action. */
 function Footer({ busy, onClose, children }: { busy: boolean; onClose: () => void; children: ReactNode }) {
   return (
     <span className="flex flex-wrap items-center justify-end gap-2">
-      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+      <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
         Cancel
       </Button>
       {children}

@@ -147,7 +147,7 @@ function MoveDialog({ table, row, parentColumn, values, onClose, onDone }: { tab
         <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" loading={busy} disabled={parent === (current ?? TOP)} onClick={go}>

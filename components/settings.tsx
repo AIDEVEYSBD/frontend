@@ -678,7 +678,7 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
             <Button
               size="sm"
               variant="solid"
-              tone="err"
+              tone="neutral"
               onClick={() => {
                 setAdding(false);
                 setError("");

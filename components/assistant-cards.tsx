@@ -21,7 +21,7 @@ import { WithheldLine } from "./access/withheld";
  * key facts; a solid "Go to page" is the one control that leaves for the
  * console page, and a link inside the card (a finding's run) opens in the card
  * itself, with a way back. The same card is every page's record modal
- * (components/drill.tsx RecordModal), with the same solid red Close.
+ * (components/drill.tsx RecordModal), with the same Close.
  *
  * Colours are the chat's tokens (`--ask-*`, app/globals.css), each with a
  * fallback to the console's own, so the card reads in both themes before and
@@ -297,7 +297,7 @@ export function InChatCard({ href, label, onClose, onSend, busy }: { href: strin
           </div>
           <h3 className="mt-0.5 text-[14.5px] leading-snug font-semibold break-words text-fg">{title}</h3>
         </div>
-        <Button size="sm" variant="solid" tone="err" onClick={onClose} title="Close this card">
+        <Button size="sm" variant="solid" tone="neutral" onClick={onClose} title="Close this card">
           Close
         </Button>
       </header>
@@ -818,7 +818,7 @@ function StatusAction({ f, acted }: { f: Finding; acted: (text: string) => void 
         <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!to || !note.trim()} loading={busy} onClick={submit}>
           Change status
         </Button>
-        <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => (setOpened(false), setError(""))}>
+        <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => (setOpened(false), setError(""))}>
           Cancel
         </Button>
       </div>
@@ -877,7 +877,7 @@ function RunActions({ r, open, acted }: { r: RunCard; open: (href: string, label
             <Button size="sm" variant="solid" tone="err" permission="run" disabled={!reason.trim()} loading={busy} onClick={fire}>
               Kill run
             </Button>
-            <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => (setAsking(false), setError(""))}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => (setAsking(false), setError(""))}>
               Cancel
             </Button>
           </div>
@@ -928,7 +928,7 @@ function HoldAction({ a, acted }: { a: AgentCard; acted: (text: string) => void 
         <Button size="sm" variant="solid" tone={paused ? "ink" : "warn"} permission="run" disabled={!reason.trim()} loading={busy} onClick={fire}>
           {paused ? "Resume" : "Pause agent"}
         </Button>
-        <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => (setAsking(false), setError(""))}>
+        <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => (setAsking(false), setError(""))}>
           Cancel
         </Button>
       </div>
@@ -970,7 +970,7 @@ export function GateAnswer({ gate, readings, acted, onCancel }: { gate: Gate; re
             <Button size="sm" variant="solid" tone="err" permission="approve" disabled={!access.ok} loading={busy === "refuse"} onClick={() => answer(false)}>
               Refuse
             </Button>
-            <Button size="sm" variant="solid" tone="err" disabled={Boolean(busy)} onClick={() => setRefusing(false)}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={Boolean(busy)} onClick={() => setRefusing(false)}>
               Cancel
             </Button>
           </div>
@@ -982,7 +982,7 @@ export function GateAnswer({ gate, readings, acted, onCancel }: { gate: Gate; re
             <Button size="sm" variant="solid" tone="err" permission="approve" disabled={!access.ok || Boolean(busy)} onClick={() => setRefusing(true)}>
               Refuse
             </Button>
-            <Button size="sm" variant="solid" tone="err" disabled={Boolean(busy)} onClick={onCancel}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={Boolean(busy)} onClick={onCancel}>
               Cancel
             </Button>
           </div>

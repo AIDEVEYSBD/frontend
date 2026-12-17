@@ -209,7 +209,7 @@ export function OverrideDialog({ workload, row, reviewed, onClose, onDone }: { w
               Remove the override
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="err" onClick={onClose} disabled={busy}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={Boolean(problem)} onClick={() => void send(draft)}>

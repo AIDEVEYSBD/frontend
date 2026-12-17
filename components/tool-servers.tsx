@@ -247,7 +247,7 @@ export function AddServerForm({
         <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(problem) || addDoor.off} title={addDoor.why} loading={busy}>
           {busy ? (form.headers.trim() ? "Registering…" : "Asking it for its tools…") : form.headers.trim() ? "Register" : "Register and scan"}
         </Button>
-        <Button size="sm" variant="solid" tone="err" onClick={onCancel}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={onCancel}>
           Cancel
         </Button>
         {!addDoor.off && problem && (form.label || form.url) && <span className="text-[11px] text-faint">{problem}</span>}
@@ -386,7 +386,7 @@ function PinApproval({ server: s, busy, held, onApprove, onCancel }: { server: R
     <div className="flex flex-col gap-2">
       <RiskTable tools={tools} value={decided} onChange={setDecided} disabled={busy} />
       <span className="flex flex-wrap items-center justify-end gap-2">
-        <Button size="sm" variant="solid" tone="err" onClick={onCancel} disabled={busy}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
         <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={held} onClick={() => onApprove(riskApprovalBody(decided))}>
@@ -420,7 +420,7 @@ function CredentialsApproval({ server: s, busy, held, onApprove, onCancel }: { s
       </span>
       <span className="flex flex-wrap items-center gap-2">
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="err" onClick={onCancel} disabled={busy}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
         <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={held} onClick={onApprove}>

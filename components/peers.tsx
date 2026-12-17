@@ -255,7 +255,7 @@ function RegisterPeerForm({ onAdded, onCancel }: { onAdded: (p: Peer) => void; o
         <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(problem)} loading={busy}>
           {busy ? "Fetching its card…" : "Register and fetch its card"}
         </Button>
-        <Button size="sm" variant="solid" tone="err" onClick={onCancel}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={onCancel}>
           Cancel
         </Button>
         {problem && (form.label || form.url || form.secret_name) && <span className="text-[11px] text-faint">{problem}</span>}

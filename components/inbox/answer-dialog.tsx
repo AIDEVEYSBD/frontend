@@ -499,7 +499,7 @@ export function OutcomeLine({ outcome, done, onReload, onClose, conflictTitle }:
               </Button>
             )}
             {onClose && (
-              <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+              <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
                 Close
               </Button>
             )}
@@ -599,7 +599,7 @@ function ForwardBox({ item: i, disabled, onDone }: { item: InboxItem; disabled: 
         <Textarea value={note} onChange={setNote} rows={2} disabled={busy} />
       </Field>
       <span className="flex justify-end gap-2">
-        <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setOpen(false)}>
+        <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => setOpen(false)}>
           Cancel
         </Button>
         <Button

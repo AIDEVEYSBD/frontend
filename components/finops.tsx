@@ -1012,7 +1012,7 @@ function DeploymentBudgetDialog({ state, onClose, onSaved }: { state: BudgetStat
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" type="submit" permission="configure" loading={busy} disabled={!amount.trim()}>
@@ -1072,7 +1072,7 @@ function UseCaseBudgetDialog({ useCases, nameOf, from, onClose, onSaved }: { use
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" type="submit" permission="configure" loading={busy} disabled={!uc || !ucAmount.trim()}>

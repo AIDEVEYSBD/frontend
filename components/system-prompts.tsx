@@ -146,7 +146,7 @@ export function SystemPromptPanel({ app, onApplication }: { app: Application; on
                   <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={draft.trim() === (current?.prompt ?? "").trim()} onClick={record}>
                     Record version {(history.versions[0]?.version ?? 0) + 1}
                   </Button>
-                  <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setEditing(false)}>
+                  <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => setEditing(false)}>
                     Cancel
                   </Button>
                 </span>

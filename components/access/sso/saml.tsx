@@ -127,7 +127,7 @@ export function SamlDialog({ app, sp, onClose, onDone }: { app: string; sp: Saml
         <ReasonField />
         {problem && <Problem message={problem.text} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy} onClick={save}>
@@ -154,7 +154,7 @@ export function SamlRetireDialog({ app, onClose, onDone }: { app: string; onClos
       <div className="flex flex-col gap-3 p-4">
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="err" permission="iam" loading={busy} onClick={go}>

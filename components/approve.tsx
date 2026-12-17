@@ -503,7 +503,7 @@ export function ApproveDialog({
                   <Button size="sm" variant="solid" tone="ink" permission="approve" loading={minting} onClick={link}>
                     Create link
                   </Button>
-                  <Button size="sm" variant="solid" tone="err" onClick={() => setLinking(false)} disabled={minting}>
+                  <Button size="sm" variant="solid" tone="neutral" onClick={() => setLinking(false)} disabled={minting}>
                     Cancel
                   </Button>
                 </div>

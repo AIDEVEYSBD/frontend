@@ -598,7 +598,7 @@ function LinkEntra({
           <Button
             size="sm"
             variant="solid"
-            tone="err"
+            tone="neutral"
             disabled={busy}
             onClick={onClose}
           >
@@ -682,7 +682,7 @@ function AddPerson({
           <Button
             size="sm"
             variant="solid"
-            tone="err"
+            tone="neutral"
             disabled={busy}
             onClick={onClose}
           >

@@ -36,7 +36,9 @@ describe("kill all runs", () => {
     // Button tone "err", variant "solid": the solid red fill (components/ui.tsx), never an outline or a transparent one.
     expect(confirm).toMatch(/bg-err\b/);
     const cancel = review.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Cancel(?:(?!<\/button>)[\s\S])*<\/button>/)?.[0] ?? "";
-    expect(cancel).toMatch(/bg-err\b/);
+    // Cancel is secondary, never red (the design system's rule, components/ui.tsx).
+    expect(cancel).toBeTruthy();
+    expect(cancel).not.toMatch(/bg-err\b/);
   });
 });
 

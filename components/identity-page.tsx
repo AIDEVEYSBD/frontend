@@ -124,7 +124,7 @@ function TeamLine({ sub, who, team, from }: { sub: string; who: string; team: st
             </Field>
             {error && <span className="text-[11.5px] leading-[1.5] text-err">Not saved: {error}</span>}
             <span className="flex justify-end gap-2">
-              <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={close}>
+              <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={close}>
                 Cancel
               </Button>
               <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy}>
@@ -173,7 +173,7 @@ export function OwnerDialog({ identity: i, busy, onSave, onClose }: { identity: 
         </Field>
         {refused && <span className="text-[11.5px] leading-[1.5] text-err">Not saved: {refused}</span>}
         <span className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={saving} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={saving}>

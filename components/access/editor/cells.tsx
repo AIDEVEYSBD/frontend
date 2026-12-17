@@ -418,7 +418,7 @@ function ListCellEditor({
         </span>
       )}
       <span className="flex gap-1.5">
-        <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onCancel}>
+        <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
         <Button size="sm" variant="solid" tone="ink" loading={busy} disabled={unchanged} onClick={() => onCommit(list)}>

@@ -136,7 +136,7 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
           <span className="min-w-0 grow basis-[40%] text-[11.5px] empty:hidden max-sm:basis-full leading-[1.5] text-faint">
             {waits ? <NotConnectedNote door={waits} /> : error ? <span className="text-err">The use case was not registered: {error}</span> : tried && !ready ? <span className="text-err">Some fields above still need an answer.</span> : null}
           </span>
-          <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="solid" tone="ink" size="sm" permission="configure" onClick={() => void register()} loading={busy}>

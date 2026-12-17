@@ -145,7 +145,7 @@ function RemoveField({ field, onClose, onDone }: { field: CustomField; onClose: 
         <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           {holds ? (
@@ -199,7 +199,7 @@ function EditField({ field, onClose, onDone }: { field: CustomField; onClose: ()
         <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" loading={busy} disabled={!Object.keys(patch).length || !label.trim()} onClick={go}>

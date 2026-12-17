@@ -748,7 +748,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               >
                 {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length ? "Propose for review" : "Save"}
               </Button>
-              <Button size="sm" variant="solid" tone="err" onClick={() => setEditing("")}>Cancel</Button>
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => setEditing("")}>Cancel</Button>
             </div>
           </div>
         </DrillModal>

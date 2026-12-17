@@ -113,7 +113,9 @@ describe("the override dialog (W3-security-ui-A-02)", () => {
     expect(h).toMatch(/^<section data-drill-modal="">/);
     const names = buttonsOf(h).map((b) => b.text);
     expect(names).toEqual(expect.arrayContaining(["Remove the override", "Cancel", "Save the override"]));
-    for (const b of buttonsOf(h).filter((b) => b.text === "Remove the override" || b.text === "Cancel")) expect(b.element).toMatch(/bg-err\b/);
+    // Removing is the danger button; Cancel is secondary, never red (the design system's rule, components/ui.tsx).
+    expect(buttonsOf(h).find((b) => b.text === "Remove the override")?.element).toMatch(/bg-err\b/);
+    expect(buttonsOf(h).find((b) => b.text === "Cancel")?.element).not.toMatch(/bg-err\b/);
     const plain = data.rules.find((r) => !r.override && !r.fixed)!;
     expect(buttonsOf(html(createElement(OverrideDialog, { workload: "w", row: plain, reviewed: false, onClose: () => {}, onDone: () => {} }))).map((b) => b.text)).not.toContain("Remove the override");
   });

@@ -202,7 +202,7 @@ export function ClientDialog({ app, client, onClose, onDone }: { app: string; cl
         <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy} onClick={save}>
@@ -265,7 +265,7 @@ export function ClientActDialog({ app, client, act, onClose, onDone }: { app: st
         <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone={act === "retire" ? "err" : "ink"} permission="iam" loading={busy} onClick={go}>

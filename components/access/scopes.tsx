@@ -101,7 +101,7 @@ function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose:
     <>
     <ReasonField />
     <span className="flex flex-wrap justify-end gap-2">
-      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+      <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
         Cancel
       </Button>
       <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy} disabled={disabled} onClick={onGo}>

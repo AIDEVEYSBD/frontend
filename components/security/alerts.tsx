@@ -362,7 +362,7 @@ export function AlertActDialog({ alert, kind, onClose, onDone }: { alert: Alert;
         </label>
         <FailureLine error={act.error} />
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone={kind === "acknowledge" ? "warn" : "ink"} permission="approve" loading={busy} disabled={tooLong} onClick={go}>
@@ -429,7 +429,7 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
             </Button>
           )}
           <span className="grow" />
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty || Boolean(problem)} onClick={save}>

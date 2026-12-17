@@ -499,7 +499,7 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
             )}
             {refusal && <CanaryRefusalView refusal={refusal} />}
             <span className="flex items-center justify-end gap-2 border-t border-line pt-3">
-              <Button size="sm" variant="solid" tone="err" onClick={() => setStarting(false)} disabled={busy === "start"}>
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => setStarting(false)} disabled={busy === "start"}>
                 Cancel
               </Button>
               <Button size="sm" variant="solid" tone="ink" permission="deploy" loading={busy === "start"} onClick={() => void start()}>

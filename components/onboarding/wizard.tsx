@@ -408,7 +408,7 @@ export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting 
             <Button
               size="sm"
               variant="solid"
-              tone="err"
+              tone="neutral"
               onClick={() => {
                 // An edit was never kept, so cancelling it leaves the tab's unsent draft where it is.
                 if (!edit) window.sessionStorage.removeItem(DRAFT_STORE);

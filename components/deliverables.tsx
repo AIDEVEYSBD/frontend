@@ -168,7 +168,7 @@ export function ShareDialog({ id, title, onClose, onShared, send = shareDelivera
           >
             Share
           </Button>
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
             {outcome?.ok ? "Close" : "Cancel"}
           </Button>
         </span>

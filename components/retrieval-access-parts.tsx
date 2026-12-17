@@ -90,7 +90,7 @@ export function Affected({ rows }: { rows: { key: string; name: string; detail: 
  * to happen (`children`: the consequence, and any choice the change takes),
  * asks why, and fires on confirm. Nothing is sent until a reason is typed
  * and the choice above it is complete (`ready`). Escape and the backdrop
- * cancel; Cancel is solid red, as every cancel is.
+ * cancel; Cancel is secondary, as every cancel is.
  */
 export function ReasonDialog({
   title,
@@ -188,7 +188,7 @@ export function ReasonDialog({
           </Field>
         </div>
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="solid" tone={tone} size="sm" permission={permission} onClick={fire} loading={busy}>

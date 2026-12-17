@@ -261,7 +261,7 @@ function RuleEditModal({ rule, rules, version, onClose, onDone }: { rule: Routin
       <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
         {error && <p className="text-[11.5px] text-err">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" onClick={onClose} disabled={busy}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="neutral" permission="configure" loading={trying} disabled={busy || Object.keys(changes).length === 0} onClick={tryEdit}>
@@ -441,7 +441,7 @@ function AcceptModal({ rec, version, onClose, onDone }: { rec: Recommendation; v
         <p className="text-[12px] text-fg">{rec.sentence}</p>
         {error && <p className="text-[11.5px] text-err">{error}</p>}
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" onClick={onClose} disabled={busy}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={go}>

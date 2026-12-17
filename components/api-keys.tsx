@@ -262,7 +262,7 @@ export function ApiKeys() {
     </div>
     <span className="flex flex-wrap items-center justify-end gap-2">
       {permissions !== null && picked.length === 0 && <span className="grow text-[11.5px] text-faint">Pick at least one permission.</span>}
-      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setMinting(false)}>
+      <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => setMinting(false)}>
         Cancel
       </Button>
       <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy} disabled={!name.trim() || (permissions !== null && picked.length === 0) || Boolean(lifetimeProblem)}>

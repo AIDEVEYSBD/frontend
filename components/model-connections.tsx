@@ -345,11 +345,11 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   );
 }
 
-/** Solid red Cancel and the action, at the foot of a form. */
+/** Cancel (secondary) and the action, at the foot of a form. */
 function Foot({ go, onGo, onClose, loading, disabled, tone = "ink", title }: { go: string; onGo: () => void; onClose: () => void; loading: boolean; disabled?: boolean; tone?: Tone; title?: string }) {
   return (
     <span className="flex flex-wrap justify-end gap-2">
-      <Button size="sm" variant="solid" tone="err" disabled={loading} onClick={onClose}>
+      <Button size="sm" variant="solid" tone="neutral" disabled={loading} onClick={onClose}>
         Cancel
       </Button>
       <Button size="sm" variant="solid" tone={tone} permission="configure" loading={loading} disabled={disabled} title={title} onClick={onGo}>
@@ -817,7 +817,7 @@ export function OfferSentBody({ model, sent, onClose }: { model: string; sent: S
       </p>
       <SentForApprovalLine sent={sent} what="Offering the model" />
       <span className="flex justify-end">
-        <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+        <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
           Close
         </Button>
       </span>
@@ -914,7 +914,7 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
           </p>
           {access && ("failed" in access ? <Failure inline message={access.failed} /> : <AccessResult r={access} />)}
           <span className="flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+            <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
               Close
             </Button>
             <Button size="sm" variant="solid" tone="ink" permission="configure" loading={checking} onClick={check}>

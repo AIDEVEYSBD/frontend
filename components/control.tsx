@@ -1915,7 +1915,7 @@ function FinOpsPanel({
             </div>
             {saveError && <Failure inline message={saveError} />}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button size="sm" variant="solid" tone="err" disabled={saving} onClick={() => setEditing(false)}>
+              <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={() => setEditing(false)}>
                 Cancel
               </Button>
               <Button

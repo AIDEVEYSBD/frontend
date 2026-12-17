@@ -183,7 +183,7 @@ export function ExplainDialog({ onClose }: { onClose: () => void }) {
           </div>
         )}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
             Close
           </Button>
           <Button size="sm" variant="solid" tone="ink" loading={busy} disabled={!principal.trim() || !app.trim() || !action.trim()} onClick={go}>

@@ -215,7 +215,7 @@ function Footer({ busy, onClose, onGo, go, disabled }: { busy: boolean; onClose:
     <>
     <ReasonField />
     <span className="flex flex-wrap justify-end gap-2">
-      <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onClose}>
+      <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
         Cancel
       </Button>
       <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy} disabled={disabled} onClick={onGo}>
@@ -306,7 +306,7 @@ export function RoleActionsDialog({ app, role, onClose, onDone }: { app: App; ro
         {problem && <Problem message={problem} />}
         {role.builtIn || gate.off ? (
           <span className="flex justify-end">
-            <Button size="sm" variant="solid" tone="err" onClick={onClose}>
+            <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
               Close
             </Button>
           </span>

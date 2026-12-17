@@ -208,7 +208,7 @@ export function MappingDialog({ current, onClose, onSaved }: { current: Director
         <ReasonField />
         {problem && <Problem message={problem} />}
         <span className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" disabled={busy !== ""} onClick={onClose}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy !== ""} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="iam" loading={busy === "save"} disabled={busy !== ""} onClick={save}>

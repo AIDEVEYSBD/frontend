@@ -106,7 +106,7 @@ export function KillDialog({
           </Field>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
-          <Button variant="solid" tone="err" size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="solid" tone="err" size="sm" permission="run" onClick={fire} loading={busy}>
