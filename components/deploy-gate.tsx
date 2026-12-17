@@ -275,7 +275,7 @@ export function DeployDialog({
         <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
           {refusal && <Tag tone="err">{refusal.unmet.length} do not hold</Tag>}
           <span className="grow" />
-          <Button variant="solid" tone={done ? "neutral" : "err"} size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             {done ? "Close" : "Cancel"}
           </Button>
           {!done && (
