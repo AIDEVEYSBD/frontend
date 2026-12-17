@@ -20,6 +20,8 @@ import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
+import { groupItems, type Group } from "./groups";
+import { GroupApproveDialog } from "./group-dialog";
 import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, viewOf, type InboxItem, type Kind, type View, type Waiting } from "./model";
 
 /**
@@ -122,6 +124,8 @@ export function InboxView() {
       });
   };
   const [batch, setBatch] = useState<InboxItem[] | null>(null);
+  /** One onboarding's approvals, approved as one. */
+  const [group, setGroup] = useState<Group | null>(null);
 
   const items = useMemo(() => [...(read?.items ?? [])].sort(byUrgency), [read]);
   const c = counts(items, now);
@@ -236,7 +240,38 @@ export function InboxView() {
                 </tr>
               </thead>
               <tbody>
-                {waiting.map((i) => {
+                {groupItems(waiting).map((g) => {
+                  if (g.items.length > 1) {
+                    const first = g.items.reduce((a, b) => ((Date.parse(a.asked_at ?? "") || Infinity) <= (Date.parse(b.asked_at ?? "") || Infinity) ? a : b));
+                    const since = first.asked_at ? Date.parse(first.asked_at) : NaN;
+                    const deadline = g.items.map((x) => x.deadline).filter((x): x is string => Boolean(x)).sort()[0] ?? null;
+                    const mine = g.items.filter((x) => x.can_answer !== false).length;
+                    return (
+                      <tr key={g.key} data-inbox-group={g.workload ?? g.key} onClick={() => setGroup(g)} className="cursor-pointer border-b border-line align-top transition-colors last:border-b-0 hover:bg-raise/40">
+                        <td className="py-2.5 pr-0 pl-4" />
+                        <td className="max-w-[420px] min-w-[260px] px-3 py-2.5 max-sm:max-w-none max-sm:min-w-0">
+                          <span className="flex flex-col gap-1">
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <Tag tone="neutral">Onboarding</Tag>
+                              <span className="text-[11px] text-dim">{g.items.length} approvals</span>
+                            </span>
+                            <span className="leading-[1.45] text-fg">{g.name}</span>
+                            <span className="text-[11px] text-dim">{g.items.map((x) => kindLabel(x.kind)).join(" · ")}</span>
+                          </span>
+                        </td>
+                        <td className="max-w-[200px] px-3 py-2.5 break-words text-dim max-sm:max-w-none">{personLabel(first.asked_by) || "not recorded"}</td>
+                        <td className="max-w-[300px] px-3 py-2.5 text-[11.5px] text-dim max-sm:max-w-none">{mine === g.items.length ? "You can approve every part" : mine ? `You can approve ${mine} of ${g.items.length} parts` : "Others approve these parts"}</td>
+                        <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim">{Number.isNaN(since) ? "not recorded" : span(now - since)}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{deadline ? <Deadline deadline={deadline} now={now} /> : <span className="text-faint">None</span>}</td>
+                        <td className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <Button size="sm" variant="solid" tone={mine ? "warn" : "neutral"} onClick={() => setGroup(g)}>
+                            {mine ? "Approve" : "Open"}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const i = g.items[0];
                   const since = i.asked_at ? Date.parse(i.asked_at) : NaN;
                   const k = key(i);
                   return (
@@ -332,6 +367,17 @@ export function InboxView() {
       {open && read && open.kind === "workload_budget_hold" && <WorkloadHoldDialog item={open} {...props} />}
       {open && read && open.kind === "approval_request" && open.detail.shape !== "decision" && <RequestFormDialog item={open} {...props} />}
       {open && read && !["run_gate", "budget_hold", "workload_budget_hold"].includes(open.kind) && !(open.kind === "approval_request" && open.detail.shape !== "decision") && <GovernanceDialog item={open} {...props} />}
+      {group && (
+        <GroupApproveDialog
+          group={group}
+          onClose={() => setGroup(null)}
+          onAnswered={() => void load()}
+          onOpenPart={(i) => {
+            setGroup(null);
+            setOpen(i);
+          }}
+        />
+      )}
       {batch && read && (
         <BatchDialog
           items={batch}
