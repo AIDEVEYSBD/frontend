@@ -104,7 +104,7 @@ export const recordHref = (id: string): string => `/workloads/${encodeURICompone
  * (passed down, so the register is read once); only when the register could not be read do they fall back to the
  * workloads door.
  */
-function RegisterUseCases({ rows }: { rows: RegisterRow[] | null }) {
+export function RegisterUseCases({ rows }: { rows: RegisterRow[] | null }) {
   const { answer } = useDoor<WorkloadList>("workloads", { skip: rows !== null });
   return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} />;
 }

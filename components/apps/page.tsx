@@ -1,0 +1,172 @@
+"use client";
+
+import { Suspense, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PageHeader } from "../section";
+import { Button, Card, Chip, SearchField, Segmented, TableHead, TableRow } from "../kit/primitives";
+import { OnboardWizard } from "../onboard/wizard";
+import { onboardOf } from "../onboarding/register";
+import { RegisterUseCases } from "../onboarding/register";
+import { useSession } from "@/lib/use-session";
+import { costLine } from "../applications-parts";
+import { RecordModal } from "./record";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { useAppRows } from "./use-rows";
+
+/**
+ * Apps and agents: every onboarded thing once (chatbots, chatbots with documents, agents, workloads and sign-in apps),
+ * joined by id across the registers that each hold a half. A row opens its record in place; Onboard is the page's one
+ * primary. Waiting for approval and Waiting for acceptance are filters, not pages.
+ */
+export function AppsPage() {
+  return (
+    <Suspense>
+      <Body />
+    </Suspense>
+  );
+}
+
+const TABS: Tab[] = ["overview", "policy", "access", "keys", "approvals"];
+
+/** The address of the page with these query values changed (empty values removed), the rest kept. */
+export function withQuery(path: string, current: string, patch: Record<string, string | null>): string {
+  const q = new URLSearchParams(current);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v) q.set(k, v);
+    else q.delete(k);
+  }
+  const s = q.toString();
+  return s ? `${path}?${s}` : path;
+}
+
+function Body() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const path = usePathname() || "/workloads";
+  const query = params?.toString() ?? "";
+  const { rows, error, partial, reload } = useAppRows();
+  const { can, loaded } = useSession();
+  const [q, setQ] = useState("");
+  const [done, setDone] = useState("");
+  const filter = filterOf(params?.get("tab"));
+  const openId = params?.get("open") ?? "";
+  const recTab = (TABS as string[]).includes(params?.get("rec") ?? "") ? (params?.get("rec") as Tab) : "overview";
+  const go = (patch: Record<string, string | null>) => router.replace(withQuery(path, query, patch), { scroll: false });
+  // `?onboard=1` opens Onboard whenever the address comes to say it (a link on this page changes only the query).
+  const [wizard, setWizard] = useState<ReturnType<typeof onboardOf> | null>(() => {
+    const a = onboardOf(params);
+    return a.open ? a : null;
+  });
+  const [seen, setSeen] = useState(query);
+  if (seen !== query) {
+    setSeen(query);
+    const a = onboardOf(params);
+    if (a.open) setWizard(a);
+  }
+  const closeWizard = () => {
+    setWizard(null);
+    if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null });
+  };
+  const may = loaded && (can("configure") || can("iam"));
+  const shown = rowsFor(rows ?? [], filter, q);
+  const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
+  const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, rows ? rowsFor(rows, f.value).length : null])), [rows]);
+  const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
+  return (
+    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
+      <PageHeader
+        title="Apps and agents"
+        action={
+          <Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={may ? undefined : "Onboarding needs the configure or access admin permission."} onClick={() => setWizard({ open: true })}>
+            Onboard
+          </Button>
+        }
+      >
+        Everything onboarded to Saros, once each: chatbots, agents, workloads, and apps that sign people in through it.
+      </PageHeader>
+      {done && (
+        <p role="status" className="m-0 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-2.5 text-[12.5px]">
+          <span className="grow">{done}</span>
+          <Button variant="secondary" h={28} onClick={() => setDone("")}>
+            Dismiss
+          </Button>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented<Filter>
+          label="Show"
+          size="filter"
+          value={filter}
+          onChange={(f) => go({ tab: f === "all" ? null : f })}
+          options={FILTER_WORDS.map((f) => ({ value: f.value, label: counts[f.value] !== null && f.value !== "all" ? `${f.label} ${counts[f.value]}` : f.label }))}
+        />
+        <span className="grow" />
+        <SearchField value={q} onChange={setQ} placeholder="Name, owner or kind" label="Search apps and agents" style={{ width: 260, maxWidth: "100%" }} />
+      </div>
+      {partial.map((p) => (
+        <p key={p} className="m-0 text-[12px] text-warn">
+          {p}
+        </p>
+      ))}
+      <Card>
+        <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
+        {error && <p className="px-4 py-3 text-[12.5px] text-err">The register could not be read: {error}</p>}
+        {!rows && !error && <p className="px-4 py-3 text-[12.5px] text-faint">Reading what is onboarded…</p>}
+        {rows && !shown.length && <p className="px-4 py-3 text-[12.5px] text-faint">{rows.length ? "Nothing matches." : "Nothing is onboarded yet. Onboard starts here."}</p>}
+        {shown.map((r) => (
+          <TableRow key={r.id} template={T} onClick={() => go({ open: r.id, rec: null })} title={`Open ${r.name}`}>
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>
+              {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
+            </span>
+            <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
+            <span className="flex flex-wrap gap-1">{statusChips(r)}</span>
+            <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
+            <span className="text-[12.5px] text-dim">{lastThirty(r)}</span>
+          </TableRow>
+        ))}
+      </Card>
+      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.map((r) => r.register).filter((x): x is NonNullable<typeof x> => Boolean(x))} />}
+      {open && (
+        <RecordModal
+          row={open}
+          tab={recTab}
+          onTab={(t) => go({ rec: t === "overview" ? null : t })}
+          onClose={() => go({ open: null, rec: null })}
+          onChanged={reload}
+        />
+      )}
+      {openId && rows && !open && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}
+      {wizard && (
+        <OnboardWizard
+          start={wizard.start}
+          edit={wizard.edit}
+          onClose={closeWizard}
+          onDone={(text) => {
+            closeWizard();
+            setDone(text);
+            reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function statusChips(r: AppRow) {
+  const out = [];
+  if (r.application?.removed_at) out.push(<Chip key="removed">Removed</Chip>);
+  else if (r.application?.blocked || r.attached?.blocked) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
+  if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">Waiting for approval</Chip>);
+  else if (r.register?.approval?.state === "approved") out.push(<Chip key="ok" tone="ok">Approved</Chip>);
+  if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
+  if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
+  return out;
+}
+
+function lastThirty(r: AppRow): string {
+  const a = r.application?.activity;
+  if (a) return `${a.completions.toLocaleString("en-GB")} calls · ${costLine(a.cost, a.unpriced)}`;
+  if (r.register?.last_run) return `last run ${r.register.last_run.at.slice(0, 10)}`;
+  return r.kind === "signin" ? "" : "no activity recorded";
+}

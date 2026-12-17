@@ -1,0 +1,59 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getJson, isAbort } from "@/lib/api/http";
+import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboarding";
+import { readRegister, type Application } from "@/lib/api/l4";
+import { listAttached } from "@/lib/api/l2";
+import { readApps, type App } from "@/lib/api/access-ui";
+import type { Acceptance } from "@/lib/api/pending";
+import type { AttachedAgent } from "@/lib/attached";
+import { joinRows, type AppRow, type Half } from "./rows";
+
+export interface AppRows {
+  rows: AppRow[] | null;
+  /** Why the workload register, the one list that must be read, could not be. */
+  error: string;
+  /** What else could not be read, one line each. */
+  partial: string[];
+  reload: () => void;
+}
+
+const msg = (e: unknown) => (e as Error)?.message || String(e);
+
+/**
+ * Every register Apps and agents joins, read together and again on `reload`. The workload register is the one the page
+ * needs; any other that fails leaves its half "not read" on each row, and a line says so.
+ */
+export function useAppRows(): AppRows {
+  const [tick, setTick] = useState(0);
+  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [] });
+  useEffect(() => {
+    let live = true;
+    const settle = <T,>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
+    void Promise.all([
+      settle(getJson<{ workloads?: unknown; scoped?: boolean }>(REGISTER_PATH)),
+      settle(readRegister()),
+      settle(listAttached()),
+      settle(readApps()),
+      settle(getJson<{ use_cases?: Acceptance[] }>("/api/acceptance")),
+    ]).then(([r, a, t, z, acc]) => {
+      if (!live) return;
+      if (!r.ok && isAbort(r.e)) return;
+      const partial: string[] = [];
+      const reg: Half<RegisterRow> = r.ok ? { rows: registerOf(r.v), scoped: r.v?.scoped === true } : { rows: null };
+      const apps: Half<Application> = a.ok ? { rows: a.v.rows } : { rows: null };
+      if (!a.ok) partial.push(`The chatbots' policies could not be read: ${msg(a.e)}`);
+      const attached: Half<AttachedAgent> = t.ok ? { rows: (t.v.agents ?? []) as AttachedAgent[] } : { rows: null };
+      if (!t.ok) partial.push(`The agents' policies could not be read: ${msg(t.e)}`);
+      // The access service's apps need the identity permission; without it the sign-in apps are not listed (not an error to show).
+      const authz: Half<App> = z.ok && z.v.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
+      const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
+      setGot({ rows: r.ok ? joinRows(reg, apps, attached, authz, acceptance) : null, error: r.ok ? "" : msg(r.e), partial });
+    });
+    return () => {
+      live = false;
+    };
+  }, [tick]);
+  return { ...got, reload: () => setTick((x) => x + 1) };
+}

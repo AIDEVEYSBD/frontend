@@ -1,0 +1,185 @@
+/**
+ * Apps and agents, as data: every onboarded thing once, joined by id across the registers that each hold one half of it.
+ *
+ *   the workload register (GET /api/workloads/register): registration, approval, keys, use case; scope-filtered
+ *   the applications register (GET /api/applications): a chatbot's or RAG app's model policy, prompts and activity
+ *   the attached agents (GET /api/attached): an agent's policy, grants and gate
+ *   the access service's apps (GET /api/authz/apps): sign-in and roles; an app bound to a workload joins its row; scope-filtered
+ *
+ * A half that is missing is one of three things, said differently: there is no record yet, it was not read (refused or
+ * failed), or it may be hidden from this reader (a scope-filtered register). Pure.
+ */
+import type { App } from "@/lib/api/access-ui";
+import type { Application } from "@/lib/api/l4";
+import type { AttachedAgent } from "@/lib/attached";
+import type { RegisterRow } from "@/lib/api/onboarding";
+import type { Acceptance } from "@/lib/api/pending";
+
+export type Kind = "chatbot" | "rag" | "agent" | "declared" | "signin";
+
+export const KIND_WORDS: Record<Kind, string> = {
+  chatbot: "Chatbot",
+  rag: "Chatbot with documents",
+  agent: "Agent",
+  declared: "Workload",
+  signin: "Sign-in app",
+};
+
+/** One read of a register: its rows, or why there are none to join (not read), and whether the register may hide some. */
+export interface Half<T> {
+  rows: T[] | null;
+  /** The register answers only what this reader may see. */
+  scoped?: boolean;
+}
+
+export type HalfState = "here" | "none" | "unread" | "hidden";
+
+export interface AppRow {
+  id: string;
+  name: string;
+  kind: Kind;
+  owner: string;
+  register: RegisterRow | null;
+  application: Application | null;
+  attached: AttachedAgent | null;
+  /** The access service's app that is this thing (a sign-in app) or is bound to it. */
+  app: App | null;
+  acceptance: Acceptance | null;
+  /** Where each half stands. */
+  halves: { register: HalfState; policy: HalfState };
+}
+
+const missing = (h: Half<unknown>, hit: boolean): HalfState => (hit ? "here" : h.rows === null ? "unread" : h.scoped ? "hidden" : "none");
+
+const acceptanceKey = (a: Acceptance): string => (typeof a.use_case === "string" ? a.use_case : String(a.use_case));
+
+function kindOf(reg: RegisterRow | null, app: Application | null, att: AttachedAgent | null): Kind {
+  if (app && app.source === "application") return app.class === "rag" ? "rag" : app.class === "chatbot" ? "chatbot" : "agent";
+  if (reg?.kind === "application") return "chatbot";
+  if (reg?.kind === "declared") return "declared";
+  if (reg?.kind === "agent" || att || app) return "agent";
+  return "agent";
+}
+
+/**
+ * Every onboarded thing once, joined by id. The register's order first (its position), then what only another register
+ * holds, then the sign-in apps bound to no workload.
+ */
+export function joinRows(reg: Half<RegisterRow>, apps: Half<Application>, attached: Half<AttachedAgent>, authz: Half<App>, acceptance: Acceptance[] | null): AppRow[] {
+  const byApp = new Map((apps.rows ?? []).map((a) => [a.id, a]));
+  const byAtt = new Map((attached.rows ?? []).map((a) => [a.id, a]));
+  const bound = new Map((authz.rows ?? []).filter((a) => a.workloadId).map((a) => [a.workloadId as string, a]));
+  const accept = new Map((acceptance ?? []).map((a) => [acceptanceKey(a), a]));
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const add = (id: string) => {
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  };
+  for (const r of reg.rows ?? []) add(r.id);
+  for (const a of apps.rows ?? []) if (!a.removed_at) add(a.id);
+  for (const a of attached.rows ?? []) add(a.id);
+  const byReg = new Map((reg.rows ?? []).map((r) => [r.id, r]));
+  const out: AppRow[] = ids.map((id) => {
+    const r = byReg.get(id) ?? null;
+    const a = byApp.get(id) ?? null;
+    const t = byAtt.get(id) ?? null;
+    const kind = kindOf(r, a, t);
+    // A deployed agent built here has no register half by design: its calls are runs.
+    const registerState = a && a.source !== "application" && !r ? "here" : missing(reg, Boolean(r));
+    const policyHalf = kind === "agent" ? attached : kind === "declared" ? null : apps;
+    const policyHere = kind === "agent" ? Boolean(t) || Boolean(a && a.source !== "application") : Boolean(a);
+    return {
+      id,
+      name: r?.name || a?.name || t?.name || id,
+      kind,
+      owner: r?.owner || a?.owner || t?.owner || "",
+      register: r,
+      application: a,
+      attached: t,
+      app: bound.get(id) ?? null,
+      acceptance: accept.get(id) ?? (r?.use_case ? (accept.get(r.use_case.id) ?? null) : null),
+      halves: { register: registerState, policy: policyHalf ? missing(policyHalf, policyHere) : "here" },
+    };
+  });
+  for (const a of authz.rows ?? [])
+    if (!a.workloadId && !a.builtIn && a.name !== "saros")
+      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here" } });
+  return out;
+}
+
+/** The one line a row says about a half that is not there, or "". */
+export function halfLine(r: AppRow): string {
+  const reg = r.halves.register;
+  const pol = r.halves.policy;
+  if (reg === "none") return "Not on the register yet: no approval or key is recorded for it.";
+  if (reg === "hidden") return "Its registration is not among the workloads you may see.";
+  if (reg === "unread") return "Its registration could not be read.";
+  if (pol === "none") return r.kind === "agent" ? "Its agent policy is not recorded yet." : "Its model policy is not recorded yet.";
+  if (pol === "unread") return "Its policy could not be read.";
+  return "";
+}
+
+export type Tab = "overview" | "policy" | "access" | "keys" | "approvals";
+
+export const TAB_WORDS: Record<Tab, string> = {
+  overview: "Overview",
+  policy: "Policy and prompts",
+  access: "Sign-in and access",
+  keys: "Keys",
+  approvals: "Approvals and acceptance",
+};
+
+/** The tabs that apply to a row: only what it has, or could have, a record of. */
+export function tabsFor(r: Pick<AppRow, "kind" | "register" | "application" | "attached" | "app">): Tab[] {
+  if (r.kind === "signin") return ["overview", "access"];
+  const tabs: Tab[] = ["overview"];
+  if ((r.kind === "chatbot" || r.kind === "rag") && r.application) tabs.push("policy");
+  if (r.kind === "agent" && r.attached) tabs.push("policy");
+  tabs.push("access");
+  if (r.register && r.kind !== "declared") tabs.push("keys");
+  if (r.register) tabs.push("approvals");
+  return tabs;
+}
+
+export type Filter = "all" | Kind | "approval" | "acceptance";
+
+export const FILTER_WORDS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "chatbot", label: "Chatbots" },
+  { value: "rag", label: "With documents" },
+  { value: "agent", label: "Agents" },
+  { value: "declared", label: "Workloads" },
+  { value: "signin", label: "Sign-in apps" },
+  { value: "approval", label: "Waiting for approval" },
+  { value: "acceptance", label: "Waiting for acceptance" },
+];
+
+/** Waiting for approval: the register's approval is not given yet. */
+export const waitingApproval = (r: AppRow): boolean => Boolean(r.register?.approval && r.register.approval.state !== "approved");
+
+/** Waiting for acceptance: its acceptance record is open and not accepted (nor rejected). */
+export const waitingAcceptance = (r: AppRow): boolean => r.acceptance !== null && (r.acceptance.status === "not_started" || r.acceptance.status === "in_test");
+
+/** The filter a `?tab=` names; the plural words older links wrote are read as the kind. */
+export function filterOf(tab: string | null | undefined): Filter {
+  const plural: Record<string, Filter> = { agents: "agent", applications: "chatbot", application: "chatbot", chatbots: "chatbot", workloads: "declared" };
+  const t = tab ?? "";
+  return (FILTER_WORDS.find((f) => f.value === t)?.value ?? plural[t] ?? "all") as Filter;
+}
+
+export function rowsFor(rows: readonly AppRow[], f: Filter, query = ""): AppRow[] {
+  const q = query.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (f === "approval" && !waitingApproval(r)) return false;
+    if (f === "acceptance" && !waitingAcceptance(r)) return false;
+    if (f !== "all" && f !== "approval" && f !== "acceptance" && r.kind !== f) return false;
+    if (!q) return true;
+    return [r.name, r.id, r.owner, KIND_WORDS[r.kind]].some((x) => x.toLowerCase().includes(q));
+  });
+}
+
+/** Where /applications/[id] lands: its record, opened on Apps and agents. */
+export const applicationTarget = (id: string): string => `/workloads?open=${encodeURIComponent(id)}`;

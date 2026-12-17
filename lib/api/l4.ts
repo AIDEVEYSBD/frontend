@@ -100,6 +100,8 @@ export interface Application {
   created_by: string;
   removed_at: string | null;
   removed_by: string;
+  /** Its last thirty days as the register answers them; null for a deployed agent, or when the answer carries none. */
+  activity?: Activity | null;
 }
 
 /** The register, and what it records that nothing carries out (`not_built_says`, keyed by `not_built`). */
@@ -323,6 +325,10 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     created_by: str(by.email) || str(by.name) || str(by.sub),
     removed_at: str(a.removed_at) || null,
     removed_by: str(a.removed_by),
+    // The list's last thirty days, carried on each registered application's row (GET /api/applications `activity`).
+    activity: a.activity && typeof a.activity === "object"
+      ? { last_seen: str(rec(a.activity).last_seen) || null, cost: numOrNull(rec(a.activity).cost), unpriced: num(rec(a.activity).unpriced), completions: num(rec(a.activity).completions), controls_fired: num(rec(a.activity).controls_fired), unknown: false }
+      : null,
   };
 }
 
