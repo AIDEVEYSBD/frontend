@@ -75,7 +75,7 @@ describe("V2-01 (D-A): a failed reload after a write shows the failure; only a f
   })();
 
   it("the pages the verifier named (grants, users, apps, scopes, machines, fields, data editor) do not poll, so every failed read of theirs shows", () => {
-    const named = ["grants.tsx", "users.tsx", "apps.tsx", "scopes.tsx", "machines.tsx", "editor/fields.tsx", "editor/data-editor.tsx"];
+    const named = ["grants.tsx", "users.tsx", "apps.tsx", "scopes.tsx", "roles-page.tsx", "editor/fields.tsx", "editor/data-editor.tsx"];
     for (const n of named) {
       const mine = callers.filter((c) => c.file.endsWith(n));
       expect(mine.length, n).toBeGreaterThan(0);

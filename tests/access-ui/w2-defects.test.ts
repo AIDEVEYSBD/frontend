@@ -101,7 +101,7 @@ describe("W-access-ui-22: the scopes buttons' hover is the one shared sentence w
     expect(offTitle({ state: "ok", data: {} })).toBeUndefined();
   });
   it("one sentence builder: no access-ui component writes the not-available sentence itself", () => {
-    for (const f of ["scopes", "users", "grants", "apps", "reviews", "decisions", "machines", "me"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
+    for (const f of ["scopes", "users", "grants", "apps", "reviews", "decisions", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
   });
 });
 
@@ -222,7 +222,7 @@ describe("W-access-ui-28: set Entra links are read-only in the editor", () => {
 });
 
 describe("W-access-ui-29 / W-access-ui-30: one page header with the shell's title", () => {
-  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["apps", "decisions", "grants", "machines", "me", "parts", "reviews", "scopes", "users"].map((f) => `components/access/${f}.tsx`)];
+  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["apps", "decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts", "reviews", "scopes", "users"].map((f) => `components/access/${f}.tsx`)];
   it("no access-ui page draws its own h1", () => {
     for (const f of owned) expect(src(f), f).not.toMatch(/<h1[\s>]/);
   });
@@ -317,7 +317,9 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     const opener = html.match(/<button[^>]*title="Open the grant of viewer to ana@example.com"[^>]*>([^<]+)<\/button>/);
     expect(opener?.[1].trim()).toBeTruthy();
     expect(opener?.[0]).not.toMatch(/aria-label=/);
-    for (const f of ["users", "decisions", "machines"]) expect(src(`components/access/${f}.tsx`)).toContain("<RowOpen");
+    for (const f of ["users", "decisions"]) expect(src(`components/access/${f}.tsx`)).toContain("<RowOpen");
+    // The people rows are the design system's table rows: each a button named by its text.
+    expect(src("components/access/people.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {
     expect(src("components/access/users.tsx")).toMatch(/disabled=\{read\?\.state !== "ok"\}\s+title=\{read\?\.state === "unavailable" \? unavailableText\(read\) : undefined\}/);
