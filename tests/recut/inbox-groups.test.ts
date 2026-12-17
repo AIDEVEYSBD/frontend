@@ -68,3 +68,19 @@ describe("inbox: one press approves each part in turn", () => {
     expect(whoMust(notMine, null)).toMatch(/someone who may approve use cases/);
   });
 });
+
+describe("inbox: a group is grouped before the view is chosen", () => {
+  it("shows an onboarding under Mine when any part is yours, whole, and never under Others too", async () => {
+    const { groupsFor } = await import("@/components/inbox/groups");
+    const notMine = { ...uc, can_answer: false };
+    const all = () => true;
+    const mine = groupsFor([wl, notMine, other], "mine", all);
+    expect(mine.map((g) => g.key)).toEqual(["workload:case-bot", "grant:g-1"]);
+    expect(mine[0].items.map((i) => i.id)).toEqual(["case-bot", "uc-1"]);
+    expect(groupsFor([wl, notMine, other], "others", all)).toEqual([]);
+    const onlyOthers = groupsFor([{ ...wl, can_answer: false }, notMine], "others", all);
+    expect(onlyOthers.map((g) => g.items.length)).toEqual([2]);
+    // A filter that matches one part keeps the whole group.
+    expect(groupsFor([wl, notMine], "mine", (i) => i.kind === "use_case")[0].items.length).toBe(2);
+  });
+});

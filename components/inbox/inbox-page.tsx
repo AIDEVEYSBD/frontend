@@ -20,9 +20,9 @@ import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
-import { groupItems, type Group } from "./groups";
+import { groupsFor, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
-import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, viewOf, type InboxItem, type Kind, type View, type Waiting } from "./model";
+import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
 
 /**
  * Approvals: one inbox for everything waiting for a person, as the service's `GET /api/inbox` lists it, ordered by
@@ -130,7 +130,8 @@ export function InboxView() {
   const items = useMemo(() => [...(read?.items ?? [])].sort(byUrgency), [read]);
   const c = counts(items, now);
   const waitingView: Waiting | null = view === "mine" || view === "others" ? view : null;
-  const waiting = items.filter((i) => waitingView !== null && viewOf(i) === waitingView && sameKind(i.kind, kind) && matches(i, q));
+  // One onboarding is one row: grouped over every waiting item before the view is chosen, so its parts stay together.
+  const shownGroups = waitingView === null ? [] : groupsFor(items, waitingView, (i) => sameKind(i.kind, kind) && matches(i, q));
   const from = win === "all" ? 0 : now - winMs(win);
   // The answered listing is read when its view is shown, not on the page's first load.
   const answeredRes = useResource(view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
@@ -223,9 +224,9 @@ export function InboxView() {
 
         {!read && !error && <p className="text-[12px] text-faint">Reading the inbox…</p>}
 
-        {read && !failed && waitingView !== null && waiting.length === 0 && <EmptyState title={emptyTitle(waitingView, read.scoped, items.length > 0)} />}
+        {read && !failed && waitingView !== null && shownGroups.length === 0 && <EmptyState title={emptyTitle(waitingView, read.scoped, items.length > 0)} />}
 
-        {read && !failed && waitingView !== null && waiting.length > 0 && (
+        {read && !failed && waitingView !== null && shownGroups.length > 0 && (
           <TableScroll stack className="-mx-4 -mb-4 af-list af-list-tall max-w-none! border-t border-line max-sm:max-h-none!">
             <table className="w-full min-w-[1020px] border-collapse text-[12px]">
               <thead>
@@ -240,7 +241,7 @@ export function InboxView() {
                 </tr>
               </thead>
               <tbody>
-                {groupItems(waiting).map((g) => {
+                {shownGroups.map((g) => {
                   if (g.items.length > 1) {
                     const first = g.items.reduce((a, b) => ((Date.parse(a.asked_at ?? "") || Infinity) <= (Date.parse(b.asked_at ?? "") || Infinity) ? a : b));
                     const since = first.asked_at ? Date.parse(first.asked_at) : NaN;

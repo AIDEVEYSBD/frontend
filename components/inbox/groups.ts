@@ -56,6 +56,18 @@ export function groupItems(items: readonly InboxItem[]): Group[] {
   return out;
 }
 
+/**
+ * The groups a view of the inbox shows: every waiting item grouped first, then a group is under "Mine to answer" when any
+ * part is this person's to take (so an onboarding whose use case needs someone else still shows as one item, naming who),
+ * and under "Waiting on others" when none is. Kind and search match a group when any part matches.
+ */
+export function groupsFor(items: readonly InboxItem[], view: "mine" | "others", keep: (i: InboxItem) => boolean): Group[] {
+  return groupItems(items).filter((g) => {
+    const mine = g.items.some((i) => i.can_answer !== false);
+    return (view === "mine" ? mine : !mine) && g.items.some(keep);
+  });
+}
+
 /** The bundle step an item answers. */
 export function stepOf(i: Pick<InboxItem, "kind" | "id">, b: BundleRead | null): BundleStep | null {
   if (!b) return null;
