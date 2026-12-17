@@ -1,22 +1,11 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { headers } from "next/headers";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Chrome } from "@/components/chrome";
 import { InlineScript } from "@/components/inline-script";
 import { ASSISTANT_ATTRIBUTE, ORIGIN_NOT_SET, serverOrigin } from "@/lib/site";
 import { serverAccent, serverAssistant } from "@/lib/accent-server";
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
-
-const jetbrains = JetBrains_Mono({
-  variable: "--font-jetbrains",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Saros",
@@ -43,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="en"
       data-public-origin={origin}
       suppressHydrationWarning
-      className={`${inter.variable} ${jetbrains.variable} h-full antialiased`}
+      className="h-full antialiased"
       data-accent={accent ? "on" : "off"}
       data-accent-known={accent === null ? undefined : "server"}
       {...{ [ASSISTANT_ATTRIBUTE]: assistant ? JSON.stringify(assistant) : undefined }}

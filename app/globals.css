@@ -3,23 +3,45 @@
 /* ════════════════════════════════════════════════════════════════
    Saros — design tokens
 
-   Two themes, built independently rather than inverted. The page is
-   light (app/layout.tsx pins data-theme="light"); dark is drawn only
-   inside a [data-theme="dark"] subtree (the run board's stage). Dark
-   uses a lighter surface for elevation (shadows are invisible on
-   dark) and desaturated accents (saturated hues vibrate on dark).
-   Neutrals carry a slight warm bias so the greys never read clinical.
+   The console follows one design system: its type, colours, radii,
+   shadows and components (components/kit/). Two vocabularies name the
+   same values:
+   - --ar-* are the design system's own tokens. The kit's components
+     read them, and new work uses them.
+   - --t-* are the console's older names, behind the Tailwind colour
+     classes (bg-surface, text-dim, border-line, ...). Each one is set
+     to the design system's value for the same role, so every page that
+     uses the classes takes the design system's look.
+   Both are written as literal colours, never var() of each other, and
+   kept side by side: change one, change its twin.
+
+   The page is light (app/layout.tsx pins data-theme="light"); dark is
+   drawn only inside a [data-theme="dark"] subtree (the run board's
+   stage). Both blocks are set on every theme root, so a nested subtree
+   resolves its own values.
    ════════════════════════════════════════════════════════════════ */
 
+/* Instrument Sans (text) and IBM Plex Mono (code), both SIL Open Font
+   Licence, served from public/fonts: nothing is fetched at build time. */
+@font-face { font-family: "Instrument Sans"; font-weight: 400; font-style: normal; src: url("/fonts/instrument-sans-400.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Instrument Sans"; font-weight: 500; font-style: normal; src: url("/fonts/instrument-sans-500.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Instrument Sans"; font-weight: 600; font-style: normal; src: url("/fonts/instrument-sans-600.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: normal; src: url("/fonts/ibm-plex-mono-400.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-style: normal; src: url("/fonts/ibm-plex-mono-500.woff2") format("woff2"); font-display: swap; }
+
 @theme inline {
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-jetbrains);
+  --font-sans: var(--ar-sans);
+  --font-mono: var(--ar-mono);
 
   /* Ground */
   --color-canvas: var(--t-canvas);
   --color-surface: var(--t-surface);
   --color-raise: var(--t-raise);
   --color-sunken: var(--t-sunken);
+  /* Hover and pressed fills, and the selected row or card. */
+  --color-hover: var(--ar-hover);
+  --color-selected: var(--ar-selected);
+  --color-selected-line: var(--ar-selected-line);
 
   /* Text ramp */
   --color-fg: var(--t-fg);
@@ -27,14 +49,22 @@
   --color-dim: var(--t-fg-3);
   --color-faint: var(--t-fg-4);
   --color-ghost: var(--t-fg-5);
+  /* Disabled text and idle marks only: never for words a person must read. */
+  --color-muted: var(--ar-muted);
 
   /* Lines */
   --color-line: var(--t-line);
   --color-line-strong: var(--t-line-strong);
 
-  /* Inverted (primary action) */
+  /* Inverted (the dark fill: avatars, tips, a chosen segment) */
   --color-ink: var(--t-ink);
   --color-on-ink: var(--t-on-ink);
+
+  /* The one accent: the main action, a chosen radio, box or switch, and focus. */
+  --color-accent: var(--t-accent);
+  --color-accent-hover: var(--t-accent-hover);
+  --color-on-accent: var(--t-on-accent);
+  --color-focus: var(--ar-focus);
 
   /* The mark's tile. The ink unless a brand block names a colour. */
   --color-brand: var(--t-brand, var(--t-ink));
@@ -67,14 +97,14 @@
   --color-err: var(--t-err);
   --color-err-bg: var(--t-err-bg);
   --color-err-line: var(--t-err-line);
+  --color-err-hover: var(--t-err-hover);
 
   --color-queue: var(--t-queue);
   --color-queue-bg: var(--t-queue-bg);
   --color-queue-line: var(--t-queue-line);
 
-  /* Categorical palette — 10 pre-muted hues for series, categories and
-     tags. Constrained on purpose: nobody picks an arbitrary hex, they
-     pick from this set, which is what stops a dense view going garish. */
+  /* Categorical palette — the design system's ten series colours, in
+     their fixed order. Nobody picks an arbitrary hex. */
   --color-c1: var(--t-c1);
   --color-c2: var(--t-c2);
   --color-c3: var(--t-c3);
@@ -86,12 +116,14 @@
   --color-c9: var(--t-c9);
   --color-c10: var(--t-c10);
 
-  /* Radius — small and crisp. Nothing blobby. */
+  /* Radius, by role (the design system's steps): xs 2px sparkbars and
+     legend keys; sm 4px chips and small fields; md 6px inputs, callouts
+     and tips; lg 8px cards and wells; xl 10px dialogs. Buttons are 7px. */
   --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 5px;
-  --radius-lg: 7px;
-  --radius-xl: 8px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
@@ -99,54 +131,59 @@
 }
 
 /* ─────────────── Light (default) ───────────────
-   Also applies to any nested [data-theme="light"] subtree, which is
-   how the design spec shows both palettes at once. */
+   Also applies to any nested [data-theme="light"] subtree. */
 :root,
 [data-theme="light"] {
-  --t-canvas: #fbfaf9;
+  color-scheme: light;
+
+  --t-canvas: #f5f5f5;
   --t-surface: #ffffff;
-  --t-raise: #eeebe5;
-  --t-sunken: #e2ded6;
+  --t-raise: #f0f0f0;
+  --t-sunken: #e6e6e6;
 
-  /* Light mode text. The ladder still reads as a hierarchy, but every rung
-     clears WCAG AA on the surface: subtext (fg-4) is near-black rather than
-     grey, and even the quietest tier (fg-5) stays legible. */
-  --t-fg: #141311;
-  --t-fg-2: #26241f;
-  --t-fg-3: #363330;
-  --t-fg-4: #45423d;
-  --t-fg-5: #6b665f;
+  /* The text ramp, darkest first. Every rung a person reads clears WCAG AA
+     on the surface; the quietest (fg-5) still clears 3:1 for edges. */
+  --t-fg: #1f1f1f;
+  --t-fg-2: #464646;
+  --t-fg-3: #555555;
+  --t-fg-4: #5f5f5f;
+  --t-fg-5: #696969;
 
-  --t-line: #e0dbd3;
-  --t-line-strong: #c7c0b5;
+  --t-line: #dbdbdb;
+  --t-line-strong: #bababa;
 
-  --t-ink: #1a1917;
-  --t-on-ink: #fbfaf9;
-  /* Light semantics are dark hues, so solid fills take near-white text. */
-  --t-on-solid: #fbfaf9;
+  --t-ink: #1f1f1f;
+  --t-on-ink: #ffffff;
+  --t-accent: #2e5ce6;
+  --t-accent-hover: #2449b8;
+  --t-on-accent: #ffffff;
+  /* Light semantics are dark hues, so solid fills take white text. */
+  --t-on-solid: #ffffff;
   --t-on-grain: #000000;
-  --t-field: #ffffff;
+  /* Inputs sit on the raised step, as the design system's text field does. */
+  --t-field: #f0f0f0;
 
-  /* Amber-ochre: work in flight. Muted, never neon. */
-  --t-run: #8a5f0a;
-  --t-run-bg: #faf3e4;
-  --t-run-line: #e4d3ab;
+  /* Running: the accent. */
+  --t-run: #2e5ce6;
+  --t-run-bg: #eef2fd;
+  --t-run-line: #a9bdf5;
 
-  --t-ok: #2f6b4f;
-  --t-ok-bg: #eef5f0;
-  --t-ok-line: #bcd6c7;
+  --t-ok: #0b7a24;
+  --t-ok-bg: #ebf6ee;
+  --t-ok-line: #b5dcbf;
 
-  --t-warn: #97591d;
-  --t-warn-bg: #fdf1e7;
-  --t-warn-line: #e9cbae;
+  --t-warn: #806500;
+  --t-warn-bg: #fbf5e0;
+  --t-warn-line: #e6d494;
 
-  --t-err: #a32b25;
-  --t-err-bg: #fdefee;
-  --t-err-line: #eec4c1;
+  --t-err: #c4000c;
+  --t-err-bg: #fdecec;
+  --t-err-line: #f2b8bb;
+  --t-err-hover: #9e000a;
 
-  --t-queue: #3d5a80;
-  --t-queue-bg: #eef2f7;
-  --t-queue-line: #c4d0e0;
+  --t-queue: #696969;
+  --t-queue-bg: #f0f0f0;
+  --t-queue-line: #bababa;
 
   /* Base material — achromatic only. */
   --material-grain: 0.07;
@@ -163,87 +200,85 @@
     rgba(255, 255, 255, 0) 46%
   );
 
-  /* Categorical — darker/saturated so they hold on a light ground. */
-  --t-c1: #4a52a3;
-  --t-c2: #1f6fa8;
-  --t-c3: #12786f;
-  --t-c4: #2f6b3f;
-  --t-c5: #63752a;
-  --t-c6: #8a6a12;
-  --t-c7: #a2620f;
-  --t-c8: #b04a24;
-  --t-c9: #a93a5c;
-  --t-c10: #7a4ba0;
+  /* Categorical — the design system's series colours. */
+  --t-c1: #2e5ce6;
+  --t-c2: #0079b8;
+  --t-c3: #00806e;
+  --t-c4: #1f7a3a;
+  --t-c5: #5f7a00;
+  --t-c6: #806500;
+  --t-c7: #b04a00;
+  --t-c8: #c4000c;
+  --t-c9: #a3006b;
+  --t-c10: #6b3fc4;
 
-  /* Layered shadows. Tinted with the canvas hue, never pure black. */
-  --shadow-1:
-    0 1px 1px rgba(41, 37, 33, 0.04),
-    0 2px 3px rgba(41, 37, 33, 0.03);
-  --shadow-2:
-    0 1px 1px rgba(41, 37, 33, 0.04),
-    0 2px 4px rgba(41, 37, 33, 0.04),
-    0 6px 10px rgba(41, 37, 33, 0.04);
-  --shadow-3:
-    0 1px 2px rgba(41, 37, 33, 0.05),
-    0 4px 8px rgba(41, 37, 33, 0.05),
-    0 12px 22px rgba(41, 37, 33, 0.06);
+  /* Elevation, the design system's three steps. */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.08);
+  --shadow-3: 0 2px 8px rgba(0, 0, 0, 0.08), 0 20px 48px rgba(0, 0, 0, 0.12);
 }
 
 /* ─────────────── Dark ─────────────── */
 [data-theme="dark"] {
-  --t-canvas: #0a0a09;
-  --t-surface: #121211;
-  --t-raise: #1b1a18;
-  --t-sunken: #050504;
+  color-scheme: dark;
 
-  --t-fg: #f2f0ed;
-  --t-fg-2: #cdc9c3;
-  --t-fg-3: #a29d96;
-  /* Both clear 4.5:1 on the dark canvas, surface and raise (W3-shell-32: #7d7871 was 3.98:1 on raise, #5c5852 2.47:1). */
-  --t-fg-4: #8f8a83;
-  --t-fg-5: #8a857e;
+  --t-canvas: #0f0f0f;
+  --t-surface: #1a1a1a;
+  --t-raise: #242424;
+  --t-sunken: #303030;
 
-  --t-line: #232120;
-  --t-line-strong: #34312d;
+  --t-fg: #f0f0f0;
+  --t-fg-2: #bababa;
+  --t-fg-3: #a3a3a3;
+  /* Both clear 4.5:1 on the dark canvas, surface and raise. */
+  --t-fg-4: #9a9a9a;
+  --t-fg-5: #9a9a9a;
 
-  --t-ink: #f2f0ed;
-  --t-on-ink: #0a0a09;
+  --t-line: #333333;
+  --t-line-strong: #4d4d4d;
+
+  --t-ink: #f0f0f0;
+  --t-on-ink: #0f0f0f;
+  --t-accent: #6b8fff;
+  --t-accent-hover: #5579f0;
+  --t-on-accent: #0f0f0f;
   /* Dark semantics are light hues, so solid fills take near-black text. */
-  --t-on-solid: #0a0a09;
+  --t-on-solid: #0f0f0f;
   --t-on-grain: #ffffff;
-  --t-field: #0d0d0c;
+  --t-field: #242424;
 
-  --t-run: #d9a441;
-  --t-run-bg: #1c160b;
-  --t-run-line: #3d3018;
+  --t-run: #6b8fff;
+  --t-run-bg: #141b33;
+  --t-run-line: #33467f;
 
-  --t-ok: #6cbb8f;
-  --t-ok-bg: #0d1913;
-  --t-ok-line: #1d3628;
+  --t-ok: #5cd17a;
+  --t-ok-bg: #0f1f14;
+  --t-ok-line: #1f4029;
 
-  --t-warn: #d99a5b;
-  --t-warn-bg: #1c140d;
-  --t-warn-line: #3d2b1a;
+  --t-warn: #f2c94c;
+  --t-warn-bg: #261f0a;
+  --t-warn-line: #4d3f14;
 
-  --t-err: #e0817a;
-  --t-err-bg: #1c0f0e;
-  --t-err-line: #3f201d;
+  --t-err: #ff6670;
+  --t-err-bg: #2a1012;
+  --t-err-line: #5c2227;
+  --t-err-hover: #ff4d58;
 
-  --t-queue: #8aa4c8;
-  --t-queue-bg: #0e1319;
-  --t-queue-line: #222b36;
+  --t-queue: #9a9a9a;
+  --t-queue-bg: #242424;
+  --t-queue-line: #4d4d4d;
 
-  /* Categorical — lifted and desaturated so they don't vibrate on dark. */
-  --t-c1: #8c90e0;
-  --t-c2: #6fb2e0;
-  --t-c3: #59bdb0;
-  --t-c4: #6fbe86;
-  --t-c5: #a9bc63;
-  --t-c6: #d3b155;
-  --t-c7: #dfa05c;
-  --t-c8: #e08a66;
-  --t-c9: #dc8098;
-  --t-c10: #b48adf;
+  /* Categorical — lifted so they hold on dark. */
+  --t-c1: #8fa8ff;
+  --t-c2: #5cb8e6;
+  --t-c3: #4dc4b0;
+  --t-c4: #6fd18a;
+  --t-c5: #b4cc5c;
+  --t-c6: #e6c24d;
+  --t-c7: #ff9a4d;
+  --t-c8: #ff6670;
+  --t-c9: #e673b8;
+  --t-c10: #ad8cff;
 
   --material-grain: 0.05;
   --material-grain-chrome: 0.14;
@@ -254,10 +289,198 @@
     rgba(255, 255, 255, 0) 46%
   );
 
-  /* On dark, depth comes from surface steps — these stay minimal. */
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.55);
+  /* On dark, depth comes from surface steps; shadows only separate. */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-3: 0 2px 8px rgba(0, 0, 0, 0.55), 0 24px 56px rgba(0, 0, 0, 0.6);
+}
+
+/* ─────────────── Design system tokens (--ar-*) ───────────────
+   The design system's own names, read by components/kit/ and by new
+   work: var(--ar-*), never a raw colour. Light here, dark below. */
+:root,
+[data-theme="light"] {
+  --ar-page: #f5f5f5;
+  --ar-surface: #ffffff;
+  --ar-raised: #f0f0f0;
+  --ar-hover: #e6e6e6;
+  --ar-hover-soft: #fafafa;
+  --ar-selected: #eef2fd;
+  --ar-selected-line: #a9bdf5;
+  --ar-line: #dbdbdb;
+  --ar-line-strong: #bababa;
+  --ar-text: #1f1f1f;
+  --ar-text2: #464646;
+  --ar-text3: #5f5f5f;
+  --ar-muted: #9a9a9a;
+  --ar-tool: #555555;
+  --ar-blue: #0079b8;
+  --brand: #ff000f;
+  --brand-ink: #ffffff;
+  --ar-accent: #2e5ce6;
+  --ar-accent-hover: #2449b8;
+  --ar-accent-ink: #ffffff;
+  --ar-glow-accent: rgba(46, 92, 230, 0.2);
+  --ar-focus: #2e5ce6;
+  --ar-light-btn: #1f1f1f;
+  --ar-light-btn-hover: #3d3d3d;
+  --ar-light-btn-ink: #ffffff;
+  --ar-ok: #0b7a24;
+  --ar-ok-bg: #ebf6ee;
+  --ar-ok-line: #b5dcbf;
+  --ar-warn: #806500;
+  --ar-warn-bg: #fbf5e0;
+  --ar-warn-line: #e6d494;
+  --ar-err: #c4000c;
+  --ar-err-bg: #fdecec;
+  --ar-err-line: #f2b8bb;
+  --ar-err-hover: #9e000a;
+  --ar-danger-ink: #ffffff;
+  --ar-run: #2e5ce6;
+  --ar-run-bg: #eef2fd;
+  --ar-run-line: #a9bdf5;
+  --ar-high: #b04a00;
+  --ar-high-bg: #fdf0e6;
+  --ar-high-line: #f0c7a3;
+  --ar-medium: #806500;
+  --ar-medium-bg: #fbf5e0;
+  --ar-medium-line: #e6d494;
+  --ar-low: #464646;
+  --ar-low-bg: #f0f0f0;
+  --ar-low-line: #bababa;
+  --ar-info: #696969;
+  --ar-info-bg: #e6e6e6;
+  --ar-info-line: #bababa;
+  --ar-critical-rgb: 196, 0, 12;
+  --ar-high-rgb: 176, 74, 0;
+  --ar-medium-rgb: 128, 101, 0;
+  --ar-low-rgb: 70, 70, 70;
+  --ar-heat-ink-1: #1f1f1f;
+  --ar-heat-ink-2: #1f1f1f;
+  --ar-heat-ink-3: #ffffff;
+  --ar-heat-crit-2: 0.72;
+  --c1: #2e5ce6;
+  --c2: #0079b8;
+  --c3: #00806e;
+  --c4: #1f7a3a;
+  --c5: #5f7a00;
+  --c6: #806500;
+  --c7: #b04a00;
+  --c8: #c4000c;
+  --c9: #a3006b;
+  --c10: #6b3fc4;
+  --ar-rechecked: #a9bdf5;
+  --ar-seg-done: #1f9a3a;
+  --ar-seg-active: #a9bdf5;
+  --ar-code-bg: #f7f7f7;
+  --ar-scrim: rgba(31, 31, 31, 0.32);
+  --ar-scrim-drawer: rgba(31, 31, 31, 0.3);
+  --ar-scrim-info: rgba(31, 31, 31, 0.28);
+  --ar-scrim-done: rgba(31, 31, 31, 0.4);
+  --ar-sticky-foot: rgba(245, 245, 245, 0.92);
+  --ar-shadow-menu: 0 12px 32px rgba(27, 26, 22, 0.14);
+  --ar-shadow-toolbar: 0 8px 24px rgba(27, 26, 22, 0.12);
+  --ar-shadow-dialog: 0 24px 64px rgba(27, 26, 22, 0.18);
+  --ar-shadow-info: 0 32px 80px rgba(27, 26, 22, 0.2);
+  --ar-shadow-done: 0 40px 100px rgba(27, 26, 22, 0.22);
+  --ar-shadow-drawer: -24px 0 48px rgba(27, 26, 22, 0.12);
+  --ar-shadow-tip: 0 8px 20px rgba(27, 26, 22, 0.12);
+  --ar-sans: "Instrument Sans", "IBM Plex Sans", Arial, "Helvetica Neue", sans-serif;
+  --ar-mono: "IBM Plex Mono", Menlo, monospace;
+  --ar-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ar-ease-aside: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-theme="dark"] {
+  --ar-page: #0f0f0f;
+  --ar-surface: #1a1a1a;
+  --ar-raised: #242424;
+  --ar-hover: #303030;
+  --ar-hover-soft: #1f1f1f;
+  --ar-selected: #1a2240;
+  --ar-selected-line: #33467f;
+  --ar-line: #333333;
+  --ar-line-strong: #4d4d4d;
+  --ar-text: #f0f0f0;
+  --ar-text2: #bababa;
+  --ar-text3: #9a9a9a;
+  --ar-muted: #4d4d4d;
+  --ar-tool: #a3a3a3;
+  --ar-blue: #4fb3e8;
+  --brand: #ff000f;
+  --brand-ink: #ffffff;
+  --ar-accent: #6b8fff;
+  --ar-accent-hover: #5579f0;
+  --ar-accent-ink: #0f0f0f;
+  --ar-glow-accent: rgba(107, 143, 255, 0.25);
+  --ar-focus: #6b8fff;
+  --ar-light-btn: #f0f0f0;
+  --ar-light-btn-hover: #d6d6d6;
+  --ar-light-btn-ink: #0f0f0f;
+  --ar-ok: #5cd17a;
+  --ar-ok-bg: #0f1f14;
+  --ar-ok-line: #1f4029;
+  --ar-warn: #f2c94c;
+  --ar-warn-bg: #261f0a;
+  --ar-warn-line: #4d3f14;
+  --ar-err: #ff6670;
+  --ar-err-bg: #2a1012;
+  --ar-err-line: #5c2227;
+  --ar-err-hover: #ff4d58;
+  --ar-danger-ink: #0f0f0f;
+  --ar-run: #6b8fff;
+  --ar-run-bg: #141b33;
+  --ar-run-line: #33467f;
+  --ar-high: #ff9a4d;
+  --ar-high-bg: #2a170a;
+  --ar-high-line: #5c3414;
+  --ar-medium: #f2c94c;
+  --ar-medium-bg: #261f0a;
+  --ar-medium-line: #4d3f14;
+  --ar-low: #bababa;
+  --ar-low-bg: #242424;
+  --ar-low-line: #4d4d4d;
+  --ar-info: #9a9a9a;
+  --ar-info-bg: #1a1a1a;
+  --ar-info-line: #333333;
+  --ar-critical-rgb: 255, 102, 112;
+  --ar-high-rgb: 255, 154, 77;
+  --ar-medium-rgb: 242, 201, 76;
+  --ar-low-rgb: 186, 186, 186;
+  --ar-heat-ink-1: #f0f0f0;
+  --ar-heat-ink-2: #0f0f0f;
+  --ar-heat-ink-3: #0f0f0f;
+  --ar-heat-crit-2: 0.77;
+  --c1: #8fa8ff;
+  --c2: #5cb8e6;
+  --c3: #4dc4b0;
+  --c4: #6fd18a;
+  --c5: #b4cc5c;
+  --c6: #e6c24d;
+  --c7: #ff9a4d;
+  --c8: #ff6670;
+  --c9: #e673b8;
+  --c10: #ad8cff;
+  --ar-rechecked: #33467f;
+  --ar-seg-done: #3dbf5e;
+  --ar-seg-active: #33467f;
+  --ar-code-bg: #141414;
+  --ar-scrim: rgba(15, 15, 15, 0.6);
+  --ar-scrim-drawer: rgba(15, 15, 15, 0.55);
+  --ar-scrim-info: rgba(15, 15, 15, 0.5);
+  --ar-scrim-done: rgba(15, 15, 15, 0.66);
+  --ar-sticky-foot: rgba(15, 15, 15, 0.92);
+  --ar-shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --ar-shadow-toolbar: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --ar-shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --ar-shadow-info: 0 32px 80px rgba(0, 0, 0, 0.6);
+  --ar-shadow-done: 0 40px 100px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+  --ar-shadow-drawer: -24px 0 48px rgba(0, 0, 0, 0.45);
+  --ar-shadow-tip: 0 8px 20px rgba(0, 0, 0, 0.4);
+  --ar-sans: "Instrument Sans", "IBM Plex Sans", Arial, "Helvetica Neue", sans-serif;
+  --ar-mono: "IBM Plex Mono", Menlo, monospace;
+  --ar-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ar-ease-aside: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* ─────────────── Base ─────────────── */
@@ -284,8 +507,8 @@ body {
 }
 
 body {
-  font-feature-settings: "cv11", "ss01", "calt";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Numbers in data contexts must align in columns. */
@@ -318,9 +541,9 @@ body {
   color: var(--t-canvas);
 }
 
-/* One focus treatment, used everywhere. */
+/* One focus treatment, used everywhere: the design system's focus ring. */
 .focusable:focus-visible {
-  outline: 2px solid var(--t-fg);
+  outline: 2px solid var(--ar-focus);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -493,13 +716,12 @@ body {
    Colour on the monochrome base. Every card header carries a hue for its
    subject (lib/hue.ts): spend green, approvals amber, live activity blue,
    refusals red, knowledge violet, identity teal, models and traces indigo.
-   The tint is translucent so the page grain shows through it. Kickers and
-   the active navigation item take the accent yellow. Body text and figures keep
-   their ink. Removing this block leaves the data-hue attributes inert. */
+   The tint is translucent so the page grain shows through it. Kickers take
+   the kicker colour and the active navigation item the accent (both set in
+   the tokens). Body text and figures keep their ink. Removing this block
+   leaves the data-hue attributes inert. */
 :root,
 [data-theme="light"] {
-  --t-accent: #ffe600;
-  --t-accent-text: #7a6a00;
   --hue-green: 46, 125, 79;
   --hue-amber: 183, 121, 31;
   --hue-blue: 37, 99, 168;
@@ -512,8 +734,6 @@ body {
   --hue-line: 0.3;
 }
 [data-theme="dark"] {
-  --t-accent: #ffe600;
-  --t-accent-text: #f2dc3d;
   --hue-green: 96, 196, 134;
   --hue-amber: 232, 176, 84;
   --hue-blue: 110, 165, 232;
@@ -630,12 +850,10 @@ header nav a[aria-current="page"] {
 
 /* ── ABB brand start (branch abb-brand: delete this block to restore) ──
    The console drawn as ABB's own consoles are (the ABB Usecases repository):
-   the warm neutral base stays as it is, ABB red (#ff000f) is kept for the
-   wordmark and the active navigation item, the navigation is a black
-   grouped sidebar (the DLP Agent console's layout in the ABB consoles'
-   colour), surfaces are flat with no grain or cast, and kickers are neutral.
-   The type is Inter with JetBrains Mono and the corners are a step crisper;
-   those two are set in the @theme block at the top of this file. */
+   ABB red (#ff000f) is kept for the wordmark and the mark's tile only, the
+   navigation is a dark grouped sidebar (the design system's inverse fill),
+   surfaces are flat with no grain or cast, and kickers are neutral. Type,
+   colours and corners are the design system's, set at the top of this file. */
 :root,
 [data-theme="light"] {
   --t-brand: #ff000f;
@@ -643,19 +861,19 @@ header nav a[aria-current="page"] {
   /* ABB red one step darker where it fills behind small white text (the Approvals count): #ff000f gives 3.99:1 under
      white, this gives 5.03:1 (W3-shell-32). */
   --t-brand-fill: #e0000d;
-  --t-accent: #ff000f;
-  --t-accent-text: #6b665f;
-  /* The sidebar: the ink in light mode, a surface step with a hairline in dark. */
-  --t-side: #171614;
-  --t-side-line: #171614;
+  /* Kickers: the design system's caption colour (text3). */
+  --t-accent-text: #5f5f5f;
+  /* The sidebar: the inverse fill in light mode, a surface step with a hairline in dark. */
+  --t-side: #1f1f1f;
+  --t-side-line: #1f1f1f;
   --material-grain: 0;
   --material-grain-chrome: 0;
   --material-cast: none;
 }
 [data-theme="dark"] {
-  --t-accent-text: #a29d96;
-  --t-side: #121211;
-  --t-side-line: #232120;
+  --t-accent-text: #9a9a9a;
+  --t-side: #1a1a1a;
+  --t-side-line: #333333;
   --material-grain: 0;
   --material-grain-chrome: 0;
   --material-cast: none;
