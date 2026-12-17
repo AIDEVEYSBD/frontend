@@ -31,7 +31,7 @@ import { ControlRef, resolveControl } from "./control-ref";
 import { Skeleton } from "./loaders";
 import { usePageFacts } from "./assistant";
 import { SystemPromptPanel } from "./system-prompts";
-import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications";
+import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications-parts";
 import { Pick } from "./select";
 
 /**
@@ -64,7 +64,12 @@ const controlLabel = (key: string) => {
   return c ? `${c.id} ${c.title}` : key;
 };
 
-export function ApplicationDashboard({ id }: { id: string }) {
+/**
+ * `inRecord`: drawn inside its record on Apps and agents, which carries the name and the way back. "activity" is the
+ * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Remove); "policy" is the Policy
+ * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
+ */
+export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void }) {
   const [now] = useState(() => Date.now());
   const [app, setApp] = useState<Application | null | undefined>(undefined);
   const [error, setError] = useState("");
@@ -94,9 +99,10 @@ export function ApplicationDashboard({ id }: { id: string }) {
   }, [loadApp]);
 
   const registered = app?.source === "application";
+  const figures = registered && inRecord !== "policy";
 
   useEffect(() => {
-    if (!registered) return;
+    if (!figures) return;
     let stop = false;
     applicationMetrics(id, win)
       .then((m) => !stop && setMetricsFor({ win, metrics: m }))
@@ -104,10 +110,10 @@ export function ApplicationDashboard({ id }: { id: string }) {
     return () => {
       stop = true;
     };
-  }, [id, win, registered]);
+  }, [id, win, figures]);
 
   useEffect(() => {
-    if (!registered) return;
+    if (!figures) return;
     let stop = false;
     listConversations(id)
       .then((c) => {
@@ -124,7 +130,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
     return () => {
       stop = true;
     };
-  }, [id, registered]);
+  }, [id, figures]);
 
   // The conversations address lists every conversation; the page window cuts the list by last activity.
   const convs = useMemo(() => (allConvs ? allConvs.filter((c) => win === "all" || now - new Date(c.last || c.started).getTime() <= winMs(win)) : null), [allConvs, win, now]);
@@ -145,6 +151,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
     setBusy(true);
     try {
       setApp(await patchApplication(app.id, { blocked: !app.blocked }));
+      onChanged?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -159,6 +166,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
       await deleteApplication(app.id);
       setRemoving(false);
       loadApp();
+      onChanged?.();
     } catch (e) {
       setError((e as Error).message);
       setRemoving(false);
@@ -225,9 +233,11 @@ export function ApplicationDashboard({ id }: { id: string }) {
             <span className="max-w-[42ch] text-[12.5px] leading-[1.55] text-dim">The register holds no application or deployed agent by that id.</span>
           </div>
         )}
-        <div>
-          <Button variant="solid" tone="ink" size="sm" href="/applications">Back to the register</Button>
-        </div>
+        {!inRecord && (
+          <div>
+            <Button variant="solid" tone="ink" size="sm" href="/workloads">Back to Apps and agents</Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -239,7 +249,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
           <span className="max-w-[56ch] text-[12.5px] leading-[1.55] text-dim">Its calls are on the Runs and Costs pages.</span>
           <span className="flex gap-2">
             <Button variant="solid" tone="ink" size="sm" href={agentHref(app.id)}>Open the agent</Button>
-            <Button variant="solid" tone="neutral" size="sm" href="/applications">Back to the register</Button>
+            {!inRecord && <Button variant="solid" tone="neutral" size="sm" href="/workloads">Back to Apps and agents</Button>}
           </span>
         </div>
       </div>
@@ -247,6 +257,17 @@ export function ApplicationDashboard({ id }: { id: string }) {
   }
 
   const removed = Boolean(app.removed_at);
+  if (inRecord === "policy")
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="m-0 max-w-[86ch] text-[12.5px] leading-[1.55] text-dim">
+          {policyLine(app.policy)} · models {app.policy.models.join(", ") || "none"}
+          {app.class === "rag" && ` · knowledge stores ${app.policy.knowledge_stores.join(", ") || "none"}`}
+        </p>
+        {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
+        <SystemPromptPanel app={app} onApplication={setApp} />
+      </div>
+    );
   const tiles: { id: Extract<Drill, { kind: "kpi" }>["which"]; label: string; value: string; sub: string; tone?: "warn" | "err" | "run" }[] = [
     { id: "volume", label: "Calls", value: metrics ? metrics.completions.toLocaleString("en-GB") : "…", sub: metrics ? `${metrics.answered} answered · ${metrics.conversations} conversations · ${metrics.principals} principals` : "" },
     { id: "cost", label: "Cost", value: metrics ? (metrics.cost === null ? "no price set" : money(metrics.cost)) : "…", sub: metrics ? `${tokens(metrics.tokens.in + metrics.tokens.out)} tokens${metrics.unpriced ? ` · ${metrics.unpriced} with no price set` : ""}` : "", tone: metrics?.unpriced ? "warn" : undefined },
@@ -258,24 +279,34 @@ export function ApplicationDashboard({ id }: { id: string }) {
 
   return (
     <div className="min-h-full" data-hue="blue">
-      <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7">
+      <div className={inRecord ? "flex w-full flex-col gap-5" : "mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7"}>
         <header className="flex flex-wrap items-end gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="flex min-w-0 items-center gap-2 text-[11px] text-faint">
-              <Link href="/applications" className="focusable hover:text-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Applications</Link>
-              <span>/</span>
-              <Mono className="text-[10.5px]">{app.id}</Mono>
-            </span>
-            <ShellPageHeader
-              title={app.name}
-              meta={
-                <>
-                  <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
-                  <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
-                  {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
-                </>
-              }
-            />
+            {inRecord ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
+                <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
+                {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+              </span>
+            ) : (
+              <>
+                <span className="flex min-w-0 items-center gap-2 text-[11px] text-faint">
+                  <Link href="/workloads" className="focusable hover:text-fg max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Apps and agents</Link>
+                  <span>/</span>
+                  <Mono className="text-[10.5px]">{app.id}</Mono>
+                </span>
+                <ShellPageHeader
+                  title={app.name}
+                  meta={
+                    <>
+                      <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
+                      <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
+                      {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+                    </>
+                  }
+                />
+              </>
+            )}
             <p className="max-w-[86ch] text-[12.5px] leading-[1.55] text-dim">
               Owner {app.owner || "not recorded"} · key {app.key_prefix}… · {policyLine(app.policy)} · models {app.policy.models.join(", ")}
               {app.class === "chatbot" ? (app.policy.system_prompt ? " · a registered system prompt" : " · no registered system prompt") : ""}
@@ -286,7 +317,7 @@ export function ApplicationDashboard({ id }: { id: string }) {
                 Knowledge stores {app.policy.knowledge_stores.join(", ")} · retrieval not built
               </p>
             )}
-            {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
+            {app.class === "chatbot" && !removed && !inRecord && <AnswerSetting app={app} onChanged={setApp} />}
             {removed && (
               <p className="text-[12px] leading-[1.55] text-faint">
                 Removed {when(app.removed_at ?? "")}
@@ -308,10 +339,11 @@ export function ApplicationDashboard({ id }: { id: string }) {
             <span className="flex flex-wrap items-center gap-2">
               {app.class === "chatbot" && (
                 <Button variant="solid" tone="ink" href={`/chat?app=${encodeURIComponent(app.id)}`}>
-                  Chat with it
+                  Try it
                 </Button>
               )}
-              <Button variant="solid" tone={app.blocked ? "ok" : "err"} permission="configure" loading={busy && !removing} onClick={toggleBlock}>
+              {/* Blocking is undone by Unblock: a secondary action. Remove revokes the key: its confirm is a danger one. */}
+              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={toggleBlock}>
                 {app.blocked ? "Unblock" : "Block"}
               </Button>
               <Button variant="solid" tone="err" permission="configure" onClick={() => setRemoving(true)}>
@@ -421,8 +453,8 @@ export function ApplicationDashboard({ id }: { id: string }) {
           </section>
         </div>
 
-        {/* ── the system prompt, version by version ── */}
-        <SystemPromptPanel app={app} onApplication={setApp} />
+        {/* ── the system prompt, version by version (in a record: its Policy and prompts tab) ── */}
+        {!inRecord && <SystemPromptPanel app={app} onApplication={setApp} />}
 
         {/* ── conversations ── */}
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">

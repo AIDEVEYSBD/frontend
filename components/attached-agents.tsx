@@ -228,7 +228,11 @@ function CardLine({ a2a, machine }: { a2a: A2AOrigin; machine: string | null | u
 
 /* ═══════════════════ the panel body ═══════════════════ */
 
-export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent[], store: string) => void }) {
+/**
+ * `only`: one agent's panel, as the Policy and prompts tab of its record on Apps and agents draws it (its policy editor,
+ * approval, block and detach, and the code), without the register's way in and counts.
+ */
+export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: AttachedAgent[], store: string) => void; only?: string }) {
   const [agents, setAgents] = useState<AttachedAgent[] | null>(null);
   const [store, setStore] = useState("");
   /** Why the register's read failed, when it did: shown in place of the register and its counts. */
@@ -267,7 +271,8 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
 
   const shown = (d: Pick<AttachedList, "agents" | "store">) => {
     // Every row is as the door answers it: its activity is what the backend measured from the run record.
-    const list = d.agents as AttachedAgent[];
+    const all = d.agents as AttachedAgent[];
+    const list = only ? all.filter((a) => a.id === only) : all;
     setAgents(list);
     setStore(d.store);
     onLoaded?.(list, d.store);
@@ -446,9 +451,11 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
         <Button size="sm" variant="solid" tone="neutral" onClick={() => setCode(!code)}>
           {code ? "Hide the code" : "Show the code"}
         </Button>
-        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/workloads?onboard=1&kind=agent">
-          Onboard an agent
-        </Button>
+        {!only && (
+          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/workloads?onboard=1&kind=agent">
+            Onboard an agent
+          </Button>
+        )}
       </div>
 
       {/* Approve and Block refuse here. */}

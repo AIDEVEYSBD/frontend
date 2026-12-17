@@ -1,0 +1,307 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { DrillModal } from "../drill";
+import { Button, ButtonLink, Chip } from "../kit/primitives";
+import { Embedded } from "../shell/views";
+import { ApplicationDashboard } from "../application-dashboard";
+import { AttachedAgents } from "../attached-agents";
+import { RecordBody, RotateDialog } from "../onboarding/record";
+import { RecordRows } from "../onboarding/register";
+import { AcceptanceRecord } from "../acceptance";
+import { CriteriaDialog } from "../acceptance-dialogs";
+import { AppSignInModal } from "../access/sso/apps";
+import { GiveAccessWizard } from "../access/give-access";
+import { accessText, appliesTo, mayText, words } from "../access/people-logic";
+import { ReviewRows } from "../pick/wizard";
+import { readApps, readGrants, sentenceOf, type App, type Grant } from "@/lib/api/access-ui";
+import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
+import { useSession } from "@/lib/use-session";
+import { workloadHref } from "@/lib/workloads";
+import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
+
+/**
+ * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
+ * (a modal with Go to page) or as /workloads/[id]. Every action either half had stays here, through the dialog it had.
+ */
+export function RecordTabs({ row, tab, onTab, onChanged }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void }) {
+  const tabs = tabsFor(row);
+  const shown = tabs.includes(tab) ? tab : tabs[0];
+  return (
+    <div className="flex flex-col">
+      <div role="tablist" aria-label={`${row.name} record`} className="flex flex-wrap gap-x-1 border-b border-line px-[22px]">
+        {tabs.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={t === shown}
+            data-record-tab={t}
+            onClick={() => onTab(t)}
+            className={`focusable -mb-px border-b-2 px-3 py-2 text-[13px] font-medium whitespace-nowrap ${t === shown ? "border-[var(--ar-accent)] text-fg" : "border-transparent text-dim hover:text-fg"}`}
+          >
+            {TAB_WORDS[t]}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
+        {shown === "overview" && <Overview row={row} onChanged={onChanged} />}
+        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={onChanged} />}
+        {shown === "policy" && !row.application && row.attached && (
+          <div className="overflow-hidden rounded-lg border border-line">
+            <AttachedAgents only={row.id} />
+          </div>
+        )}
+        {shown === "access" && <Access row={row} onChanged={onChanged} />}
+        {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
+        {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
+      </div>
+    </div>
+  );
+}
+
+/** The modal a row opens: the record over the list, with Go to page to its own page. */
+export function RecordModal({ row, tab, onTab, onClose, onChanged }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onClose: () => void; onChanged: () => void }) {
+  return (
+    <DrillModal
+      title={row.name}
+      subtitle={[KIND_WORDS[row.kind], row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ")}
+      href={row.kind === "signin" ? undefined : `/workloads/${encodeURIComponent(row.id)}${tab !== "overview" ? `?tab=${tab}` : ""}`}
+      size="xl"
+      onClose={onClose}
+    >
+      <RecordTabs row={row} tab={tab} onTab={onTab} onChanged={onChanged} />
+    </DrillModal>
+  );
+}
+
+function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
+  const line = halfLine(row);
+  if (row.application && row.application.source === "application")
+    return (
+      <>
+        {line && <p className="m-0 text-[12.5px] text-warn">{line}</p>}
+        <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
+      </>
+    );
+  const a = row.attached;
+  return (
+    <>
+      {line && <p className="m-0 text-[12.5px] text-warn">{line}</p>}
+      <span className="flex flex-wrap items-center gap-2">
+        <Chip>{KIND_WORDS[row.kind]}</Chip>
+        {waitingApproval(row) && <Chip tone="warn">Waiting for approval</Chip>}
+        {waitingAcceptance(row) && <Chip tone="warn">Waiting for acceptance</Chip>}
+        {a?.blocked && <Chip tone="err">Blocked</Chip>}
+        {row.kind === "declared" && (
+          <ButtonLink href={workloadHref(row.id)} variant="primary" h={32}>
+            Set up a run
+          </ButtonLink>
+        )}
+      </span>
+      {row.register && (
+        <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
+          <RecordRows w={row.register} />
+        </section>
+      )}
+      {row.kind === "signin" && row.app && (
+        <ReviewRows
+          rows={[
+            ["What people do", (row.app.actions ?? []).map((x) => x.means || words(x.name)).join(", ") || "Nothing yet"],
+            ["Roles", (row.app.roles ?? []).map((r) => r.label || words(r.name)).join(", ") || "None yet"],
+          ]}
+        />
+      )}
+    </>
+  );
+}
+
+/** The authz app that is this thing, or is bound to it: roles, who holds them, Give access, its sign-in set-up. */
+function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
+  const { can } = useSession();
+  const may = can("iam");
+  const app = row.app;
+  const [grants, setGrants] = useState<{ list: Grant[] | null; error: string }>({ list: null, error: "" });
+  const [apps, setApps] = useState<App[] | null>(null);
+  const [open, setOpen] = useState<"give" | "signin" | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!app) return;
+    let live = true;
+    void Promise.all([readGrants({ app: app.name }), readGrants({ app: app.name, state: "pending" }), readApps()]).then(([g, p, a]) => {
+      if (!live) return;
+      setGrants(g.state === "ok" ? { list: [...g.data, ...(p.state === "ok" ? p.data : [])], error: "" } : { list: null, error: sentenceOf(g) });
+      setApps(a.state === "ok" ? a.data : [app]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [app, tick]);
+  if (!app)
+    return (
+      <p className="m-0 text-[12.5px] text-dim">
+        {row.kind === "agent" ? "An agent signs in with its key, not through Saros's sign-in; who may run it is set by its policy." : "It has no roles or sign-in of its own in Saros."}
+      </p>
+    );
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-2">
+        <Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={may ? undefined : "Needs the access admin permission."} onClick={() => setOpen("give")}>
+          Give access
+        </Button>
+        <Button variant="secondary" h={32} onClick={() => setOpen("signin")}>
+          Its sign-in set-up
+        </Button>
+        <ButtonLink href="/access/roles" variant="ghost" h={32}>
+          Edit its roles
+        </ButtonLink>
+      </span>
+      <section className="flex flex-col gap-2">
+        <h3 className="m-0 text-[13px] font-semibold">Roles</h3>
+        {!(app.roles ?? []).length && <p className="m-0 text-[12.5px] text-faint">No roles yet: nobody can be let in until it has one.</p>}
+        {(app.roles ?? []).map((r) => (
+          <div key={r.name} className="rounded-lg border border-line px-3 py-2">
+            <span className="block text-[13px] font-medium">{r.label || words(r.name)}</span>
+            <span className="block text-[12px] text-dim">May: {mayText(app, r)}</span>
+          </div>
+        ))}
+      </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="m-0 text-[13px] font-semibold">Who has access</h3>
+        {grants.error && <p className="m-0 text-[12.5px] text-err">Who has access could not be read: {grants.error}</p>}
+        {!grants.list && !grants.error && <p className="m-0 text-[12.5px] text-faint">Reading who has access…</p>}
+        {grants.list && !grants.list.length && <p className="m-0 text-[12.5px] text-faint">Nobody yet.</p>}
+        {grants.list?.map((g) => (
+          <div key={g.id} className="flex flex-wrap items-center gap-x-3 rounded-lg border border-line px-3 py-2 text-[12.5px]">
+            <span className="min-w-0 grow">
+              <span className="font-medium">{g.principal.label}</span> · {accessText(g, apps)} · applies to {appliesTo(g)}
+            </span>
+            {g.state === "pending" && <Chip tone="warn">Waiting for approval</Chip>}
+            <ButtonLink href={g.principal.kind === "user" ? `/access/users?user=${encodeURIComponent(g.principal.id)}` : "/access/users"} variant="ghost" h={32}>
+              Open
+            </ButtonLink>
+          </div>
+        ))}
+      </section>
+      {open === "give" && (
+        <GiveAccessWizard
+          apps={apps}
+          app={app.name}
+          onClose={() => setOpen(null)}
+          onDone={() => {
+            setOpen(null);
+            setTick((t) => t + 1);
+            onChanged();
+          }}
+        />
+      )}
+      {open === "signin" && <AppSignInModal app={app} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** The register's record of it: digests, keys, controls in force, workers; Rotate key. */
+function Keys({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
+  const [w, setW] = useState<{ page: WorkloadPage | null; error: string; read: boolean }>({ page: null, error: "", read: false });
+  const [tick, setTick] = useState(0);
+  const [rotating, setRotating] = useState(false);
+  const { can } = useSession();
+  useEffect(() => {
+    let live = true;
+    readWorkload(row.id).then(
+      (p) => live && setW({ page: p, error: "", read: true }),
+      (e: Error) => live && setW({ page: null, error: e.message, read: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [row.id, tick]);
+  if (!w.read) return <p className="m-0 text-[12.5px] text-faint">Reading its record…</p>;
+  if (w.error) return <p className="m-0 text-[12.5px] text-err">Its record could not be read: {w.error}</p>;
+  if (!w.page) return <p className="m-0 text-[12.5px] text-dim">It is not on the register, so no key is recorded for it.</p>;
+  const page = w.page;
+  return (
+    <>
+      {!page.retired && (
+        <span>
+          <Button variant={can("configure") ? "secondary" : "disabled"} h={32} disabled={!can("configure")} onClick={() => setRotating(true)}>
+            Rotate key
+          </Button>
+        </span>
+      )}
+      <Embedded.Provider value>
+        <RecordBody w={page} />
+      </Embedded.Provider>
+      {rotating && (
+        <RotateDialog
+          w={page}
+          onClose={() => setRotating(false)}
+          onDone={() => {
+            setTick((t) => t + 1);
+            onChanged();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Where its approvals stand, and its use case's acceptance record with every action the record takes. */
+function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
+  const { session, can } = useSession();
+  const [opening, setOpening] = useState(false);
+  const r = row.register;
+  const a = r?.approval;
+  return (
+    <>
+      <section className="flex flex-col gap-2">
+        <h3 className="m-0 text-[13px] font-semibold">Approval</h3>
+        <p className="m-0 text-[12.5px] text-dim">
+          {!a ? "No approval is asked of it." : a.state === "approved" ? `Approved${a.by ? ` by ${a.by}` : ""}.` : `Waiting for approval${a.proposed_by.length ? `; proposed by ${a.proposed_by.join(", ")}` : ""}.`}
+          {r?.use_case ? ` Its use case "${r.use_case.name}" is ${r.use_case.state.replace(/_/g, " ")}.` : ""}
+        </p>
+        <span className="flex flex-wrap gap-2">
+          {r && r.kind !== "declared" && (
+            <ButtonLink href={`/onboarding/${r.kind === "agent" ? "agent" : "application"}/${encodeURIComponent(r.id)}`} variant="secondary" h={32}>
+              Approval progress
+            </ButtonLink>
+          )}
+          {waitingApproval(row) && (
+            <ButtonLink href="/approvals" variant="ghost" h={32}>
+              Open Approvals
+            </ButtonLink>
+          )}
+        </span>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="m-0 text-[13px] font-semibold">Acceptance</h3>
+        {row.acceptance ? (
+          <AcceptanceRecord record={row.acceptance} name={r?.use_case?.name} me={{ sub: session?.sub ?? "", email: session?.email ?? "" }} onChanged={onChanged} />
+        ) : (
+          <>
+            <p className="m-0 text-[12.5px] text-dim">{r?.use_case ? "No acceptance record yet: its criteria and who signs them are not set." : "It has no use case, so nothing is accepted for it."}</p>
+            {r?.use_case && (
+              <span>
+                <Button variant={can("configure") ? "secondary" : "disabled"} h={32} disabled={!can("configure")} onClick={() => setOpening(true)}>
+                  Set criteria and sign-off
+                </Button>
+              </span>
+            )}
+          </>
+        )}
+      </section>
+      {opening && r?.use_case && (
+        <CriteriaDialog
+          record={null}
+          name={r.use_case.name}
+          choices={[{ key: r.id, name: r.use_case.name }]}
+          onClose={() => setOpening(false)}
+          onDone={() => {
+            setOpening(false);
+            onChanged();
+          }}
+        />
+      )}
+    </>
+  );
+}
