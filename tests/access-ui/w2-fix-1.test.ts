@@ -7,9 +7,8 @@ import { decodeRunEvent, type RunEnd, type Schemas } from "@/lib/api/client";
 import { RunLimitsPanel, stoppedBy, type RunSpec } from "@/components/run-limits";
 import { runRecordView, Theater } from "@/components/runs";
 import { endView, entryView, recordView } from "@/components/access/withheld";
-import { readGrants, readVersions, type Read } from "@/lib/api/access-ui";
-import { FILTERS, grantsEmptyLine } from "@/components/access/grants";
-import { GrantTable, ReadNote, StaleLine, nextShown, type Shown } from "@/components/access/parts";
+import { readVersions, type Read } from "@/lib/api/access-ui";
+import { ReadNote, StaleLine, nextShown, type Shown } from "@/components/access/parts";
 import { ask, type AccessLog } from "@/lib/api/pending";
 import { AccessLogUnserved, AccessRows, dataClassText, type Event } from "@/components/access-log";
 import { JobsAnswer, readJobs } from "@/components/jobs";
@@ -163,25 +162,6 @@ describe("D1: the live stream's entries and end frame without replay.read (engin
     expect(runs).not.toMatch(/data\.error \?\? ""/);
     expect(readFileSync(path.join(root, "components/lineage.tsx"), "utf8")).toContain("recordView(data)");
     expect(readFileSync(path.join(root, "components/observability-shared.tsx"), "utf8")).toContain("recordView(data).record");
-  });
-});
-
-describe("D2: the Grants page offers Pending, which the service's default (live) leaves out", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  it("a Pending chip asks state=pending and its rows read Waiting for a second person", async () => {
-    expect(FILTERS.map((f) => f.id)).toEqual(["live", "pending", "expired", "revoked", "all"]);
-    const asked: string[] = [];
-    const PENDING = {
-      id: "g-pend", principal: { id: "u1", label: "ana@example.com", kind: "user" }, app: "saros", role: "platform_admin", scopes: [], global: true,
-      granted_via: "RITM0012345", granted_by: "user:u2", granted_at: "2026-12-10T09:00:00Z", expires_at: null, review_due_at: null, state: "pending", request_id: "req-77",
-    };
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => (asked.push(String(url)), json(200, { grants: [PENDING] }))));
-    const r = await readGrants({ state: "pending" });
-    expect(asked).toEqual(["/api/authz/grants?state=pending"]);
-    if (r.state !== "ok") throw new Error("not read");
-    const html = text(createElement(GrantTable, { grants: r.data, now: Date.parse("2026-12-10T12:00:00Z"), onOpen: () => undefined, empty: grantsEmptyLine("pending") }));
-    expect(html).toContain("Waiting for a second person");
-    expect(text(createElement(GrantTable, { grants: [], now: 0, onOpen: () => undefined, empty: grantsEmptyLine("pending") }))).toContain("No grant is waiting for a second person.");
   });
 });
 

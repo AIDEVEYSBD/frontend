@@ -148,6 +148,11 @@ export function mayText(app: Pick<App, "actions">, role: { actions: readonly str
   return said.length ? said.join(", ") : "Nothing yet";
 }
 
+/** A break-glass grant's one line (its reason; its end is the grant's own); "" for any other grant. */
+export function breakGlassLine(g: Pick<Grant, "ticket" | "breakGlassReason">): string {
+  return g.ticket === "break_glass" ? `Break-glass: ${g.breakGlassReason || "no reason recorded"}` : "";
+}
+
 /** "Saros: Platform admin". */
 export const accessText = (g: Pick<Grant, "app" | "role">, apps: readonly App[] | null): string => `${appName(g.app, apps)}: ${roleName(g.app, g.role, apps)}`;
 

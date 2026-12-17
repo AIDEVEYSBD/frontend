@@ -15,7 +15,7 @@ import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import type { Session, SessionList } from "@/lib/api/pending";
 import { day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
-import { type AccessRow, accessText, appliesTo, lastSeenText, sentLine } from "./people-logic";
+import { type AccessRow, accessText, appliesTo, breakGlassLine, lastSeenText, sentLine } from "./people-logic";
 import { WhereAccess, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 
@@ -122,7 +122,9 @@ export function PersonModal({ row, apps, teams, onClose, onGive, onChanged }: { 
                   Applies to {appliesTo(g)} · {g.expiresAt ? `ends ${day(g.expiresAt)}` : "no end date"}
                   {g.reviewDueAt ? ` · review by ${day(g.reviewDueAt)}` : ""}
                 </span>
+                {breakGlassLine(g) && <span className="text-[12px] text-warn">{breakGlassLine(g)}</span>}
               </span>
+              {breakGlassLine(g) && <Chip tone="warn" title={breakGlassLine(g)}>Break-glass</Chip>}
               {g.state === "pending" && <Chip tone="warn">Waiting for approval</Chip>}
               {isEnvSeedGrant(g.ticket) && <Chip title={seedLine(g.ticket)}>set by the deployment</Chip>}
               {may && g.state !== "pending" && !isEnvSeedGrant(g.ticket) && (

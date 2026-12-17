@@ -19,7 +19,6 @@ vi.mock("@/components/drill", async (actual) => ({
 import { isRecordHref } from "@/components/drill";
 import { directoryStatusOf, ssoWriteOf } from "@/lib/api/access-ui";
 import { StatusCard, SOURCES } from "@/components/access/directory/status";
-import { openFromAddress } from "@/components/access/users";
 import { writeNoticeText } from "@/components/access/sso/apps";
 import { deniedAppOf } from "@/components/access/sso/denied-app";
 
@@ -67,30 +66,6 @@ describe("W3-access-ui-V1-02: directory values the deployment sets show as locke
     const t = text(renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_not_configured.body) })));
     expect(t).toContain("Set by your deployment (ENTRA_SYNC_MINUTES)");
     expect(t).not.toContain(`Set by your deployment (${SOURCES.credential})`);
-  });
-});
-
-describe("W3-access-ui-V1-03: ?user=<id> that cannot be opened says why", () => {
-  it("W3-access-ui-V1-03: an unknown person: the service's sentence, not a silent list", async () => {
-    vi.stubGlobal("fetch", json(404, { error: "there is no user 'u_gone'" }));
-    expect(await openFromAddress("u_gone")).toEqual({ error: "The person in the address (u_gone) could not be opened: there is no user 'u_gone' (404 from GET /api/authz/users/{id})" });
-  });
-
-  it("W3-access-ui-V1-03: a door the service does not serve reads not available; a network failure names itself", async () => {
-    vi.stubGlobal("fetch", json(404, { detail: "Not Found" }));
-    const r = await openFromAddress("u_1");
-    expect("error" in r && r.error).toMatch(/^The person in the address \(u_1\) could not be opened: .*not available/i);
-    vi.stubGlobal("fetch", vi.fn(async () => {
-      throw new TypeError("Failed to fetch");
-    }));
-    const n = await openFromAddress("u_1");
-    expect("error" in n && n.error).toMatch(/^The person in the address \(u_1\) could not be opened: /);
-  });
-
-  it("W3-access-ui-V1-03: the page shows the reason in its notice", () => {
-    const users = src("components/access/users.tsx");
-    expect(users).toMatch(/openFromAddress\(id\)\.then\(\(o\) => \{[\s\S]*?else setNotice\(\{ tone: "err", text: o\.error \}\)/);
-    expect(users).not.toMatch(/readUserById\(id\)\.then\([^)]*r\.state === "ok"/);
   });
 });
 

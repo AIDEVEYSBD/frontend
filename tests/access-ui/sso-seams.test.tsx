@@ -17,15 +17,11 @@ vi.mock("@/components/drill", () => ({
     createElement("div", { role: "dialog", "aria-label": title }, createElement("p", null, subtitle ?? ""), children as never),
 }));
 
-import { changeRow, entraOf, entraText, readDecisionPage, readGrant, readReviews, readRowAnswer, readScopeValue, readTables, readUser, type Grant } from "@/lib/api/access-ui";
+import { changeRow, readDecisionPage, readGrant, readRowAnswer, readScopeValue, readTables, readUser, type Grant } from "@/lib/api/access-ui";
 import { DecisionDetail, DecisionTable } from "@/components/access/decisions";
 import { Tree } from "@/components/access/editor/tree";
-import { ScopeTree } from "@/components/access/scopes";
 import { ScopeChips, scopeGroups } from "@/components/access/parts";
-import { FLAG_LINE, GrantDetail } from "@/components/access/grants";
-import { UserModal, UserTable } from "@/components/access/users";
-import { ReviewList } from "@/components/access/reviews";
-import { grantState, nestedLine } from "@/components/access/logic";
+import { nestedLine } from "@/components/access/logic";
 import { ENTRA_COLUMN, entraColumn, fieldChange, formatCell, reparentChoices } from "@/components/access/editor/logic";
 import { ReasonProvider } from "@/components/access/editor/reason";
 
@@ -75,11 +71,6 @@ describe("W3-access-ui-44: scope values whose parent is another type, and the wh
   const values = (body("scopes").scopes as unknown[]).map(readScopeValue);
   const by = (ref: string) => values.find((v) => v.ref === ref)!;
 
-  it("the scopes page draws Div1 under BA1 and BU1 under Div1", () => {
-    const html = render(createElement(ScopeTree, { scopes: { types: [], values }, onAddUnder: () => {} }));
-    const order = values.length ? [...html.matchAll(/(business_area:BA1|division:Div1|business_unit:BU1)/g)].map((m) => m[1]) : [];
-    expect(order.slice(0, 3)).toEqual(["business_area:BA1", "division:Div1", "business_unit:BU1"]);
-  });
 
   it("the editor's tree nests them under BA1 and names them under their own type instead of saying it has none", () => {
     const types = (body("scope_types").types as { name: string }[]).map((t) => t.name);
@@ -122,41 +113,8 @@ describe("W3-access-ui-45: review flags and leavers where grants and users are r
   const leaver = readUser((body("user_leaver") as { user: unknown }).user);
   const boardGrants = (k: string): Grant[] => ((body(k).grants as unknown[]).map(readGrant)).filter((g) => g.role.startsWith("row"));
 
-  it("Users: the mover carries 'moved in Entra', the leaver 'disabled'; a person with neither carries no flag", () => {
-    expect(flagged.reviewFlag).toBe(true);
-    expect(leaver.state).toBe("disabled");
-    const html = render(createElement(UserTable, { users: [flagged, leaver], searched: false, onOpen: () => {} }));
-    const rows = html.match(/<tr[\s\S]*?<\/tr>/g)!.slice(1);
-    expect(text(rows[0])).toContain("moved in Entra");
-    expect(text(rows[1])).toContain("disabled");
-    const plain = readUser((body("users_list").users as unknown[])[0]);
-    const quiet = render(createElement(UserTable, { users: [{ ...plain, reviewFlag: false, state: "active" }], searched: false, onOpen: () => {} }));
-    expect(text(quiet)).not.toMatch(/moved in Entra|disabled/);
-  });
 
-  it("Grants: the mover's and the leaver's grants read flagged, with one line why in the grant modal; an unflagged grant has none", () => {
-    for (const k of ["grants_flagged", "grants_leaver"]) {
-      const gs = boardGrants(k);
-      expect(gs.length, k).toBeGreaterThan(0);
-      expect(gs.every((g) => grantState(g, NOW) === "flagged"), k).toBe(true);
-    }
-    const g = boardGrants("grants_flagged")[0];
-    expect(text(render(createElement(GrantDetail, { grant: g, now: NOW, onClose: () => {}, onChanged: () => {} })))).toContain(`Flagged ${FLAG_LINE}`);
-    expect(text(render(createElement(GrantDetail, { grant: { ...g, reviewFlag: false }, now: NOW, onClose: () => {}, onChanged: () => {} })))).not.toContain(FLAG_LINE);
-  });
 
-  it("Reviews: the flagged grants are drawn under 'Holder moved in Entra', each reading flagged; the group is absent when none is", () => {
-    const r = readReviews(body("reviews"));
-    expect(r.flagged.length).toBeGreaterThan(0);
-    expect(r.flagged.every((g) => g.reviewFlag)).toBe(true);
-    const html = render(createElement(ReviewList, { r, within: "30", now: NOW, onOpen: () => {} }));
-    const t = text(html);
-    expect(t).toContain(`${r.flagged.length} Holder moved in Entra`);
-    for (const g of r.flagged) expect(t).toContain(g.principal.label);
-    expect(t).toContain("flagged");
-    const none = text(render(createElement(ReviewList, { r: { ...r, flagged: [] }, within: "30", now: NOW, onOpen: () => {} })));
-    expect(none).not.toContain("Holder moved in Entra");
-  });
 
   it("the IAM data editor's users table carries state and review_flag columns, and the grid's cell text for a set flag is yes", () => {
     const users = readTables(body("users_tables")).find((t) => t.name === "users")!;
@@ -167,16 +125,6 @@ describe("W3-access-ui-45: review flags and leavers where grants and users are r
 });
 
 describe("W3-access-ui-46: directory attributes beside custom fields in users.attributes", () => {
-  it("Users: the person's Entra attributes show read-only, labelled From Entra; none when the sync wrote none", () => {
-    const u = readUser((body("user_flagged") as { user: unknown }).user);
-    expect(u.entra).toEqual({ department: "Claims", job_title: "Analyst", office_location: "Zurich" });
-    expect(entraText(u.entra)).toBe("department: Claims · job_title: Analyst · office_location: Zurich");
-    const html = render(createElement(UserModal, { user: u, now: NOW, onClose: () => {}, onChanged: () => {} }));
-    expect(text(html)).toContain("From Entra department: Claims · job_title: Analyst · office_location: Zurich");
-    expect(html).not.toMatch(/<input[^>]*Claims/);
-    expect(entraOf({})).toBeNull();
-    expect(text(render(createElement(UserModal, { user: { ...u, entra: null }, now: NOW, onClose: () => {}, onChanged: () => {} })))).not.toContain("From Entra");
-  });
 
   it("the editor: a custom field's save sends only that field, never entra; the service keeps entra and refuses a change to it", async () => {
     const users = readTables(body("users_tables")).find((t) => t.name === "users")!;

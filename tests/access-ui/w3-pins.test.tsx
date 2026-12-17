@@ -17,9 +17,9 @@ const noAddress = (p: string) => json(404, { error: `this service has no address
 describe("W3-access-ui-14: no workload id is written in any access-ui file", () => {
   // The ids the register seeds (tests/no-workload-literals.test.ts, W-shell-46), over every file access-ui owns.
   const IDS = /["'`](sast|pentest|firewall|threat_hunt)["'`]/;
-  it("the owned-file list is the team's files (apps page and client included)", () => {
+  it("the owned-file list is the team's files (roles page and client included)", () => {
     const files = ownedSources();
-    expect(files).toContain("components/access/apps.tsx");
+    expect(files).toContain("components/access/roles-page.tsx");
     expect(files).toContain("lib/api/access-ui.ts");
     expect(files.length).toBeGreaterThan(80);
   });
@@ -27,7 +27,8 @@ describe("W3-access-ui-14: no workload id is written in any access-ui file", () 
     expect(ownedSources().filter((f) => IDS.test(src(f)))).toEqual([]);
   });
   it("the pin catches a planted id (mutation)", () => {
-    expect(IDS.test(src("components/access/apps.tsx").replace('placeholder="code-review"', 'placeholder="sast"'))).toBe(true);
+    // The roles page replaced the apps page (console re-cut); a planted id in one of its labels is caught.
+    expect(IDS.test(src("components/access/roles-page.tsx").replace('aria-label="Role name"', 'aria-label="sast"'))).toBe(true);
   });
 });
 

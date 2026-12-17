@@ -75,7 +75,7 @@ describe("V2-01 (D-A): a failed reload after a write shows the failure; only a f
   })();
 
   it("the pages the verifier named (grants, users, apps, scopes, machines, fields, data editor) do not poll, so every failed read of theirs shows", () => {
-    const named = ["grants.tsx", "users.tsx", "apps.tsx", "scopes.tsx", "roles-page.tsx", "editor/fields.tsx", "editor/data-editor.tsx"];
+    const named = ["grants.tsx", "roles-page.tsx", "editor/fields.tsx", "editor/data-editor.tsx"];
     for (const n of named) {
       const mine = callers.filter((c) => c.file.endsWith(n));
       expect(mine.length, n).toBeGreaterThan(0);
@@ -85,7 +85,8 @@ describe("V2-01 (D-A): a failed reload after a write shows the failure; only a f
 
   it("every polled useRead caller draws the stale line", () => {
     const polled = callers.filter((c) => /pollMs/.test(c.call));
-    expect(polled.map((c) => c.file)).toEqual(["components/access/reviews.tsx"]);
+    // The reviews list (the one polled useRead caller) became a filter of Users and access; none is left.
+    expect(polled.map((c) => c.file)).toEqual([]);
     for (const c of polled) expect(src(c.file)).toMatch(/<StaleLine stale=\{stale\} \/>/);
     expect(src("components/access/decisions.tsx")).toMatch(/<StaleLine stale=\{shown\.stale\} \/>/);
   });

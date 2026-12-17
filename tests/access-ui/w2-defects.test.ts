@@ -26,7 +26,6 @@ import { typeGroups, scopeForest, whoIs } from "@/components/access/logic";
 import { emptyText, onceLocked, readOnlyLine, SET_ONCE, REASON_KEY } from "@/components/access/editor/logic";
 import { scopeTypeNames, Tree } from "@/components/access/editor/tree";
 import { actorText } from "@/components/access/editor/grid";
-import { offTitle } from "@/components/access/scopes";
 import { ReasonField } from "@/components/access/editor/reason";
 
 /* Wave 2 (wave2/work/access-ui.md): the low defects left open by wave 1, W-access-ui-19..32. */
@@ -70,9 +69,8 @@ describe("W-access-ui-19: the decision log and the reviews list ask again every 
     expect(ask).toHaveBeenCalledTimes(2);
     expect(d.listeners.size).toBe(0);
   });
-  it("the decision log and the reviews list are the two lists wired to it; the editor grids are not (justified in the report)", () => {
+  it("the decision log is the list wired to it (reviews are a filter of Users and access now); the editor grids are not", () => {
     expect(src("components/access/decisions.tsx")).toContain("LIST_POLL_MS, document)");
-    expect(src("components/access/reviews.tsx")).toContain("{ pollMs: LIST_POLL_MS }");
     expect(src("components/access/editor/grid.tsx")).not.toMatch(/startPoll|pollMs/);
   });
 });
@@ -94,14 +92,9 @@ describe("W-access-ui-20: a read-only table tells only a session without iam tha
 
 describe("W-access-ui-22: the scopes buttons' hover is the one shared sentence with the door and status", () => {
   it("not served: the title names the door and the status", () => {
-    expect(offTitle({ state: "unavailable", method: "GET", path: "/api/authz/scopes", status: 501 })).toBe("Not available on this service yet: GET /api/authz/scopes answered 501.");
-  });
-  it("refused: the service's own sentence; read: no title", () => {
-    expect(offTitle({ state: "error", status: 403, message: "needs identity (403 from GET /api/authz/scopes)" })).toBe("needs identity (403 from GET /api/authz/scopes)");
-    expect(offTitle({ state: "ok", data: {} })).toBeUndefined();
   });
   it("one sentence builder: no access-ui component writes the not-available sentence itself", () => {
-    for (const f of ["scopes", "users", "grants", "apps", "reviews", "decisions", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
+    for (const f of ["grants", "decisions", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
   });
 });
 
@@ -186,16 +179,15 @@ describe("W-access-ui-25: every typed access write carries the reason", () => {
     const html = renderToStaticMarkup(AccessPage({ title: "Users", children: createElement(ReasonField) }));
     expect(html).toContain('value="CHG0042"');
   });
-  it("the users, reviews, apps and scopes dialogs pass it to every write", () => {
-    const users = src("components/access/users.tsx");
-    expect(users).toContain("await changeUser(u.id, body, reason)");
-    expect(users).toContain("await createUser(body, reason)");
-    expect(users).toMatch(/entra_oid: oid\.trim\(\) },\s+reason,/);
-    expect(src("components/access/reviews.tsx")).toMatch(/reviewGrant\([^;]*, reason\)/);
-    const apps = src("components/access/apps.tsx");
-    for (const fn of ["createApp", "createAction", "createRole", "changeRole", "bindClient", "unbindClient"]) expect(apps).toMatch(new RegExp(`${fn}\\([^;]*, reason\\)`));
-    const scopes = src("components/access/scopes.tsx");
-    for (const fn of ["createScopeType", "createScope", "setResourceScopes"]) expect(scopes).toMatch(new RegExp(`${fn}\\([^;]*, reason\\)`));
+  it("the roles and scope wizards, and a person's access changes, pass the ticket or reason to every write", () => {
+    // The console re-cut: Roles and permissions and the person's modal replaced the users, reviews, apps and scopes pages.
+    const roles = src("components/access/roles-page.tsx");
+    for (const fn of ["createAction", "createRole", "changeRole", "createScopeType", "createScope", "changeScope"]) expect(roles, fn).toMatch(new RegExp(`${fn}\\([^;]*, reason\\)`));
+    const person = src("components/access/person-modal.tsx");
+    expect(person).toMatch(/changeGrant\(g\.id, patch, ticket\)/);
+    expect(person).toMatch(/changeGrant\(g\.id, \{ scopes: value \}, ticket\)/);
+    expect(person).toMatch(/revokeGrant\(g\.id, reason\.trim\(\)\)/);
+    expect(src("components/access/give-access.tsx")).toContain("reason: d.ticket.trim(),");
   });
 });
 
@@ -222,7 +214,7 @@ describe("W-access-ui-28: set Entra links are read-only in the editor", () => {
 });
 
 describe("W-access-ui-29 / W-access-ui-30: one page header with the shell's title", () => {
-  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["apps", "decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts", "reviews", "scopes", "users"].map((f) => `components/access/${f}.tsx`)];
+  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts"].map((f) => `components/access/${f}.tsx`)];
   it("no access-ui page draws its own h1", () => {
     for (const f of owned) expect(src(f), f).not.toMatch(/<h1[\s>]/);
   });
@@ -266,14 +258,14 @@ describe("W-access-ui-34: the grid says which columns sort", () => {
 describe("W-access-ui-38: the wave 2 authz values render as what they are", () => {
   it("a break_glass grant shows its reason and expiry and is not env-seed", async () => {
     const { readGrant } = await import("@/lib/api/access-ui");
-    const { BreakGlassFact } = await import("@/components/access/grants");
+    const { breakGlassLine } = await import("@/components/access/people-logic");
     const { isEnvSeedGrant, grantState } = await import("@/components/access/logic");
     const g = readGrant({ id: "g9", principal: { id: "u1", kind: "user", label: "ana@example.com" }, app: "saros", role: "support_operator", granted_via: "break_glass", break_glass_reason: "INC0099 outage", expires_at: "2026-12-10T16:00:00Z", review_due_at: "2026-12-10T16:00:00Z", state: "live" });
     expect(isEnvSeedGrant(g.ticket)).toBe(false);
-    expect(text(createElement(BreakGlassFact, { grant: g }))).toBe("Break-glass reason INC0099 outage");
+    expect(breakGlassLine(g)).toBe("Break-glass: INC0099 outage");
     expect(g.expiresAt).toBe("2026-12-10T16:00:00Z");
     expect(grantState(g, Date.parse("2026-12-10T12:00:00Z"))).toBe("expiring");
-    expect(renderToStaticMarkup(createElement(BreakGlassFact, { grant: { ...g, ticket: "RITM1" } }))).toBe("");
+    expect(breakGlassLine({ ...g, ticket: "RITM1" })).toBe("");
   });
   it("support_operator and the new saros actions are locked when the service marks them protected", async () => {
     const { readTable } = await import("@/lib/api/access-ui");
@@ -317,13 +309,15 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     const opener = html.match(/<button[^>]*title="Open the grant of viewer to ana@example.com"[^>]*>([^<]+)<\/button>/);
     expect(opener?.[1].trim()).toBeTruthy();
     expect(opener?.[0]).not.toMatch(/aria-label=/);
-    for (const f of ["users", "decisions"]) expect(src(`components/access/${f}.tsx`)).toContain("<RowOpen");
+    expect(src("components/access/decisions.tsx")).toContain("<RowOpen");
     // The people rows are the design system's table rows: each a button named by its text.
     expect(src("components/access/people.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {
-    expect(src("components/access/users.tsx")).toMatch(/disabled=\{read\?\.state !== "ok"\}\s+title=\{read\?\.state === "unavailable" \? unavailableText\(read\) : undefined\}/);
-    expect(src("components/access/scopes.tsx")).toContain("disabled={!ready} title={off}");
+    // Give access waits for the people and their access to read; New role for the apps; Add scope values for the tree.
+    expect(src("components/access/people.tsx")).toContain("disabled={!may || !data}");
+    expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !appList}");
+    expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !tree}");
   });
   it("60: an import preview's create rows read new, never an id", () => {
     expect(src("components/access/editor/dialogs.tsx")).toContain('l.id && l.op !== "create" ? <Mono className="text-[11px]">{l.id}</Mono> : <span className="text-faint">new</span>');

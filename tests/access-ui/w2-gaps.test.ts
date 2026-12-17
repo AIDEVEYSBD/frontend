@@ -5,10 +5,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { changeRow, createGrant, createRow, pendingOf, readGrant, readGrants, readSignInCutoff, readUser, type Grant } from "@/lib/api/access-ui";
 import { GrantTable, writeOutcome } from "@/components/access/parts";
-import { grantModal, PendingFact, PendingLine } from "@/components/access/grants";
 import { grantLive, grantState, signInLine, SENT_LINE, WAITING_LINE } from "@/components/access/logic";
 import { tickOutcome } from "@/components/access/editor/matrix";
-import { CutoffLine, UserTable } from "@/components/access/users";
 import { recordView, WITHHELD_LINE } from "@/components/access/withheld";
 import { EntryDetail, EntryRow, emptyLine, exploreTitle, queryOf, readPage, type Entry } from "@/components/explore";
 import { readAddress } from "@/components/explore-parts";
@@ -45,17 +43,6 @@ describe("W-access-ui-01: a pending grant reads Waiting for a second person", ()
     expect(row).toContain(WAITING_LINE);
     expect(row.match(/Waiting for a second person/g)).toHaveLength(1);
   });
-  it("its modal names the request, offers Go to page to the inbox, and offers no Revoke or edit", () => {
-    const g = readGrant(PENDING);
-    expect(grantModal(g, now)).toEqual({ pending: true, ended: false, editable: false, href: "/approvals" });
-    expect(grantModal(readGrant(LIVE), now)).toEqual({ pending: false, ended: false, editable: true, href: undefined });
-    expect(text(createElement(PendingFact, { grant: g }))).toBe("Inbox request req-77");
-    expect(text(createElement(PendingLine))).toBe("Waiting for a second person: it decides nothing until approved in the inbox.");
-    const detail = src("components/access/grants.tsx");
-    expect(detail).toContain("size=\"md\" href={href} onClose={onClose}>");
-    expect(detail).toContain("{!ended && !pending && !gate.off && ("); // W3-access-ui-17: and only for a person holding iam
-    expect(src("components/drill.tsx")).toContain("Go to page");
-  });
   it("a 202 to the grant form, to a grid scopes PATCH and to a matrix role_actions create each read as sent, never done", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(202, PENDING)));
     const made = await createGrant({ principal: { user: "u1" }, app: "saros", role: "platform_admin", scopes: [], granted_via: "RITM0012345" });
@@ -74,7 +61,7 @@ describe("W-access-ui-01: a pending grant reads Waiting for a second person", ()
     expect(tickOutcome({ row: { id: "r1:a1" } })).toBeNull();
   });
   it("nothing in the access area navigates on its own", () => {
-    for (const f of ["apps", "decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts", "reviews", "scopes", "users", "editor/grid", "editor/matrix", "editor/tree", "editor/dialogs", "editor/data-editor"])
+    for (const f of ["decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts", "editor/grid", "editor/matrix", "editor/tree", "editor/dialogs", "editor/data-editor"])
       expect(src(`components/access/${f}.tsx`), f).not.toMatch(/router\.push|useRouter/);
   });
 });
@@ -120,22 +107,10 @@ describe("W-access-ui-02: withheld content reads as one line, never as content",
 describe("W-access-ui-06: sign-in path and last sign-in in one line, the cut-off sentence once", () => {
   afterEach(() => vi.unstubAllGlobals());
   const u = (sign_in: unknown) => readUser({ id: "u1", email: "ana@example.com", name: "Ana Example", sign_in });
-  it("the row shows path and last sign-in in one line; nulls read never signed in; no answer reads unknown", () => {
-    expect(signInLine(u({ path: "iap-workforce", last_at: "2026-12-09T08:00:00Z" }).signIn)).toBe("IAP, workforce pool · 9 Dec 2026");
-    expect(signInLine(u({ path: "oidc", last_at: "2026-12-09T08:00:00Z" }).signIn)).toMatch(/^Entra sign-in · /);
-    expect(signInLine(u({ path: null, last_at: null }).signIn)).toBe("never signed in");
-    expect(signInLine(u(undefined).signIn)).toBe("unknown");
-    const html = text(createElement(UserTable, { users: [u({ path: "iap-google", last_at: "2026-12-09T08:00:00Z" }), u({ path: null, last_at: null })], searched: false, onOpen: () => undefined }));
-    expect(html).toContain("IAP, Google account · 9 Dec 2026");
-    expect(html).toContain("never signed in");
-  });
-  it("the cut-off sentence comes from the session answer and shows exactly once", async () => {
+  it("the cut-off sentence comes from the session answer", async () => {
     const cutoff = "People sign in through IAP: removing someone from IAP's access list refuses their very next request.";
     vi.stubGlobal("fetch", vi.fn(async () => json(200, { signedIn: true, signInCutoff: cutoff })));
     expect(await readSignInCutoff()).toBe(cutoff);
-    expect(text(createElement(CutoffLine, { text: cutoff })).split(cutoff)).toHaveLength(2);
-    expect(renderToStaticMarkup(createElement(CutoffLine, { text: null }))).toBe("");
-    expect(src("components/access/users.tsx").match(/<CutoffLine /g)).toHaveLength(1);
   });
 });
 
