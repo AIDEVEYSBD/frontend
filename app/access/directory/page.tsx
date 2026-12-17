@@ -1,7 +1,7 @@
-import { DirectoryView } from "@/components/access/directory/status";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = { title: "Directory — Saros" };
-
-export default function Page() {
-  return <DirectoryView />;
+/** The directory is a tab of Single sign-on. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/access/sign-in?tab=directory", await searchParams));
 }

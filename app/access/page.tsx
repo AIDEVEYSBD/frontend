@@ -1,10 +1,7 @@
-import { AccessLogView } from "@/components/access-log";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Access log — Saros",
-  description: "Who opened which run, evidence pack, deliverable or document, and when.",
-};
-
-export default function AccessLogPage() {
-  return <AccessLogView />;
+/** Records opened (the access log) is a view of the Audit log. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/audit-log?view=opened", await searchParams));
 }

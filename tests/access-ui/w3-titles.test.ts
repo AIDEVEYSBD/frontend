@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { AREAS } from "@/components/shell/nav";
-import { IAM_TITLE } from "@/components/iam";
 import { exploreTitle } from "@/components/explore";
 import { ROOT } from "./owned";
 
@@ -15,11 +14,16 @@ const LITERAL = /<(?:Shell)?PageHeader\s+title="([^"]+)"/;
 const label = (href: string) => AREAS.flatMap((a) => a.pages).find((p) => p.href === href)?.label;
 
 describe("W3-access-ui-10: page titles match the navigation", () => {
-  it("W3-access-ui-10: /iam draws the navigation's label as a literal the shell's check reads", () => {
-    const m = readFileSync(path.join(ROOT, "components/iam.tsx"), "utf-8").match(LITERAL);
-    expect(m?.[1]).toBe("People and agents");
-    expect(label("/iam")).toBe(m?.[1]);
-    expect(IAM_TITLE).toBe(m?.[1]);
+  it("W3-access-ui-10: each Identity and access page draws the navigation's label as a literal the shell's check reads", () => {
+    for (const [href, file] of [
+      ["/access/users", "components/access/people.tsx"],
+      ["/access/machines", "components/access/machines-page.tsx"],
+      ["/access/roles", "components/access/roles-page.tsx"],
+      ["/access/sign-in", "components/access/sso-page.tsx"],
+    ]) {
+      const m = readFileSync(path.join(ROOT, file), "utf-8").match(LITERAL);
+      expect(m?.[1], file).toBe(label(href));
+    }
   });
   it("W3-access-ui-10: /explore keeps two titles, each the label of its tab", () => {
     expect(exploreTitle("all")).toBe("Activity");

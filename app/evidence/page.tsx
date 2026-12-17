@@ -1,10 +1,10 @@
-import { EvidenceView } from "@/components/evidence";
+import { EvidencePage } from "@/components/evidence-page";
 
 export const metadata = {
   title: "Evidence — Saros",
-  description: "An assessor's evidence pack for a control or a framework over a period: firings, signed decisions, the policy in force, the identities that acted and the chain verification of every run cited.",
+  description: "An assessor's evidence pack for a control or a framework over a period, and the check of the record it is built from.",
 };
 
-export default function EvidencePage() {
-  return <EvidenceView />;
+export default function Page() {
+  return <EvidencePage />;
 }

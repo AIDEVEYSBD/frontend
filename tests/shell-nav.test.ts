@@ -50,7 +50,8 @@ describe("the navigation map", () => {
     expect(label("/configuration", "tab=models")).toBe("Models and cost › Models");
     expect(label("/configuration", "tab=tools")).toBe("Tools › Tool servers");
     expect(label("/configuration", "tab=connections")).toBe("Workloads › Attached agents");
-    expect(label("/configuration", "tab=access")).toBe("Identity and access › Keys and credentials");
+    // API keys and stored credentials moved to Agents and API keys; the tab that keeps ingress and gates sits under Settings.
+    expect(label("/configuration", "tab=access")).toBe("Settings › Settings");
     expect(label("/configuration", "tab=deployment")).toBe("Settings › Settings");
     expect(label("/configuration", "tab=sources")).toBe("Tools › Sources and peers");
     expect(label("/configuration", "", "#agents")).toBe("Workloads › Attached agents");
@@ -70,9 +71,9 @@ describe("the navigation map", () => {
   it("shows only the pages a person may open, and names the one they may not", () => {
     const auditorWithoutIdentity = (p: Permission) => p === "view";
     const areas = visibleAreas(auditorWithoutIdentity);
-    const access = areas.find((a) => a.id === "access");
-    expect(access?.pages.map((p) => p.id)).toEqual(["me", "keys"]);
-    expect(barredPage("/iam", null, "", auditorWithoutIdentity)?.label).toBe("People and agents");
+    // Every Identity and access page needs `identity`: without it the area is not drawn (My access is in the user menu).
+    expect(areas.find((a) => a.id === "access")).toBeUndefined();
+    expect(barredPage("/access/users", null, "", auditorWithoutIdentity)?.label).toBe("Users and access");
     expect(barredPage("/runs", null, "", auditorWithoutIdentity)).toBeNull();
     // Unread session: everything shown; the service still decides each request.
     expect(visibleAreas(null)).toHaveLength(11);
@@ -94,11 +95,12 @@ describe("approvals badge eligibility", () => {
     expect(mayAnswerAnything(["view"], null)).toBe(false);
   });
 
-  it("matches the Access log exactly, leaving pages beneath /access to their own nav lines", () => {
-    expect(label("/access")).toBe("Identity and access › Access log");
-    expect(label("/access/decisions")).toBe("Identity and access › Decisions");
-    expect(label("/access/me")).toBe("Identity and access › My access");
-    expect(barredPage("/access/me", null, "", () => false)).toBeNull();
+  it("places each Identity and access page by its own path, and the audit log under Audit and evidence", () => {
+    expect(label("/access/users")).toBe("Identity and access › Users and access");
+    expect(label("/access/machines")).toBe("Identity and access › Agents and API keys");
+    expect(label("/access/roles")).toBe("Identity and access › Roles and permissions");
+    expect(label("/access/sign-in")).toBe("Identity and access › Single sign-on");
+    expect(label("/audit-log")).toBe("Audit and evidence › Audit log");
   });
 });
 

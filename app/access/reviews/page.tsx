@@ -1,7 +1,7 @@
-import { ReviewsView } from "@/components/access/reviews";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = { title: "Access reviews — Saros" };
-
-export default function Page() {
-  return <ReviewsView />;
+/** Access reviews are a filter of Users and access (Review due). */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/access/users?filter=review", await searchParams));
 }

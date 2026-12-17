@@ -67,10 +67,14 @@ export const IAM_TITLE = "People and agents";
 /** How a kind the register names as not built is said in a sentence. */
 const UNBUILT_WORD: Record<string, string> = { mcp_server: "MCP servers", vault_credential: "stored credentials" };
 
-export function Iam() {
+/**
+ * `machinesOnly`: the register's non-human identities alone (keys, agents, services, tool servers, stored credentials),
+ * as the Agents tab of Agents and API keys draws them; people are on Users and access. `?identity=` opens one in a modal.
+ */
+export function Iam({ machinesOnly = false }: { machinesOnly?: boolean }) {
   return (
     <Suspense>
-      <IamPage />
+      <IamPage machinesOnly={machinesOnly} />
     </Suspense>
   );
 }
@@ -81,9 +85,9 @@ function RosterDrill({ initial, ...rest }: { initial: RosterFilter } & Omit<Para
   return <IdentityRoster {...rest} filter={filter} onFilter={setFilter} />;
 }
 
-function IamPage() {
+function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
   const params = useSearchParams();
-  const selected = params.get("identity") ?? "";
+  const selected = machinesOnly ? "" : (params.get("identity") ?? "");
   const editOwner = params.get("owner") === "1";
 
   const [reg, setReg] = useState<Register | null>(null);
@@ -102,7 +106,7 @@ function IamPage() {
   const [now] = useState(() => Date.now());
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   /* What is open over the page. Each is a key into the latest read, so an action's re-read shows in the modal at once. */
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(() => (machinesOnly ? params.get("identity") : null));
   const [ownerKey, setOwnerKey] = useState<string | null>(null);
   const [rosterView, setRosterView] = useState<{ title: string; filter: RosterFilter; n: number } | null>(null);
   const [findingsOpen, setFindingsOpen] = useState(false);
@@ -143,7 +147,7 @@ function IamPage() {
 
   const peopleRead = Boolean(people) || Boolean(peopleError);
   // Nothing until the users door has answered or failed: the first paint is the same on the server and here.
-  const persons: Person[] = useMemo(() => (peopleRead ? (people?.users ?? []) : []), [people, peopleRead]);
+  const persons: Person[] = useMemo(() => (peopleRead && !machinesOnly ? (people?.users ?? []) : []), [people, peopleRead, machinesOnly]);
 
   const entries: Entry[] = useMemo(() => [...persons.map(personEntry), ...all.map(identityEntry)], [persons, all]);
   const entry = selected ? findEntry(entries, selected) : null;
@@ -512,6 +516,43 @@ function IamPage() {
   }
 
   /* ═══════════════════ the roster and the estate ═══════════════════ */
+
+  if (machinesOnly)
+    return (
+      <div className="flex flex-col gap-4">
+        {errorLines}
+        {noticeBar}
+        <FoldSection
+          id="findings"
+          {...fold("findings")}
+          title="Findings"
+          caption="Each finding has the action that clears it."
+          meta={reg ? <Tag tone={errs ? "err" : warns ? "warn" : "neutral"}>{findings.length}</Tag> : null}
+        >
+          {!reg && !regError && <p className="px-4 py-3 text-[12px] text-faint">Reading the register…</p>}
+          {noReg && <p className="px-4 py-3 text-[12px] text-faint">Not read.</p>}
+          {reg && findings.length === 0 && <p className="px-4 py-3 text-[12px] text-dim">No findings on this read.</p>}
+          {findingGroups}
+        </FoldSection>
+        <Card id="roster" title="Agents, keys and services" meta={reg ? `${all.length}` : undefined}>
+          <IdentityRoster
+            entries={entries}
+            filter={filter}
+            onFilter={setFilter}
+            findingsOf={findingsOf}
+            now={now}
+            loading={loading}
+            meSub={me?.sub ?? ""}
+            onOpen={(key) => open(key)}
+            onAssignOwner={(key) => open(key, true)}
+            ownerStoreDown={ownerStoreDown}
+            unread={noReg}
+            notBuiltKinds={unbuiltKinds}
+          />
+        </Card>
+        {modals}
+      </div>
+    );
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">

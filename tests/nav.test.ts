@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AREAS, DETAILS, FRAMELESS, OUTSIDE, REDIRECTS, keptQuery, resolve, visibleAreas } from "@/components/shell/nav";
+import { AREAS, DETAILS, FRAMELESS, OUTSIDE, REDIRECTS, iamTarget, keptQuery, resolve, visibleAreas } from "@/components/shell/nav";
 import { PAGE_GROUPS } from "@/lib/page-groups";
 
 /**
@@ -61,9 +61,10 @@ describe("every page has one place (W-shell-12, W-shell-15)", () => {
   });
 
   it("a detail route sits beneath an area tab, and its breadcrumb is that tab", () => {
-    expect(label("/workloads/sast")).toBe("Workloads › Workloads");
+    expect(label("/workloads/sast")).toBe("Workloads › Apps and agents");
     expect(label("/applications/app-1")).toBe("Workloads › Applications");
-    expect(label("/onboarding/agent/a-1")).toBe("Workloads › Onboarding");
+    // The onboarding status page sits under Apps and agents: /onboarding itself is a redirect to the Onboard wizard there.
+    expect(label("/onboarding/agent/a-1")).toBe("Workloads › Apps and agents");
   });
 
   it("each redirect's page calls redirect()", () => {
@@ -92,24 +93,34 @@ describe("the new pages' lines (W-shell-12, W-shell-13)", () => {
     for (const id of ["screening", "detections", "alerts", "watch", "inforce"]) expect(ids).toContain(id);
   });
 
-  it("access-ui's nine lines: each /access page is its own tab, Access log matches /access only, My access needs nothing", () => {
+  it("Identity and access is four pages, each needing identity; the retired addresses land on them", () => {
     const access = AREAS.find((a) => a.id === "access")!.pages;
-    for (const [path, name] of [
-      ["/iam/data", "Access data"], ["/access/users", "Users"], ["/access/roles", "Apps and roles"], ["/access/scopes", "Scopes"],
-      ["/access/grants", "Grants"], ["/access/reviews", "Reviews"], ["/access/decisions", "Decisions"], ["/access/machines", "Machine identities"], ["/access/me", "My access"],
-    ]) {
-      expect(label(path)).toBe(`Identity and access › ${name}`);
-      const page = access.find((p) => p.href === path)!;
-      expect(page.needs, path).toBe(path === "/access/me" ? undefined : "identity");
-    }
-    expect(label("/access")).toBe("Identity and access › Access log");
-    expect(label("/iam")).toBe("Identity and access › People and agents");
-    // A person with view only still sees My access.
-    expect(visibleAreas((p) => p === "view").find((a) => a.id === "access")!.pages.map((p) => p.id)).toContain("me");
+    expect(access.map((p) => p.label)).toEqual(["Users and access", "Agents and API keys", "Roles and permissions", "Single sign-on"]);
+    for (const p of access) expect(p.needs, p.href).toBe("identity");
+    expect(label("/iam/data")).toBe("Identity and access › Users and access");
+    const to = (path: string) => REDIRECTS.find((r) => r.path === path)?.to;
+    expect(to("/iam")).toBe("/access/users");
+    expect(to("/access/grants")).toBe("/access/users");
+    expect(to("/access/reviews")).toBe("/access/users?filter=review");
+    expect(to("/access/scopes")).toBe("/access/roles?tab=scopes");
+    expect(to("/access/directory")).toBe("/access/sign-in?tab=directory");
+    expect(to("/iam/sign-in")).toBe("/access/sign-in?tab=saros");
+    expect(to("/authorization")).toBe("/access/machines?tab=issuers");
+    expect(to("/access")).toBe("/audit-log?view=opened");
+    expect(to("/access/decisions")).toBe("/audit-log?view=checks");
+    expect(to("/ledger")).toBe("/evidence?tab=record");
+    expect(to("/access/me")).toBe("/overview?me=access");
   });
 
-  it("onboarding is reached from Workloads", () => {
-    expect(label("/onboarding")).toBe("Workloads › Onboarding");
+  it("an /iam link lands by what it names: a person on Users and access, anything else on Agents and API keys", () => {
+    expect(iamTarget({})).toBe("/access/users");
+    expect(iamTarget({ identity: "person:s-1" })).toBe("/access/users?person=s-1");
+    expect(iamTarget({ identity: "api_key:k-1" })).toBe("/access/machines?identity=api_key%3Ak-1");
+  });
+
+  it("onboarding is the Onboard wizard on Apps and agents", () => {
+    expect(REDIRECTS.find((r) => r.path === "/onboarding")?.to).toBe("/workloads?onboard=1");
+    expect(AREAS.flatMap((a) => a.pages).some((p) => p.href === "/onboarding")).toBe(false);
   });
 });
 

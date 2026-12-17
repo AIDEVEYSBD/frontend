@@ -1450,7 +1450,9 @@ describe("the pages of this phase", () => {
   // page outside the ABB navigation until its owner's external half is built (OUTSIDE), still reachable by address.
   it("are reached from the navigation", () => {
     const nav = src("components/shell/nav.ts");
-    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks", "/ledger"]) expect(nav).toContain(`href: "${p}"`);
+    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks"]) expect(nav).toContain(`href: "${p}"`);
+    // The ledger is the Check the record tab of Evidence since the console re-cut; its address lands there.
+    expect(nav).toContain(`{ path: "/ledger", to: "/evidence?tab=record" }`);
     expect(nav).toContain(`{ path: "/bom", label: "Bill of materials" }`);
   });
 });

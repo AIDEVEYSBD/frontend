@@ -45,7 +45,7 @@ export function DirectoryView() {
       actions={
         <span className="flex flex-wrap gap-2">
           <Button size="sm" variant="solid" tone="neutral" permission="iam" disabled={!status} onClick={() => setChecking(true)}>
-            Check connection
+            {status && !status.configured ? "Connect the directory" : "Check connection"}
           </Button>
           <Button size="sm" variant="solid" tone="neutral" permission="iam" disabled={!status?.configured} onClick={() => setImporting(true)}>
             Import scope values

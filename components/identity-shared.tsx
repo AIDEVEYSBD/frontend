@@ -169,7 +169,9 @@ export function statusOf(e: Entry): { tone: Tone; label: string } {
 }
 
 /** The address of an identity's page. */
-export const identityUrl = (key: string): string => `/iam?identity=${encodeURIComponent(key)}`;
+/** An identity's place: a person on Users and access, anything else on Agents and API keys (each opens in a modal there). */
+export const identityUrl = (key: string): string =>
+  key.startsWith("person:") ? `/access/users?person=${encodeURIComponent(key.slice("person:".length))}` : `/access/machines?identity=${encodeURIComponent(key)}`;
 
 /** The entry an `identity=` value names: its full key, or a bare id, subject or email. */
 export function findEntry(entries: Entry[], id: string): Entry | null {

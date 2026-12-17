@@ -62,7 +62,7 @@ export function rosterHref(f: RosterFilter): string {
   for (const k of LISTS) if (f[k].length) p.set(k, f[k].join(","));
   if (f.q.trim()) p.set("q", f.q.trim());
   const q = p.toString();
-  return `/iam${q ? `?${q}` : ""}#roster`;
+  return `/access/machines${q ? `?${q}` : ""}#roster`;
 }
 
 /** The roster filter an address names (the inverse of rosterHref); an unknown group is dropped, nothing else is guessed. */

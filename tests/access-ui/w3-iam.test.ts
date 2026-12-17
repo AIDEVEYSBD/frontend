@@ -48,9 +48,9 @@ describe("W3-access-ui-01 (j9 IAM): every drill-down on /iam carries Go to page"
     const { rosterHref, rosterFilterOf, NO_FILTER } = await import("@/components/identity-roster");
     const f = { ...NO_FILTER, groups: ["people" as const], statuses: ["signed in"] };
     const href = rosterHref(f);
-    expect(href).toBe("/iam?groups=people&statuses=signed+in#roster");
+    expect(href).toBe("/access/machines?groups=people&statuses=signed+in#roster");
     expect(rosterFilterOf(new URL(href, "http://x").searchParams)).toEqual(f);
-    expect(rosterHref(NO_FILTER)).toBe("/iam#roster");
+    expect(rosterHref(NO_FILTER)).toBe("/access/machines#roster");
     expect(rosterFilterOf(new URLSearchParams("groups=people,nonsense")).groups).toEqual(["people"]);
   });
   it("W3-access-ui-01: the tile, findings and row modals pass href; the IAP card sits below the roster", async () => {

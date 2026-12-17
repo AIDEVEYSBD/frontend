@@ -1,7 +1,7 @@
-import { MyAccessView } from "@/components/access/me";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = { title: "My access — Saros" };
-
-export default function Page() {
-  return <MyAccessView />;
+/** My access is a modal of the user menu; the shell opens it on any page given ?me=access. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/overview?me=access", await searchParams));
 }

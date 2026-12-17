@@ -1,7 +1,7 @@
-import { MachinesView } from "@/components/access/machines";
+import { MachinesPage } from "@/components/access/machines-page";
 
-export const metadata = { title: "Machine principals — Saros" };
+export const metadata = { title: "Agents and API keys — Saros" };
 
 export default function Page() {
-  return <MachinesView />;
+  return <MachinesPage />;
 }

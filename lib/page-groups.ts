@@ -97,7 +97,7 @@ export const PAGE_GROUPS = {
     tabs: [
       { id: "evidence", label: "Evidence", href: "/evidence" },
       { id: "attestations", label: "Attestations", href: "/attestations" },
-      { id: "ledger", label: "Ledger", href: "/ledger" },
+      { id: "ledger", label: "Ledger", href: "/evidence?tab=record" },
       { id: "frameworks", label: "Frameworks", href: "/frameworks" },
     ],
   },

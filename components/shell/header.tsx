@@ -1,4 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { useEmbedded } from "./views";
 
 /**
  * The one page header: the page's title, a status or count beside it, the page's own actions at the right, and at
@@ -7,6 +10,9 @@ import type { ReactNode } from "react";
  * (components/page-tabs.tsx) both render it.
  */
 export function ShellPageHeader({ title, meta, actions, children, srOnly }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode; children?: ReactNode; srOnly?: boolean }) {
+  // A screen shown as one view of another page: that page has the title; only this screen's own actions are drawn.
+  const embedded = useEmbedded();
+  if (embedded) return actions ? <div className="flex flex-wrap items-center justify-end gap-2" data-view-actions="">{actions}</div> : null;
   return (
     // srOnly: a full-height page (the assistant) whose own toolbar names it visibly; the heading is still this one.
     <header className={srOnly ? "sr-only" : "flex flex-col gap-1.5"} data-page-header="">

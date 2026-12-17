@@ -1,10 +1,7 @@
-import { AuthorizationView } from "@/components/authorization";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Authorization servers — Saros",
-  description: "The outside issuers this deployment trusts: who signs people in, who gives a per-person token for a tool, and whose tokens a workload may exchange.",
-};
-
-export default function AuthorizationPage() {
-  return <AuthorizationView />;
+/** Trusted issuers (authorization servers) are a tab of Agents and API keys: they vouch for workloads. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/access/machines?tab=issuers", await searchParams));
 }

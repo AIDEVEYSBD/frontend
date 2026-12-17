@@ -54,8 +54,8 @@ export const AREAS: Area[] = [
     label: "Workloads",
     icon: "target",
     pages: [
-      { id: "workloads", label: "Workloads", href: "/workloads" },
-      { id: "onboarding", label: "Onboarding", href: "/onboarding" },
+      // Everything onboarded: agents, chatbots and sign-in apps; Onboard opens its wizard here (the retired /onboarding lands on it).
+      { id: "workloads", label: "Apps and agents", href: "/workloads" },
       { id: "applications", label: "Applications", href: "/applications" },
       // The Configuration tab that holds the attached-agent register, on its own.
       { id: "attached", label: "Attached agents", href: "/configuration?tab=connections" },
@@ -139,26 +139,11 @@ export const AREAS: Area[] = [
     label: "Identity and access",
     icon: "key-round",
     pages: [
-      { id: "iam", label: "People and agents", href: "/iam", needs: "identity", exact: true },
-      { id: "iamdata", label: "Access data", href: "/iam/data", needs: "identity" },
-      { id: "users", label: "Users", href: "/access/users", needs: "identity" },
-      { id: "roles", label: "Apps and roles", href: "/access/roles", needs: "identity" },
-      { id: "scopes", label: "Scopes", href: "/access/scopes", needs: "identity" },
-      { id: "grants", label: "Grants", href: "/access/grants", needs: "identity" },
-      { id: "reviews", label: "Reviews", href: "/access/reviews", needs: "identity" },
-      { id: "decisions", label: "Decisions", href: "/access/decisions", needs: "identity" },
-      { id: "machines", label: "Machine identities", href: "/access/machines", needs: "identity" },
-      // The SSO broker's setup (I3): Saros's own sign-in with Entra, the use-case apps that sign in through Saros, the directory sync.
-      { id: "signin", label: "Sign-in", href: "/iam/sign-in", needs: "identity" },
-      { id: "appsignin", label: "App sign-in", href: "/access/sign-in", needs: "identity" },
-      { id: "directory", label: "Directory", href: "/access/directory", needs: "identity" },
-      // Any signed-in person: what they themselves may do.
-      { id: "me", label: "My access", href: "/access/me" },
-      { id: "sessions", label: "Sessions", href: "/sessions", needs: "identity" },
-      { id: "authorization", label: "Authorization servers", href: "/authorization", needs: "identity" },
-      // Exact: access-ui's /access/* pages (one of them, /access/me, needs nothing beyond view) enter by their own nav lines.
-      { id: "accesslog", label: "Access log", href: "/access", needs: "identity", exact: true },
-      { id: "keys", label: "Keys and credentials", href: "/configuration?tab=access" },
+      // Four pages, one per subject (the console re-cut): people, machines, roles, sign-in. Each task is a wizard on its page.
+      { id: "people", label: "Users and access", href: "/access/users", needs: "identity", also: ["/iam/data"] },
+      { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity" },
+      { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity" },
+      { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity" },
     ],
   },
   {
@@ -166,8 +151,10 @@ export const AREAS: Area[] = [
     label: "Audit and evidence",
     icon: "badge-check",
     pages: [
+      // Evidence packs and the check of the record they are built from (the ledger), one page.
       { id: "evidence", label: "Evidence", href: "/evidence" },
-      { id: "ledger", label: "Ledger", href: "/ledger" },
+      // Access changes, approvals, configuration, records opened and access checks, one log.
+      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "identity" },
       { id: "attestations", label: "Attestations", href: "/attestations" },
       { id: "frameworks", label: "Frameworks", href: "/frameworks" },
       { id: "compliance", label: "Compliance", href: "/compliance" },
@@ -177,7 +164,8 @@ export const AREAS: Area[] = [
     id: "settings",
     label: "Settings",
     icon: "sliders-horizontal",
-    pages: [{ id: "deployment", label: "Settings", href: "/configuration?tab=deployment" }],
+    // The Configuration tab that still holds ingress keys, the queue and where a person signs (credentials and API keys moved to Agents and API keys).
+    pages: [{ id: "deployment", label: "Settings", href: "/configuration?tab=deployment", also: ["/configuration?tab=access"] }],
   },
 ];
 
@@ -214,7 +202,35 @@ export const REDIRECTS: { path: string; to: string }[] = [
   { path: "/observability/activity", to: "/explore?view=activity" },
   { path: "/observability/security", to: "/explore?view=security" },
   { path: "/observability/tools", to: "/explore?view=tools" },
+  // The console re-cut: Identity and access is four pages; each retired address lands on its page, view or modal.
+  { path: "/iam", to: "/access/users" },
+  { path: "/access/grants", to: "/access/users" },
+  { path: "/access/reviews", to: "/access/users?filter=review" },
+  { path: "/sessions", to: "/access/users?view=sessions" },
+  { path: "/authorization", to: "/access/machines?tab=issuers" },
+  { path: "/access/scopes", to: "/access/roles?tab=scopes" },
+  { path: "/iam/sign-in", to: "/access/sign-in?tab=saros" },
+  { path: "/access/directory", to: "/access/sign-in?tab=directory" },
+  { path: "/access", to: "/audit-log?view=opened" },
+  { path: "/access/decisions", to: "/audit-log?view=checks" },
+  { path: "/ledger", to: "/evidence?tab=record" },
+  { path: "/access/me", to: "/overview?me=access" },
+  { path: "/onboarding", to: "/workloads?onboard=1" },
 ];
+
+/**
+ * Where the retired /iam lands: people on Users and access, everything else on Agents and API keys; an identity in the
+ * address opens in its modal on the page it belongs to.
+ */
+export function iamTarget(params: Record<string, string | string[] | undefined>): string {
+  const id = typeof params.identity === "string" ? params.identity : "";
+  if (id.startsWith("person:")) return `/access/users?person=${encodeURIComponent(id.slice("person:".length))}`;
+  if (id) return `/access/machines?identity=${encodeURIComponent(id)}`;
+  return keptQuery("/access/users", params);
+}
+
+/** Detail routes whose retired parent is a redirect: the area page they belong to, for the breadcrumb. */
+const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [{ prefix: "/onboarding/", area: "workloads", page: "workloads" }];
 
 /** Pages drawn without the frame: signing in, the no-access sentence, and an emailed one-time answer link. */
 export const FRAMELESS: string[] = ["/login", "/no-access", "/answer/[token]"];
@@ -282,6 +298,10 @@ export function resolve(pathname: string, search: URLSearchParams | null, hash =
     }
   }
   if (best) return { kind: "area", area: best.area, page: best.page };
+  const parent = DETAIL_PARENT.find((d) => pathname.startsWith(d.prefix));
+  const area = parent && AREAS.find((a) => a.id === parent.area);
+  const page = parent && area?.pages.find((p) => p.id === parent.page);
+  if (area && page) return { kind: "area", area, page };
   const out = OUTSIDE.find((o) => under(pathname, o.path));
   return out ? { kind: "outside", label: out.label } : { kind: "none" };
 }

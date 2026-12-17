@@ -1,10 +1,7 @@
-import { SessionsView } from "@/components/sessions";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Sessions — Saros",
-  description: "Every live connection to this deployment and who is behind it: people, agents and the connections held open to tool servers.",
-};
-
-export default function SessionsPage() {
-  return <SessionsView />;
+/** Live sessions are a view of Users and access; a person's own sessions are in their modal. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/access/users?view=sessions", await searchParams));
 }

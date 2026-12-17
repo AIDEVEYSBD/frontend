@@ -1,7 +1,7 @@
-import { AppSignInView } from "@/components/access/sso/apps";
+import { SsoPage } from "@/components/access/sso-page";
 
-export const metadata = { title: "App sign-in — Saros" };
+export const metadata = { title: "Single sign-on — Saros" };
 
 export default function Page() {
-  return <AppSignInView />;
+  return <SsoPage />;
 }

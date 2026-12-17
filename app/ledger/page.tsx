@@ -1,10 +1,7 @@
-import { LedgerView } from "@/components/chain";
+import { redirect } from "next/navigation";
+import { keptQuery } from "@/components/shell/nav";
 
-export const metadata = {
-  title: "Ledger — Saros",
-  description: "The estate's run anchors walked in order: each run verified against its hash chain, each break named, and the tombstones retention left.",
-};
-
-export default function LedgerPage() {
-  return <LedgerView />;
+/** The ledger is the Check the record tab of Evidence. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(keptQuery("/evidence?tab=record", await searchParams));
 }
