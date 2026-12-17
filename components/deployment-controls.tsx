@@ -261,7 +261,7 @@ export function DeploymentControlsView({
           {saved && <span className="text-[11px] text-ok">Saved.</span>}
           {sent && <SentForApprovalLine sent={sent} what="Loosening a control" />}
           {dirty && (
-            <Button size="sm" variant="solid" tone="err" disabled={busy || denied} onClick={undo}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={busy || denied} onClick={undo}>
               Undo
             </Button>
           )}

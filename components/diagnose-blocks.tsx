@@ -80,7 +80,7 @@ export function DiagnoseBlocks({ agent, awaiting, onSaved }: { agent: AttachedRo
         <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-2.5">
           {saved && <span className="text-[11px] text-ok">Saved.</span>}
           {dirty && (
-            <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setOn(stored)}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => setOn(stored)}>
               Undo
             </Button>
           )}

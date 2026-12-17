@@ -300,7 +300,7 @@ export function ScreeningProfile({ agent, awaiting, onSaved }: { agent: Attached
       <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-2.5">
         {saved && <span className="text-[11px] text-ok">Saved.</span>}
         {dirty && (
-          <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={undo}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={undo}>
             Undo
           </Button>
         )}

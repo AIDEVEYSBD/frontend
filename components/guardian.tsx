@@ -418,7 +418,7 @@ export function Guardian() {
                 {dirty && (
                   <Button
                     variant="solid"
-                    tone="err"
+                    tone="neutral"
                     size="sm"
                     onClick={() => {
                       setForm(formOf(view.rules));

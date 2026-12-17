@@ -397,7 +397,7 @@ function Edit({ c, p, byId }: { c: Control; p: MatrixProps; byId: Map<string, Ic
           Done
         </Button>
         {p.changed(c.id) && (
-          <Button size="sm" variant="solid" tone="err" onClick={undo}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={undo}>
             Undo the changes to this control
           </Button>
         )}

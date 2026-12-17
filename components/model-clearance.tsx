@@ -173,7 +173,7 @@ export function ClearanceView({
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {dirty && (
-            <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={onDiscard}>
+            <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onDiscard}>
               Discard
             </Button>
           )}

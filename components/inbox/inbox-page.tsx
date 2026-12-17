@@ -190,7 +190,7 @@ export function InboxView() {
               <Button size="sm" variant="solid" tone="warn" disabled={!can.ok} onClick={() => setBatch(pickedItems)}>
                 Answer {pickedItems.length} together
               </Button>
-              <Button size="sm" variant="solid" tone="err" onClick={() => setPicked(new Set())}>
+              <Button size="sm" variant="solid" tone="neutral" onClick={() => setPicked(new Set())}>
                 Clear
               </Button>
             </span>

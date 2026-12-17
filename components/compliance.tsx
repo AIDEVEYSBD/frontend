@@ -501,7 +501,7 @@ export function ComplianceView() {
               </span>
             ) : null}
           </span>
-          <Button size="sm" variant="solid" tone="err" disabled={saving} onClick={discard}>
+          <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={discard}>
             Discard
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={needReason.length > 0 || Boolean(waits)} loading={saving} onClick={save}>

@@ -382,7 +382,7 @@ export function OnboardingWizard({ start, edit }: { start?: Kind; /** A waiting 
             {restored && !readOnly && !edit && (
               <p className="flex flex-wrap items-center gap-2 text-[12px] text-dim">
                 Your unsent draft in this tab was restored.
-                <Button size="sm" variant="solid" tone="err" onClick={() => forget(fresh())}>
+                <Button size="sm" variant="solid" tone="neutral" onClick={() => forget(fresh())}>
                   Start over
                 </Button>
               </p>

@@ -1215,7 +1215,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
         {said && <span className={`text-[11.5px] ${said.tone === "ok" ? "text-ok" : said.tone === "warn" ? "text-warn" : "text-err"}`}>{said.tone === "err" ? `Not saved. ${said.text}` : said.text}</span>}
         <span className="grow" />
         {dirty && (
-          <Button size="sm" variant="solid" tone="err" onClick={() => setRoutes(config.node_routes ?? {})}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setRoutes(config.node_routes ?? {})}>
             Discard
           </Button>
         )}

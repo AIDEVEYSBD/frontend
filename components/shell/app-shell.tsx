@@ -319,7 +319,7 @@ function Person({ who }: { who: Who }) {
         <span className="truncate text-[10.5px] text-white/55">{who.role}</span>
       </span>
       {who.sso && (
-        <Button size="sm" tone="err" onClick={who.signOut}>Sign out</Button>
+        <Button size="sm" tone="neutral" onClick={who.signOut}>Sign out</Button>
       )}
     </div>
   );
@@ -350,7 +350,7 @@ function RailPerson({ who }: { who: Who }) {
             <span className="mt-1 text-[11.5px] text-dim">{who.role}</span>
           </span>
           {who.sso && (
-            <Button size="sm" tone="err" onClick={who.signOut}>Sign out</Button>
+            <Button size="sm" tone="neutral" onClick={who.signOut}>Sign out</Button>
           )}
         </div>
       )}

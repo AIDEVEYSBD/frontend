@@ -139,7 +139,7 @@ export function OpenBreakerRow({ breaker: b, now, onClosed, onRefresh }: { break
             {o && <p className="text-[11.5px] leading-[1.5] text-dim">{openingLine(o)}.</p>}
             {error && <p className="text-[11.5px] leading-[1.5] text-err">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button size="sm" variant="solid" tone="err" disabled={busy} onClick={() => setConfirming(false)}>
+              <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => setConfirming(false)}>
                 Keep it open
               </Button>
               <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={close}>
