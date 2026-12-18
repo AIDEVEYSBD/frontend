@@ -35,6 +35,22 @@ describe("inbox: one onboarding is one item", () => {
   });
 });
 
+describe("inbox: an onboarding that joins an existing use case is one item too (12-18)", () => {
+  it("groups the binding of the workload to the use case with the workload's approval, the workload first", () => {
+    const agent = item("workload", "sast-ui-test", { subject: { type: "workload", id: "sast-ui-test", name: "SAST UI test" }, permission: "configure" });
+    const binding = item("use_case_binding", "sast-ui-test", {
+      subject: { type: "workload", id: "sast-ui-test", name: "SAST UI test" },
+      detail: { use_case: { id: "uc-sast", name: "Static code analysis", workload: "sast" }, workload: { id: "sast-ui-test", name: "SAST UI test", kind: "agent" } },
+    });
+    const groups = groupItems([binding, agent]);
+    expect(groups.map((g) => g.key)).toEqual(["workload:sast-ui-test"]);
+    expect(workloadOf(binding)).toBe("sast-ui-test");
+    expect(inTurn([binding, agent], null).map((i) => i.kind)).toEqual(["workload", "use_case_binding"]);
+    const joined: BundleRead = { ...bundle, workload_id: "sast-ui-test", steps: [bundle.steps[0], { ...bundle.steps[1], step: "use_case_binding_approval" }] };
+    expect(inTurn([binding, agent], joined).map((i) => i.kind)).toEqual(["workload", "use_case_binding"]);
+  });
+});
+
 describe("inbox: one press approves each part in turn", () => {
   it("stops at a refusal, says what went through, and a second press finishes the rest", async () => {
     const sent: string[] = [];

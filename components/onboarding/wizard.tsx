@@ -10,7 +10,7 @@ import { Failure } from "../pending";
 import { PageHeader } from "../section";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { useModels } from "@/lib/use-models";
-import { machineAddress, machineLine } from "@/lib/site";
+import { machineAddress, machineLine, privateOrigin, PRIVATE_ORIGIN_NOTE } from "@/lib/site";
 import { isSnippetLanguage, PATHS, SNIPPETS as AGENT_SNIPPETS } from "@/lib/attached";
 import { GATEWAY_PATH, SNIPPETS as APP_SNIPPETS } from "@/lib/api/l4";
 import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
@@ -652,6 +652,7 @@ function Snippet({ kind, id, keyText, draft }: { kind: Kind; id: string; keyText
         <span className="grow" />
         {base && <CopyButton text={text} />}
       </div>
+      {base && privateOrigin(machine) && <p className="border-b border-line px-3 py-2 text-[11.5px] text-warn">This address is {PRIVATE_ORIGIN_NOTE}.</p>}
       {base ? <Code text={text} lang={lang} className={SNIPPET_CLASS} /> : <p className="px-3 py-3 text-[11.5px] text-warn">{machineLine(machine, path, "it cannot reach the platform")}</p>}
     </section>
   );

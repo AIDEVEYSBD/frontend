@@ -21,6 +21,7 @@ export const KINDS = [
   "attachment",
   "policy_change",
   "use_case",
+  "use_case_binding",
   "tool_server",
   "tool_gateway",
   "peer",
@@ -45,6 +46,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   attachment: "Agent attachment",
   policy_change: "Policy change",
   use_case: "Use case",
+  use_case_binding: "Use case binding",
   tool_server: "Tool server",
   tool_gateway: "Tool gateway",
   peer: "Peer",
@@ -609,6 +611,7 @@ export function pageHref(i: Pick<InboxItem, "kind" | "id" | "detail" | "subject"
     case "policy_change":
       return TARGET_PAGE[String(i.detail.target_kind ?? "")] ?? "/policy";
     case "use_case":
+    case "use_case_binding":
       return "/workloads#use-cases";
     case "tool_server":
     case "tool_gateway":

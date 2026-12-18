@@ -57,6 +57,37 @@ export function machineAddress(origin: string | null | undefined, path: string):
   return origin ? `${origin}${path}` : null;
 }
 
+/**
+ * A machine origin only machines inside the deployment's own network reach: plain http to a private address (10/8, 172.16/12,
+ * 192.168/16, 100.64/10) or a cluster or internal name. An agent outside that network cannot call it; the deployment's
+ * PUBLIC_API_URL should then be its https agents address.
+ */
+export function privateOrigin(origin: string | null | undefined): boolean {
+  if (!origin) return false;
+  let u: URL;
+  try {
+    u = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "http:") return false;
+  const h = u.hostname.toLowerCase();
+  return (
+    /^10\./.test(h) ||
+    /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) ||
+    h.endsWith(".svc") ||
+    h.includes(".svc.") ||
+    h.endsWith(".internal") ||
+    h.endsWith(".local")
+  );
+}
+
+/** Said beside a private machine address, so nobody hands it to an agent that cannot reach it. */
+export const PRIVATE_ORIGIN_NOTE =
+  "a private address (the deployment's PUBLIC_API_URL): only agents inside this network reach it; agents outside need the https agents address";
+
 /** What is printed where a machine address would go on a deployment that names none. `consequence` says who cannot reach what. */
 export function noMachineOrigin(consequence: string): string {
   return `No machine address set (PUBLIC_API_URL): ${consequence}.`;

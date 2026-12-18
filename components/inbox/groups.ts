@@ -24,6 +24,8 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export function workloadOf(i: Pick<InboxItem, "kind" | "subject" | "detail">): string | null {
   if (i.kind === "workload" || i.kind === "attachment") return i.subject.id || null;
   if (i.kind === "use_case") return str(i.detail.workload) || null;
+  // An onboarding that joins an existing use case asks for the binding of the workload to it.
+  if (i.kind === "use_case_binding") return str(obj(i.detail.workload).id) || i.subject.id || null;
   // A sign-in app's set-up names the workload it is for, when it is one (POST /api/authz/apps/setup `workload_id`).
   if (i.kind === "grant") {
     const s = obj(i.detail.subject);
@@ -80,7 +82,8 @@ export function overdueGroups(items: readonly InboxItem[], now: number, keep: (i
 export function stepOf(i: Pick<InboxItem, "kind" | "id">, b: BundleRead | null): BundleStep | null {
   if (!b) return null;
   if (i.kind === "workload" || i.kind === "attachment") return b.steps.find((s) => s.step === "workload_approval") ?? null;
-  if (i.kind === "use_case") return b.steps.find((s) => s.step === "use_case_approval" || s.step === "use_case_binding_approval") ?? null;
+  if (i.kind === "use_case" || i.kind === "use_case_binding")
+    return b.steps.find((s) => s.step === "use_case_approval" || s.step === "use_case_binding_approval") ?? null;
   return null;
 }
 
@@ -89,7 +92,7 @@ export function inTurn(items: readonly InboxItem[], b: BundleRead | null): Inbox
   const rank = (i: InboxItem) => {
     const s = stepOf(i, b);
     if (s && b) return b.steps.indexOf(s);
-    return i.kind === "workload" || i.kind === "attachment" || i.kind === "grant" ? 0 : i.kind === "use_case" ? 1 : 2;
+    return i.kind === "workload" || i.kind === "attachment" || i.kind === "grant" ? 0 : i.kind === "use_case" || i.kind === "use_case_binding" ? 1 : 2;
   };
   return [...items].sort((a, c) => rank(a) - rank(c));
 }

@@ -5,7 +5,7 @@
  * gateway's path, never the browser's origin. Pure.
  */
 import { GATEWAY_PATH } from "@/lib/api/l4";
-import { machineAddress, machineLine } from "@/lib/site";
+import { machineAddress, machineLine, PRIVATE_ORIGIN_NOTE, privateOrigin } from "@/lib/site";
 
 /** "Not built: a, b", with each one's sentence for the hover; null when the register names none or was not read. */
 export function notBuiltLine(notBuilt: Record<string, string> | null): { text: string; title: string } | null {
@@ -18,6 +18,7 @@ export function notBuiltLine(notBuilt: Record<string, string> | null): { text: s
 export function gatewayLine(origin: string | null | undefined, failure: { status: number; reason: string } | null): { text: string; tone: "plain" | "warn" | "err" } {
   if (origin === undefined && failure) return { text: `The gateway address could not be read: the session answered ${failure.status}${failure.reason ? ` (${failure.reason})` : ""}.`, tone: "err" };
   const at = machineAddress(origin, GATEWAY_PATH);
+  if (at && privateOrigin(origin)) return { text: `Gateway: ${at}: ${PRIVATE_ORIGIN_NOTE}.`, tone: "warn" };
   if (at) return { text: `Gateway: ${at}`, tone: "plain" };
   return { text: machineLine(origin, GATEWAY_PATH, "applications cannot reach the gateway"), tone: origin === null ? "warn" : "plain" };
 }

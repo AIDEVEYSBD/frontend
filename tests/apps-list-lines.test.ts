@@ -18,6 +18,13 @@ describe("the Gateway line", () => {
   });
   it("says no address is set when the deployment names none", () => {
     expect(gatewayLine(null, null)).toEqual({ text: "No machine address set (PUBLIC_API_URL): applications cannot reach the gateway.", tone: "warn" });
+    // 12-18: a private plain-http machine origin is shown with a warning, never as if any agent could call it.
+    const priv = gatewayLine("http://10.1.2.3", null);
+    expect(priv.tone).toBe("warn");
+    expect(priv.text).toContain("Gateway: http://10.1.2.3/api/gateway/v1");
+    expect(priv.text).toContain("only agents inside this network reach it");
+    expect(gatewayLine("http://agentfactory.saros.svc", null).tone).toBe("warn");
+    expect(gatewayLine("https://agents.example.com", null).tone).toBe("plain");
   });
   it("says the session read failed, never 'Reading' for ever; while reading it says so", () => {
     expect(gatewayLine(undefined, { status: 503, reason: "service unavailable" })).toEqual({ text: "The gateway address could not be read: the session answered 503 (service unavailable).", tone: "err" });
