@@ -8,7 +8,7 @@ import { machineAddress, machineLine } from "@/lib/site";
 import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
 import { Code, CopyButton } from "./code";
-import { ConfirmModal, DrillModal } from "./drill";
+import { DrillModal } from "./drill";
 import { ScreeningProfile } from "./screening-profile";
 import { DiagnoseBlocks } from "./diagnose-blocks";
 import { ReplyScreening } from "./reply-screening";
@@ -30,8 +30,9 @@ import {
   type AttachedRow,
   type SnippetLanguage,
 } from "@/lib/attached";
-import { approveAttached, attachableTools, detachAgent, listAttached, setAttachedPolicy, type AttachedList, type AttachedPatch } from "@/lib/api/l2";
+import { approveAttached, attachableTools, listAttached, setAttachedPolicy, type AttachedList, type AttachedPatch } from "@/lib/api/l2";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
+import { RetireDialog } from "./apps/retire";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 
 /**
@@ -249,10 +250,8 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
   const [a2a, setA2a] = useState<A2AOrigin>(null);
 
   const [error, setError] = useState("");
+  /** The agent whose retirement is asked (the register's retire door: a reason and a replacement). */
   const [confirming, setConfirming] = useState("");
-  /** A detach the platform refused or failed: the key is not revoked, and the row says why. */
-  const [detachError, setDetachError] = useState<{ id: string; message: string } | null>(null);
-  const [detaching, setDetaching] = useState("");
   const [registry, setRegistry] = useState<{ name: string; server: string; label: string; tool: string; description: string; risk: string }[]>([]);
   /** Why the tools on offer were not read; the grant list says so instead of "none on offer". */
   const [registryError, setRegistryError] = useState("");
@@ -411,21 +410,6 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
   const ctx = useMemo(() => ({ agent: "my-agent", key: "", origin: machine ?? "" }), [machine]);
 
 
-  const detach = async (id: string) => {
-    setDetaching(id);
-    setDetachError(null);
-    try {
-      await detachAgent(id);
-    } catch (e) {
-      // The key is not revoked: the confirm and the minted key's banner stay, with the platform's reason.
-      setDetachError({ id, message: (e as Error).message });
-      setDetaching("");
-      return;
-    }
-    setDetaching("");
-    setConfirming("");
-    await load();
-  };
 
   /** The agent whose policy editor is open; the tools on offer, by server, for its grants. */
   const policyAgent = editing ? (agents ?? []).find((x) => x.id === editing) ?? null : null;
@@ -599,19 +583,16 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
                   {/* Held at the right edge while the row scrolls under it, painted solid; the buttons stack so it stays narrow. */}
                   <td className="py-2.5 pr-4 pl-2 text-right align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)]">
                     {confirming === a.id && (
-                      <ConfirmModal
-                        title={`Detach ${a.id}?`}
-                        go="Detach and revoke key"
-                        permission="configure"
-                        loading={detaching === a.id}
-                        onGo={() => void detach(a.id)}
-                        onClose={() => {
+                      <RetireDialog
+                        id={a.id}
+                        name={a.name || a.id}
+                        kind="agent"
+                        onClose={() => setConfirming("")}
+                        onDone={() => {
                           setConfirming("");
-                          setDetachError(null);
+                          void load();
                         }}
-                      >
-                        {detachError?.id === a.id && <span className="text-left text-[11.5px] leading-[1.45] text-err">Not detached, and the key is not revoked: {detachError.message}</span>}
-                      </ConfirmModal>
+                      />
                     )}
                     <span className="ml-auto grid w-max grid-cols-1 gap-1.5 2xl:grid-cols-2 max-sm:ml-0 max-sm:flex max-sm:flex-wrap max-sm:pt-1 [&>*]:justify-center">
                       {awaiting(a) && (
@@ -634,7 +615,7 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
                         {a.blocked ? "Unblock" : "Block"}
                       </Button>
                       <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setConfirming(a.id)} disabled={store === "db unreachable"}>
-                        Detach
+                        Retire
                       </Button>
                     </span>
                   </td>

@@ -6,6 +6,8 @@ import { Button, ButtonLink, Chip } from "../kit/primitives";
 import { Embedded } from "../shell/views";
 import { ApplicationDashboard } from "../application-dashboard";
 import { AttachedAgents } from "../attached-agents";
+import { AgentHold } from "./hold";
+import { Governance } from "./governance";
 import { RecordBody, RotateDialog } from "../onboarding/record";
 import { RecordRows } from "../onboarding/register";
 import { AcceptanceRecord } from "../acceptance";
@@ -59,6 +61,8 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: 
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
+        {shown === "policy" && !row.application && row.attached && !row.register?.retired && <AgentHold id={row.id} name={row.name} />}
+        {shown === "approvals" && row.register && <Governance id={row.id} name={row.name} retired={Boolean(row.register.retired)} />}
       </div>
     </div>
   );

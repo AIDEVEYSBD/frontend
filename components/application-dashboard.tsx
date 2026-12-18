@@ -8,7 +8,6 @@ import {
   CLASS_LABEL,
   applicationMetrics,
   autonomyLabel,
-  deleteApplication,
   getApplication,
   getConversation,
   listConversations,
@@ -28,6 +27,7 @@ import { Button, Mono, Status, Tag, useGate } from "./ui";
 import { CAT, Donut, RankBar } from "./charts";
 import { DrillModal, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
+import { RetireDialog } from "./apps/retire";
 import { Skeleton } from "./loaders";
 import { usePageFacts } from "./assistant";
 import { SystemPromptPanel } from "./system-prompts";
@@ -66,7 +66,7 @@ const controlLabel = (key: string) => {
 
 /**
  * `inRecord`: drawn inside its record on Apps and agents, which carries the name and the way back. "activity" is the
- * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Remove); "policy" is the Policy
+ * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Retire); "policy" is the Policy
  * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
  */
 export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void }) {
@@ -159,21 +159,6 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
     }
   };
 
-  const remove = async () => {
-    if (!app) return;
-    setBusy(true);
-    try {
-      await deleteApplication(app.id);
-      setRemoving(false);
-      loadApp();
-      onChanged?.();
-    } catch (e) {
-      setError((e as Error).message);
-      setRemoving(false);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const screened = useMemo(() => Object.entries(metrics?.screened ?? {}).sort((a, b) => b[1] - a[1]), [metrics]);
   const screenedTotal = screened.reduce((s, [, n]) => s + n, 0);
@@ -342,12 +327,12 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
                   Try it
                 </Button>
               )}
-              {/* Blocking is undone by Unblock: a secondary action. Remove revokes the key: its confirm is a danger one. */}
+              {/* Blocking is undone by Unblock: a secondary action. Retire revokes the key: its dialog asks the reason and the replacement. */}
               <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={toggleBlock}>
                 {app.blocked ? "Unblock" : "Block"}
               </Button>
               <Button variant="solid" tone="err" permission="configure" onClick={() => setRemoving(true)}>
-                Remove
+                Retire
               </Button>
             </span>
           )}
@@ -522,27 +507,17 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
       )}
 
       {removing && (
-        <DrillModal
-          title={`Remove ${app.name}?`}
-          subtitle="Its key is revoked at once; its records stay."
-          onClose={() => !busy && setRemoving(false)}
-        >
-          <div className="flex flex-wrap justify-end gap-2 p-4">
-            <Button variant="solid" tone="neutral" size="sm" disabled={busy} onClick={() => setRemoving(false)}>
-              Keep it
-            </Button>
-            <Button
-              variant="solid"
-              tone="err"
-              size="sm"
-              permission="configure"
-              loading={busy}
-              onClick={remove}
-            >
-              Remove and revoke the key
-            </Button>
-          </div>
-        </DrillModal>
+        <RetireDialog
+          id={app.id}
+          name={app.name}
+          kind="application"
+          onClose={() => setRemoving(false)}
+          onDone={() => {
+            setRemoving(false);
+            loadApp();
+            onChanged?.();
+          }}
+        />
       )}
     </div>
   );
