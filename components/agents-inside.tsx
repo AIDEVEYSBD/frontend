@@ -121,6 +121,15 @@ function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
   );
 }
 
+/** What the modal shows: the failure, the read in flight, the service's reason for no agent or no calls, or the table. Pure. */
+export function insideView(answer: SubagentsAnswer | null, error: string): { kind: "error" | "reading" | "none" | "empty" | "table"; text: string } {
+  if (error) return { kind: "error", text: `Could not read the agents inside: ${error}` };
+  if (!answer) return { kind: "reading", text: "Reading…" };
+  if (!answer.agent) return { kind: "none", text: answer.reason || "No agent is connected to this workload." };
+  if (!answer.agents.length) return { kind: "empty", text: answer.reason || "No calls are recorded for it yet." };
+  return { kind: "table", text: "" };
+}
+
 export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void }) {
   const [answer, setAnswer] = useState<SubagentsAnswer | null>(null);
   const [error, setError] = useState("");
@@ -146,6 +155,7 @@ export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
 
+  const view = insideView(answer, error);
   const who = answer?.agent ? `${answer.agent.id} · ${answer.agent.kind === "attached" ? "attached agent" : "platform-built agent"}` : "workload" in of ? `Workload ${of.workload}` : `Agent ${of.agent}`;
 
   return createPortal(
@@ -160,21 +170,19 @@ export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void
       }
       onClose={onClose}
     >
-      {error ? (
+      {view.kind === "error" ? (
         <div className="flex flex-wrap items-center gap-3 px-4 py-4">
           <p className="min-w-0 grow text-[12px] leading-[1.5] text-err" role="alert">
-            Could not read the agents inside: {error}
+            {view.text}
           </p>
           <Button size="sm" variant="solid" tone="neutral" onClick={() => setTick((t) => t + 1)}>
             Try again
           </Button>
         </div>
-      ) : !answer ? (
-        <p className="px-4 py-4 text-[12px] text-faint">Reading&hellip;</p>
-      ) : !answer.agent ? (
-        <p className="px-4 py-4 text-[12px] text-dim">{answer.reason || "No agent is connected to this workload."}</p>
-      ) : answer.agents.length === 0 ? (
-        <p className="px-4 py-4 text-[12px] text-dim">{answer.reason || "No calls are recorded for it yet."}</p>
+      ) : view.kind === "reading" ? (
+        <p className="px-4 py-4 text-[12px] text-faint">{view.text}</p>
+      ) : view.kind !== "table" || !answer ? (
+        <p className="px-4 py-4 text-[12px] text-dim">{view.text}</p>
       ) : (
         <AgentsTable answer={answer} />
       )}

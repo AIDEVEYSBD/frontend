@@ -206,6 +206,7 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
                   </span>
                 )}
                 <OfferMark reading={reading} chip />
+                <AgentsInsideButton of={{ workload: id }} />
               </span>
             )
           }

@@ -21,6 +21,7 @@ import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { OwnConsole } from "./own-console";
+import { AgentsInsideAction } from "./agents-inside-action";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
@@ -121,6 +122,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
           </ButtonLink>
         )}
         <OwnConsole url={row.register?.console_url} />
+        <AgentsInsideAction row={row} />
         {row.application && row.application.source !== "application" && agentHref && (
           <ButtonLink href={agentHref} variant="secondary" h={32}>
             Open the agent
