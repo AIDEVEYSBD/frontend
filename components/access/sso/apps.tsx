@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "../../ui";
 import { DrillModal } from "../../drill";
 import { readApps, readSamlSp, readSsoClients, unavailableText, type App, type SsoClient, type SsoWrite } from "@/lib/api/access-ui";
-import { AccessPage, Answered, Notice, RowOpen, useRead } from "../parts";
+import { AccessPage, Answered, Notice, useRead } from "../parts";
 import { ClientActDialog, ClientCard, ClientDialog, ReadOnlyLine, SecretOnceModal } from "./clients";
 import { SamlCard, SamlDialog, SamlRetireDialog } from "./saml";
 import { SheetSection } from "./sheet";
@@ -32,15 +32,25 @@ export function AppSignInView() {
 }
 
 export function AppList({ apps, onOpen }: { apps: App[]; onOpen: (a: App) => void }) {
-  if (!apps.length) return <p className="text-[12.5px] text-dim" data-no-apps>No use-case app yet. Add one under Apps and roles, then set up its sign-in here.</p>;
+  if (!apps.length) return <p className="text-[12.5px] text-dim" data-no-apps>No use-case app yet. Add one with New app on Roles and permissions, then set up its sign-in here.</p>;
   return (
     <ul className="flex flex-col divide-y divide-line" data-app-list>
       {apps.map((a) => (
-        <li key={a.name} className="flex items-center gap-3 py-2 text-[12.5px]">
-          <RowOpen label={`Set up sign-in for ${a.label ?? a.name}`} onOpen={() => onOpen(a)}>
-            {a.label ?? a.name}
-          </RowOpen>
-          <span className="font-mono text-[11.5px] text-dim">{a.name}</span>
+        <li key={a.name}>
+          <button
+            type="button"
+            title={`Set up sign-in for ${a.label ?? a.name}`}
+            onClick={() => onOpen(a)}
+            className="focusable flex w-full cursor-pointer items-center gap-3 rounded-sm px-1 py-2.5 text-left text-[12.5px] hover:bg-raise/40"
+          >
+            <span className="font-medium text-fg">{a.label ?? a.name}</span>
+            <span className="font-mono text-[11px] text-faint">{a.name}</span>
+            <span className="grow" />
+            <span className="text-[12px] text-dim">Set up sign-in</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-faint">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
         </li>
       ))}
     </ul>

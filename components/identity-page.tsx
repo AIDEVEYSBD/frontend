@@ -27,6 +27,7 @@ import {
   kindLabel,
   recordHref,
   riskLabel,
+  sentence,
   statusOf,
   type AuthEvent,
   type Entry,
@@ -222,7 +223,7 @@ const NO_OWNER = "\u0000none";
 function IssuerLookup({ server, issuer, now }: { server: string; issuer: string; now: number }) {
   const { answer } = useDoor<AuthServerList>("authServers");
   if (answer === null) return <p className="px-4 py-3 text-[12px] text-faint">Reading the authorization servers…</p>;
-  if (answer.state === "pending") return <p className="px-4 py-3 text-[12px] text-faint">The authorization servers door is not connected.</p>;
+  if (answer.state === "pending") return <p className="px-4 py-3 text-[12px] text-faint">The authorization servers cannot be read on this deployment yet.</p>;
   if (answer.state === "error") return <p className="px-4 py-3 text-[12px] text-err">The authorization servers could not be read: {answer.message}</p>;
   const all = Array.isArray(answer.data?.servers) ? answer.data.servers : [];
   const s = all.find((x) => (server && (x.id === server || x.name === server)) || (issuer && x.issuer === issuer));
@@ -376,7 +377,7 @@ export function IdentityPage({
         <div className="flex min-w-0 grow basis-[320px] flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-2">
             <Tag>{kindLabel(entry)}</Tag>
-            <Status tone={st.tone}>{st.label}</Status>
+            <Status tone={st.tone}>{sentence(st.label)}</Status>
             {self && <Tag>you</Tag>}
           </span>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-dim">
@@ -527,7 +528,7 @@ export function IdentityPage({
                   </div>
                 );
               })}
-              {people && people.permissions.length === 0 && <span className="px-4 py-3 text-[12px] text-faint">The door listed no permissions.</span>}
+              {people && people.permissions.length === 0 && <span className="px-4 py-3 text-[12px] text-faint">The service listed no permissions.</span>}
               {!people && (
                 <span className="px-4 py-3 text-[12px] text-faint">
                   {p.permissions.length ? `May: ${p.permissions.join(", ")}.` : "No permission maps to this person."}

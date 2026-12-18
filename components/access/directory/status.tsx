@@ -47,7 +47,7 @@ export function DirectoryView() {
           <Button size="sm" variant="solid" tone="neutral" permission="iam" disabled={!status} onClick={() => setChecking(true)}>
             {status && !status.configured ? "Connect the directory" : "Check connection"}
           </Button>
-          <Button size="sm" variant="solid" tone="neutral" permission="iam" disabled={!status?.configured} onClick={() => setImporting(true)}>
+          <Button size="sm" variant="solid" tone="neutral" permission="iam" disabled={!status?.configured} title={status && !status.configured ? "Connect the directory first." : undefined} onClick={() => setImporting(true)}>
             Import scope values
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="iam" disabled={off !== null} title={off ?? undefined} onClick={() => setAsking(true)}>
@@ -119,11 +119,17 @@ export const SOURCES = {
   client: "ENTRA_SYNC_CLIENT_ID, else the sign-in's client",
 } as const;
 
-/** A value the deployment sets: locked, with its source. */
+/** A note's lead: the words before its first bracket or colon ("the Graph stand-in only"); the rest is on hover. */
+export function leadOf(text: string): string {
+  const cut = text.search(/ \(|:/);
+  return cut > 0 ? text.slice(0, cut) : text;
+}
+
+/** A value the deployment sets: locked, with its source on hover. */
 export function DeploymentSet({ source }: { source: string }) {
   return (
-    <span className="text-[11.5px] text-faint" data-locked={source.split(",")[0]}>
-      Set by your deployment ({source})
+    <span className="cursor-help text-[11.5px] text-faint underline decoration-dotted underline-offset-2" data-locked={source.split(",")[0]} title={`Setting: ${source}`}>
+      Set by your deployment
     </span>
   );
 }
@@ -134,9 +140,21 @@ export function StatusCard({ s }: { s: DirectoryStatus }) {
       <div className="flex flex-wrap items-center gap-3">
         <Status tone={!s.configured ? "neutral" : s.stale ? "warn" : "ok"}>{!s.configured ? "Not configured" : s.stale ? "Behind" : "In step"}</Status>
         {s.running && <Status tone="run">Running</Status>}
-        {s.proven_against && <span className="text-[11.5px] text-faint">Proven against {s.proven_against}</span>}
+        {s.proven_against && (
+          <span className="text-[11.5px] text-faint" title={`Proven against ${s.proven_against}`}>
+            Proven against {leadOf(s.proven_against)}
+          </span>
+        )}
       </div>
-      {!s.configured && s.reason && <p className="text-[12.5px] text-fg" data-not-configured>{s.reason}</p>}
+      {!s.configured && s.reason && (
+        // The service's sentence names the deployment's settings: one short line on the page, the sentence a click away.
+        <details className="text-[12.5px]" data-not-configured>
+          <summary className="focusable cursor-pointer text-fg">
+            Not set up on this deployment. <span className="text-dim underline decoration-dotted underline-offset-2">What to set</span>
+          </summary>
+          <p className="mt-1.5 max-w-[90ch] text-[12px] leading-[1.55] text-dim">{s.reason}</p>
+        </details>
+      )}
       {s.last_admin_kept && (
         <p className="text-[12.5px] text-warn" data-last-admin-kept>
           Entra shows the last platform admin leaving (<Mono className="text-[11.5px]">{s.last_admin_kept}</Mono>). Saros keeps them active until someone else can administer.
@@ -165,8 +183,8 @@ export function StatusCard({ s }: { s: DirectoryStatus }) {
           </Fact>
         </div>
         <div>
-          <Fact k="Next round">{s.run_requested_at ? `asked for at ${whenText(s.run_requested_at)}` : s.next_due_at ? whenText(s.next_due_at) : "none due"}</Fact>
-          <Fact k="Last success">{s.last_success_at ? whenText(s.last_success_at) : "never"}</Fact>
+          <Fact k="Next round">{s.run_requested_at ? `asked for at ${whenText(s.run_requested_at)}` : s.next_due_at ? whenText(s.next_due_at) : "None due"}</Fact>
+          <Fact k="Last success">{s.last_success_at ? whenText(s.last_success_at) : "Never"}</Fact>
         </div>
       </div>
       {s.last_run ? <LastRun r={s.last_run} /> : <p className="text-[12px] text-dim">No round has run yet.</p>}

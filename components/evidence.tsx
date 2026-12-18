@@ -60,6 +60,9 @@ function Rows({ head, children, min = 720 }: { head: string[]; children: React.R
   );
 }
 
+/** A recorded word as a label: its first letter capital ("pending" reads "Pending"). */
+const cap = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
 /** A run, by id: a plain click opens its card over the page. With `entry`, its page opens on that journal entry, marked. */
 const Run = ({ run, entry }: { run: string; entry?: string }) => (
   <span title={entry ? `${run}, at entry ${entry}` : run}>
@@ -114,7 +117,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                     <span className="text-[12px] font-semibold text-fg">{c.title}</span>
                     {enforced && (
                       <span className="inline-flex">
-                        <Tag tone={enforced.state === "enforced" ? "ok" : enforced.state === "partly" ? "warn" : "err"}>{enforced.state ? enforced.state.replace("_", " ") : "enforcement unknown"}</Tag>
+                        <Tag tone={enforced.state === "enforced" ? "ok" : enforced.state === "partly" ? "warn" : "err"}>{enforced.state ? cap(enforced.state.replace("_", " ")) : "Enforcement unknown"}</Tag>
                       </span>
                     )}
                   </span>
@@ -127,7 +130,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         </Section>
       )}
 
-      <Section title="Firings" hue="control" meta={Object.entries(p.counts.by_key).map(([k, n]) => `${k} ${n}`).join(" · ") || "none"}>
+      <Section title="Firings" hue="control" meta={Object.entries(p.counts.by_key).map(([k, n]) => `${k} ${n}`).join(" · ") || "None"}>
         {p.firings.length ? (
           <Rows head={["When", "Run", "Control", "What", "Detail"]}>
             {p.firings.map((f) => (
@@ -171,8 +174,8 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <Tag tone={d.digest_holds ? "ok" : "err"}>{d.digest_holds ? "digest holds" : "digest does not match"}</Tag>
-                    <Tag tone={d.chained ? "ok" : "err"}>{d.chained ? "on the chain" : "not on the chain"}</Tag>
+                    <Tag tone={d.digest_holds ? "ok" : "err"}>{d.digest_holds ? "Digest holds" : "Digest does not match"}</Tag>
+                    <Tag tone={d.chained ? "ok" : "err"}>{d.chained ? "On the chain" : "Not on the chain"}</Tag>
                     {d.digest && <DigestChip digest={d.digest} label="Decision digest" />}
                   </span>
                   <span className="mt-0.5 block text-[10.5px] text-ghost">{stampLine(d)}</span>
@@ -198,7 +201,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 <td className="px-3 py-1.5">
                   <DigestChip digest={v.digest} label="Definition digest" />
                 </td>
-                <td className="px-3 py-1.5 text-faint">{v.draft ? "" : `${whenText(v.saved_at)} by ${v.saved_by}`}</td>
+                <td className="px-3 py-1.5 text-faint">{v.draft ? "—" : `${whenText(v.saved_at)} by ${v.saved_by}`}</td>
               </tr>
             ))}
           </Rows>
@@ -228,7 +231,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                   {c.reason && <span className="block max-w-[40ch] text-[10.5px] text-faint">{c.reason}</span>}
                 </td>
                 <td className="px-3 py-1.5 text-dim">{c.target.id === "estate" ? "every agent" : `${c.target.kind} ${c.target.id}`}</td>
-                <td className="px-3 py-1.5 text-dim">{c.state.replace(/_/g, " ")}</td>
+                <td className="px-3 py-1.5 text-dim">{cap(c.state.replace(/_/g, " "))}</td>
                 <td className="px-3 py-1.5 text-faint">{whenText(c.proposed_at)}{c.proposed_by ? ` by ${c.proposed_by}` : ""}</td>
                 <td className="px-3 py-1.5 text-faint">{c.approved_at ? `${whenText(c.approved_at)}${c.approved_by ? ` by ${c.approved_by}` : ""}` : c.rejected_at ? `rejected ${whenText(c.rejected_at)}${c.rejected_by ? ` by ${c.rejected_by}` : ""}` : "not approved"}</td>
                 <td className="px-3 py-1.5 text-faint">{c.rolled_back_at ? `rolled back ${whenText(c.rolled_back_at)}` : c.applied_at ? `applied ${whenText(c.applied_at)}` : "not applied"}</td>
@@ -295,12 +298,12 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                   <span className="block text-fg">{r.agent}</span>
                   <Run run={r.id} />
                 </td>
-                <td className="px-3 py-1.5 text-dim">{r.state}</td>
+                <td className="px-3 py-1.5 text-dim">{cap(r.state)}</td>
                 <td className="px-3 py-1.5 lg:max-w-[360px]">
                   <ChainStatus chain={r.chain} />
                   {r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
                 </td>
-                <td className="px-3 py-1.5">{r.anchor ? <DigestChip digest={r.anchor} label="Last hash" /> : <span className="text-[11px] text-ghost">none</span>}</td>
+                <td className="px-3 py-1.5">{r.anchor ? <DigestChip digest={r.anchor} label="Last hash" /> : <span className="text-[11px] text-ghost">—</span>}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(r.started_at)}</td>
               </tr>
             ))}
@@ -372,6 +375,22 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
 }
 
 /**
+ * What a control's evidence basis says, in one short line: how many journal entries name it, or that it is read from the
+ * platform now (it acts outside a run). The catalogue's full sentence, with its keys and addresses, is the row's hover.
+ */
+export function evidenceLead(text: string): string {
+  const named = /^(\d+) journal entr(?:y|ies) on record name it/.exec(text);
+  const readNow = /read now:/.test(text);
+  if (named) {
+    const n = Number(named[1]);
+    return `${n === 0 ? "No" : n} journal ${n === 1 ? "entry" : "entries"} on record${readNow ? "; also read from the platform now" : ""}`;
+  }
+  if (/^it acts outside a run/.test(text)) return "Acts outside a run: read from the platform when the pack is built";
+  const cut = text.search(/ \(|;/);
+  return cut > 0 ? text.slice(0, cut) : text;
+}
+
+/**
  * The catalogue's controls as a list (W3-access-ui-18): a row builds that control's pack over the last 30 days in a modal,
  * without leaving the page; the modal's "Go to page" is this page with the control asked for.
  */
@@ -388,7 +407,11 @@ export function ControlPacks({ controls }: { controls: CatalogueControl[] }) {
                   <Mono className="text-[10.5px] text-dim">{c.id}</Mono>
                   <span className="text-[12px] font-semibold text-fg">{c.title}</span>
                 </span>
-                {c.evidence && <span className="text-[11px] leading-[1.5] text-faint">{c.evidence}</span>}
+                {c.evidence && (
+                  <span className="text-[11px] leading-[1.5] text-faint" title={c.evidence}>
+                    {evidenceLead(c.evidence)}
+                  </span>
+                )}
               </button>
             </li>
           ))}
@@ -517,10 +540,7 @@ function EvidencePage() {
         <EvidencePackView pack={pack.pack} withheld={pack.withheld} scoped={pack.scoped} />
       ) : (
         !busy && !error && (
-          <>
-            <p className="text-[12px] text-faint">Name a control or a framework to build a pack, or open one control&rsquo;s below.</p>
-            {catalogue && <ControlPacks controls={catalogue.controls} />}
-          </>
+          <>{catalogue && <ControlPacks controls={catalogue.controls} />}</>
         )
       )}
       </>

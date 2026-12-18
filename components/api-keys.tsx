@@ -250,10 +250,11 @@ export function ApiKeys() {
     <div className="flex flex-col gap-1.5">
       <span className="text-[12.5px] font-medium text-mist">Permissions</span>
       {permissions ? (
-        <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+        <span className="flex flex-col gap-1.5">
           {permissions.map((p) => (
-            <span key={p.permission} title={p.means}>
-              <Checkbox label={p.permission} checked={picked.includes(p.permission)} onChange={(on) => toggle(p.permission, on)} />
+            // What the permission lets the key do, in its own words; the permission's name is on hover.
+            <span key={p.permission} title={p.permission}>
+              <Checkbox label={p.means ? p.means.trim().replace(/\.$/, "") : p.permission} checked={picked.includes(p.permission)} onChange={(on) => toggle(p.permission, on)} />
             </span>
           ))}
         </span>
@@ -268,7 +269,16 @@ export function ApiKeys() {
       <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={() => setMinting(false)}>
         Cancel
       </Button>
-      <Button type="submit" size="sm" variant="solid" tone="ink" permission="iam" loading={busy} disabled={!name.trim() || (permissions !== null && picked.length === 0) || Boolean(lifetimeProblem)}>
+      <Button
+        type="submit"
+        size="sm"
+        variant="solid"
+        tone="ink"
+        permission="iam"
+        loading={busy}
+        disabled={!name.trim() || (permissions !== null && picked.length === 0) || Boolean(lifetimeProblem)}
+        title={!name.trim() ? "Give the key a name first." : permissions !== null && picked.length === 0 ? "Pick at least one permission." : lifetimeProblem || undefined}
+      >
         Mint key
       </Button>
     </span>

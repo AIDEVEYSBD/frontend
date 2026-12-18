@@ -101,7 +101,7 @@ function ObligationDetail({ o }: { o: AgentObligation }) {
                       )}
                     </td>
                     <td data-label="Firings in the period" className="px-3 py-1.5 whitespace-nowrap">
-                      {c.firings === null ? <span className="text-faint">acts outside a run</span> : c.firings > 0 ? <FiringsLink c={c} /> : <span className="text-faint">no firing</span>}
+                      {c.firings === null ? <span className="text-faint">Acts outside a run</span> : c.firings > 0 ? <FiringsLink c={c} /> : <span className="text-faint">No firing</span>}
                     </td>
                   </tr>
                 );
@@ -145,13 +145,13 @@ function ObligationRow({ o, agent }: { o: AgentObligation; agent: string }) {
 function AgentCard({ a }: { a: FrameworkAgent }) {
   return (
     <div className="overflow-hidden rounded-md border border-line">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/40 px-3 py-2">
+      <div className="flex flex-wrap items-baseline gap-2 border-b border-line bg-raise/40 px-3 py-2">
         <AgentRef id={a.agent} className="focusable rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
           {a.agent}
         </AgentRef>
-        {a.deployed && <Tag>deployed version {a.deployed.version}</Tag>}
+        {a.deployed && <Tag>Deployed version {a.deployed.version}</Tag>}
         <span className="grow" />
-        <span className="text-[10.5px] text-faint">{OBLIGATION_STATUSES.filter((s) => a.summary[s]).map((s) => `${a.summary[s]} ${OBLIGATION_META[s].label.toLowerCase()}`).join(" · ") || "no obligations mapped"}</span>
+        <span className="text-[10.5px] text-faint">{OBLIGATION_STATUSES.filter((s) => a.summary[s]).map((s) => `${a.summary[s]} ${OBLIGATION_META[s].label.toLowerCase()}`).join(" · ") || "No obligations mapped"}</span>
       </div>
       {a.obligations.length ? (
         a.obligations.map((o) => <ObligationRow key={`${o.ref}:${o.name}`} o={o} agent={a.agent} />)
@@ -169,7 +169,7 @@ export function FrameworkViewPanel({ view }: { view: RegulatoryView }) {
   return (
     <div className="@container flex flex-col gap-3">
       <UnmappedNotice framework={view.framework} />
-      {!unmapped && <Figures items={OBLIGATION_STATUSES.map((s) => ({ k: OBLIGATION_META[s].label.toLowerCase(), v: counts[s] }))} />}
+      {!unmapped && <Figures items={OBLIGATION_STATUSES.map((s) => ({ k: OBLIGATION_META[s].label, v: counts[s] }))} />}
       {/* One line: the framework and the period. Where the mapping comes from and the as-of sentence are its title. */}
       <p
         className="text-[11px] break-words text-faint"

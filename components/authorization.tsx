@@ -13,6 +13,7 @@ import { IssuerDetail, PURPOSES, ServerState, subjectKind } from "./authorizatio
 import { AddAuthServerDialog } from "./authorization-add";
 import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
+import { words } from "./access/people-logic";
 import { ask, type Answer, type AuthServer, type AuthServerList, type Door } from "@/lib/api/pending";
 
 /**
@@ -56,7 +57,7 @@ function ConsoleSignIn({ now }: { now: number }) {
     <Card title="Console sign-in" meta={method ? <Status tone={method.tone}>{method.name}</Status> : undefined}>
       <p className="border-b border-line px-4 py-2.5 text-[12px] leading-[1.55] text-dim">Set where the console is deployed; read-only here.</p>
       {!loaded && <p className="px-4 py-3 text-[12px] text-faint">Reading the session…</p>}
-      {loaded && !me && <div className="p-4">{<p className="text-[12px] text-err">The session door did not say who is signed in.</p>}</div>}
+      {loaded && !me && <div className="p-4">{<p className="text-[12px] text-err">The session could not be read: the service did not say who is signed in.</p>}</div>}
       {me && method && (
         <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <div className="flex flex-col bg-surface">
@@ -67,8 +68,8 @@ function ConsoleSignIn({ now }: { now: number }) {
               </Fact>
               <Fact k="Roles come from">
                 <span className="text-dim">This deployment&rsquo;s email-to-role map.</span>
-                <Link href="/iam" className="focusable w-fit rounded-sm text-[11.5px] text-fg underline max-sm:-my-1.5 max-sm:py-1.5 decoration-line-strong underline-offset-2 hover:decoration-fg">
-                  Open people and agents
+                <Link href="/access/users" className="focusable w-fit rounded-sm text-[11.5px] text-fg underline max-sm:-my-1.5 max-sm:py-1.5 decoration-line-strong underline-offset-2 hover:decoration-fg">
+                  Open Users and access
                 </Link>
               </Fact>
             </dl>
@@ -84,9 +85,9 @@ function ConsoleSignIn({ now }: { now: number }) {
                 <Mono className="text-[11px] break-all text-fg">{me.sub}</Mono>
               </Fact>
               <Fact k="Roles in this app">
-                <span className="flex flex-wrap gap-1">{me.appRoles.length ? me.appRoles.map((r) => <Tag key={r}>{r}</Tag>) : <Tag tone="warn">none</Tag>}</span>
+                <span className="flex flex-wrap gap-1">{me.appRoles.length ? me.appRoles.map((r) => <Tag key={r}>{words(r)}</Tag>) : <Tag tone="warn">None</Tag>}</span>
               </Fact>
-              {me.roles.length > 0 && <Fact k="Directory roles">{me.roles.join(", ")}</Fact>}
+              {me.roles.length > 0 && <Fact k="Directory roles">{me.roles.map(words).join(", ")}</Fact>}
               {me.groups && me.groups.length > 0 && <Fact k="Groups">{me.groups.join(", ")}</Fact>}
               <Fact k="May">
                 <span className="flex flex-wrap gap-1">{me.permissions.length ? me.permissions.map((p) => <Tag key={p}>{p}</Tag>) : none("nothing")}</span>

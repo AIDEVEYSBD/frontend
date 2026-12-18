@@ -82,8 +82,8 @@ describe("W-access-ui-20: a read-only table tells only a session without iam tha
     expect(readOnlyLine(table(["list", "export"]), true)).toBe("Read only: the service keeps these rows itself.");
   });
   it("an auditor (and an unknown session) reads the permission line", () => {
-    expect(readOnlyLine(table(["list", "export"]), false)).toBe("Read only: changing access data needs the iam permission.");
-    expect(readOnlyLine(table(["list", "export"]), null)).toBe("Read only: changing access data needs the iam permission.");
+    expect(readOnlyLine(table(["list", "export"]), false)).toBe("Read only: changing access data needs the access admin permission.");
+    expect(readOnlyLine(table(["list", "export"]), null)).toBe("Read only: changing access data needs the access admin permission.");
   });
   it("a writable table shows no read-only line", () => {
     expect(readOnlyLine(table(["list", "update"], "users"), true)).toBeNull();
@@ -200,8 +200,8 @@ describe("W-access-ui-25: every typed access write carries the reason", () => {
 
 describe("W-access-ui-26: a null Retired at reads not retired", () => {
   it("null retired_at is not retired; another empty cell stays empty", () => {
-    expect(emptyText("retired_at")).toBe("not retired");
-    expect(emptyText("label")).toBe("empty");
+    expect(emptyText("retired_at")).toBe("Not retired");
+    expect(emptyText("label")).toBe("\u2014");
   });
 });
 

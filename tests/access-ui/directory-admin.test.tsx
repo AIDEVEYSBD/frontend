@@ -61,7 +61,8 @@ describe("W3-access-ui-37: the attribute mapping", () => {
     const t = text(renderToStaticMarkup(createElement(MappingTable, { mapping: m.mapping, census: null })));
     expect(t).toContain("division onPremisesExtensionAttributes.extensionAttribute2 business_area yes");
     expect(t).toContain("country usageLocation — yes");
-    expect(sourceText(m)).toContain("ENTRA_SYNC_MAP: a starting point");
+    expect(sourceText(m)).toContain("the deployment's attribute map: a starting point");
+    expect(sourceText(m)).not.toContain("ENTRA_SYNC_MAP");
     expect(sourceText(m)).not.toMatch(/ABB/);
     vi.stubGlobal("fetch", answer("mapping_stored"));
     expect(sourceText(ok(await readDirectoryMapping()))).toMatch(/^Saved here .* \(version 1\)\.$/);

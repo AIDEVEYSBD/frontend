@@ -146,7 +146,7 @@ function AppRoles({ app, may, roleSource = null, onNewRole, onEdit, onAction }: 
     <Card>
       <CardHead
         title={appName(app.name, [app])}
-        sub={app.name === SAROS_APP ? "The console itself" : `${roles.length} role${roles.length === 1 ? "" : "s"}`}
+        sub={`${app.name === SAROS_APP ? "The console itself · " : ""}${roles.length} role${roles.length === 1 ? "" : "s"}`}
         right={
           <span className="flex items-center gap-2">
             <Button variant="secondary" h={28} disabled={!may} onClick={onNewRole}>
@@ -168,7 +168,7 @@ function AppRoles({ app, may, roleSource = null, onNewRole, onEdit, onAction }: 
           <span className="flex min-w-0 grow basis-[320px] flex-col gap-1">
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[13.5px] font-medium text-fg">{r.label || words(r.name)}</span>
-              {r.builtIn && <Chip>built in</Chip>}
+              {r.builtIn && <Chip>Built in</Chip>}
             </span>
             <span className="text-[12.5px] leading-[1.5] text-dim">May: {mayText(app, r)}</span>
             {r.builtIn && <span className="text-[11.5px] text-faint">{LOCKED_LINE}</span>}

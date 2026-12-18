@@ -144,8 +144,9 @@ export function roleName(app: string, role: string, apps: readonly App[] | null)
 
 /** What a role may do, as the app's actions say it. */
 export function mayText(app: Pick<App, "actions">, role: { actions: readonly string[] }): string {
-  const said = role.actions.map((a) => app.actions?.find((x) => x.name === a)?.means || words(a));
-  return said.length ? said.join(", ") : "Nothing yet";
+  // Each action's own words without their closing full stop; a list whose items hold commas is split by semicolons.
+  const said = role.actions.map((a) => (app.actions?.find((x) => x.name === a)?.means || words(a)).trim().replace(/\.$/, ""));
+  return said.length ? said.join(said.some((x) => x.includes(",")) ? "; " : ", ") : "Nothing yet";
 }
 
 /** The directory's attributes on a person (`attributes.entra`), in plain words: "Department: Claims"; ids and empty values left out. */
@@ -360,6 +361,9 @@ export function eventKind(kind: string): { word: string; tone: "ok" | "err" | "w
 export function eventText(e: TrailEvent): string {
   const action = field(e.detail, "action");
   const actor = field(e.detail, "actor");
-  const what = typeof action === "string" && action ? action : eventKind(e.kind).word;
-  return typeof actor === "string" && actor ? `${what}, by ${actor}` : what;
+  const said = typeof action === "string" && action ? action : eventKind(e.kind).word;
+  const what = said ? said.charAt(0).toUpperCase() + said.slice(1) : said;
+  // A grant the deployment's role map seeded is recorded as acted by "env-seed": it reads as the role map.
+  const by = actor === "env-seed" ? "the role map" : actor;
+  return typeof by === "string" && by ? `${what}, by ${by}` : what;
 }

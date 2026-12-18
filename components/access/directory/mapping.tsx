@@ -80,7 +80,7 @@ export function MappingCard({
 /** Where the mapping in force came from, in one short line. */
 export function sourceText(m: DirectoryMapping): string {
   return m.source === "setting"
-    ? "From the deployment's ENTRA_SYNC_MAP: a starting point; check the counts against your directory before relying on it."
+    ? "From the deployment's attribute map: a starting point; check the counts against your directory before relying on it."
     : `Saved here${m.saved_at ? ` ${whenText(m.saved_at)}` : ""} (version ${m.version}).`;
 }
 

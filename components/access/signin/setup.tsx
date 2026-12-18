@@ -458,9 +458,9 @@ export function Locked({ status, name, label, children }: { status: SignInStatus
     <Fact k={label}>
       <span className="flex flex-wrap items-center gap-2" data-locked={name}>
         <Mono className="text-[12px] break-all">{l.value}</Mono>
-        <span className="text-[11.5px] text-faint">
+        <span className="cursor-help text-[11.5px] text-faint underline decoration-dotted underline-offset-2" title={`Setting: ${l.setting}`}>
           {l.source[0]?.toUpperCase()}
-          {l.source.slice(1)} ({l.setting})
+          {l.source.slice(1)}
         </span>
       </span>
     </Fact>

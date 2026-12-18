@@ -45,7 +45,7 @@ export function FieldsView({ tables, onNotice }: { tables: readonly EditorTable[
           </Button>
         )}
       </div>
-      {!canWrite && <p className="text-[11.5px] text-faint">Read only: changing access data needs the iam permission.</p>}
+      {!canWrite && <p className="text-[11.5px] text-faint">Read only: changing access data needs the access admin permission.</p>}
       <section className="min-w-0 overflow-hidden rounded-lg border border-line bg-surface elev-1">
         <Answered read={read} what="The custom fields could not be read" compact>
           {(fields) =>

@@ -54,18 +54,23 @@ describe("W3-access-ui-V1-02: directory values the deployment sets show as locke
   it("W3-access-ui-V1-02: the schedule, credential, tenant and App ID each name their setting", () => {
     const html = renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_configured_never_run.body) }));
     const t = text(html);
-    expect(t).toContain("every 60 minutes Set by your deployment (ENTRA_SYNC_MINUTES)");
-    expect(t).toContain(`Set by your deployment (${SOURCES.credential})`);
-    expect(t).toContain(`Set by your deployment (${SOURCES.tenant})`);
-    expect(t).toContain(`Set by your deployment (${SOURCES.client})`);
+    // The setting's name is on hover (the title), never printed as text on the page.
+    expect(t).toContain("every 60 minutes Set by your deployment");
+    expect(t).not.toContain("ENTRA_SYNC_MINUTES");
+    expect(html).toContain('title="Setting: ENTRA_SYNC_MINUTES"');
+    expect(html).toContain(`title="Setting: ${SOURCES.credential.replace(/'/g, "&#x27;")}"`);
+    expect(html).toContain(`title="Setting: ${SOURCES.tenant.replace(/'/g, "&#x27;")}"`);
+    expect(html).toContain(`title="Setting: ${SOURCES.client.replace(/'/g, "&#x27;")}"`);
     expect(html).toContain('data-locked="ENTRA_SYNC_MINUTES"');
     expect(html).toContain('data-locked="ENTRA_SYNC_TENANT_ID"');
   });
 
   it("W3-access-ui-V1-02: not configured, the schedule is still the deployment's", () => {
     const t = text(renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_not_configured.body) })));
-    expect(t).toContain("Set by your deployment (ENTRA_SYNC_MINUTES)");
-    expect(t).not.toContain(`Set by your deployment (${SOURCES.credential})`);
+    const html = renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_not_configured.body) }));
+    expect(t).toContain("Set by your deployment");
+    expect(html).toContain('title="Setting: ENTRA_SYNC_MINUTES"');
+    expect(html).not.toContain(`title="Setting: ${SOURCES.credential}"`);
   });
 });
 

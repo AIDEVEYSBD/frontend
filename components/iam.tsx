@@ -573,6 +573,7 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
             ownerStoreDown={ownerStoreDown}
             unread={noReg}
             notBuiltKinds={unbuiltKinds}
+            groups={["agents", "machines"]}
           />
         </Card>
         {modals}

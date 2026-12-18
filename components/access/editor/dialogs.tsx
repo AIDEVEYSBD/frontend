@@ -185,7 +185,7 @@ export function RevokeDialog({ table, row, onClose, onDone }: { table: EditorTab
 /* ═══════════════════ history ═══════════════════ */
 
 function show(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "empty";
+  if (v === null || v === undefined || v === "") return "\u2014";
   return typeof v === "object" ? JSON.stringify(v) : formatCell(v, "text");
 }
 

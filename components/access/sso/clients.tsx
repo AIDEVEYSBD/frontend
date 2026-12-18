@@ -280,5 +280,5 @@ export function ClientActDialog({ app, client, act, onClose, onDone }: { app: st
 /** One line for a reader without `iam`. */
 export function ReadOnlyLine() {
   const gate = useGate("iam");
-  return gate.off ? <span className="text-[12px] text-dim" data-read-only>You can read these settings; changing them needs the iam permission.</span> : null;
+  return gate.off ? <span className="text-[12px] text-dim" data-read-only>You can read these settings; changing them needs the access admin permission.</span> : null;
 }

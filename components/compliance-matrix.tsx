@@ -167,6 +167,7 @@ function ControlRow({ c, p, byId, isOpen, firstGrouped }: { c: Control; p: Matri
               {s.entries(c).map((e) => (
                 <EntryChip key={e.ref} entry={e} standard={s.short} />
               ))}
+              {s.entries(c).length === 0 && <span className="text-[11px] leading-[18px] text-ghost" aria-label="No entry">—</span>}
             </span>
           </td>
         ))}

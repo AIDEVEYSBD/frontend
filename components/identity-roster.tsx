@@ -20,6 +20,7 @@ import {
   kindLabel,
   lastSeenOf,
   riskLabel,
+  sentence,
   statusOf,
   type Entry,
   type Finding,
@@ -128,6 +129,7 @@ export function IdentityRoster({
   unread = false,
   notBuiltKinds = [],
   search = true,
+  groups = GROUPS.map((g) => g.id),
 }: {
   entries: Entry[];
   findingsOf: Map<string, Finding[]>;
@@ -150,6 +152,8 @@ export function IdentityRoster({
   unread?: boolean;
   /** The kinds the register names in `not_built`: their chip says "not built", never a zero. */
   notBuiltKinds?: string[];
+  /** The groups the Kind filter offers (a page of non-people leaves People out). */
+  groups?: Group[];
 }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "group", dir: 1 });
 
@@ -199,7 +203,7 @@ export function IdentityRoster({
     onFilter({ ...filter, [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] });
   };
 
-  const groupChips: Chip[] = GROUPS.map((g) => ({ value: g.id, label: g.label, count: unread ? undefined : entries.filter((e) => groupOf(e) === g.id && matches(e, "group")).length, active: filter.groups.includes(g.id) }));
+  const groupChips: Chip[] = GROUPS.filter((g) => groups.includes(g.id)).map((g) => ({ value: g.id, label: g.label, count: unread ? undefined : entries.filter((e) => groupOf(e) === g.id && matches(e, "group")).length, active: filter.groups.includes(g.id) }));
   const kindChips: Chip[] = KINDS.map((k) =>
     notBuiltKinds.includes(k)
       ? { value: k, label: kindMeta(k).plural, active: false, note: "not built", off: `${kindMeta(k).plural} are not built on this platform: the register names ${k} as not built, so none is listed.` }
@@ -208,7 +212,7 @@ export function IdentityRoster({
   const statusValues = [...new Set(entries.map((e) => statusOf(e).label))];
   const statusChips: Chip[] = statusValues.map((s) => {
     const tone = STATUS_TONE[s] ?? (s === "disabled" ? "err" : "neutral");
-    return { value: s, label: s, count: unread ? undefined : entries.filter((e) => statusOf(e).label === s && matches(e, "status")).length, active: filter.statuses.includes(s), tone: tone === "err" ? "err" : tone === "warn" ? "warn" : undefined };
+    return { value: s, label: sentence(s), count: unread ? undefined : entries.filter((e) => statusOf(e).label === s && matches(e, "status")).length, active: filter.statuses.includes(s), tone: tone === "err" ? "err" : tone === "warn" ? "warn" : undefined };
   });
   const riskChips: Chip[] = ["read", "write", "risky", "destructive"].map((r) => ({
     value: r,
@@ -222,7 +226,7 @@ export function IdentityRoster({
   const active = [
     ...filter.groups.map((g) => ({ key: `groups:${g}`, label: GROUPS.find((x) => x.id === g)?.label ?? g })),
     ...filter.kinds.map((k) => ({ key: `kinds:${k}`, label: kindMeta(k).plural })),
-    ...filter.statuses.map((s) => ({ key: `statuses:${s}`, label: s })),
+    ...filter.statuses.map((s) => ({ key: `statuses:${s}`, label: sentence(s) })),
     ...filter.risks.map((r) => ({ key: `risks:${r}`, label: riskLabel(r) })),
     ...filter.flags.map((f) => ({ key: `flags:${f}`, label: ROSTER_FLAGS.find((x) => x.value === f)?.label ?? f })),
     ...filter.roles.map((r) => ({ key: `roles:${r}`, label: `role ${r}` })),
@@ -339,10 +343,10 @@ export function IdentityRoster({
                     )}
                   </td>
                   <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={seen ? new Date(seen).toLocaleString() : undefined}>
-                    {seen ? ago(seen, now) : e.type === "person" ? "" : <span className="text-faint">none on record</span>}
+                    {seen ? ago(seen, now) : <span className="text-faint" title={e.type === "person" ? undefined : "No use on record"}>—</span>}
                   </td>
                   <td className="px-3 py-2.5 whitespace-nowrap">
-                    <Status tone={st.tone}>{st.label}</Status>
+                    <Status tone={st.tone}>{sentence(st.label)}</Status>
                   </td>
                   <td className="py-2.5 pr-4 pl-1 text-right text-faint max-lg:hidden" aria-hidden>
                     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block">

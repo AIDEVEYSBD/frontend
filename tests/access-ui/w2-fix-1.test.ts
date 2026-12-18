@@ -204,8 +204,9 @@ describe("W-access-ui-15: the access log on the merged backend (api/observabilit
     expect(html).toContain("Model call");
     expect(html).toContain("Activity page");
     expect(html).toContain("content withheld: needs replay.read");
-    expect(html.match(/confidential/g)).toHaveLength(3);
-    expect(html).toContain("unknown");
+    // The class reads as a label (first letter capital); the value stays as the log holds it.
+    expect(html.match(/Confidential/g)).toHaveLength(3);
+    expect(html).toContain("Unknown");
     expect(dataClassText({ data_class: undefined })).toBe("unknown");
     expect(dataClassText({ data_class: "internal" })).toBe("internal");
     const markup = renderToStaticMarkup(createElement("table", null, createElement(AccessRows, { events: EVENTS, teamUnbuilt: false, onOpen: () => undefined, onPerson: () => undefined })));

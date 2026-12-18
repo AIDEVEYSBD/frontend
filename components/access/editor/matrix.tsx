@@ -128,7 +128,7 @@ export function RoleMatrix({ tables }: { tables: readonly EditorTable[] }) {
           </Button>
         )}
       </div>
-      {!canTick && <p className="text-[11.5px] text-faint">Read only: changing roles needs the iam permission.</p>}
+      {!canTick && <p className="text-[11.5px] text-faint">Read only: changing roles needs the access admin permission.</p>}
       {!m.complete && <p className="text-[11.5px] text-err">Only the first {ALL_ROWS_CAP} rows of a table were read: some ticks may be missing.</p>}
       {problem && <Problem message={problem} />}
       {sent && (

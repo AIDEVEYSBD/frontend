@@ -363,7 +363,7 @@ export function ComplianceView() {
                 </Button>
               </div>
             ) : !server.icl ? (
-              <Nothing>No list is loaded yet.</Nothing>
+              <Nothing>No list is loaded yet. Load the ABB ICL to map the controls to it.</Nothing>
             ) : (
               <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3.5 text-[12px]">
                 <dt className="text-faint">List</dt>

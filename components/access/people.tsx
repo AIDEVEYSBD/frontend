@@ -204,18 +204,24 @@ function Body() {
                 </span>
                 <span className="min-w-0 text-[12.5px] text-fg">{accessCell(r, data?.apps ?? null)}</span>
                 <span className="min-w-0 truncate text-[12.5px] text-dim">{whereCell(r)}</span>
-                <span className="text-[12.5px] text-dim">{r.ends ? day(r.ends) : r.grants.length ? "No end" : ""}</span>
+                <span className="tnum text-[12.5px] text-dim">{r.ends ? day(r.ends) : r.grants.length ? "No end" : DASH}</span>
                 <span className="flex flex-wrap gap-1">
                   {r.user?.state === "disabled" && <Chip tone="err">Account disabled</Chip>}
                   {r.held && <Chip tone="err">Held out</Chip>}
                   {r.waiting > 0 && <Chip tone="warn">{r.waiting === 1 ? "Waiting for approval" : `${r.waiting} waiting for approval`}</Chip>}
                   {r.reviewDue && <Chip tone="warn">Review due</Chip>}
                   {!r.grants.length && !r.held && <Chip>No access</Chip>}
+                  {r.user?.state !== "disabled" && !r.held && !r.waiting && !r.reviewDue && r.grants.length > 0 && <span className="text-[12.5px] text-faint">{DASH}</span>}
                 </span>
               </TableRow>
             ))}
           </Card>
-          {session?.signInCutoff && <p className="m-0 text-[12px] text-faint" data-cutoff="">{session.signInCutoff}</p>}
+          {session?.signInCutoff && (
+            // The cut-off sentence in full on hover; on the page only its lead, as one short line.
+            <p className="m-0 text-[12px] text-faint" data-cutoff="" title={session.signInCutoff}>
+              <span className="cursor-help underline decoration-dotted underline-offset-2">{cutoffLead(session.signInCutoff)}</span>
+            </p>
+          )}
         </div>
       )}
       {open && data && (
@@ -265,16 +271,25 @@ function Body() {
   );
 }
 
+/** What an empty cell shows. */
+const DASH = "\u2014";
+
+/** The cut-off sentence's lead ("People sign in through IAP."): the rest is on hover. */
+function cutoffLead(text: string): string {
+  const cut = text.indexOf(":");
+  return cut > 0 ? `${text.slice(0, cut)}.` : text;
+}
+
 function accessCell(r: AccessRow, apps: App[] | null): string {
-  if (!r.grants.length) return "";
-  // A grant IAP_ROLE_MAP or Google Cloud IAM made says so, from its granted_via alone (its binding is read in the person's modal).
+  if (!r.grants.length) return DASH;
+  // A grant the deployment's role map or Google Cloud IAM made says so, from its granted_via alone (its binding is read in the person's modal).
   const names = [...new Set(r.grants.map((g) => (seedSource(g.ticket) ? `${accessText(g, apps)} (${seedSource(g.ticket)})` : accessText(g, apps))))];
   return names.length > 2 ? `${names.slice(0, 2).join("; ")} and ${names.length - 2} more` : names.join("; ");
 }
 
 function whereCell(r: AccessRow): string {
   const all = [...new Set(r.grants.map(appliesTo))];
-  return all.length > 1 ? `${all[0]} and more` : (all[0] ?? "");
+  return all.length > 1 ? `${all[0]} and more` : (all[0] ?? DASH);
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

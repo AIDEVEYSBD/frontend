@@ -164,7 +164,7 @@ describe("W3-access-ui-31: OpenID Connect clients", () => {
 
   it("W3-access-ui-31: the auditor reads the same screen read-only, with one line; writes answer 403 needs iam", async () => {
     roles = { permissions: ["view", "identity"], appRoles: ["auditor"] };
-    expect(text(renderToStaticMarkup(createElement(ReadOnlyLine)))).toBe("You can read these settings; changing them needs the iam permission.");
+    expect(text(renderToStaticMarkup(createElement(ReadOnlyLine)))).toBe("You can read these settings; changing them needs the access admin permission.");
     vi.stubGlobal("fetch", reply(O.list_auditor));
     const c = ok(await readSsoClients("case-desk")).items[0];
     const html = render(createElement(ClientCard, { c, onEdit: () => {}, onRotate: () => {}, onRetire: () => {} }));

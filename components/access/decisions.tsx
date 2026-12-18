@@ -198,7 +198,7 @@ export function ExplainDialog({ onClose }: { onClose: () => void }) {
         {answer?.state === "error" && <Problem message={answer.message} />}
         {answer?.state === "ok" && (
           <div className="rounded-md border border-line p-3">
-            <Fact k="Decision">{answer.data.allowed === null ? "not given" : answer.data.allowed ? <Tag tone="ok">allowed</Tag> : <Tag tone="err">refused</Tag>}</Fact>
+            <Fact k="Decision">{answer.data.allowed === null ? "Not given" : answer.data.allowed ? <Tag tone="ok">Allowed</Tag> : <Tag tone="err">Refused</Tag>}</Fact>
             <Fact k="Reason">{answer.data.reason ?? "none given"}</Fact>
             <Fact k="Grants">{answer.data.grants.length ? answer.data.grants.join(", ") : "none"}</Fact>
           </div>
@@ -215,6 +215,16 @@ export function ExplainDialog({ onClose }: { onClose: () => void }) {
     </DrillModal>
   );
 }
+
+/** A recorded word as a label: its first letter capital. */
+const cap = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+/** How a decision was asked, in words: `sso` an app's sign-in, `check` an app's own check; any other as recorded. */
+const VIA: Record<string, string> = { sso: "Sign-in", check: "App check" };
+export const viaWords = (via: string): string => VIA[via] ?? cap(via);
+
+/** Where a decision applies: a recorded word ("anywhere") as a label, a scope value as recorded; none recorded reads Anywhere. */
+const scopeWords = (scope: string | null): string => (!scope ? "Anywhere" : /^[a-z]+$/.test(scope) ? cap(scope) : scope);
 
 /** The log's rows: when, who, app, action, where, via (`sso` for an app entry, `check` for an app's check) and outcome. */
 export function DecisionTable({ rows, onOpen }: { rows: Decision[]; onOpen: (d: Decision) => void }) {
@@ -240,13 +250,13 @@ export function DecisionTable({ rows, onOpen }: { rows: Decision[]; onOpen: (d: 
               </RowOpen>
             </td>
             <td className="px-4 py-2 text-fg">{d.principal.label}</td>
-            <td className="px-4 py-2 text-dim">{d.app ?? "—"}</td>
+            <td className="px-4 py-2 text-dim">{d.app ? appName(d.app, null) : "—"}</td>
             <td className="px-4 py-2">
               <Mono className="text-[11.5px]">{d.action}</Mono>
             </td>
-            <td className="px-4 py-2 text-dim">{d.resource ? `${d.resource.kind} ${d.resource.id}` : (d.scope ?? "anywhere")}</td>
-            <td className="px-4 py-2 text-dim">{d.via ?? "—"}</td>
-            <td className="px-4 py-2">{d.allowed ? <Tag tone="ok">allowed</Tag> : <Tag tone="err">refused</Tag>}</td>
+            <td className="px-4 py-2 text-dim">{d.resource ? `${d.resource.kind} ${d.resource.id}` : scopeWords(d.scope)}</td>
+            <td className="px-4 py-2 text-dim">{d.via ? viaWords(d.via) : "—"}</td>
+            <td className="px-4 py-2">{d.allowed ? <Tag tone="ok">Allowed</Tag> : <Tag tone="err">Refused</Tag>}</td>
           </tr>
         ))}
       </tbody>
@@ -259,12 +269,12 @@ export function DecisionDetail({ d }: { d: Decision }) {
   return (
     <div className="p-4">
       <Fact k="When">{d.at ? stamp(d.at) : "unknown"}</Fact>
-      <Fact k="App">{d.app ?? "—"}</Fact>
-      <Fact k="Scope">{d.scope ?? "anywhere"}</Fact>
+      <Fact k="App">{d.app ? appName(d.app, null) : "—"}</Fact>
+      <Fact k="Scope">{scopeWords(d.scope)}</Fact>
       {d.resource && <Fact k="Resource">{`${d.resource.kind} ${d.resource.id}`}</Fact>}
       <Fact k="Reason">{d.reason ?? "the log gives none"}</Fact>
       <Fact k="Grants">{d.grants.length ? d.grants.map((g) => <Mono key={g} className="mr-1 text-[11px]">{g}</Mono>) : "none"}</Fact>
-      <Fact k="Via">{d.via ?? "—"}</Fact>
+      <Fact k="Via">{d.via ? viaWords(d.via) : "—"}</Fact>
       {d.caller && (
         <Fact k="Caller">
           <Mono className="text-[11px]">{d.caller}</Mono>

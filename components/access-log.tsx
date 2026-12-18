@@ -169,7 +169,7 @@ export function AccessRows({ events, teamUnbuilt, onOpen, onPerson }: { events: 
               <Tag>{KIND_LABEL[e.kind] ?? e.kind}</Tag>
             </td>
             <td className={`px-3 py-2.5 whitespace-nowrap ${e.data_class ? "text-fg" : "text-faint"}`} data-class={dataClassText(e)}>
-              {dataClassText(e)}
+              {dataClassText(e).charAt(0).toUpperCase() + dataClassText(e).slice(1)}
             </td>
             {/* The record's id wraps whole, at its hyphens, never cut: it is what the person opened. */}
             <td className="max-w-[360px] min-w-[200px] px-3 py-2.5 break-words max-sm:max-w-none max-sm:min-w-0">
@@ -204,7 +204,9 @@ export function AccessRows({ events, teamUnbuilt, onOpen, onPerson }: { events: 
                     {e.run}
                   </DrillLink>
                 </span>
-              ) : null}
+              ) : (
+                <span className="text-faint">—</span>
+              )}
             </td>
           </tr>
         );

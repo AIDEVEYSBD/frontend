@@ -203,16 +203,16 @@ export const BREAK_GLASS = "break_glass";
 export const isBreakGlassGrant = (ticket: unknown): boolean => ticket === BREAK_GLASS;
 
 /** The one line shown on a Revoke the service would refuse for an env-seed grant. */
-export const ENV_SEED_LINE = "Comes from IAP_ROLE_MAP (env-seed): to end it, change the map or hold the person out.";
+export const ENV_SEED_LINE = "Comes from the deployment's role map: to end it, change the map or hold the person out.";
 
 /** The same for a grant from Google Cloud IAM. */
-export const IAM_SEED_LINE = "Comes from Google Cloud IAM (gcp-iam): to end it, remove the binding in Google Cloud or hold the person out.";
+export const IAM_SEED_LINE = "Comes from Google Cloud IAM: to end it, remove the binding in Google Cloud or hold the person out.";
 
 /** The line for a seeded grant, by its ticket. */
 export const seedLine = (ticket: unknown): string => (ticket === IAM_SEED ? IAM_SEED_LINE : ENV_SEED_LINE);
 
 /** The few words a table shows on a seeded grant in place of Revoke. */
-export const seedShort = (ticket: unknown): string => (ticket === IAM_SEED ? "from Google Cloud IAM" : "from IAP_ROLE_MAP");
+export const seedShort = (ticket: unknown): string => (ticket === IAM_SEED ? "from Google Cloud IAM" : "from the role map");
 
 /* ═══════════════════ who did it ═══════════════════ */
 

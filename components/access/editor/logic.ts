@@ -83,7 +83,7 @@ export function refLabel(v: unknown, display: string | null): string | null {
  */
 export function readOnlyLine(t: EditorTable, holdsIam: boolean | null): string | null {
   if (writable(t)) return null;
-  return holdsIam ? "Read only: the service keeps these rows itself." : "Read only: changing access data needs the iam permission.";
+  return holdsIam ? "Read only: the service keeps these rows itself." : "Read only: changing access data needs the access admin permission.";
 }
 
 /** A `once` column already holding a value: set once, never changed here (the service answers 409 `link_set`). */
@@ -101,9 +101,9 @@ export function sortable(col: { name: string; sortable?: boolean | null }): bool
 }
 export const NOT_SORTABLE = "not sortable";
 
-/** What an empty cell says: a null `retired_at` means not retired; anything else is empty. */
+/** What an empty cell says: a null `retired_at` means not retired; anything else is a dash. */
 export function emptyText(colName: string): string {
-  return colName === "retired_at" ? "not retired" : "empty";
+  return colName === "retired_at" ? "Not retired" : "\u2014";
 }
 
 /** A cell as text on screen; empty for a value the row does not have. */

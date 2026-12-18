@@ -82,8 +82,11 @@ describe("W3-access-ui-O-01: IAM -> Sign-in, read", () => {
     const t = text(html);
     expect(t).toContain("In use Your deployment's own settings.");
     expect(html).toContain('data-locked="client_id"');
-    expect(t).toContain("Set by your deployment (OIDC_CLIENT_ID)");
-    expect(t).toContain("Set by your deployment (OIDC_ISSUER)");
+    // The setting's name is on hover, not printed.
+    expect(t).toContain("Set by your deployment");
+    expect(t).not.toContain("OIDC_CLIENT_ID");
+    expect(html).toContain('title="Setting: OIDC_CLIENT_ID"');
+    expect(html).toContain('title="Setting: OIDC_ISSUER"');
     expect(html).not.toContain('aria-label="Application (client) ID"');
     expect(t).toContain("Save a draft first.");
     for (const label of ["Test sign-in", "Activate"]) expect(button(html, label), label).toMatch(/disabled=""/);
@@ -175,8 +178,9 @@ describe("W3-access-ui-O-01: IAM -> Sign-in, read", () => {
     expect(t).toContain("Client secret Stored; never shown.");
     expect(button(step1, "Save draft")).toContain('aria-disabled="true"');
     // A locked client id is still shown as the deployment sets it.
-    const locked = text(steps({ ...s, locked: (await status("status_none")).locked }));
-    expect(locked).toContain("Set by your deployment (OIDC_CLIENT_ID)");
+    const lockedHtml = steps({ ...s, locked: (await status("status_none")).locked });
+    expect(text(lockedHtml)).toContain("Set by your deployment");
+    expect(lockedHtml).toContain('title="Setting: OIDC_CLIENT_ID"');
     roles = { permissions: ["view", "identity", "iam"], appRoles: ["platform_admin"] };
     const admin = steps(s);
     const adminStep1 = admin.slice(admin.indexOf('data-step="1"'), admin.indexOf('data-step="2"'));
@@ -196,7 +200,8 @@ describe("W3-access-ui-O-01: IAM -> Sign-in, read", () => {
       expect(step1, name).not.toMatch(/<input|<textarea|<select|role="combobox"|type="password"/);
       const t = text(step1);
       expect(t, name).toContain("No app registration is saved in Saros yet.");
-      expect(t, name).toContain(`Application (client) ID ${s.locked.client_id?.value} Set by your deployment (OIDC_CLIENT_ID)`);
+      expect(t, name).toContain(`Application (client) ID ${s.locked.client_id?.value} Set by your deployment`);
+      expect(step1, name).toContain('title="Setting: OIDC_CLIENT_ID"');
       expect(t, name).not.toMatch(/Not set|Directory \(tenant\) ID|Credential/);
       expect(button(step1, "Save draft"), name).toContain('aria-disabled="true"');
     }

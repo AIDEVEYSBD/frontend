@@ -463,7 +463,7 @@ def fixes2(page: Page) -> None:
         opener = page.get_by_title(re.compile(r"^Open the grant of .*admin.* to .*second", re.I)).first
         opener.click()
         modal = page.get_by_role("dialog")
-        expect(modal).to_contain_text("Comes from IAP_ROLE_MAP (env-seed)", timeout=15000)
+        expect(modal).to_contain_text("Comes from the deployment's role map", timeout=15000)
         if modal.get_by_role("button", name="Revoke", exact=True).count():
             raise AssertionError("the grant modal offers Revoke on an env-seed grant")
         page.wait_for_timeout(400)
@@ -497,9 +497,9 @@ def fixes2(page: Page) -> None:
 def auditor(page: Page) -> None:
     def read_only() -> str:
         page.goto(f"{BASE}/iam/data", wait_until="load", timeout=90000)
-        expect(page.get_by_text("Read only: changing access data needs the iam permission.")).to_be_visible(timeout=30000)
+        expect(page.get_by_text("Read only: changing access data needs the access admin permission.")).to_be_visible(timeout=30000)
         open_table(page, "Scope values")
-        expect(page.get_by_text("Read only: changing access data needs the iam permission.")).to_be_visible()
+        expect(page.get_by_text("Read only: changing access data needs the access admin permission.")).to_be_visible()
         for name in ("Add row", "Add column", "Import CSV", "Delete"):
             if page.get_by_role("button", name=name, exact=True).count():
                 raise AssertionError(f"an auditor sees {name}")
@@ -798,13 +798,13 @@ def wave2(page: Page) -> None:
         dlg.get_by_label("Action").fill("triage")
         dlg.get_by_label("Scope").fill("country:DE")
         dlg.get_by_role("button", name="Explain", exact=True).click()
-        expect(dlg.get_by_text("allowed", exact=True)).to_be_visible(timeout=15000)
+        expect(dlg.get_by_text("Allowed", exact=True)).to_be_visible(timeout=15000)
         grants_line = dlg.locator("text=Grants").locator("..").inner_text()
         if not any(g["id"] in grants_line for g in held):
             raise AssertionError(f"the matched grants {[g['id'] for g in held]} are not shown: {grants_line!r}")
         dlg.get_by_label("Action").fill("scan")
         dlg.get_by_role("button", name="Explain", exact=True).click()
-        expect(dlg.get_by_text("refused", exact=True)).to_be_visible(timeout=15000)
+        expect(dlg.get_by_text("Refused", exact=True)).to_be_visible(timeout=15000)
         page.screenshot(path=str(OUT / "v2d-explain.png"))
         return f"asked why user:{auditor[:8]}… may triage on sast at country:DE: allowed, the matched grant shown ({grants_line[:80]!r}); scan there: refused"
 

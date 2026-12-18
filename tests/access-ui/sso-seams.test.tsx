@@ -18,7 +18,8 @@ vi.mock("@/components/drill", () => ({
 }));
 
 import { changeRow, readDecisionPage, readGrant, readRowAnswer, readScopeValue, readTables, readUser, type Grant } from "@/lib/api/access-ui";
-import { DecisionDetail, DecisionTable } from "@/components/access/decisions";
+import { DecisionDetail, DecisionTable, viaWords } from "@/components/access/decisions";
+import { appName } from "@/components/access/people-logic";
 import { Tree } from "@/components/access/editor/tree";
 import { ScopeChips, scopeGroups } from "@/components/access/parts";
 import { nestedLine } from "@/components/access/logic";
@@ -49,16 +50,16 @@ describe("W3-access-ui-43: the decision log shows sign-in decisions", () => {
     const rows = html.match(/<tr[^>]*cursor-pointer[\s\S]*?<\/tr>/g) ?? [];
     expect(rows.length).toBe(4);
     for (const [i, d] of [...sso, ...check].entries()) {
-      expect(text(rows[i])).toContain(d.app as string);
-      expect(text(rows[i])).toContain(` ${d.via} `);
-      expect(text(rows[i])).toContain(d.allowed ? "allowed" : "refused");
+      expect(text(rows[i])).toContain(appName(d.app as string, null));
+      expect(text(rows[i])).toContain(` ${viaWords(d.via as string)} `);
+      expect(text(rows[i])).toContain(d.allowed ? "Allowed" : "Refused");
     }
   });
 
   it("the drill-down names the caller (the app's SSO client), the reason and the request", () => {
     const refused = readDecisionPage(body("decisions_sso")).decisions.find((d) => !d.allowed)!;
     const t = text(render(createElement(DecisionDetail, { d: refused })));
-    expect(t).toContain("Via sso");
+    expect(t).toContain("Via Sign-in");
     expect(t).toContain("Caller machine:sso_client:entry-client");
     expect(t).toContain(`Reason ${refused.reason}`);
     expect(t).toContain("Request GET /api/sso/authorize");

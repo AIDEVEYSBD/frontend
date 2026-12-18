@@ -63,7 +63,8 @@ describe("activityOf", () => {
 
 describe("event words", () => {
   it("says the action and who acted", () => {
-    expect(eventText(GRANTED)).toBe("grant made, by boss@example.com");
+    expect(eventText(GRANTED)).toBe("Grant made, by boss@example.com");
+    expect(eventText({ ...GRANTED, detail: { ...(GRANTED.detail as object), actor: "env-seed" } })).toBe("Grant made, by the role map");
     expect(eventText(ev(9, { kind: "sign_in", detail: {} }))).toBe("Signed in");
     expect(eventKind("disabled")).toEqual({ word: "Held out", tone: "err" });
     expect(eventKind("sign_in").tone).toBe("ok");

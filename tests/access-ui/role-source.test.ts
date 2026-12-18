@@ -78,7 +78,7 @@ describe("the page's lines", () => {
     expect(iamRoleOf(null, "operator")).toBeNull();
     expect(shortRole(`${P}x`)).toBe("x");
     expect(seedSource("gcp-iam")).toBe("Google Cloud IAM");
-    expect(seedSource("env-seed")).toBe("IAP_ROLE_MAP");
+    expect(seedSource("env-seed")).toBe("role map");
     expect(seedSource("RITM1")).toBeNull();
     expect(ageText(null)).toBe("an unknown time");
   });

@@ -212,7 +212,7 @@ function SessionsPage() {
             onToggle={(v) => setStates((cur) => (cur.includes(v as State) ? cur.filter((x) => x !== v) : [...cur, v as State]))}
             items={SESSION_STATES.map((st) => ({
               value: st,
-              label: st,
+              label: st.charAt(0).toUpperCase() + st.slice(1),
               active: states.includes(st),
               count: connected ? all.filter((s) => s.state === st && (!kind || s.kind === kind)).length : undefined,
               tone: STATE_TONE[st] === "ok" ? "ok" : STATE_TONE[st] === "warn" ? "warn" : STATE_TONE[st] === "err" ? "err" : undefined,

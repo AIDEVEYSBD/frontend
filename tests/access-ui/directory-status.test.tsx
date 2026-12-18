@@ -40,7 +40,7 @@ describe("W3-access-ui-36: the Entra sync's status, from the recorded answers", 
     expect(t).toContain("client secret, held in the vault");
     expect(t).toContain("every 60 minutes");
     expect(t).toContain("No round has run yet.");
-    expect(t).toContain("Last success never");
+    expect(t).toContain("Last success Never");
     expect(t).not.toMatch(/entra-graph-secret|delta/i);
     expect(runNowOff(r)).toBeNull();
   });

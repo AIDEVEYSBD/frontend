@@ -167,6 +167,9 @@ export function statusOf(e: Entry): { tone: Tone; label: string } {
   return { tone: STATUS_TONE[e.identity.status] ?? "neutral", label: e.identity.status };
 }
 
+/** A status word as a label: its first letter capital ("awaiting approval" reads "Awaiting approval"); the value stays as stored. */
+export const sentence = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
 /** The address of an identity's page. */
 /** An identity's place: a person on Users and access, anything else on Agents and API keys (each opens in a modal there). */
 export const identityUrl = (key: string): string =>
@@ -283,23 +286,62 @@ const EVENT_TONE = (kind: string): Tone =>
           ? "run"
           : "neutral";
 
-/** One audit event: what happened, who or what it was about, the detail as recorded, and when. */
+/** The part of the console a recorded request touched, in words, by its address's first segment; null when unknown. */
+const AREA: Record<string, string> = {
+  agents: "Apps and agents",
+  applications: "Apps and agents",
+  approvals: "Approvals",
+  assistant: "Assistant",
+  attached: "Apps and agents",
+  auth: "Sign-in",
+  authz: "Identity and access",
+  config: "Settings",
+  evidence: "Evidence",
+  iam: "Identity and access",
+  inbox: "Approvals",
+  knowledge: "Knowledge",
+  mcp: "Tool servers",
+  onboarding: "Apps and agents",
+  policy: "Policy changes",
+  runs: "Runs",
+  ui: "Console",
+  "use-cases": "Apps and agents",
+  vault: "Stored credentials",
+  workloads: "Apps and agents",
+};
+export function areaOf(path: string): string | null {
+  const seg = path.replace(/^\/api\//, "").split(/[/?]/)[0];
+  return AREA[seg] ?? null;
+}
+
+/** An event kind as a label: "action_failed" reads "Action failed". */
+const kindWords = (kind: string): string => sentence(kind.replace(/_/g, " "));
+
+/** One audit event: what happened, who or what it was about, the request it made (in words, with its address), and when. */
 export function EventLine({ event: e, now }: { event: AuthEvent; now: number }) {
   const d = (e.detail && typeof e.detail === "object" ? e.detail : {}) as { actor?: unknown; method?: unknown; path?: unknown; action?: unknown };
   const about = e.kind === "disabled" || e.kind === "enabled";
-  const line =
-    e.kind === "action" || e.kind === "forbidden" || e.kind === "action_failed" || e.kind === "denied"
-      ? `${String(d.actor ?? e.email ?? e.sub ?? "not recorded")} · ${String(d.method ?? "")} ${String(d.path ?? "")}`
-      : about
-        ? `${e.email || e.sub || "not recorded"}${typeof d.actor === "string" && d.actor ? `, by ${d.actor}` : ""}`
-        : e.email || e.sub || "not recorded";
+  const request = e.kind === "action" || e.kind === "forbidden" || e.kind === "action_failed" || e.kind === "denied";
+  const who = request
+    ? String(d.actor ?? e.email ?? e.sub ?? "Not recorded")
+    : about
+      ? `${e.email || e.sub || "Not recorded"}${typeof d.actor === "string" && d.actor ? `, by ${d.actor}` : ""}`
+      : e.email || e.sub || "Not recorded";
+  const path = request && typeof d.path === "string" ? d.path : "";
+  const call = request ? `${typeof d.method === "string" ? d.method : ""} ${path}`.trim() : "";
+  const area = path ? areaOf(path) : null;
+  const line = call ? `${who} · ${call}` : who;
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-4 py-2 last:border-0">
       <span className="w-[120px] shrink-0">
-        <Status tone={EVENT_TONE(e.kind)}>{e.kind.replace(/_/g, " ")}</Status>
+        <Status tone={EVENT_TONE(e.kind)}>{kindWords(e.kind)}</Status>
       </span>
       {/* The line names who did what; the raw detail stays in the title, never printed as JSON on the row. */}
-      <span className="min-w-0 grow basis-[220px] truncate text-[12px] text-fg" title={e.detail && typeof e.detail === "object" ? `${line}\n${JSON.stringify(e.detail)}` : line}>{line}</span>
+      <span className="flex min-w-0 grow basis-[220px] items-baseline gap-x-3 text-[12px]" title={e.detail && typeof e.detail === "object" ? `${line}\n${JSON.stringify(e.detail)}` : line}>
+        <span className="w-[230px] max-w-[45%] shrink-0 truncate text-fg">{who}</span>
+        {area && <span className="shrink-0 text-dim">{area}</span>}
+        {call && <Mono className="min-w-0 truncate text-[10.5px] text-faint">{call}</Mono>}
+      </span>
       <span className="tnum ml-auto shrink-0 text-[11px] text-faint" title={stamp(e.at) || e.at}>
         {ago(e.at, now)}
       </span>
@@ -331,7 +373,7 @@ export function FoldSection({ id, title, caption, meta, children, folded = false
           </span>
           {!folded && <span className="max-w-[110ch] text-[11px] leading-[1.55] text-faint">{caption}</span>}
         </span>
-        <span className="shrink-0 pt-0.5 text-[10.5px] text-faint">{folded ? "show" : "hide"}</span>
+        <span className="shrink-0 pt-0.5 text-[10.5px] text-faint">{folded ? "Show" : "Hide"}</span>
       </button>
       <div id={`${id}-body`} hidden={folded}>
         {children}
@@ -360,14 +402,19 @@ export function Card({ id, title, meta, action, children }: { id?: string; title
 }
 
 export function OwnerChip({ owner }: { owner: Owner }) {
+  // An owner recorded as "Name <address>" shows the name; the address is on hover.
+  const named = /^(.+?)\s*<([^>]+)>$/.exec(owner.owner.trim());
+  const shown = named ? named[1] : owner.owner;
   return (
     <span className="flex items-center gap-2">
-      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[9px] font-semibold text-on-ink">{initialsOf(owner.owner)}</span>
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[9px] font-semibold text-on-ink">{initialsOf(shown)}</span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[12px] text-fg">{owner.owner}</span>
-        <span className="max-w-[220px] truncate text-[10.5px] text-faint" title={owner.purpose ?? undefined}>
-          {owner.purpose || (owner.review_due_at ? `review ${owner.review_due_at.slice(0, 10)}` : "no purpose recorded")}
-        </span>
+        <span className="truncate text-[12px] text-fg" title={named ? owner.owner : undefined}>{shown}</span>
+        {(owner.purpose || owner.review_due_at) && (
+          <span className="max-w-[220px] truncate text-[10.5px] text-faint" title={owner.purpose ?? undefined}>
+            {owner.purpose || `Review ${owner.review_due_at!.slice(0, 10)}`}
+          </span>
+        )}
       </span>
     </span>
   );
@@ -451,7 +498,7 @@ export function FindingLine({ finding: f, busy, onRun, showIdentity = false, onO
   return (
     <div className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-2.5 last:border-0">
       <span className="w-[62px] shrink-0 pt-0.5">
-        <Status tone={f.severity === "err" ? "err" : f.severity === "warn" ? "warn" : "neutral"}>{f.severity === "err" ? "fix" : f.severity === "warn" ? "review" : "note"}</Status>
+        <Status tone={f.severity === "err" ? "err" : f.severity === "warn" ? "warn" : "neutral"}>{f.severity === "err" ? "Fix" : f.severity === "warn" ? "Review" : "Note"}</Status>
       </span>
       {onOpen ? (
         <button type="button" onClick={onOpen} className="focusable flex min-w-0 grow basis-[260px] cursor-pointer flex-col gap-0.5 rounded-sm text-left">

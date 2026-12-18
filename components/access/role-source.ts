@@ -14,7 +14,7 @@ export const IAM_GRANTS_LINE = "Roles given in Google Cloud IAM become Saros gra
 
 /** Where a seeded grant comes from, in a word or two; null for a grant made in Saros. */
 export function seedSource(ticket: unknown): string | null {
-  return ticket === IAM_SEED ? "Google Cloud IAM" : ticket === ENV_SEED ? "IAP_ROLE_MAP" : null;
+  return ticket === IAM_SEED ? "Google Cloud IAM" : ticket === ENV_SEED ? "role map" : null;
 }
 
 /** An age in seconds, in words: "40 seconds", "3 minutes". */

@@ -120,7 +120,7 @@ export function SessionGlyph({ session: s, size = "size-6 text-[10px]" }: { sess
 }
 
 export function SessionState({ state }: { state: string }) {
-  return <Status tone={STATE_TONE[state as SessionState] ?? "neutral"}>{state}</Status>;
+  return <Status tone={STATE_TONE[state as SessionState] ?? "neutral"}>{state ? state.charAt(0).toUpperCase() + state.slice(1) : state}</Status>;
 }
 
 /** The names a confirm dialog lists: who, what kind, and what each is connected to. */

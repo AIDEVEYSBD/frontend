@@ -43,7 +43,7 @@ const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.c
 
 /** Every deployed agent's standing. A plain click on an agent opens its attestations over the page (`onOpen`). */
 export function StandingsTable({ rows, selected, onOpen }: { rows: Standing[]; selected?: string | null; onOpen?: (agent: string) => void }) {
-  if (!rows.length) return <p className="text-[12px] text-faint">No agent is deployed.</p>;
+  if (!rows.length) return <p className="text-[12px] text-faint">No agent is deployed. Choose any saved agent below to attest it.</p>;
   return (
     // Below 640px each agent is a card of "label: value" lines (app/globals.css af-stack); wider, the agent column stays in view while the rest scrolls.
     <div className="af-list af-list-tall af-stack af-sticky-first overflow-x-auto rounded-md border border-line">
@@ -331,13 +331,13 @@ function AttestationsPage() {
         </Banner>
       )}
       <>
-      {quietDown && <Figures items={["deployed agents", "overdue", "never attested"].map((k) => ({ k, v: <span className="flex h-[15px] items-center text-[12px] font-normal text-faint">Not read</span> }))} />}
+      {quietDown && <Figures items={["Deployed agents", "Overdue", "Never attested"].map((k) => ({ k, v: <span className="flex h-[15px] items-center text-[12px] font-normal text-faint">Not read</span> }))} />}
       {standings && (
         <Figures
           items={[
-            { k: "deployed agents", v: standings.count },
-            { k: "overdue", v: standings.overdue },
-            { k: "never attested", v: never },
+            { k: "Deployed agents", v: standings.count },
+            { k: "Overdue", v: standings.overdue },
+            { k: "Never attested", v: never },
           ]}
         />
       )}
@@ -357,14 +357,16 @@ function AttestationsPage() {
           <p className="text-[12px] text-faint">Reading…</p>
         )}
       </Section>
-      <div className="w-full max-w-sm">
-        <Field label="An agent" hint="any saved agent, deployed or not">
-          <Pick value={agent} onChange={setPicked} disabled={agentsRead?.state === "unavailable"} options={[{ value: "", label: "Pick one" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
-        </Field>
-        <AgentsNote read={agentsRead} />
-      </div>
+      <Section title="Any agent" hue="approvals" meta="any saved agent, deployed or not">
+        <div className="w-full max-w-sm">
+          <Field label="Agent">
+            <Pick value={agent} onChange={setPicked} disabled={agentsRead?.state === "unavailable"} options={[{ value: "", label: "Choose an agent" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
+          </Field>
+          <AgentsNote read={agentsRead} />
+        </div>
+      </Section>
       {agent && (
-        <DrillModal key={agent} title={agent} subtitle={standing ? [standingState(standing).label, standing.deployed ? `production runs version ${standing.deployed.version ?? "?"}` : ""].filter(Boolean).join(" · ") : "Owner attestations"} size="lg" onClose={closeAgent}>
+        <DrillModal key={agent} title={agents.find((a) => a.id === agent)?.name ?? agent} subtitle={standing ? [standingState(standing).label, standing.deployed ? `production runs version ${standing.deployed.version ?? "?"}` : ""].filter(Boolean).join(" · ") : "Owner attestations"} size="lg" onClose={closeAgent}>
           <AgentAttestations agent={agent} onChanged={load} />
         </DrillModal>
       )}
