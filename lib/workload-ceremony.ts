@@ -5,7 +5,7 @@
  */
 import { sentenceOf, type Read } from "./api/access-ui";
 import type { RegisterRow } from "./api/onboarding";
-import type { Attestation, Conditions, Lifecycle, Person, Retired, Standing } from "./api/workload-ceremony";
+import type { Attestation, Conditions, Lifecycle, Person, Retired, Standing, Version } from "./api/workload-ceremony";
 import type { FleetAction, FleetResult, FleetState } from "./api/l5";
 
 /** A read as a section draws it: reading, failed (with the service's sentence), or its data. Never "none" for a failed read. */
@@ -217,4 +217,96 @@ export function spineOf(l: Lifecycle, name: (id: string) => string = (id) => id)
       ? { key: "retired", label: "Retired", state: "done", when: r.at, line: `${HOW[r.how] ?? "Retired"}${r.by ? ` by ${r.by}` : ""}: ${r.reason || "no reason recorded"}.${r.replacement ? ` Replaced by ${name(r.replacement)}.` : ""}` }
       : { key: "retired", label: "Retired", state: "open", when: null, line: "Live." },
   ];
+}
+
+/* ═══════════════════ the diff between two approved versions ═══════════════════ */
+
+/** One field that differs: its path in the policy (`limits.runs_per_hour`), the value in each version, and for a list the items added and removed. */
+export interface DiffRow {
+  path: string;
+  change: "added" | "removed" | "changed";
+  before: string;
+  after: string;
+  added?: string[];
+  removed?: string[];
+}
+
+/**
+ * Two versions' policies compared. A version approved before the register kept policies has none: it cannot be compared,
+ * which is never "no change".
+ */
+export type PolicyDiff = { kind: "not_comparable"; versions: number[] } | { kind: "same" } | { kind: "diff"; rows: DiffRow[] };
+
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/** JSON with every object's keys in order, so two equal policies stored in another key order read as equal. */
+export function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (isObj(v))
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`)
+      .join(",")}}`;
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+const shown = (v: unknown): string => (typeof v === "string" ? v : canonical(v));
+const flat = (v: unknown): boolean => v === null || ["string", "number", "boolean"].includes(typeof v);
+
+function walk(path: string, x: unknown, y: unknown, out: DiffRow[]): void {
+  if (isObj(x) && isObj(y)) {
+    for (const k of [...new Set([...Object.keys(x), ...Object.keys(y)])].sort()) {
+      const p = path ? `${path}.${k}` : k;
+      if (!(k in y)) out.push({ path: p, change: "removed", before: shown(x[k]), after: "" });
+      else if (!(k in x)) out.push({ path: p, change: "added", before: "", after: shown(y[k]) });
+      else walk(p, x[k], y[k], out);
+    }
+    return;
+  }
+  if (canonical(x) === canonical(y)) return;
+  const row: DiffRow = { path: path || "(the whole policy)", change: "changed", before: shown(x), after: shown(y) };
+  if (Array.isArray(x) && Array.isArray(y) && x.every(flat) && y.every(flat)) {
+    const was = new Set(x.map(shown));
+    const now = new Set(y.map(shown));
+    row.added = [...now].filter((v) => !was.has(v));
+    row.removed = [...was].filter((v) => !now.has(v));
+  }
+  out.push(row);
+}
+
+/** Field by field, from `from` to `to`. */
+export function policyDiff(from: Version, to: Version): PolicyDiff {
+  const missing = [from, to].filter((v) => v.policy === null).map((v) => v.number);
+  if (missing.length) return { kind: "not_comparable", versions: [...new Set(missing)] };
+  const rows: DiffRow[] = [];
+  walk("", from.policy, to.policy, rows);
+  return rows.length ? { kind: "diff", rows } : { kind: "same" };
+}
+
+/** Why a version without a kept policy cannot be compared. */
+export const NOT_KEPT = "Approved before the register kept policies, so it can't be compared.";
+
+/** The versions as a pick offers them, newest first; one without a policy is said, and cannot be picked. */
+export function versionChoices(versions: readonly Version[]): { key: string; title: string; sub: string; off?: string }[] {
+  return versions.map((v) => ({
+    key: String(v.number),
+    title: `Version ${v.number}`,
+    sub: [whenText(v.approvedAt), personText(v.approvedBy)].filter(Boolean).join(" · "),
+    ...(v.policy === null ? { off: NOT_KEPT } : {}),
+  }));
+}
+
+/** The pair offered first: the two newest versions that kept a policy (older first), or what there is. */
+export function firstPair(versions: readonly Version[]): { from: string; to: string } {
+  const kept = versions.filter((v) => v.policy !== null);
+  return { from: kept[1] ? String(kept[1].number) : "", to: kept[0] ? String(kept[0].number) : "" };
+}
+
+/** What the diff section says above the pick, from a successful read. */
+export function versionsLine(versions: readonly Version[]): string {
+  if (!versions.length) return "No version approved yet, so there is nothing to compare.";
+  const kept = versions.filter((v) => v.policy !== null).length;
+  if (versions.length === 1) return "One approved version: nothing to compare it with yet.";
+  if (kept < 2) return `${plural(versions.length, "approved version")}, but fewer than two kept their policy, so they can't be compared.`;
+  return `${plural(versions.length, "approved version")}.`;
 }

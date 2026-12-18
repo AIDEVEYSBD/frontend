@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerOf } from "@/lib/api/onboarding";
-import { attestWorkload, lifecycleOf, readAttestations, readLifecycle, retireBody, retiredOf, retireWorkload, standingOf } from "@/lib/api/workload-ceremony";
+import { attestWorkload, lifecycleOf, readAttestations, readLifecycle, readVersions, versionOf, retireBody, retiredOf, retireWorkload, standingOf } from "@/lib/api/workload-ceremony";
 import { fleet, fleetStateOf, getFleet } from "@/lib/api/l5";
-import { HOLD_WHAT, attestationLine, conditionsLine, spineOf, fleetOutcome, standingLine, statementProblem, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
+import { HOLD_WHAT, attestationLine, conditionsLine, firstPair, policyDiff, spineOf, versionChoices, versionsLine, fleetOutcome, standingLine, statementProblem, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
 
 /** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
 const JSON_TYPE = { "content-type": "application/json" };
@@ -202,5 +202,54 @@ describe("the lifecycle spine (item 4)", () => {
     expect(viewOf(await readLifecycle("x"))).toEqual({ kind: "failed", text: "there is no workload 'x' on the register" });
     answer(200, { workload: { id: "x" }, approvals: [], attestations: [], attestation: {} });
     expect(viewOf(await readLifecycle("x")).kind).toBe("failed");
+  });
+});
+
+describe("the diff between two approved versions (item 5)", () => {
+  const V = (number: number, policy: Record<string, unknown> | null) => versionOf({ number, digest: `sha256:${number}`, approved_at: "2026-12-01T10:00:00Z", approved_by: { name: "Lead" }, basis: "person", policy, build: null });
+  const V3 = V(3, { grants: ["git.read", "jira.write"], gate_at: "high", limits: { runs_per_hour: 20 }, model: "gemini-2.5-pro" });
+  const V2 = V(2, { model: "gemini-2.5-flash", gate_at: "high", grants: ["git.read", "git.write"], limits: { runs_per_hour: 10 }, injection: "block" });
+  const V1 = V(1, null);
+
+  it("reads the versions with their policies", async () => {
+    const seen = answer(200, { versions: [{ number: 2, digest: "sha256:2", policy: { a: 1 } }, { number: 1, digest: "sha256:1", policy: null }] });
+    const view = viewOf(await readVersions("att-1"));
+    expect(seen[0]).toMatchObject({ url: "/api/workloads/register/att-1/versions", method: "GET" });
+    expect(view.kind === "ok" && view.data.map((v) => [v.number, v.policy])).toEqual([[2, { a: 1 }], [1, null]]);
+  });
+
+  it("compares field by field, lists added and removed items, and ignores key order", () => {
+    const d = policyDiff(V2, V3);
+    expect(d.kind).toBe("diff");
+    if (d.kind !== "diff") return;
+    expect(d.rows).toEqual([
+      { path: "grants", change: "changed", before: '["git.read","git.write"]', after: '["git.read","jira.write"]', added: ["jira.write"], removed: ["git.write"] },
+      { path: "injection", change: "removed", before: "block", after: "" },
+      { path: "limits.runs_per_hour", change: "changed", before: "10", after: "20" },
+      { path: "model", change: "changed", before: "gemini-2.5-flash", after: "gemini-2.5-pro" },
+    ]);
+    expect(policyDiff(V(4, { b: { y: 1, x: [1, 2] }, a: 1 }), V(5, { a: 1, b: { x: [1, 2], y: 1 } }))).toEqual({ kind: "same" });
+  });
+
+  it("a version approved before the register kept policies can't be compared, never 'no change'", () => {
+    expect(policyDiff(V1, V3)).toEqual({ kind: "not_comparable", versions: [1] });
+    expect(policyDiff(V1, V(0, null))).toEqual({ kind: "not_comparable", versions: [1, 0] });
+    expect(versionChoices([V3, V1])).toEqual([
+      { key: "3", title: "Version 3", sub: "2026-12-01 10:00 UTC · Lead" },
+      { key: "1", title: "Version 1", sub: "2026-12-01 10:00 UTC · Lead", off: "Approved before the register kept policies, so it can't be compared." },
+    ]);
+    expect(firstPair([V3, V2, V1])).toEqual({ from: "2", to: "3" });
+    expect(firstPair([V3, V1])).toEqual({ from: "", to: "3" });
+  });
+
+  it("says what there is to compare from a successful read, and a failed read as an error", async () => {
+    expect(versionsLine([])).toBe("No version approved yet, so there is nothing to compare.");
+    expect(versionsLine([V3])).toBe("One approved version: nothing to compare it with yet.");
+    expect(versionsLine([V3, V1])).toBe("2 approved versions, but fewer than two kept their policy, so they can't be compared.");
+    expect(versionsLine([V3, V2, V1])).toBe("3 approved versions.");
+    answer(403, { error: "you may not see the workload 'att-1'" });
+    expect(viewOf(await readVersions("att-1"))).toEqual({ kind: "failed", text: "you may not see the workload 'att-1'" });
+    answer(200, { nothing: [] });
+    expect(viewOf(await readVersions("att-1")).kind).toBe("failed");
   });
 });

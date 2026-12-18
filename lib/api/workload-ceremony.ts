@@ -244,3 +244,7 @@ export function lifecycleOf(b: unknown): Lifecycle {
 
 /** `GET /api/workloads/register/{id}/lifecycle`: every ceremony of one workload. */
 export const readLifecycle = (id: string): Promise<Read<Lifecycle>> => readDoor("/api/workloads/register/{id}/lifecycle", `${base(id)}/lifecycle`, lifecycleOf);
+
+/** `GET /api/workloads/register/{id}/versions`: every approved version, newest first, each with its full policy. */
+export const readVersions = (id: string): Promise<Read<Version[]>> =>
+  readDoor("/api/workloads/register/{id}/versions", `${base(id)}/versions`, (b) => rows(b, "versions").map(versionOf));
