@@ -23,9 +23,9 @@ import { useSession } from "@/lib/use-session";
  * Approve while it waits, Pause, Drain and Kill (hold.tsx), Block and Retire. The fleet's table is not drawn here.
  */
 
-/** The agent's screening mode as its row states it; the legacy `screening_off` reads as monitor; null: not stated. */
+/** The agent's screening mode as its row states it (the service resolves it, guard/modes.py `mode_of`); null: not stated. */
 export function modeOfRow(a: AttachedRow): ScreeningMode | null {
-  return modeOf((a as AttachedRow & { screening_mode?: unknown }).screening_mode) ?? (a.screening_off ? "monitor" : null);
+  return modeOf((a as AttachedRow & { screening_mode?: unknown }).screening_mode);
 }
 
 const READ_LINE: Record<ScreeningMode, string> = {
@@ -42,6 +42,8 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
   const flagged =
     mode === "monitor" ? (
       "Every detector, in monitor mode"
+    ) : !mode && a.screening_off ? (
+      "None: no screener is asked"
     ) : controlsError ? (
       <Failure inline what="The detectors could not be read" message={controlsError} />
     ) : !controls ? (
@@ -57,7 +59,16 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
   return [
     ["Gate", gateLine(a.gate_at)],
     ["Tools granted", a.grants.length ? <Mono className="text-[12px]">{a.grants.join(", ")}</Mono> : "None"],
-    ["Screening", mode ? `${MODE_LABEL[mode]}: ${READ_LINE[mode]}` : "Enforce (this service states no mode)"],
+    [
+      "Screening",
+      mode ? (
+        `${MODE_LABEL[mode]}: ${READ_LINE[mode]}`
+      ) : a.screening_off ? (
+        <span className="text-err">screening_off is set: this service asks no screener for this agent</span>
+      ) : (
+        "Enforce (this service states no mode)"
+      ),
+    ],
     ["Flags instead of blocking", flagged],
     ["Default model", modelWords(a.model ?? "", null)],
     ["Models it may name", (a.models ?? []).length ? (a.models ?? []).join(", ") : "Any offered"],
@@ -69,7 +80,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
 export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name: string; retired: boolean; onChanged: () => void }) {
   const { session } = useSession();
   const gate = useGate("configure");
-  const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean }>({ row: null, error: "", read: false });
+  const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean; store: string }>({ row: null, error: "", read: false, store: "" });
   const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState<"block" | "retire" | null>(null);
@@ -79,8 +90,8 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   const load = useCallback(
     () =>
       listAttached().then(
-        (d) => setAgent({ row: ((d.agents as AttachedRow[]).find((a) => a.id === id) ?? null), error: "", read: true }),
-        (e: Error) => setAgent({ row: null, error: e.message, read: true }),
+        (d) => setAgent({ row: (d.agents as AttachedRow[]).find((a) => a.id === id) ?? null, error: "", read: true, store: d.store }),
+        (e: Error) => setAgent({ row: null, error: e.message, read: true, store: "" }),
       ),
     [id],
   );
@@ -105,6 +116,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   const rows = useMemo(() => (a ? policyRows(a, controls.list, controls.error) : []), [a, controls]);
   if (!agent.read) return <p className="m-0 text-[12.5px] text-faint">Reading its policy…</p>;
   if (agent.error) return <Failure what="Its policy could not be read" message={agent.error} />;
+  if (!a && agent.store === "db unreachable") return <p className="m-0 text-[12.5px] text-err">Its policy could not be read: the attached-agents database is unreachable.</p>;
   if (!a) return <p className="m-0 text-[12.5px] text-err">The attached-agents register has no agent {id}, so its policy cannot be shown.</p>;
 
   const awaiting = a.approval?.state !== "approved";

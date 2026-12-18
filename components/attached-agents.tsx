@@ -113,7 +113,9 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
   limitText: LimitText;
   onLimitText: (t: LimitText) => void;
 }) {
-  const offered = catalogue ? modelOptions(catalogue, [draft.model, ...draft.models, ...draft.fallbacks]) : [];
+  const stored = [draft.model, ...draft.models, ...draft.fallbacks];
+  // Unread, the agent's own choices stay shown as they are, never as "none" or the deployment's default.
+  const offered = catalogue ? modelOptions(catalogue, stored) : [...new Set(stored.filter(Boolean))].map((m) => ({ value: m, label: m }));
   // With an allow-list, the default and the fallbacks come from it (the service refuses any other).
   const allowed = draft.models.length ? offered.filter((o) => draft.models.includes(o.value)) : offered;
   const off = !catalogue;
@@ -176,6 +178,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
             )}
           </span>
           {restrict && !draft.models.length && <span className="text-[11px] text-warn">Pick at least one, or choose Any offered.</span>}
+          {why && <span className="text-[11px] text-dim">{why}</span>}
         </div>
         <div className="flex flex-col gap-1.5 md:col-span-2">
           <span className={fieldLabel}>If a model fails, try in order</span>
@@ -203,6 +206,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
               ))}
             </ol>
           )}
+          {why && <span className="text-[11px] text-dim">{why}</span>}
           {catalogue && fallbackChoices.length > 0 && (
             <span className="block w-full max-w-[320px]">
               <Pick value="" onChange={(v) => v && onChange((d) => ({ ...d, fallbacks: [...d.fallbacks, v] }))} options={[{ value: "", label: "Add a model or tier…" }, ...fallbackChoices]} aria-label="Add a fallback" />

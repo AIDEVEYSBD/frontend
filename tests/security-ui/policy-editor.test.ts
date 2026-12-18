@@ -3,7 +3,7 @@ import { createElement } from "react";
 import type { ScreeningControl, ScreeningControls } from "@/lib/api/connections";
 import { INJECTION_ALIAS, detectorState, detectorsOf, effectiveFlags, flaggedSummary, policyFor, setDetector } from "@/lib/screening-detectors";
 import { limitProblem, limitWords, modelOptions, routingProblem } from "@/lib/agent-policy-view";
-import { DetectorList, DetectorRow, MODE_LINE, ScreeningProfile } from "@/components/screening-profile";
+import { DetectorList, DetectorRow, MODE_LINE, ScreeningProfile, proposeScreening } from "@/components/screening-profile";
 import { policyRows } from "@/components/apps/agent-policy";
 import type { AttachedRow } from "@/lib/attached";
 import { html, textOf } from "./harness";
@@ -159,10 +159,39 @@ describe("the screening section", () => {
     expect(MODE_LINE.monitor).toBe("Every detection is recorded and flagged; child safety still blocks.");
   });
 
-  it("child safety is one line and the injection filter dropdown is gone", () => {
+  it("child safety is one detector over its five places, said in one line", () => {
+    const locked = detectorsOf(CONTROLS.filter((c) => !c.softenable));
+    expect(locked).toHaveLength(1);
+    expect(locked[0]).toMatchObject({ hit: "modelarmor.csam", label: "Child safety (Model Armor)" });
+    expect(locked[0].places).toHaveLength(5);
     const text = textOf(html(createElement(ScreeningProfile, { agent: agent(), awaiting: false, onSaved: () => {} })));
     expect(text.match(/always blocks/g)).toHaveLength(1);
-    expect(text).not.toMatch(/Injection filter|always block\b/);
+    expect(text).not.toMatch(/always block\b/);
+  });
+
+  it("the editor has no Injection filter dropdown, and its own save never sends injection", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const src = readFileSync(join(__dirname, "..", "..", "components/attached-agents.tsx"), "utf8");
+    expect(src).not.toContain("Injection filter");
+    const editor = src.slice(src.indexOf("export function AgentPolicyEditor"), src.indexOf("function ago("));
+    // Before approval: the patch names its fields, injection not among them; after: the split is given the agent's own injection.
+    expect(editor).toMatch(/setAttachedPolicy\(\{ id: agent\.id, grants, gate_at, model, models, fallbacks, limits/);
+    expect(editor).not.toMatch(/injection: draft|draft\.injection/);
+    expect(editor).toContain("injection: agent.injection");
+  });
+
+  it("an approved agent's screening and its injection alias go in one reviewed proposal; the mode in its own", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const propose = async (body: { proposed: Record<string, unknown> }) => {
+      asked.push(body.proposed);
+      return { id: `chg-${asked.length}`, diff: { changes: [{ field: "screening_mode" }] }, proposed: body.proposed } as never;
+    };
+    const base = { target: { kind: "attached" as const, id: "pentest" }, effective_at: null, reason: "SAST work" };
+    const changes = { ...policyFor(PRESET, { screening: {}, injection: "flag" }), screening_mode: "monitor" as const };
+    await proposeScreening(base, changes, propose as never, () => {});
+    expect(asked[0]).toEqual({ screening: Object.fromEntries(PRESET.map((c) => [c, "flag"])), injection: "block" });
+    expect(asked[1]).toEqual({ screening_mode: "monitor" });
   });
 });
 
