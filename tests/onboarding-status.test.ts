@@ -112,7 +112,7 @@ describe("Request changes follows the inbox's answer for the item (W-onboarding-
       [{ kind: "workload", id: "app-1" }],
     );
     const out = screen(view, { readings: asked });
-    expect(out).toContain("changes asked");
+    expect(out).toContain("Changes asked");
     expect(out).toContain("Second asked for changes at 2026-12-10 12:30 UTC");
     expect(utc("2026-12-10T12:30:45Z")).toBe("2026-12-10 12:30 UTC");
   });

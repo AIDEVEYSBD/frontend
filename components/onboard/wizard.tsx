@@ -91,7 +91,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
       primary={{ label: at === STEPS.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}
     >
       {at === 1 && <NameStep d={d} set={set} me={session?.name || session?.email || ""} />}
-      {at === 2 && <AddressStep d={d} set={set} />}
+      {at === 2 && <AddressStep d={d} set={set} shown={problems} />}
       {at === 3 && <ActionsStep d={d} set={set} />}
       {at === 4 && <AccessStep d={d} set={set} />}
       {at === 5 && (
@@ -167,9 +167,9 @@ function NameStep({ d, set, me }: StepProps & { me: string }) {
   );
 }
 
-function AddressStep({ d, set }: StepProps) {
+function AddressStep({ d, set, shown }: StepProps & { /** What the wizard's own problem box already says: not said twice. */ shown: string[] }) {
   // Said as soon as something is typed, before anything is sent.
-  const said = d.redirects.trim() || d.logouts.trim() || d.backchannel.trim() || d.home.trim() ? addressProblems(d) : [];
+  const said = (d.redirects.trim() || d.logouts.trim() || d.backchannel.trim() || d.home.trim() ? addressProblems(d) : []).filter((p) => !shown.includes(p));
   return (
     <>
       <Part label="Where people come back after signing in" hint="One address per line, exactly as the app sends it. https (plain http only for localhost).">

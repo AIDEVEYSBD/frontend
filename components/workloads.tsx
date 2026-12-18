@@ -196,7 +196,7 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
           Workloads
         </Link>
         <PageHeader
-          title={profile.name}
+          title={unknown ? "Workload not found" : profile.name}
           action={
             !unknown && (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -211,7 +211,7 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
             )
           }
         >
-          {profile.line ? `${profile.line}.` : unknown ? "This console does not know a workload by this name." : unread ? "The workloads could not be read." : "A workload the control plane lists."}
+          {profile.line ? `${profile.line}.` : unknown ? "The link names a workload this deployment does not list." : unread ? "The workloads could not be read." : "A workload this deployment lists."}
         </PageHeader>
       </div>
 

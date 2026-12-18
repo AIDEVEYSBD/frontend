@@ -9,13 +9,13 @@ import { OnboardWizard } from "../onboard/wizard";
 import { onboardOf } from "../onboarding/register";
 import { RegisterUseCases } from "../onboarding/register";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
-import { gatewayLine, notBuiltLine } from "./list-lines";
+import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
 import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
-import { StatTiles } from "../kit/meta";
+import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
 import { useAppRows } from "./use-rows";
 import { landingOf } from "@/lib/agent-link";
 
@@ -50,10 +50,11 @@ function Body() {
   const router = useRouter();
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
-  const { rows, error, partial, notBuilt, held, heldError, unread, reload } = useAppRows();
+  const { rows, error, partial, held, heldError, unread, reload } = useAppRows();
   const { can, loaded, failure } = useSession();
   const machine = useMachineOrigin();
-  const nb = notBuiltLine(notBuilt);
+  // The gateway's address is for the people who wire an app to it (its record and the onboarding guide say it); the
+  // list says only when it could not be read or apps outside cannot reach it (the setting's words on hover).
   const gw = gatewayLine(machine, failure);
   const [q, setQ] = useState("");
   const [done, setDone] = useState("");
@@ -137,7 +138,16 @@ function Body() {
         <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
         {error && <p className="px-4 py-3 text-[12.5px] text-err">Registrations, approvals and keys could not be read ({error}); below is what the other parts hold.</p>}
         {!rows && !error && <p className="px-4 py-3 text-[12.5px] text-faint">Reading what is onboarded…</p>}
-        {rows && !shown.length && note?.tone !== "err" && <p className="px-4 py-3 text-[12.5px] text-faint">{rows.length ? "Nothing matches." : "Nothing is onboarded yet. Onboard starts here."}</p>}
+        {rows && !shown.length && note?.tone !== "err" && (
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-[12.5px] text-dim">
+            <span className="grow">{rows.length ? "Nothing matches the filter or search." : "Nothing is onboarded yet."}</span>
+            {!rows.length && may && (
+              <Button variant="secondary" h={28} onClick={() => setWizard({ open: true })}>
+                Onboard
+              </Button>
+            )}
+          </div>
+        )}
         {shown.map((r) => (
           <TableRow key={r.id} template={T} onClick={() => go({ open: r.id, rec: null })} title={`Open ${r.name}`}>
             <span className="flex min-w-0 flex-col">
@@ -145,18 +155,20 @@ function Body() {
               {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
             </span>
             <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
-            <span className="flex flex-wrap gap-1">{statusChips(r, held)}</span>
+            <span className="flex flex-wrap gap-1">{statusOf(r, held)}</span>
             <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
-            <span className="text-[12.5px] text-dim">{lastThirty(r)}</span>
+            <span className="text-[12.5px] text-dim tabular-nums" title={lastThirtyTitle(r)}>
+              {lastThirty(r)}
+            </span>
           </TableRow>
         ))}
       </Card>
-      {nb && (
-        <p className="m-0 text-[12px] text-faint" title={nb.title}>
-          {nb.text}
+      {gw.tone === "err" && <p className="m-0 text-[12px] text-err">{gw.text}</p>}
+      {gw.tone === "warn" && (
+        <p className="m-0 text-[12px] text-warn" title={gw.text}>
+          Apps outside this network cannot reach the model gateway yet: the deployment has no public address for it.
         </p>
       )}
-      <p className={`m-0 text-[11.5px] ${gw.tone === "err" ? "text-err" : gw.tone === "warn" ? "text-warn" : "text-faint"}`}>{gw.text}</p>
       {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.map((r) => r.register).filter((x): x is NonNullable<typeof x> => Boolean(x))} />}
       {open && (
         <RecordModal
@@ -204,9 +216,21 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   return out;
 }
 
+/** The status cell: its chips, or "—" when nothing is held, waiting or approved (a declared workload has nothing to approve). */
+function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
+  const chips = statusChips(r, held);
+  return chips.length ? chips : <span className="text-[12.5px] text-faint">—</span>;
+}
+
 function lastThirty(r: AppRow): string {
   const a = r.application?.activity;
-  if (a) return `${a.completions.toLocaleString("en-GB")} calls · ${costLine(a.cost, a.unpriced)}`;
-  if (r.register?.last_run) return `last run ${r.register.last_run.at.slice(0, 10)}`;
-  return r.kind === "signin" ? "" : "no activity recorded";
+  if (a) return `${a.completions.toLocaleString("en-GB")} call${a.completions === 1 ? "" : "s"} · ${costLine(a.cost, a.unpriced)}`;
+  if (r.register?.last_run) return `Last run ${relativeTime(r.register.last_run.at) || "—"}`;
+  return r.kind === "signin" ? "—" : "No activity";
+}
+
+function lastThirtyTitle(r: AppRow): string | undefined {
+  if (r.application?.activity) return undefined;
+  if (r.register?.last_run) return absoluteTime(r.register.last_run.at) || undefined;
+  return r.kind === "signin" ? "A sign-in app makes no model calls through Saros." : "Nothing recorded in the last 30 days.";
 }

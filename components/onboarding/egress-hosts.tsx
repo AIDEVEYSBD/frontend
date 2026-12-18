@@ -18,7 +18,7 @@ export const COST_LINE = "Cost: none.";
 
 /** What the panel says when the list could not be read: the service's own words, or that it does not serve the address. */
 export function unreadLine(r: Pick<Resource<EgressHosts>, "status" | "error">): string {
-  if (r.status === "unavailable") return `This service does not list the allowed egress hosts (GET ${EGRESS_HOSTS_PATH}).`;
+  if (r.status === "unavailable") return "This service does not list the allowed egress hosts.";
   return r.error?.message ?? "The allowed egress hosts could not be read.";
 }
 
@@ -31,7 +31,7 @@ export function EgressHostsView({ read, mayEdit, onEdit }: { read: Pick<Resource
         <span className="text-[12px] font-semibold">Allowed egress hosts</span>
         <span className="text-[11px] text-faint">{COST_LINE}</span>
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!mayEdit || !hosts} onClick={onEdit}>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!mayEdit || !hosts} title={!hosts && read.status !== "loading" ? "The list could not be read, so it cannot be edited here." : undefined} onClick={onEdit}>
           Edit hosts
         </Button>
       </header>
@@ -54,7 +54,11 @@ export function EgressHostsView({ read, mayEdit, onEdit }: { read: Pick<Resource
               ))}
             </ul>
           )}
-          {sourceLine(hosts) && <span className="text-[10.5px] text-ghost">{sourceLine(hosts)}</span>}
+          {sourceLine(hosts) && (
+            <span className="text-[10.5px] text-faint" title={hosts.source === "environment" ? "The deployment's EGRESS_HOSTS setting" : undefined}>
+              {sourceLine(hosts)}
+            </span>
+          )}
         </div>
       )}
     </section>
@@ -63,7 +67,7 @@ export function EgressHostsView({ read, mayEdit, onEdit }: { read: Pick<Resource
 
 /** Where the list in force comes from, in one line; "" when the service does not say. */
 export function sourceLine(h: EgressHosts): string {
-  if (h.source === "environment") return "From the deployment's EGRESS_HOSTS setting: no list is stored yet.";
+  if (h.source === "environment") return "Set by your deployment: no list is stored yet.";
   if (h.source !== "stored") return "";
   return `Stored${h.set_by ? ` by ${h.set_by}` : ""}${h.set_at ? ` at ${utc(h.set_at)}` : ""}; it wins over the deployment's setting.`;
 }
@@ -71,12 +75,12 @@ export function sourceLine(h: EgressHosts): string {
 /** A refusal in one line: the service's sentence, and the field it names. */
 export function refusalLine(e: unknown): string {
   if (e instanceof Refused) return e.field ? `${e.message} (field: ${e.field})` : e.message;
-  if (e instanceof NotServed) return `This service does not take changes to the allowed hosts (PUT ${EGRESS_HOSTS_PATH} answered ${e.status}).`;
+  if (e instanceof NotServed) return `This service does not take changes to the allowed hosts (it answered ${e.status}).`;
   return e instanceof Error ? e.message : String(e);
 }
 
-/** The edit modal's body: one host per line, the save, and the service's refusal when it refuses. Dismissing is the modal's own Close. */
-export function EgressHostsEdit({ text, onText, error, busy, mayEdit, onSave }: { text: string; onText: (v: string) => void; error: string; busy: boolean; mayEdit: boolean; onSave: () => void }) {
+/** The edit modal's body: one host per line, the save, and the service's refusal when it refuses. Cancel beside Save when the modal passes one; the modal's own Close always dismisses it. */
+export function EgressHostsEdit({ text, onText, error, busy, mayEdit, onSave, onCancel }: { text: string; onText: (v: string) => void; error: string; busy: boolean; mayEdit: boolean; onSave: () => void; onCancel?: () => void }) {
   const n = hostsOf(text).length;
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -92,6 +96,11 @@ export function EgressHostsEdit({ text, onText, error, busy, mayEdit, onSave }: 
         <span className="mr-auto text-[11px] text-faint">
           {n} host{n === 1 ? "" : "s"} · {COST_LINE}
         </span>
+        {onCancel && (
+          <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
         <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!mayEdit} onClick={onSave}>
           Save hosts
         </Button>
@@ -132,7 +141,7 @@ export function EgressHostsPanel() {
       <EgressHostsView read={read} mayEdit={mayEdit} onEdit={open} />
       {editing && (
         <DrillModal title="Edit the allowed egress hosts" size="md" onClose={() => !busy && setEditing(false)}>
-          <EgressHostsEdit text={text} onText={setText} error={error} busy={busy} mayEdit={mayEdit} onSave={() => void save()} />
+          <EgressHostsEdit text={text} onText={setText} error={error} busy={busy} mayEdit={mayEdit} onSave={() => void save()} onCancel={() => setEditing(false)} />
         </DrillModal>
       )}
     </>

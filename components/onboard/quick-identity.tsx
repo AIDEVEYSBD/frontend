@@ -26,7 +26,7 @@ export function QuickIdentity({ draft, set, onMore, readOnly }: { draft: Draft; 
       live = false;
     };
   }, []);
-  const rest = [draft.team ? `team ${draft.team}` : "no team", draft.scopes.trim() ? `scopes ${draft.scopes.trim()}` : "seen by access that applies everywhere", draft.riskTier === "unset" ? "risk tier not set" : `${draft.riskTier} risk`].join(" · ");
+  const rest = [draft.team ? `Team ${draft.team}` : "No team", draft.scopes.trim() ? `scopes ${draft.scopes.trim()}` : "seen by access that applies everywhere", draft.riskTier === "unset" ? "risk tier not set" : `${draft.riskTier} risk`].join(" · ");
   return (
     <>
       <Part label="Name">

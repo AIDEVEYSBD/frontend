@@ -1,9 +1,9 @@
 import { Knowledge } from "@/components/knowledge";
 
 export const metadata = {
-  title: "Knowledge base — Saros",
+  title: "Knowledge — Saros",
   description:
-    "Curate, approve and search the authoritative content available to AI-enabled workflows.",
+    "Sources people and agents search, once a person admits them.",
 };
 
 export default function KnowledgePage() {

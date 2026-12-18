@@ -155,7 +155,7 @@ export function VendorConnectors() {
           </div>
           <span>
             <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" loading={busy === "connect"}
-              disabled={!vendor || !label.trim() || !account.trim() || !identity.trim()}>
+              disabled={!vendor || !label.trim() || !account.trim() || !identity.trim()} title={!vendor || !label.trim() || !account.trim() || !identity.trim() ? "Fill in the vendor, label, account and identity first." : undefined}>
               Connect
             </Button>
           </span>
@@ -183,10 +183,10 @@ export function VendorConnectors() {
             <Status tone={STATE[c.state].tone}>{STATE[c.state].label}</Status>
             {!c.installed && <Status tone="warn">connector no longer installed</Status>}
             <span className="grow" />
-            <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === `sync:${c.id}`} disabled={!c.installed} onClick={() => void sync(c)}>
+            <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy === `sync:${c.id}`} disabled={!c.installed} title={c.installed ? undefined : "Its connector is no longer installed."} onClick={() => void sync(c)}>
               Sync now
             </Button>
-            <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setRemoving(c)}>
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRemoving(c)}>
               Remove
             </Button>
           </span>
@@ -204,14 +204,11 @@ export function VendorConnectors() {
             </span>
           </span>
           {c.last_error && <span className="text-[11px] leading-[1.5] text-err">{c.last_error}</span>}
-          <span className="text-[11px] leading-[1.5] text-faint">
-            Routing:{" "}
-            {c.routing.built ? (
-              [c.routing.model_calls && `model calls: ${c.routing.model_calls}`, c.routing.tool_calls && `tool calls: ${c.routing.tool_calls}`].filter(Boolean).join("; ") || "built"
-            ) : (
-              <span data-not-built="routing">Not built</span>
-            )}
-          </span>
+          {c.routing.built && (
+            <span className="text-[11px] leading-[1.5] text-faint">
+              Routing: {[c.routing.model_calls && `model calls: ${c.routing.model_calls}`, c.routing.tool_calls && `tool calls: ${c.routing.tool_calls}`].filter(Boolean).join("; ") || "through Saros"}
+            </span>
+          )}
         </div>
       ))}
 

@@ -669,11 +669,11 @@ export function AddServerDialog({
                 </Button>
               )}
               {step === 1 ? (
-                <Button size="sm" variant="solid" tone="ink" disabled={Boolean(serverProblem)} onClick={() => setStep(2)}>
+                <Button size="sm" variant="solid" tone="ink" disabled={Boolean(serverProblem)} title={serverProblem || undefined} onClick={() => setStep(2)}>
                   Next: how it signs in
                 </Button>
               ) : (
-                <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(problem) || addDoor.off} title={addDoor.why} loading={busy} onClick={() => void submit()}>
+                <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(problem) || addDoor.off} title={addDoor.why || problem || undefined} loading={busy} onClick={() => void submit()}>
                   {busy ? "Adding…" : "Add server"}
                 </Button>
               )}

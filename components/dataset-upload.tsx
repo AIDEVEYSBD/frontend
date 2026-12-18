@@ -77,7 +77,7 @@ export function DatasetUpload({ kind: fixedKind, onClose, onDone }: { kind?: Dat
         step === 1 ? (
           <>
             <span className="grow" />
-            <Button size="sm" variant="solid" tone="ink" disabled={!kind} onClick={() => setStep(2)}>
+            <Button size="sm" variant="solid" tone="ink" disabled={!kind} title={kind ? undefined : "Choose what the file is first."} onClick={() => setStep(2)}>
               Next
             </Button>
           </>
@@ -142,7 +142,7 @@ export function DatasetUpload({ kind: fixedKind, onClose, onDone }: { kind?: Dat
 
           {/* the file */}
           <div className="flex flex-col gap-1.5">
-            <span className="text-[12.5px] font-medium text-mist">File</span>
+            <span className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">File</span>
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -176,7 +176,7 @@ export function DatasetUpload({ kind: fixedKind, onClose, onDone }: { kind?: Dat
           </Field>
 
           <div className="flex flex-col gap-1.5">
-            <span id="dataset-class-label" className="text-[12.5px] font-medium text-mist">
+            <span id="dataset-class-label" className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">
               Data class
             </span>
             <div role="radiogroup" aria-labelledby="dataset-class-label" className="flex flex-wrap gap-1.5">
@@ -220,7 +220,7 @@ export function DatasetUpload({ kind: fixedKind, onClose, onDone }: { kind?: Dat
               <dt className="text-faint">Data class</dt>
               <dd className="text-fg">{dataClass ?? <Missing />}</dd>
               <dt className="text-faint">Mode</dt>
-              <dd className="text-fg">offline, a file handed over</dd>
+              <dd className="text-fg">Offline, a file handed over</dd>
             </dl>
             {missing.length > 0 && <span className="text-[11.5px] text-faint">Still needed: {missing.join(", ")}.</span>}
           </div>

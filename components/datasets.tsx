@@ -14,6 +14,7 @@ import { downloadDatasetFile, scopedOf, unavailableText } from "@/lib/api/access
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { DatasetUpload } from "./dataset-upload";
 import { DatasetDialog, DatasetStatus, Fact, KindMark, ModeTag, agoText, filesText, kindLabel, sizeText, whenFull } from "./dataset-parts";
+import { absoluteTime } from "./kit/metaText";
 import { DATASET_KINDS, ask, type Dataset, type DatasetList, type Door } from "@/lib/api/pending";
 import { datasetHistoryOf } from "@/lib/api/access-ui";
 import { DatasetVersions } from "./access/dataset-versions";
@@ -43,9 +44,8 @@ function matches(d: Dataset, term: string): boolean {
 
 /** How many runs read it: the count ("none" for an empty list), "not built" while the platform names `used_by` as not built, or "not recorded" when the record does not say. */
 function runsText(d: Dataset, unbuilt = false): string {
-  if (unbuilt) return "not built";
-  if (!Array.isArray(d.used_by)) return "not recorded";
-  return d.used_by.length ? d.used_by.length.toLocaleString("en-GB") : "none";
+  if (unbuilt || !Array.isArray(d.used_by)) return "—";
+  return d.used_by.length.toLocaleString("en-GB");
 }
 
 /**
@@ -125,7 +125,7 @@ function DatasetsPage() {
         tab="datasets"
         title="Datasets"
         actions={
-          <span title={pending ? "Not built yet: the platform answers 501" : undefined}>
+          <span title={pending ? "Uploading is not available on this deployment yet." : undefined}>
             <Button variant="solid" tone="ink" permission="run" disabled={!connected} onClick={() => setUploading(true)}>
               Upload a dataset
             </Button>
@@ -154,7 +154,7 @@ function DatasetsPage() {
           <Chips
             label="Mode"
             onToggle={(v) => setMode(mode === v ? "" : v)}
-            items={MODES.map((m) => ({ value: m, label: m, active: mode === m, count: connected ? all.filter((d) => d.mode === m).length : undefined }))}
+            items={MODES.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1), active: mode === m, count: connected ? all.filter((d) => d.mode === m).length : undefined }))}
           />
         </FilterBar>
       </div>
@@ -209,7 +209,7 @@ function DatasetsPage() {
                   </td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
                     <span className="flex flex-col items-end max-sm:flex-row max-sm:items-baseline max-sm:gap-2">
-                      <span className="tnum text-[11.5px] text-fg">{sizeText(d.size_bytes) || <span className="text-ghost">unknown</span>}</span>
+                      <span className="tnum text-[11.5px] text-fg">{sizeText(d.size_bytes) || <span className="text-dim">—</span>}</span>
                       {d.files !== undefined && <span className="tnum text-[10.5px] text-faint">{filesText(d.files)}</span>}
                     </span>
                   </td>
@@ -219,12 +219,14 @@ function DatasetsPage() {
                         <span className="truncate text-[11.5px] text-fg" title={d.owner.name}>{d.owner.name}</span>
                         {d.owner.team && <span className="truncate text-[10.5px] text-faint" title={d.owner.team}>{d.owner.team}</span>}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="text-[11.5px] text-dim">—</span>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-[11.5px] whitespace-nowrap text-dim" title={whenFull(d.created_at)}>
-                    {agoText(d.created_at, now)}
+                    {agoText(d.created_at, now) || "—"}
                   </td>
-                  <td className={`tnum px-3 py-2.5 text-right text-[11.5px] whitespace-nowrap ${d.used_by ? "text-fg" : "text-ghost"}`}>{runsText(d, usedUnbuilt)}</td>
+                  <td className={`tnum px-3 py-2.5 text-right text-[11.5px] whitespace-nowrap ${d.used_by?.length ? "text-fg" : "text-dim"}`}>{runsText(d, usedUnbuilt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -243,7 +245,7 @@ function DatasetsPage() {
             <EmptyState
               title="No datasets yet"
               action={
-                <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => setUploading(true)}>
+                <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setUploading(true)}>
                   Upload a dataset
                 </Button>
               }
@@ -388,7 +390,7 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
                 <DatasetStatus status={d.status} />
               </Fact>
               <Fact k="Size">
-                <span className="tnum">{sizeText(d.size_bytes) || <span className="font-normal text-ghost">unknown</span>}</span>
+                <span className="tnum">{sizeText(d.size_bytes) || <span className="font-normal text-dim">—</span>}</span>
                 {d.files !== undefined && <span className="tnum text-[11px] font-normal text-faint">{filesText(d.files)}</span>}
               </Fact>
               <Fact k="Owner">
@@ -398,14 +400,14 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
                     {d.owner.team && <span className="text-[11px] font-normal text-faint">{d.owner.team}</span>}
                   </>
                 ) : (
-                  <span className="font-normal text-ghost">not recorded</span>
+                  <span className="font-normal text-dim">—</span>
                 )}
               </Fact>
               <Fact k="Added">
-                <span className="tnum">{whenFull(d.created_at)}</span>
+                <span className="tnum" title={whenFull(d.created_at)}>{absoluteTime(d.created_at) || "—"}</span>
                 <span className="text-[11px] font-normal text-faint">{agoText(d.created_at, now)}</span>
               </Fact>
-              <Fact k="Digest">{d.digest ? <DigestChip digest={d.digest} label="Dataset digest" /> : <span className="font-normal text-ghost">{answer === null ? "reading…" : "not recorded"}</span>}</Fact>
+              <Fact k="Digest">{d.digest ? <DigestChip digest={d.digest} label="Dataset digest" /> : <span className="font-normal text-dim">{answer === null ? "Reading…" : "—"}</span>}</Fact>
             </div>
 
             {/* Versions, grants and approval (api/knowledge.md §9.8), from the dataset's own answer. */}
@@ -413,7 +415,7 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
 
             {d.mode === "live" && (
               <p className="border-b border-line px-4 py-2.5 text-[12px] text-dim">
-                Reads from the connection {d.connection ? <Mono className="text-[11px] text-fg">{d.connection}</Mono> : <span className="text-ghost">(not named in the record)</span>} when a run asks for it.
+                Reads from the connection {d.connection ? <Mono className="text-[11px] text-fg">{d.connection}</Mono> : <span className="text-dim">(not named in the record)</span>} when a run asks for it.
               </p>
             )}
             {d.status === "failed" && (

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { PageHeader } from "./section";
 import { Card, CardHead, Chip, type ChipTone } from "./kit/primitives";
-import { KeyValue, absoluteTime } from "./kit/meta";
+import { KeyValue, absoluteTime, relativeTime } from "./kit/meta";
 import { DrillLink } from "./drill";
 import { AgentRef } from "./agent-ref";
 import { OwnConsole } from "./apps/own-console";
@@ -28,7 +28,7 @@ export function UseCaseWorkloadsPage() {
   const r = useResource<UseCaseCards>(REGISTER_PATH, cardsOf);
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
-      <PageHeader title="Workloads">The use cases on the workload register: how far each has got, and where its own console is.</PageHeader>
+      <PageHeader title="Workloads">How far each security workload has got, and where its own console is.</PageHeader>
       <UseCaseWorkloadsBody r={r} />
     </div>
   );
@@ -95,7 +95,7 @@ export function UseCaseCardView({ c }: { c: UseCaseCard }) {
         <KeyValue
           layout="rows"
           items={[
-            { label: "Owner", value: c.owner || <span className="text-faint">No owner named on the register</span> },
+            { label: "Owner", value: c.owner || <span className="text-faint" title="No owner named on the register">—</span> },
             ...(c.runner ? [{ label: "Run by", value: <AgentRef id={c.runner} className="focusable rounded-sm underline decoration-line underline-offset-2 hover:text-fg" /> }] : []),
             { label: "Last run", value: <LastRunCell run={c.lastRun} /> },
           ]}
@@ -105,7 +105,7 @@ export function UseCaseCardView({ c }: { c: UseCaseCard }) {
         {c.console.kind === "none" ? <span className="text-[12.5px] text-dim">No console address registered yet</span> : <OwnConsole url={c.console.kind === "link" ? c.console.href : c.console.raw} />}
         <span className="grow" />
         <DrillLink href={c.record} title={c.name} subtitle="Apps and agents" size="xl" modal={() => <RecordDrill id={c.id} />} className="focusable rounded-sm text-[12.5px] font-medium text-dim underline decoration-line underline-offset-2 hover:text-fg">
-          Its record
+          Open record
         </DrillLink>
       </div>
     </Card>
@@ -115,10 +115,13 @@ export function UseCaseCardView({ c }: { c: UseCaseCard }) {
 function LastRunCell({ run }: { run: LastRun }) {
   if (run.kind === "unknown") return <span className="text-err">Could not be read: the register&apos;s answer does not carry it</span>;
   if (run.kind === "none") return <span className="text-faint">No run yet</span>;
-  const when = absoluteTime(run.at);
+  const state = run.state.replace(/_/g, " ");
+  const said = [state && state[0].toUpperCase() + state.slice(1), relativeTime(run.at)].filter(Boolean).join(" · ");
   return (
-    <DrillLink href={runHref(run.id)} label={run.id} className="focusable rounded-sm underline decoration-line underline-offset-2 hover:text-fg">
-      {[run.state.replace(/_/g, " "), when].filter(Boolean).join(" · ") || run.id}
-    </DrillLink>
+    <span title={absoluteTime(run.at) || undefined}>
+      <DrillLink href={runHref(run.id)} label={run.id} className="focusable rounded-sm underline decoration-line underline-offset-2 hover:text-fg">
+        {said || run.id}
+      </DrillLink>
+    </span>
   );
 }

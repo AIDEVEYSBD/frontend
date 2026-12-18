@@ -313,13 +313,13 @@ describe("a change request answered by a resubmission (W3-onboarding-V2-07)", ()
   it("asked of the use case as it stands: Edit and resubmit is offered (the wizard now edits it)", () => {
     const out = screen("2026-12-10T11:00:00Z");
     expect(out).toContain("Edit and resubmit");
-    expect(out).toContain("changes asked");
+    expect(out).toContain("Changes asked");
   });
 
   it("asked of an earlier version (the use case changed since): no longer offered, the note stays in the history", () => {
     const out = screen("2026-12-10T09:00:00Z");
     expect(out).not.toContain("Edit and resubmit");
-    expect(out).not.toContain(">changes asked<");
+    expect(out).not.toContain(">Changes asked<");
     expect(out).toContain("autonomy too high");
   });
 

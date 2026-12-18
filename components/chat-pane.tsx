@@ -9,6 +9,7 @@ import { RecordModal } from "./drill";
 import { DrillButton } from "./workload-parts";
 import { api, errorText, type Schemas } from "@/lib/api/client";
 import { getConversation, listConversations, outcomeWords, type Application, type Conversation, type ConversationRow } from "@/lib/api/l4";
+import { absoluteTime, relativeTime } from "./kit/meta";
 import { answerOf, type Answer } from "@/lib/answer-blocks";
 import { controlLabel } from "@/lib/guardrails";
 
@@ -134,16 +135,8 @@ function exchangesOf(c: Conversation): Exchange[] {
 
 /* ═══════════════════ small words ═══════════════════ */
 
-function ago(iso: string, now: number): string {
-  const t = Date.parse(iso);
-  if (!iso || Number.isNaN(t)) return iso || "unknown";
-  const mins = Math.round((now - t) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const h = Math.round(mins / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
-}
+/** When, in the console's one relative format; "—" when the record does not say. */
+const ago = (iso: string, now: number): string => relativeTime(iso, now) || "—";
 
 const money = (c: number) => (c === 0 ? "$0.00" : c < 0.01 ? `$${c.toFixed(6).replace(/0+$/, "")}` : c < 100 ? `$${c.toFixed(2)}` : `$${Math.round(c).toLocaleString("en-GB")}`);
 const duration = (ms: number) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)}s` : `${(ms / 60000).toFixed(1)}m`);
@@ -345,13 +338,15 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
       <div data-hue="blue" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="text-[12.5px] font-semibold tracking-[-0.005em]">{app.name}</span>
-        <span title={app.id} className="inline-flex min-w-0">
-          <Mono className="text-[10.5px] break-all text-faint">{app.id}</Mono>
+        <span className="text-[12.5px] font-semibold tracking-[-0.005em]" title={app.id}>
+          {app.name}
         </span>
-        {app.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}
-        <span className="text-[11px] leading-[1.55] text-faint">
-          model {model} · {app.policy.data_class} data · {app.policy.system_prompt ? "registered system prompt" : "no registered system prompt"} · answers in {app.policy.answers === "blocks" ? "text and blocks" : "text"}
+        {app.blocked ? <Status tone="err">Blocked</Status> : <Status tone="ok">Admitted</Status>}
+        <span
+          className="text-[11px] leading-[1.55] text-faint"
+          title={`${app.policy.system_prompt ? "Registered system prompt" : "No registered system prompt"}; answers in ${app.policy.answers === "blocks" ? "text and blocks" : "text"}.`}
+        >
+          {[model, app.policy.data_class && `${app.policy.data_class} data`].filter(Boolean).join(" · ")}
         </span>
         <span className="grow" />
         <DrillButton href={`/applications/${encodeURIComponent(app.id)}`} modal={(close) => <RecordModal href={`/applications/${encodeURIComponent(app.id)}`} onClose={close} />}>
@@ -363,10 +358,19 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
         {/* ── earlier conversations ── */}
         <div className="flex min-w-0 flex-col border-b border-line lg:border-r lg:border-b-0">
           <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-            <span className="text-[12px] font-semibold text-fg">Conversations</span>
+            <span className="text-[12px] font-semibold text-fg" title="Everyone's conversations, newest first; secrets and personal data masked.">
+              Conversations
+            </span>
             {convs && <span className="tnum text-[11px] text-faint">{convs.length}</span>}
             <span className="grow" />
-            <Button size="sm" variant="solid" tone="neutral" disabled={sending || (cid === null && exchanges.length === 0)} onClick={fresh}>
+            <Button
+              size="sm"
+              variant="solid"
+              tone="neutral"
+              disabled={sending || (cid === null && exchanges.length === 0)}
+              title={sending ? "Wait for the reply first." : cid === null && exchanges.length === 0 ? "This is already a new conversation." : "Start a new conversation."}
+              onClick={fresh}
+            >
               New
             </Button>
           </div>
@@ -379,6 +383,7 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
                 key={c.id}
                 type="button"
                 onClick={() => void open(c)}
+                title={`${c.id} · ${absoluteTime(c.last)}`}
                 aria-current={cid === c.id || undefined}
                 className={`focusable flex cursor-pointer flex-col gap-0.5 border-b border-line px-3 py-2 text-left last:border-0 ${cid === c.id ? "bg-raise/80" : "hover:bg-raise/50"}`}
               >
@@ -395,11 +400,9 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
                   <span className="tnum">{c.cost !== null ? money(c.cost) : c.unpriced ? "no price set" : ""}</span>
                   {c.cost !== null && c.unpriced > 0 && <span className="tnum">+ {c.unpriced} unpriced</span>}
                 </span>
-                <span title={c.id} className="font-mono text-[10px] break-all text-ghost">{c.id}</span>
               </button>
             ))}
           </div>
-          <p className="border-t border-line px-3 py-2 text-[10.5px] leading-[1.5] text-ghost">Everyone&rsquo;s conversations, newest first; secrets and personal data masked.</p>
         </div>
 
         {/* ── the conversation ── */}
@@ -457,7 +460,16 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
                 {cannot || (tooLong ? `A message is at most ${MESSAGE_CAP.toLocaleString("en-GB")} characters; this one is ${draft.length.toLocaleString("en-GB")}.` : "Enter sends; Shift and Enter starts a new line.")}
               </span>
               <span className="shrink-0">
-                <Button type="submit" size="sm" variant="solid" tone="ink" permission="run" loading={sending} disabled={!draft.trim() || tooLong || Boolean(cannot)}>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="solid"
+                  tone="ink"
+                  permission="run"
+                  loading={sending}
+                  disabled={!draft.trim() || tooLong || Boolean(cannot)}
+                  title={cannot || (tooLong ? "The message is too long." : !draft.trim() ? "Type a message first." : undefined)}
+                >
                   {sending ? "Waiting…" : "Send"}
                 </Button>
               </span>

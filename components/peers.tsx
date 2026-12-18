@@ -5,6 +5,7 @@ import { notBuiltDoorOf } from "@/lib/api/client";
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
+import { relativeTime } from "./kit/metaText";
 import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { DigestChip } from "./digest-chip";
@@ -118,16 +119,10 @@ export function peersWithKeysOf(body: unknown): { peers: PeerWithKey[]; two_pers
   return { peers: r.peers.map((p) => ({ ...p, signed_by: keys.get(p.id) ?? null, rejection: rejected.get(p.id) ?? null })), two_person: r.two_person };
 }
 
+/** When, in the console's one relative format (components/kit/metaText.ts); "never" for no time. */
 function ago(iso: string): string {
   if (!iso) return "never";
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return iso;
-  const mins = Math.round((Date.now() - t) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const h = Math.round(mins / 60);
-  if (h < 24) return `${h} h ago`;
-  return `${Math.round(h / 24)} d ago`;
+  return relativeTime(iso) || iso;
 }
 
 /** The signer as a reader wants it: the name, the email kept for the hover. */
@@ -223,7 +218,7 @@ function RegisterPeerForm({ onAdded, onCancel }: { onAdded: (p: Peer) => void; o
           <input value={form.label} onChange={(e) => set({ label: e.target.value })} placeholder="SOC triage peer" className={INPUT} />
         </label>
         <label className={cell}>
-          <span className="text-[10.5px] text-ghost">Id (optional; what a run&rsquo;s peer.send names)</span>
+          <span className="text-[10.5px] text-ghost" title="What a workflow names when it hands this peer a task.">Id (optional)</span>
           <input value={form.id} onChange={(e) => set({ id: e.target.value })} placeholder={slugOfLabel(form.label) || "from the name"} spellCheck={false} className={`${INPUT} font-mono text-[11.5px]`} />
         </label>
       </div>
@@ -233,7 +228,7 @@ function RegisterPeerForm({ onAdded, onCancel }: { onAdded: (p: Peer) => void; o
           <input value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://peer.example.com/.well-known/agent-card.json" spellCheck={false} className={`${INPUT} font-mono text-[11.5px]`} />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Credential its door asks for, by vault name</span>
+          <span className="text-[10.5px] text-ghost">Credential it asks for, by vault name</span>
           <input value={form.secret_name} onChange={(e) => set({ secret_name: e.target.value })} placeholder="soc-peer-token" spellCheck={false} className={`${INPUT} font-mono text-[11.5px]`} />
         </label>
       </div>
@@ -251,14 +246,14 @@ function RegisterPeerForm({ onAdded, onCancel }: { onAdded: (p: Peer) => void; o
         Give the vault name, or <Mono className="text-[10px]">{"${secret:name}"}</Mono>; never the value.
       </p>
       {error && <Refusal error={error} />}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(problem)} loading={busy}>
-          {busy ? "Fetching its card…" : "Register and fetch its card"}
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {problem && (form.label || form.url || form.secret_name) && <span className="mr-auto text-[11px] text-faint">{problem}</span>}
         <Button size="sm" variant="solid" tone="neutral" onClick={onCancel}>
           Cancel
         </Button>
-        {problem && (form.label || form.url || form.secret_name) && <span className="text-[11px] text-faint">{problem}</span>}
+        <Button type="submit" size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(problem)} title={problem || undefined} loading={busy}>
+          {busy ? "Fetching its card…" : "Register and fetch its card"}
+        </Button>
       </div>
     </form>
   );
@@ -371,12 +366,12 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
         )}
         <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
           {p.status !== "approved" && !rejected && (
-            <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!access.ok || busy !== null} loading={busy === "approve"} onClick={() => act("approve")}>
+            <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!access.ok || busy !== null} title={access.reason || undefined} loading={busy === "approve"} onClick={() => act("approve")}>
               {p.status === "changed" ? "Approve new card" : "Approve"}
             </Button>
           )}
           {p.status !== "approved" && !rejected && (
-            <Button size="sm" variant="solid" tone="err" permission="approve" disabled={busy !== null} onClick={() => setRejecting({ reason: "", error: null })}>
+            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={busy !== null} onClick={() => setRejecting({ reason: "", error: null })}>
               Reject
             </Button>
           )}
@@ -385,7 +380,7 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
               Rescan
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null} onClick={() => setConfirming(true)}>
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null} onClick={() => setConfirming(true)}>
             Delete
           </Button>
         </span>
@@ -429,9 +424,9 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
           ) : (
             <span className="text-ghost">not yet</span>
           )}
-          <span className="text-ghost" title={p.added_by}>
+          <span className="text-faint" title={p.added_by}>
             · registered by {who(p.added_by)}
-            {p.added_at ? ` ${ago(p.added_at)}` : ""}
+            {p.added_at ? ` · ${ago(p.added_at)}` : ""}
           </span>
         </Fact>
         <Fact k="Credential (vault name)">
@@ -544,7 +539,7 @@ export function PeerList({ peers, twoPerson, me, error, refresh }: { peers: Peer
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2 last:border-b-0">
         {none && !error ? (
-          <span className="min-w-0 max-w-[92ch] text-[12px] leading-[1.55] text-dim">No peer is registered.</span>
+          <span className="min-w-0 max-w-[92ch] text-[12px] leading-[1.55] text-dim">No peer is registered yet. Register a peer to hand its agents tasks.</span>
         ) : (
           <>
             {/* With the registry unread (an error and nothing listed), no count is shown: a zero would be a claim. */}
@@ -658,13 +653,20 @@ export function OfferedSkills() {
     <div className="flex flex-col gap-2 border-t border-line bg-raise/30 px-4 py-3">
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold text-fg">Offered to peers</span>
-        <span className="text-[10.5px] text-faint">the skills on this platform&rsquo;s agent card</span>
+        <span className="text-[10.5px] text-faint">agents a peer may hand a task to</span>
       </span>
       {error && <Refusal error={error} />}
       {read && !read.accepted && (
-        <p className="line-clamp-2 text-[11px] leading-[1.5] font-medium text-warn" title={read.why.join("; ") || undefined}>Tasks door closed{read.why.length ? `: ${read.why.join("; ")}` : ""}.</p>
+        <p className="flex flex-wrap items-baseline gap-x-2 text-[11px] leading-[1.5] font-medium text-warn">
+          <span>Peers cannot hand this platform a task yet.</span>
+          {read.why.length > 0 && (
+            <span tabIndex={0} title={read.why.join("\n")} aria-label={`Why: ${read.why.join("; ")}`} className="focusable cursor-help rounded-sm font-normal underline decoration-dotted underline-offset-2">
+              Why?
+            </span>
+          )}
+        </p>
       )}
-      {read && read.skills.length === 0 && <span className="text-[11.5px] text-dim">No agent is offered to peers.</span>}
+      {read && read.skills.length === 0 && <span className="text-[11.5px] text-dim">No agent is offered to peers yet.</span>}
       {read?.skills.map((s) => (
         <div key={s.agent} className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Mono className="text-[11px] text-fg">{s.agent}</Mono>
@@ -719,18 +721,20 @@ export function OfferPicker({
   if (!picking) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={busy !== null} onClick={onOpen}>
+        <Button size="sm" variant="solid" tone="neutral" permission="deploy" disabled={busy !== null} onClick={onOpen}>
           Offer an agent to peers
         </Button>
       </div>
     );
   }
+  // Read, and nothing left to offer: said in words, not as a disabled picker and button.
+  if (agents !== null && !agentsError && choices.length === 0) return <span className="text-[11.5px] text-faint">No other deployed agent to offer.</span>;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="min-w-[220px]">
         <Pick aria-label="Agent to offer to peers" value={choice} onChange={onChoice} loading={agents === null && !agentsError} disabled={choices.length === 0} options={[{ value: "", label: choices.length ? "Choose a deployed agent" : "No other deployed agent" }, ...choices]} />
       </span>
-      <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!choice || busy !== null} loading={busy === `offer:${choice}`} onClick={onOffer}>
+      <Button size="sm" variant="solid" tone="ink" permission="deploy" disabled={!choice || busy !== null} title={!choice ? "Choose a deployed agent first." : undefined} loading={busy === `offer:${choice}`} onClick={onOffer}>
         Offer to peers
       </Button>
       {agentsError && <span className="text-[11px] text-err">The agents could not be read: {agentsError}</span>}

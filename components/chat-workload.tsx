@@ -84,6 +84,21 @@ export function WorkloadChat() {
         <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Ask a workload to do something</span>
       </div>
 
+      {/* No workload to ask: one line says so (a failed read says why), never a greyed-out form. */}
+      {offered === null && <p className="m-0 px-4 py-3 text-[12.5px] text-faint">Reading the workloads…</p>}
+      {offered !== null && off && (
+        <div className="flex min-w-0 flex-col gap-3 p-4">
+          {offered.state === "ok" && !absent && (
+            <p className="m-0 text-[12.5px] text-dim">
+              No workload is deployed to take requests yet.
+              {waiting > 0 && ` ${waiting} more ${waiting === 1 ? "is" : "are"} offered and not deployed.`}
+            </p>
+          )}
+          {offered.state === "error" && <Failure what="The workloads could not be read" message={offered.message} />}
+          {(offered.state === "pending" || absent) && <NotConnected door={absent ?? (offered.state === "pending" ? offered.door : "chatStart")} compact />}
+        </div>
+      )}
+      {!off && (
       <div className="grid min-w-0 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <form
           className="flex min-w-0 flex-col gap-3"
@@ -101,7 +116,7 @@ export function WorkloadChat() {
               loading={offered === null}
               value={chosen ? String(chosen.id) : ""}
               onChange={setWorkload}
-              options={chosen ? available.map((w) => ({ value: String(w.id), label: w.agent ? `${nameOf(w)} · ${w.agent}` : nameOf(w) })) : [{ value: "", label: offered?.state === "ok" ? "No workload is available" : offered?.state === "pending" ? "Not built" : "Not read" }]}
+              options={available.map((w) => ({ value: String(w.id), label: w.agent ? `${nameOf(w)} · ${w.agent}` : nameOf(w) }))}
             />
             {connected && waiting > 0 && (
               <span className="text-[11.5px] text-faint">
@@ -128,10 +143,10 @@ export function WorkloadChat() {
           {error && <p className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{error}</p>}
           <div className="flex items-start gap-3">
             <span className="min-w-0 grow pt-1 text-[11.5px] leading-[1.5] text-faint">
-              {offered === null ? "Asking which workloads this deployment offers…" : off ? "The composer opens once a workload is offered here." : "Runs under your own permissions."}
+              Runs under your own permissions.
             </span>
             <span className="shrink-0">
-              <Button type="submit" size="sm" variant="solid" tone="ink" permission="run" loading={busy} disabled={off || !draft.trim()}>
+              <Button type="submit" size="sm" variant="solid" tone="ink" permission="run" loading={busy} disabled={off || !draft.trim()} title={!draft.trim() ? "Write the request first." : undefined}>
                 Submit request
               </Button>
             </span>
@@ -139,11 +154,6 @@ export function WorkloadChat() {
         </form>
 
         <div className="flex min-w-0 flex-col gap-3">
-          {offered?.state === "error" && <Failure what="The workloads could not be read" message={offered.message} />}
-          {/* No workload offered: the select and the helper line under the composer already say so. */}
-          {(offered?.state === "pending" || absent) && (
-            <NotConnected door={absent ?? (offered?.state === "pending" ? offered.door : "chatStart")} compact />
-          )}
           {started && (
             <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-canvas p-3">
               <span className="flex flex-wrap items-center gap-2">
@@ -172,6 +182,7 @@ export function WorkloadChat() {
           )}
         </div>
       </div>
+      )}
     </section>
   );
 }

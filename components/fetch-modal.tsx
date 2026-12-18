@@ -181,16 +181,16 @@ export function FetchModal({
           <span className="flex min-w-0 grow flex-col">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="min-w-0 text-[14px] font-semibold tracking-[-0.005em] break-words">{doc?.title ?? sourceName}</span>
-              {phase === "fetching" && <Status tone="run">fetching · {elapsed}s</Status>}
-              {(phase === "raw" || phase === "morph") && <Status tone="run">reading the record</Status>}
-              {settled && doc && <Status tone={doc.status === "staged" ? "warn" : staged?.unchanged ? "neutral" : "ok"}>{doc.status === "staged" ? "staged · awaiting a person" : doc.status}</Status>}
-              {phase === "failed" && <Status tone="err">failed</Status>}
+              {phase === "fetching" && <Status tone="run">Fetching · {elapsed}s</Status>}
+              {(phase === "raw" || phase === "morph") && <Status tone="run">Reading the record</Status>}
+              {settled && doc && <Status tone={doc.status === "staged" ? "warn" : staged?.unchanged ? "neutral" : "ok"}>{doc.status === "staged" ? "Waiting for a person" : doc.status ? doc.status[0].toUpperCase() + doc.status.slice(1) : doc.status}</Status>}
+              {phase === "failed" && <Status tone="err">Failed</Status>}
             </span>
             <span className="text-[11px] break-words text-faint">
               {phase === "fetching"
                 ? ""
                 : doc
-                  ? `${doc.source_name} · ${doc.publisher} · ${namespace} corpus${doc.pages?.length > 1 ? ` · ${doc.pages.length} pages` : ""}${staged?.unchanged ? " · unchanged since the last fetch" : ""}`
+                  ? `${[doc.source_name, doc.publisher].filter(Boolean).join(" · ")} · ${namespace} corpus${doc.pages?.length > 1 ? ` · ${doc.pages.length} pages` : ""}${staged?.unchanged ? " · unchanged since the last fetch" : ""}`
                   : ""}
             </span>
           </span>

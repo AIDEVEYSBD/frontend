@@ -5,6 +5,7 @@ import { notBuiltDoorOf } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag, TableScroll } from "./ui";
+import { relativeTime } from "./kit/metaText";
 import { Pick } from "./select";
 import { ControlRef } from "./control-ref";
 import { DigestChip } from "./digest-chip";
@@ -63,16 +64,10 @@ import { useApprovalView } from "./onboarding/use-approval-view";
  * and brought into view.
  */
 
+/** When, in the console's one relative format (components/kit/metaText.ts); "never" for no time. */
 function ago(iso: string): string {
   if (!iso) return "never";
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return iso;
-  const mins = Math.round((Date.now() - t) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const h = Math.round(mins / 60);
-  if (h < 24) return `${h} h ago`;
-  return `${Math.round(h / 24)} d ago`;
+  return relativeTime(iso) || iso;
 }
 
 /** The signer as a reader wants it: the name, the email kept for the hover. */
@@ -607,7 +602,9 @@ export function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }
         <span className="text-[12.5px] font-semibold text-fg">{s.label}</span>
         <Mono className="text-[10.5px] text-faint">{s.id}</Mono>
         <ServerStatusTag status={s.status} />
-        <Tag>{s.transport === "http" ? "HTTP" : "stdio"}</Tag>
+        <span className="inline-flex" title={s.protocol ? `MCP protocol ${s.protocol}` : undefined}>
+          <Tag>{s.transport === "http" ? "HTTP" : "stdio"}</Tag>
+        </span>
         {fresh && <Tag tone="warn">Just added</Tag>}
         {isolated && (
           <span title={isolated} className="inline-flex">
@@ -639,12 +636,12 @@ export function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }
         )}
         <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
           {s.status !== "refused" && (
-            <Button size="sm" variant="solid" tone={s.status === "approved" ? "neutral" : "ink"} permission="configure" disabled={!access.ok || busy !== null || approveDoor.off} title={approveDoor.why} loading={busy === "approve" || busy === "credentials"} onClick={decide}>
+            <Button size="sm" variant="solid" tone={s.status === "approved" ? "neutral" : "ink"} permission="configure" disabled={!access.ok || busy !== null || approveDoor.off} title={approveDoor.why || access.reason || undefined} loading={busy === "approve" || busy === "credentials"} onClick={decide}>
               {waiting ? "Approve the address and its credentials" : s.status === "approved" ? "Change risks" : s.status === "changed" ? "Approve new list" : "Approve"}
             </Button>
           )}
           {rejectable.shown && (
-            <Button size="sm" variant="solid" tone="err" permission="configure" disabled={!rejectable.ok || busy !== null} title={rejectable.reason || undefined} onClick={() => setRejecting({ reason: "", error: null })}>
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!rejectable.ok || busy !== null} title={rejectable.reason || undefined} onClick={() => setRejecting({ reason: "", error: null })}>
               Reject
             </Button>
           )}
@@ -653,12 +650,12 @@ export function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }
               Rescan
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="err" permission="configure" disabled={busy !== null || deleteDoor.off} title={deleteDoor.why} onClick={() => setConfirming(true)}>
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={busy !== null || deleteDoor.off} title={deleteDoor.why} onClick={() => setConfirming(true)}>
             Delete
           </Button>
         </span>
       </div>
-      {s.status !== "refused" && !access.ok && access.reason && (
+      {s.status !== "refused" && !waiting && !access.ok && access.reason && (
         <span className="-mt-1 self-end text-[11px] text-warn">{access.reason}</span>
       )}
       {s.rejection && <RejectedLine rejection={s.rejection} />}
@@ -718,38 +715,39 @@ export function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }
           )}
         </Fact>
         <Fact k="Approved">
-          {approval ? (
-            <span title={`${approval.by}${approval.digest ? `\nApproved the pin ${approval.digest}` : ""}`}>
-              by {who(approval.by)} · {ago(approval.at)}
-            </span>
-          ) : (
-            <span className="text-ghost">{waiting ? "not yet: its credentials wait first" : "not yet"}</span>
-          )}
-          {s.credentials_approval && (
-            <span title={s.credentials_approval.by}>
-              · credentials approved by {who(s.credentials_approval.by)} {ago(s.credentials_approval.at)}
-            </span>
-          )}
-          {s.adopted ? (
-            <span className="text-ghost" title={adoptedLine(s)}>
-              · adopted {ago(s.adopted.at)}
-            </span>
-          ) : (
-            <span className="text-ghost" title={s.added_by}>
-              · registered by {who(s.added_by)}
-              {s.added_at ? ` ${ago(s.added_at)}` : ""}
-            </span>
-          )}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {approval ? (
+              <span title={`${approval.by}${approval.digest ? `\nApproved the pin ${approval.digest}` : ""}`}>
+                by {who(approval.by)} · {ago(approval.at)}
+              </span>
+            ) : (
+              <span className="text-ghost">{waiting ? "not yet: its credentials wait first" : "not yet"}</span>
+            )}
+            {s.credentials_approval && (
+              <span title={s.credentials_approval.by}>
+                credentials approved by {who(s.credentials_approval.by)} · {ago(s.credentials_approval.at)}
+              </span>
+            )}
+            {s.adopted ? (
+              <span className="text-faint" title={adoptedLine(s)}>
+                adopted {ago(s.adopted.at)}
+              </span>
+            ) : (
+              <span className="text-faint" title={s.added_by}>
+                registered by {who(s.added_by)}
+                {s.added_at ? ` · ${ago(s.added_at)}` : ""}
+              </span>
+            )}
+          </span>
         </Fact>
         <Fact k={s.transport === "http" ? "Headers (names only)" : "Environment (names only)"}>
           <Names names={s.transport === "http" ? s.header_names : s.env_names} none="none" />
           {s.credentials.length > 0 && <span className="text-ghost">· vault: {s.credentials.join(", ")}</span>}
         </Fact>
-        {(s.timeout_s !== null || s.max_data_class || s.protocol) && (
+        {(s.timeout_s !== null || s.max_data_class) && (
           <Fact k="Calls">
             {s.timeout_s !== null && <span>at most {s.timeout_s} s each</span>}
-            {s.max_data_class && <span>· sent up to {s.max_data_class} data</span>}
-            {s.protocol && <Mono className="text-[10px] text-faint">· MCP {s.protocol}</Mono>}
+            {s.max_data_class && <span>{s.timeout_s !== null ? "· " : ""}sent up to {s.max_data_class} data</span>}
           </Fact>
         )}
       </div>
@@ -953,7 +951,7 @@ export function ToolServers({
         />
       ))}
       {servers !== null && shown.length === 0 && !error && (
-        <p className="px-4 py-3 text-[11.5px] text-faint">No tool server is registered.</p>
+        <p className="px-4 py-3 text-[11.5px] text-faint">No tool server is registered yet. Add a server to give agents its tools.</p>
       )}
       <div className="border-t border-line">
         <ToolGatewaysPanel me={me} />

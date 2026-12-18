@@ -79,7 +79,7 @@ describe("identity and placement (W-onboarding-10)", () => {
   it("the record renders the tier and environments, and a key's environment as not verified", () => {
     const [row] = registerOf({ workloads: [{ id: "w", kind: "agent", name: "W", state: "approved", risk_tier: "low", allowed_environments: ["low"], key: { prefix: "afatt_x", live: 1 } }] });
     const out = renderToStaticMarkup(createElement(RecordRows, { w: row }));
-    expect(out).toContain("low risk · runs in low");
+    expect(out).toContain("Low risk · runs in low");
     expect(out).toContain("environment not verified (a key carries none)");
   });
 });

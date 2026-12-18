@@ -46,7 +46,7 @@ function RightsChoice({ label, among, picked, onChange, disabled, error }: { lab
   if (among.length < 2) return null;
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[12.5px] font-medium text-mist">{label}</span>
+      <span className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">{label}</span>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         {among.map((r) => (
           <Checkbox key={r} label={RIGHT_LABEL[r]} checked={picked.includes(r)} disabled={disabled} onChange={(on) => onChange(inOrder(on ? [...picked, r] : picked.filter((x) => x !== r)))} />

@@ -40,7 +40,7 @@ function Block({ step, onEdit, children, readOnly }: { step: StepId; onEdit: (s:
   );
 }
 
-const none = <span className="text-faint">none</span>;
+const none = <span className="text-faint">None</span>;
 
 /**
  * The bundle's dry run of the whole draft, asked once each time the review opens (the draft cannot change while it is
@@ -72,7 +72,7 @@ function usePlan(d: Draft, choices: Choices, clientKey: string, canSubmit: boole
 function EditedIdentity({ d }: { d: Draft }) {
   return (
     <>
-      <Row k="Kind">{d.kind === "agent" ? "Runs and tools (agent)" : d.stores.length ? "Chat application (RAG)" : "Chat application"}</Row>
+      <Row k="Kind">{kindWord(d)}</Row>
       <Row k="Name">{d.name}</Row>
       <Row k="Id">
         <Mono className="text-[11.5px]">{d.id}</Mono>
@@ -98,7 +98,10 @@ export function runLine(d: Draft): string {
  * "saros", ...)`). Access is shown, not asked (RW-81): it is granted in IAM once the workload is approved.
  */
 export const ACCESS_APP = "saros";
-export const ACCESS_LINE = `Access: who may use it is decided under the authz app "${ACCESS_APP}" and granted in IAM after approval.`;
+export const ACCESS_LINE = "Who may use it is granted under Identity and access once it is approved.";
+
+/** Its kind in the words Apps and agents lists it under. */
+const kindWord = (d: Draft): string => (d.kind === "agent" ? "Agent" : d.stores.length ? "Chatbot with documents" : "Chatbot");
 
 /** What Review says to a person who may not submit, in place of an approvals list it could not have checked. */
 export const FOR_SUBMITTERS = "The approvals this will need are checked by the service's dry run, which only people who may submit (configure) can ask.";
@@ -116,14 +119,14 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
           <EditedIdentity d={d} />
         ) : (
           <>
-        <Row k="Kind">{d.kind === "agent" ? "Runs and tools (agent)" : d.stores.length ? "Chat application (RAG)" : "Chat application"}</Row>
+        <Row k="Kind">{kindWord(d)}</Row>
         <Row k="Name">{d.name}</Row>
-        <Row k="Id">{d.kind === "agent" ? <Mono className="text-[11.5px]">{agentId(d)}</Mono> : <span className="text-faint">given by the service</span>}</Row>
+        <Row k="Id">{d.kind === "agent" ? <Mono className="text-[11.5px]">{agentId(d)}</Mono> : <span className="text-faint">Assigned when it is sent</span>}</Row>
         <Row k="Owner">{d.owner}</Row>
         {d.kind === "agent" && <Row k="Team">{d.team.trim() || none}</Row>}
-        <Row k="Scopes">{scopesOf(d.scopes).length ? scopesOf(d.scopes).join(", ") : <span className="text-faint">none: global grants only</span>}</Row>
-        <Row k="Risk tier">{d.riskTier === "unset" ? <span className="text-faint">not set</span> : d.riskTier}</Row>
-        <Row k="Environments">{d.environments.length ? d.environments.join(", ") : <span className="text-faint">any</span>}</Row>
+        <Row k="Scopes">{scopesOf(d.scopes).length ? scopesOf(d.scopes).join(", ") : <span className="text-faint">None: only access that applies everywhere</span>}</Row>
+        <Row k="Risk tier">{d.riskTier === "unset" ? <span className="text-faint">Not set</span> : d.riskTier}</Row>
+        <Row k="Environments">{d.environments.length ? d.environments.join(", ") : <span className="text-faint">Any environment</span>}</Row>
         <Row k="Worker identities">{d.issuers.length ? d.issuers.map((x) => `${x.label ? `${x.label} (${x.subject})` : x.subject} from ${x.issuer || "no issuer"}, ${x.environment || "any environment"}`).join("; ") : none}</Row>
         {d.kind === "agent" && <Row k="Connects through">{d.connect === "sdk" ? `SDK (${d.language})` : "Gateway and broker"} · {d.framework}</Row>}
           </>
@@ -163,7 +166,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
       {d.kind === "agent" ? (
         <Block step="tools" onEdit={onEdit} readOnly={readOnly}>
           <Row k="Grants">{d.grants.length ? d.grants.join(", ") : none}</Row>
-          <Row k="A person approves at">{choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : d.gateAt || "never"}</Row>
+          <Row k="A person approves at">{choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : d.gateAt || "Never"}</Row>
         </Block>
       ) : (
         <Block step="prompt" onEdit={onEdit} readOnly={readOnly}>
@@ -173,18 +176,18 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
       <Block step="screening" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Preset">{preset ? preset.label : "Standard"}</Row>
         <Row k="Mode">{d.screeningMode === "monitor" ? "Monitor (detection, logging and alerts stay on)" : "Enforce"}</Row>
-        {d.kind === "application" && <Row k="A person approves at">{d.gateAt || "not set"}</Row>}
+        {d.kind === "application" && <Row k="A person approves at">{d.gateAt || none}</Row>}
       </Block>
       <Block step="limits" onEdit={onEdit} readOnly={readOnly}>
-        <Row k="Requests a minute">{d.rpm || "no limit"}</Row>
+        <Row k="Requests a minute">{d.rpm || "No limit"}</Row>
         {d.kind === "agent" ? (
           <>
-            <Row k="Tokens a day">{d.tokensPerDay || "no limit"}</Row>
-            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : "no limit"}</Row>
+            <Row k="Tokens a day">{d.tokensPerDay || "No limit"}</Row>
+            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : "No limit"}</Row>
             <Row k="Each run">{runLine(d)}</Row>
           </>
         ) : (
-          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : "none"}</Row>
+          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : none}</Row>
         )}
       </Block>
 
@@ -202,6 +205,12 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
     </div>
   );
 }
+
+/** A dry-run step as a sentence: capitalised, the long policy digest left to the hover (the header names the bundle's). */
+const stepWords = (what: string): string => {
+  const t = what.replace(/ at its policy digest sha256:[0-9a-f]+/i, "");
+  return t ? t[0].toUpperCase() + t.slice(1) : what;
+};
 
 /** The approvals as the service's dry run names them, with who can give each and anything it would refuse. */
 export function PlanApprovals({ plan }: { plan: Plan }) {
@@ -225,11 +234,10 @@ export function PlanApprovals({ plan }: { plan: Plan }) {
       <ul className="flex flex-col divide-y divide-line">
         {plan.steps.map((s) => (
           <li key={s.step} className="flex flex-col gap-0.5 px-3 py-2">
-            <span className="flex flex-wrap items-center gap-2">
-              <Status tone="warn">needed</Status>
+            <span className="flex flex-wrap items-center gap-2" title={`${s.what} (needs the ${s.permission} permission)`}>
+              <Status tone="warn">Needed</Status>
+              <span className="text-[12.5px] font-medium text-fg">{stepWords(s.what)}</span>
               {!s.second_person && <span className="text-[11px] text-faint">the proposer may give it</span>}
-              <span className="text-[12.5px] font-medium text-fg">{s.what}</span>
-              <Mono className="text-[10.5px] text-faint">{s.permission}</Mono>
             </span>
             {s.eligible && <span className={`text-[11.5px] ${s.eligible.length ? "text-dim" : "text-err"}`}>{s.eligible.length ? `Can give it: ${s.eligible.join(", ")}` : s.blocked_by || "Nobody can give it yet."}</span>}
           </li>

@@ -13,6 +13,7 @@ import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
 import { NONE_YOU_CAN_SEE } from "./shell/states";
 import { scopedOf } from "@/lib/api/access-ui";
 import { agoText, whenFull } from "./dataset-parts";
+import { absoluteTime } from "./kit/metaText";
 import { ChangeDialog, type Act, type Change } from "./retrieval-access-dialog";
 import { WorkloadSearches } from "./access/workload-searches";
 import { EVENT_WORD, RightCell, heldOf, inOrder, namesOf, ownerName, revokedOf, useCasesText as casesText } from "./retrieval-access-parts";
@@ -35,6 +36,12 @@ import { RETRIEVAL_RIGHTS, ask, type Door, type RetrievalAccess, type RetrievalG
  */
 
 type Notice = { tone: "ok" | "err"; text: string } | { door: Door };
+
+/** A store's kind in plain words: the service's "knowledge namespace" is a corpus on the Knowledge page. */
+const kindWord = (k: string | undefined) => {
+  const w = (k ?? "").replace(/\bknowledge namespace\b/i, "knowledge corpus").trim();
+  return w ? w[0].toUpperCase() + w.slice(1) : "";
+};
 
 const HISTORY_PAGE = 50;
 const th = "px-3 py-2 text-[10.5px] font-medium whitespace-nowrap text-faint";
@@ -125,7 +132,7 @@ function RetrievalAccessPage() {
   };
 
   const noticeText: ReactNode = notice ? "door" in notice ? <NotConnectedNote door={notice.door} /> : notice.text : null;
-  const unread = answer === null ? "Reading…" : pending ? "Not built" : "Not read.";
+  const unread = answer === null ? "Reading…" : pending ? "Not available on this deployment yet." : "Not read.";
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -176,7 +183,7 @@ function RetrievalAccessPage() {
                   <th className={th}>Data class</th>
                   <th className={th}>Retrieval</th>
                   <th className={th}>Use cases</th>
-                  <th className={th}>Agents with access</th>
+                  <th className={`${th} text-right`}>Agents with access</th>
                   <th className={actCol} />
                 </tr>
               </thead>
@@ -190,11 +197,11 @@ function RetrievalAccessPage() {
                         Use cases
                       </Button>
                       {isOff ? (
-                        <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => setAct({ what: "enable", store: s })}>
+                        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "enable", store: s })}>
                           Switch back on
                         </Button>
                       ) : (
-                        <Button size="sm" variant="solid" tone="err" permission="run" onClick={() => setAct({ what: "disable", store: s })}>
+                        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "disable", store: s })}>
                           Switch retrieval off
                         </Button>
                       )}
@@ -205,12 +212,12 @@ function RetrievalAccessPage() {
                       <td data-label="" className="max-sm:max-w-none max-w-[320px] py-2.5 pr-3 pl-4">
                         <span className="flex min-w-0 flex-col">
                           <span className="text-[12.5px] font-medium break-words text-fg">{s.name || s.id}</span>
-                          {s.name && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{s.id}</span>}
+                          {s.name && s.name !== s.id && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{s.id}</span>}
                           <span className={actInline}>{action}</span>
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-dim">{s.kind}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{s.data_class ? <Tag>{s.data_class}</Tag> : <span className="text-[11px] text-ghost">not set</span>}</td>
+                      <td className="px-3 py-2.5 text-dim">{kindWord(s.kind) || "—"}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{s.data_class ? <Tag>{s.data_class}</Tag> : <span className="text-[11px] text-dim">—</span>}</td>
                       <td className="max-sm:max-w-none max-w-[420px] px-3 py-2.5">
                         <span className="flex flex-col gap-0.5">
                           {isOff ? <Status tone="err">Off for every agent</Status> : <Status tone="ok">On</Status>}
@@ -230,10 +237,10 @@ function RetrievalAccessPage() {
                             ))}
                           </span>
                         ) : (
-                          <span className="text-[11.5px] text-faint">any</span>
+                          <span className="text-[11.5px] text-dim">Any use case</span>
                         )}
                       </td>
-                      <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim">{holders === 0 ? "none" : holders.toLocaleString("en-GB")}</td>
+                      <td className="tnum px-3 py-2.5 text-right whitespace-nowrap text-dim">{holders.toLocaleString("en-GB")}</td>
                       <td className={actCol}>
                         <span className="inline-flex flex-wrap justify-end gap-1.5">{action}</span>
                       </td>
@@ -252,7 +259,8 @@ function RetrievalAccessPage() {
         title="Agents"
         meta={connected ? `${agentIds.length.toLocaleString("en-GB")}${agentsRevoked ? ` · ${agentsRevoked.toLocaleString("en-GB")} with access revoked` : ""}` : undefined}
       >
-        <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${connected && data.grants.length > 0 ? "" : "pointer-events-none opacity-60"}`} aria-disabled={!(connected && data.grants.length > 0) || undefined}>
+        {connected && data.grants.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span className="w-56 max-w-full">
             <Pick aria-label="Agent" value={agentF} onChange={setAgentF} options={agentOptions} />
           </span>
@@ -269,9 +277,10 @@ function RetrievalAccessPage() {
             </>
           )}
         </div>
+        )}
 
         {!connected && <p className="text-[12px] text-faint">{unread}</p>}
-        {connected && data.grants.length === 0 && <p className="text-[12px] text-faint">No agent holds access to a store.</p>}
+        {connected && data.grants.length === 0 && <p className="text-[12px] text-faint">No agent holds access to a store. An agent gets access when its definition grants it.</p>}
         {connected && data.grants.length > 0 && groups.length === 0 && <p className="text-[12px] text-faint">{revokedOnly && !agentF && !storeF ? "Nothing is revoked at the moment." : "No agent and store match these filters."}</p>}
 
         {groups.length > 0 && (
@@ -300,12 +309,12 @@ function RetrievalAccessPage() {
                         Searches
                       </Button>
                       {revoked > 0 && (
-                        <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => setAct({ what: "restore-all", agent: grp.agent })}>
+                        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "restore-all", agent: grp.agent })}>
                           Restore all access
                         </Button>
                       )}
                       {held && (
-                        <Button size="sm" variant="solid" tone="err" permission="run" onClick={() => setAct({ what: "revoke-all", agent: grp.agent })}>
+                        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "revoke-all", agent: grp.agent })}>
                           Revoke all access
                         </Button>
                       )}
@@ -379,7 +388,7 @@ function RetrievalAccessPage() {
                     <tr key={`${e.at}:${e.action}:${e.agent ?? ""}:${e.store ?? ""}:${i}`} className="border-b border-line align-top last:border-0">
                       <td className="py-2.5 pr-3 pl-4 whitespace-nowrap">
                         <span className="flex flex-col">
-                          <span className="tnum text-dim">{whenFull(e.at)}</span>
+                          <span className="tnum text-dim" title={whenFull(e.at)}>{absoluteTime(e.at) || whenFull(e.at)}</span>
                           <span className="text-[10.5px] text-faint">{agoText(e.at, now)}</span>
                         </span>
                       </td>
@@ -438,12 +447,12 @@ function GrantRow({ grant: g, store, storeName, now, onAct }: { grant: Retrieval
   const actions = (
     <>
       {revoked.length > 0 && (
-        <Button size="sm" variant="solid" tone="ink" permission="run" onClick={() => onAct({ what: "restore", grant: g })}>
+        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => onAct({ what: "restore", grant: g })}>
           Restore
         </Button>
       )}
       {held.length > 0 && (
-        <Button size="sm" variant="solid" tone="err" permission="run" onClick={() => onAct({ what: "revoke", grant: g })}>
+        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => onAct({ what: "revoke", grant: g })}>
           Revoke
         </Button>
       )}
@@ -455,7 +464,7 @@ function GrantRow({ grant: g, store, storeName, now, onAct }: { grant: Retrieval
         <span className="flex min-w-0 flex-col gap-0.5 pl-9 max-sm:pl-0">
           <span className="text-[12.5px] font-medium break-words text-fg">{storeName}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            {store?.kind && <span className="text-[10.5px] text-faint">{store.kind}</span>}
+            {store?.kind && <span className="text-[10.5px] text-faint">{kindWord(store.kind)}</span>}
             {!store && <Mono className="text-[10.5px]">{g.store}</Mono>}
             {store?.retrieval === "disabled" && <Status tone="err">Retrieval off for every agent</Status>}
           </span>
@@ -474,7 +483,7 @@ function GrantRow({ grant: g, store, storeName, now, onAct }: { grant: Retrieval
             <Reason text={g.reason} />
           </span>
         ) : (
-          <span className="text-[11.5px] text-faint">nothing</span>
+          <span className="text-[11.5px] text-dim">—</span>
         )}
       </td>
       <td className={actCol}>

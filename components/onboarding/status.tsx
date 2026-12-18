@@ -44,7 +44,7 @@ import {
  */
 
 const TONE: Record<StepState, "ok" | "warn" | "err" | "neutral"> = { done: "ok", waiting: "warn", failed: "err", not_needed: "neutral" };
-const WORD: Record<StepState, string> = { done: "done", waiting: "waiting", failed: "missing", not_needed: "not needed" };
+const WORD: Record<StepState, string> = { done: "Done", waiting: "Waiting", failed: "Missing", not_needed: "Not needed" };
 
 /** One item waiting for an approver, whichever way it was read. */
 export interface Waiting {
@@ -329,7 +329,7 @@ export function StatusScreen({
               return (
                 <li key={r.what} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
                   <span className="w-[110px] shrink-0">
-                    <Status tone={TONE[r.state]}>{asked ? "changes asked" : (r.word ?? WORD[r.state])}</Status>
+                    <Status tone={TONE[r.state]}>{asked ? "Changes asked" : r.word ? r.word[0].toUpperCase() + r.word.slice(1) : WORD[r.state]}</Status>
                   </span>
                   <span className="text-[12.5px] font-medium text-fg">{r.what}</span>
                   <span className="text-[11.5px] text-dim">{asked ? `${asked.by || "an approver"} asked for changes${asked.at ? ` at ${utc(asked.at)}` : ""}; waiting for the proposer` : r.line}</span>
@@ -359,8 +359,9 @@ export function StatusScreen({
             return (
               <div key={w.key} className="flex flex-col gap-1.5 border-b border-line px-3 py-2.5 last:border-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12.5px] font-medium text-fg">{w.title}</span>
-                  <Mono className="text-[10.5px] text-faint">{w.permission}</Mono>
+                  <span className="text-[12.5px] font-medium text-fg" title={`Needs the ${w.permission} permission`}>
+                    {w.title}
+                  </span>
                   <span className="grow" />
                   <Button size="sm" variant="solid" tone="ok" permission={permissionOf(w.permission)} disabled={Boolean(w.barred)} title={w.barred || undefined} onClick={() => setAction({ what: "approve", on: w })}>
                     Approve

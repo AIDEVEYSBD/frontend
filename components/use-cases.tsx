@@ -191,13 +191,8 @@ export function UseCases({
     reload();
   };
 
-  /* What the register's answer names as not built: the older platform names `enforcement` (nothing is held to a use case); the current one names `gates` and `autonomy` (a run is held to its use case's approval and data classes, not yet to these). */
-  const unbuiltList = notBuiltOf(answer?.state === "ok" ? answer.data : null);
-  const recordOnly = notBuilt(unbuiltList, "enforcement");
-  const unchecked = [
-    { field: "gates", words: "registered gates" },
-    { field: "autonomy", words: "the autonomy tier" },
-  ].filter((u) => notBuilt(unbuiltList, u.field));
+  /* The older platform names `enforcement` as not built (nothing is held to a use case): the approve dialog then says so. */
+  const recordOnly = notBuilt(notBuiltOf(answer?.state === "ok" ? answer.data : null), "enforcement");
   const noticeText: ReactNode = notice ? "door" in notice ? <NotConnectedNote door={notice.door} /> : notice.text : null;
   const waiting = rows.filter((u) => u.state === "awaiting_approval").length;
 
@@ -208,14 +203,9 @@ export function UseCases({
       hue="workloads"
       meta={connected ? `${rows.length.toLocaleString("en-GB")} registered${waiting ? ` · ${waiting.toLocaleString("en-GB")} awaiting approval` : ""}` : undefined}
       action={
-        <span className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
-            Register for a listed workload
-          </Button>
-          <Button size="sm" variant="solid" tone="ink" permission="configure" href="/workloads?onboard=1">
-            Onboard an agent or application
-          </Button>
-        </span>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+          Register a use case
+        </Button>
       }
     >
       {notice && (
@@ -233,17 +223,14 @@ export function UseCases({
       {answer?.state === "pending" && (calm ? <p className="text-[12px] text-faint">{WHAT}</p> : <NotConnected door={answer.door} compact>{WHAT}</NotConnected>)}
       {answer?.state === "error" &&
         <Failure what="The registered use cases could not be read" message={answer.message} />}
-      {connected && recordOnly && (
-        <p className="text-[12px] leading-[1.55] text-dim" data-not-built="enforcement">
-          Enforcement on runs: Not built
-        </p>
+      {connected && rows.length === 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-dim">
+          <span className="grow">No use case is registered yet.</span>
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+            Register a use case
+          </Button>
+        </div>
       )}
-      {connected && !recordOnly && unchecked.length > 0 && (
-        <p className="text-[12px] leading-[1.55] text-dim" data-not-built={unchecked.map((u) => u.field).join(" ")}>
-          Run checks of {unchecked.map((u) => u.words).join(" and ")}: Not built
-        </p>
-      )}
-      {connected && rows.length === 0 && <p className="text-[12px] text-faint">No use case is registered.</p>}
 
       {rows.length > 0 && (
         // Below 1024 each use case is a card of label: value lines; wider, the table scrolls inside the section with the names held in view.
@@ -274,12 +261,12 @@ export function UseCases({
                       <span className="flex flex-col gap-0.5">
                         <button
                           type="button"
+                          title={u.id}
                           onClick={() => drill.open(<UseCaseBody useCase={u} workloadName={workloadName} />, { title: u.name, subtitle: <span className="font-mono text-[10.5px]">{u.id}</span>, size: "md" })}
                           className="focusable w-fit cursor-pointer rounded-sm text-left text-[12.5px] font-medium break-words text-fg hover:underline"
                         >
                           {u.name}
                         </button>
-                        <span title={u.id} className="font-mono text-[10.5px] break-all text-faint">{u.id}</span>
                       </span>
                     </td>
                     <td data-label="Owner" className="px-3 py-2.5">
@@ -289,7 +276,7 @@ export function UseCases({
                           {(u.owner.team || (u.owner.name && u.owner.email)) && <span className="text-[10.5px] break-words text-faint">{u.owner.team || u.owner.email}</span>}
                         </span>
                       ) : (
-                        <span className="text-faint">not recorded</span>
+                        <span className="text-faint" title="No owner recorded">—</span>
                       )}
                     </td>
                     <td data-label="Data classes" className="px-3 py-2.5 lg:max-w-[170px]">
@@ -302,17 +289,17 @@ export function UseCases({
                           ))}
                         </span>
                       ) : (
-                        <span className="text-faint">none declared</span>
+                        <span className="text-faint" title="No data class declared">—</span>
                       )}
                     </td>
-                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint">not set</span>}</td>
+                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint" title="Not set">—</span>}</td>
                     <td data-label="Workload" className="px-3 py-2.5 lg:max-w-[170px]">
                       {u.workload ? (
                         <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg hover:underline">
                           {workloadName(u.workload)}
                         </WorkloadLink>
                       ) : (
-                        <span className="text-faint">not set</span>
+                        <span className="text-faint" title="Not set">—</span>
                       )}
                     </td>
                     <td data-label="Gates" className="px-3 py-2.5 text-[11.5px] lg:min-w-[260px]">
@@ -323,7 +310,7 @@ export function UseCases({
                           ))}
                         </ul>
                       ) : (
-                        <span className="text-faint">No gate: no run waits for a person.</span>
+                        <span className="text-faint" title="No gate: no run waits for a person.">None</span>
                       )}
                     </td>
                     <td data-label="State" className="px-3 py-2.5">

@@ -53,7 +53,7 @@ describe("per-run caps (W3-onboarding-A-01)", () => {
     expect(runLine(agent())).toBe("no cap");
     const review = text(renderToStaticMarkup(createElement(Review, { draft: agent({ runCost: "2" }), choices: NO_CHOICES, clientKey: "k", onEdit: () => {}, canSubmit: false })));
     expect(review).toContain(ACCESS_LINE);
-    expect(ACCESS_LINE).toBe('Access: who may use it is decided under the authz app "saros" and granted in IAM after approval.');
+    expect(ACCESS_LINE).toBe("Who may use it is granted under Identity and access once it is approved.");
     expect(review).toContain("Each run $2; at a cap: refuse the next call");
   });
 

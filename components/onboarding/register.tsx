@@ -43,12 +43,24 @@ export function placementCell(w: RegisterRow): string {
   return [tier, envs].filter(Boolean).join(" · ");
 }
 
-const KIND_LABEL: Record<string, string> = { agent: "Runs and tools", application: "Chat application", declared: "Declared" };
+/** The kinds in the words Apps and agents lists them under. */
+const KIND_LABEL: Record<string, string> = { agent: "Agent", application: "Chat application", declared: "Workload" };
+
+/** A cell's words as a value starts: with a capital. */
+const cap = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
+/** An empty value: "—", with what it means on hover. */
+const Empty = ({ why }: { why: string }) => (
+  <span className="text-faint" title={why}>
+    —
+  </span>
+);
 
 function StateChip({ state, kind }: { state: string; kind: string }) {
-  if (kind === "declared" && state === "approved") return <Status tone="neutral">nothing to approve</Status>;
+  if (kind === "declared" && state === "approved") return <Status tone="neutral">Nothing to approve</Status>;
   const tone = state === "approved" ? "ok" : state === "proposed" ? "warn" : state === "blocked" ? "err" : "neutral";
-  return <Status tone={tone}>{state || "unknown"}</Status>;
+  const said = (state || "unknown").replace(/_/g, " ");
+  return <Status tone={tone}>{said[0].toUpperCase() + said.slice(1)}</Status>;
 }
 
 /** A workload's own page (console-ia.md section 3). */
@@ -82,27 +94,27 @@ export function RecordRows({ w }: { w: RegisterRow }) {
         <Mono className="text-[11.5px]">{w.id}</Mono>
       </Row>
       <Row k="Kind">{KIND_LABEL[w.kind] ?? w.kind}</Row>
-      <Row k="Can">{w.capabilities.length ? w.capabilities.join(", ") : <span className="text-faint">nothing of its own</span>}</Row>
+      <Row k="Can">{w.capabilities.length ? w.capabilities.join(", ") : <Empty why="Nothing of its own" />}</Row>
       <Row k="State">
         <StateChip state={w.retired ? "retired" : w.state} kind={w.kind} />
       </Row>
       {w.blocked && <Row k="Blocked">{w.blocked}</Row>}
       {w.retired && <Row k="Retired">{w.retired}</Row>}
-      <Row k="Owner">{[w.owner, w.team].filter(Boolean).join(" · ") || <span className="text-faint">none</span>}</Row>
+      <Row k="Owner">{[w.owner, w.team].filter(Boolean).join(" · ") || <Empty why="No owner named" />}</Row>
       <Row k="Approval">
         {w.approval
           ? w.approval.state === "approved"
-            ? [`approved${w.approval.by ? ` by ${w.approval.by}` : ""}`, utc(w.approval.at), w.approval.basis.replace("_", " ")].filter(Boolean).join(" · ")
-            : `waiting${w.approval.proposed_by.length ? `; proposed by ${w.approval.proposed_by.join(", ")}` : ""}`
-          : <span className="text-faint">none asked</span>}
+            ? [`Approved${w.approval.by ? ` by ${w.approval.by}` : ""}`, utc(w.approval.at), w.approval.basis.replace("_", " ")].filter(Boolean).join(" · ")
+            : `Waiting${w.approval.proposed_by.length ? `; proposed by ${w.approval.proposed_by.join(", ")}` : ""}`
+          : <Empty why="No approval asked" />}
       </Row>
-      <Row k="Scopes">{w.scopes.length ? w.scopes.join(", ") : <span className="text-faint">none (global grants only)</span>}</Row>
-      <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <span className="text-faint">none</span>}</Row>
-      <Row k="Screening mode">{w.screening_mode ?? <span className="text-faint">not recorded for this kind</span>}</Row>
-      <Row k="Version">{versionCell(w)}</Row>
-      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <Mono className="text-[11px]">{w.last_run.id}</Mono></> : "no run yet"}</Row>
-      <Row k="Placement">{placementCell(w)}</Row>
-      <Row k="Key">{w.key ? <><Mono className="text-[11px]">{w.key.prefix}…</Mono> · {w.key.live === null ? "how many work now is not said" : `${w.key.live} live`} · environment not verified (a key carries none)</> : <span className="text-faint">none</span>}</Row>
+      <Row k="Scopes">{w.scopes.length ? w.scopes.join(", ") : <span className="text-faint">None: only access that applies everywhere</span>}</Row>
+      <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <Empty why="No use case names it" />}</Row>
+      <Row k="Screening mode">{w.screening_mode ?? <Empty why="Not recorded for this kind" />}</Row>
+      <Row k="Version">{w.version !== null ? versionCell(w) : cap(versionCell(w))}</Row>
+      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <Mono className="text-[11px]">{w.last_run.id}</Mono></> : "No run yet"}</Row>
+      <Row k="Placement">{cap(placementCell(w))}</Row>
+      <Row k="Key">{w.key ? <><Mono className="text-[11px]">{w.key.prefix}…</Mono> · {w.key.live === null ? "how many work now is not said" : `${w.key.live} live`} · environment not verified (a key carries none)</> : <Empty why="No key issued" />}</Row>
       {w.created_at && <Row k="Registered">{utc(w.created_at)}</Row>}
     </>
   );

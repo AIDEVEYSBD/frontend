@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { Button, Status, Tag } from "./ui";
 import { NavIcon, type NavIconName } from "./nav-icons";
 import { DATASET_KINDS, type Dataset, type DatasetKind } from "@/lib/api/pending";
+import { relativeTime } from "./kit/metaText";
 
 /**
  * What the datasets page, the upload dialog and the picker share: how a
@@ -31,7 +32,7 @@ export function KindMark({ kind, size = 14 }: { kind: string; size?: number }) {
 
 /** Offline: a file handed over. Live: read from a connection when the run asks. */
 export function ModeTag({ mode }: { mode: Dataset["mode"] }) {
-  return <Tag tone={mode === "live" ? "run" : "neutral"}>{mode}</Tag>;
+  return <Tag tone={mode === "live" ? "run" : "neutral"}>{mode ? mode[0].toUpperCase() + mode.slice(1) : "—"}</Tag>;
 }
 
 export function DatasetStatus({ status }: { status: Dataset["status"] }) {
@@ -55,19 +56,10 @@ export function filesText(files: number | null | undefined): string {
   return `${files.toLocaleString("en-GB")} file${files === 1 ? "" : "s"}`;
 }
 
-/** `3m ago`, `2h ago`, `5d ago`; the date itself past a month; "" for none. */
+/** When, relative to now, in the console's one format (kit `relativeTime`: "3 min ago", "2 hours ago", "5 days ago", the date past a month); "" for none. */
 export function agoText(iso: string | null | undefined, now: number): string {
   if (!iso) return "";
-  const at = Date.parse(iso);
-  if (Number.isNaN(at)) return iso;
-  const mins = Math.round((now - at) / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days <= 30) return `${days}d ago`;
-  return new Date(at).toISOString().slice(0, 10);
+  return relativeTime(iso, now) || iso;
 }
 
 /** An ISO time written out: `2026-10-21 13:50 UTC`. */

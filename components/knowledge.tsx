@@ -7,6 +7,7 @@ import { Pick } from "./select";
 import { Field, Input } from "./forms";
 import { GroupHeader } from "./page-tabs";
 import { CURRENT_USER } from "@/lib/user";
+import { absoluteTime, relativeTime } from "./kit/metaText";
 import { useSession, signerName } from "@/lib/use-session";
 import { soon } from "@/lib/soon";
 import { Markdown, headingsOf } from "./markdown";
@@ -193,15 +194,18 @@ const inFamily = (s: Source, family: string) => !family || (family === OTHER_FAM
 const hasTerm = (s: Source, term: string) => !term || [s.name, s.publisher, s.use_for].some((v) => (v ?? "").toLowerCase().includes(term));
 const canFetch = (s: Source) => s.licence !== "licensed" && Boolean((s.url ?? "").trim());
 
+/** When something happened, in the console's one relative format (kit `relativeTime`); "never" for none. */
 function ago(iso: string | null): string {
   if (!iso) return "never";
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const h = Math.round(mins / 60);
-  if (h < 24) return `${h} h ago`;
-  return `${Math.round(h / 24)} d ago`;
+  return relativeTime(iso) || iso;
 }
+
+/** A state or licence word as a label: sentence case. */
+const labelOf = (w: string) => (w ? w[0].toUpperCase() + w.slice(1) : w);
+/** A licence as a label; "unstated" reads as "Not stated". */
+const licenceWord = (l: string) => (l === "unstated" ? "Not stated" : labelOf(l));
+
+const chunksWord = (n: number | string | null | undefined) => (Number(n) === 1 ? "chunk" : "chunks");
 
 const count = (n: number) => n.toLocaleString("en-GB");
 
@@ -498,7 +502,7 @@ export function Knowledge() {
           <section className={`flex flex-col rounded-lg border p-4 elev-1 ${staged.length ? "border-warn/50 bg-surface" : "border-line bg-surface"}`}>
             <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Waiting for a person</span>
             {off ? offFigure : <span className={`tnum mt-1 text-[30px] leading-none font-semibold tracking-[-0.025em] ${staged.length ? "text-warn" : ""}`}>{ready ? count(staged.length) : "—"}</span>}
-            <span className="mt-1 text-[11.5px] text-faint">fetched and split · not embedded, not searchable</span>
+            <span className="mt-1 text-[11.5px] text-faint">fetched, not searchable until a person admits it</span>
             <div className="mt-4 flex flex-col gap-1.5 border-t border-line pt-3">
               {ready && staged.length === 0 && (
                 <p className="text-[11.5px] leading-[1.55] text-dim">Nothing is waiting.</p>
@@ -513,7 +517,7 @@ export function Knowledge() {
                           <span className="truncate text-[12px] text-fg">{s.title}</span>
                           <ScreeningTag s={s.screening} />
                         </span>
-                        <span className="truncate text-[10px] text-faint">{s.chunks} chunks · {ago(s.fetched_at)}</span>
+                        <span className="truncate text-[10px] text-faint">{s.chunks} {chunksWord(s.chunks)} · fetched {ago(s.fetched_at)}</span>
                       </span>
                       <Button size="sm" variant="outline" tone="warn" onClick={() => setReview(s.id)}>Review</Button>
                     </div>
@@ -532,7 +536,7 @@ export function Knowledge() {
             <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3 text-[11.5px]">
               <Row k="Store" v={orOff(data?.index?.store)} faint={off && !data?.index?.store} />
               <Row k="Embedding" v={orOff(data?.index?.model)} mono={!off || Boolean(data?.index?.model)} faint={off && !data?.index?.model} />
-              <Row k="Provider" v={data?.index?.embedding ? (data.index.embedding.host || "not configured") : orOff(null)} mono={!off || Boolean(data?.index?.embedding?.host)} faint={off && !data?.index?.embedding?.host} />
+              <Row k="Provider" v={data?.index?.embedding ? (data.index.embedding.host || "Not configured") : orOff(null)} mono={Boolean(data?.index?.embedding?.host)} faint={off && !data?.index?.embedding?.host} />
               <Row
                 k="Dimensions"
                 v={
@@ -552,11 +556,11 @@ export function Knowledge() {
               ) : (
                 <span className="flex flex-col gap-0.5">
                   <Status tone={data.index.integrity.ok === true ? "ok" : data.index.integrity.ok === false ? "err" : "neutral"}>
-                    {data.index.integrity.ok === true ? "index matches the latest admission" : data.index.integrity.ok === false ? "index changed outside admission" : "no integrity expectation yet"}
+                    {data.index.integrity.ok === true ? "Index matches the latest admission" : data.index.integrity.ok === false ? "Index changed outside admission" : "No integrity expectation yet"}
                   </Status>
                   {data.index.integrity.admission && (
                     <span className="text-[10.5px] leading-[1.5] text-faint">
-                      {`Latest admission #${data.index.integrity.admission.id} by ${data.index.integrity.admission.by_whom}${data.index.integrity.admission.model ? ` with ${data.index.integrity.admission.model} (${data.index.integrity.admission.dimensions}d)` : ""}`}
+                      {`Latest admission by ${data.index.integrity.admission.by_whom}${data.index.integrity.admission.model ? `, embedded with ${data.index.integrity.admission.model}` : ""}`}
                     </span>
                   )}
                 </span>
@@ -569,10 +573,10 @@ export function Knowledge() {
                 </span>
               )}
               <span className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!data?.ready || !totals?.admitted || reembed === "busy"} loading={reembed === "busy"} onClick={() => setReembed("confirm")}>
-                  Re-embed namespace
+                <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!data?.ready || !totals?.admitted || reembed === "busy"} loading={reembed === "busy"} onClick={() => setReembed("confirm")}>
+                  Re-embed the corpus
                 </Button>
-                <span className="text-[10.5px] text-ghost">{off ? "every admitted chunk, with the configured model" : !ready ? "needs the store" : totals?.admitted ? "every admitted chunk, with the configured model" : "nothing admitted yet"}</span>
+                <span className="text-[10.5px] text-faint">{off ? "Every admitted chunk, with the configured model" : !ready ? "Needs the store" : totals?.admitted ? "Every admitted chunk, with the configured model" : "Nothing admitted yet"}</span>
               </span>
             </div>
           </section>
@@ -643,9 +647,9 @@ export function Knowledge() {
                               </span>
                             </td>
                             <td className="px-3 py-2.5 whitespace-nowrap">
-                              {s.kind === "upload" ? <span title="A document uploaded by a person on this deployment"><Status tone="neutral">own document</Status></span> : <span title={LICENCE_NOTE[s.licence]}><Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{s.licence}</Status></span>}
+                              {s.kind === "upload" ? <span title="A document uploaded by a person on this deployment"><Status tone="neutral">Own document</Status></span> : <span title={LICENCE_NOTE[s.licence]}><Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{licenceWord(s.licence)}</Status></span>}
                             </td>
-                            <td className="max-sm:max-w-none max-w-[300px] px-3 py-2.5 text-[11px] leading-[1.45] text-faint">{s.use_for}</td>
+                            <td className="max-sm:max-w-none max-w-[300px] px-3 py-2.5 text-[11px] leading-[1.45] text-faint">{s.use_for || "—"}</td>
                             {classed && (
                               <td className="px-3 py-2.5 whitespace-nowrap">
                                 <span className="flex flex-col items-start gap-0.5">
@@ -657,24 +661,22 @@ export function Knowledge() {
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               {Number(s.chunks) > 0 ? (
                                 <span className="flex flex-col">
-                                  <span className="tnum font-mono text-[11px] text-fg">{s.chunks} <span className="font-sans text-faint">chunks</span></span>
+                                  <span className="tnum text-[11px] text-fg">{count(Number(s.chunks))} <span className="text-faint">{chunksWord(s.chunks)}</span></span>
                                   {s.last_admitted && <span className="text-[10px] text-ghost">admitted {ago(s.last_admitted)}</span>}
                                 </span>
                               ) : Number(s.staged ?? 0) > 0 ? (
                                 <span className="text-[11px] text-warn">{s.staged} waiting for a person</span>
                               ) : (
-                                <span className="text-[11px] text-ghost">not indexed</span>
+                                <span className="text-[11px] text-faint">Not indexed</span>
                               )}
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-[11px] text-faint">{s.cadence}</td>
+                            <td className="px-3 py-2.5 whitespace-nowrap text-[11px] text-faint">{s.cadence || "—"}</td>
                             <td data-label="" className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                               {s.licence === "licensed" ? (
                                 <Tag>cited only</Tag>
                               ) : canFetch(s) ? (
                                 <Button size="sm" variant="quiet" permission="configure" onClick={() => setFetching({ id: s.id, name: s.name })}>Fetch</Button>
-                              ) : (
-                                <span className="text-[11px] text-ghost">no address</span>
-                              )}
+                              ) : null}
                             </td>
                           </tr>
                         ))}
@@ -790,13 +792,13 @@ export function Knowledge() {
                               </span>
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap">
-                              {s.kind === "upload" ? <span title="A document uploaded by a person on this deployment"><Status tone="neutral">own document</Status></span> : <span title={LICENCE_NOTE[s.licence]}><Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{s.licence}</Status></span>}
+                              {s.kind === "upload" ? <span title="A document uploaded by a person on this deployment"><Status tone="neutral">Own document</Status></span> : <span title={LICENCE_NOTE[s.licence]}><Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{licenceWord(s.licence)}</Status></span>}
                             </td>
                             <td className="max-sm:max-w-none max-w-[320px] px-3 py-2 text-[11px] leading-[1.45] text-faint">
-                              {s.use_for}
-                              {Number(s.chunks) > 0 && <span className="block text-warn">{s.chunks} chunks held, left out of retrieval</span>}
+                              {s.use_for || "—"}
+                              {Number(s.chunks) > 0 && <span className="block text-warn">{s.chunks} {chunksWord(s.chunks)} held, left out of retrieval</span>}
                             </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-[11px] text-faint">{s.cadence}</td>
+                            <td className="px-3 py-2 whitespace-nowrap text-[11px] text-faint">{s.cadence || "—"}</td>
                             <td data-label="" className="sticky right-0 bg-surface px-3 py-2 text-right whitespace-nowrap">
                               <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!ready || (busyId !== null && busyId !== s.id)} loading={busyId === s.id} onClick={() => setEnabled(s, true)}>
                                 Add
@@ -868,7 +870,7 @@ export function Knowledge() {
           {(data?.admissions ?? []).map((a, i) => (
             <div key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0">
               <Status tone={a.action === "rolled back" ? "warn" : a.action === "removed" ? "err" : a.admitted ? "ok" : "err"}>
-                {a.action || (a.admitted ? "admitted" : "refused")}
+                {labelOf(a.action || (a.admitted ? "admitted" : "refused"))}
               </Status>
               <span className="flex min-w-0 grow basis-[220px] flex-col">
                 <span className="text-[12px] break-words text-fg">{a.title || a.document_id}</span>
@@ -1031,8 +1033,8 @@ function NamespacePicker({ value, options, loading, onChange }: { value: string;
         <Pick<string>
           value={adding ? NEW_NAMESPACE : value}
           loading={loading}
-          aria-label="Corpus namespace"
-          options={[...listed.map((n) => ({ value: n, label: n })), { value: NEW_NAMESPACE, label: "new…" }]}
+          aria-label="Corpus"
+          options={[...listed.map((n) => ({ value: n, label: n })), { value: NEW_NAMESPACE, label: "New corpus…" }]}
           onChange={(v) => {
             if (v === NEW_NAMESPACE) setAdding(true);
             else {
@@ -1056,12 +1058,12 @@ function NamespacePicker({ value, options, loading, onChange }: { value: string;
               }
             }}
             placeholder="engagement-name"
-            aria-label="New namespace"
+            aria-label="New corpus name"
             aria-invalid={draft.length > 0 && !valid ? true : undefined}
             title={NAMESPACE_RULE}
             className={`focusable h-8 w-[180px] rounded-md border bg-canvas px-2.5 font-mono text-[12px] text-fg placeholder:text-ghost ${draft && !valid ? "border-err" : "border-line"}`}
           />
-          <Button size="sm" variant="solid" tone="ink" disabled={!valid} onClick={create}>Open</Button>
+          <Button size="sm" variant="solid" tone="ink" disabled={!valid} title={valid ? undefined : NAMESPACE_RULE} onClick={create}>Open</Button>
           <Button size="sm" variant="solid" tone="neutral" onClick={() => { setAdding(false); setDraft(""); }}>Cancel</Button>
         </>
       )}
@@ -1257,21 +1259,26 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                 <span className="min-w-0 text-[14px] font-semibold tracking-[-0.005em] break-words">{doc?.title ?? (failed ? "Document" : "Reading the document…")}</span>
                 {doc && (
                   <Status tone={staged ? "warn" : doc.status === "admitted" ? "ok" : doc.status === "rejected" || doc.status === "removed" ? "err" : "neutral"}>
-                    {staged ? "staged · awaiting a person" : doc.version ? `${doc.status} · version ${doc.version}` : doc.status}
+                    {staged ? "Waiting for a person" : doc.version ? `${labelOf(doc.status)} · version ${doc.version}` : labelOf(doc.status)}
                   </Status>
                 )}
                 {doc && <ScreeningTag s={doc.screening} />}
               </span>
               {doc && (
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-faint">
-                  <span>{doc.source_name}</span>
-                  <span>·</span>
-                  <span>{doc.publisher}</span>
-                  <span>·</span>
-                  <SafeLink href={doc.url.split(/\s+/)[0]} className="focusable min-w-0 underline [overflow-wrap:anywhere]">
-                    {doc.url.split(/\s+/)[0]}
-                  </SafeLink>
-                  {doc.parts > 1 && <span>· {doc.parts} parts</span>}
+                  {/* Only the parts the record holds, so no stray separators; an uploaded copy has no address. */}
+                  {[
+                    doc.source_name && doc.source_name !== doc.title ? <span key="source">{doc.source_name}</span> : null,
+                    doc.publisher ? <span key="publisher">{doc.publisher}</span> : null,
+                    doc.url.trim() ? (
+                      <SafeLink key="url" href={doc.url.split(/\s+/)[0]} className="focusable min-w-0 underline [overflow-wrap:anywhere]">
+                        {doc.url.split(/\s+/)[0]}
+                      </SafeLink>
+                    ) : null,
+                    doc.parts > 1 ? <span key="parts">{doc.parts} parts</span> : null,
+                  ]
+                    .filter(Boolean)
+                    .flatMap((part, i) => (i ? [<span key={`dot${i}`} aria-hidden>·</span>, part] : [part]))}
                 </span>
               )}
             </span>
@@ -1290,7 +1297,7 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                   { k: "Sections", v: String(doc.sections.length) },
                   { k: "Chunks", v: doc.status === "removed" ? "0 held" : String(doc.chunks) },
                   { k: "Digest", v: doc.digest.slice(0, 12), mono: true },
-                  { k: "Licence", v: doc.licence },
+                  { k: "Licence", v: doc.licence === "unstated" || !doc.licence ? "Not stated" : doc.licence },
                 ].map((x) => (
                   <div key={x.k} className="flex flex-col bg-surface px-3 py-2">
                     <span className={`tnum truncate text-[13px] font-semibold ${x.mono ? "font-mono text-[11.5px]" : ""}`}>{x.v}</span>
@@ -1609,9 +1616,9 @@ function SourceDialog({
         <div className="flex flex-col">
           <div className="grid grid-cols-2 gap-px border-b border-line bg-line sm:grid-cols-4">
             {[
-              { k: "In this corpus", v: <Status tone={s.enabled ? "ok" : "neutral"}>{s.enabled ? "in the register" : "not added"}</Status> },
-              { k: "Licence", v: <Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{s.licence}</Status> },
-              { k: "Indexed", v: chunks > 0 ? <span className="tnum">{count(chunks)} chunks</span> : <span className="font-normal text-ghost">not indexed</span> },
+              { k: "In this corpus", v: <Status tone={s.enabled ? "ok" : "neutral"}>{s.enabled ? "In the register" : "Not added"}</Status> },
+              { k: "Licence", v: <Status tone={LICENCE_TONE[s.licence] ?? "neutral"}>{licenceWord(s.licence)}</Status> },
+              { k: "Indexed", v: chunks > 0 ? <span className="tnum">{count(chunks)} {chunksWord(chunks)}</span> : <span className="font-normal text-faint">Not indexed</span> },
               { k: "Waiting for a person", v: <span className="tnum">{s.staged ?? 0}</span> },
             ].map((x) => (
               <div key={x.k} className="flex min-w-0 flex-col gap-1 bg-surface px-3 py-2.5">
@@ -1622,29 +1629,29 @@ function SourceDialog({
           </div>
           <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-line px-4 py-3 text-[12px]">
             <dt className="text-faint">Used for</dt>
-            <dd className="leading-[1.5] text-dim">{s.use_for || <span className="text-ghost">not said</span>}</dd>
+            <dd className="leading-[1.5] text-dim">{s.use_for || "—"}</dd>
             <dt className="text-faint">Licence terms</dt>
             <dd className="leading-[1.5] text-dim">{LICENCE_NOTE[s.licence] ?? s.licence}</dd>
             <dt className="text-faint">Changes</dt>
-            <dd className="text-dim">{s.cadence || <span className="text-ghost">not said</span>}</dd>
+            <dd className="text-dim">{s.cadence || "—"}</dd>
             <dt className="text-faint">Last admitted</dt>
-            <dd className="text-dim">{s.last_admitted ? ago(s.last_admitted) : <span className="text-ghost">{chunks > 0 ? "not recorded" : "never"}</span>}</dd>
+            <dd className="text-dim">{s.last_admitted ? ago(s.last_admitted) : chunks > 0 ? "—" : "Never"}</dd>
             {s.health && (
               <>
                 <dt className="text-faint">Last fetched</dt>
                 <dd className="leading-[1.5] text-dim">
-                  {s.last_fetch_at ? `${ago(s.last_fetch_at)} · ${s.last_fetch_result}${s.last_fetch_detail ? ` · ${s.last_fetch_detail}` : ""}` : <span className="text-ghost">never</span>}
+                  {s.last_fetch_at ? `${ago(s.last_fetch_at)} · ${s.last_fetch_result}${s.last_fetch_detail ? ` · ${s.last_fetch_detail}` : ""}` : "Never"}
                 </dd>
                 <dt className="text-faint">Fetched again</dt>
                 <dd className="text-dim">
-                  {s.refresh_days ? `every ${s.refresh_days} day${s.refresh_days === 1 ? "" : "s"}${s.next_refresh_at ? `, next on ${s.next_refresh_at.slice(0, 10)}` : ", once a person has fetched it"}` : "only when a person asks"}
+                  {s.refresh_days ? `Every ${s.refresh_days} day${s.refresh_days === 1 ? "" : "s"}${s.next_refresh_at ? `, next on ${absoluteTime(s.next_refresh_at) || s.next_refresh_at}` : ", once a person has fetched it"}` : "Only when a person asks"}
                   {` · ${s.health}`}
                 </dd>
               </>
             )}
             <dt className="text-faint">Fetched from</dt>
             <dd className="flex min-w-0 flex-col gap-0.5">
-              {urls.length === 0 && <span className="text-ghost">no address</span>}
+              {urls.length === 0 && <span className="text-dim">—</span>}
               {urls.slice(0, 3).map((u) => (
                 <SafeLink key={u} href={u} className="focusable rounded-sm font-mono text-[11px] text-dim underline decoration-line hover:text-fg [overflow-wrap:anywhere]">
                   {u}
@@ -1658,13 +1665,13 @@ function SourceDialog({
           <div className="flex items-center gap-2 border-b border-line bg-raise/55 px-4 py-2">
             <span className="text-[12px] font-semibold">Data class and entitlement</span>
             <span className="text-[11px] text-faint">
-              {s.data_class ? `${s.data_class}${s.entitled && s.entitled.length ? ` · ${s.entitled.join(", ")}` : " · no named restriction"}` : "not set on this source"}
+              {s.data_class ? `${s.data_class}${s.entitled && s.entitled.length ? ` · ${s.entitled.join(", ")}` : " · no named restriction"}` : "Not set on this source"}
             </span>
           </div>
           <div className="flex flex-col gap-3 px-4 py-3">
             {pending && <PendingLine door={waits ?? "knowledgeSourceClass"} />}
             <div className="flex flex-col gap-1.5">
-              <span id="source-class-label" className="text-[12.5px] font-medium text-mist">Data class</span>
+              <span id="source-class-label" className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">Data class</span>
               <ClassChips value={cls} onChange={setCls} disabled={pending || saving} labelledBy="source-class-label" />
             </div>
             <Field label="Entitled" hint="Names an agent must hold one of, separated by commas.">
@@ -1672,7 +1679,7 @@ function SourceDialog({
             </Field>
             {error && (<p role="alert" className="text-[11.5px] leading-[1.5] text-err">{error}</p>)}
             <span className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={pending || !cls || !changed} loading={saving} onClick={save}>
+              <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={pending || !cls || !changed} title={pending ? undefined : !cls ? "Choose a data class first." : !changed ? "Change the class or the names first." : undefined} loading={saving} onClick={save}>
                 Save class and entitlement
               </Button>
               {!pending && !cls && <span className="text-[11.5px] text-faint">Choose a data class to save.</span>}
@@ -1770,16 +1777,16 @@ function AddSourceDialog({ namespace, namespaces, onClose, onDone }: { namespace
               value={licence}
               disabled={off}
               onChange={setLicence}
-              options={[{ value: "", label: "Choose a licence" }, ...LICENCES.map((l) => ({ value: l, label: l }))]}
+              options={[{ value: "", label: "Choose a licence" }, ...LICENCES.map((l) => ({ value: l, label: labelOf(l) }))]}
             />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Corpus" hint="The namespace it joins.">
+          <Field label="Corpus" hint="Where it can be searched.">
             <Pick<string> size="md" value={into} disabled={off} onChange={setInto} options={corpora.map((n) => ({ value: n, label: n }))} />
           </Field>
           <div className="flex flex-col gap-1.5">
-            <span id="add-source-class-label" className="text-[12.5px] font-medium text-mist">Data class</span>
+            <span id="add-source-class-label" className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">Data class</span>
             <ClassChips value={cls} onChange={setCls} disabled={off} labelledBy="add-source-class-label" />
             <span className="text-[11.5px] text-faint">The classification of its content, as your organisation labels it.</span>
           </div>
@@ -1852,7 +1859,7 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
       <div className="flex flex-col gap-4 p-4">
         {pending && <PendingLine door={waits ?? "knowledgeUpload"} />}
         <div className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-mist">File</span>
+          <span className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">File</span>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -1883,7 +1890,7 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
         <Field label="Title" hint="How the document is named in the corpus and in citations.">
           <Input value={title} onChange={setTitle} disabled={off} autoComplete="off" />
         </Field>
-        <Field label="Corpus" hint="The namespace it goes into.">
+        <Field label="Corpus" hint="Where it can be searched.">
           <Pick<string> size="md" value={into} disabled={off} onChange={setInto} options={corpora.map((n) => ({ value: n, label: n }))} />
         </Field>
         {error && (<p role="alert" className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{error}</p>)}
@@ -2027,7 +2034,7 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
         <span className="tnum text-[11px] text-faint">{data ? count(connectors.length) : ""}</span>
         <span className="text-[11px] leading-[1.55] text-faint">documents under a Cloud Storage bucket and prefix</span>
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!data} onClick={() => setEditing("new")}>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!data} title={data ? undefined : "Waiting for the connectors to be read."} onClick={() => setEditing("new")}>
           Register a connector
         </Button>
       </div>
@@ -2080,7 +2087,7 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
               <span className="text-faint">
                 Last sync{" "}
                 <span className="text-fg">
-                  {h.last_sync ? `${ago(h.last_sync.at)} · ${h.last_sync.result === "done" ? `listed ${h.last_sync.listed}` : "failed"} · ${h.last_sync.origin === "clock" ? "by the clock" : `by ${h.last_sync.by ?? "a person"}`}` : "never"}
+                  {h.last_sync ? `${ago(h.last_sync.at)} · ${h.last_sync.result === "done" ? `listed ${h.last_sync.listed}` : "failed"} · ${h.last_sync.origin === "clock" ? "by the clock" : `by ${h.last_sync.by ?? "a person"}`}` : "Never"}
                 </span>
               </span>
               <span className="text-faint">
@@ -2267,7 +2274,7 @@ function ConnectorDialog({ connector, namespace, accepts, onClose, onDone }: { c
           </Field>
         </div>
         <div className="flex flex-col gap-1.5">
-          <span id="connector-class-label" className="text-[12.5px] font-medium text-mist">Data class</span>
+          <span id="connector-class-label" className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">Data class</span>
           <ClassChips value={cls} onChange={setCls} disabled={busy} labelledBy="connector-class-label" />
           <span className="text-[11.5px] text-faint">Every document the connector ingests carries this class.</span>
         </div>
@@ -2275,7 +2282,7 @@ function ConnectorDialog({ connector, namespace, accepts, onClose, onDone }: { c
           <Input value={entitled} onChange={setEntitled} disabled={busy} autoComplete="off" />
         </Field>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-mist">File types</span>
+          <span className="text-[11px] font-medium tracking-[0.04em] text-mist uppercase">File types</span>
           <div className="flex flex-wrap gap-1.5">
             {accepts.file_types.map((t) => (
               <button

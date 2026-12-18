@@ -61,7 +61,9 @@ describe("the allowed egress hosts (W-onboarding-11)", () => {
     const seeded = egressHostsOf(SEEDED);
     expect(seeded).toEqual({ hosts: ["api.vendor.example"], source: "environment", set_by: "", set_at: "", seed: ["api.vendor.example"] });
     const out = html(createElement(EgressHostsView, { read: { status: "ready", data: seeded, error: null }, mayEdit: true, onEdit: () => {} })).replace(/&#x27;/g, "'");
-    expect(out).toContain("From the deployment's EGRESS_HOSTS setting: no list is stored yet.");
+    expect(out).toContain("Set by your deployment: no list is stored yet.");
+    // The setting's name is kept for the hover only, never as visible text.
+    expect(out).toContain('title="The deployment\'s EGRESS_HOSTS setting"');
     expect(out).not.toMatch(/Stored by/);
     expect(egressHostsOf({ hosts: [], source: "somewhere" }).source).toBe("");
   });

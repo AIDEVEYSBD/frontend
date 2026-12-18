@@ -3,6 +3,7 @@ import { Failure } from "./pending";
 
 import { useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
+import { absoluteTime } from "./kit/metaText";
 import { DrillLink, DrillModal } from "./drill";
 import { PeerRow, meOf, usePeers } from "./peers";
 import { useSession } from "@/lib/use-session";
@@ -127,7 +128,7 @@ export function OpenBreakerRow({ breaker: b, now, onClosed, onRefresh }: { break
           {closesText(b.until, now)}
         </span>
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setConfirming(true)}>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setConfirming(true)}>
           Close by hand
         </Button>
       </div>
@@ -167,7 +168,7 @@ export function OpenBreakerRow({ breaker: b, now, onClosed, onRefresh }: { break
 
 /** The recent openings, newest first, and how each ended. */
 export function OpeningsTable({ openings, now }: { openings: (BreakerOpening & Partial<BreakerOpeningMore>)[]; now: number }) {
-  if (!openings.length) return <p className="px-4 py-3 text-[11.5px] text-faint">No breaker has opened on this estate.</p>;
+  if (!openings.length) return <p className="px-4 py-3 text-[11.5px] text-faint">No breaker has opened yet.</p>;
   return (
     // Below 640px each opening is a card of label: value lines. Above, fixed column shares: a long tool name or run ID wraps whole inside its cell.
     <div className="af-scroll-x af-stack">
@@ -197,7 +198,7 @@ export function OpeningsTable({ openings, now }: { openings: (BreakerOpening & P
                   <span className="text-[10.5px] text-faint">{openingLine(o)}</span>
                 </span>
               </td>
-              <td data-label="Opened" className="tnum px-3 py-2 font-mono text-[10.5px] text-dim">{o.opened_at.replace("T", " ").replace(/Z$/, " UTC")}</td>
+              <td data-label="Opened" className="tnum px-3 py-2 text-[11px] text-dim" title={o.opened_at}>{absoluteTime(o.opened_at) || o.opened_at}</td>
               <td data-label="Ended" className="px-3 py-2 [&>span]:items-baseline [&>span]:whitespace-normal">{o.open ? <Status tone="err">{closesText(o.until, now)}</Status> : <span className="text-[11px] text-faint">{endedText(o, now)}</span>}</td>
               <td data-label="Seen on" className="px-3 py-2 [overflow-wrap:anywhere]">
                 <span className="flex min-w-0 flex-col gap-0.5">
@@ -226,17 +227,17 @@ export function BreakersBody({ view, now, onClosed, onRefresh }: { view: Breaker
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
           <div data-hue={hueFor("breaker refusals")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12px] font-semibold">Open now</span>
-            <span className="text-[11px] text-faint">{open.length ? `${open.length} open · calls refused until closed` : "none"}</span>
+            {open.length > 0 && <span className="text-[11px] text-faint">{`${open.length} open · calls refused until closed`}</span>}
           </div>
           {open.map((b) => (
             <OpenBreakerRow key={b.name} breaker={b} now={now} onClosed={onClosed} onRefresh={onRefresh} />
           ))}
-          {open.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No estate breaker is open.</p>}
+          {open.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No breaker is open: every tool and peer may be called.</p>}
         </section>
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
           <div data-hue={hueFor("activity")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12px] font-semibold">Recent openings</span>
-            <span className="text-[11px] text-faint">{view.openings.length ? `newest first; the ${view.openings.length} most recent${view.truncated ? ", older ones not listed" : ""}` : "newest first"}</span>
+            {view.openings.length > 0 && <span className="text-[11px] text-faint">{`newest first; the ${view.openings.length} most recent${view.truncated ? ", older ones not listed" : ""}`}</span>}
           </div>
           <OpeningsTable openings={view.openings} now={now} />
         </section>
@@ -259,9 +260,11 @@ export function BreakersBody({ view, now, onClosed, onRefresh }: { view: Breaker
           ))}
         </div>
         <p className="border-t border-line px-4 py-2.5 text-[11.5px] leading-[1.55] text-dim">{thresholdsLine(t)}</p>
-        <p className="border-t border-line px-4 py-2.5 text-[11px] leading-[1.55] text-faint">
-          Set by <Mono className="text-[10.5px]">BREAKER_FAILURES</Mono>, <Mono className="text-[10.5px]">BREAKER_CALLS</Mono>, <Mono className="text-[10.5px]">BREAKER_WINDOW_SECONDS</Mono>,{" "}
-          <Mono className="text-[10.5px]">BREAKER_COOLDOWN_SECONDS</Mono>; 0 turns one off.
+        <p
+          className="border-t border-line px-4 py-2.5 text-[11px] leading-[1.55] text-faint"
+          title="The deployment's BREAKER_FAILURES, BREAKER_CALLS, BREAKER_WINDOW_SECONDS and BREAKER_COOLDOWN_SECONDS settings"
+        >
+          Set by your deployment; 0 turns one off.
         </p>
       </section>
     </div>

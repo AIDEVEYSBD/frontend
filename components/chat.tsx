@@ -71,15 +71,15 @@ function ChatBody() {
         <Failure what="The applications register could not be read" message={error} />
       ) : null}
 
-      {apps === null && <p className="rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-faint">Reading the applications register…</p>}
+      {apps === null && <p className="rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-faint">Reading the chatbots…</p>}
 
       {apps !== null && !error && chatbots.length === 0 && (
         <EmptyState
-          title="No chatbot is registered on this deployment"
-          detail="Register one on the Applications page."
+          title="No chatbot is onboarded yet"
+          detail="Onboard one under Apps and agents, then talk to it here."
           action={
-            <Button size="sm" variant="solid" tone="ink" href="/workloads?tab=chatbot">
-              Open Applications
+            <Button size="sm" variant="solid" tone="ink" href="/workloads?onboard=1&kind=application">
+              Onboard a chatbot
             </Button>
           }
         />
@@ -102,6 +102,7 @@ function ChatBody() {
                     key={a.id}
                     type="button"
                     aria-current={on || undefined}
+                    title={a.id}
                     onClick={() => pick(a.id)}
                     className={`focusable flex min-w-0 cursor-pointer flex-col gap-0.5 border-b border-line px-4 py-2.5 text-left last:border-b-0 md:max-xl:odd:border-r md:max-xl:[&:nth-last-child(2):nth-child(odd)]:border-b-0 ${on ? "bg-raise/80" : "hover:bg-raise/50"}`}
                   >
@@ -109,20 +110,15 @@ function ChatBody() {
                     <span className="flex items-start gap-2">
                       <span className="min-w-0 text-[12px] font-medium break-words text-fg">{a.name}</span>
                       <span className="grow" />
-                      <span className="flex shrink-0 pt-px">{a.blocked ? <Status tone="err">blocked</Status> : <Status tone="ok">admitted</Status>}</span>
+                      <span className="flex shrink-0 pt-px">{a.blocked ? <Status tone="err">Blocked</Status> : <Status tone="ok">Admitted</Status>}</span>
                     </span>
-                    <span title={a.id} className="font-mono text-[10.5px] break-all text-faint">{a.id}</span>
-                    <span className="text-[10.5px] break-words text-faint">
-                      {model} · {a.policy.data_class}
-                      {a.owner ? ` · ${a.owner}` : ""}
+                    <span className="text-[11px] break-words text-faint">
+                      {[model, a.policy.data_class && `${a.policy.data_class} data`, a.owner].filter(Boolean).join(" · ") || "—"}
                     </span>
                   </button>
                 );
               })}
             </div>
-            <p className="border-t border-line px-4 py-2 text-[10.5px] leading-[1.5] text-ghost">
-              Chatbots on the applications register.
-            </p>
           </section>
 
           {/* Keyed by chatbot: another chatbot is another conversation. */}
