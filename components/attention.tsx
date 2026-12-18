@@ -566,10 +566,10 @@ export function AttentionPanel({
           </span>
         )}
         <span className="min-w-0 truncate text-[11px] text-faint">
-          {off ? "" : items === null ? "reading the queue…" : error ? `as it last answered · ${items.length} thing${items.length === 1 ? "" : "s"}` : items.length ? `${items.length} thing${items.length === 1 ? "" : "s"} need a person · ranked by severity, then age` : "nothing it raises needs a person"}
+          {off ? "" : items === null ? "reading the queue…" : error ? `as it last answered · ${items.length} thing${items.length === 1 ? "" : "s"}` : items.length ? `${items.length} need${items.length === 1 ? "s" : ""} a person · most severe first` : "nothing needs a person"}
         </span>
         <span className="grow" />
-        <Mono className="shrink-0 text-[10px] whitespace-nowrap text-ghost">{error ? "" : "every 5 s"}</Mono>
+        <span className="shrink-0 text-[10.5px] whitespace-nowrap text-faint">{error ? "" : "Refreshes every 5 s"}</span>
       </div>
       {off && <Failure className="m-3" what="The attention queue could not be read" message={error} />}
       {error && !off && (
@@ -654,7 +654,7 @@ export function AttentionPanel({
           );
         })}
         {items && items.length === 0 && !error && (
-          <p className="px-3 py-3 text-[12px] text-faint">Nothing waiting.</p>
+          <p className="px-3 py-3 text-[12px] text-faint">Nothing is waiting on a person.</p>
         )}
       </div>
       {items && truncated && <p className="border-t border-line px-3 py-1.5 text-[11px] text-faint">More ended runs are on the Runs page.</p>}

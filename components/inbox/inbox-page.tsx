@@ -232,7 +232,23 @@ export function InboxView() {
 
         {!read && !error && <p className="text-[12px] text-faint">Reading the inbox…</p>}
 
-        {read && !failed && listed !== null && shownGroups.length === 0 && <EmptyState title={emptyTitle(listed, read.scoped, items.length > 0)} />}
+        {read && !failed && listed !== null && shownGroups.length === 0 && (
+          <EmptyState
+            title={emptyTitle(listed, read.scoped, items.length > 0)}
+            action={
+              // The next place something waits, when this view is empty and another is not.
+              !kind && !q.trim() && listed !== "others" && c.others > 0 ? (
+                <Button size="sm" variant="solid" tone="neutral" onClick={() => setView("others")}>
+                  See what waits on others ({c.others})
+                </Button>
+              ) : !kind && !q.trim() && listed !== "mine" && c.mine > 0 ? (
+                <Button size="sm" variant="solid" tone="neutral" onClick={() => setView("mine")}>
+                  See what is yours to answer ({c.mine})
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
 
         {read && !failed && listed !== null && shownGroups.length > 0 && (
           <TableScroll stack className="-mx-4 -mb-4 af-list af-list-tall max-w-none! border-t border-line max-sm:max-h-none!">
@@ -271,7 +287,7 @@ export function InboxView() {
                         <td className="max-w-[200px] px-3 py-2.5 break-words text-dim max-sm:max-w-none">{personLabel(first.asked_by) || "not recorded"}</td>
                         <td className="max-w-[300px] px-3 py-2.5 text-[11.5px] text-dim max-sm:max-w-none">{mine === g.items.length ? "You can approve every part" : mine ? `You can approve ${mine} of ${g.items.length} parts` : "Others approve these parts"}</td>
                         <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim">{Number.isNaN(since) ? "not recorded" : span(now - since)}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{deadline ? <Deadline deadline={deadline} now={now} /> : <span className="text-faint">None</span>}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{deadline ? <Deadline deadline={deadline} now={now} /> : <span className="text-faint" title="No deadline">—</span>}</td>
                         <td className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <Button size="sm" variant="solid" tone={mine ? "warn" : "neutral"} onClick={() => setGroup(g)}>
                             {mine ? "Approve" : "Open"}
@@ -326,7 +342,7 @@ export function InboxView() {
                       <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim" title={i.asked_at ? stamp(i.asked_at) : undefined}>
                         {Number.isNaN(since) ? "not recorded" : span(now - since)}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">{i.deadline ? <Deadline deadline={i.deadline} now={now} /> : <span className="text-faint">None</span>}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{i.deadline ? <Deadline deadline={i.deadline} now={now} /> : <span className="text-faint" title="No deadline">—</span>}</td>
                       <td data-label="" className="py-2.5 pr-4 pl-3 text-right whitespace-nowrap max-sm:order-last max-sm:w-auto!" onClick={(e) => e.stopPropagation()}>
                         <span className="inline-flex gap-1.5">
                           {i.kind === "run_gate" && (

@@ -83,7 +83,8 @@ export function NobodyWhy({ item: i }: { item: InboxItem }) {
 
 /** The permission an answer needs, as a quiet line. */
 export function Needs({ permission }: { permission: string }) {
-  return <span className="text-[10.5px] text-faint">Needs {permission}</span>;
+  // Worded as every disabled button's title words it (Needs the "configure" permission), so it does not read as a verb.
+  return <span className="text-[10.5px] text-faint">Needs the &quot;{permission}&quot; permission</span>;
 }
 
 function Fact({ k, children }: { k: string; children: ReactNode }) {

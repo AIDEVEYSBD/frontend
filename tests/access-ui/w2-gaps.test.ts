@@ -160,11 +160,11 @@ describe("W-access-ui-10 / W-access-ui-30: Activity on the merged answer", () =>
       const markup = renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement(EntryRow, { e, onOpen: () => undefined }))));
       const row = text(createElement("table", null, createElement("tbody", null, createElement(EntryRow, { e, onOpen: () => undefined }))));
       // Each kind says its own word in the row's label and its own title; a row with no run (a detection outside any
-      // run) names the audit trail and links nowhere; a run's row links to its entry in the run.
+      // run) shows "—" in the run column, says on hover it is the audit trail's, and links nowhere; a run's row links to its entry in the run.
       expect(markup).toMatch(new RegExp(`aria-label="[^"]+: title of ${kind}"`));
       expect(row).toContain(`title of ${kind}`);
       if (kind === "detection") {
-        expect(row).toContain("the audit trail");
+        expect(markup).toContain("Recorded in the audit trail");
         expect(markup).not.toContain("/runs?id=");
       } else expect(markup).toContain("/runs?id=run-1");
     }

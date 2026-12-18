@@ -1,7 +1,7 @@
 import { ExploreView } from "@/components/explore";
 
 export const metadata = {
-  title: "Explore — Saros",
+  title: "Activity — Saros",
   description: "Filter and read everything the platform recorded: tool calls, what each agent did, and what the controls and people stopped.",
 };
 

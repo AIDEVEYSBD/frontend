@@ -10,7 +10,7 @@ import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { Pick } from "./select";
 import { soon } from "@/lib/soon";
-import { whenText } from "@/lib/lifecycle";
+import { stamp as whenText } from "@/lib/when";
 import { type Latency, type PlatformHealth } from "@/lib/api/assurance";
 import { readShownHealth } from "@/lib/api/access-ui";
 import { WithheldLine } from "./access/withheld";
@@ -166,7 +166,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
           <p className="text-[11px] text-faint">
             {h.alerts.not_built.length ? `Not built: ${h.alerts.not_built.join(", ")} · ` : ""}
             <Link href="/control" className="focusable rounded-sm underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">
-              Control room
+              Open Control
             </Link>
           </p>
         </Section>
@@ -179,7 +179,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
           <p className={h.telemetry.logs.configured ? "text-dim" : "text-faint"} title={h.telemetry.logs.configured ? undefined : h.telemetry.logs.reason || undefined}>
             Logs:{" "}
             {h.telemetry.logs.configured
-              ? `audit trail forwarded to ${h.telemetry.logs.destination} · through row ${h.telemetry.logs.forwarded_through ?? "—"} · ${h.telemetry.logs.behind ?? "—"} behind${h.telemetry.logs.last_at ? ` · last sent ${whenText(h.telemetry.logs.last_at)}` : ""}`
+              ? `audit trail forwarded to ${h.telemetry.logs.destination} · ${h.telemetry.logs.behind ?? "—"} ${h.telemetry.logs.behind === 1 ? "entry" : "entries"} behind${h.telemetry.logs.last_at ? ` · last sent ${whenText(h.telemetry.logs.last_at)}` : ""}`
               : "not configured"}
           </p>
           {h.telemetry.logs.last_error && <p className="text-err">The last forwarding failed: {h.telemetry.logs.last_error}</p>}

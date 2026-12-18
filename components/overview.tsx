@@ -235,7 +235,7 @@ function Overview() {
         title="Overview"
         action={
           <span className="flex flex-col items-end gap-1">
-            <span className="text-[10px] text-faint">Window for every panel</span>
+            <span className="text-[10px] text-faint" title="Every panel on the page follows this window">Window</span>
             <WindowPick value={win} onChange={setWin} />
           </span>
         }
@@ -467,7 +467,8 @@ function Overview() {
                 {gatesError && <Failure what="The approvals inbox could not be read" message={gatesError} />}
               </div>
             ) : phase === "none" ? (
-              <Nothing>Nothing is waiting on a person.</Nothing>
+              // The inbox counts more than gates and alerts (attachments, policy changes and the rest): say where those wait.
+              <Nothing>{f?.now.waiting ? `No alert or run gate needs a person. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : "Nothing is waiting on a person."}</Nothing>
             ) : (
               <ul className="flex flex-col px-4 py-1">
                 {needs.slice(0, 5).map((n) => {

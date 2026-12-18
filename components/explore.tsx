@@ -8,7 +8,7 @@ import { PageHeader } from "./section";
 import { Skeleton } from "./loaders";
 import { Button, Mono, Status, TableScroll, type Tone } from "./ui";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
-import { Card, ErrorLine, count, runHref } from "./observability-shared";
+import { Card, ErrorLine, actorName, controlName, count, runHref } from "./observability-shared";
 import { DrillLink, useDrill } from "./drill";
 import { ExploreFrame, FILTERS, Timeline, VIEWS, ViewSwitch, pageChips, useAddress, type Address, type Bucket, type FacetView, type RailSection, type ViewId } from "./explore-parts";
 
@@ -82,17 +82,17 @@ const KIND_WORD: Record<string, string> = {
 const KIND_TONE: Record<string, Tone> = { refusal: "err", security: "warn", operator: "warn", gate: "warn", tool_call: "run", model_call: "run" };
 
 const OUTCOME_WORD: Record<string, string> = {
-  ran: "ran",
-  refused: "refused",
-  failed: "failed",
-  open: "open",
-  opened: "opened",
-  approved: "approved",
-  answered: "answered",
-  priced: "priced",
-  unpriced: "no price",
-  flagged: "flagged",
-  done: "done",
+  ran: "Ran",
+  refused: "Refused",
+  failed: "Failed",
+  open: "Open",
+  opened: "Opened",
+  approved: "Approved",
+  answered: "Answered",
+  priced: "Priced",
+  unpriced: "No price",
+  flagged: "Flagged",
+  done: "Done",
 };
 const OUTCOME_TONE: Record<string, "ok" | "warn" | "err"> = {
   ran: "ok",
@@ -109,6 +109,18 @@ const OUTCOME_TONE: Record<string, "ok" | "warn" | "err"> = {
 };
 
 const FACET_LABEL: Record<string, string> = { kind: "Kind", outcome: "Outcome", agent: "Agent", control: "Control", person: "Person", run: "Run" };
+
+/** A filter value in words: kinds, outcomes, controls and attached agents by name; the raw value stays the filter's. */
+function facetWord(id: string, value: string): string {
+  if (id === "kind") return KIND_WORD[value] ?? value;
+  if (id === "outcome") return OUTCOME_WORD[value] ?? value;
+  if (id === "control") return controlName(value);
+  if (id === "person") return actorName(value);
+  return value;
+}
+
+/** An audit record's detail that is only the address it was asked at (`POST /api/...`): shown apart, small, not as prose. */
+const ADDRESS_ONLY = /^(GET|POST|PUT|PATCH|DELETE) \/\S+$/;
 
 const PAGE = 50;
 const DEFAULT_WINDOW: Win = "7d";
@@ -243,7 +255,7 @@ function Explore() {
           label: FACET_LABEL[id],
           values: values.map((v) => ({
             value: v.value,
-            label: id === "kind" ? KIND_WORD[v.value] ?? v.value : id === "outcome" ? OUTCOME_WORD[v.value] ?? v.value : v.value,
+            label: facetWord(id, v.value),
             count: v.count,
             on: chosen.includes(v.value),
             tone: id === "outcome" ? OUTCOME_TONE[v.value] : undefined,
@@ -254,7 +266,7 @@ function Explore() {
   }, [first, kinds, address]);
   const sections: RailSection[] = [{ facets }];
   const chips = [
-    ...FILTERS.flatMap((id) => address.all(id).map((v) => ({ key: `${id}\u0000${v}`, label: `${FACET_LABEL[id]}: ${id === "kind" ? KIND_WORD[v] ?? v : id === "outcome" ? OUTCOME_WORD[v] ?? v : v}` }))),
+    ...FILTERS.flatMap((id) => address.all(id).map((v) => ({ key: `${id}\u0000${v}`, label: `${FACET_LABEL[id]}: ${facetWord(id, v)}` }))),
     ...pageChips(address),
   ];
 
@@ -305,7 +317,7 @@ function Explore() {
           sections={sections}
           address={{ ...address, toggle }}
           chips={chips}
-          placeholder="Search titles, details, tools, steps, agents, controls, runs"
+          placeholder="Search entries"
           shown={`${count(first.total)} ${first.total === 1 ? "entry" : "entries"}`}
         >
           <Card
@@ -398,8 +410,8 @@ export function EntryDetail({ e }: { e: Entry }) {
     ["Step", e.node ? <Mono key="s" className="text-[11px]">{e.node}</Mono> : "—"],
     ["Tool", e.tool ? <Mono key="t" className="text-[11px]">{e.tool}</Mono> : "—"],
     ["Model", e.model ? <Mono key="m" className="text-[11px]">{e.model}</Mono> : "—"],
-    ["Control", e.control ? <Mono key="c" className="text-[11px]">{e.control}</Mono> : "—"],
-    ["Who", e.actor && e.starter && e.actor !== e.starter ? `${e.actor}, on a run ${e.starter} started` : e.actor || e.starter || "—"],
+    ["Control", e.control ? <span key="c" className="inline-flex flex-wrap items-baseline gap-2">{controlName(e.control)}<Mono className="text-[10.5px] text-faint">{e.control}</Mono></span> : "—"],
+    ["Who", e.actor && e.starter && e.actor !== e.starter ? `${actorName(e.actor)}, on a run ${actorName(e.starter)} started` : actorName(e.actor || e.starter || "") || "—"],
     ["Duration", e.ms !== null ? fmtMs(e.ms) : "—"],
     ["Cost", cost],
     ["Entry", <Mono key="id" className="text-[11px] break-all">{e.id}{e.seq !== null ? ` · #${e.seq}` : ""}</Mono>],
@@ -429,7 +441,8 @@ export function EntryDetail({ e }: { e: Entry }) {
 export function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }) {
   const withheld = withheldIn(e);
   const detail = isWithheld(e.detail) ? "" : e.detail;
-  const what = detail ? `${e.title} — ${detail}` : e.title;
+  const address = ADDRESS_ONLY.test(detail) ? detail : "";
+  const what = detail && !address ? `${e.title} — ${detail}` : e.title;
   const figures = [e.ms !== null ? fmtMs(e.ms) : "", e.cost_usd !== null ? fmtMoney(e.cost_usd) : e.unpriced ? "no price set" : ""].filter(Boolean).join(" · ");
   const who = e.actor || e.starter;
   return (
@@ -442,12 +455,12 @@ export function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }
     >
       {/* Date and time may sit on two lines where the table is tight; each stays whole. */}
       <td className="px-4 py-2">
-        <span className="font-mono text-[10.5px] text-dim">{when(e.at)}</span>
+        <span className="tnum text-[11px] whitespace-nowrap text-dim">{when(e.at)}</span>
       </td>
       <td className="px-2 py-2 whitespace-nowrap">
         <Status tone={KIND_TONE[e.kind] ?? "neutral"}>{KIND_WORD[e.kind] ?? e.kind}</Status>
       </td>
-      <td className="px-2 py-2 whitespace-nowrap">{e.outcome ? <Status tone={OUTCOME_TONE[e.outcome] ?? "neutral"}>{OUTCOME_WORD[e.outcome] ?? e.outcome}</Status> : null}</td>
+      <td className="px-2 py-2 whitespace-nowrap">{e.outcome ? <Status tone={OUTCOME_TONE[e.outcome] ?? "neutral"}>{OUTCOME_WORD[e.outcome] ?? e.outcome}</Status> : <span className="text-faint">—</span>}</td>
       <td className="max-w-[220px] px-2 py-2 max-sm:max-w-none">
         {e.run ? (
           <DrillLink href={runHref(e.run, e.id)} title={entryModal(e).title} subtitle={entryModal(e).subtitle} size="lg" modal={() => <EntryDetail e={e} />} className="focusable flex min-w-0 flex-col rounded-sm hover:underline">
@@ -455,25 +468,28 @@ export function EntryRow({ e, onOpen }: { e: Entry; onOpen: (e: Entry) => void }
             <span className="font-mono text-[10px] text-faint max-sm:break-words sm:truncate" title={e.id}>{e.id}</span>
           </DrillLink>
         ) : (
-          <span className="whitespace-nowrap text-faint">the audit trail</span>
+          <span className="text-faint" title="Recorded in the audit trail, outside any run">—</span>
         )}
       </td>
-      <td className="px-2 py-2">{e.node ? <Mono className="text-[10.5px] text-dim">{e.node}</Mono> : null}</td>
+      <td className="px-2 py-2">{e.node ? <Mono className="text-[10.5px] text-dim">{e.node}</Mono> : <span className="text-faint">—</span>}</td>
       <td className="max-w-[28ch] px-2 py-2 max-sm:max-w-none xl:max-w-[420px]">
-        <span className="line-clamp-2 text-mist" title={what}>
+        <span className="line-clamp-2 text-mist" title={address ? `${what} — ${address}` : what}>
           {what}
         </span>
+        {address && <Mono className="block truncate text-[10px] text-faint">{address}</Mono>}
         {withheld && <WithheldLine compact />}
         {figures && <span className="text-[10.5px] text-faint">{figures}</span>}
         {e.tainted && <span className="ml-1 text-[10.5px] text-warn">derived from untrusted content</span>}
       </td>
-      <td className="px-2 py-2">{e.control ? <Mono className="text-[10.5px] text-dim">{e.control}</Mono> : null}</td>
+      <td className="max-w-[200px] px-2 py-2 max-sm:max-w-none">{e.control ? <span className="line-clamp-2 text-dim" title={e.control}>{controlName(e.control)}</span> : <span className="text-faint">—</span>}</td>
       <td className="max-w-[180px] px-2 py-2 max-sm:max-w-none">
         {who ? (
           <span className="block text-dim max-sm:break-words sm:truncate" title={e.actor && e.starter && e.actor !== e.starter ? `${e.actor}, on a run ${e.starter} started` : who}>
-            {who}
+            {actorName(who)}
           </span>
-        ) : null}
+        ) : (
+          <span className="text-faint">—</span>
+        )}
       </td>
     </tr>
   );

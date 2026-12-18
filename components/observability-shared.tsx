@@ -9,6 +9,7 @@ import { operatorOf } from "@/lib/api/l5";
 import { redactText } from "@/lib/redact";
 import { soon } from "@/lib/soon";
 import { hueFor } from "@/lib/hue";
+import { controlLabel } from "@/lib/guardrails";
 import { Button } from "./ui";
 import { recordView } from "./access/withheld";
 import { WINDOWS, WindowPick, winMs, type Win } from "./window-pick";
@@ -570,6 +571,28 @@ export function RunLink({ run, entry, children }: { run: string; entry?: string;
       </DrillLink>
     </span>
   );
+}
+
+/* ═══════════════════ names for keys ═══════════════════ */
+
+/** Journal control keys the guardrail register (lib/guardrails.ts) does not name yet. */
+const MORE_CONTROL_NAMES: Record<string, string> = {
+  "attached.abandoned": "An attached agent stopped reporting",
+};
+
+/** A control key in words, for a list or a filter; the key itself belongs in a title or the detail modal. */
+export function controlName(key: string): string {
+  if (Object.hasOwn(MORE_CONTROL_NAMES, key)) return MORE_CONTROL_NAMES[key];
+  const named = controlLabel(key);
+  if (named !== key) return named;
+  const words = key.replace(/[._:-]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : key;
+}
+
+/** Who acted, in words: an attached agent's principal (`attached:<agent>`) reads as the agent. */
+export function actorName(who: string): string {
+  const attached = /^attached:(.+)$/.exec(who);
+  return attached ? `${attached[1]} (attached agent)` : who;
 }
 
 /** A door's failure, in the door's words, with its status and address; the not-built note for a 501. */

@@ -26,7 +26,7 @@ export type ViewId = "all" | "tools" | "activity" | "security";
 
 /** A view is a preset of kinds: the kinds it reads while the address names none. */
 export const VIEWS: { id: ViewId; label: string; what: string; kinds: string[] }[] = [
-  { id: "all", label: "Everything", what: "Every journal entry and audit record you may read.", kinds: [] },
+  { id: "all", label: "Everything", what: "Every run entry and audit record you may read.", kinds: [] },
   { id: "tools", label: "Tool calls", what: "Every tool call: agent, step, outcome and duration.", kinds: ["tool_call"] },
   { id: "activity", label: "Agent activity", what: "Runs, steps, model calls with cost, tool calls and gates.", kinds: ["activity", "model_call", "tool_call", "gate"] },
   { id: "security", label: "Security events", what: "Refusals, screening flags, gates, stops and operator changes.", kinds: ["refusal", "security", "operator", "gate"] },

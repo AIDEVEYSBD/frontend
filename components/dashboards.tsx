@@ -42,7 +42,7 @@ import type { Answer, FindingsSummary } from "@/lib/api/pending";
 type Board = "security" | "cost" | "results";
 
 const BOARDS: { id: Board; label: string; line: string }[] = [
-  { id: "security", label: "Security posture", line: "Waiting approvals, refused calls and failed runs." },
+  { id: "security", label: "Security posture", line: "Run gates waiting, refused calls and failed runs." },
   { id: "cost", label: "Cost", line: "Model spend by agent and model, against the budget." },
   { id: "results", label: "Workload results", line: "What each security workload found over the window." },
 ];
@@ -209,7 +209,7 @@ function Dashboards() {
         title="Dashboards"
         action={
           <span className="flex flex-col items-end gap-1">
-            <span className="text-[10px] text-faint">Window for every card</span>
+            <span className="text-[10px] text-faint" title="Every card on the board follows this window">Window</span>
             <WindowPick value={win} onChange={setWin} />
           </span>
         }
@@ -331,7 +331,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
 
       <FigureBand>
         <FigureTile
-          label="Approvals waiting"
+          label="Gates waiting"
           href="/approvals"
           value={f ? fmtCount(f.now.at_gate) : null}
           off={off}
@@ -397,7 +397,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
 
       <CardGrid>
         <Card
-          title="Waiting for approval"
+          title="Run gates waiting"
           meta={waiting.length ? "oldest first" : undefined}
           footer={
             <>
@@ -413,7 +413,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
           ) : gates === null ? (
             <Nothing>The approvals inbox could not be read: {gatesError}</Nothing>
           ) : waiting.length === 0 ? (
-            <Nothing>Nothing is waiting on a person.</Nothing>
+            <Nothing>{f?.now.waiting ? `No run gate is waiting. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : "Nothing is waiting on a person."}</Nothing>
           ) : (
             <ul className="flex flex-col px-4 py-1">
               {waiting.slice(0, 5).map((g) => {

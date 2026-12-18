@@ -554,8 +554,8 @@ function DeliverablesPage() {
     if (urlId && urlId !== arrived.id) setSelected(urlId);
     if (urlRegister && urlRegister !== arrived.register) setRegister(urlRegister);
   }
-  const [runText, setRunText] = useState(run);
   const [list, setList] = useState<DeliverableList | null>(null);
+  const [seenRuns, setSeenRuns] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [registers, setRegisters] = useState<RegisterList | null>(null);
   /* A list that was not read is not shown as an empty one: its failure is shown in its place. */
@@ -593,7 +593,10 @@ function DeliverablesPage() {
 
   const load = useCallback(async () => {
     try {
-      setList(await listDeliverables(deliverableQuery({ state, agent, run })));
+      const got = await listDeliverables(deliverableQuery({ state, agent, run }));
+      setList(got);
+      // Every run a list read on this page named stays a choice in the Run pick, so narrowing to one run keeps the others offered.
+      setSeenRuns((seen) => runOptions(got, "", seen));
       setError("");
     } catch (e) {
       setList(null);
@@ -633,40 +636,47 @@ function DeliverablesPage() {
         </Banner>
       )}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Section title="Deliverables" meta={list && !listOff ? (list.count === 0 && list.not_built.includes("producer") ? "Not built" : `${list.count} · ${statesLine(list.states)}`) : undefined}>
+        <Section title="Deliverables" meta={list && !listOff ? (list.count === 0 && list.not_built.includes("producer") ? "Not built" : list.count === 0 ? undefined : `${list.count} · ${statesLine(list.states)}`) : undefined}>
           <div className="flex flex-wrap items-end gap-3">
-            {/* Labelled as a Field is (Agent and Run beside it), and the same 36px height as the other controls. */}
-            <div className="flex flex-col gap-1.5" role="group" aria-label="State">
-              <span className="text-[12.5px] font-medium text-mist">State</span>
+            {/* Labelled as the Findings filters are (State, Agent and Run side by side), the same 36px height as the picks. */}
+            <div className="flex flex-col gap-1" role="group" aria-label="State">
+              <span className="text-[11px] font-medium text-faint">State</span>
               <span className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-line bg-surface px-1 py-0.5">
                 {stateButton("", "All", !state, () => go({ state: null }))}
                 {DELIVERABLE_STATES.map((s) => stateButton(s, deliverableStateMeta(s).label, state === s, () => go({ state: s })))}
               </span>
             </div>
-            <div className="w-full sm:w-56">
-              <Field label="Agent" error={agentsError ? `the agents could not be read: ${agentsError}` : undefined}>
-                <Pick value={agent} onChange={(v) => go({ agent: v || null })} options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.id }))]} />
-              </Field>
-            </div>
-            <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <Field label="Run">
-                <Input value={runText} onChange={setRunText} placeholder="a run id" mono />
-              </Field>
-            </div>
-            <Button size="md" variant="solid" tone="neutral" onClick={() => go({ run: runText.trim() || null })}>
-              Apply
-            </Button>
+            <label className="flex w-full flex-col gap-1 sm:w-56">
+              <span className="text-[11px] font-medium text-faint">Agent</span>
+              <Pick value={agent} onChange={(v) => go({ agent: v || null })} aria-label="Agent" options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.id }))]} />
+              {agentsError && <span role="alert" className="text-[11px] text-err">The agents could not be read: {agentsError}</span>}
+            </label>
+            {/* The runs that wrote a deliverable in this list (and the one asked for on the address): picked, never typed. */}
+            <label className="flex w-full min-w-0 flex-col gap-1 sm:w-64">
+              <span className="text-[11px] font-medium text-faint">Run</span>
+              <Pick value={run} onChange={(v) => go({ run: v || null })} aria-label="Run" options={[{ value: "", label: "Every run" }, ...runOptions(null, run, seenRuns).map((r) => ({ value: r, label: r }))]} />
+            </label>
           </div>
           {listOff ? <p className="text-[12px] text-faint">Not read.</p> : list ? <DeliverablesListView list={list} selected={selected} onSelect={setSelected} /> : <p className="text-[12px] text-faint">Reading the deliverables…</p>}
         </Section>
-        <Section title="Registers" meta={registers && !registersOff ? `${registers.count} on record` : registersUnbuilt ? "not built" : undefined}>
-          {registersOff ? <Failure what="The registers could not be read" message={registersFailed} /> : registers ? <RegistersView list={registers} selected={register} onSelect={setRegister} /> : <p className="text-[12px] text-faint">Reading the registers…</p>}
+        <Section title="Registers" meta={registers && !registersOff ? `${registers.count} on record` : undefined}>
+          {registersUnbuilt ? (
+            <p className="text-[12px] text-faint" data-not-built="registers" title={registersFailed}>
+              Registers are not built yet.
+            </p>
+          ) : registersOff ? <Failure what="The registers could not be read" message={registersFailed} /> : registers ? <RegistersView list={registers} selected={register} onSelect={setRegister} /> : <p className="text-[12px] text-faint">Reading the registers…</p>}
         </Section>
       </div>
       {selected && <DeliverableModal key={selected} id={selected} title={selectedTitle} onClose={closeDeliverable} />}
       {register && <RegisterModal key={register} name={register} onClose={closeRegister} />}
     </div>
   );
+}
+
+/** The runs already seen, then those a deliverable in `list` names, then the run on the address: each once, in that order. */
+function runOptions(list: DeliverableList | null, run: string, seen: readonly string[] = []): string[] {
+  const runs = (list?.deliverables ?? []).map((d) => d.run).filter((r): r is string => typeof r === "string" && r !== "");
+  return [...new Set([...seen, ...runs, ...(run ? [run] : [])])];
 }
 
 export function DeliverablesView() {

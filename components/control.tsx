@@ -951,7 +951,7 @@ export function Control() {
         actions={
           <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
             <span className="flex flex-col items-start gap-1 max-sm:basis-full">
-              <span className="text-[10px] text-faint">Page window · click a tile&rsquo;s window to override it</span>
+              <span className="text-[10px] text-faint" title="Every panel follows this window; a tile's own window overrides it for that tile.">Window</span>
               <WindowPick value={win} onChange={setWin} />
             </span>
             <span className="flex flex-wrap items-center gap-2">
@@ -1011,10 +1011,10 @@ export function Control() {
         <Kpi off={off} label="Active now" value={t ? String(t.active) : "…"} sub={t?.active ? "streaming live" : "nothing in flight"}
           tone={t?.active ? "run" : undefined} active={drill?.kind === "kpi" && drill.which === "active"}
           onOpen={() => open({ kind: "kpi", which: "active" })} />
-        <Kpi off={off} label="Awaiting approval" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : "no gates open"}
+        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : "no gates open"}
           tone={t?.pending ? "warn" : undefined} active={drill?.kind === "kpi" && drill.which === "pending"}
           onOpen={() => open({ kind: "kpi", which: "pending" })} />
-        <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub="every run asked for in the window"
+        <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub="started in the window"
           win={wf("runs")} onWin={() => tile("runs")} spark={cut("runs")?.days.map((d) => d.runs)} active={drill?.kind === "kpi" && drill.which === "runs"}
           onOpen={() => open({ kind: "kpi", which: "runs" })} />
         <Kpi off={off} label="Spend" value={cut("spend")?.totals ? fmtCost(cut("spend")!.totals.cost7d) : "…"} sub={cut("spend")?.totals ? [`${fmtTokens(cut("spend")!.totals.tokens7d)} tokens`, unpricedLine(cut("spend")!.totals.unpriced7d)].filter(Boolean).join(" · ") : ""}
@@ -1023,7 +1023,7 @@ export function Control() {
         <Kpi off={off} label="Avg run time" value={cut("time")?.totals ? fmtMs(cut("time")!.totals.avgMs7d) : "…"} sub="ended runs, work time"
           win={wf("time")} onWin={() => tile("time")} spark={cut("time")?.days.map((d) => d.avgMs ?? 0)} active={drill?.kind === "kpi" && drill.which === "time"}
           onOpen={() => open({ kind: "kpi", which: "time" })} />
-        <Kpi off={off} label="Guardrail denials" value={cut("denials")?.totals ? String(cut("denials")!.totals.denials7d) : "…"} sub="click for the rule that fired"
+        <Kpi off={off} label="Guardrail denials" value={cut("denials")?.totals ? String(cut("denials")!.totals.denials7d) : "…"} sub="refused by a rule"
           win={wf("denials")} onWin={() => tile("denials")} tone={cut("denials")?.totals.denials7d ? "err" : undefined} spark={cut("denials")?.days.map((d) => d.denials)}
           active={drill?.kind === "kpi" && drill.which === "denials"} onOpen={() => open({ kind: "kpi", which: "denials" })} />
         <Kpi off={off} label="Kills" value={cut("kills")?.totals ? String(cut("kills")!.totals.kills7d) : "…"} sub="operator decisions"
@@ -1054,7 +1054,7 @@ export function Control() {
             </Button>
           }
         />
-        {!spinesShown && <p className="px-4 py-3 text-[11.5px] text-faint">Read when shown: one read per agent.</p>}
+        {!spinesShown && <p className="px-4 py-3 text-[11.5px] text-faint">Select Show to see where each agent stands.</p>}
         {spinesShown && (
         <div className="af-list overflow-x-auto">
           <div className="min-w-[720px]">
@@ -1132,9 +1132,9 @@ export function Control() {
           </div>
         </div>
         )}
-        {!regOff && (
+        {!regOff && spinesShown && (
           <p className="truncate border-t border-line px-4 py-1.5 text-[10.5px] text-faint" aria-live="polite">
-            {stageHint ?? "Hover a stage for its record; click to open it."}
+            {stageHint ?? "Point at a stage for its record; click to open it."}
           </p>
         )}
       </section>
@@ -1165,7 +1165,7 @@ export function Control() {
         <section className="flex h-fit flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead
             title="Estate"
-            meta={selected.size ? "pause, resume, drain or kill the agents ticked" : "click a row; tick rows for a fleet action"}
+            meta={selected.size ? "pause, resume, drain or kill the agents ticked" : (data?.agents.length ?? 0) > 0 ? "click a row; tick rows for a fleet action" : "click a row for its figures"}
             right={
               selected.size > 0 ? (
                 <span className="flex max-w-full [&>span]:flex-wrap [&>span]:justify-end [&>span]:gap-y-1.5">
@@ -1189,6 +1189,7 @@ export function Control() {
           {/* Below 1024px the table scrolls sideways inside this box, with the agent's name held at the left edge. */}
           <div className="max-h-[560px] overflow-auto overscroll-x-contain">
             <div className="min-w-[726px]">
+              {(data?.agents.length ?? 0) > 0 && (
               <div className="sticky top-0 z-10 grid grid-cols-[28px_minmax(120px,1.4fr)_84px_96px_128px_56px_72px_48px] items-center gap-2.5 border-b border-line bg-surface px-3 py-2">
                 <Checkbox
                   aria-label="Select every agent"
@@ -1207,6 +1208,7 @@ export function Control() {
                   </span>
                 ))}
               </div>
+              )}
 
               {(data?.agents ?? []).map((a) => (
                 <div
@@ -1347,7 +1349,7 @@ export function Control() {
               {!data && !regOff && <p className="px-4 py-6 text-[12.5px] text-faint">Reading the registry…</p>}
             </div>
           </div>
-          {!regOff && (
+          {!regOff && (data?.agents.length ?? 0) > 0 && (
             <p className="truncate border-t border-line px-4 py-1.5 text-[10.5px] text-faint" aria-live="polite">
               {tickHint ?? "Health: one tick per run; hover or click one."}
             </p>
@@ -1404,7 +1406,7 @@ export function Control() {
           <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
             <PanelHead
               title="Live now"
-              right={<Mono className="text-[10px] text-ghost">stop requested, journalled</Mono>}
+              meta="runs in flight"
               pulse={Boolean(data?.live.length)}
             />
             {(data?.live ?? []).map((r) => (
@@ -1441,7 +1443,7 @@ export function Control() {
           <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
             <PanelHead
               title="Inbox"
-              meta={picked.size ? (batchCheck.ok ? `${picked.size} ticked · answer them together${batchOverride.length ? ` · as a platform-admin override on ${batchOverride.length}` : ""}` : batchCheck.reason) : "gates waiting for a person · tick several to answer together"}
+              meta={picked.size ? (batchCheck.ok ? `${picked.size} ticked · answer them together${batchOverride.length ? ` · as a platform-admin override on ${batchOverride.length}` : ""}` : batchCheck.reason) : "run gates waiting for a person"}
               right={
                 picked.size > 0 ? (
                   <BatchOpener count={picked.size} check={batchCheck} override={batchOverride} onOpen={() => setAnswering(pickedGates)} onClear={() => setPicked(new Set())} />
@@ -1555,7 +1557,7 @@ export function Control() {
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead title="Activity" meta={`${cut("activity")?.days.length ?? 14} days — click a day`} right={
             <span className="flex items-center gap-2">
-              <Mono className="text-[10px] text-ghost">{off ? "" : cut("activity")?.totals ? `${partialCost(cut("activity")!.totals.cost7d, cut("activity")!.totals.unpriced7d)} · ${wf("activity")}` : ""}</Mono>
+              <span className="tnum text-[10.5px] text-faint">{off ? "" : cut("activity")?.totals ? `${partialCost(cut("activity")!.totals.cost7d, cut("activity")!.totals.unpriced7d)} · ${wf("activity")}` : ""}</span>
               <WindowPick value={wf("activity")} onChange={(w) => tile("activity", w)} inherited={!cardWin.activity} />
             </span>
           } />
@@ -1579,14 +1581,14 @@ export function Control() {
             pulse={Boolean(queue && Object.values(queue.agents).some((a) => (a.running ?? 0) > 0))}
             right={
               <span className="flex items-center gap-2">
-                <Mono className="text-[10px] text-ghost">{queue && queueShown ? `${queue.workers.length} worker${queue.workers.length === 1 ? "" : "s"} live` : ""}</Mono>
+                <span className="tnum text-[10.5px] text-faint">{queue && queueShown ? `${queue.workers.length} worker${queue.workers.length === 1 ? "" : "s"} live` : ""}</span>
                 <Button size="sm" variant="solid" tone="neutral" onClick={toggleQueue} aria-expanded={queueShown} disabled={Boolean(queueUnserved) && !queueShown} title={queueUnserved ? `Not built on this service: ${queueUnserved}` : undefined}>
                   {queueShown ? "Hide" : "Show"}
                 </Button>
               </span>
             }
           />
-          {queueShown ? <QueuePanel queue={queue} error={queueError} unserved={queueUnserved} now={now} /> : <p className="px-4 py-3 text-[11.5px] text-faint">Read when shown.</p>}
+          {queueShown ? <QueuePanel queue={queue} error={queueError} unserved={queueUnserved} now={now} /> : <p className="px-4 py-3 text-[11.5px] text-faint">Select Show to see the queued posts.</p>}
           {/* The jobs themselves (L8, second round): a cancelled one with its reason, a dead letter, a shadow job, a canary's arm. */}
           {queue && queueShown && <ShownOnly><JobsList agents={Object.keys(queue.agents)} /></ShownOnly>}
         </section>
@@ -1680,7 +1682,7 @@ export function Control() {
 
         {/* Least-privilege posture */}
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
-          <PanelHead title="Least privilege" meta="grants × risk × gates, by the engine's rule" />
+          <PanelHead title="Least privilege" meta="what agents may do, and what is gated" />
           {regOff && <p className="px-3 py-4 text-[12px] leading-[1.55] text-faint">Not read.</p>}
           {data && !regOff && (
             <>
@@ -1691,7 +1693,9 @@ export function Control() {
 
         {/* The ledger */}
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
-          <PanelHead title="Execution ledger" meta="append-only, exportable" />
+          <span title={data?.store || undefined}>
+            <PanelHead title="Execution ledger" meta="append-only, exportable" />
+          </span>
           <div className={off ? "hidden" : "grid grid-cols-3 divide-x divide-line border-b border-line"}>
             {[
               { label: "Entries", value: data ? String(data.ledger.entries) : "…" },
@@ -1706,19 +1710,13 @@ export function Control() {
           </div>
           <p className="px-3 py-2.5 text-[11px] leading-[1.55] text-dim">One entry per model call, tool call, refusal, gate and kill.</p>
           <div className="border-t border-line px-3 py-2.5">
-            <DownloadLink href="/api/logs">Download NDJSON</DownloadLink>
+            <DownloadLink href="/api/logs">Download the ledger</DownloadLink>
           </div>
         </section>
 
       </div>
       </>)}
 
-      {data && (
-        <p className="mt-4 flex items-center gap-2 text-[10.5px] text-ghost">
-          <Icon name="database" size={11} />
-          {data.store}
-        </p>
-      )}
 
       {/* Stage-action feedback — the honest answer, or the receipt. */}
       {stageNotice && (
@@ -1846,7 +1844,7 @@ function FinOpsPanel({
       <div className={off ? "hidden" : "grid grid-cols-2 divide-x divide-line border-b border-line"}>
         {[
           { label: [`Recorded · ${window}`, unpricedLine(finops?.unpriced7d ?? 0)].filter(Boolean).join(" · "), value: fmtCost(spend), tone: "text-fg" },
-          { label: per ? `Budget · per ${PERIOD_LABEL[per]}` : "Budget", value: finops?.budget != null ? `$${finops.budget.toFixed(2)}` : "unset", tone: state?.exceeded ? "text-err" : "text-fg" },
+          { label: per ? `Budget · per ${PERIOD_LABEL[per]}` : "Budget", value: finops?.budget != null ? `$${finops.budget.toFixed(2)}` : "Not set", tone: state?.exceeded ? "text-err" : "text-fg" },
         ].map((x) => (
           <div key={x.label} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
             <span className={`tnum text-[15px] leading-none font-semibold ${x.tone}`}>{x.value}</span>
@@ -1892,7 +1890,9 @@ function FinOpsPanel({
           {finops?.budget != null ? "Change budget" : "Set a budget"}
         </Button>
         <span className="grow" />
-        <span className="truncate text-[10px] text-ghost">Billed · {billingNotBuilt ? "Not built" : "—"}</span>
+        <span className="truncate text-[10px] text-faint" title={billingNotBuilt ? "Reading the cloud bill is not built yet: the figures above are what the model calls recorded." : undefined}>
+          Cloud bill: {billingNotBuilt ? "not read yet" : "—"}
+        </span>
       </div>
       {/* The budget is set in a dialog over the panel; a refusal is shown in it and it stays open: nothing is closed as if it were saved. */}
       {editing && (
@@ -1976,11 +1976,11 @@ function LogExport() {
               <Icon name="file" size={13} />
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="text-[12.5px] font-semibold text-fg">Download NDJSON</span>
-              <span className="text-[10.5px] text-faint">Every run&rsquo;s journal, one entry per line</span>
+              <span className="text-[12.5px] font-semibold text-fg">Download the ledger</span>
+              <span className="text-[10.5px] text-faint">Every run&rsquo;s entries, one per line (NDJSON)</span>
             </span>
           </a>
-          <p className="px-3 py-2 text-[10px] leading-[1.5] text-ghost">Forwarded live when LOG_FORWARD_TO names a destination.</p>
+          <p className="px-3 py-2 text-[10px] leading-[1.5] text-faint">Forwarded live when log forwarding is set up for this deployment.</p>
         </div>
       )}
     </div>
@@ -2190,8 +2190,8 @@ function ActivityChart({
         </span>
         <span className="font-mono text-[9.5px] text-ghost">today</span>
       </div>
-      <p className="tnum truncate border-t border-line px-3 py-1.5 font-mono text-[10px] text-faint" aria-live="polite">
-        {shown ? readout(shown) : "Hover a day for its runs and cost; click to open them."}
+      <p className="tnum truncate border-t border-line px-3 py-1.5 text-[10.5px] text-faint" aria-live="polite">
+        {shown ? readout(shown) : "Point at a day for its runs and cost; click to open them."}
       </p>
     </div>
   );
@@ -3074,7 +3074,7 @@ function TradeoffTriangle({
     <>
       <PanelHead
         title="Cost · accuracy · time"
-        meta="this window — one triangle per model"
+        meta="per model, this window"
         right={
           <Button size="sm" variant="quiet" onClick={() => setView(view === "profiles" ? "table" : "profiles")}>
             {view === "profiles" ? "Table" : "Profiles"}

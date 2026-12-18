@@ -6,7 +6,7 @@ import { Button, Status, TableScroll, Tag } from "./ui";
 import { NavIcon } from "./nav-icons";
 import { useResource } from "@/components/shell/resource";
 import { ErrorBlock, UnavailableBlock } from "@/components/shell/states";
-import { Card, FootNote, Nothing } from "./overview-parts";
+import { Card, FootNote, Nothing, shortReason } from "./overview-parts";
 import { fmtAge, fmtCount } from "./overview-data";
 import { stamp } from "@/lib/when";
 import { SEVERITIES, type CloudFinding, type CloudFindingList, type Severity } from "@/lib/api/pending";
@@ -164,7 +164,10 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
         </div>
       ) : res.status === "error" && res.error && !data ? (
         <div className="p-4">
-          <ErrorBlock error={res.error} onRetry={res.reload} retryAt={res.retryAt ?? null} asking={res.refreshing} />
+          {/* One plain line: what failed and why, without the service's setting names; the full message is on hover. */}
+          <div title={res.error.text}>
+            <ErrorBlock error={{ ...res.error, text: `Cloud security findings could not be read: ${shortReason(res.error.text)}.` }} onRetry={res.reload} retryAt={res.retryAt ?? null} asking={res.refreshing} />
+          </div>
         </div>
       ) : findings.length === 0 ? (
         <Nothing>No cloud security findings.</Nothing>

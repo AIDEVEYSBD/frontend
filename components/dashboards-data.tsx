@@ -4,6 +4,7 @@ import { SEVERITIES, type Answer, type FindingsSummary } from "@/lib/api/pending
 import type { AgentTarget } from "@/lib/agent-link";
 import { CONTROLS, controlLabel, explainControl } from "@/lib/guardrails";
 import type { EstateFigures, RankRow } from "./overview-data";
+import { controlName } from "./observability-shared";
 
 /**
  * How the Dashboards read the figures.
@@ -38,8 +39,8 @@ export function rankControls(f: EstateFigures): RankRow[] {
   return f.firings.by_control.map(({ control: key, count: value }): RankRow => {
     const { named, direct } = controlsNamed(key);
     if (!named.length) {
-      const label = controlLabel(key);
-      return { key, label, value, href: `/explore?control=${encodeURIComponent(key)}&window=${f.window}`, code: label === key };
+      // A key the register does not name reads in words too; the key itself is the filter the row opens.
+      return { key, label: controlName(key), value, href: `/explore?control=${encodeURIComponent(key)}&window=${f.window}` };
     }
     const others = named.length - 1;
     const label = !direct ? controlLabel(key) : others ? `${named[0].title} and ${others} other${others === 1 ? "" : "s"}` : named[0].title;

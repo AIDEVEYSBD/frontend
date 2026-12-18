@@ -396,7 +396,7 @@ const agentsOf = (r: unknown, system: string): string[] => {
 /* "My team" is shown and not offered: the run list cannot be filtered by team yet (a person's team is set on the IAM page, and findings are filtered by it). */
 const SCOPES: { id: Scope; label: string; off?: string }[] = [
   { id: "mine", label: "Mine" },
-  { id: "team", label: "My team", off: "Not built: runs cannot be filtered by team yet." },
+  { id: "team", label: "My team", off: "Runs cannot be filtered by team yet." },
   { id: "all", label: "All" },
 ];
 
@@ -468,16 +468,16 @@ function RunHistory() {
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2>
-              <Label>{history ? `${history.length} run${history.length === 1 ? "" : "s"} on record` : "Runs on record"}</Label>
-            </h2>
+            <h2 className="tnum text-[13px] font-semibold text-fg">{history ? `${history.length} run${history.length === 1 ? "" : "s"}` : "Runs"}</h2>
             <span className="grow" />
             {/* Whose runs: only once the ledger says whose each is. */}
             {(owned || scope) && (
               <div role="radiogroup" aria-label="Whose runs" className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px">
                 {SCOPES.map((o) => {
                   const on = (scope || "all") === o.id;
+                  // A disabled button takes no hover: the reason sits on a wrapper, as KillOff does.
                   return (
+                    <span key={o.id} title={o.off} className="inline-flex">
                     <button
                       key={o.id}
                       type="button"
@@ -490,8 +490,8 @@ function RunHistory() {
                       className={`focusable rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors duration-100 max-sm:min-h-8 ${o.off ? "cursor-not-allowed font-medium text-ghost" : on ? "cursor-pointer bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "cursor-pointer font-medium text-faint hover:text-dim"}`}
                     >
                       {o.label}
-                      {o.off && <span className="ml-1 text-[10px] font-normal">not built</span>}
                     </button>
+                    </span>
                   );
                 })}
               </div>
@@ -509,7 +509,7 @@ function RunHistory() {
                       : "font-medium text-faint hover:text-dim"
                   }`}
                 >
-                  {s ? (RUN_STATE[s]?.label ?? s) : "All"}
+                  {s ? (RUN_STATE[s]?.label ?? s) : "Every state"}
                   {s && history ? ` (${history.filter((r) => r.state === s).length})` : ""}
                 </button>
               ))}
@@ -534,7 +534,7 @@ function RunHistory() {
               </div>
             )}
             {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
-              <p className="border-b border-line px-4 py-2 text-[11px] text-faint">Rollback review flag: not built</p>
+              <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
             {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? [])
@@ -2301,12 +2301,12 @@ export function Theater({
         )}
         <div className="grow" />
         <ViewSwitch view={view} setView={setView} fold={fold} setFold={setFold} />
-        <div className="flex items-center gap-3 font-mono text-[11.5px] text-dim">
-          <span className="tnum">{modelCalls} model calls</span>
+        <div className="flex items-center gap-3 text-[11.5px] text-dim">
+          <span className="tnum">{modelCalls} model call{modelCalls === 1 ? "" : "s"}</span>
           <span className="text-ghost">·</span>
           {entries.some((e) => e.kind === "tool.call") && (
             <>
-              <span className="tnum">{entries.filter((e) => e.kind === "tool.call").length} tool calls</span>
+              <span className="tnum">{entries.filter((e) => e.kind === "tool.call").length} tool call{entries.filter((e) => e.kind === "tool.call").length === 1 ? "" : "s"}</span>
               <span className="text-ghost">·</span>
             </>
           )}
@@ -2348,6 +2348,8 @@ export function Theater({
             lies down as a horizontal strip so the transcript keeps the room. ── */}
         <aside className="af-no-scrollbar flex min-h-0 min-w-0 flex-row gap-3 overflow-x-auto border-b border-line bg-raise/60 p-3 max-md:px-4 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0">
           <span className="hidden px-1 pb-1.5 text-[11px] text-faint md:block">Workflow</span>
+          {/* A run whose agent reports it (an attached agent) carries no workflow here: said, not left blank. */}
+          {nodes.length === 0 && !live && entries.length > 0 && <span className="px-1 text-[11.5px] leading-[1.5] text-faint">No steps recorded for this run.</span>}
           {nodes.map((n, i) => {
             const s = nodeState.get(n.id) ?? "pending";
             const last = i === nodes.length - 1;

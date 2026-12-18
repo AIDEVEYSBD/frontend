@@ -111,7 +111,7 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
                   {last?.id ? (
                     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                       <Status tone={runStateMeta(last.state).tone}>{runStateMeta(last.state).label}</Status>
-                      <span className="min-w-0 break-all">
+                      <span className="min-w-0 max-w-full truncate">
                         <RunLink run={last.id} />
                       </span>
                       {last.at && (
@@ -182,7 +182,7 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
 
       {offered.status === "error" && <p className="text-[11.5px] leading-[1.55] text-err">The workload register could not be read: {offered.error?.text}</p>}
       {offered.status === "unavailable" && <p className="text-[11.5px] leading-[1.55] text-faint">The workload register is not available on this service yet.</p>}
-      {offered.status === "ready" && offers.length === 0 && <p className="text-[11.5px] leading-[1.55] text-faint">The register lists no workloads yet.</p>}
+      {offered.status === "ready" && offers.length === 0 && others.length === 0 && <p className="text-[11.5px] leading-[1.55] text-faint">No security workload is registered yet.</p>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {offers.map((w) => (
