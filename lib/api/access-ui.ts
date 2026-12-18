@@ -81,6 +81,9 @@ export const AUTHZ = {
   fieldCreate: { method: "POST", path: "/api/authz/fields" },
   fieldChange: { method: "PATCH", path: "/api/authz/fields/{id}" },
   fieldDelete: { method: "DELETE", path: "/api/authz/fields/{id}" },
+  /* Where people's roles come from (authz/role_source.py): the deployment's role source, and one person's Google Cloud IAM roles. */
+  roleSource: { method: "GET", path: "/api/authz/role-source" },
+  userRoleSource: { method: "GET", path: "/api/authz/users/{id}/role-source" },
 } as const satisfies Record<string, AuthzDoor>;
 
 export type AuthzDoorId = keyof typeof AUTHZ;
@@ -1909,6 +1912,128 @@ export function checkDirectory(): Promise<Read<{ ok: boolean; lines: CheckLine[]
     return { ok: o.ok === true, lines: checkLinesOf(o.checks) };
   });
 }
+
+/* ═══════════════════ where roles come from ═══════════════════ */
+
+/** One Saros role Google Cloud IAM gives a person, and the binding behind it: to them (`iam`), to a group they are in, or to their domain. */
+export interface IamBinding {
+  role: string;
+  source: "iam" | "group" | "domain";
+  /** The custom role's full name, `projects/P/roles/agentFactoryOperator`. */
+  via: string;
+  /** The binding's member, `group:eng@example.com`. */
+  member: string;
+}
+
+/** How the last read of the project's IAM policy went: `live` (read), `stale` (Google not reachable, an older read in use), `unread`. */
+export type IamReadState = "live" | "stale" | "unread";
+
+/** `GET /api/authz/role-source`: the role map alone (`map`), or Google Cloud IAM besides (`iam`, with how it was read). */
+export interface RoleSource {
+  mode: "map" | "iam";
+  iam: {
+    project: string;
+    /** Each Saros role and the IAM custom role that gives it. */
+    roles: { role: string; iamRole: string }[];
+    state: IamReadState;
+    ageS: number | null;
+    error: string | null;
+    ignoredConditional: number;
+    everRead: boolean;
+    /** Google Cloud's IAM page for the project; null when the answer's address is not one. */
+    changeUrl: string | null;
+  } | null;
+}
+
+/** `GET /api/authz/users/{id}/role-source`: the Google Cloud IAM roles of one person, or why none is read for them. */
+export interface PersonRoleSource {
+  mode: "map" | "iam";
+  iam: {
+    /** `read` (roles listed, maybe none), `unread` (the policy could not be read: `why`) or `not_applicable` (IAM gives them nothing by rule: `why`). */
+    state: "read" | "unread" | "not_applicable";
+    readState: IamReadState | null;
+    ageS: number | null;
+    roles: IamBinding[] | null;
+    why: string | null;
+    changeUrl: string | null;
+  } | null;
+}
+
+/** Google Cloud's IAM page, kept only when it is one (https, console.cloud.google.com). */
+function googleConsole(x: unknown): string | null {
+  const v = safeLink(x);
+  return v && new URL(v).protocol === "https:" && new URL(v).host === "console.cloud.google.com" ? v : null;
+}
+
+const mode = (x: unknown): "map" | "iam" => {
+  if (x === "map" || x === "iam") return x;
+  throw new Error(`mode is ${JSON.stringify(x)}, not map or iam`);
+};
+
+const ageOf = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+
+export function readRoleSource(x: unknown): RoleSource {
+  const o = obj(x);
+  const m = mode(o.mode);
+  if (m === "map" || o.iam === null || o.iam === undefined) {
+    if (m === "iam") throw new Error("mode is iam but the answer has no iam");
+    return { mode: m, iam: null };
+  }
+  const i = obj(o.iam);
+  const state = i.state;
+  if (state !== "live" && state !== "stale" && state !== "unread") throw new Error(`iam.state is ${JSON.stringify(state)}`);
+  if (!Array.isArray(i.roles)) throw new Error("iam.roles is not a list");
+  return {
+    mode: m,
+    iam: {
+      project: need(i, "iam", "project"),
+      roles: i.roles.map((r) => ({ role: need(obj(r), "iam role", "role"), iamRole: need(obj(r), "iam role", "iam_role") })),
+      state,
+      ageS: ageOf(i.age_s),
+      error: str(i.error),
+      ignoredConditional: typeof i.ignored_conditional === "number" ? i.ignored_conditional : 0,
+      everRead: i.ever_read === true,
+      changeUrl: googleConsole(i.change_url),
+    },
+  };
+}
+
+export function readPersonRoleSource(x: unknown): PersonRoleSource {
+  const o = obj(x);
+  const m = mode(o.mode);
+  if (m === "map" || o.iam === null || o.iam === undefined) {
+    if (m === "iam") throw new Error("mode is iam but the answer has no iam");
+    return { mode: m, iam: null };
+  }
+  const i = obj(o.iam);
+  const state = i.state;
+  if (state !== "read" && state !== "unread" && state !== "not_applicable") throw new Error(`iam.state is ${JSON.stringify(state)}`);
+  let roles: IamBinding[] | null = null;
+  if (state === "read") {
+    if (!Array.isArray(i.roles)) throw new Error("iam.roles is not a list");
+    roles = i.roles.map((r) => {
+      const b = obj(r);
+      const source = b.source;
+      if (source !== "iam" && source !== "group" && source !== "domain") throw new Error(`a role's source is ${JSON.stringify(source)}`);
+      return { role: need(b, "iam role", "role"), source, via: str(b.via) ?? "", member: str(b.member) ?? "" };
+    });
+  }
+  const rs = i.read_state;
+  return {
+    mode: m,
+    iam: {
+      state,
+      readState: rs === "live" || rs === "stale" || rs === "unread" ? rs : null,
+      ageS: ageOf(i.age_s),
+      roles,
+      why: str(i.why),
+      changeUrl: googleConsole(i.change_url),
+    },
+  };
+}
+
+export const readRoleSourceOf = () => call("roleSource", readRoleSource);
+export const readUserRoleSource = (id: string) => call("userRoleSource", readPersonRoleSource, { params: { id } });
 
 /* ═══════════════════ IAM -> Apps: single sign-on for the use-case apps (api/sso-oidc.md §2, §4; api/sso-saml.md §5) ═══════════════════ */
 

@@ -7,25 +7,28 @@ import { KebabMenu } from "../kit/Menu";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
-import { changeGrant, changeUser, readUserById, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read, type User } from "@/lib/api/access-ui";
+import { changeGrant, changeUser, readUserById, readUserRoleSource, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type PersonRoleSource, type Read, type RoleSource, type User } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
 import { readUsers as readSignInRegister, revokeKey, setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import type { Session, SessionList } from "@/lib/api/pending";
-import { APPROVALS_HREF, day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
-import { type AccessRow, type Named, type PersonKey, accessText, activityLine, activityOf, appliesTo, breakGlassLine, directoryAttributes, eventKind, eventText, keysAfterSignOut, lastSeenText, sentLine, signOutLine, withRevoked } from "./people-logic";
+import { APPROVALS_HREF, IAM_SEED, day, endOfDay, isEnvSeedGrant, seedLine, seedShort } from "./logic";
+import { type AccessRow, type Named, type PersonKey, SAROS_APP, accessText, activityLine, activityOf, appliesTo, breakGlassLine, directoryAttributes, eventKind, eventText, keysAfterSignOut, lastSeenText, roleName, sentLine, signOutLine, withRevoked } from "./people-logic";
 import { ago } from "../identity-shared";
 import { WhereAccess, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
+import { useRead } from "./parts";
+import { personIam } from "./role-source";
+import { GoogleCloudLink } from "./role-source-parts";
 
 /**
  * One person (or directory group): who they are, their team, the access they hold and what waits for approval, their
  * live sessions, and every change to them as a button: Give access, Change and Remove on each piece of access, Sign out
  * everywhere and Let back in, the team picker.
  */
-export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; /** Directory groups' names, where a group holds access (its id otherwise is never shown). */ groupNames?: Record<string, string>; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
+export function PersonModal({ row, apps, teams, groupNames = {}, roleSource = null, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; /** Directory groups' names, where a group holds access (its id otherwise is never shown). */ groupNames?: Record<string, string>; /** Where roles come from on this deployment (GET /api/authz/role-source); null while unread or when it failed (the page says so). */ roleSource?: RoleSource | null; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
   const { session, can } = useSession();
   const may = can("iam");
   const [act, setAct] = useState<{ kind: "ends" | "where" | "review" | "remove"; grant: Grant } | { kind: "team" } | { kind: "out" } | { kind: "link" } | null>(null);
@@ -51,6 +54,13 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
     onChanged(text);
   };
   const u = row.user;
+  // Under ROLE_SOURCE=iam, this one person's roles in Google Cloud IAM and the binding behind each (never read for a list).
+  const iamOn = roleSource?.mode === "iam" && row.kind === "user";
+  const theirIam = useRead<PersonRoleSource | null>(() => (iamOn ? readUserRoleSource(row.id) : Promise.resolve({ state: "ok" as const, data: null })), [iamOn, row.id]);
+  const iamRead = theirIam.read;
+  const iamOf = iamRead?.state === "ok" && iamRead.data?.iam ? iamRead.data.iam : null;
+  const iamView = iamOf ? personIam(row.grants, iamOf, (r) => roleName(SAROS_APP, r, apps)) : null;
+  const changeUrl = iamOf?.changeUrl ?? roleSource?.iam?.changeUrl ?? null;
   /** A change to the person's own record (review flag, account state), asked in a small dialog with the optional ticket. */
   const [userChange, setUserChange] = useState<{ title: string; line: string; body: Parameters<typeof changeUser>[1]; did: string } | null>(null);
   const more = [
@@ -118,6 +128,12 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
                   {g.reviewDueAt ? ` · review by ${day(g.reviewDueAt)}` : ""}
                 </span>
                 {breakGlassLine(g) && <span className="text-[12px] text-warn">{breakGlassLine(g)}</span>}
+                {iamView?.byGrant[g.id] && <span className={`text-[12px] ${iamView.byGrant[g.id].tone === "warn" ? "text-warn" : "text-dim"}`}>{iamView.byGrant[g.id].text}</span>}
+                {iamOn && g.ticket === IAM_SEED && changeUrl && (
+                  <span>
+                    <GoogleCloudLink href={changeUrl}>Change it in Google Cloud IAM</GoogleCloudLink>
+                  </span>
+                )}
               </span>
               {breakGlassLine(g) && <Chip tone="warn" title={breakGlassLine(g)}>Break-glass</Chip>}
               {g.state === "pending" && <Chip tone="warn">Waiting for approval</Chip>}
@@ -126,7 +142,7 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
                   Open in Approvals
                 </ButtonLink>
               )}
-              {isEnvSeedGrant(g.ticket) && <Chip title={seedLine(g.ticket)}>set by the deployment</Chip>}
+              {isEnvSeedGrant(g.ticket) && <Chip title={seedLine(g.ticket)}>{seedShort(g.ticket)}</Chip>}
               {may && g.state !== "pending" && !isEnvSeedGrant(g.ticket) && (
                 <KebabMenu
                   label={`Actions for ${accessText(g, apps)}`}
@@ -141,6 +157,21 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
               )}
             </div>
           ))}
+          {iamView?.coming.map((line) => (
+            <p key={line} className="m-0 text-[12.5px] text-dim" data-iam-coming="">
+              {line}
+            </p>
+          ))}
+          {iamView?.note && (
+            <p role={iamView.note.tone === "err" ? "alert" : undefined} className={`m-0 text-[12.5px] ${iamView.note.tone === "err" ? "text-err" : "text-faint"}`}>
+              {iamView.note.text}
+            </p>
+          )}
+          {iamOn && iamRead && iamRead.state !== "ok" && (
+            <p role="alert" className="m-0 text-[12.5px] text-err">
+              Where their roles come from could not be read: {sentenceOf(iamRead)}
+            </p>
+          )}
         </section>
         {sub && <Sessions sub={sub} />}
         {row.kind === "user" && <ActivitySection person={{ subs: [sub, u?.subject, u?.googleSub, u?.entraOid].filter((x): x is string => Boolean(x)), email: row.email, userId: row.id, grantIds: row.grants.map((g) => g.id) }} />}
