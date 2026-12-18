@@ -46,7 +46,7 @@ import { WorkloadControls } from "./workload-controls";
 /** Why "Change mode" is off for a workload, or "" when it may be changed. */
 export function changeBlocked(x: Pick<WorkloadMode, "kind" | "mode">, applicationDoor: boolean): string {
   if (x.mode === null) return "This service states no screening mode for this workload yet";
-  if (x.kind === "application" && !applicationDoor) return "Changing an application's mode is not available on this service yet: it lists no reviewed door for it";
+  if (x.kind === "application" && !applicationDoor) return "Changing an application's mode is not available on this service yet";
   return "";
 }
 
@@ -69,7 +69,7 @@ export function ScreeningModes() {
       {w.register.status === "ready" && (
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Workloads">
           <div className="flex flex-wrap items-baseline gap-2 border-b border-line px-4 py-2.5">
-            <span className="text-[13px] font-semibold">Agents and applications</span>
+            <span className="text-[15px] font-semibold">Agents and applications</span>
             <span className="tnum text-[11.5px] text-faint">{live.length}</span>
             <span className="grow" />
             {(counts.status === "unavailable" || counts.status === "error") && <span className="text-[11px] text-faint">Detections per workload: {counts.status === "unavailable" ? "not available on this service yet" : "could not be read"}</span>}
@@ -79,13 +79,13 @@ export function ScreeningModes() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-[12px]">
-                <thead className="border-b border-line bg-canvas text-[10.5px] tracking-[0.04em] text-faint uppercase">
+                <thead className="border-b border-line bg-canvas text-[11px] text-dim">
                   <tr>
                     <th className="px-4 py-2 font-medium">Workload</th>
                     <th className="px-3 py-2 font-medium">Kind</th>
                     <th className="px-3 py-2 font-medium">Mode</th>
                     <th className="px-3 py-2 font-medium">Approval</th>
-                    <th className="px-3 py-2 font-medium">Detections, 24 h</th>
+                    <th className="px-3 py-2 text-right font-medium">Detections, 24 h</th>
                     <th className="px-3 py-2" />
                   </tr>
                 </thead>
@@ -101,17 +101,17 @@ export function ScreeningModes() {
                             <span className="font-mono text-[10.5px] text-faint">{x.id}</span>
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-dim">{x.kind}</td>
+                        <td className="px-3 py-2 text-dim">{x.kind === "agent" ? "Agent" : x.kind === "application" ? "Application" : x.kind}</td>
                         <td className="px-3 py-2">
-                          {x.mode ? <Status tone={x.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[x.mode]}</Status> : <Status tone="warn">not stated</Status>}
+                          {x.mode ? <Status tone={x.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[x.mode]}</Status> : <Status tone="warn">Not stated</Status>}
                           {own > 0 && <span className="ml-1.5 text-[10.5px] text-faint">{own} famil{own === 1 ? "y" : "ies"} set apart</span>}
                         </td>
                         <td className="px-3 py-2">
-                          {x.blocked ? <Status tone="err">blocked</Status> : x.approved === true ? <Status tone="neutral">approved</Status> : x.approved === false ? <Status tone="warn">awaiting approval</Status> : <Status tone="neutral">not stated</Status>}
+                          {x.blocked ? <Status tone="err">Blocked</Status> : x.approved === true ? <Status tone="neutral">Approved</Status> : x.approved === false ? <Status tone="warn">Awaiting approval</Status> : <Status tone="neutral">Not stated</Status>}
                         </td>
-                        <td className="tnum px-3 py-2 text-dim">{totals ? (workloadCount(totals, x.id) ?? "unknown") : "—"}</td>
+                        <td className="tnum px-3 py-2 text-right text-dim">{totals ? (workloadCount(totals, x.id) ?? "—") : "—"}</td>
                         <td className="px-3 py-2 text-right">
-                          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={Boolean(why)} title={why || undefined} onClick={() => setChanging(x)}>
+                          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={Boolean(why)} title={why || undefined} onClick={() => setChanging(x)}>
                             Change mode
                           </Button>
                         </td>
@@ -272,7 +272,7 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
               <Button size="sm" variant="solid" tone="neutral" disabled={busy} onClick={onClose}>
                 Cancel
               </Button>
-              <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!change || (reviewed && !reason.trim())} onClick={go}>
+              <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!change || (reviewed && !reason.trim())} title={!change ? "Nothing changed yet" : reviewed && !reason.trim() ? "Say why first" : undefined} onClick={go}>
                 {reviewed ? "Propose for review" : "Save"}
               </Button>
             </>

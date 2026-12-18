@@ -26,8 +26,8 @@ export function LimitsPanel() {
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface" aria-label="Limits">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="text-[12px] font-semibold">Limits</span>
-        <span className="text-[11px] text-faint">every limit on the deployment, with what it has used in its window</span>
+        <span className="text-[15px] font-semibold">All limits</span>
+        <span className="text-[11px] text-faint">every limit on the deployment and what it has used</span>
       </div>
       {r.status !== "ready" || !r.data ? (
         <ReadState resource={r} what="The limits" rows={3} />
@@ -50,7 +50,7 @@ export function LimitsPanel() {
 
 /** The list itself, from an answer already read. */
 export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scoped: boolean; onEdit: (l: LimitView) => void }) {
-  if (items.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">{scoped ? "None you can see." : "No limit is set."}</p>;
+  if (items.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">{scoped ? "None you can see." : "No limit is set. Set a per-run limit below."}</p>;
   return (
     <div className="af-scroll-x af-stack">
       <table className="w-full min-w-[720px] border-collapse text-[12px]">

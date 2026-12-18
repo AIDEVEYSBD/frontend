@@ -80,7 +80,7 @@ export function RoutingRules() {
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface" aria-label="Routing rules">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="text-[12px] font-semibold">Routing rules</span>
+        <span className="text-[15px] font-semibold">Routing rules</span>
         <span className="text-[11px] text-faint">applied in order; the first whose conditions hold decides</span>
         <span className="grow" />
         <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!r.data || trying} loading={trying} onClick={tryRules}>
@@ -367,7 +367,7 @@ export function Recommendations() {
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface" aria-label="Routing recommendations">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="text-[12px] font-semibold">Recommendations</span>
+        <span className="text-[15px] font-semibold">Recommendations</span>
         <span className="text-[11px] text-faint">from recorded calls; nothing changes until a person accepts one</span>
         <span className="grow" />
         <Button size="sm" variant="solid" tone="neutral" onClick={() => setShown((x) => !x)} aria-expanded={shown}>
@@ -461,13 +461,21 @@ export function CatalogueModels() {
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface" aria-label="Catalogue models">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-        <span className="text-[12px] font-semibold">Models in the catalogue</span>
+        <span className="text-[15px] font-semibold">Models in the catalogue</span>
         <span className="text-[11px] text-faint">what calls may use now</span>
       </div>
       <PendingState resource={pending} kind="catalogue_model" />
       {r.status !== "ready" || !r.data ? <ReadState resource={r} what="The catalogue" rows={3} /> : <CatalogueModelsList models={r.data.models} now={now} />}
     </section>
   );
+}
+
+const sentenceCase = (w: string): string => (w ? w[0].toUpperCase() + w.slice(1) : w);
+
+/** A day as the rest of the console writes one ("24 Sep 2026"), in UTC; the stored text when it is not a date. */
+function dayOf(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : iso.slice(0, 10);
 }
 
 export function CatalogueModelsList({ models, now }: { models: CatalogueModel[]; now: number }) {
@@ -492,25 +500,31 @@ export function CatalogueModelsList({ models, now }: { models: CatalogueModel[];
             return (
               <tr key={m.id} className="border-b border-line align-top last:border-b-0" data-model={m.id}>
                 <td className="px-4 py-2" data-label="Model">
-                  <span className="text-fg">{m.label}</span> <Mono className="text-[10.5px] text-faint">{m.id}</Mono>
+                  <span className="text-fg">{m.label}</span>
+                  {m.label !== m.id && (
+                    <>
+                      {" "}
+                      <Mono className="text-[10.5px] text-faint">{m.id}</Mono>
+                    </>
+                  )}
                 </td>
                 <td className="px-3 py-2 text-dim" data-label="Tier">
-                  {m.tier ?? (m.kind === "embedding" ? "embedding" : "not stated")}
+                  {sentenceCase(m.tier ?? (m.kind === "embedding" ? "embedding" : "")) || "—"}
                 </td>
-                <td className="px-3 py-2 text-dim" data-label="Price">
-                  {pricePerM(m.price_in)} · {pricePerM(m.price_out)}
+                <td className="tnum px-3 py-2 whitespace-nowrap text-dim" data-label="Price">
+                  {m.price_in === null && m.price_out === null ? <span className="text-warn">No price set</span> : `${pricePerM(m.price_in)} · ${pricePerM(m.price_out)}`}
                 </td>
                 <td className="px-3 py-2" data-label="Upstream">
-                  <Mono className="text-[11px]">{m.upstream_name ?? "not stated"}</Mono>
+                  {m.upstream_name ? <Mono className="text-[11px]">{m.upstream_name}</Mono> : <span className="text-faint">—</span>}
                 </td>
                 <td className="px-3 py-2 text-dim" data-label="Until">
-                  {m.available_until ? m.available_until.slice(0, 10) : "no end set"}
+                  {m.available_until ? dayOf(m.available_until) : <span className="text-faint" title="No end set">—</span>}
                 </td>
                 <td className="px-3 py-2 text-dim" data-label="Terms">
-                  {m.data_terms_ref ?? "not stated"}
+                  {m.data_terms_ref ?? <span className="text-faint" title="Not stated">—</span>}
                 </td>
                 <td className="px-3 py-2" data-label="Now">
-                  <span className={offer.offered ? "text-fg" : "text-warn"}>{offer.words}</span>
+                  <span className={offer.offered ? "text-fg" : "text-warn"}>{sentenceCase(offer.words)}</span>
                 </td>
               </tr>
             );

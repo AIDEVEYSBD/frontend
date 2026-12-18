@@ -53,6 +53,8 @@ export interface Answer {
   models?: Listed[];
   /** The day Saros's shipped price list was built. */
   shipped_built?: string;
+  /** Why Google's price list could not be read, when the answer says so outside its last read. */
+  error?: string | null;
   /** Offered models with a rate Google's list does not give: charged at full price, with no discount, until a person sets it. */
   full_price?: { model: string; endpoint: string; rates: string[] }[];
 }
@@ -237,9 +239,11 @@ export function ListPrices() {
   const priced = models.filter((r) => r.rates.price_in && r.rates.price_out && r.rates.price_in.source !== "shipped").length;
   const shippedOnly = models.filter((r) => r.rates.price_in?.source === "shipped").length;
   const last = answer?.read;
+  // One red line for Google's price list: the last read's failure, else the answer's own error.
+  const listError = last && !last.ok ? last.error || "the last read failed" : typeof answer?.error === "string" && answer.error ? answer.error : "";
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-dim">
         <span>
           {models.length} models at this deployment&apos;s locations · {priced} with a price from Google
@@ -254,19 +258,25 @@ export function ListPrices() {
           )}
           {answer?.every_hours ? ` · every ${answer.every_hours} h` : ""}
         </span>
-        {last && !last.ok && <span className="text-err">The last read failed: {last.error}</span>}
+        {listError && (
+          <span className="basis-full text-err" role="alert">
+            Google&apos;s price list could not be read: {listError}
+          </span>
+        )}
         {(answer?.full_price ?? []).length > 0 && (
-          <div className="basis-full rounded-md border border-warn/50 bg-surface px-3 py-2 text-[12px] leading-[1.5] text-fg" role="status">
-            <span className="font-semibold text-warn">Charged at full price, no discount:</span>{" "}
+          <span
+            className="basis-full text-[12px] leading-[1.5] text-dim"
+            role="status"
+            title="Google's price list does not give these rates, so each such call is costed as if no discount applied, which may overstate cost. Set the rate on the model to change it."
+          >
+            <span className="font-medium text-warn">Charged at full price:</span>{" "}
             {(answer?.full_price ?? []).map((f, i) => (
               <span key={`${f.endpoint}/${f.model}`}>
                 {i > 0 ? "; " : ""}
                 <span className="font-mono">{f.model}</span> ({f.rates.map((x) => RATE_WORDS[x] ?? x).join(", ")})
               </span>
             ))}
-            . Google&apos;s price list does not give these rates, so each such call is costed as if no discount applied, which may
-            overstate cost. Set the rate on the model to change it.
-          </div>
+          </span>
         )}
         <span className="ml-auto">
           {loaded && can("configure") && (
@@ -326,7 +336,7 @@ export function ListPrices() {
           ))}
           {shown.length === 0 && (
             <p className="px-4 py-6 text-[12.5px] text-faint">
-              {answer ? (models.length ? "No model matches." : "Google's lists have not been read yet.") : "Reading…"}
+              {answer ? (models.length ? "No model matches." : listError ? "No price list to show: it could not be read." : "Google's lists have not been read yet. Read now to fetch them.") : "Reading…"}
             </p>
           )}
         </div>

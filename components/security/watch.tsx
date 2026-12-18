@@ -40,7 +40,7 @@ export function Watch() {
 
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Detections by family">
         <div className="flex flex-wrap items-baseline gap-2 border-b border-line px-4 py-2.5">
-          <span className="text-[13px] font-semibold">Detections by family</span>
+          <span className="text-[15px] font-semibold">Detections by family</span>
           {read && <span className="text-[11.5px] text-faint">{read.since && read.until ? `${stamp(read.since)} to ${stamp(read.until)}` : "the last 24 hours"}</span>}
         </div>
         {counts.status !== "ready" && (
@@ -52,11 +52,11 @@ export function Watch() {
         {read && read.families.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-[12px]">
-              <thead className="border-b border-line bg-canvas text-[10.5px] tracking-[0.04em] text-faint uppercase">
+              <thead className="border-b border-line bg-canvas text-[11px] text-dim">
                 <tr>
                   <th className="px-4 py-2 font-medium">Family</th>
                   {ACTIONS.map((a) => (
-                    <th key={a} className="px-3 py-2 text-right font-medium">{a}</th>
+                    <th key={a} className="px-3 py-2 text-right font-medium">{a[0].toUpperCase() + a.slice(1)}</th>
                   ))}
                   <th className="px-4 py-2 text-right font-medium">Total</th>
                 </tr>
@@ -82,7 +82,7 @@ export function Watch() {
       </section>
 
       <section className="flex flex-col gap-3" aria-label="Injection and exfiltration watch">
-        <span className="px-1 text-[13px] font-semibold">Inside runs: injection and exfiltration, with lineage</span>
+        <span className="px-1 pt-1 text-[15px] font-semibold">Injection and exfiltration inside runs</span>
         {journal.status !== "ready" ? <ReadState resource={journal} what="The injection and exfiltration watch" /> : <GuardrailsWatch events={Array.isArray(journal.data?.events) ? journal.data.events.map(watchEventShown) : []} />}
       </section>
 

@@ -118,7 +118,7 @@ export function Alerts() {
 
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Alerts">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-          <span className="text-[13px] font-semibold">Alerts</span>
+          <span className="text-[15px] font-semibold">Alerts</span>
           {list && <span className="tnum text-[11.5px] text-faint">{list.length}</span>}
           <span className="grow" />
           <span className="flex max-w-full flex-wrap items-center rounded-md border border-line bg-canvas p-0.5" role="group" aria-label="Which alerts">
@@ -146,7 +146,7 @@ export function Alerts() {
 
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-label="Alert rules">
         <div className="flex flex-wrap items-baseline gap-2 border-b border-line px-4 py-2.5">
-          <span className="text-[13px] font-semibold">Alert rules</span>
+          <span className="text-[15px] font-semibold">Alert rules</span>
           <span className="text-[11.5px] text-faint">One per family; detections in both modes count.</span>
         </div>
         {rules.status !== "ready" && (
@@ -158,7 +158,7 @@ export function Alerts() {
         {ruleList && ruleList.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[12px]">
-              <thead className="border-b border-line bg-canvas text-[10.5px] tracking-[0.04em] text-faint uppercase">
+              <thead className="border-b border-line bg-canvas text-[11px] text-dim">
                 <tr>
                   <th className="px-4 py-2 font-medium">Family</th>
                   <th className="px-3 py-2 font-medium">On</th>
@@ -173,13 +173,13 @@ export function Alerts() {
                 {ruleList.map((r) => (
                   <tr key={r.family} className="border-b border-line last:border-0">
                     <td className="px-4 py-2 font-medium text-fg">{r.label}</td>
-                    <td className="px-3 py-2">{r.enabled === true ? <Status tone="ok">on</Status> : r.enabled === false ? <Status tone="err">off</Status> : <Status tone="warn">not stated</Status>}</td>
-                    <td className="tnum px-3 py-2 text-dim">{r.threshold !== null && r.windowMin !== null ? `${r.threshold} in ${r.windowMin} min` : "not stated"}</td>
-                    <td className="px-3 py-2 text-dim">{r.per ?? "not stated"}</td>
-                    <td className="px-3 py-2 text-dim">{r.severity ?? "not stated"}</td>
-                    <td className="px-3 py-2 text-faint">{r.updatedAt ? `${stamp(r.updatedAt)}${r.updatedBy ? ` · ${r.updatedBy}` : ""}` : "default"}</td>
+                    <td className="px-3 py-2">{r.enabled === true ? <Status tone="ok">On</Status> : r.enabled === false ? <Status tone="err">Off</Status> : <Status tone="warn">Not stated</Status>}</td>
+                    <td className="tnum px-3 py-2 text-dim">{r.threshold !== null && r.windowMin !== null ? `${r.threshold} in ${r.windowMin} min` : "—"}</td>
+                    <td className="px-3 py-2 text-dim">{r.per === "workload" ? "Each workload" : r.per === "deployment" ? "Whole deployment" : (r.per ?? "—")}</td>
+                    <td className="px-3 py-2 text-dim">{r.severity ? sentence(r.severity) : "—"}</td>
+                    <td className="px-3 py-2 text-faint">{r.updatedAt ? `${stamp(r.updatedAt)}${r.updatedBy ? ` · ${r.updatedBy}` : ""}` : "Default"}</td>
                     <td className="px-3 py-2 text-right">
-                      <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setEditing(r)}>
+                      <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setEditing(r)}>
                         Change
                       </Button>
                     </td>
@@ -240,7 +240,7 @@ export function AlertRows({ list, onOpen, onAct }: { list: Alert[]; onOpen: (id:
               </Button>
             )}
             {acts.resolve && (
-              <Button size="sm" variant="solid" tone="ink" permission="approve" onClick={() => onAct(a, "resolve")}>
+              <Button size="sm" variant="solid" tone="neutral" permission="approve" onClick={() => onAct(a, "resolve")}>
                 Resolve
               </Button>
             )}
@@ -250,6 +250,9 @@ export function AlertRows({ list, onOpen, onAct }: { list: Alert[]; onOpen: (id:
     </ul>
   );
 }
+
+/** A service word in sentence case ("warning" → "Warning"). */
+const sentence = (w: string): string => (w ? w[0].toUpperCase() + w.slice(1) : w);
 
 const countLine = (a: Alert): string =>
   a.count === null ? "count not stated" : `${a.count} detection${a.count === 1 ? "" : "s"}${a.threshold !== null && a.windowMin !== null ? ` (rule: ${a.threshold} in ${a.windowMin} min)` : ""}`;
@@ -412,11 +415,11 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[11.5px] font-medium text-fg">Severity</span>
-            <Pick size="md" aria-label="Severity" value={draft.severity ?? ""} onChange={(v) => setDraft((d) => ({ ...d, severity: v || null }))} options={[...(draft.severity ? [] : [{ value: "", label: "not stated" }]), ...SEVERITIES.map((s) => ({ value: s, label: s }))]} />
+            <Pick size="md" aria-label="Severity" value={draft.severity ?? ""} onChange={(v) => setDraft((d) => ({ ...d, severity: v || null }))} options={[...(draft.severity ? [] : [{ value: "", label: "Not stated" }]), ...SEVERITIES.map((s) => ({ value: s, label: sentence(s) }))]} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[11.5px] font-medium text-fg">Counted per</span>
-            <Pick size="md" aria-label="Counted per" value={draft.per ?? ""} onChange={(v) => setDraft((d) => ({ ...d, per: v || null }))} options={[...(draft.per ? [] : [{ value: "", label: "not stated" }]), ...RULE_SCOPES.map((s) => ({ value: s, label: s === "workload" ? "each workload" : "the whole deployment" }))]} />
+            <Pick size="md" aria-label="Counted per" value={draft.per ?? ""} onChange={(v) => setDraft((d) => ({ ...d, per: v || null }))} options={[...(draft.per ? [] : [{ value: "", label: "Not stated" }]), ...RULE_SCOPES.map((s) => ({ value: s, label: s === "workload" ? "Each workload" : "Whole deployment" }))]} />
           </label>
         </div>
         {draft.enabled === false && <span className="text-[11.5px] text-warn">Off: detections of this family are still recorded, but no alert opens.</span>}

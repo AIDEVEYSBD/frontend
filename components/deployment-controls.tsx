@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DEPLOYMENT_CONTROLS_PATH, deploymentControlsOf, type ControlValue, type DeploymentControl, type DeploymentControls as Answer } from "@/lib/api/connections";
 import { ApiError, getJson, sendJson } from "@/lib/api/shell";
 import { controlSourcesOf, sentForApprovalOf, type SentForApproval } from "@/lib/api/security-ui";
-import { whenText } from "@/lib/lifecycle";
+import { stamp } from "@/lib/when";
 import { useSession } from "@/lib/use-session";
 import { Button, Tag } from "./ui";
 import { Input } from "./forms";
@@ -207,12 +207,12 @@ export function DeploymentControlsView({
                   </span>
                 )}
                 {onDeploymentDefault && (
-                  <span title="This deployment starts this control at another value than the code's (CONTROL_DEFAULTS); nobody has stored a value." data-deployment-default={c.key}>
+                  <span title="This deployment starts this control at another value than the platform's default; nobody has stored a value." data-deployment-default={c.key}>
                     <Tag tone="neutral">deployment default</Tag>
                   </span>
                 )}
               </span>
-              {c.about && <span className="text-[10.5px] leading-[1.45] text-faint">{c.about}</span>}
+              {c.about && <span className="text-[10.5px] leading-[1.45] text-faint">{aboutShown(c.about)}</span>}
             </span>
             {c.kind === "choice" ? (
               <span role="radiogroup" aria-label={c.label} className="inline-flex max-w-full shrink-0 flex-wrap gap-px rounded-md border border-line bg-raise p-px">
@@ -256,7 +256,7 @@ export function DeploymentControlsView({
           {invalid.length > 0 ? (
             <span className="min-w-0 grow text-[11px] text-err">{invalid[0].kind === "choice" ? `${invalid[0].label}: pick one.` : invalid[0].kind === "list" ? `${invalid[0].label}: names in lower case, separated by commas.` : `${invalid[0].label} takes a whole number${range(invalid[0]) ? `, ${range(invalid[0])}` : ""}.`}</span>
           ) : (
-            <span className="min-w-0 grow text-[10.5px] text-faint">{answer.updated_at ? `Last changed ${whenText(answer.updated_at)}${answer.updated_by ? ` by ${answer.updated_by}` : ""}` : "As the platform ships."}</span>
+            <span className="min-w-0 grow text-[10.5px] text-faint">{answer.updated_at ? `Last changed ${stamp(answer.updated_at) || answer.updated_at}${answer.updated_by ? ` by ${answer.updated_by}` : ""}` : "As the platform ships."}</span>
           )}
           {saved && <span className="text-[11px] text-ok">Saved.</span>}
           {sent && <SentForApprovalLine sent={sent} what="Loosening a control" />}
@@ -265,11 +265,16 @@ export function DeploymentControlsView({
               Undo
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={Object.keys(changed).length === 0 || invalid.length > 0} onClick={save}>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={Object.keys(changed).length === 0 || invalid.length > 0} title={invalid.length > 0 ? "Fix the marked value first" : Object.keys(changed).length === 0 ? "Nothing changed yet" : undefined} onClick={save}>
             Save
           </Button>
         </div>
       )}
     </div>
   );
+}
+
+/** A control's one line as a reader sees it: a source file the service names in brackets is left out. */
+function aboutShown(about: string): string {
+  return about.replace(/\s*\([\w./-]+\.(?:py|ts|tsx)\)/g, "");
 }

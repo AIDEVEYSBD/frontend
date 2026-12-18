@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CONTROLS } from "@/lib/guardrails";
 import { enforcementOf, inForceGroups, useControlsResource, type ControlStatus, type ControlsRead, type InForceGroup } from "@/lib/controls-status";
 import { Button, Mono, Status, Tag } from "../ui";
+import { Chevron } from "../kit/primitives";
 import { DrillModal } from "../drill";
 import { AnswerFailure } from "../pending";
 import { LIST_POLL_MS, SecurityHeader, SecurityPage } from "./area";
@@ -34,7 +35,7 @@ export function InForce() {
           </Button>
         }
       >
-        Read from the service&apos;s own state on opening and every 30 seconds; never assumed.
+        What this deployment enforces now, read from its own state every 30 seconds.
       </SecurityHeader>
       {!read && <p className="text-[12px] text-faint">Reading the controls…</p>}
       {read && read.state !== "ok" && <AnswerFailure answer={read} compact={false} what="Whether each control is enforced could not be read" />}
@@ -72,10 +73,11 @@ function Group({ g, read, titleOf, onOpen }: { g: InForceGroup; read: ControlsRe
           const e = enforcementOf(read, id);
           return (
             <li key={id} className="border-b border-line last:border-0">
-              <button type="button" onClick={() => onOpen(id)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 bg-surface px-4 py-2 text-left hover:bg-raise/50">
+              {/* What the judgement rests on is the service's own wording (paths and keys included): on hover and in the modal, not printed under every row. */}
+              <button type="button" onClick={() => onOpen(id)} aria-haspopup="dialog" title={e?.why || undefined} className="focusable flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 bg-surface px-4 py-2.5 text-left hover:bg-raise/50">
                 <Mono className="w-[86px] shrink-0 text-[11px] text-faint">{id}</Mono>
                 <span className="min-w-0 grow basis-[240px] text-[12.5px] font-medium text-fg">{titleOf(id) || id}</span>
-                <span className="min-w-0 basis-full truncate pl-[98px] text-[11px] text-faint max-sm:pl-0" title={e?.why}>{e?.why}</span>
+                <Chevron size={10} color="var(--ar-text3)" style={{ alignSelf: "center" }} />
               </button>
             </li>
           );

@@ -71,6 +71,7 @@ import {
   type Who,
 } from "@/lib/policy";
 import { whenText } from "@/lib/lifecycle";
+import { stamp } from "@/lib/when";
 import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /**
@@ -365,15 +366,15 @@ export function ChangesListView({ list, selected, onSelect, onTarget, filtered =
                   }}
                   className="focusable relative cursor-pointer rounded-sm text-[12.5px] font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-[7px] max-sm:before:content-['']"
                 >
-                  {targetLine(c.target)}
+                  {capital(targetLine(c.target))}
                 </button>
               ) : (
-                <span className="text-[12.5px] font-semibold text-fg">{targetLine(c.target)}</span>
+                <span className="text-[12.5px] font-semibold text-fg">{capital(targetLine(c.target))}</span>
               )}
               <ChangeStatus state={c.state} />
               {c.emergency && <Tag tone="err">emergency</Tag>}
               <span className="grow" />
-              <span className="tnum text-[10.5px] whitespace-nowrap text-faint">{whenText(c.proposed_at)}</span>
+              <span className="tnum text-[10.5px] whitespace-nowrap text-faint">{stamp(c.proposed_at) || whenText(c.proposed_at)}</span>
             </span>
             <span className="truncate text-[11px] text-dim" title={changeSummary(c)}>{changeSummary(c)}</span>
             <span className="flex flex-wrap gap-x-1 text-[10.5px] text-faint">
@@ -819,6 +820,20 @@ function rulesSummary(t: Pick<TargetKind, "labels">, rules: Record<string, unkno
 
 const capital = (text: string) => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : text);
 
+/** The setting words a rule value may be, written in sentence case; any other string (an id, a host) is shown as stored. */
+const SETTING_WORDS = new Set(["raise", "hold", "stop", "refuse", "allow", "enforce", "monitor", "on", "off", "record", "block", "required", "none"]);
+
+/** A rule's value as a reader sees it: "—" when unset, "Every agent" for `*`, a list as its items; the raw value stays on hover. */
+function ruleValue(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  if (v === "*") return "All";
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (typeof v === "string") return SETTING_WORDS.has(v) ? capital(v) : v;
+  if (typeof v === "number") return v.toLocaleString("en-GB");
+  if (Array.isArray(v)) return v.length === 0 ? "None" : v.every((x) => typeof x === "string" || typeof x === "number") ? v.join(", ") : `${v.length} set`;
+  return JSON.stringify(v);
+}
+
 /** One estate target's rules as they stand. Presentational. */
 export function TargetRules({ target, onPropose }: { target: TargetKind; onPropose?: (kind: string) => void }) {
   const rows = Object.entries(target.current ?? {}).filter(([k]) => target.fields.includes(k));
@@ -856,8 +871,8 @@ export function TargetRules({ target, onPropose }: { target: TargetKind; onPropo
               <dt className="break-words text-dim" title={target.labels[k] ?? k}>
                 {target.labels[k] ?? k}
               </dt>
-              <dd className="tnum truncate text-right font-mono text-[10.5px] text-fg" title={JSON.stringify(v)}>
-                {v === null ? "unset" : typeof v === "string" ? v || "none" : JSON.stringify(v)}
+              <dd className={`tnum truncate text-right text-[11px] ${v === null || v === "" ? "text-faint" : "text-fg"}`} title={v === null ? "Not set" : JSON.stringify(v)}>
+                {ruleValue(v)}
               </dd>
             </div>
           ))}
@@ -896,13 +911,13 @@ function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targ
       stop = true;
     };
   }, [estate, target.kind, target.id]);
-  const value = (v: unknown) => (v === null || v === undefined ? "unset" : typeof v === "string" ? v || "none" : JSON.stringify(v));
+  const value = ruleValue;
   return (
     <div className="flex flex-col gap-3 p-4">
       {!targets ? (
         <p className="text-[12px] text-faint">Reading the targets…</p>
       ) : !kind ? (
-        <p className="text-[12px] text-faint">{targetLabel(target.kind)} is not among the targets the policy door lists.</p>
+        <p className="text-[12px] text-faint">{capital(targetLabel(target.kind))} cannot be changed through policy on this service.</p>
       ) : estate ? (
         <TargetRules target={kind} onPropose={onPropose} />
       ) : (
@@ -924,8 +939,8 @@ function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targ
                   <dt className="break-words text-dim" title={kind.labels[k] ?? k}>
                     {kind.labels[k] ?? k}
                   </dt>
-                  <dd className="tnum truncate text-right font-mono text-[10.5px] text-fg" title={JSON.stringify(own.rules[k] ?? null)}>
-                    {own.rules[k] === null || own.rules[k] === undefined ? (own.inherits && k in own.inherits ? `inherits ${value(own.inherits[k])}` : "unset") : value(own.rules[k])}
+                  <dd className="tnum truncate text-right text-[11px] text-fg" title={JSON.stringify(own.rules[k] ?? null)}>
+                    {own.rules[k] === null || own.rules[k] === undefined ? (own.inherits && k in own.inherits ? `Inherits ${value(own.inherits[k])}` : "—") : value(own.rules[k])}
                   </dd>
                 </div>
               ))}
@@ -1046,13 +1061,11 @@ function PolicyPage() {
 
       {/* The policy door's failure comes first, above the catalogue, so the first screenful shows it. */}
       {error && (
-        <Banner tone="err" title="Could not read the policy door">
+        <Banner tone="err" title="Policy changes could not be read">
           {error}
         </Banner>
       )}
 
-      {/* The catalogue a deployment starts with: shown whether or not the policy door answers, and said to be a catalogue while it does not. */}
-      <PolicyBaseline rules={targets ? targets.targets.map((t) => ({ kind: t.kind, current: t.current })) : null} rulesError={targetsError} />
       {notice && (
         <Banner tone="ok" title="Proposed">
           {notice}
@@ -1122,16 +1135,14 @@ function PolicyPage() {
           <p className="text-[12px] text-faint">Reading…</p>
         )}
         {notBuilt.length > 0 && (
-          <div className="mt-3 flex flex-col gap-1">
-            <span className="text-[11px] font-semibold text-dim">Not built</span>
-            {notBuilt.map((t) => (
-              <p key={t.kind} className="text-[11px] leading-[1.5] text-faint">
-                <span className="text-dim">{targetLabel(t.kind)}</span>
-              </p>
-            ))}
-          </div>
+          <p className="mt-1 text-[11px] leading-[1.5] text-faint">
+            Not built yet: {notBuilt.map((t) => capital(targetLabel(t.kind))).join(" · ")}
+          </p>
         )}
       </Section>
+
+      {/* The catalogue a deployment starts with, below the changes this page is for: shown whether or not the policy service answers, and said to be a catalogue while it does not. */}
+      <PolicyBaseline rules={targets ? targets.targets.map((t) => ({ kind: t.kind, current: t.current })) : null} rulesError={targetsError} />
 
       {/* ── the modals: a change, a change's target, the proposal form ── */}
       {targetOpen && (

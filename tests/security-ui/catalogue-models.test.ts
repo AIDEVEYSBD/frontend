@@ -48,16 +48,16 @@ describe("catalogue models", () => {
   const out = html(createElement(CatalogueModelsList, { models: catalogueModelsOf(RECORDED)!.models, now: NOW }));
 
   it("a pending-admission model reads \"pending admission\"", () => {
-    expect(row(out, "gemini-3-pro")).toMatch(/pending admission$/);
-    expect(row(out, "gemini-2.5-flash")).toMatch(/offered$/);
+    expect(row(out, "gemini-3-pro")).toMatch(/Pending admission$/);
+    expect(row(out, "gemini-2.5-flash")).toMatch(/Offered$/);
   });
 
   it("an expired one reads \"no longer offered\"", () => {
-    expect(row(out, "gemini-1.5-pro")).toMatch(/2026-09-24 DPA-7 no longer offered$/);
+    expect(row(out, "gemini-1.5-pro")).toMatch(/24 Sept? 2026 DPA-7 No longer offered$/);
   });
 
   it("unknown price is null, never $0", () => {
-    expect(row(out, "local-small")).toContain("no price set · no price set");
+    expect(row(out, "local-small")).toContain("No price set");
     expect(row(out, "local-small")).not.toContain("$0");
     expect(row(out, "local-small")).toContain("local/small-v2");
     expect(row(out, "gemini-2.5-flash")).toContain("$0.3 / M · $2.5 / M");
@@ -101,8 +101,8 @@ describe("the catalogue screens over answers recorded from the I2 service (W3-se
     const one = (name: string) => (fx(name).body as { model: unknown }).model;
     const models = catalogueModelsOf({ models: [one("model-held"), one("admission-failed"), one("model-expired")] })!.models;
     const text = textOf(html(createElement(CatalogueModelsList, { models, now: RECORDED_AT })));
-    expect(text).toContain("pending admission");
+    expect(text).toContain("Pending admission");
     expect(text).toMatch(/admission failed|failed admission/i);
-    expect(text).toContain("no longer offered");
+    expect(text).toContain("No longer offered");
   });
 });

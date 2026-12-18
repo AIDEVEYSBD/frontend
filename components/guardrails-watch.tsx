@@ -75,7 +75,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
 
   const tiles: { id: WatchKind | "flagged" | "subjects"; label: string; value: number; sub: string; tone?: "err" | "warn" }[] = [
     { id: "screened", label: "Screened hits", value: all.filter((e) => e.kind === "screened").length, sub: "prompts and responses the screener matched", tone: "err" },
-    { id: "flagged", label: "of which flagged", value: all.filter((e) => e.kind === "screened" && e.action === "flagged").length, sub: "recorded and let through under a flag policy" },
+    { id: "flagged", label: "Of which flagged", value: all.filter((e) => e.kind === "screened" && e.action === "flagged").length, sub: "recorded and let through under a flag policy" },
     { id: "taint_sink", label: "Taint to sink", value: all.filter((e) => e.kind === "taint_sink").length, sub: "untrusted content stopped at a tool that acts outside", tone: "warn" },
     { id: "egress", label: "Egress refused", value: all.filter((e) => e.kind === "egress").length, sub: "hosts outside the allowlist", tone: "err" },
     { id: "subjects", label: "Applications and agents", value: bySubject.length, sub: "with at least one event" },
@@ -122,11 +122,13 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
         })}
       </div>
 
+      {/* Nothing on record yet: one empty line in the list below, not an empty chart and empty filters beside it. */}
+      {(!events || all.length > 0) && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         {/* ── by control ── */}
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
           <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
-            <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Events by control</span>
+            <span className="text-[15px] font-semibold tracking-[-0.005em]">Events by control</span>
             <span className="text-[11px] leading-[1.55] text-faint">pick one to filter</span>
           </div>
           <div className="p-4">
@@ -166,13 +168,14 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
           </FilterBar>
         </section>
       </div>
+      )}
 
       {/* ── the list ── */}
       <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
         <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
-          <span className="text-[12.5px] font-semibold tracking-[-0.005em]">Watch</span>
+          <span className="text-[15px] font-semibold tracking-[-0.005em]">Events</span>
           <span className="max-w-[110ch] text-[11px] leading-[1.55] text-faint">
-            {events ? `${shown.length.toLocaleString("en-GB")} of ${all.length.toLocaleString("en-GB")} events · newest first · excerpts masked by credential shape` : "reading the journals…"}
+            {events ? `${shown.length.toLocaleString("en-GB")} of ${all.length.toLocaleString("en-GB")} · newest first · excerpts masked` : "Reading the run records…"}
           </span>
         </div>
         <div className="af-scroll-x af-sticky-first">
@@ -201,16 +204,16 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
                       <span className="text-[10.5px] text-faint">{e.subject.kind}{e.node ? ` · ${e.node}` : ""}</span>
                     </span>
                   </td>
-                  <td data-label="Principal" className="px-3 py-2 align-top text-dim">{e.principal || <span className="text-ghost">none</span>}</td>
+                  <td data-label="Principal" className="px-3 py-2 align-top text-dim">{e.principal || <span className="text-ghost">—</span>}</td>
                   <td data-label="What the control saw" className="px-3 py-2 align-top">
                     <span className="line-clamp-2 max-w-[48ch] font-mono text-[10.5px] leading-[1.5] text-mist">{e.excerpt || e.detail || e.title}</span>
                   </td>
-                  <td data-label="When" className="tnum px-3 py-2 text-right align-top whitespace-nowrap text-faint">{ago(e.at, now)}</td>
+                  <td data-label="When" className="tnum px-3 py-2 text-right align-top whitespace-nowrap text-faint" title={e.at || undefined}>{ago(e.at, now)}</td>
                 </tr>
               ))}
               {events && shown.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-[11.5px] text-faint">{all.length ? "Nothing matches these filters." : "Nothing on the watch yet."}</td>
+                  <td colSpan={6} className="px-4 py-6 text-center text-[11.5px] text-faint">{all.length ? "Nothing matches these filters." : "No injection, taint-to-sink or egress event on record yet."}</td>
                 </tr>
               )}
             </tbody>

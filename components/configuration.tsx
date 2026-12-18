@@ -221,7 +221,7 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
   {
     id: "deployment",
     panels: ["deployment", "controls"],
-    about: "Where records are kept, how strictly the platform holds, and how the console looks.",
+    about: "Where records are kept and how strictly the platform holds.",
   },
 ];
 
@@ -657,7 +657,7 @@ function ConfigurationTabs() {
             {/* ── what the deployment's own Google identity can see on Vertex AI: the one place it is shown ── */}
             <VertexPanel fold={fold("vertex")} onShown={lift.vertexShown} />
             {/* ── connections: the deployment's own, and those added here after a second admin approves ── */}
-            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="Where model calls go; one added here waits for a second admin unless Controls turn that off.">
+            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="One added here waits for a second admin unless Settings › Controls turn that off.">
               <ModelConnections onModelsChanged={() => { setModelsRead((n) => n + 1); changed(); }} />
             </Panel>
             {/* ── providers: where model calls can go ── */}
@@ -681,7 +681,7 @@ function ConfigurationTabs() {
               id="models"
               {...fold("models")}
               title={TITLES.models}
-              caption="What teams may pick, with tier, price, data clearance and fallbacks."
+              caption="Tick a model to offer it to teams; set its tier, price, clearance and fallbacks."
             >
               {/* Read again after a clearance or fallback is saved below, so its own copy of the list never posts the old ones back. */}
               <OfferedModels key={modelsRead} onChanged={changed} />
@@ -1069,7 +1069,7 @@ function ConfigurationTabs() {
                   Platform holds, on every agent:
                   <ul className="mt-1 list-disc pl-4">
                     {data.platform_holds.map((h) => (
-                      <li key={h}>{h}</li>
+                      <li key={h} title={h}>{h.replace(/\bplatform_admin\b/g, "the platform admin role").replace(/\s*policy\.mass_action\.max\s*/g, " limit ")}</li>
                     ))}
                   </ul>
                 </div>
@@ -1274,7 +1274,7 @@ function Panel({
             <path d="M6 9l6 6 6-6" />
           </svg>
           <span className="flex min-w-0 grow flex-col gap-0.5">
-            <span className="flex items-center gap-2 text-[12px] font-semibold">
+            <span className="flex items-center gap-2 text-[15px] font-semibold">
               {title}
               {meta}
             </span>

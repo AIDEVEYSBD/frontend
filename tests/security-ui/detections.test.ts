@@ -64,9 +64,9 @@ describe("denied calls in the detections view", () => {
   it("a recorded detection row from an authorization refusal and one from a budget refusal render with their control or reason and a \"Read from\" label", () => {
     const table = textOf(html(createElement(DetectionTable, { rows: [authz, budget], onOpen: () => {} })));
     expect(table).toContain("authz.deny");
-    expect(table).toContain("needs approve on workload sast");
+    expect(table).toContain("Needs approve on workload sast");
     expect(table).toContain("over_budget");
-    expect(table).toContain("the use case's daily budget of $5.00 is spent");
+    expect(table).toContain("The use case's daily budget of $5.00 is spent");
     expect(table).toContain("refused");
     expect(textOf(html(createElement(DetectionFacts, { d: authz })))).toContain("Read from Authorization decision");
     expect(textOf(html(createElement(DetectionFacts, { d: budget })))).toContain("Read from Agent model call");

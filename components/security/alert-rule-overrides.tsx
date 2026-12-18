@@ -55,8 +55,8 @@ export function AlertRuleOverrides({ workload, kind = "agent" }: { workload: str
 
   if (!loaded) return null;
   return (
-    <div className="flex flex-col gap-1.5 border-t border-line px-3 pt-2" data-alert-overrides={workload}>
-      <span className="text-[12px] font-semibold text-fg">Alert rules for this {kind}</span>
+    <div className="flex flex-col gap-1.5 border-t border-line px-4 pt-3" data-alert-overrides={workload}>
+      <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Alert rules for this {kind}</span>
       {!allowed ? (
         <span className="text-[11px] text-faint">Reading them needs the &apos;configure&apos; permission.</span>
       ) : rules.status !== "ready" || !rules.data ? (

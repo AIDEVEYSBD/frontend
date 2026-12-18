@@ -302,7 +302,7 @@ export function FinOps() {
                   <table className="w-full border-collapse text-[11.5px]">
                     <thead>
                       <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                        {["Model", "Price now ($/M in · out)", "Calls", "Tokens", "No price set", "Cost"].map((h, i) => (
+                        {["Model", "Price per M, in · out", "Calls", "Tokens", "No price set", "Cost"].map((h, i) => (
                           // Headers wrap so the six columns fit the half-width card; the figures below stay on one line.
                           <th key={h} className={`px-3 py-2 align-bottom font-medium ${i >= 2 ? "text-right" : ""}`}>{h}</th>
                         ))}
@@ -318,7 +318,7 @@ export function FinOps() {
                             <td className="tnum px-3 py-2 text-right">{m.calls}</td>
                             <td className="tnum px-3 py-2 text-right whitespace-nowrap text-dim">{fmtTokens(m.tokens_in)} / {fmtTokens(m.tokens_out)}</td>
                             <td className={`tnum px-3 py-2 text-right ${m.unpriced_calls ? "text-warn" : "text-ghost"}`}>{m.unpriced_calls}</td>
-                            <td className="tnum px-3 py-2 text-right font-medium">{groupCost(m)}</td>
+                            <td className="tnum px-3 py-2 text-right font-medium whitespace-nowrap">{groupCost(m)}</td>
                           </tr>
                         );
                       })}
@@ -452,7 +452,7 @@ function Section({ id, title, caption, meta, children, folded = false, onToggle 
             <path d="M6 9l6 6 6-6" />
           </svg>
           <span className="flex min-w-0 grow flex-col gap-0.5">
-            <span className="flex items-center gap-2 text-[12.5px] font-semibold tracking-[-0.005em]">{title}</span>
+            <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.005em]">{title}</span>
             {!folded && <span className="max-w-[110ch] text-[11px] leading-[1.55] text-faint">{caption}</span>}
           </span>
         </button>
@@ -575,7 +575,13 @@ function Series({ spend, calls, onDrill }: { spend: Spend; calls: Call[]; onDril
   const hourly = spend.series.bucket === "hour";
   const step = hourly ? 3_600_000 : 86_400_000;
   const points = spend.series.points;
-  const label = (p: Point) => (hourly ? `${p.at.slice(5, 10)} ${p.at.slice(11, 16)}` : p.at.slice(0, 10));
+  // One date format with the rest of the console ("18 Nov", "18 Nov 14:00"), in UTC as the buckets are.
+  const label = (p: Point) => {
+    const t = Date.parse(p.at);
+    if (!Number.isFinite(t)) return hourly ? `${p.at.slice(5, 10)} ${p.at.slice(11, 16)}` : p.at.slice(0, 10);
+    const day = new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    return hourly ? `${day} ${p.at.slice(11, 16)}` : day;
+  };
   const withUnpriced = points.filter((p) => p.unpriced_calls > 0);
   const priced = points.some((p) => (p.cost_usd ?? 0) > 0);
   const max = Math.max(0, ...points.map((p) => p.cost_usd ?? 0));
@@ -593,8 +599,11 @@ function Series({ spend, calls, onDrill }: { spend: Spend; calls: Call[]; onDril
       {priced ? (
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between text-[10px] text-faint">
-            <span>{fmtUsd(max)} at the highest</span>
-            <span>warn mark: calls with no price set</span>
+            <span>Peak {fmtUsd(max)}</span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden className="size-1.5 rounded-full bg-warn" />
+              Calls with no price set
+            </span>
           </div>
           <div className="flex h-[170px] items-end gap-px border-b border-line">
             {points.map((p) => (
@@ -613,7 +622,7 @@ function Series({ spend, calls, onDrill }: { spend: Spend; calls: Call[]; onDril
             {points.map((p, i) => (
               <span key={p.at} className="relative h-4 min-w-0 grow">
                 {p.unpriced_calls > 0 && <span className="absolute top-0 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-warn" />}
-                {marks.has(i) && <span className={`absolute top-1 font-mono text-[9.5px] whitespace-nowrap text-faint ${i === 0 ? "left-0" : i === points.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>{label(p)}</span>}
+                {marks.has(i) && <span className={`tnum absolute top-1 text-[10px] whitespace-nowrap text-faint ${i === 0 ? "left-0" : i === points.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>{label(p)}</span>}
               </span>
             ))}
           </div>
@@ -841,7 +850,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
             <span className="text-[12px] font-semibold text-fg">Use cases</span>
             <span className="text-[11.5px] leading-[1.5] text-faint">Runs that served a use case count against its budget too.</span>
           </span>
-          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setAdding(true)}>
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setAdding(true)}>
             Set a use case&rsquo;s budget
           </Button>
         </div>
@@ -935,7 +944,7 @@ function DeploymentBudget({ state, onSaved }: { state: BudgetState | null; onSav
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 grow text-[12px] font-semibold text-fg">The deployment</span>
-        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setDialog(true)}>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setDialog(true)}>
           {state ? "Change the budget" : "Set the budget"}
         </Button>
         {state && (
@@ -1219,7 +1228,7 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
             Discard
           </Button>
         )}
-        <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty} onClick={save}>
+        <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty} title={dirty ? undefined : "Change a route first"} onClick={save}>
           Save routes
         </Button>
       </div>
@@ -1265,8 +1274,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
           <span key={c}>{c} tier: <Mono>{config.class_defaults?.[c] || "no default"}</Mono></span>
         ))}
         <span className="grow" />
-        <Link href={CATALOGUE_PAGE} className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Routing rules, recommendations and the catalogue</Link>
-        <Link href="/configuration?tab=models" className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Models, prices, clearances and fallbacks in Configuration</Link>
+        <Link href={CATALOGUE_PAGE} className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Models and routing</Link>
+        <Link href="/configuration?tab=models" className="underline max-sm:inline-flex max-sm:min-h-8 max-sm:items-center">Models</Link>
       </div>
     </div>
   );

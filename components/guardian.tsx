@@ -362,9 +362,9 @@ export function Guardian() {
       <div className="mt-5 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
           <div data-hue={hueFor("approvals person")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-            <span className="text-[12px] font-semibold">Limits</span>
+            <span className="text-[15px] font-semibold">Per-run limits</span>
             <span className="text-[11px] text-faint">
-              {view ? (view.change ? `set by policy change ${view.change}, approved by ${view.set_by}, ${ago(view.set_at)}` : "never set: no limit") : quietDown ? "not read" : "reading…"}
+              {view ? (view.change ? `set by policy change ${view.change}, approved by ${view.set_by}, ${ago(view.set_at)}` : "not set yet") : quietDown ? "not read" : "reading…"}
             </span>
           </div>
           {quietDown ? (
@@ -374,7 +374,7 @@ export function Guardian() {
           ) : (
             <div className="flex flex-col gap-4 px-4 py-4">
               {!editable && <p className="text-[11.5px] text-warn">Proposing needs the configure permission.</p>}
-              {editable && <p className="text-[11px] text-faint">Changes go to review on the Policy page.</p>}
+              {editable && <p className="text-[11px] text-faint">Changes go to review on Policy changes; empty is off.</p>}
               {/* What already waits on review is read once the person starts a change (or has proposed one), before the click that would duplicate it. */}
               {(dirty || proposals > 0) && <OpenChanges target={{ kind: "guardian", id: "estate" }} tick={proposals} />}
               {LIMITS.map((l) => (
@@ -412,7 +412,16 @@ export function Guardian() {
               </div>
               {changed.length > 0 && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} disabled={locked} />}
               <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                <Button variant="solid" tone="ink" size="sm" permission="configure" disabled={blocked} loading={saving} onClick={propose}>
+                <Button
+                  variant="solid"
+                  tone="ink"
+                  size="sm"
+                  permission="configure"
+                  disabled={blocked}
+                  title={!blocked ? undefined : !changed.length ? "Change a limit first" : Object.keys(problems).length ? "Fix the marked fields first" : !reason.trim() ? "Give a reason first" : effectiveProblem(effective) || undefined}
+                  loading={saving}
+                  onClick={propose}
+                >
                   {changed.length ? `Propose ${changed.length} change${changed.length === 1 ? "" : "s"}` : "No changes"}
                 </Button>
                 {dirty && (
@@ -442,20 +451,20 @@ export function Guardian() {
 
         <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
           <div data-hue={hueFor("activity")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-            <span className="text-[12px] font-semibold">On record</span>
+            <span className="text-[15px] font-semibold">On record</span>
             <span className="text-[11px] text-faint">{view ? (view.enabled ? `watching ${view.watching} run${view.watching === 1 ? "" : "s"} in flight` : (guardianWatching(view, perRun)?.line ?? "")) : ""}</span>
           </div>
           {view ? (
             <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4 xl:grid-cols-2">
               {[
-                { k: "acted", v: view.counts.acted, tone: view.counts.acted ? "text-err" : "" },
-                { k: "raised for a person", v: view.counts.attention, tone: view.counts.attention ? "text-warn" : "" },
-                { k: "could not act", v: view.counts.failed, tone: view.counts.failed ? "text-err" : "" },
-                { k: "in the last hour", v: view.actions_last_hour, tone: "" },
+                { k: "Acted", v: view.counts.acted, tone: view.counts.acted ? "text-err" : "" },
+                { k: "Raised for a person", v: view.counts.attention, tone: view.counts.attention ? "text-warn" : "" },
+                { k: "Could not act", v: view.counts.failed, tone: view.counts.failed ? "text-err" : "" },
+                { k: "In the last hour", v: view.actions_last_hour, tone: "" },
               ].map((x) => (
                 <div key={x.k} className="flex flex-col gap-0.5 bg-surface px-3 py-2">
-                  <span className={`tnum text-[15px] leading-none font-semibold ${x.tone}`}>{x.v}</span>
-                  <span className="text-[10px] text-faint">{x.k}</span>
+                  <span className={`tnum text-[20px] leading-none font-semibold ${x.tone}`}>{x.v}</span>
+                  <span className="text-[11px] text-faint">{x.k}</span>
                 </div>
               ))}
             </div>
@@ -467,8 +476,8 @@ export function Guardian() {
 
       <section className="mt-4 flex flex-col overflow-hidden rounded-md border border-line bg-surface">
         <div data-hue={hueFor("guardrail")} className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-4 py-2.5">
-          <span className="text-[12px] font-semibold">What it did</span>
-          <span className="text-[11px] text-faint">{!showActions ? "read when shown" : actions ? `${actions.length} on record, newest first` : actionsError ? "not read" : "reading…"}</span>
+          <span className="text-[15px] font-semibold">What it did</span>
+          <span className="text-[11px] text-faint">{!showActions ? "holds, stops and raises, on request" : actions ? `${actions.length} on record, newest first` : actionsError ? "not read" : "reading…"}</span>
           <span className="grow" />
           <Button size="sm" variant="solid" tone="neutral" onClick={() => setShowActions((s) => !s)} aria-expanded={showActions}>
             {showActions ? "Hide" : "Show"}

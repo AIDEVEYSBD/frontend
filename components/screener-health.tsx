@@ -23,7 +23,7 @@ interface Health {
   detail?: Record<string, unknown>;
 }
 
-const LABEL: Record<string, string> = { platform: "the platform's own screener", model_armor: "Google Model Armor" };
+const LABEL: Record<string, string> = { platform: "Saros's own screener", model_armor: "Google Model Armor" };
 
 /**
  * The screener's health, read through the shell's `useResource`: every `pollMs` while the tab is visible, keeping the
@@ -47,9 +47,9 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-dim">
       <span className="font-medium text-fg">Screener</span>
-      <span>{h.implementation ? LABEL[h.implementation] ?? h.implementation : "not named in the answer"}</span>
-      {h.ok === true ? <Status tone="ok">answering</Status> : h.ok === false ? <Status tone="err">not answering</Status> : <Status tone="warn">health not stated</Status>}
-      {typeof h.fail_closed === "boolean" && <span>{h.fail_closed ? "an outage blocks what it would have screened" : "an outage lets through what it would have screened"}</span>}
+      <span>{h.implementation ? LABEL[h.implementation] ?? h.implementation : "Not named"}</span>
+      {h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not answering</Status> : <Status tone="warn">Health not stated</Status>}
+      {typeof h.fail_closed === "boolean" && <span className="text-faint">· {h.fail_closed ? "an outage blocks" : "an outage lets calls through"}</span>}
       {h.region && <span className="text-faint">· {h.region}</span>}
       {timing && (
         <span className="tnum text-faint">

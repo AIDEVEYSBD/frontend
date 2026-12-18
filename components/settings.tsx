@@ -222,8 +222,8 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
   // Google's list prices by "endpoint|model": every rate, as the service's scheduled read kept them (the default prices shown).
   const [listRows, setListRows] = useState<Record<string, Listed>>({});
   const [editing, setEditing] = useState<string | null>(null);
-  /** Why Google's price list could not be read, when it could not. */
-  const [listPricesError, setListPricesError] = useState("");
+  /** Why Google's price list could not be read: said once, in red, by the Google's models and prices panel on the same tab, not again here. */
+  const [, setListPricesError] = useState("");
   /** Why the configuration's read failed, when it did: nothing is counted and nothing is said to be offered or not. */
   const [unread, setUnread] = useState("");
   const [query, setQuery] = useState("");
@@ -460,11 +460,6 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
           <span className="font-medium">The models of {providerLabel(endpoint)?.label ?? endpoint} could not be listed.</span> {why}
         </p>
       ))}
-      {listPricesError && (
-        <p className="line-clamp-1 border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] break-words text-warn" title={listPricesError}>
-          <span className="font-medium">Google&rsquo;s price list could not be read.</span> {listPricesError}
-        </p>
-      )}
       {lastGuard && <p className="border-b border-line px-4 py-2.5 text-[11.5px] leading-[1.5] text-warn">At least one model must stay offered.</p>}
 
       <div className="max-h-[460px] overflow-y-auto border-b border-line">
@@ -565,7 +560,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                       className="text-[10px] font-medium text-warn"
                       title={`With no price set, a run that calls this model shows its cost as not priced, and a cost budget cannot be kept.${listPrices[m.id]?.reason ? ` ${listPrices[m.id].reason}.` : ""}`}
                     >
-                      not priced
+                      no price set
                     </span>
                   )}
                 </span>
@@ -745,7 +740,7 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
           </>
         )}
         <span className="grow" />
-        <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setAdding(true)}>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setAdding(true)}>
           Add a key
         </Button>
       </div>
@@ -824,11 +819,11 @@ export function Keys({ onChanged }: { onChanged?: () => void }) {
               </span>
             </div>
             {k.label.startsWith("from $") ? (
-              <span className="shrink-0 font-mono text-[9.5px] text-ghost">env</span>
+              <span className="shrink-0 text-[10.5px] text-ghost" title="Set in the deployment's environment; remove it there">From the deployment</span>
             ) : (
               <Button
                 size="sm"
-                variant="solid"
+                variant={confirming === k.name ? "solid" : "outline"}
                 tone="err"
                 className="shrink-0"
                 permission="configure"

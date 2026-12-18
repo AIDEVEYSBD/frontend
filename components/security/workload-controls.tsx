@@ -2,7 +2,6 @@
 
 import { readOr, securityPath, sourceWords, workloadControlsOf, type WorkloadControl } from "@/lib/api/security-ui";
 import { useResource } from "@/components/shell/resource";
-import { Mono } from "../ui";
 import { ReadState } from "./area";
 
 const readWorkloadControls = readOr(workloadControlsOf, "GET /api/controls/workload/{id}", "a list of controls");
@@ -27,10 +26,21 @@ export function WorkloadControlsList({ controls }: { controls: WorkloadControl[]
       {controls.map((c) => (
         <li key={c.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0">
           <span className="min-w-0 grow basis-[220px] text-[12.5px] text-fg">{c.label}</span>
-          <Mono className="text-[11.5px] text-fg">{c.value ?? "not stated"}</Mono>
-          <span className="basis-full text-[11px] text-faint sm:basis-auto">{sourceWords(c.source)}</span>
+          {c.value === null || c.value === undefined || c.value === "" ? (
+            <span className="text-[11.5px] text-faint" title="Not stated">—</span>
+          ) : (
+            <span className="tnum text-[11.5px] text-fg" title={String(c.value)}>{valueShown(String(c.value))}</span>
+          )}
+          <span className="basis-full text-[11px] text-faint sm:basis-auto">{sourceWords(c.source).replace(/\s*\(CONTROL_DEFAULTS\)/, "")}</span>
         </li>
       ))}
     </ul>
   );
+}
+
+/** The setting words a control's value may be, written in sentence case; any other value (an id, a key) is shown as stored. */
+const SETTING_WORDS = new Set(["enforce", "monitor", "refuse", "allow", "on", "off", "record", "block", "required", "public", "internal", "confidential", "restricted"]);
+
+function valueShown(v: string): string {
+  return SETTING_WORDS.has(v) ? v[0].toUpperCase() + v.slice(1) : v;
 }

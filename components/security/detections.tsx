@@ -113,7 +113,7 @@ export function Detections() {
 
   return (
     <SecurityPage>
-      <SecurityHeader page="detections" actions={<Button size="sm" variant="solid" tone="ink" onClick={first.reload}>Refresh</Button>}>
+      <SecurityHeader page="detections" actions={<Button size="sm" variant="solid" tone="neutral" onClick={first.reload}>Refresh</Button>}>
         Every screening verdict, tool refusal and denied call on record, in both modes.
       </SecurityHeader>
 
@@ -147,7 +147,7 @@ export function Detections() {
       {page && (
         <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" aria-busy={first.refreshing || undefined}>
           <div className="flex flex-wrap items-baseline gap-2 border-b border-line px-4 py-2.5">
-            <span className="text-[13px] font-semibold">Detections</span>
+            <span className="text-[15px] font-semibold">Detections</span>
             <span className="tnum text-[11.5px] text-faint">
               {rows.length.toLocaleString("en-GB")} shown{next ? ", more on record" : ""}
             </span>
@@ -160,7 +160,7 @@ export function Detections() {
           {(next || moreError) && (
             <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
               {next && (
-                <Button size="sm" variant="solid" tone="ink" loading={loadingMore} onClick={loadOlder}>
+                <Button size="sm" variant="solid" tone="neutral" loading={loadingMore} onClick={loadOlder}>
                   Older detections
                 </Button>
               )}
@@ -188,7 +188,7 @@ export function ControlFilter({ value, suggestions, onChange }: { value: string;
       <input
         type="search"
         aria-label="Control"
-        placeholder="Any control: type one"
+        placeholder="Any control"
         list="detection-controls"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -210,7 +210,7 @@ export function DetectionTable({ rows, onOpen }: { rows: Detection[]; onOpen: (d
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[860px] text-left text-[12px]">
-        <thead className="border-b border-line bg-canvas text-[10.5px] tracking-[0.04em] text-faint uppercase">
+        <thead className="border-b border-line bg-canvas text-[11px] text-dim">
           <tr>
             <th className="px-4 py-2 font-medium">When</th>
             <th className="px-3 py-2 font-medium">Workload</th>
@@ -225,22 +225,22 @@ export function DetectionTable({ rows, onOpen }: { rows: Detection[]; onOpen: (d
             <tr key={d.id} onClick={() => onOpen(d)} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/50">
               <td className="tnum px-4 py-2 whitespace-nowrap text-dim">{stamp(d.at) || "—"}</td>
               <td className="px-3 py-2">
-                <button type="button" onClick={(e) => (e.stopPropagation(), onOpen(d))} className="focusable rounded-sm text-left font-medium text-fg" aria-haspopup="dialog">
+                <button type="button" onClick={(e) => (e.stopPropagation(), onOpen(d))} className={`focusable rounded-sm text-left font-medium ${d.workload ? "text-fg" : "text-faint"}`} aria-haspopup="dialog">
                   {detectionWhom(d.workload)}
                 </button>
               </td>
-              <td className="px-3 py-2 text-dim">{PLACE_LABEL[d.place] ?? (d.place || "not stated")}</td>
+              <td className="px-3 py-2 text-dim">{placeShown(d.place)}</td>
               <td className="px-3 py-2">
                 <span className="flex flex-col">
-                  <Mono className="text-[11px] break-all text-fg">{d.control}</Mono>
-                  <span className="text-[10.5px] text-faint">{d.action === "refused" && d.reasons[0] ? d.reasons[0] : familyLabel(d.family)}</span>
+                  <span className="text-fg">{d.action === "refused" && d.reasons[0] ? d.reasons[0][0].toUpperCase() + d.reasons[0].slice(1) : familyLabel(d.family)}</span>
+                  <Mono className="text-[10.5px] break-all text-faint">{d.control}</Mono>
                 </span>
               </td>
               <td className="px-3 py-2">
                 <Tag tone={actionLook(d.action).tone}>{actionLook(d.action).label}</Tag>
                 {d.softened && <span className="ml-1.5 text-[10.5px] text-faint">softened</span>}
               </td>
-              <td className="px-3 py-2 text-dim">{d.mode ?? <span className="text-faint" title="A row recorded before the mode was kept">not recorded</span>}</td>
+              <td className="px-3 py-2 text-dim">{d.mode ? MODE_SHOWN[d.mode] ?? d.mode : <span className="text-faint" title="Mode not recorded: a row recorded before the mode was kept">—</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -248,6 +248,14 @@ export function DetectionTable({ rows, onOpen }: { rows: Detection[]; onOpen: (d
     </div>
   );
 }
+
+/** Where a detection was read, in sentence case when the service names a place the console has no label for. */
+function placeShown(place: string): string {
+  const label = PLACE_LABEL[place as keyof typeof PLACE_LABEL] ?? place;
+  return label ? label[0].toUpperCase() + label.slice(1) : "—";
+}
+
+const MODE_SHOWN: Record<string, string> = { enforce: "Enforce", monitor: "Monitor" };
 
 /** Clearing the filters only narrows nothing again: a solid neutral button, never the red of cancel or delete. */
 export function ClearFilters({ n, onClear }: { n: number; onClear: () => void }) {

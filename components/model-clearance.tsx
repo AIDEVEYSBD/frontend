@@ -177,7 +177,7 @@ export function ClearanceView({
               Discard
             </Button>
           )}
-          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty} onClick={onSave}>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!dirty} title={dirty ? undefined : "Nothing changed yet"} onClick={onSave}>
             Save clearances and fallbacks
           </Button>
         </span>
@@ -240,7 +240,7 @@ export function ClearanceView({
                           </Button>
                         </span>
                       ))}
-                      {!m.fallbacks.length && <span className="text-[11px] text-faint">none</span>}
+                      {!m.fallbacks.length && <span className="text-[11px] text-faint">None</span>}
                       {others.length > 0 && (
                         <span className="w-44">
                           <Pick value="" onChange={(v) => v && edit(m.id, (x) => ({ fallbacks: [...x.fallbacks, v] }))} options={[{ value: "", label: "add a fallback" }, ...others.map((o) => ({ value: o.id, label: o.label }))]} aria-label={`Add a fallback for ${m.id}`} disabled={readOnly} />

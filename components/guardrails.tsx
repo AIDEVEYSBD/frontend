@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { soon } from "@/lib/soon";
 import { Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
-import { ControlDetail, STD_TONE, StandardChip as Chip } from "./control-ref";
+import { ControlDetail, STD_TONE, StandardChip as Chip, resolveControl } from "./control-ref";
 import { usePageFacts } from "./assistant";
 import { DOMAINS, EXECUTIVE_TAKEAWAY, GUARDRAILS } from "@/lib/data-guardrails";
 import { CLIENT_RESPONSIBILITIES, CONTROLS, FAMILIES, RESIDUAL_RISK, type Control } from "@/lib/guardrails";
@@ -148,7 +148,7 @@ export function Guardrails() {
     if (status?.state === "ok") {
       const st = status.byId.get(c.id);
       if (!st) return null;
-      return st.fired === null ? { text: "fired: —", title: st.firedWhy, n: 0 } : { text: `${st.fired} fired`, n: st.fired };
+      return st.fired === null ? { text: "— fired", title: st.firedWhy, n: 0 } : { text: `${st.fired} fired`, n: st.fired };
     }
     const n = fired(c);
     return n === null || bare ? null : { text: `${n} fired`, n };
@@ -270,7 +270,7 @@ export function Guardrails() {
           {/* ── provenance ── */}
           <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line px-4 py-3">
-              <span className="text-[13px] font-semibold tracking-[-0.005em]">Where these controls come from</span>
+              <span className="text-[15px] font-semibold tracking-[-0.005em]">Where these controls come from</span>
               <span className="text-[11.5px] text-faint">pick one to filter</span>
               <span className="grow" />
               {std && <button type="button" onClick={() => setStd("")} className="focusable rounded-sm border border-line bg-raise px-1.5 py-0.5 text-[11px] text-dim hover:text-fg max-sm:py-1.5">clear</button>}
@@ -378,7 +378,7 @@ export function Guardrails() {
           {/* ── the split ── */}
           <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
             <div className="flex flex-col gap-0.5 border-b border-line px-4 py-3">
-              <span className="text-[13px] font-semibold tracking-[-0.005em]">Retained by the deploying organisation</span>
+              <span className="text-[15px] font-semibold tracking-[-0.005em]">Retained by the deploying organisation</span>
               <span className="max-w-[92ch] text-[11.5px] leading-[1.5] text-faint">Controls the platform cannot implement from inside.</span>
             </div>
             <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
@@ -559,21 +559,21 @@ export function Guardrails() {
 
       {/* ── residual risk ── */}
       <section className="flex flex-col gap-1.5 rounded-lg border border-warn/40 bg-surface px-4 py-3 elev-1">
-        <span className="text-[13px] font-semibold tracking-[-0.005em]">{RESIDUAL_RISK.title}</span>
+        <span className="text-[15px] font-semibold tracking-[-0.005em]">{RESIDUAL_RISK.title}</span>
         <p className="max-w-[100ch] text-[11.5px] leading-[1.6] text-faint" title={RESIDUAL_RISK.body}>Compensated by the decision record and sampled review of automated decisions.</p>
       </section>
 
       {/* ── evidence ── */}
       {(!bare || noRecord) && <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <span className="text-[13px] font-semibold tracking-[-0.005em]">Latest control firings</span>
+          <span className="text-[15px] font-semibold tracking-[-0.005em]">Latest control firings</span>
           <span className="text-[11.5px] text-faint">{noRecord ? "not read" : data ? "open one for its run" : "reading the record…"}</span>
         </div>
         {noRecord && <p className="px-4 py-3 text-[11.5px] text-faint">Not read.</p>}
         {!noRecord && data?.recent.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No control has fired on this deployment yet.</p>}
         {(data?.recent ?? []).slice(0, 10).map((e, i) => (
           <DrillLink key={`${e.run}-${i}`} href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-4 py-2 last:border-0 hover:bg-raise/40 sm:flex-nowrap">
-            <Status tone={e.control === "taint" ? "warn" : e.control === "gate" ? "run" : "err"}>{e.control}</Status>
+            <span title={e.control} className="shrink-0"><Status tone={e.control === "taint" ? "warn" : e.control === "gate" ? "run" : "err"}>{firingLabel(e.control)}</Status></span>
             <span className="flex min-w-0 grow basis-[60%] flex-col sm:basis-auto">
               <span className="truncate text-[11.5px] text-fg" title={e.title}>{e.title}</span>
               <span className="truncate text-[10.5px] text-faint" title={e.detail}>{e.detail}</span>
@@ -584,6 +584,14 @@ export function Guardrails() {
       </section>}
     </div>
   );
+}
+
+/** A firing's control as a reader sees it: the catalogue control's title, else the journal's key in words (the key stays on hover). */
+function firingLabel(key: string): string {
+  const c = resolveControl(key);
+  if (c) return c.title;
+  const words = key.replace(/[._]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : "—";
 }
 
 function Cell({ k, v }: { k: string; v: React.ReactNode }) {
