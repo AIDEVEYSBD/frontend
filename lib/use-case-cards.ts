@@ -99,9 +99,12 @@ function approvalStep(row: RegisterRow, binding: string): string {
   return "";
 }
 
+/** A declared use case no agent runs yet: the team that owns it has not attached its agent. */
+export const WAITING_FOR_TEAM = "Waiting for its team to attach its agent.";
+
 /** Whether the agent that runs it is approved with a working key, and the reason when not. */
 function setUpStep(row: Row, runs: RegisterRow | null, scoped: boolean): string {
-  if (row.kind === "declared" && !row.runner) return "No agent is attached to run it.";
+  if (row.kind === "declared" && !row.runner) return WAITING_FOR_TEAM;
   if (!runs) return scoped ? `Its agent ${row.runner} is not among the workloads you may see.` : `Its agent ${row.runner} is not on the register.`;
   if (runs.kind === "declared") return `Its agent ${runs.id} is not attached.`;
   // An application with its own console runs itself; anything else is run by an agent.
@@ -124,7 +127,8 @@ export function cardOf(raw: Raw, all: readonly Raw[], scoped = false): UseCaseCa
   const notApproved = approvalStep(row, binding);
   const notSetUp = notApproved ? "" : setUpStep(row, runs, scoped);
   let stage: Stage = "registered";
-  let next = notApproved;
+  // Both reasons when both hold: the use case waits for approval, and no team's agent is attached yet.
+  let next = notApproved && row.kind === "declared" && !row.runner ? `${notApproved} ${WAITING_FOR_TEAM}` : notApproved;
   if (!notApproved) {
     stage = "approved";
     next = notSetUp;

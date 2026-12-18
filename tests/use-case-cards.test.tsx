@@ -70,17 +70,17 @@ describe("one card", () => {
 
   it("a declared row as seeded is registered only: no owner, no console, no use case, never 'approved' from its own state", () => {
     const c = cardOf(declared("firewall", "Firewall rule review", "Review rules"), []);
-    expect(c).toMatchObject({ stage: "registered", owner: "", next: "No use case names it yet.", lastRun: { kind: "none" } });
+    expect(c).toMatchObject({ stage: "registered", owner: "", next: "No use case names it yet. Waiting for its team to attach its agent.", lastRun: { kind: "none" } });
     expect(c.console).toEqual({ kind: "none" });
   });
 
   it("walks the stages from what the register says", () => {
     const uc = (state: string, binding: string | null = null) => ({ id: "uc-2", name: "Threat hunting", state, workload: "threat_hunt", binding });
     const hunt = (extra: Record<string, unknown>) => declared("threat_hunt", "Threat hunting", "", extra);
-    expect(cardOf(hunt({ use_case: uc("draft") }), [])).toMatchObject({ stage: "registered", next: "Its use case Threat hunting is a draft." });
-    expect(cardOf(hunt({ use_case: uc("awaiting_approval") }), [])).toMatchObject({ stage: "registered", next: "Its use case Threat hunting waits for approval." });
-    expect(cardOf(hunt({ use_case: uc("approved", "awaiting_approval") }), [])).toMatchObject({ stage: "registered", next: "Its link to use case Threat hunting waits for approval." });
-    expect(cardOf(hunt({ use_case: uc("approved") }), [])).toMatchObject({ stage: "approved", next: "No agent is attached to run it." });
+    expect(cardOf(hunt({ use_case: uc("draft") }), [])).toMatchObject({ stage: "registered", next: "Its use case Threat hunting is a draft. Waiting for its team to attach its agent." });
+    expect(cardOf(hunt({ use_case: uc("awaiting_approval") }), [])).toMatchObject({ stage: "registered", next: "Its use case Threat hunting waits for approval. Waiting for its team to attach its agent." });
+    expect(cardOf(hunt({ use_case: uc("approved", "awaiting_approval") }), [])).toMatchObject({ stage: "registered", next: "Its link to use case Threat hunting waits for approval. Waiting for its team to attach its agent." });
+    expect(cardOf(hunt({ use_case: uc("approved") }), [])).toMatchObject({ stage: "approved", next: "Waiting for its team to attach its agent." });
 
     // Run by an agent its runner names: set up once that agent is approved with a working key, live once a run is on record.
     const runner = { ...plainAgent, id: "hunt-agent", approval: { state: "awaiting" }, key: { prefix: "afatt_x", live: 1 } };
