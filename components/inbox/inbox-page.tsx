@@ -20,16 +20,17 @@ import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
-import { groupsFor, type Group } from "./groups";
+import { DecidedHolds } from "./decided-holds";
+import { groupsFor, overdueGroups, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
-import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
+import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, overdueFigure, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
 
 /**
  * Approvals: one inbox for everything waiting for a person, as the service's `GET /api/inbox` lists it, ordered by
  * what runs out first.
  *
- * Three views: mine to answer (the service says you may, or did not say), waiting on others (the service says you may
- * not, with its reason on the row), and answered. A row opens its answer over the page (rows never navigate); several
+ * Views: mine to answer (the service says you may, or did not say), waiting on others (the service says you may
+ * not, with its reason on the row), overdue (either, past its deadline), answered and exceptions. A row opens its answer over the page (rows never navigate); several
  * rows can be answered together where each takes a plain yes or no, once one of them was opened. Every read and answer
  * goes through lib/api/approvals-ui.ts.
  *
@@ -72,9 +73,9 @@ function span(ms: number): string {
 }
 
 /** The empty line: "None you can see" when the service filtered the inbox to your scope and nothing is left (contracts/16 section 6). */
-export function emptyTitle(view: Waiting, scoped: boolean | null, anyWaiting: boolean): string {
+export function emptyTitle(view: Waiting | "overdue", scoped: boolean | null, anyWaiting: boolean): string {
   if (scoped === true && !anyWaiting) return "None you can see";
-  return view === "mine" ? "Nothing is waiting for you" : "Nothing is waiting on others";
+  return view === "mine" ? "Nothing is waiting for you" : view === "others" ? "Nothing is waiting on others" : "Nothing is overdue";
 }
 
 export function InboxView() {
@@ -130,8 +131,11 @@ export function InboxView() {
   const items = useMemo(() => [...(read?.items ?? [])].sort(byUrgency), [read]);
   const c = counts(items, now);
   const waitingView: Waiting | null = view === "mine" || view === "others" ? view : null;
+  // The views that list waiting items: mine, others, and overdue (yours or others', each row saying which).
+  const listed: Waiting | "overdue" | null = view === "overdue" ? "overdue" : waitingView;
+  const keep = (i: InboxItem) => sameKind(i.kind, kind) && matches(i, q);
   // One onboarding is one row: grouped over every waiting item before the view is chosen, so its parts stay together.
-  const shownGroups = waitingView === null ? [] : groupsFor(items, waitingView, (i) => sameKind(i.kind, kind) && matches(i, q));
+  const shownGroups = listed === "overdue" ? overdueGroups(items, now, keep) : waitingView === null ? [] : groupsFor(items, waitingView, keep);
   const from = win === "all" ? 0 : now - winMs(win);
   // The answered listing is read when its view is shown, not on the page's first load.
   const answeredRes = useResource(view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
@@ -142,16 +146,20 @@ export function InboxView() {
   // A ticked item that has left the inbox (answered elsewhere, timed out) is no longer ticked.
   useEffect(() => {
     if (!read) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the ticks follow each new read of the inbox
     setPicked((p) => keptTicks(p, read.items));
   }, [read]);
   const can = batchCheck(pickedItems, seen);
 
   const failed = error || read?.failure || "";
   const kindsShown = read?.kinds ?? [];
+  // Counted only from a read that succeeded: a failed read shows no figure on the chip, never a zero.
+  const overdueCount = overdueFigure(read, error, now);
 
   const views: Chip[] = [
     { value: "mine", label: "Mine to answer", count: read ? c.mine : undefined, active: view === "mine" },
     { value: "others", label: "Waiting on others", count: read ? c.others : undefined, active: view === "others" },
+    { value: "overdue", label: "Overdue", count: overdueCount, active: view === "overdue", tone: overdueCount ? "err" : undefined },
     { value: "answered", label: "Answered", count: answeredCount, active: view === "answered" },
     { value: "exceptions", label: "Exceptions", active: view === "exceptions" },
   ];
@@ -189,7 +197,7 @@ export function InboxView() {
         hue="approvals"
         meta={read && !read.failure ? (read.scoped ? "What you may see" : undefined) : undefined}
         action={
-          waitingView !== null && pickedItems.length > 0 ? (
+          listed !== null && pickedItems.length > 0 ? (
             <span className="flex flex-wrap items-center gap-1.5">
               {!can.ok && <span className="max-w-[52ch] text-[11px] leading-[1.4] text-warn">{can.reason}</span>}
               <Button size="sm" variant="solid" tone="warn" disabled={!can.ok} onClick={() => setBatch(pickedItems)}>
@@ -224,9 +232,9 @@ export function InboxView() {
 
         {!read && !error && <p className="text-[12px] text-faint">Reading the inbox…</p>}
 
-        {read && !failed && waitingView !== null && shownGroups.length === 0 && <EmptyState title={emptyTitle(waitingView, read.scoped, items.length > 0)} />}
+        {read && !failed && listed !== null && shownGroups.length === 0 && <EmptyState title={emptyTitle(listed, read.scoped, items.length > 0)} />}
 
-        {read && !failed && waitingView !== null && shownGroups.length > 0 && (
+        {read && !failed && listed !== null && shownGroups.length > 0 && (
           <TableScroll stack className="-mx-4 -mb-4 af-list af-list-tall max-w-none! border-t border-line max-sm:max-h-none!">
             <table className="w-full min-w-[1020px] border-collapse text-[12px]">
               <thead>
@@ -347,6 +355,9 @@ export function InboxView() {
         )}
       </Section>
       </div>
+
+      {/* A run's budget hold, once decided, is kept apart from the answered listing (GET /api/budget/holds): shown beside it. */}
+      {view === "answered" && <DecidedHolds from={from} kind={kind} q={q} />}
 
       {opening && !opened && (
         <DrillModal title={opening.title} subtitle={kindLabel(opening.kind)} size="md" onClose={() => setOpen(null)}>

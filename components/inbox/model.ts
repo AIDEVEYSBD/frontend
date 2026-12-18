@@ -7,6 +7,7 @@
  * refusal is what the dialog shows.
  */
 import type { Permission } from "@/lib/permissions";
+import type { Resource } from "@/components/shell/resource";
 import type { PinnedTool } from "@/lib/api/l6";
 import { withheldText } from "@/lib/gates";
 import { riskPrefill, toolHints, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
@@ -117,6 +118,8 @@ export interface AnsweredItem {
   digest: string;
   /** The run a run gate's answer belongs to; "" for other kinds. */
   run: string;
+  /** How it was answered, in the service's word (`via`); "" when the service sent none. */
+  via: string;
 }
 
 /* ═══════════════════ reading people ═══════════════════ */
@@ -274,8 +277,159 @@ export function answeredOf(raw: unknown[]): AnsweredItem[] {
       override: str(r.answered_as) === OVERRIDE,
       digest: str(r.digest),
       run: str(r.run),
+      via: str(r.via),
     };
   });
+}
+
+/**
+ * How an answer was given, from the service's `via` (approvals/answered.py): a request is answered in the console, through
+ * a signed link, by its deadline, or withdrawn by its workload; a run gate is `link`, or `person` for every other answer
+ * (the service does not tell the console, a resume or a deadline apart there, so neither does this line). The previous
+ * console's words (`inbox`, `resume`, `timeout`, `journal`) are kept for answers recorded with them. A word this console
+ * does not know is shown as the service sent it; no `via` is "not recorded", never a guess.
+ */
+const VIA: Record<string, string> = {
+  console: "In the console",
+  inbox: "In the console",
+  resume: "By resuming the run",
+  link: "Through a signed link",
+  deadline: "By timeout, nobody answered",
+  timeout: "By timeout, nobody answered",
+  workload: "Withdrawn by the workload",
+  journal: "Read back from the journal",
+  person: "Not through a link",
+};
+
+export function viaLabel(via: string | null | undefined): string {
+  const v = (via ?? "").trim();
+  if (!v) return "not recorded";
+  return VIA[v] ?? v.replace(/_/g, " ");
+}
+
+/* ═══════════════════ decided budget holds ═══════════════════ */
+
+/**
+ * A run's budget hold once decided, as `GET /api/budget/holds?state=continued|stopped` serves it (budgets/paused.py
+ * `_view`): continued under a new ceiling, or stopped, by whom, when, and why. The service takes no `state=decided`
+ * (only waiting, continued, stopped), so the two decided states are read apart and shown together.
+ */
+export interface DecidedHold {
+  id: string;
+  run: string;
+  /** The agent's name, else its id. */
+  agent: string;
+  /** The budget reached: `run` (its own), `deployment` or `use_case` (a period budget), as the service names it. */
+  scope: string;
+  /** The use case, for a use-case budget. */
+  key: string;
+  limit: number | null;
+  used: number | null;
+  /** `continued` or `stopped`, as served. */
+  state: string;
+  /** The new ceiling a continued hold was given; null when the service did not record one. */
+  raised_to: number | null;
+  by: string;
+  byTeam: string;
+  at: string;
+  /** The reason given with the decision. */
+  reason: string;
+  /** Why the run paused, in the service's sentence. */
+  paused_because: string;
+  paused_at: string;
+}
+
+export const HOLDS_CONTINUED_PATH = "/api/budget/holds?state=continued";
+export const HOLDS_STOPPED_PATH = "/api/budget/holds?state=stopped";
+
+const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** One `GET /api/budget/holds?state=` body as decided holds. A body without a `holds` list is a failed read (it throws), never "none". */
+export function decidedHoldsOf(body: unknown): DecidedHold[] {
+  const b = objOf(body);
+  if (!Array.isArray(b.holds)) throw new Error("GET /api/budget/holds answered without a holds list");
+  return b.holds.map(objOf).map((h) => {
+    const by = objOf(h.decided_by);
+    return {
+      id: str(h.id),
+      run: str(h.run),
+      agent: str(h.agent_name) || str(h.agent),
+      scope: str(h.scope),
+      key: str(h.key),
+      limit: numOrNull(h.limit),
+      used: numOrNull(h.used),
+      state: str(h.state),
+      raised_to: numOrNull(h.raised_to),
+      by: personLabel(personOf(h.decided_by)),
+      byTeam: str(by.team),
+      at: str(h.decided_at),
+      reason: str(h.reason),
+      paused_because: str(h.paused_because),
+      paused_at: str(h.paused_at),
+    };
+  });
+}
+
+/** The continued and the stopped holds as one list, the latest decision first. */
+export function joinDecided(continued: readonly DecidedHold[], stopped: readonly DecidedHold[]): DecidedHold[] {
+  return [...continued, ...stopped].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Two reads shown as one. There is data only when both succeeded; a read that failed, or is not served, is what shows
+ * (its error), never half a list or an empty one. Try again asks both again.
+ */
+export function bothReads<A, B, T>(a: Resource<A>, b: Resource<B>, join: (a: A, b: B) => T): Resource<T> {
+  const reload = () => {
+    a.reload();
+    b.reload();
+  };
+  const refreshing = a.refreshing || b.refreshing;
+  const off = [a, b].find((r) => r.status === "unavailable");
+  if (off) return { status: "unavailable", data: undefined, error: off.error, scoped: null, refreshing, retryAt: null, reload };
+  const failed = [a, b].find((r) => r.status === "error");
+  if (failed) return { status: "error", data: undefined, error: failed.error, stale: false, scoped: null, refreshing, retryAt: failed.retryAt ?? null, reload };
+  if (a.status !== "ready" || b.status !== "ready" || a.data === undefined || b.data === undefined) return { status: "loading", data: undefined, error: null, scoped: null, refreshing, reload };
+  return { status: "ready", data: join(a.data, b.data), error: null, scoped: null, refreshing, retryAt: null, reload };
+}
+
+/** The decided holds the Answered view shows: decided within the window (`from`, ms), of the kind picked (a run's budget hold), matching the search. */
+export function decidedHoldsShown(holds: readonly DecidedHold[], from: number, kind: string, term: string): DecidedHold[] {
+  if (kind && kind !== "budget_hold") return [];
+  const t = term.trim().toLowerCase();
+  return holds.filter((h) => (Date.parse(h.at) || 0) >= from && (!t || [h.agent, h.run, h.id, h.by, h.reason, KIND_LABEL.budget_hold].some((x) => x.toLowerCase().includes(t))));
+}
+
+/** Dollars to the millionth the service records, never in scientific notation (as components/paused-at-budget.tsx writes them). */
+export function holdDollars(n: number): string {
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 1 ? 6 : 2 });
+}
+
+/** The budget a hold reached, in words. */
+export function holdBudget(h: Pick<DecidedHold, "scope" | "key">): string {
+  if (h.scope === "run") return "Its own budget";
+  if (h.scope === "deployment") return "The deployment's period budget";
+  if (h.scope === "use_case") return `The period budget of use case ${h.key || "not named"}`;
+  return "A budget the service does not name";
+}
+
+/** What was spent against the budget reached, or "not recorded". */
+export function holdSpent(h: Pick<DecidedHold, "used" | "limit">): string {
+  if (h.used === null || h.limit === null) return "not recorded";
+  return `${holdDollars(h.used)} of ${holdDollars(h.limit)} spent`;
+}
+
+/**
+ * A decided hold's outcome: Continued (with the new ceiling: the run's own budget raised, or, for a period budget, how far
+ * this run may go on while the budget itself stays as it is) or Stopped. A ceiling the service did not record is said so.
+ */
+export function holdOutcome(h: Pick<DecidedHold, "state" | "raised_to" | "scope">): { tone: "ok" | "err" | "warn"; label: string; ceiling: string } {
+  if (h.state === "stopped") return { tone: "err", label: "Stopped", ceiling: "" };
+  if (h.state !== "continued") return { tone: "warn", label: h.state ? h.state.charAt(0).toUpperCase() + h.state.slice(1) : "not recorded", ceiling: "" };
+  if (h.raised_to === null) return { tone: "ok", label: "Continued", ceiling: "New ceiling not recorded" };
+  const to = holdDollars(h.raised_to);
+  const ceiling = h.scope === "run" ? `Budget raised to ${to}` : h.scope === "deployment" || h.scope === "use_case" ? `May go on until ${to} is spent in the period` : `New ceiling ${to}`;
+  return { tone: "ok", label: "Continued", ceiling };
 }
 
 /** One gate on a run's approval path (`GET /api/inbox?run=<id>`), in journal order: what it asked and its answer, or none while it waits. */
@@ -311,7 +465,7 @@ export function runPathOf(body: unknown): RunPath {
 
 /* ═══════════════════ filters, order, batches ═══════════════════ */
 
-export type View = "mine" | "others" | "answered" | "exceptions";
+export type View = "mine" | "others" | "overdue" | "answered" | "exceptions";
 
 /** The two views of what still waits. */
 export type Waiting = "mine" | "others";
@@ -322,6 +476,21 @@ export type Waiting = "mine" | "others";
  */
 export function viewOf(i: Pick<InboxItem, "can_answer">): Waiting {
   return i.can_answer === false ? "others" : "mine";
+}
+
+/** Whether a waiting item's deadline has passed: a deadline the service did not send, or one that does not parse, is never overdue. */
+export function isOverdue(i: Pick<InboxItem, "deadline">, now: number): boolean {
+  const t = i.deadline ? Date.parse(i.deadline) : NaN;
+  return !Number.isNaN(t) && t <= now;
+}
+
+/**
+ * The Overdue chip's figure: how many waiting items are overdue, from a read that succeeded. Undefined (no figure) while
+ * the inbox is unread or after a failed read (`failure` from the read, `error` thrown), so a failure never shows as zero.
+ */
+export function overdueFigure(read: { failure: string; items: readonly Pick<InboxItem, "deadline">[] } | null, error: string, now: number): number | undefined {
+  if (!read || error || read.failure) return undefined;
+  return read.items.filter((i) => isOverdue(i, now)).length;
 }
 
 /** Overdue first, then the nearest deadline, then the longest wait; kind and id keep the order total. */
@@ -408,10 +577,8 @@ export function counts(items: readonly InboxItem[], now: number): { mine: number
     if (viewOf(i) === "mine") mine++;
     else others++;
     const t = i.deadline ? Date.parse(i.deadline) : NaN;
-    if (!Number.isNaN(t)) {
-      if (t <= now) overdue++;
-      else if (t - now <= 3_600_000) soon++;
-    }
+    if (isOverdue(i, now)) overdue++;
+    else if (!Number.isNaN(t) && t - now <= 3_600_000) soon++;
   }
   return { mine, others, overdue, soon };
 }

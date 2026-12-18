@@ -6,7 +6,7 @@
  * function it is handed.
  */
 import type { BundleRead, BundleStep } from "../onboarding/logic";
-import type { InboxItem } from "./model";
+import { isOverdue, type InboxItem } from "./model";
 
 export interface Group {
   key: string;
@@ -66,6 +66,14 @@ export function groupsFor(items: readonly InboxItem[], view: "mine" | "others", 
     const mine = g.items.some((i) => i.can_answer !== false);
     return (view === "mine" ? mine : !mine) && g.items.some(keep);
   });
+}
+
+/**
+ * The groups the Overdue view shows: every waiting group, yours or others', with a part whose deadline has passed and
+ * that matches the kind and search (`keep`). Each row still says whether it is yours to answer.
+ */
+export function overdueGroups(items: readonly InboxItem[], now: number, keep: (i: InboxItem) => boolean): Group[] {
+  return groupItems(items).filter((g) => g.items.some((i) => isOverdue(i, now) && keep(i)));
 }
 
 /** The bundle step an item answers. */
