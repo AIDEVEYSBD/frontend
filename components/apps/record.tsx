@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
 import { Embedded } from "../shell/views";
 import { ApplicationDashboard } from "../application-dashboard";
-import { AttachedAgents } from "../attached-agents";
-import { AgentHold } from "./hold";
+import { AgentPolicy } from "./agent-policy";
 import { Governance } from "./governance";
 import { RecordBody, RotateDialog } from "../onboarding/record";
 import { RecordRows } from "../onboarding/register";
@@ -59,29 +58,12 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: 
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <Overview row={row} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
-        {shown === "policy" && !row.application && row.attached && <AgentPanel id={row.id} onChanged={soft} />}
+        {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
-        {shown === "policy" && !row.application && row.attached && !row.register?.retired && <AgentHold id={row.id} name={row.name} />}
         {shown === "approvals" && row.register && <Governance id={row.id} name={row.name} retired={Boolean(row.register.retired)} />}
       </div>
-    </div>
-  );
-}
-
-/** An attached agent's own panel; each read after its first follows one of its actions (approve, block, detach, policy). */
-function AgentPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const loads = useRef(0);
-  return (
-    <div className="overflow-hidden rounded-lg border border-line">
-      <AttachedAgents
-        only={id}
-        onLoaded={() => {
-          loads.current += 1;
-          if (loads.current > 1) onChanged();
-        }}
-      />
     </div>
   );
 }

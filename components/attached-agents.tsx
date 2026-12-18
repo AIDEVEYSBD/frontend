@@ -2,14 +2,14 @@
 import { errorText, request } from "@/lib/api/client";
 import { Failure } from "./pending";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { machineAddress, machineLine } from "@/lib/site";
-import { Button, Mono, Status, TableScroll, Tag } from "./ui";
-import { Pick } from "./select";
+import { Button, IconButton, Mono, Status, TableScroll, Tag, useGate } from "./ui";
+import { Pick, PickMany } from "./select";
 import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
-import { ScreeningProfile } from "./screening-profile";
+import { Choice, ScreeningProfile } from "./screening-profile";
 import { DiagnoseBlocks } from "./diagnose-blocks";
 import { ReplyScreening } from "./reply-screening";
 import { GateApprovers } from "./gate-approvers";
@@ -34,6 +34,7 @@ import { approveAttached, attachableTools, listAttached, setAttachedPolicy, type
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { RetireDialog } from "./apps/retire";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
+import { GATE_OPTIONS, LIMITS, limitProblem, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
 
 /**
  * Third-party agents: how one attaches, and which ones have.
@@ -41,23 +42,25 @@ import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/li
  * The manual (the Python and TypeScript SDKs, or the gateway and broker
  * route for an agent whose code cannot change) sits behind "Show the code",
  * so the panel opens on the registry. A row's policy opens in a dialog over
- * it. Attaching is the onboarding wizard's (/onboarding), which shows the new
- * agent's key once with the snippet to paste. The registry is every attached
- * agent with its approval, its policy and its activity.
+ * it (AgentPolicyEditor, also opened from the agent's own record). Attaching
+ * is the onboarding wizard's (/onboarding), which shows the new agent's key
+ * once with the snippet to paste. The registry is every attached agent with
+ * its approval, its policy and its activity.
  *
  * An attachment waits for a second person's approval before its key works.
  * Until then its policy editor saves every field at once (and whoever saves
  * it cannot approve it); after approval the grants, the gate, routing and
- * limits go to review as a policy change, and the injection filter and the
- * block still save at once.
+ * limits go to review as a policy change, and so does screening (with the
+ * injection alias, which only the screening section writes). The block
+ * still saves at once.
  */
 
 const MODES: AttachMode[] = ["sdk", "a2a"];
 
+/** What the editor's own Save carries: the gate, the tools, routing and limits. Screening and the sections below it save on their own. */
 interface PolicyDraft {
   grants: string[];
   gate_at: AttachedAgent["gate_at"];
-  injection: AttachedAgent["injection"];
   secret_name: string;
   model: string;
   models: string[];
@@ -65,81 +68,382 @@ interface PolicyDraft {
   limits: AgentLimits;
 }
 
-const names = (text: string) => text.split(",").map((n) => n.trim()).filter(Boolean);
+/** A limit as typed: null is No limit. */
+type LimitText = Record<keyof AgentLimits, string | null>;
 
-/** The agent asks for `auto` or a tier and the factory picks: here is who decides what that means for this agent. */
-function ModelRouting({ draft, onChange, catalogue, control, catalogueError = "" }: {
+const draftOf = (a: AttachedAgent): PolicyDraft => ({
+  grants: a.grants,
+  gate_at: a.gate_at,
+  secret_name: a.secret_name ?? "",
+  model: a.model ?? "",
+  models: a.models ?? [],
+  fallbacks: a.fallbacks ?? [],
+  limits: a.limits ?? {},
+});
+const limitTextOf = (l: AgentLimits = {}): LimitText =>
+  Object.fromEntries(LIMITS.map(({ name }) => [name, typeof l[name] === "number" ? String(l[name]) : null])) as LimitText;
+
+/** The limits a typed set means: a valid number for each limit set, nothing for No limit or a number not yet valid. */
+function limitsOf(text: LimitText): AgentLimits {
+  const out: AgentLimits = {};
+  for (const { name, whole } of LIMITS) {
+    const t = text[name];
+    if (t !== null && !limitProblem(t, whole)) out[name] = Number(t);
+  }
+  return out;
+}
+
+const fieldLabel = "text-[11.5px] font-medium text-dim";
+
+/**
+ * The agent asks for `auto` or a tier and the platform picks: the default, what it may name, what is tried when a
+ * model fails, and its limits. Every model is picked from the deployment's offer (GET /api/config); a name the
+ * deployment no longer offers stays, marked, so a save never drops it unseen.
+ */
+function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict }: {
   draft: PolicyDraft;
+  /** "Only these" chosen for the models it may name (an empty list means any offered). */
+  restrict: boolean;
+  onRestrict: (r: boolean) => void;
   onChange: (update: (d: PolicyDraft) => PolicyDraft) => void;
-  catalogue: { models: string[]; tiers: Record<string, string> };
-  control: string;
-  /** Why the deployment's models were not read: the picker then offers only the default and the agent's own choice, and says so. */
-  catalogueError?: string;
+  /** null while it is read. */
+  catalogue: Catalogue | null;
+  /** Why the deployment's models were not read: the pickers are then off, saying so. */
+  catalogueError: string;
+  limitText: LimitText;
+  onLimitText: (t: LimitText) => void;
 }) {
-  const tiers = Object.entries(catalogue.tiers).filter(([, model]) => model);
-  const options = [
-    { value: "", label: "the deployment's default" },
-    ...tiers.map(([tier, model]) => ({ value: tier, label: `${tier} tier (${model})` })),
-    ...catalogue.models.map((m) => ({ value: m, label: m })),
-  ];
-  if (draft.model && !options.some((o) => o.value === draft.model)) options.push({ value: draft.model, label: draft.model });
-  const limit = (name: keyof AgentLimits, label: string, placeholder: string) => (
-    <label className="flex flex-col gap-1">
-      <span className="text-[10.5px] text-ghost">{label}</span>
-      <input
-        inputMode="decimal"
-        value={draft.limits[name] ?? ""}
-        placeholder={placeholder}
-        aria-label={label}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          onChange((d) => ({ ...d, limits: { ...d.limits, [name]: e.target.value.trim() && Number.isFinite(n) && n > 0 ? n : undefined } }));
-        }}
-        className={`${control} w-[110px] font-mono text-[11px]`}
-      />
-    </label>
-  );
+  const offered = catalogue ? modelOptions(catalogue, [draft.model, ...draft.models, ...draft.fallbacks]) : [];
+  // With an allow-list, the default and the fallbacks come from it (the service refuses any other).
+  const allowed = draft.models.length ? offered.filter((o) => draft.models.includes(o.value)) : offered;
+  const off = !catalogue;
+  const why = catalogueError ? "The models could not be read, so routing cannot be changed here." : "";
+  const problem = routingProblem(draft);
+  const moveFallback = (i: number, by: number) =>
+    onChange((d) => {
+      const f = [...d.fallbacks];
+      const [x] = f.splice(i, 1);
+      f.splice(i + by, 0, x);
+      return { ...d, fallbacks: f };
+    });
+  const fallbackChoices = allowed.filter((o) => !draft.fallbacks.includes(o.value));
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-3">
-      <span className="text-[12px] font-semibold text-fg">Model routing</span>
-      <span className="text-[10.5px] leading-[1.5] text-faint">
-        The agent asks for <Mono className="text-[10px]">auto</Mono> or a tier; the platform picks the model.
-      </span>
-      {catalogueError && <Failure inline what="The models and tiers could not be read" message={catalogueError} />}
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Default model</span>
-          <span className="block w-[260px]">
-            <Pick value={draft.model} onChange={(v) => onChange((d) => ({ ...d, model: v }))} options={options} aria-label="Default model" />
-          </span>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">Allowed models (empty: any offered)</span>
-          <input
-            defaultValue={draft.models.join(", ")}
-            onBlur={(e) => { const v = names(e.target.value); onChange((d) => ({ ...d, models: v })); }}
-            placeholder="small, medium"
-            spellCheck={false}
-            aria-label="Allowed models, separated by commas"
-            className={`${control} w-[210px] font-mono text-[11px]`}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[10.5px] text-ghost">If a model fails, try</span>
-          <input
-            defaultValue={draft.fallbacks.join(", ")}
-            onBlur={(e) => { const v = names(e.target.value); onChange((d) => ({ ...d, fallbacks: v })); }}
-            placeholder="large"
-            spellCheck={false}
-            aria-label="Fallback models, separated by commas"
-            className={`${control} w-[170px] font-mono text-[11px]`}
-          />
-        </label>
-        {limit("requests_per_minute", "Requests a minute", "none")}
-        {limit("tokens_per_day", "Tokens a day", "none")}
-        {limit("cost_per_day_usd", "Dollars a day", "none")}
+    <section aria-label="Models and limits" className="flex flex-col gap-3 rounded-sm border border-line">
+      <div className="flex flex-wrap items-baseline gap-x-3 border-b border-line bg-raise/55 px-3 py-2">
+        <span className="text-[12.5px] font-semibold text-fg">Models and limits</span>
+        <span className="text-[11.5px] text-dim">
+          The agent asks for <Mono className="text-[10.5px]">auto</Mono> or a tier; the platform picks the model.
+        </span>
       </div>
-    </div>
+      {catalogueError && (
+        <div className="px-3">
+          <Failure inline what="The models and tiers could not be read" message={catalogueError} />
+        </div>
+      )}
+      <div className="grid gap-x-5 gap-y-4 px-3 md:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <span className={fieldLabel}>Default model</span>
+          <Pick
+            value={draft.model}
+            onChange={(v) => onChange((d) => ({ ...d, model: v }))}
+            options={[{ value: "", label: "The deployment's default" }, ...allowed]}
+            loading={!catalogue && !catalogueError}
+            disabled={Boolean(catalogueError)}
+            aria-label="Default model"
+          />
+          {why && <span className="text-[11px] text-dim">{why}</span>}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className={fieldLabel}>Models it may name</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <Choice
+              label="Models it may name"
+              value={restrict ? "only" : "any"}
+              disabled={off}
+              options={[
+                { value: "any", label: "Any offered" },
+                { value: "only", label: "Only these" },
+              ]}
+              onChange={(v) => {
+                onRestrict(v === "only");
+                if (v === "any") onChange((d) => ({ ...d, models: [] }));
+              }}
+            />
+            {restrict && (
+              <span className="min-w-[200px] grow">
+                <PickMany values={draft.models} onChange={(v) => onChange((d) => ({ ...d, models: v }))} options={offered} placeholder="Pick one or more" disabled={off} aria-label="Models it may name" />
+              </span>
+            )}
+          </span>
+          {restrict && !draft.models.length && <span className="text-[11px] text-warn">Pick at least one, or choose Any offered.</span>}
+        </div>
+        <div className="flex flex-col gap-1.5 md:col-span-2">
+          <span className={fieldLabel}>If a model fails, try in order</span>
+          {draft.fallbacks.length === 0 && <span className="text-[12.5px] text-fg">Nothing else: the call fails.</span>}
+          {draft.fallbacks.length > 0 && (
+            <ol className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Fallbacks in order">
+              {draft.fallbacks.map((f, i) => (
+                <li key={f} className="flex items-center gap-2 rounded-md border border-line px-2 py-1">
+                  <span className="tnum w-4 text-right text-[11.5px] text-dim">{i + 1}</span>
+                  <span className="min-w-0 grow truncate text-[12.5px] text-fg">{modelWords(f, catalogue)}</span>
+                  {i > 0 && (
+                    <IconButton size="sm" label={`Try ${f} earlier`} disabled={off} onClick={() => moveFallback(i, -1)}>
+                      &uarr;
+                    </IconButton>
+                  )}
+                  {i < draft.fallbacks.length - 1 && (
+                    <IconButton size="sm" label={`Try ${f} later`} disabled={off} onClick={() => moveFallback(i, 1)}>
+                      &darr;
+                    </IconButton>
+                  )}
+                  <IconButton size="sm" label={`Remove ${f}`} disabled={off} onClick={() => onChange((d) => ({ ...d, fallbacks: d.fallbacks.filter((x) => x !== f) }))}>
+                    &times;
+                  </IconButton>
+                </li>
+              ))}
+            </ol>
+          )}
+          {catalogue && fallbackChoices.length > 0 && (
+            <span className="block w-full max-w-[320px]">
+              <Pick value="" onChange={(v) => v && onChange((d) => ({ ...d, fallbacks: [...d.fallbacks, v] }))} options={[{ value: "", label: "Add a model or tier…" }, ...fallbackChoices]} aria-label="Add a fallback" />
+            </span>
+          )}
+        </div>
+        {problem && <span className="text-[11.5px] text-err md:col-span-2">{problem}</span>}
+      </div>
+      <div className="grid gap-x-5 gap-y-3 border-t border-line px-3 pt-3 pb-3 sm:grid-cols-3">
+        {LIMITS.map(({ name, label, whole }) => {
+          const t = limitText[name];
+          const bad = t === null ? "" : limitProblem(t, whole);
+          return (
+            <div key={name} className="flex flex-col gap-1.5" data-limit={name}>
+              <span className={fieldLabel}>{label}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <Choice
+                  label={label}
+                  value={t === null ? "none" : "set"}
+                  options={[
+                    { value: "none", label: "No limit" },
+                    { value: "set", label: "Limit" },
+                  ]}
+                  onChange={(v) => onLimitText({ ...limitText, [name]: v === "none" ? null : (t ?? "") })}
+                />
+                {t !== null && (
+                  <input
+                    type="number"
+                    inputMode={whole ? "numeric" : "decimal"}
+                    min={whole ? 1 : 0.01}
+                    step={whole ? 1 : 0.01}
+                    value={t}
+                    autoFocus={t === ""}
+                    aria-label={`${label}, the limit`}
+                    aria-invalid={Boolean(bad) || undefined}
+                    onChange={(e) => onLimitText({ ...limitText, [name]: e.target.value })}
+                    className={`focusable h-8 w-[110px] rounded-md border bg-surface px-2.5 font-mono text-[12px] text-fg ${bad ? "border-err" : "border-line-strong"}`}
+                  />
+                )}
+              </span>
+              {bad && <span className="text-[11px] text-err">{bad}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Why the editor's Save cannot run now, said beside it; "" when it can. */
+function draftProblem(d: PolicyDraft, text: LimitText, restrictEmpty: boolean): string {
+  const limit = LIMITS.map(({ name, whole, label }) => (text[name] === null ? "" : limitProblem(text[name] ?? "", whole) && `${label}: ${limitProblem(text[name] ?? "", whole)}`)).find(Boolean);
+  return limit || routingProblem(d) || (restrictEmpty ? "Pick the models it may name, or choose Any offered." : "");
+}
+
+/**
+ * One attached agent's policy editor, in a modal: the gate and the tools granted, models and limits, then screening
+ * and the sections that save on their own. Before approval its Save sends every field at once (and whoever saves it
+ * cannot approve it); after, the gate, grants, routing and limits go to review as a policy change.
+ */
+export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: AttachedRow; onClose: () => void; onSaved: () => void | Promise<void> }) {
+  const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(agent));
+  const [limitText, setLimitText] = useState<LimitText>(() => limitTextOf(agent.limits));
+  const [restrict, setRestrict] = useState((agent.models ?? []).length > 0);
+  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [catalogueError, setCatalogueError] = useState("");
+  const [registry, setRegistry] = useState<{ name: string; server: string; label: string; tool: string; description: string; risk: string }[] | null>(null);
+  /** Why the tools on offer were not read; the grant list says so instead of "none on offer". */
+  const [registryError, setRegistryError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [policyError, setPolicyError] = useState("");
+  /** Why grants or the gate should change, and when: a policy change carries both. */
+  const [reason, setReason] = useState("");
+  const [effective, setEffective] = useState("");
+  const [proposed, setProposed] = useState<PolicyChange | null>(null);
+  const [proposals, setProposals] = useState(0);
+  const [screeningDirty, setScreeningDirty] = useState(false);
+  const onScreeningDirty = useCallback((d: boolean) => setScreeningDirty(d), []);
+  const gate = useGate("configure");
+  const awaiting = agent.approval?.state !== "approved";
+
+  useEffect(() => {
+    let live = true;
+    attachableTools()
+      .then((t) => live && (setRegistry(t), setRegistryError("")))
+      .catch((e) => live && setRegistryError((e as Error).message));
+    request("/api/config")
+      .then(async (r) => {
+        const c = await r.json().catch(() => null);
+        if (!r.ok || !c) throw new Error(r.ok ? "the answer could not be read" : errorText(c, r, "GET", "/api/config"));
+        return c as { models?: { id: string }[]; class_defaults?: Record<string, string> };
+      })
+      .then((c) => {
+        if (!live) return;
+        setCatalogue({ models: (c.models ?? []).map((m) => m.id), tiers: c.class_defaults ?? {} });
+        setCatalogueError("");
+      })
+      .catch((e) => live && setCatalogueError((e as Error).message));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const withLimits = { ...draft, limits: limitsOf(limitText) };
+  // The injection alias is the screening section's: this Save never sends it, so it cannot undo what that section saved.
+  const split = attachedSplit(agent, { ...withLimits, injection: agent.injection });
+  const reviewing = !awaiting && Object.keys(split.reviewed).length > 0;
+  const restrictEmpty = restrict && !draft.models.length;
+  const blocked = draftProblem(withLimits, limitText, restrictEmpty) || effectiveProblem(effective);
+
+  const savePolicy = async () => {
+    setPolicyError("");
+    if (awaiting) {
+      const { grants, gate_at, model, models, fallbacks, limits } = withLimits;
+      setSaving(true);
+      try {
+        await setAttachedPolicy({ id: agent.id, grants, gate_at, model, models, fallbacks, limits: limits as Record<string, number> });
+        await onSaved();
+        onClose();
+      } catch (e) {
+        setPolicyError((e as Error).message);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    const { reviewed: proposal, direct } = split;
+    if (reviewing && !reason.trim()) return setPolicyError("Grants, the gate, routing and limits go to review: say why.");
+    setSaving(true);
+    try {
+      if (Object.keys(direct).length) {
+        await setAttachedPolicy({ id: agent.id, ...(direct as Omit<AttachedPatch, "id">) });
+        await onSaved();
+      }
+      if (!reviewing) return onClose();
+      setProposed(await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim() }));
+      // Proposed is not applied: the editor goes back to the rules as they stand, and the proposal waits above it.
+      setDraft(draftOf(agent));
+      setLimitText(limitTextOf(agent.limits));
+      setRestrict((agent.models ?? []).length > 0);
+      setReason("");
+      setEffective("");
+      setProposals((n) => n + 1);
+    } catch (e) {
+      setPolicyError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const servers = [...new Map((registry ?? []).map((t) => [t.server, t.label])).entries()];
+  const toggle = (name: string) => setDraft((d) => ({ ...d, grants: d.grants.includes(name) ? d.grants.filter((g) => g !== name) : [...d.grants, name] }));
+
+  return (
+    <DrillModal
+      title={`Policy for ${agent.name}`}
+      subtitle={awaiting ? "Waiting for approval: saves at once, and whoever saves it cannot approve it." : "Changes go to review: a second person approves them."}
+      size="xl"
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <div className="flex flex-col gap-4 p-4">
+        {!awaiting && <OpenChanges target={{ kind: "attached", id: agent.id }} tick={proposals} />}
+        {proposed && (
+          <ChangeLink id={proposed.id} className="focusable w-fit rounded-sm text-[11.5px] text-ok hover:underline">
+            {proposedLine(proposed)}
+          </ChangeLink>
+        )}
+        <section aria-label="Gate and tools" className="flex flex-col gap-3 rounded-sm border border-line">
+          <div className="flex flex-wrap items-baseline gap-x-3 border-b border-line bg-raise/55 px-3 py-2">
+            <span className="text-[12.5px] font-semibold text-fg">Gate and tools</span>
+            <span className="text-[11.5px] text-dim">Starts with nothing granted; agent.invoke cannot be granted.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 px-3">
+            <span className={fieldLabel}>A person approves calls at</span>
+            <span className="block w-[200px]">
+              <Pick value={draft.gate_at} onChange={(v) => setDraft((d) => ({ ...d, gate_at: v }))} options={GATE_OPTIONS} aria-label="Gate at" />
+            </span>
+          </div>
+          <div className="grid items-start gap-2 px-3 pb-3 sm:grid-cols-2 xl:grid-cols-3">
+            {servers.map(([server, label]) => (
+              <div key={server} className="flex flex-col overflow-hidden rounded-sm border border-line">
+                <span className="flex items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5">
+                  <span className="min-w-0 truncate text-[11.5px] font-semibold text-fg">{label}</span>
+                  <Mono className="shrink-0 text-[10px] text-faint">{server}</Mono>
+                </span>
+                {(registry ?? []).filter((t) => t.server === server).map((t) => (
+                  <label key={t.name} className="flex cursor-pointer items-start gap-2 border-b border-line px-3 py-1.5 last:border-0 hover:bg-raise/40">
+                    <input type="checkbox" checked={draft.grants.includes(t.name)} onChange={() => toggle(t.name)} className="mt-0.5 accent-[var(--t-fg)]" />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="flex items-center gap-1.5">
+                        <Mono className="text-[11px] text-fg">{t.tool}</Mono>
+                        <Tag tone={t.risk === "read" ? "ok" : t.risk === "destructive" ? "err" : "warn"}>{t.risk}</Tag>
+                      </span>
+                      <span className="line-clamp-1 text-[10.5px] text-dim" title={t.description}>{t.description}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ))}
+            {registryError ? (
+              <span className="sm:col-span-2 xl:col-span-3"><Failure inline what="The tools on offer could not be read" message={registryError} /></span>
+            ) : registry === null ? (
+              <span className="text-[11.5px] text-faint">Reading the tools on offer…</span>
+            ) : (
+              registry.length === 0 && <span className="text-[11.5px] text-dim">No tool is on offer yet.</span>
+            )}
+          </div>
+        </section>
+        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} />
+        {reviewing && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
+        <ScreeningProfile agent={agent} awaiting={awaiting} onSaved={onSaved} onDirty={onScreeningDirty} />
+        <DiagnoseBlocks agent={agent} awaiting={awaiting} onSaved={onSaved} />
+        <ReplyScreening agent={agent} awaiting={awaiting} onSaved={onSaved} />
+        <GateApprovers agent={agent} awaiting={awaiting} onSaved={onSaved} />
+        {/* Save submits the gate, tools, routing and limits: it stays in reach at the foot of the modal while they scroll. */}
+        <div className="sticky bottom-0 z-[1] -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-t border-line bg-surface px-4 py-3">
+          <span className="mr-auto min-w-0 basis-full text-[11.5px] sm:basis-auto">
+            {/* A refused save, or why Save cannot run, is said here beside the button. */}
+            {policyError ? (
+              <span className="text-err">{policyError}</span>
+            ) : blocked ? (
+              <span className="text-err">{blocked}</span>
+            ) : gate.off ? (
+              <span className="text-dim">{gate.why}</span>
+            ) : screeningDirty ? (
+              <span className="text-warn">Screening has changes: save them in its section.</span>
+            ) : (
+              <span className="text-dim">Saves the gate, tools, models and limits.</span>
+            )}
+          </span>
+          <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={Boolean(blocked)} title={blocked || undefined} onClick={savePolicy}>
+            {reviewing ? "Propose for review" : "Save"}
+          </Button>
+        </div>
+      </div>
+    </DrillModal>
   );
 }
 
@@ -188,8 +492,6 @@ function Seg<T extends string>({ value, onChange, options }: { value: T; onChang
   );
 }
 
-const control = "focusable h-8 rounded-md border border-line-strong bg-field px-2.5 text-[13px] text-fg placeholder:text-ghost";
-
 /** In place of a snippet that names a door, where the deployment names no machine origin (or the session is still read). */
 function NoMachineCode({ machine, consequence, className = "" }: { machine: string | null | undefined; consequence: string; className?: string }) {
   return (
@@ -230,10 +532,10 @@ function CardLine({ a2a, machine }: { a2a: A2AOrigin; machine: string | null | u
 /* ═══════════════════ the panel body ═══════════════════ */
 
 /**
- * `only`: one agent's panel, as the Policy and prompts tab of its record on Apps and agents draws it (its policy editor,
- * approval, block and detach, and the code), without the register's way in and counts.
+ * Every attached agent: the way in (the code, folded away), then the register with each agent's approval, policy and
+ * activity. One agent's own record (Apps and agents, its Policy and prompts tab) draws apps/agent-policy.tsx instead.
  */
-export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: AttachedAgent[], store: string) => void; only?: string }) {
+export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent[], store: string) => void }) {
   const [agents, setAgents] = useState<AttachedAgent[] | null>(null);
   const [store, setStore] = useState("");
   /** Why the register's read failed, when it did: shown in place of the register and its counts. */
@@ -252,26 +554,12 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
   const [error, setError] = useState("");
   /** The agent whose retirement is asked (the register's retire door: a reason and a replacement). */
   const [confirming, setConfirming] = useState("");
-  const [registry, setRegistry] = useState<{ name: string; server: string; label: string; tool: string; description: string; risk: string }[]>([]);
-  /** Why the tools on offer were not read; the grant list says so instead of "none on offer". */
-  const [registryError, setRegistryError] = useState("");
   const [editing, setEditing] = useState("");
-  const [draft, setDraft] = useState<PolicyDraft>({ grants: [], gate_at: "", injection: "block", secret_name: "", model: "", models: [], fallbacks: [], limits: {} });
-  /** The deployment's offered models and tiers, for the routing picker. */
-  const [catalogue, setCatalogue] = useState<{ models: string[]; tiers: Record<string, string> }>({ models: [], tiers: {} });
-  const [catalogueError, setCatalogueError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [policyError, setPolicyError] = useState("");
-  /** Why grants or the gate should change, and when: a policy change carries both. */
-  const [reason, setReason] = useState("");
-  const [effective, setEffective] = useState("");
-  const [proposed, setProposed] = useState<PolicyChange | null>(null);
-  const [proposals, setProposals] = useState(0);
 
   const shown = (d: Pick<AttachedList, "agents" | "store">) => {
     // Every row is as the door answers it: its activity is what the backend measured from the run record.
-    const all = d.agents as AttachedAgent[];
-    const list = only ? all.filter((a) => a.id === only) : all;
+    const list = d.agents as AttachedAgent[];
     setAgents(list);
     setStore(d.store);
     onLoaded?.(list, d.store);
@@ -295,67 +583,25 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
   }, [code, a2a]);
   useEffect(() => {
     load();
-    attachableTools()
-      .then((t) => {
-        setRegistry(t);
-        setRegistryError("");
-      })
-      .catch((e) => setRegistryError((e as Error).message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Resolves whether the change was taken; a refusal stays on the page (the policy editor's own line when it is open). */
+  /** Block and unblock save at once; a refusal stays on the page. */
   const patch = async (id: string, body: Omit<AttachedPatch, "id">): Promise<boolean> => {
     setSaving(true);
-    setPolicyError("");
+    setError("");
     try {
       await setAttachedPolicy({ id, ...body });
       await load();
       return true;
     } catch (e) {
-      if (editing === id) setPolicyError((e as Error).message);
-      else setError((e as Error).message);
+      setError((e as Error).message);
       return false;
     } finally {
       setSaving(false);
     }
   };
-  useEffect(() => {
-    let live = true;
-    request("/api/config")
-      .then(async (r) => {
-        const c = await r.json().catch(() => null);
-        if (!r.ok || !c) throw new Error(r.ok ? "the answer could not be read" : errorText(c, r, "GET", "/api/config"));
-        return c as { models?: { id: string }[]; class_defaults?: Record<string, string> };
-      })
-      .then((c) => {
-        if (!live) return;
-        setCatalogue({ models: (c.models ?? []).map((m) => m.id), tiers: c.class_defaults ?? {} });
-        setCatalogueError("");
-      })
-      .catch((e) => live && setCatalogueError((e as Error).message));
-    return () => {
-      live = false;
-    };
-  }, []);
 
-  const openPolicy = (a: AttachedAgent) => {
-    setEditing(a.id);
-    setPolicyError("");
-    setReason("");
-    setEffective("");
-    setProposed(null);
-    setDraft({
-      grants: a.grants,
-      gate_at: a.gate_at,
-      injection: a.injection,
-      secret_name: a.secret_name ?? "",
-      model: a.model ?? "",
-      models: a.models ?? [],
-      fallbacks: a.fallbacks ?? [],
-      limits: a.limits ?? {},
-    });
-  };
   /** Whether this person attached the agent or changed its policy before approval: such a person cannot approve it. */
   const proposedByMe = (a: AttachedRow) =>
     Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
@@ -374,47 +620,13 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
     }
   };
 
-  /**
-   * Before approval every field is saved at once. After it, the row's own fields are saved and the rest proposed.
-   * A refusal (a 409 naming the policy door among them) stays on the editor, in the door's words.
-   */
-  const savePolicy = async (a: AttachedAgent) => {
-    if (awaiting(a)) {
-      const { grants, gate_at, injection, model, models, fallbacks, limits } = draft;
-      const sorted = Object.fromEntries(Object.entries(limits).filter(([, v]) => typeof v === "number" && v > 0)) as Record<string, number>;
-      if (await patch(a.id, { grants, gate_at, injection, model, models, fallbacks, limits: sorted })) setEditing("");
-      return;
-    }
-    const { reviewed: proposal, direct } = attachedSplit(a, draft);
-    const reviewing = Object.keys(proposal).length > 0;
-    if (reviewing && !reason.trim()) return setPolicyError("Grants, the gate, routing and limits go to review: say why.");
-    if (Object.keys(direct).length && !(await patch(a.id, direct as Omit<AttachedPatch, "id">))) return;
-    if (!reviewing) return setEditing("");
-    setSaving(true);
-    setPolicyError("");
-    try {
-      setProposed(await proposePolicyChange({ target: { kind: "attached", id: a.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim() }));
-      // Proposed is not applied: the editor goes back to the rules as they stand, and the proposal waits above it.
-      setDraft((d) => ({ ...d, grants: a.grants, gate_at: a.gate_at, model: a.model ?? "", models: a.models ?? [], fallbacks: a.fallbacks ?? [], limits: a.limits ?? {} }));
-      setReason("");
-      setEffective("");
-      setProposals((n) => n + 1);
-    } catch (e) {
-      setPolicyError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   /* The snippet names a placeholder agent and key: an agent's own id and key are shown once, by the onboarding wizard. */
   const ctx = useMemo(() => ({ agent: "my-agent", key: "", origin: machine ?? "" }), [machine]);
 
 
 
-  /** The agent whose policy editor is open; the tools on offer, by server, for its grants. */
+  /** The agent whose policy editor is open. */
   const policyAgent = editing ? (agents ?? []).find((x) => x.id === editing) ?? null : null;
-  const servers = [...new Map(registry.map((t) => [t.server, t.label])).entries()];
-  const toggle = (name: string) => setDraft((d) => ({ ...d, grants: d.grants.includes(name) ? d.grants.filter((g) => g !== name) : [...d.grants, name] }));
 
   const counts = {
     total: agents?.length ?? 0,
@@ -435,11 +647,9 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
         <Button size="sm" variant="solid" tone="neutral" onClick={() => setCode(!code)}>
           {code ? "Hide the code" : "Show the code"}
         </Button>
-        {!only && (
-          <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/workloads?onboard=1&kind=agent">
-            Onboard an agent
-          </Button>
-        )}
+        <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={store === "db unreachable"} href="/workloads?onboard=1&kind=agent">
+          Onboard an agent
+        </Button>
       </div>
 
       {/* Approve and Block refuse here. */}
@@ -608,7 +818,7 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
                           Approve
                         </Button>
                       )}
-                      <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => openPolicy(a)} disabled={store === "db unreachable"}>
+                      <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setEditing(a.id)} disabled={store === "db unreachable"}>
                         Policy
                       </Button>
                       <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => patch(a.id, { blocked: !a.blocked })} disabled={store === "db unreachable" || saving}>
@@ -636,111 +846,7 @@ export function AttachedAgents({ onLoaded, only }: { onLoaded?: (agents: Attache
         </table>
       </TableScroll>
       {/* The policy editor opens over the panel; a refusal is said inside it. */}
-      {policyAgent && (
-        <DrillModal
-          title={`Policy for ${policyAgent.name}`}
-          subtitle="Starts with nothing granted; agent.invoke cannot be granted."
-          size="xl"
-          onClose={() => {
-            if (!saving) setEditing("");
-          }}
-        >
-          <div className="flex flex-col gap-3 p-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] text-ghost">Gate at</span>
-                <span className="block w-[180px]">
-                  <Pick
-                    value={draft.gate_at}
-                    onChange={(v) => setDraft((d) => ({ ...d, gate_at: v }))}
-                    options={[
-                      { value: "" as AttachedAgent["gate_at"], label: "never" },
-                      { value: "read", label: "read and above" },
-                      { value: "write", label: "write and above" },
-                      { value: "risky", label: "risky and above" },
-                      { value: "destructive", label: "destructive only" },
-                    ]}
-                    aria-label="Gate at"
-                  />
-                </span>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] text-ghost">Injection filter</span>
-                <span className="block w-[190px]">
-                  <Pick
-                    value={draft.injection}
-                    onChange={(v) => setDraft((d) => ({ ...d, injection: v }))}
-                    options={[
-                      { value: "block" as AttachedAgent["injection"], label: "block the prompt" },
-                      { value: "flag", label: "record and continue" },
-                    ]}
-                    aria-label="Injection filter"
-                  />
-                </span>
-              </label>
-            </div>
-            <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} control={control} catalogueError={catalogueError} />
-            <ScreeningProfile agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
-            <DiagnoseBlocks agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
-            <ReplyScreening agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
-            <GateApprovers agent={policyAgent} awaiting={awaiting(policyAgent)} onSaved={load} />
-            <span className="text-[10.5px] leading-[1.5] text-faint">
-              {awaiting(policyAgent) ? "Saves at once; whoever saves it cannot approve it." : "Grants, gate, routing, limits, injection, screening, block diagnosis, reply screening and gate approvers go to review."}
-            </span>
-            {!awaiting(policyAgent) && <OpenChanges target={{ kind: "attached", id: policyAgent.id }} tick={proposals} />}
-            {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length > 0 && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
-            {proposed && (
-              <ChangeLink id={proposed.id} className="focusable w-fit rounded-sm text-[11px] text-ok hover:underline">
-                {proposedLine(proposed)}
-              </ChangeLink>
-            )}
-            <div className="grid gap-px overflow-hidden rounded-sm border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
-              {servers.map(([server, label]) => (
-                <div key={server} className="flex flex-col bg-surface">
-                  <span className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-                    <span className="min-w-0 truncate text-[11px] font-semibold text-fg">{label}</span>
-                    <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>
-                  </span>
-                  {registry.filter((t) => t.server === server).map((t) => (
-                    <label key={t.name} className="flex cursor-pointer items-start gap-2 border-b border-line px-3 py-1.5 last:border-0 hover:bg-raise/40">
-                      <input type="checkbox" checked={draft.grants.includes(t.name)} onChange={() => toggle(t.name)} className="mt-0.5 accent-[var(--t-fg)]" />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="flex items-center gap-1.5">
-                          <Mono className="text-[10.5px] text-fg">{t.tool}</Mono>
-                          <Tag tone={t.risk === "read" ? "ok" : t.risk === "destructive" ? "err" : "warn"}>{t.risk}</Tag>
-                        </span>
-                        <span className="line-clamp-1 text-[10px] text-ghost">{t.description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ))}
-              {registryError ? (
-                <span className="bg-surface px-3 py-2"><Failure inline what="The tools on offer could not be read" message={registryError} /></span>
-              ) : (
-                registry.length === 0 && <span className="bg-surface px-3 py-2 text-[11px] text-faint">No tool is on offer yet.</span>
-              )}
-            </div>
-            {/* Save submits the whole draft, the grants below included: it stays in reach at the foot of the modal while they scroll. */}
-            <div className="sticky bottom-0 z-[1] -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
-              {/* A refused save says why here, beside the button that was pressed. */}
-              {policyError && <span className="mr-auto min-w-0 basis-full text-[11px] text-err sm:basis-auto">{policyError}</span>}
-              <Button
-                size="sm"
-                variant="solid"
-                tone="ink"
-                permission="configure"
-                loading={saving}
-                disabled={Boolean(effectiveProblem(effective))}
-                onClick={() => savePolicy(policyAgent)}
-              >
-                {!awaiting(policyAgent) && Object.keys(attachedSplit(policyAgent, draft).reviewed).length ? "Propose for review" : "Save"}
-              </Button>
-              <Button size="sm" variant="solid" tone="neutral" onClick={() => setEditing("")}>Cancel</Button>
-            </div>
-          </div>
-        </DrillModal>
-      )}
+      {policyAgent && <AgentPolicyEditor key={policyAgent.id} agent={policyAgent} onClose={() => setEditing("")} onSaved={load} />}
       {store === "db unreachable" && (
         <p className="border-t border-line px-4 py-2 text-[10.5px] text-warn">The registry database is unreachable; attaching is disabled until it answers.</p>
       )}

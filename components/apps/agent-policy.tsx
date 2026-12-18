@@ -1,0 +1,215 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmModal } from "../drill";
+import { Button, Mono, useGate } from "../ui";
+import { Chip } from "../kit/primitives";
+import { ReviewRows } from "../pick/wizard";
+import { Failure } from "../pending";
+import { AgentPolicyEditor } from "../attached-agents";
+import { AgentHold } from "./hold";
+import { RetireDialog } from "./retire";
+import { approveAttached, listAttached, setAttachedPolicy } from "@/lib/api/l2";
+import { listScreeningControls, screeningOf, type ScreeningControls } from "@/lib/api/connections";
+import { MODE_LABEL, modeOf, type ScreeningMode } from "@/lib/api/security-ui";
+import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-detectors";
+import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
+import type { AttachedRow } from "@/lib/attached";
+import { useSession } from "@/lib/use-session";
+
+/**
+ * One attached agent's policy, on its record's Policy and prompts tab: a short read of what it may do (gate, tools,
+ * screening, models, limits), Edit policy opening the editor (attached-agents.tsx AgentPolicyEditor), and its lifecycle:
+ * Approve while it waits, Pause, Drain and Kill (hold.tsx), Block and Retire. The fleet's table is not drawn here.
+ */
+
+/** The agent's screening mode as its row states it; the legacy `screening_off` reads as monitor; null: not stated. */
+export function modeOfRow(a: AttachedRow): ScreeningMode | null {
+  return modeOf((a as AttachedRow & { screening_mode?: unknown }).screening_mode) ?? (a.screening_off ? "monitor" : null);
+}
+
+const READ_LINE: Record<ScreeningMode, string> = {
+  enforce: "a detector that fires blocks the call",
+  monitor: "every detection is recorded and flagged; child safety still blocks",
+};
+
+/** The read view's rows, from the agent and the screening controls (null while read, with `controlsError` when they failed). */
+export function policyRows(a: AttachedRow, controls: ScreeningControls | null, controlsError: string): [string, React.ReactNode][] {
+  const mode = modeOfRow(a);
+  const flags = effectiveFlags(screeningOf((a as AttachedRow & { screening?: unknown }).screening), a.injection === "flag" ? "flag" : "block");
+  const detectors = detectorsOf((controls?.controls ?? []).filter((c) => c.softenable));
+  const { all, some } = flaggedSummary(detectors, flags);
+  const flagged =
+    mode === "monitor" ? (
+      "Every detector, in monitor mode"
+    ) : controlsError ? (
+      <Failure inline what="The detectors could not be read" message={controlsError} />
+    ) : !controls ? (
+      <span className="text-faint">Reading the detectors…</span>
+    ) : !all.length && !some.length ? (
+      "None: every detector blocks"
+    ) : (
+      <span className="flex flex-col gap-0.5">
+        {all.length > 0 && <span>{all.join(", ")}</span>}
+        {some.length > 0 && <span>At some places only: {some.join(", ")}</span>}
+      </span>
+    );
+  return [
+    ["Gate", gateLine(a.gate_at)],
+    ["Tools granted", a.grants.length ? <Mono className="text-[12px]">{a.grants.join(", ")}</Mono> : "None"],
+    ["Screening", mode ? `${MODE_LABEL[mode]}: ${READ_LINE[mode]}` : "Enforce (this service states no mode)"],
+    ["Flags instead of blocking", flagged],
+    ["Default model", modelWords(a.model ?? "", null)],
+    ["Models it may name", (a.models ?? []).length ? (a.models ?? []).join(", ") : "Any offered"],
+    ["If a model fails", (a.fallbacks ?? []).length ? (a.fallbacks ?? []).map((f, i) => `${i + 1}. ${f}`).join("  ") : "Nothing else is tried"],
+    ["Limits", LIMITS.map(({ name, label }) => `${label}: ${limitWords(name, a.limits?.[name])}`).join(" · ")],
+  ];
+}
+
+export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name: string; retired: boolean; onChanged: () => void }) {
+  const { session } = useSession();
+  const gate = useGate("configure");
+  const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean }>({ row: null, error: "", read: false });
+  const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
+  const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState<"block" | "retire" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  const load = useCallback(
+    () =>
+      listAttached().then(
+        (d) => setAgent({ row: ((d.agents as AttachedRow[]).find((a) => a.id === id) ?? null), error: "", read: true }),
+        (e: Error) => setAgent({ row: null, error: e.message, read: true }),
+      ),
+    [id],
+  );
+  useEffect(() => {
+    void load();
+    let live = true;
+    listScreeningControls().then(
+      (list) => live && setControls({ list, error: "" }),
+      (e: Error) => live && setControls({ list: null, error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [load]);
+  /** A change made here: read the agent again, and tell the list around the record. */
+  const changed = useCallback(async () => {
+    await load();
+    onChanged();
+  }, [load, onChanged]);
+
+  const a = agent.row;
+  const rows = useMemo(() => (a ? policyRows(a, controls.list, controls.error) : []), [a, controls]);
+  if (!agent.read) return <p className="m-0 text-[12.5px] text-faint">Reading its policy…</p>;
+  if (agent.error) return <Failure what="Its policy could not be read" message={agent.error} />;
+  if (!a) return <p className="m-0 text-[12.5px] text-err">The attached-agents register has no agent {id}, so its policy cannot be shown.</p>;
+
+  const awaiting = a.approval?.state !== "approved";
+  const mine = Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
+  const approve = async () => {
+    setBusy(true);
+    setSaid(null);
+    try {
+      await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "");
+      setSaid({ tone: "ok", text: "Approved: its key works from now." });
+      await changed();
+    } catch (e) {
+      setSaid({ tone: "err", text: `Not approved: ${(e as Error).message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const block = async () => {
+    setBusy(true);
+    setSaid(null);
+    try {
+      await setAttachedPolicy({ id: a.id, blocked: !a.blocked });
+      setSaid({ tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
+      setAsking(null);
+      await changed();
+    } catch (e) {
+      setSaid({ tone: "err", text: `${a.blocked ? "Not unblocked" : "Not blocked"}: ${(e as Error).message}` });
+      setAsking(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5" data-section="agent-policy">
+      <section className="flex flex-col gap-3">
+        <span className="flex flex-wrap items-center gap-2">
+          <h3 className="m-0 grow text-[13px] font-semibold">Its policy</h3>
+          {a.blocked ? <Chip tone="err">Blocked</Chip> : awaiting ? <Chip tone="warn">Waiting for approval</Chip> : <Chip tone="ok">Enforced</Chip>}
+          {awaiting && !retired && (
+            <Button size="sm" variant="solid" tone="ok" permission="configure" loading={busy} disabled={mine} title={mine ? "You attached it or changed its policy, so someone else approves it." : undefined} onClick={() => void approve()}>
+              Approve
+            </Button>
+          )}
+          {!retired && (
+            <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setEditing(true)}>
+              Edit policy
+            </Button>
+          )}
+        </span>
+        {awaiting && mine && <p className="m-0 text-[12px] text-dim">You attached it or changed its policy, so someone else approves it.</p>}
+        {awaiting && !mine && <p className="m-0 text-[12px] text-dim">Its key is refused until a second person approves it as it stands.</p>}
+        {gate.off && !retired && <p className="m-0 text-[12px] text-dim">{gate.why}</p>}
+        <section className="rounded-md border border-line bg-surface px-4 py-3">
+          <ReviewRows rows={rows} />
+        </section>
+      </section>
+      {!retired && <AgentHold id={a.id} name={name} />}
+      <section className="flex flex-col gap-2" data-section="block-retire">
+        <h3 className="m-0 text-[13px] font-semibold">Block and retire</h3>
+        <p className="m-0 text-[12.5px] text-dim">
+          {retired ? "Retired: its key is refused for good." : a.blocked ? "Blocked: every door refuses its key until it is unblocked." : "Block refuses its key at once; Retire ends it for good."}
+        </p>
+        {!retired && (
+          <span className="flex flex-wrap gap-2">
+            <Button size="sm" variant="solid" tone={a.blocked ? "neutral" : "warn"} permission="configure" disabled={busy} onClick={() => (a.blocked ? void block() : setAsking("block"))}>
+              {a.blocked ? "Unblock" : "Block"}
+            </Button>
+            <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setAsking("retire")}>
+              Retire
+            </Button>
+          </span>
+        )}
+      </section>
+      {said && (
+        <p className={`m-0 text-[12.5px] ${said.tone === "err" ? "text-err" : "text-ok"}`} role={said.tone === "err" ? "alert" : "status"}>
+          {said.text}
+        </p>
+      )}
+      {editing && (
+        <AgentPolicyEditor
+          agent={a}
+          onClose={() => setEditing(false)}
+          onSaved={async () => {
+            await changed();
+          }}
+        />
+      )}
+      {asking === "block" && (
+        <ConfirmModal title={`Block ${name}?`} go="Block now" loading={busy} permission="configure" onGo={() => void block()} onClose={() => setAsking(null)}>
+          <p className="m-0 text-[12.5px] text-dim">Every door refuses its key until it is unblocked.</p>
+        </ConfirmModal>
+      )}
+      {asking === "retire" && (
+        <RetireDialog
+          id={a.id}
+          name={name}
+          kind="agent"
+          onClose={() => setAsking(null)}
+          onDone={() => {
+            setAsking(null);
+            void changed();
+          }}
+        />
+      )}
+    </div>
+  );
+}

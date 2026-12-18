@@ -32,6 +32,7 @@ import { Skeleton } from "./loaders";
 import { usePageFacts } from "./assistant";
 import { SystemPromptPanel } from "./system-prompts";
 import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications-parts";
+import { ReviewRows } from "./pick/wizard";
 import { Pick } from "./select";
 
 /**
@@ -246,10 +247,12 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
   if (inRecord === "policy")
     return (
       <div className="flex flex-col gap-4">
-        <p className="m-0 max-w-[86ch] text-[12.5px] leading-[1.55] text-dim">
-          {policyLine(app.policy)} · models {app.policy.models.join(", ") || "none"}
-          {app.class === "rag" && ` · knowledge stores ${app.policy.knowledge_stores.join(", ") || "none"}`}
-        </p>
+        <section className="flex flex-col gap-3">
+          <h3 className="m-0 text-[13px] font-semibold">Its policy</h3>
+          <div className="rounded-md border border-line bg-surface px-4 py-3">
+            <ReviewRows rows={appPolicyRows(app.class, app.policy)} />
+          </div>
+        </section>
         {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
         <SystemPromptPanel app={app} onApplication={setApp} />
       </div>
@@ -549,6 +552,18 @@ function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { row
   );
 }
 
+/** A chatbot's or RAG app's policy as its record's Policy tab reads it: one row per field, an unset limit said as "No limit". */
+export function appPolicyRows(cls: Application["class"], p: Application["policy"]): [string, string][] {
+  const rows: [string, string][] = [
+    ["Data class", p.data_class],
+    ["Models it may name", p.models.join(", ") || "None"],
+    ["Requests a minute", p.rate_per_minute === null ? "No limit" : p.rate_per_minute.toLocaleString("en-GB")],
+    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : "No budget"],
+  ];
+  if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
+  return rows;
+}
+
 /**
  * How a chatbot answers a person in the console's chat (its policy's
  * `answers`), changed by a person with `configure`: `PATCH /api/applications`
@@ -579,9 +594,12 @@ function AnswerSetting({ app, onChanged }: { app: Application; onChanged: (a: Ap
         <span className="w-44">
           <Pick value={want} onChange={setWant} options={ANSWER_OPTIONS} aria-label="Answers in the console's chat" disabled={gate.off} />
         </span>
-        <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={want === app.policy.answers} onClick={save}>
-          Save
-        </Button>
+        {/* Offered only once the choice differs from what is saved, so it never sits greyed out with nothing to save. */}
+        {want !== app.policy.answers && (
+          <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} onClick={save}>
+            Save
+          </Button>
+        )}
       </span>
       <span className="text-[11.5px] leading-[1.5] text-faint">{gate.off && gate.why ? gate.why : ANSWERS_HINT}</span>
       {error && (
