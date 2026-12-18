@@ -763,6 +763,13 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/apps/setup",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/apps/{app}",
    "methods": [
     "DELETE",
@@ -1088,6 +1095,27 @@
   },
   {
    "path": "/api/authz/v1/token",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/workbook",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/workbook/preview",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/workbook/template",
    "methods": [
     "GET"
    ],
