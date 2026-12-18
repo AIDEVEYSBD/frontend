@@ -47,6 +47,8 @@ export const AREAS: Area[] = [
       { id: "summary", label: "Overview", href: "/overview" },
       // The three fixed boards (security posture, cost, workload results): a mandatory-current row (CONTRACTS §2.17).
       { id: "dashboards", label: "Dashboards", href: "/dashboards" },
+      // The operational view (what runs now, what waits, spend, stops): read beside the overview, not under Runs and activity (12-18).
+      { id: "control", label: "Control", href: "/control" },
     ],
   },
   {
@@ -73,7 +75,6 @@ export const AREAS: Area[] = [
     icon: "list-checks",
     pages: [
       { id: "runs", label: "Runs", href: "/runs" },
-      { id: "control", label: "Control", href: "/control" },
       { id: "explore", label: "Activity", href: "/explore" },
       { id: "outcomes", label: "Results", href: "/outcomes" },
       { id: "findings", label: "Findings", href: "/findings" },

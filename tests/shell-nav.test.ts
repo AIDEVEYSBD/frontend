@@ -33,6 +33,19 @@ describe("the navigation map", () => {
     expect(label("/approvals")).toBe("Approvals › Approvals");
   });
 
+  it("places Control under Overview, beside Overview and Dashboards, at its unchanged address /control", async () => {
+    const { areaHref } = await import("@/components/shell/nav");
+    expect(label("/control")).toBe("Overview › Control");
+    const overview = AREAS.find((a) => a.id === "overview")!;
+    expect(overview.pages.map((p) => p.id)).toEqual(["summary", "dashboards", "control"]);
+    expect(overview.pages.find((p) => p.id === "control")!.href).toBe("/control");
+    // Runs and activity no longer lists it, and both areas still land on their first page.
+    const activity = AREAS.find((a) => a.id === "activity")!;
+    expect(activity.pages.map((p) => p.id)).toEqual(["runs", "explore", "outcomes", "findings", "deliverables", "health"]);
+    expect(areaHref(overview)).toBe("/overview");
+    expect(areaHref(activity)).toBe("/runs");
+  });
+
   it("does not take a path for its prefix", () => {
     expect(label("/evals")).toBe("outside › Quality");
     expect(label("/evalsx")).toBe("none");
