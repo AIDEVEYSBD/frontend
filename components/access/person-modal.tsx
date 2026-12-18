@@ -10,12 +10,13 @@ import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
 import { changeGrant, changeUser, readUserById, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read, type User } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
-import { revokeKey, setUserAccess, signOutUser } from "@/lib/api/l2";
+import { readUsers as readSignInRegister, revokeKey, setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import type { Session, SessionList } from "@/lib/api/pending";
 import { APPROVALS_HREF, day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
-import { type AccessRow, type PersonKey, accessText, appliesTo, breakGlassLine, directoryAttributes, keysAfterSignOut, lastSeenText, sentLine, signOutLine, withRevoked } from "./people-logic";
+import { type AccessRow, type Named, type PersonKey, accessText, activityLine, activityOf, appliesTo, breakGlassLine, directoryAttributes, eventKind, eventText, keysAfterSignOut, lastSeenText, sentLine, signOutLine, withRevoked } from "./people-logic";
+import { ago } from "../identity-shared";
 import { WhereAccess, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 
@@ -142,6 +143,7 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
           ))}
         </section>
         {sub && <Sessions sub={sub} />}
+        {row.kind === "user" && <ActivitySection person={{ subs: [sub, u?.subject, u?.googleSub, u?.entraOid].filter((x): x is string => Boolean(x)), email: row.email, userId: row.id, grantIds: row.grants.map((g) => g.id) }} />}
       </div>
       {act?.kind === "ends" && <EndsDialog grant={act.grant} apps={apps} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "where" && <WhereDialog grant={act.grant} apps={apps} onClose={() => setAct(null)} onDone={done} />}
@@ -223,6 +225,50 @@ function Sessions({ sub }: { sub: string }) {
           <span>since {day(s.started_at)}</span>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** At most this many of the events that name them are listed. */
+const ACTIVITY_SHOWN = 25;
+
+/**
+ * The person's activity: the newest audit events (GET /api/iam/users `events`) that name them, as something they did or
+ * something done to them. Its own read, so a failure shows here, never as "none".
+ */
+function ActivitySection({ person }: { person: Named }) {
+  const [read, setRead] = useState<{ answer: unknown } | { error: string } | null>(null);
+  const [now] = useState(() => Date.now());
+  useEffect(() => {
+    let live = true;
+    readSignInRegister().then(
+      (answer) => live && setRead({ answer }),
+      (e: Error) => live && setRead({ error: e.message || "the request failed" }),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const a = activityOf(read, person);
+  return (
+    <section className="flex flex-col gap-2" data-activity="">
+      <h3 className="m-0 text-[13px] font-semibold">Activity</h3>
+      {a.state === "reading" && <p className="m-0 text-[12.5px] text-faint">Reading the audit trail…</p>}
+      {a.state === "error" && <p role="alert" className="m-0 text-[12.5px] text-err">{a.text}</p>}
+      {a.state === "ok" && <p className="m-0 text-[12px] text-dim">{activityLine(a)}{a.mine.length > ACTIVITY_SHOWN ? ` The newest ${ACTIVITY_SHOWN} are listed.` : ""}</p>}
+      {a.state === "ok" &&
+        a.mine.slice(0, ACTIVITY_SHOWN).map((e) => {
+          const k = eventKind(e.kind);
+          return (
+            <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+              <Chip tone={k.tone}>{k.word}</Chip>
+              <span className="min-w-0 grow truncate text-fg">{eventText(e)}</span>
+              <span className="shrink-0 text-[11.5px] text-faint" title={e.at}>
+                {ago(e.at, now)}
+              </span>
+            </div>
+          );
+        })}
     </section>
   );
 }

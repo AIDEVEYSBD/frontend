@@ -272,3 +272,94 @@ export function withRevoked(keys: { revoked: PersonKey[] | null; stillWork: Pers
   const gone = keys.stillWork.filter((k) => ids.includes(k.id));
   return { revoked: [...(keys.revoked ?? []), ...gone], stillWork: keys.stillWork.filter((k) => !ids.includes(k.id)) };
 }
+
+/* ═══════════════════ a person's activity ═══════════════════ */
+
+/** An audit event as `GET /api/iam/users` answers it (`events`, the newest rows of the audit trail). */
+export interface TrailEvent {
+  id: number;
+  at: string;
+  /** sign_in, disabled (held out), enabled (let back), denied, forbidden, action_failed, action. */
+  kind: string;
+  /** Who acted; for a hold or a let-back, the person held out or let back. */
+  sub: string | null;
+  email: string | null;
+  detail: unknown;
+}
+
+/** How the audit trail names a person: their sign-in subjects, their address, their Saros user id, and their grants' ids. */
+export interface Named {
+  subs: string[];
+  email: string | null;
+  userId: string | null;
+  /** Their grants' ids: a grant changed, reviewed or approved names only the grant (`detail.grant`). */
+  grantIds?: readonly string[];
+}
+
+const field = (o: unknown, k: string): unknown => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined);
+
+/**
+ * Whether an event names the person: they acted (subject or address), they were held out or let back, or a change was
+ * made to them (a grant made to them or taken back, their user record changed: `detail.user_id`, `principal.user`; one of
+ * their grants changed, reviewed or approved: `detail.grant`).
+ */
+export function namesPerson(e: TrailEvent, p: Named): boolean {
+  const subs = p.subs.filter(Boolean);
+  const mail = lower(p.email);
+  if (e.sub && subs.includes(e.sub)) return true;
+  if (mail && lower(e.email) === mail) return true;
+  const d = e.detail;
+  const actor = field(d, "actor");
+  if (typeof actor === "string" && actor && (subs.includes(actor) || (mail && lower(actor) === mail))) return true;
+  const grant = field(d, "grant");
+  if (typeof grant === "string" && grant && p.grantIds?.includes(grant)) return true;
+  if (!p.userId) return false;
+  const ids = [field(d, "user_id"), field(field(d, "principal"), "user"), field(field(field(d, "after"), "principal"), "user")];
+  return ids.some((x) => x === p.userId);
+}
+
+export type Activity = { state: "reading" } | { state: "error"; text: string } | { state: "ok"; total: number; mine: TrailEvent[] };
+
+/**
+ * The person's activity from the users door's answer: reading, a failure (the read failed, the trail's store was not
+ * reachable, or the answer carried no events list), or the events among the newest that name them.
+ */
+export function activityOf(read: { answer: unknown } | { error: string } | null, p: Named): Activity {
+  if (!read) return { state: "reading" };
+  if ("error" in read) return { state: "error", text: `The audit trail could not be read: ${read.error}` };
+  if (field(read.answer, "store") === "db unreachable") return { state: "error", text: "The audit trail could not be read: its store is not reachable." };
+  const events = field(read.answer, "events");
+  if (!Array.isArray(events)) return { state: "error", text: "The audit trail could not be read: the answer carried no events." };
+  return { state: "ok", total: events.length, mine: (events as TrailEvent[]).filter((e) => e && typeof e === "object" && namesPerson(e, p)) };
+}
+
+/** The line over the list: how many of the newest events name them, or that none does (only after a read that answered). */
+export function activityLine(a: Extract<Activity, { state: "ok" }>): string {
+  if (!a.total) return "The audit trail holds no events yet.";
+  if (!a.mine.length) return `None of the latest ${a.total} audit events names them.`;
+  return `${a.mine.length} of the latest ${a.total} audit events ${a.mine.length === 1 ? "names" : "name"} them.`;
+}
+
+const KIND_WORD: Record<string, string> = {
+  sign_in: "Signed in",
+  disabled: "Held out",
+  enabled: "Let back in",
+  denied: "Refused",
+  forbidden: "Refused",
+  action_failed: "Failed",
+  action: "Change",
+};
+
+/** An event's kind in a word, and its tone. */
+export function eventKind(kind: string): { word: string; tone: "ok" | "err" | "warn" | "neutral" } {
+  const tone = kind === "sign_in" || kind === "enabled" ? "ok" : kind === "disabled" || kind === "denied" || kind === "forbidden" || kind === "action_failed" ? "err" : "neutral";
+  return { word: KIND_WORD[kind] ?? words(kind), tone };
+}
+
+/** What an event says, in one line: the recorded action and who acted ("grant made, by ana@example.com"). */
+export function eventText(e: TrailEvent): string {
+  const action = field(e.detail, "action");
+  const actor = field(e.detail, "actor");
+  const what = typeof action === "string" && action ? action : eventKind(e.kind).word;
+  return typeof actor === "string" && actor ? `${what}, by ${actor}` : what;
+}
