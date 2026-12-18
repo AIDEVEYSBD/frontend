@@ -4,12 +4,12 @@ import { useId, useState } from "react";
 import { Dialog, DialogFoot, DialogHead } from "./kit/Dialog";
 import { Button } from "./kit/primitives";
 import { FIELD, HINT, LABEL } from "./kit/formParts";
-import type { Listed } from "./list-prices";
+import { fromLine, fromWords, type Listed } from "./list-prices";
 
 /**
- * A platform admin's prices for one offered model. Each field shows Google's list price (the default, read on a schedule) beside it;
- * a field left empty uses Google's price. A typed price changes only what was typed: no other rate is scaled from it. "Use Google's
- * prices" clears every typed price, so the model follows Google's list again.
+ * A platform admin's prices for one offered model. Each field shows the list price beside it (the default: Google's list, read on a
+ * schedule, else Saros's shipped list, named so); a field left empty uses it. A typed price changes only what was typed: no other rate
+ * is scaled from it. "Use list prices" clears every typed price, so the model follows the lists again.
  */
 
 export type EditField = "price_in" | "price_out" | "price_cached_in" | "price_cache_write";
@@ -83,7 +83,7 @@ export function ModelPricesEdit({
         id={titleId}
         kicker="Prices"
         title={model}
-        sub="USD per million tokens. Leave a field empty to use Google's list price, which the service keeps current. A price you type is used as typed and changes nothing else."
+        sub="USD per million tokens. Leave a field empty to use the list price (Google's, which the service keeps current, else Saros's shipped list). A price you type is used as typed and changes nothing else."
       />
       <div style={{ padding: "16px 22px 0", display: "grid", gap: 12 }}>
         {fields.map((f) => {
@@ -103,8 +103,12 @@ export function ModelPricesEdit({
                 onChange={(e) => setTyped((t) => ({ ...t, [f]: e.target.value }))}
                 style={{ ...FIELD, fontFamily: "var(--ar-mono)" }}
               />
-              <span style={HINT} title={g !== undefined ? listed?.rates?.[f]?.item : why}>
-                {g !== undefined ? `Google: ${usd(g)}` : why ? "Google gives none: charged at full price" : "Google gives none"}
+              <span style={HINT} title={g !== undefined ? fromLine(listed!.rates![f]!) : why}>
+                {g !== undefined
+                  ? `${fromWords(listed!.rates![f]!)}: ${listed!.rates![f]!.basis === "estimate" ? "~" : ""}${usd(g)}`
+                  : why
+                    ? "No list gives one: charged at full price"
+                    : "No list gives one"}
               </span>
             </label>
           );
@@ -112,14 +116,14 @@ export function ModelPricesEdit({
         {bad.length > 0 && <p style={{ ...HINT, color: "var(--ar-err)" }}>A price is a number, zero or more.</p>}
         {unpriced.length > 0 && (
           <p style={{ ...HINT, color: "var(--ar-warn)" }}>
-            Google&apos;s list gives no {unpriced.map((f) => LABELS[f].toLowerCase()).join(" or ")} price for this model: type one, or the model stays
+            Neither Google&apos;s list nor Saros&apos;s gives a {unpriced.map((f) => LABELS[f].toLowerCase()).join(" or ")} price for this model: type one, or the model stays
             unpriced.
           </p>
         )}
       </div>
       <DialogFoot>
         <Button variant="secondary" onClick={useGoogle}>
-          Use Google&apos;s prices
+          Use list prices
         </Button>
         <Button variant="secondary" onClick={onClose}>
           Cancel

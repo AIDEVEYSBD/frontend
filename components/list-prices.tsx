@@ -10,7 +10,9 @@ import { DrillModal } from "./drill";
 /**
  * Google's models and prices (GET /api/models/prices): every model each configured Vertex AI endpoint lists at its own location,
  * with every rate Google's price list gives for a call to it there, the list item each came from, and why each missing one is
- * missing. The service reads both lists on its own schedule; nothing here is typed or estimated. A row opens the model.
+ * missing. The service reads both lists on its own schedule. A rate Google's list gives none of comes from Saros's shipped price
+ * list (source "shipped": Google's list or partner pricing page as read when Saros was built, or an estimate from OpenRouter's
+ * price) and is always named so, never as Google's. A row opens the model.
  */
 
 export interface Rate {
@@ -18,6 +20,10 @@ export interface Rate {
   item: string;
   sku: string;
   effective: string;
+  /** "shipped": from Saros's shipped price list, not Google's last read. */
+  source?: string;
+  /** For a shipped rate: google_list, google_page or estimate. */
+  basis?: string;
 }
 export interface Listed {
   endpoint: string;
@@ -31,7 +37,12 @@ export interface Listed {
   missing: Record<string, string>;
   reason: string;
   offered: boolean;
-  read_at: string;
+  /** When Google's lists were read; null for a model only Saros's shipped list prices. */
+  read_at: string | null;
+  /** The rates taken from Saros's shipped list. */
+  shipped?: string[];
+  /** Why Google's own list prices it not, when the shipped list does. */
+  google_reason?: string | null;
 }
 export interface Answer {
   source?: string;
@@ -40,6 +51,8 @@ export interface Answer {
   last_good_read_at?: string | null;
   next_read_at?: string | null;
   models?: Listed[];
+  /** The day Saros's shipped price list was built. */
+  shipped_built?: string;
   /** Offered models with a rate Google's list does not give: charged at full price, with no discount, until a person sets it. */
   full_price?: { model: string; endpoint: string; rates: string[] }[];
 }
@@ -72,11 +85,30 @@ const RATE_WORDS: Record<string, string> = {
   long_context: "long prompts",
   long_cache_write: "long-prompt cache writes",
 };
+const BASIS: Record<string, string> = {
+  google_list: "Google's price list",
+  google_page: "Google's partner pricing page",
+  estimate: "an estimate from OpenRouter's price",
+};
+/** Where a rate came from, in a few words. A rate from Saros's shipped list is never called Google's. */
+export const fromWords = (rate: Rate): string =>
+  rate.source === "shipped" ? (rate.basis === "estimate" ? "Saros list, estimated" : "Saros list") : "Google list";
+/** The whole of where a rate came from, for a title or the model's table. */
+export const fromLine = (rate: Rate): string =>
+  rate.source === "shipped"
+    ? `Saros's shipped price list: ${BASIS[rate.basis ?? ""] ?? "source not named"} · ${rate.item} · as of ${rate.effective}`
+    : `${rate.item} · effective ${rate.effective}`;
 const where = (r: Listed) => (r.endpoint === "vertex" ? `${r.location} · deployment` : `${r.location} · ${r.endpoint}`);
 const gaps = (r: Listed) => (r.reason ? 1 : Object.keys(r.missing).length);
 
 export function Price({ rate, missing }: { rate?: Rate; missing?: string }) {
-  if (rate) return <span className="font-mono text-[12px] tabular-nums text-fg" title={`${rate.item} · effective ${rate.effective}`}>{usd(rate.usd)}</span>;
+  if (rate)
+    return (
+      <span className={`font-mono text-[12px] tabular-nums ${rate.source === "shipped" ? "text-dim" : "text-fg"}`} title={fromLine(rate)}>
+        {rate.basis === "estimate" ? "~" : ""}
+        {usd(rate.usd)}
+      </span>
+    );
   return <span className="text-[12px] text-faint" title={missing ?? "Google's list prices none apart"}>{missing ? "not fetched" : "—"}</span>;
 }
 
@@ -92,7 +124,14 @@ function Long({ r }: { r: Listed }) {
 export function Status({ r }: { r: Listed }) {
   if (r.reason) return <Chip tone="warn" title={r.reason}>No price</Chip>;
   const n = Object.keys(r.missing).length;
-  if (n) return <Chip tone="warn" title={Object.values(r.missing).join("\n")}>{n} not fetched</Chip>;
+  const given = Object.values(r.rates).filter((x): x is Rate => !!x);
+  const shipped = given.filter((x) => x.source === "shipped");
+  const fromShipped = (shipped.length ? `Saros's shipped price list gives ${shipped.length} of its rates` : "") +
+    (r.google_reason ? `. Google's own list: ${r.google_reason}` : "");
+  if (shipped.some((x) => x.basis === "estimate")) return <Chip tone="warn" title={fromShipped}>Estimated</Chip>;
+  if (shipped.length && shipped.length === given.length) return <Chip title={fromShipped}>Saros list</Chip>;
+  if (n && !shipped.length) return <Chip tone="warn" title={Object.values(r.missing).join("\n")}>{n} not fetched</Chip>;
+  if (shipped.length) return <Chip tone="ok" title={fromShipped}>Google + Saros list</Chip>;
   return <Chip tone="ok">From Google</Chip>;
 }
 
@@ -101,7 +140,9 @@ export function ModelModal({ r, onClose }: { r: Listed; onClose: () => void }) {
   return (
     <DrillModal
       title={r.model}
-      subtitle={`${where(r)} · ${r.offered ? "offered to agents" : "not offered"}${r.stage ? ` · ${r.stage}` : ""} · read ${new Date(r.read_at).toLocaleString()}`}
+      subtitle={`${where(r)} · ${r.offered ? "offered to agents" : "not offered"}${r.stage ? ` · ${r.stage}` : ""} · ${
+        r.read_at ? `read ${new Date(r.read_at).toLocaleString()}` : "not in Google's lists: priced from Saros's shipped list"
+      }`}
       onClose={onClose}
       size="lg"
     >
@@ -116,6 +157,7 @@ export function ModelModal({ r, onClose }: { r: Listed; onClose: () => void }) {
                 {r.note ? ` (${r.note})` : ""}.
               </p>
             )}
+            {r.google_reason && <p className="text-[12px] text-dim">Google&apos;s own list: {r.google_reason}</p>}
             <div className="overflow-hidden rounded-lg border border-line">
               <TableHead template="160px 90px 1fr" cols={[{ label: "Rate" }, { label: "Per million", align: "right" }, { label: "Where it came from" }]} />
               {rows.map((f) => {
@@ -125,7 +167,9 @@ export function ModelModal({ r, onClose }: { r: Listed; onClose: () => void }) {
                     <span className="text-[12.5px] text-fg">{LABEL[f]}</span>
                     <span className="text-right font-mono text-[12px] tabular-nums">{rate ? usd(rate.usd) : "—"}</span>
                     <span className="min-w-0 text-[11.5px] leading-[1.45] text-dim">
-                      {rate ? (
+                      {rate && rate.source === "shipped" ? (
+                        <span className={rate.basis === "estimate" ? "text-warn" : undefined}>{fromLine(rate)}</span>
+                      ) : rate ? (
                         <>
                           {rate.item} <span className="text-faint">· SKU {rate.sku} · effective {rate.effective}</span>
                         </>
@@ -190,7 +234,8 @@ export function ListPrices() {
         (!words || `${r.model} ${r.location} ${r.endpoint} ${r.name}`.toLowerCase().includes(words)),
     );
   }, [models, q, show]);
-  const priced = models.filter((r) => r.rates.price_in && r.rates.price_out).length;
+  const priced = models.filter((r) => r.rates.price_in && r.rates.price_out && r.rates.price_in.source !== "shipped").length;
+  const shippedOnly = models.filter((r) => r.rates.price_in?.source === "shipped").length;
   const last = answer?.read;
 
   return (
@@ -198,6 +243,7 @@ export function ListPrices() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-dim">
         <span>
           {models.length} models at this deployment&apos;s locations · {priced} with a price from Google
+          {shippedOnly > 0 && ` · ${shippedOnly} from Saros's shipped list${answer?.shipped_built ? ` (built ${answer.shipped_built})` : ""}`}
         </span>
         <span>
           Read <RelTime iso={answer?.last_good_read_at} fallback="never" />
