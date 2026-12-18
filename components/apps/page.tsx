@@ -50,7 +50,7 @@ function Body() {
   const router = useRouter();
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
-  const { rows, error, partial, notBuilt, held, heldError, reload } = useAppRows();
+  const { rows, error, partial, notBuilt, held, heldError, unread, reload } = useAppRows();
   const { can, loaded, failure } = useSession();
   const machine = useMachineOrigin();
   const nb = notBuiltLine(notBuilt);
@@ -80,10 +80,10 @@ function Body() {
   };
   const may = loaded && (can("configure") || can("iam"));
   const shown = rowsFor(rows ?? [], filter, q, held);
-  const note = filterNote(filter, rows, heldError);
+  const note = filterNote(filter, rows, heldError, unread);
   const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
-  const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, filterCount(f.value, rows, rows ? rowsFor(rows, f.value, "", held).length : 0, held)])), [rows, held]);
-  const totals = useMemo(() => (rows ? totalsOf(rows) : null), [rows]);
+  const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, filterCount(f.value, rows, rows ? rowsFor(rows, f.value, "", held).length : 0, held, unread)])), [rows, held, unread]);
+  const totals = useMemo(() => (rows ? totalsOf(rows, unread) : null), [rows, unread]);
   const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">

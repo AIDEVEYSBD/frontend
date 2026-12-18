@@ -10,6 +10,7 @@ import { getFleet, type PauseInfo } from "@/lib/api/l5";
 import type { Acceptance } from "@/lib/api/pending";
 import type { AttachedAgent } from "@/lib/attached";
 import { joinRows, type AppRow, type Half } from "./rows";
+import type { Unread } from "./list-figures";
 
 export interface AppRows {
   rows: AppRow[] | null;
@@ -23,6 +24,8 @@ export interface AppRows {
   held: Record<string, PauseInfo> | null;
   /** Why the fleet could not be read; "" when it was. */
   heldError: string;
+  /** Which policy registers were not read: their rows may be missing altogether, so a total over them is not known. */
+  unread: Unread;
   reload: () => void;
 }
 
@@ -34,7 +37,7 @@ const msg = (e: unknown) => (e as Error)?.message || String(e);
  */
 export function useAppRows(): AppRows {
   const [tick, setTick] = useState(0);
-  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null, held: null, heldError: "" });
+  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null, held: null, heldError: "", unread: { apps: false, attached: false } });
   useEffect(() => {
     let live = true;
     const settle = <T,>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
@@ -57,9 +60,10 @@ export function useAppRows(): AppRows {
       if (!t.ok) partial.push(`The agents' policies could not be read: ${msg(t.e)}`);
       // The access service's apps need the identity permission; without it the sign-in apps are not listed (not an error to show).
       const authz: Half<App> = z.ok && z.v.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
+      if (!f.ok) partial.push(`Which agents are paused could not be read: ${msg(f.e)}`);
       const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
       // Without the register the other parts are still listed: each row then says its registration was not read.
-      setGot({ rows: joinRows(reg, apps, attached, authz, acceptance), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null, held: f.ok ? f.v.paused : null, heldError: f.ok ? "" : msg(f.e) });
+      setGot({ rows: joinRows(reg, apps, attached, authz, acceptance), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null, held: f.ok ? f.v.paused : null, heldError: f.ok ? "" : msg(f.e), unread: { apps: !a.ok, attached: !t.ok } });
     });
     return () => {
       live = false;

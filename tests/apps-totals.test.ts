@@ -55,3 +55,12 @@ describe("the Apps and agents totals", () => {
     expect(t.spend).toMatchObject({ value: "not read", partial: true });
   });
 });
+
+describe("totals when a policy register was not read and its rows are missing altogether", () => {
+  it("are 'not read', never a known 0", () => {
+    const rows = joinRows({ rows: [] }, { rows: null }, { rows: null }, { rows: null }, null);
+    const t = totalsOf(rows, { apps: true, attached: true });
+    expect([t.blocked.value, t.fired.value, t.spend.value]).toEqual(["not read", "not read", "not read"]);
+    expect([t.blocked.partial, t.fired.partial, t.spend.partial]).toEqual([true, true, true]);
+  });
+});

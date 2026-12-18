@@ -47,3 +47,11 @@ describe("the Blocked and Paused filters", () => {
     expect(filterNote("blocked", unread, "")).toEqual({ text: "1 could not be checked: their policies were not read.", tone: "warn" });
   });
 });
+
+describe("Blocked when a policy register was not read and its rows are missing altogether", () => {
+  it("shows no count and says some may be missing", () => {
+    const none = joinRows({ rows: [] }, { rows: null }, { rows: null }, { rows: null }, null);
+    expect(filterCount("blocked", none, 0, {}, { apps: true, attached: false })).toBeNull();
+    expect(filterNote("blocked", none, "", { apps: false, attached: true })).toEqual({ text: "Some may be missing: the policies where a block is held were not read.", tone: "warn" });
+  });
+});
