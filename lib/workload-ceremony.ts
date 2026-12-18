@@ -6,6 +6,7 @@
 import { sentenceOf, type Read } from "./api/access-ui";
 import type { RegisterRow } from "./api/onboarding";
 import type { Retired } from "./api/workload-ceremony";
+import type { FleetAction, FleetResult, FleetState } from "./api/l5";
 
 /** A read as a section draws it: reading, failed (with the service's sentence), or its data. Never "none" for a failed read. */
 export type View<T> = { kind: "reading" } | { kind: "failed"; text: string } | { kind: "ok"; data: T };
@@ -17,6 +18,13 @@ export function viewOf<T>(read: Read<T> | null): View<T> {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** An ISO time as a record prints it: `2026-10-21 13:50 UTC`; "" for none. */
+export function whenText(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
+  return m ? `${m[1]} ${m[2]} UTC` : iso;
+}
 
 /* ═══════════════════ retirement ═══════════════════ */
 
@@ -59,4 +67,59 @@ export function retiredOutcome(r: Retired, name: (id: string) => string = (id) =
   if (failed.length)
     return { tone: "err", text: `Retired, but ${plural(failed.length, "run")} could not be stopped: ${failed.map(([id, why]) => `${id} (${why})`).join("; ")}.${stopped}${replaced}` };
   return { tone: "ok", text: `Retired.${stopped}${replaced}` };
+}
+
+/* ═══════════════════ an attached agent's hold (GET/POST /api/fleet) ═══════════════════ */
+
+/** An agent's hold as GET /api/fleet answers it: paused, draining, or none, and its runs in flight. */
+export interface Hold {
+  mode: "pause" | "drain" | null;
+  reason: string;
+  by: string;
+  at: string;
+  live: number;
+}
+
+export function holdOf(state: FleetState, id: string): Hold {
+  const p = state.paused[id];
+  return { mode: p ? p.mode : null, reason: p?.reason ?? "", by: p?.by ?? "", at: p?.at ?? "", live: state.live[id] ?? 0 };
+}
+
+/** One line: the hold and who set it, then the runs in flight. */
+export function holdLine(h: Hold): string {
+  const runs = h.live ? ` ${plural(h.live, "run")} in flight.` : " No run in flight.";
+  if (!h.mode) return `Not paused or draining.${runs}`;
+  const who = [h.by, whenText(h.at)].filter(Boolean).join(", ");
+  return `${h.mode === "pause" ? "Paused" : "Draining"}: ${h.reason || "no reason given"}${who ? ` (${who})` : ""}.${runs}`;
+}
+
+/** What may be asked of it now: a held agent is resumed (or its runs killed); a free one paused, drained or its runs killed. */
+export function holdActions(h: Hold): FleetAction[] {
+  return h.mode ? ["resume", "kill"] : ["pause", "drain", "kill"];
+}
+
+/** What each action does to one agent, in a line. */
+export const HOLD_WHAT: Record<FleetAction, string> = {
+  pause: "It starts no new run, and its runs in flight are stopped.",
+  drain: "It starts no new run; its runs in flight finish.",
+  resume: "Its runs start again.",
+  kill: "Its runs in flight are stopped. It is not held, so new runs still start.",
+};
+
+/** The longest reason the fleet door takes. */
+export const FLEET_REASON_MOST = 2000;
+
+export function fleetReasonProblem(reason: string): string {
+  const n = reason.trim().length;
+  if (n === 0) return "Say why: it is kept with the action.";
+  if (reason.length > FLEET_REASON_MOST) return `The reason is ${reason.length} characters; at most ${FLEET_REASON_MOST}.`;
+  return "";
+}
+
+/** What a fleet action that went through says. */
+export function fleetOutcome(r: FleetResult): string {
+  const verb = { pause: "Paused", resume: "Resumed", drain: "Draining", kill: "Runs stopped" }[r.action];
+  const killed = r.killed.length ? ` ${plural(r.killed.length, "run")} stopped.` : r.action === "kill" ? " No run was in flight." : "";
+  const already = r.already.length ? ` ${plural(r.already.length, "run")} already being stopped.` : "";
+  return r.action === "kill" ? `${killed.trim() || verb}${already}` : `${verb}.${killed}${already}`;
 }

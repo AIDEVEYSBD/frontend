@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerOf } from "@/lib/api/onboarding";
 import { retireBody, retiredOf, retireWorkload } from "@/lib/api/workload-ceremony";
-import { replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
+import { fleet, fleetStateOf, getFleet } from "@/lib/api/l5";
+import { HOLD_WHAT, fleetOutcome, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
 
 /** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
 const JSON_TYPE = { "content-type": "application/json" };
@@ -69,5 +70,37 @@ describe("retirement (item 1)", () => {
     expect(odd.kind).toBe("failed");
     expect(odd.kind === "failed" && odd.text).toContain("no retirement in the answer");
     expect(viewOf(null)).toEqual({ kind: "reading" });
+  });
+});
+
+describe("an attached agent's hold (item 2)", () => {
+  const STATE = fleetStateOf({ paused: { "att-1": { mode: "drain", reason: "vendor incident", by: "ops@x", at: "2026-12-18T04:10:00Z" } }, live: { "att-1": 2 }, lockdown: { on: false } });
+
+  it("reads the hold and runs in flight of the agent, and offers Resume or Kill while it is held", () => {
+    const h = holdOf(STATE, "att-1");
+    expect(h).toEqual({ mode: "drain", reason: "vendor incident", by: "ops@x", at: "2026-12-18T04:10:00Z", live: 2 });
+    expect(holdLine(h)).toBe("Draining: vendor incident (ops@x, 2026-12-18 04:10 UTC). 2 runs in flight.");
+    expect(holdActions(h)).toEqual(["resume", "kill"]);
+  });
+
+  it("says an agent with no hold is not held, and offers Pause, Drain and Kill", () => {
+    const h = holdOf(fleetStateOf({ paused: {}, live: {} }), "att-2");
+    expect(holdLine(h)).toBe("Not paused or draining. No run in flight.");
+    expect(holdActions(h)).toEqual(["pause", "drain", "kill"]);
+  });
+
+  it("sends the attached agent's id to the fleet door with the reason, and says what it did", async () => {
+    const seen = answer(200, { action: "pause", agents: ["att-2"], reason: "check", by: "ops@x", at: "2026-12-18T05:00:00Z", killed: ["run-9"], already: [], paused: {}, audit_id: 7 });
+    const r = await fleet("pause", ["att-2"], "check");
+    expect(seen[0]).toMatchObject({ url: "/api/fleet", method: "POST", body: { action: "pause", agents: ["att-2"], reason: "check" } });
+    expect(fleetOutcome(r)).toBe("Paused. 1 run stopped.");
+    expect(fleetOutcome({ ...r, action: "kill", killed: [] })).toBe("No run was in flight.");
+    expect(fleetReasonProblem(" ")).toBe("Say why: it is kept with the action.");
+    expect(HOLD_WHAT.drain).toBe("It starts no new run; its runs in flight finish.");
+  });
+
+  it("a failed hold read is an error, never 'not held'", async () => {
+    answer(403, { error: "you need the view permission" });
+    await expect(getFleet()).rejects.toThrow(/view permission/);
   });
 });
