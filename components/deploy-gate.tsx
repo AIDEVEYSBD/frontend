@@ -45,9 +45,7 @@ const ASKS: Record<string, string> = {
 
 /** Where a person goes to make a condition hold. */
 const MEND: Record<string, { href: (agent: string) => string; says: string }> = {
-  review: { href: (a) => `/lifecycle?agent=${encodeURIComponent(a)}#reviews`, says: "Its reviews" },
   use_case: { href: () => "/workloads#use-cases", says: "The use cases" },
-  autonomy: { href: (a) => `/lifecycle?agent=${encodeURIComponent(a)}#autonomy`, says: "Its tier, and what it lacks" },
   eval: { href: (a) => `/evals?agent=${encodeURIComponent(a)}`, says: "Its evaluations" },
 };
 

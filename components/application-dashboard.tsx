@@ -21,7 +21,7 @@ import {
   type Turn,
 } from "@/lib/api/l4";
 import { fmtMs } from "@/lib/run-fold";
-import { agentHref } from "@/lib/agent-link";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import { WindowPick, winMs, type Win } from "./window-pick";
 import { Button, Mono, Status, Tag, useGate } from "./ui";
 import { CAT, Donut, RankBar } from "./charts";
@@ -70,6 +70,7 @@ const controlLabel = (key: string) => {
  * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
  */
 export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void }) {
+  const agentLink = useAgentLinks()(id);
   const [now] = useState(() => Date.now());
   const [app, setApp] = useState<Application | null | undefined>(undefined);
   const [error, setError] = useState("");
@@ -233,7 +234,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           <span className="text-[14px] font-medium">{app.name} is a deployed agent</span>
           <span className="max-w-[56ch] text-[12.5px] leading-[1.55] text-dim">Its calls are on the Runs and Costs pages.</span>
           <span className="flex gap-2">
-            <Button variant="solid" tone="ink" size="sm" href={agentHref(app.id)}>Open the agent</Button>
+            {agentLink.href && <Button variant="solid" tone="ink" size="sm" href={agentLink.href}>Open the agent</Button>}
             {!inRecord && <Button variant="solid" tone="neutral" size="sm" href="/workloads">Back to Apps and agents</Button>}
           </span>
         </div>

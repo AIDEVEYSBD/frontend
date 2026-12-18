@@ -13,7 +13,7 @@ import { GroupHeader } from "./page-tabs";
 import { DrillLink, DrillModal, useDrill } from "./drill";
 import { EvidencePackPanel } from "./evidence";
 import { soon } from "@/lib/soon";
-import { agentHref } from "@/lib/agent-link";
+import { AgentRef } from "./agent-ref";
 import { AgentPick } from "./access/agent-pick";
 import { OBLIGATION_STATUSES, getFrameworkView, listFrameworks, type AgentObligation, type FrameworkAgent, type FrameworkInfo, type ObligationControl, type RegulatoryView } from "@/lib/api/assurance";
 import { CONFIGURATION_META, EMPTY_PACK_FORM, OBLIGATION_META, frameworkLine, isUnmapped, viewCounts } from "@/lib/assurance-words";
@@ -146,9 +146,9 @@ function AgentCard({ a }: { a: FrameworkAgent }) {
   return (
     <div className="overflow-hidden rounded-md border border-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/40 px-3 py-2">
-        <DrillLink href={agentHref(a.agent)} className="focusable rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
+        <AgentRef id={a.agent} className="focusable rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
           {a.agent}
-        </DrillLink>
+        </AgentRef>
         {a.deployed && <Tag>deployed version {a.deployed.version}</Tag>}
         <span className="grow" />
         <span className="text-[10.5px] text-faint">{OBLIGATION_STATUSES.filter((s) => a.summary[s]).map((s) => `${a.summary[s]} ${OBLIGATION_META[s].label.toLowerCase()}`).join(" · ") || "no obligations mapped"}</span>

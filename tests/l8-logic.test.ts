@@ -321,12 +321,9 @@ describe("the L8 attention levers, sparse", () => {
     expect(l5.attentionOf({ kind: "drift", agent: "a", action: { method: "POST", path: "/api/fleet", body: { action: "drain" } } }).action.kind).toBe("open");
   });
 
-  it("the lifecycle page for an override or a rollback: the agent decoded, the digest kept, the deployments for a rollback", () => {
-    expect(l5.lifecycleHref("/api/agents/a%20b/lifecycle?digest=d1", "")).toBe("/lifecycle?agent=a+b&digest=d1");
-    expect(l5.lifecycleHref("/api/agents/triage/deployments", "")).toBe("/lifecycle?agent=triage#deployments");
-    expect(l5.lifecycleHref("/api/elsewhere", "fallback")).toBe("/lifecycle?agent=fallback");
-    expect(l5.lifecycleHref("/api/elsewhere", "")).toBe("/lifecycle");
-    expect(l5.attentionOf({ kind: "rollback", agent: "x", action: { method: "GET", path: "/api/agents/x/deployments" } }).action).toMatchObject({ kind: "open", href: "/lifecycle?agent=x#deployments" });
+  it("an override or a rollback opens its own detail: no address on the retired lifecycle page (row 6, 2026-12-18)", () => {
+    expect(l5.attentionOf({ kind: "rollback", agent: "x", action: { method: "GET", path: "/api/agents/x/deployments" } }).action).toMatchObject({ kind: "open", href: undefined });
+    expect(l5.attentionOf({ kind: "override", agent: "x", action: { method: "GET", path: "/api/agents/x/lifecycle?digest=d1" } }).action.href).toBeUndefined();
   });
 
   it("each reader reads only its own kind", () => {

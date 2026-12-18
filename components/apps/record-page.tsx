@@ -8,6 +8,7 @@ import { KIND_WORDS, type Tab } from "./rows";
 import { RecordTabs } from "./record";
 import { useAppRows } from "./use-rows";
 import { withQuery } from "./page";
+import { landingOf } from "@/lib/agent-link";
 
 const TABS: Tab[] = ["overview", "policy", "access", "keys", "approvals"];
 
@@ -36,7 +37,7 @@ function Body({ id }: { id: string }) {
       <PageHeader title={row?.name ?? id}>{row ? [KIND_WORDS[row.kind], row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ") : undefined}</PageHeader>
       {error && <p className="m-0 text-[12.5px] text-err">The register could not be read: {error}</p>}
       {!rows && !error && <p className="m-0 text-[12.5px] text-faint">Reading its record…</p>}
-      {rows && !row && <p className="m-0 text-[12.5px] text-dim">Nothing onboarded has the id {id}.</p>}
+      {landingOf({ answered: Boolean(rows), error, found: Boolean(row) }) === "missing" && <p className="m-0 text-[12.5px] text-dim">Nothing onboarded has the id {id}.</p>}
       {row && (
         <section className="overflow-hidden rounded-lg border border-line bg-surface">
           <RecordTabs row={row} tab={tab} onTab={(t) => router.replace(withQuery(path, params?.toString() ?? "", { tab: t === "overview" ? null : t }), { scroll: false })} onChanged={reload} />

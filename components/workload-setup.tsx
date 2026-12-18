@@ -12,6 +12,7 @@ import { FirstRun } from "./workload-first-run";
 import { count } from "./finding-marks";
 import { api, type Schemas } from "@/lib/api/client";
 import { startRefusalOf } from "@/lib/start-refusal";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import type { Dataset, DatasetList } from "@/lib/api/pending";
 import {
   SETUP_STEPS,
@@ -163,6 +164,7 @@ export function WorkloadSetup({
 }) {
   const id = profile.id;
   const router = useRouter();
+  const agentLink = useAgentLinks();
   const form = formOf(profile, reading);
   const gates = gatesOf(profile, reading);
   const problems = inputProblems(form.inputs, values);
@@ -288,9 +290,11 @@ export function WorkloadSetup({
                 <span className="text-[12px] text-dim">Run by</span>
                 <AgentLink agent={reading.agent} />
                 <span className="grow" />
-                <Button size="sm" variant="solid" tone="neutral" href={`/agent?id=${encodeURIComponent(reading.agent)}`}>
-                  Open the agent&rsquo;s configuration
-                </Button>
+                {agentLink(reading.agent).href && (
+                  <Button size="sm" variant="solid" tone="neutral" href={agentLink(reading.agent).href ?? undefined}>
+                    Open the agent&rsquo;s record
+                  </Button>
+                )}
               </div>
             ) : reading.attached ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-line bg-canvas px-3 py-2.5">

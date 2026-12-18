@@ -118,18 +118,13 @@ describe("agent links point at the workload register (W3-security-ui-34)", () =>
         if (/\/agent\?id=|\/lifecycle\?|agentHref\(/.test(line)) hits.push(`${f}:${i + 1}`);
       });
     }
-    // The native-only links: an AgentRow's lifecycle stage and the native fallback of agentPageHref (control); a run's canary
-    // and deployments (run-flags); the per-agent controls page's "Kept in the agent's spec", whose picker lists the native
-    // registry (GET /api/agents, observability-controls). Each count is pinned below, so a new link fails here.
-    const allowed = [/^components\/control\.tsx:\d+$/, /^components\/run-flags\.tsx:\d+$/, /^components\/controls-in-force\.tsx:\d+$/];
-    const unexpected = hits.filter((h) => !allowed.some((re) => re.test(h)));
-    expect(unexpected).toEqual([]);
+    // Row 6 (2026-12-18): the native-only links (an AgentRow's lifecycle stage and the drill's Go to page on /control, a run's
+    // canary and deployments, the per-agent controls page's "Kept in the agent's spec") led to retired pages. They now go
+    // through the one resolver, lib/agent-link.ts, to the agent's record when the workload register holds it, so no
+    // security-ui file writes /agent?id= or /lifecycle? any more.
+    expect(hits).toEqual([]);
     const control = readFileSync(join(ROOT, "components", "control.tsx"), "utf8");
-    expect(control).toMatch(/agentPageHref\(drill\.id, data\.workloads, agentHref\)/);
-    expect(control.match(/agentHref\(/g)?.length).toBe(1); // the stage link on a native AgentRow; the fallback above passes agentHref uncalled
-    expect(hits.filter((h) => h.startsWith("components/run-flags.tsx")).length).toBe(2);
-    expect(hits.filter((h) => h.startsWith("components/controls-in-force.tsx")).length).toBe(3);
-    expect(hits.filter((h) => h.endsWith("/agents"))).toEqual([]);
+    expect(control).toMatch(/drillHref\(drill, data, \(id\) => agentLink\(id\)\.href \?\? undefined\)/);
   });
 });
 

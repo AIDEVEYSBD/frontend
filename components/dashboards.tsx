@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Button, Meter, RUN_STATE } from "./ui";
 import { DrillLink, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
-import { agentHref } from "@/lib/agent-link";
+import { AgentRef } from "./agent-ref";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import { SEVERITIES } from "@/lib/api/pending";
 import { FindingsDrillLink, findingsFilterLine, useWorkloadName } from "./finding-marks";
 import { Banner } from "./overlays";
@@ -104,7 +105,7 @@ function RefusalsDrill({ f, names }: { f: EstateFigures; names: Record<string, s
       <DrillSection title="By agent">
         <DrillTable
           columns={[
-            { label: "Agent", cell: (a) => <DrillLink href={agentHref(a.agent)} className={LINK}>{names[a.agent] ?? a.agent}</DrillLink> },
+            { label: "Agent", cell: (a) => <AgentRef id={a.agent} className={LINK}>{names[a.agent] ?? a.agent}</AgentRef> },
             { label: "Refused", cell: (a) => fmtCount(a.count), right: true },
           ]}
           rows={[...f.refusals.by_agent].sort((a, b) => b.count - a.count)}
@@ -286,7 +287,8 @@ function SecurityBoard({ win, setWin }: BoardProps) {
   const chip = chipOf(win);
   const now = figures.at || 0;
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
-  const refusers = useMemo(() => (f ? leaders(rankRefusals(f, names)) : { top: [], of: 0 }), [f, names]);
+  const agentLink = useAgentLinks();
+  const refusers = useMemo(() => (f ? leaders(rankRefusals(f, names, agentLink)) : { top: [], of: 0 }), [f, names, agentLink]);
   const controls = useMemo(() => (f ? leaders(rankControls(f)) : { top: [], of: 0 }), [f]);
   const total = f?.runs.total ?? 0;
   const state = (s: string) => f?.runs.by_state[s] ?? 0;
@@ -507,7 +509,8 @@ function CostBoard({ win, setWin }: BoardProps) {
   const { figures, f, reading, unread, off, stale } = useBoardFigures(win);
   const chip = chipOf(win);
   const now = figures.at || 0;
-  const agents = useMemo(() => (f ? leaders(spendByAgent(f)) : { top: [], of: 0 }), [f]);
+  const agentLink = useAgentLinks();
+  const agents = useMemo(() => (f ? leaders(spendByAgent(f, agentLink)) : { top: [], of: 0 }), [f, agentLink]);
   const models = useMemo(() => (f ? leaders(spendByModel(f)) : { top: [], of: 0 }), [f]);
   const spend = f?.spend ?? null;
   const total = f?.runs.total ?? 0;

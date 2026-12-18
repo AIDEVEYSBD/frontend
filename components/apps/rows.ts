@@ -145,7 +145,7 @@ export function tabsFor(r: Pick<AppRow, "kind" | "register" | "application" | "a
   return tabs;
 }
 
-export type Filter = "all" | Kind | "approval" | "acceptance";
+export type Filter = "all" | Kind | "approval" | "acceptance" | "blocked" | "paused";
 
 export const FILTER_WORDS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
@@ -156,7 +156,12 @@ export const FILTER_WORDS: { value: Filter; label: string }[] = [
   { value: "signin", label: "Sign-in apps" },
   { value: "approval", label: "Waiting for approval" },
   { value: "acceptance", label: "Waiting for acceptance" },
+  { value: "blocked", label: "Blocked" },
+  { value: "paused", label: "Paused" },
 ];
+
+/** Blocked, as its row's chip says: its application or attached agent is blocked (a removed application says Removed). */
+export const isBlocked = (r: AppRow): boolean => !r.application?.removed_at && Boolean(r.application?.blocked || r.attached?.blocked);
 
 /** Waiting for approval: the register's approval is not given yet. */
 export const waitingApproval = (r: AppRow): boolean => Boolean(r.register?.approval && r.register.approval.state !== "approved");
@@ -171,12 +176,15 @@ export function filterOf(tab: string | null | undefined): Filter {
   return (FILTER_WORDS.find((f) => f.value === t)?.value ?? plural[t] ?? "all") as Filter;
 }
 
-export function rowsFor(rows: readonly AppRow[], f: Filter, query = ""): AppRow[] {
+/** `held`: the agents paused or draining (GET /api/fleet), by id; null when not read, so Paused then lists none. */
+export function rowsFor(rows: readonly AppRow[], f: Filter, query = "", held: Readonly<Record<string, unknown>> | null = null): AppRow[] {
   const q = query.trim().toLowerCase();
   return rows.filter((r) => {
     if (f === "approval" && !waitingApproval(r)) return false;
     if (f === "acceptance" && !waitingAcceptance(r)) return false;
-    if (f !== "all" && f !== "approval" && f !== "acceptance" && r.kind !== f) return false;
+    if (f === "blocked" && !isBlocked(r)) return false;
+    if (f === "paused" && !held?.[r.id]) return false;
+    if (f !== "all" && f !== "approval" && f !== "acceptance" && f !== "blocked" && f !== "paused" && r.kind !== f) return false;
     if (!q) return true;
     return [r.name, r.id, r.owner, KIND_WORDS[r.kind]].some((x) => x.toLowerCase().includes(q));
   });
