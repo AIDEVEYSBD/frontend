@@ -13,6 +13,7 @@ import {
   deleteRow,
   importOf,
   importRows,
+  downloadWorkbookTemplate,
   sendWorkbook,
   workbookOf,
   type WorkbookResult,
@@ -31,6 +32,40 @@ import { Answered, Problem } from "../parts";
 import { sentText } from "../logic";
 import { canApply, changedKeys, fieldTables, formatCell, importCounts, isGrantScopes, referencesLine, rowLabel, startKind, type ColumnKind } from "./logic";
 import { ReasonField, useReason } from "./reason";
+import { saveDownload } from "../sso/sheet";
+import { Button as KitButton } from "../../kit/primitives";
+
+export const TEMPLATE_FILE = "Saros - access and SSO template.xlsx";
+
+/**
+ * "Download template": the blank access workbook, fetched through the console's client so a refusal is said in words (next to
+ * the button), never saved as the file.
+ */
+export function TemplateDownload({ disabled = false, variant = "secondary", h = 32, label = "Download template" }: {
+  disabled?: boolean;
+  variant?: "secondary" | "ghost";
+  h?: 28 | 32;
+  label?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const get = async () => {
+    setBusy(true);
+    setProblem("");
+    const r = await downloadWorkbookTemplate();
+    setBusy(false);
+    if (r.state === "ok") saveDownload(r.data, TEMPLATE_FILE);
+    else setProblem(`The template could not be downloaded: ${sentenceOf(r)}`);
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <KitButton variant={variant} h={h} disabled={disabled || busy} onClick={get} data-action="download-template">
+        {busy ? "Downloading…" : label}
+      </KitButton>
+      {problem && <span role="alert" className="text-[11.5px] text-err">{problem}</span>}
+    </span>
+  );
+}
 
 /** Cancel (secondary) and the dialog's action. */
 function Footer({ busy, onClose, children }: { busy: boolean; onClose: () => void; children: ReactNode }) {
@@ -289,6 +324,9 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
             />
           </label>
           {file ? <Mono className="text-[11.5px]">{file.name}</Mono> : <span className="text-[11.5px] text-faint">No file chosen.</span>}
+          <span className="ml-auto">
+            <TemplateDownload variant="ghost" h={28} label="Download the blank template" />
+          </span>
         </div>
         <ReasonField />
         {preview && (

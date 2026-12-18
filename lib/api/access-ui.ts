@@ -77,6 +77,7 @@ export const AUTHZ = {
   /* The access and SSO workbook (authz/workbook.py): a preview keeps nothing; an import waits for one second administrator. */
   workbookPreview: { method: "POST", path: "/api/authz/workbook/preview" },
   workbookImport: { method: "POST", path: "/api/authz/workbook" },
+  workbookTemplate: { method: "GET", path: "/api/authz/workbook/template" },
   fields: { method: "GET", path: "/api/authz/fields" },
   fieldCreate: { method: "POST", path: "/api/authz/fields" },
   fieldChange: { method: "PATCH", path: "/api/authz/fields/{id}" },
@@ -1145,6 +1146,13 @@ export function workbookOf(r: Read<unknown>): WorkbookResult | null {
 }
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** `GET /api/authz/workbook/template` (iam): the blank workbook to fill in, under the name the service gives it. */
+export function downloadWorkbookTemplate(): Promise<Read<Download>> {
+  const door = AUTHZ.workbookTemplate;
+  const url = doorUrl(door);
+  return sendFile(door, url, () => getBlob(url));
+}
 
 /** Preview the workbook (`dryRun`), or send it for a second administrator's approval. */
 export async function sendWorkbook(file: Blob, opts: { dryRun: boolean; reason?: string }): Promise<Read<WorkbookResult>> {

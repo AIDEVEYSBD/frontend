@@ -8,7 +8,7 @@ import { DrillModal } from "../drill";
 import { Part } from "../pick/wizard";
 import { Embedded, ViewSwitch, useView } from "../shell/views";
 import { SessionsView } from "../sessions";
-import { WorkbookDialog } from "./editor/dialogs";
+import { TemplateDownload, WorkbookDialog } from "./editor/dialogs";
 import { ReasonProvider } from "./editor/reason";
 import { useSession } from "@/lib/use-session";
 import { USERS_MOST, createUser, readApps, readGrants, readPendingReviews, readRoleSourceOf, readUsers, sentenceOf, type App, type Grant, type Reviews, type User } from "@/lib/api/access-ui";
@@ -144,6 +144,7 @@ function Body() {
               <ButtonLink href="/iam/data" variant="ghost" h={32}>
                 Edit all access data as a table
               </ButtonLink>
+              <TemplateDownload disabled={!may} />
               <Button variant="secondary" h={32} disabled={!may} onClick={() => setImporting(true)}>
                 Import from Excel
               </Button>
