@@ -47,6 +47,8 @@ export const AREAS: Area[] = [
       { id: "summary", label: "Overview", href: "/overview" },
       // The three fixed boards (security posture, cost, workload results): a mandatory-current row (CONTRACTS §2.17).
       { id: "dashboards", label: "Dashboards", href: "/dashboards" },
+      // The operational view (what runs now, what waits, spend, stops): read beside the overview, not under Runs and activity (12-18).
+      { id: "control", label: "Control", href: "/control" },
     ],
   },
   {
@@ -57,6 +59,9 @@ export const AREAS: Area[] = [
       // Everything onboarded, once each (chatbots, agents, workloads, sign-in apps): the applications register, the
       // attached agents and acceptance are parts of each one's record here. Onboard opens its wizard on this page.
       { id: "workloads", label: "Apps and agents", href: "/workloads" },
+      // The use cases on the register as cards (declared, or with their own console or runner): how far each has got, its
+      // own console. Not under /workloads, which is the list above and its records.
+      { id: "use-cases", label: "Workloads", href: "/use-cases" },
       // Using a chatbot, not managing it (starting a turn needs `run`; the page says so). A chatbot's record has Try it.
       { id: "chat", label: "Chat", href: "/chat" },
     ],
@@ -73,7 +78,6 @@ export const AREAS: Area[] = [
     icon: "list-checks",
     pages: [
       { id: "runs", label: "Runs", href: "/runs" },
-      { id: "control", label: "Control", href: "/control" },
       { id: "explore", label: "Activity", href: "/explore" },
       { id: "outcomes", label: "Results", href: "/outcomes" },
       { id: "findings", label: "Findings", href: "/findings" },

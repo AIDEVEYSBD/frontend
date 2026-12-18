@@ -37,6 +37,11 @@ export const PAGES: Record<string, PageInfo> = {
     shows: "Everything onboarded, once each: chatbots, chatbots with documents, agents, workloads and apps that sign people in through Saros, each with its record (activity, policy and prompts, sign-in and access, keys, approvals and acceptance), and the use cases under the list.",
     suggested: ["Which use cases are registered, and in what state?", "Which findings are open?", "How is a use case approved?"],
   },
+  "/use-cases": {
+    title: "Workloads",
+    shows: "The use cases on the workload register as cards: what each does, its owner, how far it has got (registered, approved, set up, live), its last run, its record, and a link to its own console when one is registered.",
+    suggested: ["Which use cases are registered, and in what state?", "How is a use case approved?", "Which findings are open?"],
+  },
   "/approvals": {
     title: "Approvals",
     shows: "Gates waiting for a person to approve or refuse, and those answered.",

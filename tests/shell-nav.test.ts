@@ -33,6 +33,30 @@ describe("the navigation map", () => {
     expect(label("/approvals")).toBe("Approvals › Approvals");
   });
 
+  it("places Control under Overview, beside Overview and Dashboards, at its unchanged address /control", async () => {
+    const { areaHref } = await import("@/components/shell/nav");
+    expect(label("/control")).toBe("Overview › Control");
+    const overview = AREAS.find((a) => a.id === "overview")!;
+    expect(overview.pages.map((p) => p.id)).toEqual(["summary", "dashboards", "control"]);
+    expect(overview.pages.find((p) => p.id === "control")!.href).toBe("/control");
+    // Runs and activity no longer lists it, and both areas still land on their first page.
+    const activity = AREAS.find((a) => a.id === "activity")!;
+    expect(activity.pages.map((p) => p.id)).toEqual(["runs", "explore", "outcomes", "findings", "deliverables", "health"]);
+    expect(areaHref(overview)).toBe("/overview");
+    expect(areaHref(activity)).toBe("/runs");
+  });
+
+  it("lists Workloads (/use-cases) under Apps and agents, after the list it does not live beneath", async () => {
+    const { areaHref } = await import("@/components/shell/nav");
+    expect(label("/use-cases")).toBe("Apps and agents › Workloads");
+    const apps = AREAS.find((a) => a.id === "workloads")!;
+    expect(apps.pages.map((p) => [p.id, p.href])).toEqual([["workloads", "/workloads"], ["use-cases", "/use-cases"], ["chat", "/chat"]]);
+    // /workloads and its records stay Apps and agents: the new page is not beneath them.
+    expect(label("/workloads")).toBe("Apps and agents › Apps and agents");
+    expect(label("/workloads/app-1")).toBe("Apps and agents › Apps and agents");
+    expect(areaHref(apps)).toBe("/workloads");
+  });
+
   it("does not take a path for its prefix", () => {
     expect(label("/evals")).toBe("outside › Quality");
     expect(label("/evalsx")).toBe("none");
