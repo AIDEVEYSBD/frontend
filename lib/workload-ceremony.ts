@@ -5,7 +5,7 @@
  */
 import { sentenceOf, type Read } from "./api/access-ui";
 import type { RegisterRow } from "./api/onboarding";
-import type { Retired } from "./api/workload-ceremony";
+import type { Attestation, Person, Retired, Standing } from "./api/workload-ceremony";
 import type { FleetAction, FleetResult, FleetState } from "./api/l5";
 
 /** A read as a section draws it: reading, failed (with the service's sentence), or its data. Never "none" for a failed read. */
@@ -122,4 +122,33 @@ export function fleetOutcome(r: FleetResult): string {
   const killed = r.killed.length ? ` ${plural(r.killed.length, "run")} stopped.` : r.action === "kill" ? " No run was in flight." : "";
   const already = r.already.length ? ` ${plural(r.already.length, "run")} already being stopped.` : "";
   return r.action === "kill" ? `${killed.trim() || verb}${already}` : `${verb}.${killed}${already}`;
+}
+
+/* ═══════════════════ attestations ═══════════════════ */
+
+/** A person as a record names them: the name, else the address, else the sign-in subject. */
+export const personText = (p: Person | null): string => (p ? p.name || p.email || p.sub : "");
+
+/** When the next attestation is due, or why none is; overdue is an error. */
+export function standingLine(s: Standing): { tone: "err" | "dim"; text: string } {
+  const every = s.periodDays ? ` Owners attest every ${plural(s.periodDays, "day")}.` : "";
+  if (!s.dueAt) return { tone: "dim", text: s.says ? `${s.says.charAt(0).toUpperCase()}${s.says.slice(1)}.` : "Nothing is due." };
+  if (s.overdue) return { tone: "err", text: `Overdue: it was due ${whenText(s.dueAt)}.${every}` };
+  return { tone: "dim", text: `Next due ${whenText(s.dueAt)}.${every}` };
+}
+
+/** One attestation's line under its statement: the version, who and in which role, when. */
+export function attestationLine(a: Attestation): string {
+  const role = a.asRole === "administrator" ? "as platform admin" : a.asRole === "owner" ? "as owner" : a.asRole ? `as ${a.asRole}` : "";
+  return [a.version !== null ? `Version ${a.version}` : "", [personText(a.by), role].filter(Boolean).join(" "), whenText(a.at)].filter(Boolean).join(" · ");
+}
+
+/** The longest statement the attest door takes (ceremony.STATEMENT_MAX). */
+export const STATEMENT_MOST = 4000;
+
+export function statementProblem(statement: string): string {
+  const n = statement.trim().length;
+  if (n === 0) return "Say what you attest to.";
+  if (n > STATEMENT_MOST) return `The statement is ${n} characters; at most ${STATEMENT_MOST}.`;
+  return "";
 }

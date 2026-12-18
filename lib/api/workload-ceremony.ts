@@ -4,7 +4,7 @@
  * and the approved versions with their policies. Every read and write goes through access-ui's `readDoor` / `sendDoor`, so a
  * refusal reads in the service's words and a door not served reads as not available, never as empty.
  */
-import { sendDoor, type Read } from "./access-ui";
+import { readDoor, sendDoor, type Read } from "./access-ui";
 
 type Obj = Record<string, unknown>;
 
@@ -12,6 +12,13 @@ const obj = (x: unknown): Obj => (x && typeof x === "object" && !Array.isArray(x
 /** A string, or null when absent or empty. */
 const str = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
 const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
+const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+/** The list under `key`; an answer without it is a shape the console cannot read, never an empty list. */
+function rows(body: unknown, key: string): unknown[] {
+  const v = obj(body)[key];
+  if (Array.isArray(v)) return v;
+  throw new Error(`no "${key}" list in the answer`);
+}
 
 const base = (id: string) => `/api/workloads/register/${encodeURIComponent(id)}`;
 
@@ -62,3 +69,71 @@ export function retireBody(reason: string, replacement: string): { reason: strin
  */
 export const retireWorkload = (id: string, reason: string, replacement: string): Promise<Read<Retired>> =>
   sendDoor("POST", "/api/workloads/register/{id}/retire", `${base(id)}/retire`, retireBody(reason, replacement), retiredOf);
+
+/* ═══════════════════ attestations (GET/POST /api/workloads/register/{id}/attestations) ═══════════════════ */
+
+/** Who did something, as the register records a person. */
+export interface Person {
+  sub: string;
+  email: string;
+  name: string;
+}
+
+export function personOf(v: unknown): Person | null {
+  if (typeof v === "string") return v ? { sub: "", email: v, name: "" } : null;
+  if (!v || typeof v !== "object") return null;
+  const o = obj(v);
+  const p = { sub: str(o.sub) ?? "", email: str(o.email) ?? "", name: str(o.name) ?? "" };
+  return p.sub || p.email || p.name ? p : null;
+}
+
+/** One owner attestation: the approved version it was made at, what was attested, by whom and in which role. */
+export interface Attestation {
+  id: string;
+  digest: string;
+  version: number | null;
+  statement: string;
+  /** `owner` or `administrator`. */
+  asRole: string;
+  by: Person | null;
+  previousId: string | null;
+  at: string | null;
+}
+
+/** When the next attestation is due: null before the first approval or once retired (`says` then says why). */
+export interface Standing {
+  periodDays: number | null;
+  dueAt: string | null;
+  overdue: boolean;
+  says: string;
+}
+
+export interface AttestationRecord {
+  attestations: Attestation[];
+  standing: Standing;
+}
+
+export function attestationOf(v: unknown): Attestation {
+  const o = obj(v);
+  const id = str(o.id);
+  if (!id) throw new Error("an attestation without id");
+  return { id, digest: str(o.digest) ?? "", version: num(o.version), statement: str(o.statement) ?? "", asRole: str(o.as_role) ?? "", by: personOf(o.by), previousId: str(o.previous_id), at: str(o.at) };
+}
+
+export function standingOf(v: unknown): Standing {
+  if (!v || typeof v !== "object") throw new Error("no attestation standing in the answer");
+  const o = obj(v);
+  return { periodDays: num(o.period_days), dueAt: str(o.due_at), overdue: o.overdue === true, says: str(o.says) ?? "" };
+}
+
+export function attestationRecordOf(b: unknown): AttestationRecord {
+  return { attestations: rows(b, "attestations").map(attestationOf), standing: standingOf(obj(b).attestation) };
+}
+
+/** `GET /api/workloads/register/{id}/attestations`: every attestation, newest first, and when the next is due. */
+export const readAttestations = (id: string): Promise<Read<AttestationRecord>> =>
+  readDoor("/api/workloads/register/{id}/attestations", `${base(id)}/attestations`, attestationRecordOf);
+
+/** `POST /api/workloads/register/{id}/attestations` `{statement}`: only the accountable owner or a platform admin (403 `attestation_owner`). */
+export const attestWorkload = (id: string, statement: string): Promise<Read<Attestation>> =>
+  sendDoor("POST", "/api/workloads/register/{id}/attestations", `${base(id)}/attestations`, { statement: statement.trim() }, attestationOf);

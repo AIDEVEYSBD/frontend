@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerOf } from "@/lib/api/onboarding";
-import { retireBody, retiredOf, retireWorkload } from "@/lib/api/workload-ceremony";
+import { attestWorkload, readAttestations, retireBody, retiredOf, retireWorkload, standingOf } from "@/lib/api/workload-ceremony";
 import { fleet, fleetStateOf, getFleet } from "@/lib/api/l5";
-import { HOLD_WHAT, fleetOutcome, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
+import { HOLD_WHAT, attestationLine, fleetOutcome, standingLine, statementProblem, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
 
 /** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
 const JSON_TYPE = { "content-type": "application/json" };
@@ -102,5 +102,50 @@ describe("an attached agent's hold (item 2)", () => {
   it("a failed hold read is an error, never 'not held'", async () => {
     answer(403, { error: "you need the view permission" });
     await expect(getFleet()).rejects.toThrow(/view permission/);
+  });
+});
+
+describe("owner attestations (item 3)", () => {
+  const ANSWER = {
+    attestations: [
+      { id: "wat2", digest: "sha256:b", version: 2, statement: "Still triages only AppSec findings.", as_role: "owner", by: { sub: "sso:o", email: "owner@x", name: "Owner" }, previous_id: "wat1", at: "2026-12-10T09:00:00Z" },
+      { id: "wat1", digest: "sha256:a", version: 1, statement: "Checked.", as_role: "administrator", by: { sub: "sso:a", email: "admin@x", name: "" }, previous_id: null, at: "2026-09-10T09:00:00Z" },
+    ],
+    attestation: { period_days: 90, due_at: "2027-03-10T09:00:00Z", overdue: false },
+  };
+
+  it("reads the history and when the next is due", async () => {
+    const seen = answer(200, ANSWER);
+    const view = viewOf(await readAttestations("w-old"));
+    expect(seen[0]).toMatchObject({ url: "/api/workloads/register/w-old/attestations", method: "GET" });
+    expect(view.kind).toBe("ok");
+    if (view.kind !== "ok") return;
+    expect(view.data.attestations.map(attestationLine)).toEqual(["Version 2 · Owner as owner · 2026-12-10 09:00 UTC", "Version 1 · admin@x as platform admin · 2026-09-10 09:00 UTC"]);
+    expect(standingLine(view.data.standing)).toEqual({ tone: "dim", text: "Next due 2027-03-10 09:00 UTC. Owners attest every 90 days." });
+  });
+
+  it("says overdue as an error, and why nothing is due when nothing is", () => {
+    expect(standingLine(standingOf({ period_days: 90, due_at: "2026-12-01T00:00:00Z", overdue: true }))).toEqual({ tone: "err", text: "Overdue: it was due 2026-12-01 00:00 UTC. Owners attest every 90 days." });
+    expect(standingLine(standingOf({ period_days: 90, due_at: null, overdue: false, says: "nothing is due: no version has been approved yet" })).text).toBe("Nothing is due: no version has been approved yet.");
+  });
+
+  it("an empty history is read as none only from a successful read", async () => {
+    answer(200, { attestations: [], attestation: { period_days: 90, due_at: null, overdue: false } });
+    const empty = viewOf(await readAttestations("w-new"));
+    expect(empty.kind === "ok" && empty.data.attestations).toEqual([]);
+    answer(200, { attestation: { period_days: 90 } });
+    expect(viewOf(await readAttestations("w-new")).kind).toBe("failed");
+    answer(500, { error: "database unreachable" });
+    expect(viewOf(await readAttestations("w-new"))).toEqual({ kind: "failed", text: "database unreachable" });
+  });
+
+  it("sends the statement, and shows the owner refusal in the service's words", async () => {
+    const seen = answer(201, ANSWER.attestations[0]);
+    const ok = await attestWorkload("w-old", "  Still triages only AppSec findings. ");
+    expect(seen[0]).toEqual({ url: "/api/workloads/register/w-old/attestations", method: "POST", body: { statement: "Still triages only AppSec findings." } });
+    expect(ok.state === "ok" && ok.data.version).toBe(2);
+    answer(403, { error: "only the workload's accountable owner, owner@x, or a platform admin attests it", control: "attestation_owner" });
+    expect(viewOf(await attestWorkload("w-old", "x"))).toEqual({ kind: "failed", text: "only the workload's accountable owner, owner@x, or a platform admin attests it" });
+    expect(statementProblem("   ")).toBe("Say what you attest to.");
   });
 });
