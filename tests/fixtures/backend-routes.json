@@ -966,6 +966,13 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/role-source",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/scope-types",
    "methods": [
     "GET",
@@ -1055,6 +1062,13 @@
    "methods": [
     "GET",
     "PATCH"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/users/{user_id}/role-source",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },

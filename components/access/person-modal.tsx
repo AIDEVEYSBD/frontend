@@ -2,29 +2,33 @@
 
 import { useEffect, useState } from "react";
 import { DrillModal, ConfirmModal } from "../drill";
-import { Button, ButtonLink, Chip, TextField } from "../kit/primitives";
+import { Button, ButtonLink, Chip, SelectBox, TextField } from "../kit/primitives";
 import { KebabMenu } from "../kit/Menu";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
-import { changeGrant, changeUser, readUserById, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type Read, type User } from "@/lib/api/access-ui";
+import { changeGrant, changeUser, readUserById, readUserRoleSource, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type PersonRoleSource, type Read, type RoleSource, type User } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
-import { setUserAccess, signOutUser } from "@/lib/api/l2";
+import { readUsers as readSignInRegister, revokeKey, setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import type { Session, SessionList } from "@/lib/api/pending";
-import { APPROVALS_HREF, day, endOfDay, isEnvSeedGrant, seedLine } from "./logic";
-import { type AccessRow, accessText, appliesTo, breakGlassLine, directoryAttributes, lastSeenText, sentLine } from "./people-logic";
+import { APPROVALS_HREF, IAM_SEED, day, endOfDay, isEnvSeedGrant, seedLine, seedShort } from "./logic";
+import { type AccessRow, type Named, type PersonKey, SAROS_APP, accessText, activityLine, activityOf, appliesTo, breakGlassLine, directoryAttributes, eventKind, eventText, keysAfterSignOut, lastSeenText, roleName, sentLine, signOutLine, withRevoked } from "./people-logic";
+import { ago } from "../identity-shared";
 import { WhereAccess, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
+import { useRead } from "./parts";
+import { personIam } from "./role-source";
+import { GoogleCloudLink } from "./role-source-parts";
 
 /**
  * One person (or directory group): who they are, their team, the access they hold and what waits for approval, their
  * live sessions, and every change to them as a button: Give access, Change and Remove on each piece of access, Sign out
  * everywhere and Let back in, the team picker.
  */
-export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; /** Directory groups' names, where a group holds access (its id otherwise is never shown). */ groupNames?: Record<string, string>; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
+export function PersonModal({ row, apps, teams, groupNames = {}, roleSource = null, onClose, onGive, onChanged }: { row: AccessRow; apps: App[] | null; teams: string[]; /** Directory groups' names, where a group holds access (its id otherwise is never shown). */ groupNames?: Record<string, string>; /** Where roles come from on this deployment (GET /api/authz/role-source); null while unread or when it failed (the page says so). */ roleSource?: RoleSource | null; onClose: () => void; onGive: () => void; onChanged: (text: string) => void }) {
   const { session, can } = useSession();
   const may = can("iam");
   const [act, setAct] = useState<{ kind: "ends" | "where" | "review" | "remove"; grant: Grant } | { kind: "team" } | { kind: "out" } | { kind: "link" } | null>(null);
@@ -50,6 +54,13 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
     onChanged(text);
   };
   const u = row.user;
+  // Under ROLE_SOURCE=iam, this one person's roles in Google Cloud IAM and the binding behind each (never read for a list).
+  const iamOn = roleSource?.mode === "iam" && row.kind === "user";
+  const theirIam = useRead<PersonRoleSource | null>(() => (iamOn ? readUserRoleSource(row.id) : Promise.resolve({ state: "ok" as const, data: null })), [iamOn, row.id]);
+  const iamRead = theirIam.read;
+  const iamOf = iamRead?.state === "ok" && iamRead.data?.iam ? iamRead.data.iam : null;
+  const iamView = iamOf ? personIam(row.grants, iamOf, (r) => roleName(SAROS_APP, r, apps)) : null;
+  const changeUrl = iamOf?.changeUrl ?? roleSource?.iam?.changeUrl ?? null;
   /** A change to the person's own record (review flag, account state), asked in a small dialog with the optional ticket. */
   const [userChange, setUserChange] = useState<{ title: string; line: string; body: Parameters<typeof changeUser>[1]; did: string } | null>(null);
   const more = [
@@ -117,6 +128,12 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
                   {g.reviewDueAt ? ` · review by ${day(g.reviewDueAt)}` : ""}
                 </span>
                 {breakGlassLine(g) && <span className="text-[12px] text-warn">{breakGlassLine(g)}</span>}
+                {iamView?.byGrant[g.id] && <span className={`text-[12px] ${iamView.byGrant[g.id].tone === "warn" ? "text-warn" : "text-dim"}`}>{iamView.byGrant[g.id].text}</span>}
+                {iamOn && g.ticket === IAM_SEED && changeUrl && (
+                  <span>
+                    <GoogleCloudLink href={changeUrl}>Change it in Google Cloud IAM</GoogleCloudLink>
+                  </span>
+                )}
               </span>
               {breakGlassLine(g) && <Chip tone="warn" title={breakGlassLine(g)}>Break-glass</Chip>}
               {g.state === "pending" && <Chip tone="warn">Waiting for approval</Chip>}
@@ -125,7 +142,7 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
                   Open in Approvals
                 </ButtonLink>
               )}
-              {isEnvSeedGrant(g.ticket) && <Chip title={seedLine(g.ticket)}>set by the deployment</Chip>}
+              {isEnvSeedGrant(g.ticket) && <Chip title={seedLine(g.ticket)}>{seedShort(g.ticket)}</Chip>}
               {may && g.state !== "pending" && !isEnvSeedGrant(g.ticket) && (
                 <KebabMenu
                   label={`Actions for ${accessText(g, apps)}`}
@@ -140,8 +157,24 @@ export function PersonModal({ row, apps, teams, groupNames = {}, onClose, onGive
               )}
             </div>
           ))}
+          {iamView?.coming.map((line) => (
+            <p key={line} className="m-0 text-[12.5px] text-dim" data-iam-coming="">
+              {line}
+            </p>
+          ))}
+          {iamView?.note && (
+            <p role={iamView.note.tone === "err" ? "alert" : undefined} className={`m-0 text-[12.5px] ${iamView.note.tone === "err" ? "text-err" : "text-faint"}`}>
+              {iamView.note.text}
+            </p>
+          )}
+          {iamOn && iamRead && iamRead.state !== "ok" && (
+            <p role="alert" className="m-0 text-[12.5px] text-err">
+              Where their roles come from could not be read: {sentenceOf(iamRead)}
+            </p>
+          )}
         </section>
         {sub && <Sessions sub={sub} />}
+        {row.kind === "user" && <ActivitySection person={{ subs: [sub, u?.subject, u?.googleSub, u?.entraOid].filter((x): x is string => Boolean(x)), email: row.email, userId: row.id, grantIds: row.grants.map((g) => g.id) }} />}
       </div>
       {act?.kind === "ends" && <EndsDialog grant={act.grant} apps={apps} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "where" && <WhereDialog grant={act.grant} apps={apps} onClose={() => setAct(null)} onDone={done} />}
@@ -223,6 +256,50 @@ function Sessions({ sub }: { sub: string }) {
           <span>since {day(s.started_at)}</span>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** At most this many of the events that name them are listed. */
+const ACTIVITY_SHOWN = 25;
+
+/**
+ * The person's activity: the newest audit events (GET /api/iam/users `events`) that name them, as something they did or
+ * something done to them. Its own read, so a failure shows here, never as "none".
+ */
+function ActivitySection({ person }: { person: Named }) {
+  const [read, setRead] = useState<{ answer: unknown } | { error: string } | null>(null);
+  const [now] = useState(() => Date.now());
+  useEffect(() => {
+    let live = true;
+    readSignInRegister().then(
+      (answer) => live && setRead({ answer }),
+      (e: Error) => live && setRead({ error: e.message || "the request failed" }),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const a = activityOf(read, person);
+  return (
+    <section className="flex flex-col gap-2" data-activity="">
+      <h3 className="m-0 text-[13px] font-semibold">Activity</h3>
+      {a.state === "reading" && <p className="m-0 text-[12.5px] text-faint">Reading the audit trail…</p>}
+      {a.state === "error" && <p role="alert" className="m-0 text-[12.5px] text-err">{a.text}</p>}
+      {a.state === "ok" && <p className="m-0 text-[12px] text-dim">{activityLine(a)}{a.mine.length > ACTIVITY_SHOWN ? ` The newest ${ACTIVITY_SHOWN} are listed.` : ""}</p>}
+      {a.state === "ok" &&
+        a.mine.slice(0, ACTIVITY_SHOWN).map((e) => {
+          const k = eventKind(e.kind);
+          return (
+            <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+              <Chip tone={k.tone}>{k.word}</Chip>
+              <span className="min-w-0 grow truncate text-fg">{eventText(e)}</span>
+              <span className="shrink-0 text-[11.5px] text-faint" title={e.at}>
+                {ago(e.at, now)}
+              </span>
+            </div>
+          );
+        })}
     </section>
   );
 }
@@ -479,27 +556,102 @@ function TeamDialog({ sub, who, current, teams, onClose, onDone }: { sub: string
   );
 }
 
-/** Signing out everywhere holds the person out until let back in: reversible, so its confirm is not a danger one. */
+/**
+ * Signing out everywhere holds the person out until let back in: reversible, so its confirm is not a danger one. Their API
+ * keys keep working unless "Also revoke their API keys" is ticked (`?revoke_keys=true`). After it is done the dialog stays
+ * open on what the answer said: the keys it revoked and the keys that still work, each with Revoke.
+ */
 function SignOutDialog({ sub, who, onClose, onDone }: { sub: string; who: string; onClose: () => void; onDone: (t: string) => void }) {
+  const [revoke, setRevoke] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [result, setResult] = useState<{ keys: ReturnType<typeof keysAfterSignOut> } | null>(null);
+  /** Keys revoked here, one by one, after the sign-out: the line the page gets on close counts them. */
+  const [gone, setGone] = useState<string[]>([]);
   const go = async () => {
     setBusy(true);
+    setProblem("");
     try {
-      await signOutUser(sub);
-      onDone(`${who} is signed out everywhere and held out until let back in.`);
+      const keys = keysAfterSignOut(await signOutUser(sub, revoke));
+      setResult({ keys });
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+  if (result) {
+    // The line as it stands now: keys revoked here, one by one, count as revoked (shown here and sent to the page on close).
+    const line = signOutLine(who, revoke, withRevoked(result.keys, gone));
+    const close = () => onDone(line);
+    return (
+      <DrillModal
+        title={`${who} is signed out everywhere`}
+        size="md"
+        onClose={close}
+        foot={
+          <Button variant="primary" h={32} onClick={close}>
+            Close
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-3 px-[22px] py-4" data-signed-out="">
+          <p className="m-0 text-[12.5px] text-fg">{line}</p>
+          {result.keys.stillWork === null && <p role="alert" className="m-0 text-[12.5px] text-err">The answer did not list their API keys that still work.</p>}
+          {result.keys.stillWork && result.keys.stillWork.length > 0 && (
+            <section className="flex flex-col gap-1.5" data-keys-still-work="">
+              <h3 className="m-0 text-[13px] font-semibold">Still working</h3>
+              <p className="m-0 text-[12px] text-dim">A key acts with its own authority, so signing out does not stop it.</p>
+              {result.keys.stillWork.map((k) => (
+                <KeyRow key={k.id} k={k} onRevoked={() => setGone((g) => [...g, k.id])} />
+              ))}
+            </section>
+          )}
+        </div>
+      </DrillModal>
+    );
+  }
   return (
-    <DrillModal title={`Sign ${who} out everywhere?`} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label="Sign out everywhere" onClose={onClose} />}>
-      <div className="flex flex-col gap-2 px-[22px] py-4">
+    <DrillModal title={`Sign ${who} out everywhere?`} size="md" onClose={() => !busy && onClose()} foot={<Foot busy={busy} go={() => void go()} label={revoke ? "Sign out and revoke keys" : "Sign out everywhere"} onClose={onClose} />}>
+      <div className="flex flex-col gap-3 px-[22px] py-4">
         <p className="m-0 text-[12.5px] text-dim">Every session ends now, and every request they make is refused until you let them back in. Their access stays.</p>
+        <div className="flex items-center gap-2 text-[12.5px] text-fg">
+          <SelectBox checked={revoke} onToggle={() => setRevoke((r) => !r)} label="Also revoke their API keys" />
+          <span aria-hidden="true">Also revoke their API keys</span>
+        </div>
+        <p className="m-0 text-[12px] text-faint">{revoke ? "Their API keys are revoked in the same act; a revoked key cannot be restored." : "Their API keys keep working; the next step lists them."}</p>
         {problem && <p role="alert" className="m-0 text-[12.5px] text-err">{problem}</p>}
       </div>
     </DrillModal>
+  );
+}
+
+/** One of their keys that still works, with Revoke and what revoking answered. */
+function KeyRow({ k, onRevoked }: { k: PersonKey; onRevoked: () => void }) {
+  const [state, setState] = useState<{ busy: boolean; done: boolean; problem: string }>({ busy: false, done: false, problem: "" });
+  const revoke = async () => {
+    setState({ busy: true, done: false, problem: "" });
+    try {
+      await revokeKey(k.id);
+      setState({ busy: false, done: true, problem: "" });
+      onRevoked();
+    } catch (e) {
+      setState({ busy: false, done: false, problem: (e as Error).message });
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-2" data-key={k.id}>
+      <span className="font-mono text-[11.5px] text-faint">{k.prefix ? `${k.prefix}…` : k.id}</span>
+      <span className="min-w-0 grow truncate text-[12.5px] text-fg">{k.name}</span>
+      <span className="text-[12px] text-dim">{k.agent ? `acts only as ${k.agent}` : "not bound to an agent"}</span>
+      {state.done ? (
+        <Chip>Revoked</Chip>
+      ) : (
+        <Button variant="danger" h={28} disabled={state.busy} onClick={() => void revoke()}>
+          {state.busy ? "Revoking…" : "Revoke"}
+        </Button>
+      )}
+      {state.problem && <p role="alert" className="m-0 basis-full text-[12px] text-err">Not revoked: {state.problem}</p>}
+    </div>
   );
 }

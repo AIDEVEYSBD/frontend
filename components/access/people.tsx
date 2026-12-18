@@ -11,12 +11,15 @@ import { SessionsView } from "../sessions";
 import { WorkbookDialog } from "./editor/dialogs";
 import { ReasonProvider } from "./editor/reason";
 import { useSession } from "@/lib/use-session";
-import { USERS_MOST, createUser, readApps, readGrants, readPendingReviews, readUsers, sentenceOf, type App, type Grant, type Reviews, type User } from "@/lib/api/access-ui";
+import { USERS_MOST, createUser, readApps, readGrants, readPendingReviews, readRoleSourceOf, readUsers, sentenceOf, type App, type Grant, type Reviews, type User } from "@/lib/api/access-ui";
 import { readUsers as readSignIns } from "@/lib/api/l2";
 import { day } from "./logic";
 import { FIRST_SIGN_IN_LINE, ROW_FILTERS, accessRows, accessText, addPeopleOffered, appliesTo, filterRows, teamsOf, type AccessRow, type RowFilter, type SignedIn } from "./people-logic";
 import { GiveAccessWizard } from "./give-access";
 import { PersonModal } from "./person-modal";
+import { useRead } from "./parts";
+import { seedSource } from "./role-source";
+import { RoleSourceBlock } from "./role-source-parts";
 
 /**
  * Users and access: everyone who can sign in or holds access (people and directory groups), what each holds, where it
@@ -92,6 +95,8 @@ function Body() {
   const may = can("iam");
   const [tick, setTick] = useState(0);
   const { data, error } = useData(tick);
+  // Where roles come from: under ROLE_SOURCE=iam the IAM block over the list, and the mode the person modal reads by.
+  const roleSource = useRead(() => readRoleSourceOf());
   const [now] = useState(() => Date.now());
   const [filter, setFilter] = useState<RowFilter>(() => {
     const f = params?.get("filter");
@@ -183,6 +188,7 @@ function Body() {
             <SearchField value={q} onChange={setQ} placeholder="Name, address, team or role" label="Search people" style={{ width: 280, maxWidth: "100%" }} />
           </div>
           {!entra && loaded && <p className="m-0 text-[12px] text-faint">{FIRST_SIGN_IN_LINE}</p>}
+          <RoleSourceBlock read={roleSource.read} />
           {data && data.users.length >= USERS_MOST && <p className="m-0 text-[12px] text-warn">Showing the {USERS_MOST} people seen most recently; search finds only among them.</p>}
           <Card>
             <TableHead template={T} cols={[{ label: "Who" }, { label: "Access" }, { label: "Applies to" }, { label: "Ends" }, { label: "Status" }]} />
@@ -215,6 +221,7 @@ function Body() {
         <PersonModal
           row={open}
           apps={data.apps}
+          roleSource={roleSource.read?.state === "ok" ? roleSource.read.data : null}
           teams={teams}
           groupNames={Object.fromEntries(rows.filter((r) => r.kind === "group").map((r) => [r.id, r.name]))}
           onClose={() => setOpenKey(null)}
@@ -259,7 +266,8 @@ function Body() {
 
 function accessCell(r: AccessRow, apps: App[] | null): string {
   if (!r.grants.length) return "";
-  const names = [...new Set(r.grants.map((g) => accessText(g, apps)))];
+  // A grant IAP_ROLE_MAP or Google Cloud IAM made says so, from its granted_via alone (its binding is read in the person's modal).
+  const names = [...new Set(r.grants.map((g) => (seedSource(g.ticket) ? `${accessText(g, apps)} (${seedSource(g.ticket)})` : accessText(g, apps))))];
   return names.length > 2 ? `${names.slice(0, 2).join("; ")} and ${names.length - 2} more` : names.join("; ");
 }
 

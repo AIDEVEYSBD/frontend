@@ -10,11 +10,13 @@ import { PickOne, PickSome } from "../pick/pick";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
 import { NEW_KEY, type PickOption } from "../pick/logic";
 import { useSession } from "@/lib/use-session";
-import { changeRole, changeScope, createAction, createRole, createScope, createScopeType, readApps, readScopeTree, sentenceOf, type App, type Read, type Role, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
+import { changeRole, changeScope, createAction, createRole, createScope, createScopeType, readApps, readRoleSourceOf, readScopeTree, sentenceOf, type App, type Read, type Role, type RoleSource, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
 import { Answered, Notice, useRead } from "./parts";
 import { flatten, scopeForest, scopePath } from "./logic";
 import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
 import { useApprovers } from "./use-approvers";
+import { iamRoleOf } from "./role-source";
+import { RoleSourceProblem } from "./role-source-parts";
 import { OnboardWizard } from "../onboard/wizard";
 import { TagDialog } from "./bind-and-tag";
 
@@ -61,6 +63,8 @@ function Body() {
   const [view, setView] = useView<View>(IDS);
   const apps = useRead(() => readApps());
   const scopes = useRead(() => readScopeTree());
+  // Under ROLE_SOURCE=iam each Saros role names the IAM custom role that gives it.
+  const roleSource = useRead(() => readRoleSourceOf());
   const { can } = useSession();
   const may = can("iam");
   const [open, setOpen] = useState<Open | null>(null);
@@ -109,7 +113,7 @@ function Body() {
           {(list) => (
             <div className="flex flex-col gap-4">
               {list.map((a) => (
-                <AppRoles key={a.name} app={a} may={may} onNewRole={() => setOpen({ kind: "role", app: a.name })} onEdit={(r) => setOpen({ kind: "edit", app: a, role: r })} onAction={() => setOpen({ kind: "action", app: a })} />
+                <AppRoles key={a.name} app={a} may={may} roleSource={a.name === SAROS_APP ? roleSource.read : null} onNewRole={() => setOpen({ kind: "role", app: a.name })} onEdit={(r) => setOpen({ kind: "edit", app: a, role: r })} onAction={() => setOpen({ kind: "action", app: a })} />
               ))}
             </div>
           )}
@@ -135,8 +139,9 @@ function Body() {
   );
 }
 
-function AppRoles({ app, may, onNewRole, onEdit, onAction }: { app: App; may: boolean; onNewRole: () => void; onEdit: (r: Role) => void; onAction: () => void }) {
+function AppRoles({ app, may, roleSource = null, onNewRole, onEdit, onAction }: { app: App; may: boolean; /** Saros only: where its roles come from. */ roleSource?: Read<RoleSource> | null; onNewRole: () => void; onEdit: (r: Role) => void; onAction: () => void }) {
   const roles = app.roles ?? [];
+  const source = roleSource?.state === "ok" ? roleSource.data : null;
   return (
     <Card>
       <CardHead
@@ -151,6 +156,11 @@ function AppRoles({ app, may, onNewRole, onEdit, onAction }: { app: App; may: bo
           </span>
         }
       />
+      {roleSource && roleSource.state !== "ok" && (
+        <div className="px-[18px] pt-3">
+          <RoleSourceProblem read={roleSource} />
+        </div>
+      )}
       {app.roles === null && <p className="px-[18px] py-3 text-[12.5px] text-faint">The service did not list this app&rsquo;s roles.</p>}
       {app.roles !== null && !roles.length && <p className="px-[18px] py-3 text-[12.5px] text-faint">No roles yet. People get into the app once it has one and they hold it.</p>}
       {roles.map((r) => (
@@ -162,6 +172,11 @@ function AppRoles({ app, may, onNewRole, onEdit, onAction }: { app: App; may: bo
             </span>
             <span className="text-[12.5px] leading-[1.5] text-dim">May: {mayText(app, r)}</span>
             {r.builtIn && <span className="text-[11.5px] text-faint">{LOCKED_LINE}</span>}
+            {iamRoleOf(source, r.name) && (
+              <span className="text-[11.5px] text-faint" data-iam-role={iamRoleOf(source, r.name)}>
+                Given in Google Cloud IAM by the custom role <span className="font-mono">{iamRoleOf(source, r.name)}</span>
+              </span>
+            )}
           </span>
           {!r.builtIn && (
             <Button variant="secondary" h={28} disabled={!may} onClick={() => onEdit(r)}>

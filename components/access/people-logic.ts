@@ -217,3 +217,149 @@ export function lastSeenText(iso: string | null | undefined): string {
   if (Number.isNaN(t)) return "Not signed in yet";
   return `Last signed in ${new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
 }
+
+/* ═══════════════════ signing out: their API keys ═══════════════════ */
+
+/** An API key of the person's, as the sign-out answer names it (`live_keys`, `revoked_keys`). */
+export interface PersonKey {
+  id: string;
+  name: string;
+  prefix: string;
+  /** The agent it acts only as; null when it is not bound to one. */
+  agent: string | null;
+}
+
+/** A list of keys from the answer; null when the field is absent, not a list, or holds an entry that is not a key (never read as none). */
+function keysIn(x: unknown): PersonKey[] | null {
+  if (!Array.isArray(x)) return null;
+  const out: PersonKey[] = [];
+  for (const k of x) {
+    if (!k || typeof k !== "object") return null;
+    const o = k as Record<string, unknown>;
+    if (typeof o.id !== "string" || !o.id) return null;
+    out.push({ id: o.id, name: typeof o.name === "string" && o.name ? o.name : o.id, prefix: typeof o.prefix === "string" ? o.prefix : "", agent: typeof o.agent === "string" && o.agent ? o.agent : null });
+  }
+  return out;
+}
+
+/**
+ * What signing a person out answered about their API keys (`DELETE /api/iam/users`): the keys it revoked and the keys that
+ * still work. Either is null when the answer did not list it: unknown, never empty.
+ */
+export function keysAfterSignOut(answer: unknown): { revoked: PersonKey[] | null; stillWork: PersonKey[] | null } {
+  const o = answer && typeof answer === "object" ? (answer as Record<string, unknown>) : {};
+  return { revoked: keysIn(o.revoked_keys), stillWork: keysIn(o.live_keys) };
+}
+
+/** A key in a line: "build bot (sk_ab12…)". */
+export const keyText = (k: PersonKey): string => (k.prefix ? `${k.name} (${k.prefix}…)` : k.name);
+
+/** The one line a sign-out ends with: done, what it revoked when asked, and how many keys still work (or that it is not known). */
+export function signOutLine(who: string, askedRevoke: boolean, keys: { revoked: PersonKey[] | null; stillWork: PersonKey[] | null }): string {
+  const parts = [`${who} is signed out everywhere and held out until let back in.`];
+  if (keys.revoked === null) {
+    if (askedRevoke) parts.push("Which keys were revoked is not known: the answer did not list them.");
+  } else if (keys.revoked.length) parts.push(`Revoked: ${keys.revoked.map(keyText).join(", ")}.`);
+  if (keys.stillWork === null) parts.push("Which of their API keys still work is not known: the answer did not list them.");
+  else if (!keys.stillWork.length) parts.push("No API key of theirs still works.");
+  else parts.push(keys.stillWork.length === 1 ? "One API key of theirs still works." : `${keys.stillWork.length} API keys of theirs still work.`);
+  return parts.join(" ");
+}
+
+/** The keys after some that still worked were revoked one by one (`ids`, each revoke answered): they move from still working to revoked. */
+export function withRevoked(keys: { revoked: PersonKey[] | null; stillWork: PersonKey[] | null }, ids: readonly string[]): { revoked: PersonKey[] | null; stillWork: PersonKey[] | null } {
+  if (!ids.length || keys.stillWork === null) return keys;
+  const gone = keys.stillWork.filter((k) => ids.includes(k.id));
+  return { revoked: [...(keys.revoked ?? []), ...gone], stillWork: keys.stillWork.filter((k) => !ids.includes(k.id)) };
+}
+
+/* ═══════════════════ a person's activity ═══════════════════ */
+
+/** An audit event as `GET /api/iam/users` answers it (`events`, the newest rows of the audit trail). */
+export interface TrailEvent {
+  id: number;
+  at: string;
+  /** sign_in, disabled (held out), enabled (let back), denied, forbidden, action_failed, action. */
+  kind: string;
+  /** Who acted; for a hold or a let-back, the person held out or let back. */
+  sub: string | null;
+  email: string | null;
+  detail: unknown;
+}
+
+/** How the audit trail names a person: their sign-in subjects, their address, their Saros user id, and their grants' ids. */
+export interface Named {
+  subs: string[];
+  email: string | null;
+  userId: string | null;
+  /** Their grants' ids: a grant changed, reviewed or approved names only the grant (`detail.grant`). */
+  grantIds?: readonly string[];
+}
+
+const field = (o: unknown, k: string): unknown => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined);
+
+/**
+ * Whether an event names the person: they acted (subject or address), they were held out or let back, or a change was
+ * made to them (a grant made to them or taken back, their user record changed: `detail.user_id`, `principal.user`; one of
+ * their grants changed, reviewed or approved: `detail.grant`).
+ */
+export function namesPerson(e: TrailEvent, p: Named): boolean {
+  const subs = p.subs.filter(Boolean);
+  const mail = lower(p.email);
+  if (e.sub && subs.includes(e.sub)) return true;
+  if (mail && lower(e.email) === mail) return true;
+  const d = e.detail;
+  const actor = field(d, "actor");
+  if (typeof actor === "string" && actor && (subs.includes(actor) || (mail && lower(actor) === mail))) return true;
+  const grant = field(d, "grant");
+  if (typeof grant === "string" && grant && p.grantIds?.includes(grant)) return true;
+  if (!p.userId) return false;
+  const ids = [field(d, "user_id"), field(field(d, "principal"), "user"), field(field(field(d, "after"), "principal"), "user")];
+  return ids.some((x) => x === p.userId);
+}
+
+export type Activity = { state: "reading" } | { state: "error"; text: string } | { state: "ok"; total: number; mine: TrailEvent[] };
+
+/**
+ * The person's activity from the users door's answer: reading, a failure (the read failed, the trail's store was not
+ * reachable, or the answer carried no events list), or the events among the newest that name them.
+ */
+export function activityOf(read: { answer: unknown } | { error: string } | null, p: Named): Activity {
+  if (!read) return { state: "reading" };
+  if ("error" in read) return { state: "error", text: `The audit trail could not be read: ${read.error}` };
+  if (field(read.answer, "store") === "db unreachable") return { state: "error", text: "The audit trail could not be read: its store is not reachable." };
+  const events = field(read.answer, "events");
+  if (!Array.isArray(events)) return { state: "error", text: "The audit trail could not be read: the answer carried no events." };
+  return { state: "ok", total: events.length, mine: (events as TrailEvent[]).filter((e) => e && typeof e === "object" && namesPerson(e, p)) };
+}
+
+/** The line over the list: how many of the newest events name them, or that none does (only after a read that answered). */
+export function activityLine(a: Extract<Activity, { state: "ok" }>): string {
+  if (!a.total) return "The audit trail holds no events yet.";
+  if (!a.mine.length) return `None of the latest ${a.total} audit events names them.`;
+  return `${a.mine.length} of the latest ${a.total} audit events ${a.mine.length === 1 ? "names" : "name"} them.`;
+}
+
+const KIND_WORD: Record<string, string> = {
+  sign_in: "Signed in",
+  disabled: "Held out",
+  enabled: "Let back in",
+  denied: "Refused",
+  forbidden: "Refused",
+  action_failed: "Failed",
+  action: "Change",
+};
+
+/** An event's kind in a word, and its tone. */
+export function eventKind(kind: string): { word: string; tone: "ok" | "err" | "warn" | "neutral" } {
+  const tone = kind === "sign_in" || kind === "enabled" ? "ok" : kind === "disabled" || kind === "denied" || kind === "forbidden" || kind === "action_failed" ? "err" : "neutral";
+  return { word: KIND_WORD[kind] ?? words(kind), tone };
+}
+
+/** What an event says, in one line: the recorded action and who acted ("grant made, by ana@example.com"). */
+export function eventText(e: TrailEvent): string {
+  const action = field(e.detail, "action");
+  const actor = field(e.detail, "actor");
+  const what = typeof action === "string" && action ? action : eventKind(e.kind).word;
+  return typeof actor === "string" && actor ? `${what}, by ${actor}` : what;
+}
