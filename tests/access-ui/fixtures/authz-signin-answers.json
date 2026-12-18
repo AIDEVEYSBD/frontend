@@ -361,7 +361,7 @@
      "allowed": true,
      "app": "boardaf3809",
      "at": "2026-12-11T12:05:38.518Z",
-     "caller": "machine:api_key:3aa644ec-0c81-49fd-8af8-8692baee5d67",
+     "caller": "machine:api_key:00000000-0c81-49fd-8af8-8692baee5d67",
      "grants": [
       "d1a624ee-0f02-4a46-9963-ae986aadc859",
       "86fcb444-e44d-4640-8fa3-e3e85dfb70ba"

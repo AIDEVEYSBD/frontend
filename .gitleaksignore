@@ -1,0 +1,13 @@
+# Known test and fixture values in this repository's history (fake keys, JWTs and ids used to test redaction and
+# screening, and checksums), each reviewed 2026-12-18. None is or was a credential. New findings are not listed here.
+5efecdd63729862ae4ab951abf87d73b6e1ddd72:tests/embed-config.test.ts:generic-api-key:26
+5efecdd63729862ae4ab951abf87d73b6e1ddd72:tests/embed-config.test.ts:generic-api-key:31
+5efecdd63729862ae4ab951abf87d73b6e1ddd72:tests/fixtures/watch-journal.json:generic-api-key:28
+5efecdd63729862ae4ab951abf87d73b6e1ddd72:tests/fixtures/watch-journal.json:jwt:28
+5efecdd63729862ae4ab951abf87d73b6e1ddd72:tests/guardrails-watch.test.ts:generic-api-key:106
+5efecdd63729862ae4ab951abf87d73b6e1ddd72:tests/guardrails-watch.test.ts:generic-api-key:108
+799d5d446ab82af2ae38d1ecb65cecde9799476f:tests/l5-contract.test.ts:generic-api-key:234
+b13ac091f5e8efcab42beb63ed9dca1c012b9855:tests/access-ui/fixtures/authz-signin-answers.json:generic-api-key:364
+b13ac091f5e8efcab42beb63ed9dca1c012b9855:tests/access-ui/fixtures/register-answers.json:generic-api-key:330
+b13ac091f5e8efcab42beb63ed9dca1c012b9855:tests/access-ui/fixtures/register-answers.json:generic-api-key:34
+ef3c0500767a8947cc4ccafb93497a19e4cbc7ca:tests/generated-client.test.ts:generic-api-key:156
