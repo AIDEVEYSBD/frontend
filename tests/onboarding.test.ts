@@ -58,6 +58,9 @@ describe("steps", () => {
   it("asks for a name and an owner, and refuses an id the service would refuse", () => {
     expect(stepProblems("identity", emptyDraft("agent"), ctx)).toEqual(["Give it a name.", "Name the person or team who answers for it."]);
     expect(stepProblems("identity", agent({ id: "9bad" }), ctx)[0]).toMatch(/starts with a letter/);
+    // A use case's declared id keeps its '_' (threat_hunt); the service refuses an undeclared one.
+    expect(stepProblems("identity", agent({ id: "threat_hunt" }), ctx).filter((m) => /starts with a letter/.test(m))).toEqual([]);
+    expect(stepProblems("identity", agent({ id: "Threat.Hunt" }), ctx)[0]).toMatch(/starts with a letter/);
     expect(stepProblems("identity", agent(), ctx)).toEqual([]);
   });
 

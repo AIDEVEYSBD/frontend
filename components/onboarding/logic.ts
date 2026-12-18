@@ -181,7 +181,9 @@ export function agentId(d: Draft): string {
   return d.id.trim() || slugOf(d.name);
 }
 
-const AGENT_ID = /^[a-z][a-z0-9-]{0,62}$/;
+// An agent's id: lower-case letters, digits and '-'. An '_' is taken only in a use case's own id the register already declares:
+// the service accepts such an id for that declared workload alone and refuses any other, naming why.
+const AGENT_ID = /^[a-z][a-z0-9_-]{0,62}$/;
 
 /** A number typed in a field: null when empty, NaN when not a positive number. */
 export function positive(text: string): number | null {
@@ -311,7 +313,7 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
     case "identity":
       if (!d.name.trim()) out.push("Give it a name.");
       if (!d.owner.trim()) out.push("Name the person or team who answers for it.");
-      if (d.kind === "agent" && d.name.trim() && !AGENT_ID.test(agentId(d))) out.push("The id starts with a letter and holds lower-case letters, digits and '-' (63 at most).");
+      if (d.kind === "agent" && d.name.trim() && !AGENT_ID.test(agentId(d))) out.push("The id starts with a letter and holds lower-case letters, digits and '-' (63 at most); '_' only in a use case's own id that the register declares.");
       if (d.kind === "agent" && d.connect === "a2a" && d.cardUrl.trim() && !/^https?:\/\//.test(d.cardUrl.trim())) out.push("The agent card URL starts with https:// or http://.");
       if (d.team.trim().length > 200) out.push("The team is 200 characters at most.");
       out.push(...scopeProblems(d.scopes));
