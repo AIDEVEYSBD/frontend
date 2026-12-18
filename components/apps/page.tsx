@@ -13,6 +13,7 @@ import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
 import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { useAppRows } from "./use-rows";
+import { landingOf } from "@/lib/agent-link";
 
 /**
  * Apps and agents: every onboarded thing once (chatbots, chatbots with documents, agents, workloads and sign-in apps),
@@ -147,7 +148,7 @@ function Body() {
           onSoftChange={() => setDirty(true)}
         />
       )}
-      {openId && rows && !open && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}
+      {openId && landingOf({ answered: Boolean(rows), error, found: Boolean(open) }) === "missing" && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}
       {wizard && (
         <OnboardWizard
           start={wizard.start}

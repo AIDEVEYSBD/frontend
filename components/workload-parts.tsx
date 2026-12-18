@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { Status } from "./ui";
-import { DrillLink } from "./drill";
+import { AgentRef } from "./agent-ref";
 import { hueFor } from "@/lib/hue";
 import type { OfferReading } from "@/lib/workloads";
 
@@ -46,12 +46,12 @@ export function OfferMark({ reading, chip = false }: { reading: OfferReading; ch
   );
 }
 
-/** The agent that runs a workload: a click opens its card in a modal, with the way to its configuration. */
+/** The agent that runs a workload: its record on Apps and agents when the register holds it, its plain name otherwise. */
 export function AgentLink({ agent }: { agent: string }) {
   return (
-    <DrillLink href={`/agent?id=${encodeURIComponent(agent)}`} className="focusable rounded-sm font-mono text-[11px] break-all text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
+    <AgentRef id={agent} className="focusable rounded-sm font-mono text-[11px] break-all text-dim underline decoration-line-strong underline-offset-2 hover:text-fg hover:decoration-fg">
       {agent}
-    </DrillLink>
+    </AgentRef>
   );
 }
 

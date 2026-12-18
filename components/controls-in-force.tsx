@@ -12,7 +12,7 @@ import { Skeleton } from "./loaders";
 import { DrillLink } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
-import { agentHref } from "@/lib/agent-link";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import { agentDocument } from "@/lib/api/l2";
 import { getFleet, type FleetState } from "@/lib/api/l5";
 import { getAutonomyTiers, listPolicyTargets, type AutonomyTiers, type TargetKind, type TargetKinds } from "@/lib/api/l9";
@@ -325,6 +325,8 @@ function FiredOn({ control, agent, n, record }: { control: string; agent: string
 /* ═══════════════════ the panel ═══════════════════ */
 
 export function ControlsInForce({ agent }: { agent: string }) {
+  const agentHref = useAgentLinks()(agent).href;
+  const inSpec = agentHref ? { href: agentHref, label: "Kept in the agent's spec" } : undefined;
   const spec = useLoad(() => agentDocument(agent).then(governedOf), `spec:${agent}`);
   const tiers = useLoad<AutonomyTiers>(() => getAutonomyTiers(agent), `tier:${agent}`);
   const targets = useLoad<TargetKinds>(() => listPolicyTargets(), "targets");
@@ -373,7 +375,7 @@ export function ControlsInForce({ agent }: { agent: string }) {
       <div className="lg:grid lg:grid-cols-2">
         <div className="flex min-w-0 flex-col divide-y divide-line border-line lg:border-r">
         {/* ── gates ── */}
-        <Block title="Gates and who signs them" meta={g ? `${g.gates.length + g.waits.length} declared` : undefined} where={{ href: agentHref(agent), label: "Kept in the agent's spec" }}>
+        <Block title="Gates and who signs them" meta={g ? `${g.gates.length + g.waits.length} declared` : undefined} where={inSpec}>
           {spec.state === "reading" && <Skeleton lines={2} />}
           {spec.state === "error" && <Failed what="The agent's spec could not be read" message={spec.message} />}
           {g && g.gates.length + g.waits.length === 0 && <None>No gate is declared; the platform&rsquo;s own holds still apply.</None>}
@@ -466,16 +468,18 @@ export function ControlsInForce({ agent }: { agent: string }) {
               )}
               <p className="text-[10.5px] leading-[1.5] text-ghost">
                 {g?.autonomy ? `Declared in the spec: metadata.autonomy ${g.autonomy}.` : "None declared in the spec; reads as L0."}{" "}
-                <DrillLink href={agentHref(agent)} className="focusable relative rounded-sm text-dim underline max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-2.5 max-sm:before:content-['']">
-                  Open the agent
-                </DrillLink>
+                {agentHref && (
+                  <DrillLink href={agentHref} className="focusable relative rounded-sm text-dim underline max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-2.5 max-sm:before:content-['']">
+                    Open the agent
+                  </DrillLink>
+                )}
               </p>
             </>
           )}
         </Block>
 
         {/* ── limits ── */}
-        <Block title="Its limits" where={{ href: agentHref(agent), label: "Kept in the agent's spec" }}>
+        <Block title="Its limits" where={inSpec}>
           {spec.state === "reading" && <Skeleton lines={3} />}
           {spec.state === "error" && <Failed what="The agent's spec could not be read" message={spec.message} />}
           {g && (

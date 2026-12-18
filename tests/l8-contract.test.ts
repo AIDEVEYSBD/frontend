@@ -608,7 +608,10 @@ describe("deployments per environment, and rollback with the runs it flags", () 
     expect(runFlagLine(flag)).toBe("This run is of version 2, which Ada <ada@example.com> rolled back to version 1 2026-10-21 14:19:46 UTC: v2 escalates everything. Review what it did.");
     const { text, html } = render(createElement(RunFlagsBanner, { flags: runFlagsOf(data), agent: "triage" }));
     expect(text).toContain("Flagged for review: its version was rolled back");
-    expect(hrefs(html)).toEqual(["/lifecycle?agent=triage#deployments"]);
+    // Row 6 (2026-12-18): the deployments still open in a modal, but the anchor no longer leads to the retired /lifecycle
+    // page; it links the agent's record only when the workload register holds the agent (not read in a static render).
+    expect(text).toContain("The deployments");
+    expect(hrefs(html)).toEqual([]);
   });
 });
 
@@ -629,20 +632,21 @@ describe("retirement: refused new work everywhere, its records kept", () => {
 });
 
 describe("GET /api/attention: the L8 kinds", () => {
-  it("override: opens the lifecycle at the digest; says what it passed and why", async () => {
+  // Row 6 (2026-12-18): override and rollback open their own detail; the /lifecycle?agent= page they named is retired.
+  it("override: opens its own detail; says what it passed and why", async () => {
     serve("attention_override");
     const [item] = await l5.listAttention();
-    expect([item.kind, item.severity, item.action.kind, item.action.href, ATTENTION_LABEL[item.kind], attentionVerb(item)]).toEqual(["override", 6, "open", `/lifecycle?agent=triage&digest=${V2}`, "override", "Open"]);
+    expect([item.kind, item.severity, item.action.kind, item.action.href, ATTENTION_LABEL[item.kind], attentionVerb(item)]).toEqual(["override", 6, "open", undefined, "override", "Open"]);
     expect(item.title).toBe("triage: version 2 deployed past the promotion gate by Ada <ada@example.com> (eval, review, regression)");
     expect(overrideOfAttention(item)).toEqual({ reason: "hotfix for INC-77", by: "Ada <ada@example.com>", passed: ["eval", "review", "regression"], version: 2, environment: "production" });
     expect(l5.openableRun(item)).toBeNull();
   });
 
-  it("rollback: opens the deployments; the runs it flagged are the row's runs", async () => {
+  it("rollback: opens its own detail; the runs it flagged are the row's runs", async () => {
     serve("attention_rollback");
     const items = await l5.listAttention();
     const item = items.find((i) => i.kind === "rollback")!;
-    expect([item.action.kind, item.action.href, item.title]).toEqual(["open", "/lifecycle?agent=triage#deployments", "triage: rolled back from version 2 to 1; 2 runs flagged"]);
+    expect([item.action.kind, item.action.href, item.title]).toEqual(["open", undefined, "triage: rolled back from version 2 to 1; 2 runs flagged"]);
     expect(rollbackOfAttention(item)).toEqual({ from: 2, to: 1, reason: "v2 escalates everything", flagged: ["triage-2026-10-21T14-19-46-tuqz", "triage-2026-10-21T14-19-46-uxdd"] });
     expect(item.runs).toEqual(["triage-2026-10-21T14-19-46-tuqz", "triage-2026-10-21T14-19-46-uxdd"]);
     expect(l5.L8_ATTENTION_KINDS).toEqual(["override", "rollback"]);

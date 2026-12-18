@@ -5,7 +5,7 @@ import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type 
 import { useResource } from "@/components/shell/resource";
 import { listRuns } from "@/lib/api/l2";
 import type { RunRow } from "@/lib/api/client";
-import { agentHref } from "@/lib/agent-link";
+import type { AgentTarget } from "@/lib/agent-link";
 import { ATTENTION_LABEL, orderAttention } from "@/lib/gates";
 import { soon } from "@/lib/soon";
 import type { Tone } from "./ui";
@@ -212,8 +212,8 @@ export function leaders(rows: readonly RankRow[], limit = 5): { top: RankRow[]; 
 export type RunMeasure = "runs" | "spend";
 
 /** Agents by runs, or by what their priced calls cost (a cost of null, every call unpriced, ranks nowhere). */
-export function rankAgents(f: EstateFigures, measure: RunMeasure): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: a.name, value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: agentHref(a.id) }));
+export function rankAgents(f: EstateFigures, measure: RunMeasure, link?: (id: string) => AgentTarget): RankRow[] {
+  return f.rank.agents.map((a) => ({ key: a.id, label: a.name, value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 const KIND_WORD: Record<string, string> = { key: "key", service: "service" };

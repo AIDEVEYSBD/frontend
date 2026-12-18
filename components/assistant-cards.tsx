@@ -13,6 +13,8 @@ import { Pick } from "./select";
 import { Textarea } from "./forms";
 import { FINDING_STATUS_META, NO_RUN, findingRun } from "./finding-marks";
 import { WithheldLine } from "./access/withheld";
+import { agentCardHref } from "@/lib/agent-link";
+import { useAgentLinks } from "@/lib/use-agent-links";
 
 /**
  * A record or page drawn inside the conversation, where an answer's tile,
@@ -520,6 +522,7 @@ function resultText(v: unknown): string | null {
 }
 
 export function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: string) => void }) {
+  const agentLink = useAgentLinks()(r.agent);
   const st = RUN_STATE[r.state] ?? { tone: "slate" as ToneName, label: words(r.state) || "No state recorded" };
   const result = resultText(r.result);
   const cost =
@@ -540,11 +543,16 @@ export function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: 
       </div>
       <Facts>
         <Fact label="Agent">
-          {r.agent ? (
-            <Inner onOpen={() => open(`/agent?id=${encodeURIComponent(r.agent)}`, r.agent)}>
+          {r.agent && agentLink.href ? (
+            <Inner onOpen={() => open(agentCardHref(r.agent), r.agent)}>
               <Id id={r.agent} />
               {r.agentVersion !== null && <span className="whitespace-nowrap"> · v{r.agentVersion}</span>}
             </Inner>
+          ) : r.agent ? (
+            <span title={agentLink.why}>
+              <Id id={r.agent} />
+              {r.agentVersion !== null && <span className="whitespace-nowrap"> · v{r.agentVersion}</span>}
+            </span>
           ) : null}
         </Fact>
         <Fact label="Started">{when(r.startedAt)}</Fact>

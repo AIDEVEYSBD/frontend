@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Banner } from "./overlays";
 import { Mono, Tag } from "./ui";
 import { DrillLink } from "./drill";
+import { AgentModalLink } from "./agent-ref";
 import { Failure } from "./pending";
 import { CanaryReport } from "./canary";
 import { DeploymentsView } from "./lifecycle";
@@ -183,8 +184,8 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
           {agent && (
             <>
               {flags.canary ? " · " : null}
-              <DrillLink
-                href={`/lifecycle?agent=${encodeURIComponent(agent)}#canary`}
+              <AgentModalLink
+                agent={agent}
                 title={flags.canary?.id ? `Canary ${flags.canary.id}` : `The canary of ${agent}`}
                 subtitle={agent}
                 size="lg"
@@ -192,7 +193,7 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
                 className="focusable rounded-sm font-medium text-fg underline"
               >
                 The canary
-              </DrillLink>
+              </AgentModalLink>
             </>
           )}
         </Banner>
@@ -218,15 +219,15 @@ export function RunFlagsBanner({ flags, agent }: { flags: RunFlags; agent: strin
           {agent && (
             <>
               {" "}
-              <DrillLink
-                href={`/lifecycle?agent=${encodeURIComponent(agent)}#deployments`}
+              <AgentModalLink
+                agent={agent}
                 title={`Deployments of ${agent}`}
                 size="lg"
                 modal={() => <DeploymentsBody agent={agent} />}
                 className="focusable rounded-sm font-medium text-fg underline"
               >
                 The deployments
-              </DrillLink>
+              </AgentModalLink>
             </>
           )}
         </Banner>

@@ -7,7 +7,8 @@ import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink } from "./drill";
 import { AttentionLinks, budgetFigures } from "./attention";
 import { stamp as whenStamp } from "@/lib/when";
-import { agentHref } from "@/lib/agent-link";
+import { AgentRef } from "./agent-ref";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
 import { usePageFacts } from "./assistant";
@@ -141,7 +142,7 @@ function NeedDetail({ need }: { need: Need }) {
           ["Kind", <Status key="k" tone={need.tone}>{need.kind}</Status>],
           // A budget row says its figures; the platform's sentence (amounts as 1e-06) is the title.
           ["What happened", budgetFigures(a) ? <span key="w" className="tnum" title={a.detail || undefined}>{budgetFigures(a)}</span> : a.detail ? <span key="w" className="line-clamp-2" title={a.detail}>{a.detail}</span> : ""],
-          ["Agent", a.agent ? <DrillLink key="a" href={agentHref(a.agent)} className={LINK}>{a.agent}</DrillLink> : ""],
+          ["Agent", a.agent ? <AgentRef key="a" id={a.agent} className={LINK}>{a.agent}</AgentRef> : ""],
           ["Run", a.run ? <DrillLink key="r" href={`/runs?id=${encodeURIComponent(a.run)}`} className={`${LINK} font-mono text-[11px] break-all`}>{a.run}</DrillLink> : ""],
           ["Open for", need.age === null ? "age unknown" : `${fmtAge(need.age)}${a.since ? ` · since ${dateTime(a.since)}` : ""}`],
           ["Deadline", a.deadline ? dateTime(a.deadline) : "none"],
@@ -187,7 +188,8 @@ function Overview() {
   const total = f?.runs.total ?? 0;
   const state = (s: string) => f?.runs.by_state[s] ?? 0;
 
-  const agents = useMemo(() => (f ? leaders(rankAgents(f, agentMeasure)) : { top: [], of: 0 }), [f, agentMeasure]);
+  const agentLink = useAgentLinks();
+  const agents = useMemo(() => (f ? leaders(rankAgents(f, agentMeasure, agentLink)) : { top: [], of: 0 }), [f, agentMeasure, agentLink]);
   const people = useMemo(() => (f ? leaders(rankPeople(f, peopleMeasure)) : { top: [], of: 0 }), [f, peopleMeasure]);
   const tools = useMemo(() => (f ? leaders(rankTools(f, toolMeasure)) : { top: [], of: 0 }), [f, toolMeasure]);
   const peak = f ? Math.max(...f.trend.failed) : 0;

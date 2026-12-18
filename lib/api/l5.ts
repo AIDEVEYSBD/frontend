@@ -711,30 +711,6 @@ function agentNamed(path: string, agent: string): string {
   }
 }
 
-/**
- * The console's lifecycle page for a door of the agent's lifecycle
- * (`/api/agents/{id}/lifecycle?digest=`, `/api/agents/{id}/deployments`):
- * the agent, the digest when one is named, and the deployments section for
- * the deployments door.
- */
-export function lifecycleHref(path: string, agent: string): string {
-  const m = /^\/api\/agents\/([^/?#]+)\/(lifecycle|deployments)(?:\?([^#]*))?$/.exec(path);
-  let who = agent;
-  if (m) {
-    try {
-      who = decodeURIComponent(m[1]);
-    } catch {
-      who = agent;
-    }
-  }
-  const q = new URLSearchParams();
-  if (who) q.set("agent", who);
-  const digest = m?.[3] ? new URLSearchParams(m[3]).get("digest") : null;
-  if (digest) q.set("digest", digest);
-  const qs = q.toString();
-  return `/lifecycle${qs ? `?${qs}` : ""}${m?.[2] === "deployments" ? "#deployments" : ""}`;
-}
-
 /** L7 and L8 kinds: the console's page or lever for the backend's door. */
 function l7Action(kind: AttentionKind, method: string, path: string, agent: string, body: Record<string, unknown> | null, data: Record<string, unknown> | null): { kind: AttentionActionKind; href?: string } {
   if (method === "POST" && /\/api\/runs\/[^/]+\/kill$/.test(path)) return { kind: "kill" };
@@ -749,7 +725,8 @@ function l7Action(kind: AttentionKind, method: string, path: string, agent: stri
     if (method === "POST" && path === "/api/fleet" && body?.action === "pause") return { kind: "pause", href };
     return { kind: "open", href };
   }
-  if (kind === "override" || kind === "rollback") return { kind: "open", href: lifecycleHref(path, agent) };
+  // The lifecycle page these named left the console (W3-shell-04): the item opens its own detail, with the agent's runs as its page.
+  if (kind === "override" || kind === "rollback") return { kind: "open" };
   // L9: a rollback names the history door and an overdue attestation the door that clears it; a person reads the diff first, so both open a page.
   if (kind === "policy_rollback") return { kind: "open", href: data && typeof data.change === "string" && data.change ? `/policy?change=${encodeURIComponent(data.change)}` : "/policy" };
   if (kind === "attestation") return { kind: "open", href: agent ? `/attestations?agent=${encodeURIComponent(agent)}` : "/attestations" };

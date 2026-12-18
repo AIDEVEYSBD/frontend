@@ -4,7 +4,6 @@ import { Failure } from "./pending";
 import { IapAccess } from "./iap-access";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { agentHref } from "@/lib/agent-link";
 import { Button, Mono, Status, Tag, type Tone } from "./ui";
 import { Donut, RankBar, StackedBar } from "./charts";
 import { usePageFacts } from "./assistant";
@@ -313,8 +312,8 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
       case "assign_owner":
         return open(identityKey(i), true);
       case "open_builder":
-        // The register names the agent by an old address; the agent's card opens over the page, with its own page a click away.
-        return setRecord(agentHref(i.id));
+        // The register names the agent by an old address (the native agent page is gone): the agent's own identity opens over the page.
+        return open(identityKey(i));
     }
   };
   const actions: IamActions = {

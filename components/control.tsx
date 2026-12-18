@@ -2,7 +2,7 @@
 import { Failure, AnswerFailure } from "./pending";
 import { ask, type Answer } from "@/lib/api/pending";
 
-import { agentHref } from "@/lib/agent-link";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "./section";
 import Link from "next/link";
@@ -31,7 +31,7 @@ import { Checkbox } from "./forms";
 import { api, notBuiltDoorOf, notBuiltText, type RunRow as LedgerRow } from "@/lib/api/client";
 import { queueOf, readQueue as readQueueSummary, type QueueSummary } from "@/lib/api/l2";
 import { ApiError, getJson, sendJson } from "@/lib/api/shell";
-import { WorkloadFiguresBody, WorkloadRows, agentPageHref, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
+import { WorkloadFiguresBody, WorkloadRows, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
 import { readBatchReadings, type BatchReading } from "@/lib/api/security-ui";
 import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
 import { STAGE_LABEL, spineOf } from "@/lib/lifecycle";
@@ -396,7 +396,6 @@ const ago = (iso: string | null) => {
 /* ── Lifecycle: the backend's spine per agent (phase L8), each stage lit only by its own record ── */
 
 /** Where a stage's click goes on the lifecycle page. */
-const STAGE_ANCHOR: Record<string, string> = { reviewed: "#reviews", approved: "#deployments", canary: "#deployments", deployed: "#deployments" };
 
 const DOT_BG: Record<string, string> = {
   done: "bg-ok",
@@ -840,17 +839,18 @@ export function Control() {
      opens the gate's dialog; every other stage opens its record from the spine in a
      modal, whose Go to page is the agent's own page for the design and the
      lifecycle page at that record for the rest. */
+  const agentLink = useAgentLinks();
   const stageAction = useCallback(
     (a: AgentRow, stage: StageName, lit: boolean, retired: boolean) => {
       if (stage === "deployed" && !lit && !retired) return setDeployAsk(a.id);
       modal.open(<StageDetail stage={stage} spine={spines[a.id]} error={spineErrors[a.id] ?? ""} />, {
         title: `${a.name} · ${STAGE_LABEL[stage]}`,
         subtitle: "Lifecycle stage, from the agent's spine",
-        href: stage === "designed" ? agentHref(a.id) : `/lifecycle?agent=${encodeURIComponent(a.id)}${STAGE_ANCHOR[stage] ?? ""}`,
+        href: agentLink(a.id).href ?? undefined,
         size: "md",
       });
     },
-    [modal, spines, spineErrors],
+    [modal, spines, spineErrors, agentLink],
   );
 
   /* Which single-run kill is in flight: the run's id. The button that fired
@@ -2255,8 +2255,8 @@ function ModelMix({
 /* ═══════════════════ the drill-downs ═══════════════════ */
 
 /** The page a drill-down's thing has, for its modal's Go to page: a run opens its theater, an agent its configuration. */
-function drillHref(drill: Drill, data: ControlData): string | undefined {
-  if (drill.kind === "agent" || drill.kind === "versions") return agentPageHref(drill.id, data.workloads, agentHref);
+function drillHref(drill: Drill, data: ControlData, agentRecord: (id: string) => string | undefined): string | undefined {
+  if (drill.kind === "agent" || drill.kind === "versions") return agentRecord(drill.id);
   if (drill.kind === "run") return `/runs?id=${encodeURIComponent(drill.id)}`;
   if (drill.kind === "span") return `/runs?id=${encodeURIComponent(drill.run)}`;
   if (drill.kind === "kpi" && drill.which === "denials") return `/explore?kind=refusal&window=${data.window}`;
@@ -2298,6 +2298,7 @@ function Drawer({
   onAnswer: (runId: string) => void;
 }) {
   const drill = stack[level];
+  const agentLink = useAgentLinks();
   // The trace loads beside the drill rather than inside it: renderDrill is a
   // pure function of what is already known, and a waterfall needs a fetch.
   const runInView = drill.kind === "run" ? drill.id : drill.kind === "span" ? drill.run : null;
@@ -2307,7 +2308,7 @@ function Drawer({
   const refusals = useRefusals(drill.kind === "kpi" && drill.which === "denials", data.window);
   const { title, body } = renderDrill(drill, data, onOpen, onKill, killing, trace, traceState, refusals, onAnswer, traceFailure, colours);
   return (
-    <DrillModal title={title} href={drillHref(drill, data)} size="md" onClose={() => onCloseFrom(level)}>
+    <DrillModal title={title} href={drillHref(drill, data, (id) => agentLink(id).href ?? undefined)} size="md" onClose={() => onCloseFrom(level)}>
       {body}
       {level + 1 < stack.length && (
         <Drawer

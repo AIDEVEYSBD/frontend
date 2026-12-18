@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { hueFor } from "@/lib/hue";
 import { stamp } from "@/lib/when";
-import { agentHref } from "@/lib/agent-link";
+import { AgentRef } from "./agent-ref";
 import type { RunRow } from "@/lib/api/client";
 import { BarSpark } from "./data";
 import { CAT } from "./charts";
@@ -192,9 +192,9 @@ export function SpendDrill({ f }: { f: EstateFigures }) {
             {
               label: "Agent",
               cell: (a) => (
-                <DrillLink href={agentHref(a.id)} className={LINK}>
+                <AgentRef id={a.id} className={LINK}>
                   {a.name}
-                </DrillLink>
+                </AgentRef>
               ),
             },
             { label: "Runs", cell: (a) => fmtCount(a.runs), right: true },

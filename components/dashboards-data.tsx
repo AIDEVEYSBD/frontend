@@ -1,7 +1,7 @@
 "use client";
 
 import { SEVERITIES, type Answer, type FindingsSummary } from "@/lib/api/pending";
-import { agentHref } from "@/lib/agent-link";
+import type { AgentTarget } from "@/lib/agent-link";
 import { CONTROLS, controlLabel, explainControl } from "@/lib/guardrails";
 import type { EstateFigures, RankRow } from "./overview-data";
 
@@ -20,8 +20,8 @@ import type { EstateFigures, RankRow } from "./overview-data";
 /* ═══════════════════ security posture ═══════════════════ */
 
 /** Calls a control refused, per agent, over the window: the platform's count of refusal entries. */
-export function rankRefusals(f: EstateFigures, names: Record<string, string>): RankRow[] {
-  return f.refusals.by_agent.map((a) => ({ key: a.agent, label: names[a.agent] ?? a.agent, value: a.count, href: agentHref(a.agent) }));
+export function rankRefusals(f: EstateFigures, names: Record<string, string>, link?: (id: string) => AgentTarget): RankRow[] {
+  return f.refusals.by_agent.map((a) => ({ key: a.agent, label: names[a.agent] ?? a.agent, value: a.count, href: link?.(a.agent).href ?? undefined }));
 }
 
 /** The catalogue's controls a firing's key names: its catalogue id, or the name the policy engine journals (which several controls can share). */
@@ -64,8 +64,8 @@ export function windowBudget(f: EstateFigures): number | null {
 }
 
 /** Agents by what their priced calls cost in the window. */
-export function spendByAgent(f: EstateFigures): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: a.name, value: a.cost_usd ?? 0, href: agentHref(a.id) }));
+export function spendByAgent(f: EstateFigures, link?: (id: string) => AgentTarget): RankRow[] {
+  return f.rank.agents.map((a) => ({ key: a.id, label: a.name, value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 /** Models by what their priced calls cost in the window. */

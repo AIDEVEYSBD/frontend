@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react";
 import { Button, Mono, Status, type Tone } from "./ui";
 import { hueFor } from "@/lib/hue";
-import { agentHref } from "@/lib/agent-link";
 import { revokeKey } from "@/lib/api/l2";
 import type { LiveKey } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
@@ -188,11 +187,11 @@ export const registerHref = (id: string): string => `/workloads/${encodeURICompo
 /**
  * Where a non-human identity's own page is (W3-access-ui-15, I-05). A workload in the register (an attached agent with its own
  * key, an application: the register's ids are theirs, agentfactory/workloads/register.py) opens on its register page, retired
- * ones included; a native saved agent keeps the agent page until I-05 unmounts it; anything else keeps the register's address.
+ * ones included; a native saved agent has no page since the native agent page left (W3-shell-04); anything else keeps the register's address.
  */
 export function recordHref(i: Identity): string | null {
   if (i.kind === "application" || (i.kind === "attached_agent" && i.facts?.via === "key")) return registerHref(i.id);
-  if (i.kind === "workflow") return agentHref(i.id);
+  if (i.kind === "workflow") return null;
   if (!i.href || i.href.startsWith("/builder")) return null;
   return i.href;
 }

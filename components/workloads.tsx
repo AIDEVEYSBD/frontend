@@ -13,6 +13,7 @@ import { AgentLink, DrillButton, Lines, OfferMark } from "./workload-parts";
 import { WorkloadSetup } from "./workload-setup";
 import { WorkloadAcceptance, WorkloadFindings, WorkloadModal, WorkloadReport } from "./workload-tabs";
 import { UseCases } from "./use-cases";
+import { landingOf } from "@/lib/agent-link";
 import { AgentsInsideButton } from "./agents-inside";
 import type { Answer, WorkloadList } from "@/lib/api/pending";
 import {
@@ -182,7 +183,10 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
   const [values, setValues] = useState<InputValues>({});
   const onValue = (name: string, v: InputValue) => setValues((prev) => ({ ...prev, [name]: v }));
 
-  const unknown = !reading.offer && answer !== null;
+  // "No such workload" only when the door answered and lists no such id; a failed or unbuilt door shows its own words.
+  const landing = landingOf({ answered: answer?.state === "ok", error: answer?.state === "error" ? answer.message : answer?.state === "pending" ? "not built" : "", found: Boolean(reading.offer) });
+  const unknown = landing === "missing";
+  const unread = landing === "failed";
 
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="blue" data-workload={id}>
@@ -206,11 +210,27 @@ function One({ id, answer, reload }: { id: string; answer: Answer<WorkloadList> 
             )
           }
         >
-          {profile.line ? `${profile.line}.` : unknown ? "This console does not know a workload by this name." : "A workload the control plane lists."}
+          {profile.line ? `${profile.line}.` : unknown ? "This console does not know a workload by this name." : unread ? "The workloads could not be read." : "A workload the control plane lists."}
         </PageHeader>
       </div>
 
-      {unknown ? (
+      {unread ? (
+        answer?.state === "pending" ? (
+          <NotConnected door={answer.door} />
+        ) : (
+          <Banner
+            tone="err"
+            title="Could not read the workloads"
+            action={
+              <Button size="sm" variant="solid" tone="neutral" onClick={reload}>
+                Try again
+              </Button>
+            }
+          >
+            {answer?.state === "error" ? answer.message : ""}
+          </Banner>
+        )
+      ) : unknown ? (
         <EmptyState
           title="No such workload"
           detail={`Nothing called "${id}" is listed.`}

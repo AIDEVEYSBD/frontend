@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { DrillLink } from "./drill";
-import { agentHref } from "@/lib/agent-link";
+import { AgentModalLink, AgentRef } from "./agent-ref";
 import { Mono, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { type AgentSummary } from "@/lib/api/l2";
@@ -220,9 +220,9 @@ export function RetiredView({ retired, cancelled = [] }: { retired: Retired; can
       {retired.replacement && (
         <>
           {" "}
-          <DrillLink href={agentHref(retired.replacement)} className="focusable rounded-sm font-medium text-fg underline">
+          <AgentRef id={retired.replacement} className="focusable rounded-sm font-medium text-fg underline">
             Its replacement, {retired.replacement}
-          </DrillLink>
+          </AgentRef>
           .
         </>
       )}
@@ -281,8 +281,8 @@ export function LifecycleIndexView({ agents }: { agents: AgentSummary[] }) {
         const deployedV = a.deployed_version ?? null;
         return (
           <li key={a.id} className="border-b border-line last:border-b-0">
-            <DrillLink
-              href={`/lifecycle?agent=${encodeURIComponent(a.id)}`}
+            <AgentModalLink
+              agent={a.id}
               title={a.name}
               subtitle={<span className="font-mono">{a.id}</span>}
               size="lg"
@@ -302,7 +302,7 @@ export function LifecycleIndexView({ agents }: { agents: AgentSummary[] }) {
               {!retired && <Tag>{a.autonomy ? `declares ${a.autonomy}` : "declares no tier"}</Tag>}
               <span className="grow" />
               {retired && <span className="text-[11px] text-faint">{retired.reason}{retired.replacement ? ` · replaced by ${retired.replacement}` : ""}</span>}
-            </DrillLink>
+            </AgentModalLink>
           </li>
         );
       })}

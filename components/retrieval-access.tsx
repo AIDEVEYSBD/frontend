@@ -1,10 +1,9 @@
 "use client";
 
-import { agentHref } from "@/lib/agent-link";
+import { AgentRef } from "./agent-ref";
 import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status, TableScroll, Tag } from "./ui";
-import { DrillLink } from "./drill";
 import { Switch } from "./forms";
 import { Pick } from "./select";
 import { EmptyState } from "./overlays";
@@ -321,9 +320,9 @@ function RetrievalAccessPage() {
                               A
                             </span>
                             <span className="flex min-w-0 flex-col">
-                              <DrillLink href={agentHref(grp.agent)} className="focusable w-fit max-w-full rounded-sm text-[12.5px] font-semibold break-words text-fg hover:underline max-sm:py-[7px]">
+                              <AgentRef id={grp.agent} className="focusable w-fit max-w-full rounded-sm text-[12.5px] font-semibold break-words text-fg hover:underline max-sm:py-[7px]">
                                 {names.agent(grp.agent)}
-                              </DrillLink>
+                              </AgentRef>
                               {names.agent(grp.agent) !== grp.agent && <span className="font-mono text-[10.5px] text-faint [overflow-wrap:anywhere]">{grp.agent}</span>}
                             </span>
                             <span className="text-[11px] text-faint">

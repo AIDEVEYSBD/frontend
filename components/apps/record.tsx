@@ -19,7 +19,7 @@ import { BoundKeys, TagDialog } from "../access/bind-and-tag";
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
-import { agentHref } from "@/lib/agent-link";
+import { useAgentLinks } from "@/lib/use-agent-links";
 import { OwnConsole } from "./own-console";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
@@ -98,6 +98,7 @@ export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange 
 
 function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   const line = halfLine(row);
+  const agentHref = useAgentLinks()(row.id).href;
   if (row.application && row.application.source === "application")
     return (
       <>
@@ -120,8 +121,8 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
           </ButtonLink>
         )}
         <OwnConsole url={row.register?.console_url} />
-        {row.application && row.application.source !== "application" && (
-          <ButtonLink href={agentHref(row.id)} variant="secondary" h={32}>
+        {row.application && row.application.source !== "application" && agentHref && (
+          <ButtonLink href={agentHref} variant="secondary" h={32}>
             Open the agent
           </ButtonLink>
         )}

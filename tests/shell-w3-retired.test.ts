@@ -29,7 +29,10 @@ async function landing(path: string, searchParams: Record<string, string | strin
 describe("retired native addresses redirect to the Workloads register (W3-shell-04)", () => {
   it.each(RETIRED)("%s lands on /workloads, keeping its query", async (path) => {
     expect(await landing(path, {})).toBe("/workloads");
-    expect(await landing(path, { id: "triage", tab: ["a", "b"] })).toBe("/workloads?id=triage&tab=a&tab=b");
+    // An agent named by id lands on its record on Apps and agents (row 6, 2026-12-18): /workloads?id= is a workload's
+    // set-up page, which said "No such workload" for any agent the workloads door does not offer.
+    const named = path === "/agent" || path === "/agents" ? "/workloads/triage" : "/workloads?id=triage&tab=a&tab=b";
+    expect(await landing(path, { id: "triage", tab: ["a", "b"] })).toBe(named);
     expect(REDIRECTS.find((r) => r.path === path)?.to).toBe("/workloads");
   });
 
@@ -58,7 +61,7 @@ describe("retired native addresses redirect to the Workloads register (W3-shell-
     expect(linked.size).toBeGreaterThan(0);
     for (const path of linked) {
       expect(RETIRED, path).toContain(path);
-      expect(readFileSync(join(ROOT, "app", path, "page.tsx"), "utf8"), path).toMatch(/redirect\(keptQuery\("\/workloads"/);
+      expect(readFileSync(join(ROOT, "app", path, "page.tsx"), "utf8"), path).toMatch(/redirect\((?:id \? recordHref\(id\) : )?keptQuery\("\/workloads"/);
     }
   });
 });
