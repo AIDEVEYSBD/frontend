@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerOf } from "@/lib/api/onboarding";
-import { attestWorkload, readAttestations, retireBody, retiredOf, retireWorkload, standingOf } from "@/lib/api/workload-ceremony";
+import { attestWorkload, lifecycleOf, readAttestations, readLifecycle, retireBody, retiredOf, retireWorkload, standingOf } from "@/lib/api/workload-ceremony";
 import { fleet, fleetStateOf, getFleet } from "@/lib/api/l5";
-import { HOLD_WHAT, attestationLine, fleetOutcome, standingLine, statementProblem, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
+import { HOLD_WHAT, attestationLine, conditionsLine, spineOf, fleetOutcome, standingLine, statementProblem, fleetReasonProblem, holdActions, holdLine, holdOf, replacementChoices, retiredOutcome, retireReasonProblem, viewOf } from "@/lib/workload-ceremony";
 
 /** Saros answers JSON with its content type; the shell's client reads a body as JSON only when it says so. */
 const JSON_TYPE = { "content-type": "application/json" };
@@ -147,5 +147,60 @@ describe("owner attestations (item 3)", () => {
     answer(403, { error: "only the workload's accountable owner, owner@x, or a platform admin attests it", control: "attestation_owner" });
     expect(viewOf(await attestWorkload("w-old", "x"))).toEqual({ kind: "failed", text: "only the workload's accountable owner, owner@x, or a platform admin attests it" });
     expect(statementProblem("   ")).toBe("Say what you attest to.");
+  });
+});
+
+describe("the lifecycle spine (item 4)", () => {
+  const LIFE = {
+    workload: { id: "att-1", kind: "agent", name: "Triage", owner: { sub: "sso:o", email: "owner@x", name: "Owner" }, created_at: "2026-11-01T08:00:00Z" },
+    versions: [
+      { number: 2, digest: "sha256:b", approved_at: "2026-12-01T10:00:00Z", approved_by: { sub: "sso:a", email: "lead@x", name: "Lead" }, basis: "person", policy: { grants: ["git.read"] }, build: { image_digest: "sha256:img", commit: "abc123", sdk_version: "1.4.0", declared_at: "2026-12-02T10:00:00Z", declared_by: "ci@x" } },
+      { number: 1, digest: "sha256:a", approved_at: "2026-11-02T10:00:00Z", approved_by: null, basis: "migration", policy: null, build: null },
+    ],
+    approvals: [
+      { id: "wa2", digest: "sha256:b", version: 2, basis: "person", by: { email: "lead@x" }, proposed_by: ["owner@x"], change_id: null, conditions: { risk_tier: "high", allowed_environments: ["prod"], data_class: "internal", use_case: { id: "uc1", name: "SAST triage" }, autonomy: "supervised", models: [] }, at: "2026-12-01T10:00:00Z" },
+    ],
+    attestations: [{ id: "wat1", digest: "sha256:b", version: 2, statement: "ok", as_role: "owner", by: { name: "Owner" }, previous_id: null, at: "2026-12-05T10:00:00Z" }],
+    attestation: { period_days: 90, due_at: "2027-03-05T10:00:00Z", overdue: false },
+    retirement: null,
+  };
+
+  it("draws registered, approved (with the conditions read), build declared, attested and retired; never canary", async () => {
+    const seen = answer(200, LIFE);
+    const view = viewOf(await readLifecycle("att-1"));
+    expect(seen[0]).toMatchObject({ url: "/api/workloads/register/att-1/lifecycle", method: "GET" });
+    expect(view.kind).toBe("ok");
+    if (view.kind !== "ok") return;
+    const spine = spineOf(view.data);
+    expect(spine.map((s) => s.key)).toEqual(["registered", "approved", "build", "attested", "retired"]);
+    expect(spine.map((s) => s.state)).toEqual(["done", "done", "done", "done", "open"]);
+    expect(spine[0].line).toBe("Agent · owner Owner");
+    expect(spine[1].line).toBe("2 approved versions; the newest is version 2, approved by Lead. Approved under risk tier high, environments prod, data class internal, use case SAST triage, autonomy supervised.");
+    expect(spine[2].line).toBe("For version 2: image sha256:img, commit abc123, SDK 1.4.0 (by ci@x).");
+    expect(spine[3].line).toBe("Last at version 2 by Owner. Next due 2027-03-05 10:00 UTC. Owners attest every 90 days.");
+    expect(spine[4].line).toBe("Live.");
+  });
+
+  it("an empty lifecycle: nothing approved, nothing to build or attest, overdue said as such, a retirement with its reason", () => {
+    const empty = lifecycleOf({ ...LIFE, versions: [], approvals: [], attestations: [], attestation: { period_days: 90, due_at: null, overdue: false, says: "nothing is due: no version has been approved yet" } });
+    expect(spineOf(empty).map((s) => [s.key, s.state, s.line])).toEqual([
+      ["registered", "done", "Agent · owner Owner"],
+      ["approved", "open", "No version approved yet."],
+      ["build", "open", "Nothing approved to declare a build for."],
+      ["attested", "open", "Never attested. Nothing is due: no version has been approved yet."],
+      ["retired", "open", "Live."],
+    ]);
+    const late = lifecycleOf({ ...LIFE, attestations: [], attestation: { period_days: 90, due_at: "2026-12-01T00:00:00Z", overdue: true } });
+    expect(spineOf(late)[3]).toMatchObject({ state: "overdue", line: "Never attested. Overdue: it was due 2026-12-01 00:00 UTC. Owners attest every 90 days." });
+    const gone = lifecycleOf({ ...LIFE, retirement: { id: "wr1", how: "detached", reason: "replaced", replacement: "att-2", by: "lead@x", at: "2026-12-18T05:00:00Z" } });
+    expect(spineOf(gone, (id) => (id === "att-2" ? "Triage v2" : id))[4]).toMatchObject({ state: "done", line: "Detached by lead@x: replaced. Replaced by Triage v2." });
+    expect(conditionsLine(null)).toBe("");
+  });
+
+  it("a failed or unreadable lifecycle read is an error, never an empty spine", async () => {
+    answer(404, { error: "there is no workload 'x' on the register" });
+    expect(viewOf(await readLifecycle("x"))).toEqual({ kind: "failed", text: "there is no workload 'x' on the register" });
+    answer(200, { workload: { id: "x" }, approvals: [], attestations: [], attestation: {} });
+    expect(viewOf(await readLifecycle("x")).kind).toBe("failed");
   });
 });

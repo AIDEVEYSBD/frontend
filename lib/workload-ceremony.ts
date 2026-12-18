@@ -5,7 +5,7 @@
  */
 import { sentenceOf, type Read } from "./api/access-ui";
 import type { RegisterRow } from "./api/onboarding";
-import type { Attestation, Person, Retired, Standing } from "./api/workload-ceremony";
+import type { Attestation, Conditions, Lifecycle, Person, Retired, Standing } from "./api/workload-ceremony";
 import type { FleetAction, FleetResult, FleetState } from "./api/l5";
 
 /** A read as a section draws it: reading, failed (with the service's sentence), or its data. Never "none" for a failed read. */
@@ -151,4 +151,70 @@ export function statementProblem(statement: string): string {
   if (n === 0) return "Say what you attest to.";
   if (n > STATEMENT_MOST) return `The statement is ${n} characters; at most ${STATEMENT_MOST}.`;
   return "";
+}
+
+/* ═══════════════════ the lifecycle spine ═══════════════════ */
+
+/** The stages of an external workload: canary does not apply to one, so it is not drawn. */
+export type StageKey = "registered" | "approved" | "build" | "attested" | "retired";
+
+/** `done`: it happened; `open`: not yet; `overdue`: owed and late. */
+export interface SpineStage {
+  key: StageKey;
+  label: string;
+  state: "done" | "open" | "overdue";
+  when: string | null;
+  line: string;
+}
+
+/** The conditions an approval read, in a line; "" when it recorded none. */
+export function conditionsLine(c: Conditions | null): string {
+  if (!c) return "";
+  const parts = [
+    c.riskTier ? `risk tier ${c.riskTier}` : "",
+    c.environments.length ? `environments ${c.environments.join(", ")}` : "",
+    c.dataClass ? `data class ${c.dataClass}` : "",
+    c.useCase ? `use case ${c.useCase}` : "",
+    c.autonomy ? `autonomy ${c.autonomy}` : "",
+  ].filter(Boolean);
+  return parts.length ? `Approved under ${parts.join(", ")}.` : "";
+}
+
+const HOW: Record<string, string> = { detached: "Detached", removed: "Removed", retired: "Retired" };
+
+export function spineOf(l: Lifecycle, name: (id: string) => string = (id) => id): SpineStage[] {
+  const kind = KIND[l.workload.kind] ?? l.workload.kind;
+  const owner = personText(l.workload.owner);
+  const newest = l.versions[0] ?? null;
+  const approval = l.approvals.find((a) => newest && a.version === newest.number) ?? l.approvals[0] ?? null;
+  const last = l.attestations[0] ?? null;
+  const standing = standingLine(l.standing);
+  const r = l.retirement;
+  return [
+    { key: "registered", label: "Registered", state: "done", when: l.workload.createdAt, line: [kind, owner ? `owner ${owner}` : "no owner recorded"].filter(Boolean).join(" · ") },
+    newest
+      ? {
+          key: "approved",
+          label: "Approved",
+          state: "done",
+          when: newest.approvedAt,
+          line: [`${plural(l.versions.length, "approved version")}; the newest is version ${newest.number}${personText(newest.approvedBy) ? `, approved by ${personText(newest.approvedBy)}` : ""}.`, conditionsLine(approval?.conditions ?? null)].filter(Boolean).join(" "),
+        }
+      : { key: "approved", label: "Approved", state: "open", when: null, line: "No version approved yet." },
+    newest?.build
+      ? {
+          key: "build",
+          label: "Build declared",
+          state: "done",
+          when: newest.build.declaredAt,
+          line: `For version ${newest.number}: ${[newest.build.imageDigest ? `image ${newest.build.imageDigest}` : "", newest.build.commit ? `commit ${newest.build.commit}` : "", newest.build.sdkVersion ? `SDK ${newest.build.sdkVersion}` : ""].filter(Boolean).join(", ") || "no details given"}${newest.build.declaredBy ? ` (by ${newest.build.declaredBy})` : ""}.`,
+        }
+      : { key: "build", label: "Build declared", state: "open", when: null, line: newest ? `No build declared for version ${newest.number}.` : "Nothing approved to declare a build for." },
+    last
+      ? { key: "attested", label: "Attested", state: l.standing.overdue ? "overdue" : "done", when: last.at, line: `Last at version ${last.version ?? "?"}${personText(last.by) ? ` by ${personText(last.by)}` : ""}. ${standing.text}` }
+      : { key: "attested", label: "Attested", state: l.standing.overdue ? "overdue" : "open", when: null, line: `Never attested. ${standing.text}` },
+    r
+      ? { key: "retired", label: "Retired", state: "done", when: r.at, line: `${HOW[r.how] ?? "Retired"}${r.by ? ` by ${r.by}` : ""}: ${r.reason || "no reason recorded"}.${r.replacement ? ` Replaced by ${name(r.replacement)}.` : ""}` }
+      : { key: "retired", label: "Retired", state: "open", when: null, line: "Live." },
+  ];
 }

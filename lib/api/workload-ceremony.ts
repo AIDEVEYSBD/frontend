@@ -137,3 +137,110 @@ export const readAttestations = (id: string): Promise<Read<AttestationRecord>> =
 /** `POST /api/workloads/register/{id}/attestations` `{statement}`: only the accountable owner or a platform admin (403 `attestation_owner`). */
 export const attestWorkload = (id: string, statement: string): Promise<Read<Attestation>> =>
   sendDoor("POST", "/api/workloads/register/{id}/attestations", `${base(id)}/attestations`, { statement: statement.trim() }, attestationOf);
+
+/* ═══════════════════ versions and the lifecycle (GET .../versions, GET .../lifecycle) ═══════════════════ */
+
+/** The build declared for a version last: its image digest, commit and SDK. */
+export interface Build {
+  imageDigest: string | null;
+  commit: string | null;
+  sdkVersion: string | null;
+  declaredAt: string | null;
+  declaredBy: string;
+}
+
+/** One approved version, with the policy approved (null for a version approved before the register kept policies). */
+export interface Version {
+  number: number;
+  digest: string;
+  approvedAt: string | null;
+  approvedBy: Person | null;
+  basis: string;
+  policy: Record<string, unknown> | null;
+  build: Build | null;
+}
+
+/** The conditions an approval read at that moment (ceremony.conditions). */
+export interface Conditions {
+  riskTier: string | null;
+  environments: string[];
+  dataClass: string | null;
+  useCase: string | null;
+  autonomy: string | null;
+}
+
+export interface Approval {
+  id: string;
+  digest: string;
+  version: number | null;
+  basis: string;
+  by: Person | null;
+  proposedBy: string[];
+  changeId: string | null;
+  /** null when the approval recorded none. */
+  conditions: Conditions | null;
+  at: string | null;
+}
+
+export interface Lifecycle {
+  workload: { id: string; kind: string; name: string; owner: Person | null; createdAt: string | null };
+  versions: Version[];
+  approvals: Approval[];
+  attestations: Attestation[];
+  standing: Standing;
+  retirement: Retirement | null;
+}
+
+function buildOf(v: unknown): Build | null {
+  if (!v || typeof v !== "object") return null;
+  const o = obj(v);
+  return { imageDigest: str(o.image_digest), commit: str(o.commit), sdkVersion: str(o.sdk_version), declaredAt: str(o.declared_at), declaredBy: str(o.declared_by) ?? "" };
+}
+
+export function versionOf(v: unknown): Version {
+  const o = obj(v);
+  const number = num(o.number);
+  if (number === null) throw new Error("a version without number");
+  const policy = o.policy && typeof o.policy === "object" && !Array.isArray(o.policy) ? (o.policy as Record<string, unknown>) : null;
+  return { number, digest: str(o.digest) ?? "", approvedAt: str(o.approved_at), approvedBy: personOf(o.approved_by), basis: str(o.basis) ?? "", policy, build: buildOf(o.build) };
+}
+
+export function conditionsOf(v: unknown): Conditions | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = obj(v);
+  const uc = o.use_case && typeof o.use_case === "object" ? obj(o.use_case) : null;
+  return { riskTier: str(o.risk_tier), environments: strings(o.allowed_environments), dataClass: str(o.data_class), useCase: uc ? (str(uc.name) ?? str(uc.id)) : null, autonomy: str(o.autonomy) };
+}
+
+export function approvalOf(v: unknown): Approval {
+  const o = obj(v);
+  return {
+    id: str(o.id) ?? "",
+    digest: str(o.digest) ?? "",
+    version: num(o.version),
+    basis: str(o.basis) ?? "",
+    by: personOf(o.by),
+    proposedBy: strings(o.proposed_by),
+    changeId: str(o.change_id),
+    conditions: conditionsOf(o.conditions),
+    at: str(o.at),
+  };
+}
+
+export function lifecycleOf(b: unknown): Lifecycle {
+  const o = obj(b);
+  const w = obj(o.workload);
+  const id = str(w.id);
+  if (!id) throw new Error("no workload in the answer");
+  return {
+    workload: { id, kind: str(w.kind) ?? "", name: str(w.name) ?? id, owner: personOf(w.owner), createdAt: str(w.created_at) },
+    versions: rows(b, "versions").map(versionOf),
+    approvals: rows(b, "approvals").map(approvalOf),
+    attestations: rows(b, "attestations").map(attestationOf),
+    standing: standingOf(o.attestation),
+    retirement: o.retirement ? retirementOf(o.retirement) : null,
+  };
+}
+
+/** `GET /api/workloads/register/{id}/lifecycle`: every ceremony of one workload. */
+export const readLifecycle = (id: string): Promise<Read<Lifecycle>> => readDoor("/api/workloads/register/{id}/lifecycle", `${base(id)}/lifecycle`, lifecycleOf);

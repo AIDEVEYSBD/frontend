@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Attestations } from "./attestations";
+import { LifecycleSpine } from "./lifecycle-spine";
 
 /**
  * A workload's lifecycle ceremonies at the end of its Approvals tab: owner attestations, the lifecycle spine and the diff
@@ -11,6 +12,7 @@ export function Governance({ id, name, retired }: { id: string; name: string; re
   const [tick, setTick] = useState(0);
   return (
     <>
+      <LifecycleSpine id={id} tick={tick} />
       <Attestations id={id} name={name} retired={retired} tick={tick} onAttested={() => setTick((t) => t + 1)} />
     </>
   );
