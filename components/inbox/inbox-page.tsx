@@ -20,6 +20,7 @@ import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
+import { DecidedHolds } from "./decided-holds";
 import { groupsFor, overdueGroups, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
 import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, overdueFigure, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
@@ -354,6 +355,9 @@ export function InboxView() {
         )}
       </Section>
       </div>
+
+      {/* A run's budget hold, once decided, is kept apart from the answered listing (GET /api/budget/holds): shown beside it. */}
+      {view === "answered" && <DecidedHolds from={from} kind={kind} q={q} />}
 
       {opening && !opened && (
         <DrillModal title={opening.title} subtitle={kindLabel(opening.kind)} size="md" onClose={() => setOpen(null)}>
