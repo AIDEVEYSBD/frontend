@@ -158,6 +158,9 @@ export const FILTER_WORDS: { value: Filter; label: string }[] = [
   { value: "acceptance", label: "Waiting for acceptance" },
 ];
 
+/** Blocked, as its row's chip says: its application or attached agent is blocked (a removed application says Removed). */
+export const isBlocked = (r: AppRow): boolean => !r.application?.removed_at && Boolean(r.application?.blocked || r.attached?.blocked);
+
 /** Waiting for approval: the register's approval is not given yet. */
 export const waitingApproval = (r: AppRow): boolean => Boolean(r.register?.approval && r.register.approval.state !== "approved");
 

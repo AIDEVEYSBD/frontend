@@ -12,7 +12,9 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine, notBuiltLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { totalsOf } from "./list-figures";
+import { StatTiles } from "../kit/meta";
 import { useAppRows } from "./use-rows";
 import { landingOf } from "@/lib/agent-link";
 
@@ -79,6 +81,7 @@ function Body() {
   const shown = rowsFor(rows ?? [], filter, q);
   const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
   const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, rows ? rowsFor(rows, f.value).length : null])), [rows]);
+  const totals = useMemo(() => (rows ? totalsOf(rows) : null), [rows]);
   const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -112,6 +115,16 @@ function Body() {
         <span className="grow" />
         <SearchField value={q} onChange={setQ} placeholder="Name, owner or kind" label="Search apps and agents" style={{ width: 260, maxWidth: "100%" }} />
       </div>
+      {totals && (
+        <StatTiles
+          label="Totals over everything listed"
+          items={[
+            { label: "Blocked", f: totals.blocked },
+            { label: "Controls fired · 30 days", f: totals.fired },
+            { label: "Spend · 30 days", f: totals.spend },
+          ].map(({ label, f }) => ({ label, value: f.value, title: f.note, delta: f.partial ? { text: `partial · ${f.note}`, tone: "worse" as const } : undefined }))}
+        />
+      )}
       {partial.map((p) => (
         <p key={p} className="m-0 text-[12px] text-warn">
           {p}
@@ -178,7 +191,7 @@ function Body() {
 function statusChips(r: AppRow) {
   const out = [];
   if (r.application?.removed_at) out.push(<Chip key="removed">Removed</Chip>);
-  else if (r.application?.blocked || r.attached?.blocked) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
+  else if (isBlocked(r)) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">Waiting for approval</Chip>);
   else if (r.register?.approval?.state === "approved") out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
