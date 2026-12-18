@@ -66,7 +66,7 @@ const controlLabel = (key: string) => {
 
 /**
  * `inRecord`: drawn inside its record on Apps and agents, which carries the name and the way back. "activity" is the
- * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Remove); "policy" is the Policy
+ * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Retire); "policy" is the Policy
  * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
  */
 export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void }) {
@@ -327,7 +327,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
                   Try it
                 </Button>
               )}
-              {/* Blocking is undone by Unblock: a secondary action. Remove revokes the key: its confirm is a danger one. */}
+              {/* Blocking is undone by Unblock: a secondary action. Retire revokes the key: its dialog asks the reason and the replacement. */}
               <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={toggleBlock}>
                 {app.blocked ? "Unblock" : "Block"}
               </Button>
