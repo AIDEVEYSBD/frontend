@@ -15,7 +15,7 @@ import { sentForApprovalOf, type SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { useSession } from "@/lib/use-session";
 import { ModelPricesEdit, type EditField, type PriceEdit } from "./model-prices-edit";
-import type { Listed } from "./list-prices";
+import { fromLine, fromWords, type Listed } from "./list-prices";
 
 /** A failed read or write as one sentence: the service's own (with its status and address), else the reader's. */
 const failureText = (e: ApiError | Error): string => ("text" in e ? e.text : e.message);
@@ -56,7 +56,11 @@ interface ListPrice {
   location?: string;
   effective?: string;
   reason?: string;
+  /** "shipped": from Saros's shipped price list, where Google's own list gives none. */
+  source?: string;
 }
+/** A model's prices follow the lists (Google's, else Saros's shipped list) rather than a person's. */
+const followsList = (source?: string | null) => source === "google_list" || source === "shipped";
 /** The list price when it has both figures, else null. */
 const listed = (p?: ListPrice): (ListPrice & { price_in: number; price_out: number }) | null =>
   p && typeof p.price_in === "number" && typeof p.price_out === "number" ? (p as ListPrice & { price_in: number; price_out: number }) : null;
@@ -365,7 +369,11 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
             ...(m.provider ? { provider: m.provider } : {}),
             // Google's list price, when the list gives a sure one; the admin changes it for a rate agreed with Google.
             ...(listed(listPrices[m.id])
-              ? { price_in: listed(listPrices[m.id])!.price_in, price_out: listed(listPrices[m.id])!.price_out, price_source: "google_list" }
+              ? {
+                  price_in: listed(listPrices[m.id])!.price_in,
+                  price_out: listed(listPrices[m.id])!.price_out,
+                  price_source: listPrices[m.id]?.source === "shipped" ? "shipped" : "google_list",
+                }
               : {}),
           },
         ];
@@ -382,7 +390,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
       ...config,
       models: config.models.map((x) => {
         const lp = ids.has(x.id) ? listed(listPrices[x.id]) : null;
-        return lp ? { ...x, price_in: lp.price_in, price_out: lp.price_out, price_source: "google_list" } : x;
+        return lp ? { ...x, price_in: lp.price_in, price_out: lp.price_out, price_source: lp.source === "shipped" ? "shipped" : "google_list" } : x;
       }),
     });
   };
@@ -504,23 +512,24 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                 </div>
                 <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                   {(() => {
-                    // The default prices: Google's list prices for this model at its endpoint's location, read on a schedule.
+                    // The default prices: Google's list prices for this model at its endpoint's location, read on a schedule; a rate
+                    // Google's list gives none of comes from Saros's shipped list and says so.
                     const lr = listRows[`${m.provider ?? offered?.provider ?? "vertex"}|${m.id}`];
                     const r = lr?.rates ?? {};
                     if (lr && r.price_in && r.price_out)
                       return (
                         <span
                           className="tnum font-mono text-[10.5px] text-dim"
-                          title={`Default: Google's list price at ${lr.location}, read ${new Date(lr.read_at).toLocaleString()}. ${r.price_in.item}; ${r.price_out.item}`}
+                          title={`Default at ${lr.location}${lr.read_at ? `, Google's lists read ${new Date(lr.read_at).toLocaleString()}` : ""}. Input: ${fromLine(r.price_in)}. Output: ${fromLine(r.price_out)}`}
                         >
                           ${usd(r.price_in.usd)} in · ${usd(r.price_out.usd)} out{r.price_cached_in ? ` · $${usd(r.price_cached_in.usd)} cached` : ""} /M
-                          <span className="text-ghost"> Google list</span>
+                          <span className={r.price_in.basis === "estimate" ? "text-warn" : "text-ghost"}> {fromWords(r.price_in)}</span>
                         </span>
                       );
                     if (lr)
                       return (
                         <span className="text-[10.5px] text-warn" title={lr.reason || Object.values(lr.missing ?? {}).join(" ")}>
-                          No Google price
+                          No price in Google&apos;s or Saros&apos;s list
                         </span>
                       );
                     if (m.price != null && m.price > 0)
@@ -531,7 +540,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
                       );
                     return null;
                   })()}
-                  {on && offered && offered.price_source !== "google_list" && offered.price_in != null && offered.price_out != null && (
+                  {on && offered && !followsList(offered.price_source) && offered.price_in != null && offered.price_out != null && (
                     <span className="tnum font-mono text-[10.5px] font-semibold text-fg" title="A price a platform admin set; it is used instead of Google's and never replaced">
                       ${usd(offered.price_in)} in · ${usd(offered.price_out)} out
                       {offered.price_cached_in != null ? ` · $${usd(offered.price_cached_in)} cached` : ""} /M
@@ -627,7 +636,7 @@ export function OfferedModels({ onChanged }: { onChanged?: () => void }) {
         (() => {
           const offered = config.models.find((x) => x.id === editing);
           if (!offered) return null;
-          const own = offered.price_source !== "google_list";
+          const own = !followsList(offered.price_source);
           const current: Record<EditField, number | null> = {
             price_in: own ? (offered.price_in ?? null) : null,
             price_out: own ? (offered.price_out ?? null) : null,
