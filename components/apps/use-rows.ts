@@ -16,6 +16,8 @@ export interface AppRows {
   error: string;
   /** What else could not be read, one line each. */
   partial: string[];
+  /** What the applications register records and nothing carries out (`not_built`); null when it was not read. */
+  notBuilt: Record<string, string> | null;
   reload: () => void;
 }
 
@@ -27,7 +29,7 @@ const msg = (e: unknown) => (e as Error)?.message || String(e);
  */
 export function useAppRows(): AppRows {
   const [tick, setTick] = useState(0);
-  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [] });
+  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null });
   useEffect(() => {
     let live = true;
     const settle = <T,>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
@@ -51,7 +53,7 @@ export function useAppRows(): AppRows {
       const authz: Half<App> = z.ok && z.v.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
       const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
       // Without the register the other parts are still listed: each row then says its registration was not read.
-      setGot({ rows: joinRows(reg, apps, attached, authz, acceptance), error: r.ok ? "" : msg(r.e), partial });
+      setGot({ rows: joinRows(reg, apps, attached, authz, acceptance), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null });
     });
     return () => {
       live = false;

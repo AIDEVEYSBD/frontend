@@ -8,7 +8,8 @@ import { Pick } from "../select";
 import { OnboardWizard } from "../onboard/wizard";
 import { onboardOf } from "../onboarding/register";
 import { RegisterUseCases } from "../onboarding/register";
-import { useSession } from "@/lib/use-session";
+import { useMachineOrigin, useSession } from "@/lib/use-session";
+import { gatewayLine, notBuiltLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
 import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
@@ -46,8 +47,11 @@ function Body() {
   const router = useRouter();
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
-  const { rows, error, partial, reload } = useAppRows();
-  const { can, loaded } = useSession();
+  const { rows, error, partial, notBuilt, reload } = useAppRows();
+  const { can, loaded, failure } = useSession();
+  const machine = useMachineOrigin();
+  const nb = notBuiltLine(notBuilt);
+  const gw = gatewayLine(machine, failure);
   const [q, setQ] = useState("");
   const [done, setDone] = useState("");
   /** The open record changed something its own panel shows: the list is read again when it closes. */
@@ -131,6 +135,12 @@ function Body() {
           </TableRow>
         ))}
       </Card>
+      {nb && (
+        <p className="m-0 text-[12px] text-faint" title={nb.title}>
+          {nb.text}
+        </p>
+      )}
+      <p className={`m-0 text-[11.5px] ${gw.tone === "err" ? "text-err" : gw.tone === "warn" ? "text-warn" : "text-faint"}`}>{gw.text}</p>
       {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.map((r) => r.register).filter((x): x is NonNullable<typeof x> => Boolean(x))} />}
       {open && (
         <RecordModal
