@@ -13,7 +13,8 @@ import { gatewayLine, notBuiltLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
 import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
-import { totalsOf } from "./list-figures";
+import { filterCount, filterNote, totalsOf } from "./list-figures";
+import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles } from "../kit/meta";
 import { useAppRows } from "./use-rows";
 import { landingOf } from "@/lib/agent-link";
@@ -49,7 +50,7 @@ function Body() {
   const router = useRouter();
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
-  const { rows, error, partial, notBuilt, reload } = useAppRows();
+  const { rows, error, partial, notBuilt, held, heldError, reload } = useAppRows();
   const { can, loaded, failure } = useSession();
   const machine = useMachineOrigin();
   const nb = notBuiltLine(notBuilt);
@@ -78,9 +79,10 @@ function Body() {
     if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null });
   };
   const may = loaded && (can("configure") || can("iam"));
-  const shown = rowsFor(rows ?? [], filter, q);
+  const shown = rowsFor(rows ?? [], filter, q, held);
+  const note = filterNote(filter, rows, heldError);
   const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
-  const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, rows ? rowsFor(rows, f.value).length : null])), [rows]);
+  const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, filterCount(f.value, rows, rows ? rowsFor(rows, f.value, "", held).length : 0, held)])), [rows, held]);
   const totals = useMemo(() => (rows ? totalsOf(rows) : null), [rows]);
   const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
   return (
@@ -125,6 +127,7 @@ function Body() {
           ].map(({ label, f }) => ({ label, value: f.value, title: f.note, delta: f.partial ? { text: `partial · ${f.note}`, tone: "worse" as const } : undefined }))}
         />
       )}
+      {note && <p className={`m-0 text-[12px] ${note.tone === "err" ? "text-err" : "text-warn"}`}>{note.text}</p>}
       {partial.map((p) => (
         <p key={p} className="m-0 text-[12px] text-warn">
           {p}
@@ -134,7 +137,7 @@ function Body() {
         <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
         {error && <p className="px-4 py-3 text-[12.5px] text-err">Registrations, approvals and keys could not be read ({error}); below is what the other parts hold.</p>}
         {!rows && !error && <p className="px-4 py-3 text-[12.5px] text-faint">Reading what is onboarded…</p>}
-        {rows && !shown.length && <p className="px-4 py-3 text-[12.5px] text-faint">{rows.length ? "Nothing matches." : "Nothing is onboarded yet. Onboard starts here."}</p>}
+        {rows && !shown.length && note?.tone !== "err" && <p className="px-4 py-3 text-[12.5px] text-faint">{rows.length ? "Nothing matches." : "Nothing is onboarded yet. Onboard starts here."}</p>}
         {shown.map((r) => (
           <TableRow key={r.id} template={T} onClick={() => go({ open: r.id, rec: null })} title={`Open ${r.name}`}>
             <span className="flex min-w-0 flex-col">
@@ -142,7 +145,7 @@ function Body() {
               {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
             </span>
             <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
-            <span className="flex flex-wrap gap-1">{statusChips(r)}</span>
+            <span className="flex flex-wrap gap-1">{statusChips(r, held)}</span>
             <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
             <span className="text-[12.5px] text-dim">{lastThirty(r)}</span>
           </TableRow>
@@ -188,8 +191,10 @@ function Body() {
   );
 }
 
-function statusChips(r: AppRow) {
+function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   const out = [];
+  const hold = held?.[r.id];
+  if (hold) out.push(<Chip key="held" tone="warn" title={hold.reason || undefined}>{hold.mode === "drain" ? "Draining" : "Paused"}</Chip>);
   if (r.application?.removed_at) out.push(<Chip key="removed">Removed</Chip>);
   else if (isBlocked(r)) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">Waiting for approval</Chip>);

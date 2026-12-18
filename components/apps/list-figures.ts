@@ -53,3 +53,22 @@ export function totalsOf(rows: readonly AppRow[]): { blocked: Figure; fired: Fig
     },
   };
 }
+
+/**
+ * What the Blocked and Paused filters say about what they could not check (row 1), or null: Paused when the fleet could
+ * not be read is the failure, not an empty list; Blocked names the rows whose policy, where a block is held, was not read.
+ */
+export function filterNote(filter: string, rows: readonly AppRow[] | null, heldError: string): { text: string; tone: "err" | "warn" } | null {
+  if (filter === "paused" && heldError) return { text: `Paused agents could not be read: ${heldError}`, tone: "err" };
+  const unknown = filter === "blocked" && rows ? rows.filter(blockUnknown).length : 0;
+  if (unknown) return { text: `${unknown} could not be checked: their policies were not read.`, tone: "warn" };
+  return null;
+}
+
+/** The count a filter shows beside its name, or null when part of what it counts was not read (never a "(0)" for unknown). */
+export function filterCount(filter: string, rows: readonly AppRow[] | null, shown: number, held: unknown): number | null {
+  if (!rows) return null;
+  if (filter === "paused" && held === null) return null;
+  if (filter === "blocked" && rows.some(blockUnknown)) return null;
+  return shown;
+}
