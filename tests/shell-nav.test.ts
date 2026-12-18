@@ -46,6 +46,17 @@ describe("the navigation map", () => {
     expect(areaHref(activity)).toBe("/runs");
   });
 
+  it("lists Workloads (/use-cases) under Apps and agents, after the list it does not live beneath", async () => {
+    const { areaHref } = await import("@/components/shell/nav");
+    expect(label("/use-cases")).toBe("Apps and agents › Workloads");
+    const apps = AREAS.find((a) => a.id === "workloads")!;
+    expect(apps.pages.map((p) => [p.id, p.href])).toEqual([["workloads", "/workloads"], ["use-cases", "/use-cases"], ["chat", "/chat"]]);
+    // /workloads and its records stay Apps and agents: the new page is not beneath them.
+    expect(label("/workloads")).toBe("Apps and agents › Apps and agents");
+    expect(label("/workloads/app-1")).toBe("Apps and agents › Apps and agents");
+    expect(areaHref(apps)).toBe("/workloads");
+  });
+
   it("does not take a path for its prefix", () => {
     expect(label("/evals")).toBe("outside › Quality");
     expect(label("/evalsx")).toBe("none");
