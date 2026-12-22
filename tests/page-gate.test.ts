@@ -142,6 +142,9 @@ describe("a person the service knows", () => {
     const seed = unpackSession(told(r, SESSION_HEADER));
     expect(seed).toMatchObject({ name: "Åda Reviewer", permissions: ["view"], appRoles: ["auditor"], accent: true });
     expect(seed).not.toHaveProperty("groups");
+    // What opens the audit log and the identity pages for an auditor must reach the frame's first drawing too.
+    door = json(200, { ...ME, reads: ["audit.read"] });
+    expect(unpackSession(told(await ask("/audit-log"), SESSION_HEADER))).toMatchObject({ reads: ["audit.read"] });
   });
 
   it("with no role still gets their page (the frame draws the no-access screen, with who to ask)", async () => {

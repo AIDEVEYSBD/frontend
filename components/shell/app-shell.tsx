@@ -573,7 +573,7 @@ function SessionUnread({ pathname }: { pathname: string }) {
 }
 
 function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
-  const can = useCallback((p: Permission) => session.permissions.includes(p), [session]);
+  const can = useCallback((p: Permission) => session.permissions.includes(p) || Boolean(session.reads?.includes(p)), [session]);
   // Read on the first render, on the server and in the browser alike (the root layout renders every page per request),
   // so the breadcrumb and tabs of a `?tab=` or `?view=` page are right on first paint and hydrate without a mismatch.
   const searchParams = useSearchParams();
