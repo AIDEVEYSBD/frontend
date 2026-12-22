@@ -25,6 +25,8 @@ export interface NavPage {
   href: string;
   /** The permission the page needs beyond `view`; without it the page leaves the tabs and says so when opened. */
   needs?: Permission;
+  /** A second permission that opens the page as well: `audit.read` reads the identity pages, whose changes ask for `iam`. */
+  or?: Permission;
   /** Other paths this page stands for (a detail route beneath another path, a retired address). */
   also?: string[];
   /** Match the href's path only, not the paths beneath it (another team's pages live there with their own needs). */
@@ -64,6 +66,9 @@ export const AREAS: Area[] = [
       { id: "use-cases", label: "Workloads", href: "/use-cases" },
       // Using a chatbot, not managing it (starting a turn needs `run`; the page says so). A chatbot's record has Try it.
       { id: "chat", label: "Chat", href: "/chat" },
+      // What each agent and application is made of, and what depends on what; each record opens its own in place.
+      { id: "bom", label: "Bill of materials", href: "/bom" },
+      { id: "dependencies", label: "Dependency map", href: "/dependencies" },
     ],
   },
   {
@@ -122,6 +127,7 @@ export const AREAS: Area[] = [
     icon: "database",
     pages: [
       { id: "knowledge", label: "Knowledge", href: "/knowledge" },
+      { id: "datasets", label: "Datasets", href: "/datasets" },
       { id: "retrieval", label: "Retrieval access", href: "/retrieval-access" },
     ],
   },
@@ -141,11 +147,11 @@ export const AREAS: Area[] = [
     icon: "key-round",
     pages: [
       // One page per subject (the console re-cut): people, scopes, machines, roles, sign-in. Each task is a wizard on its page.
-      { id: "people", label: "Users and access", href: "/access/users", needs: "identity", also: ["/iam/data"] },
-      { id: "scopes", label: "Scopes", href: "/access/scopes", needs: "identity" },
-      { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity" },
-      { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity" },
-      { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity" },
+      { id: "people", label: "Users and access", href: "/access/users", needs: "identity", or: "audit.read", also: ["/iam/data"] },
+      { id: "scopes", label: "Scopes", href: "/access/scopes", needs: "identity", or: "audit.read" },
+      { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity", or: "audit.read" },
+      { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity", or: "audit.read" },
+      { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity", or: "audit.read" },
     ],
   },
   {
@@ -155,8 +161,8 @@ export const AREAS: Area[] = [
     pages: [
       // Evidence packs and the check of the record they are built from (the ledger), one page.
       { id: "evidence", label: "Evidence", href: "/evidence" },
-      // Access changes, approvals, configuration, records opened and access checks, one log.
-      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "identity" },
+      // Access changes, approvals, configuration, records opened and access checks, one log: only for those who may read it.
+      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "audit.read", or: "identity" },
       { id: "attestations", label: "Attestations", href: "/attestations" },
       { id: "frameworks", label: "Frameworks", href: "/frameworks" },
       { id: "compliance", label: "Compliance", href: "/compliance" },
@@ -173,17 +179,13 @@ export const AREAS: Area[] = [
 
 /**
  * Routes that stay reachable by address but are outside the ABB navigation: the assistant's full page, and the
- * CONTRACTS §2.17 keep-list pages (bill of materials, evaluations, drift, datasets, dependencies), which enter an area
- * once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
+ * CONTRACTS §2.17 keep-list pages (evaluations, drift), which enter an area once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
  * still draw.
  */
 export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/ask", label: "Assistant" },
-  { path: "/bom", label: "Bill of materials" },
   { path: "/evals", label: "Quality" },
   { path: "/drift", label: "Quality" },
-  { path: "/datasets", label: "Datasets" },
-  { path: "/dependencies", label: "Resilience" },
 ];
 
 
@@ -311,18 +313,21 @@ export function resolve(pathname: string, search: URLSearchParams | null, hash =
   return out ? { kind: "outside", label: out.label } : { kind: "none" };
 }
 
+/** Whether a person may open a page. */
+const opens = (p: NavPage, can: (p: Permission) => boolean): boolean => !p.needs || can(p.needs) || Boolean(p.or && can(p.or));
+
 /**
  * The areas a person sees, each with the pages they may open. `can` answers for a permission; while the session is
  * unread, or could not be read, every page is shown (the service still decides every request).
  */
 export function visibleAreas(can: ((p: Permission) => boolean) | null): Area[] {
-  return AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => !p.needs || !can || can(p.needs)) })).filter((a) => a.pages.length);
+  return AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => !can || opens(p, can)) })).filter((a) => a.pages.length);
 }
 
 /** The page an address opens that the person may not: the first page of the map that matches and needs what they lack. */
 export function barredPage(pathname: string, search: URLSearchParams | null, hash: string, can: (p: Permission) => boolean): NavPage | null {
   const here = resolve(pathname, search, hash);
-  return here.kind === "area" && here.page.needs && !can(here.page.needs) ? here.page : null;
+  return here.kind === "area" && !opens(here.page, can) ? here.page : null;
 }
 
 /** Where an area's link goes: its first page the person may open. */

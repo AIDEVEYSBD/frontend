@@ -10,9 +10,9 @@ import { useAppRows } from "./use-rows";
  * One onboarded thing's record as the body of a drill-down: what an agent's name opens over the page it is on
  * (components/agent-ref.tsx), with Go to page to `/workloads/{id}`. The same tabs the record has on Apps and agents.
  */
-export function RecordDrillBody({ id }: { id: string }) {
+export function RecordDrillBody({ id, at = "overview", attest }: { id: string; at?: Tab; attest?: boolean }) {
   const { rows, error, reload } = useAppRows();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(at);
   const row = rows?.find((r) => r.id === id) ?? null;
   const landing = landingOf({ answered: Boolean(rows), error, found: Boolean(row) });
   if (landing === "reading") return <p className="m-0 px-[22px] py-4 text-[12.5px] text-faint">Reading its record…</p>;
@@ -21,7 +21,7 @@ export function RecordDrillBody({ id }: { id: string }) {
   return (
     <>
       <p className="m-0 px-[22px] pt-3 text-[12px] text-dim">{[KIND_WORDS[row.kind], row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ")}</p>
-      <RecordTabs row={row} tab={tab} onTab={setTab} onChanged={reload} />
+      <RecordTabs row={row} tab={tab} onTab={setTab} onChanged={reload} attest={attest} />
     </>
   );
 }

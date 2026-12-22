@@ -628,6 +628,13 @@
    "not_built": []
   },
   {
+   "path": "/api/attestations/workloads",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/audit/events",
    "methods": [
     "GET"
@@ -958,6 +965,27 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/people",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/people/{user_id}",
+   "methods": [
+    "DELETE"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/preview",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/resources/{kind}/{resource_id}/scopes",
    "methods": [
     "GET",
@@ -1004,10 +1032,32 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/scopes/setup",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/scopes/{value}",
    "methods": [
     "DELETE",
     "PATCH"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/session-limits",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/session-limits/ending",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -1076,6 +1126,13 @@
    "path": "/api/authz/users/{user_id}/role-source",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/users/{user_id}/sign-out",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },

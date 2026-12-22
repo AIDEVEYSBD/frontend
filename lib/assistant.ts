@@ -154,7 +154,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/drift": {
     title: "Drift",
     shows:
-      "Per agent, the last day of finished runs against the thirty days before it, on disposition mix and tool mix (Jensen–Shannon distance, past 0.2), confidence and cost per run (Welch's z, past ±2) and refusal rate (two-proportion z). An agent with too few runs in either window is not compared. A shift past a threshold is raised in the attention queue.",
+      "Per agent, the last day of finished runs against the thirty days before it, on how runs ended, model mix and finding severities (Jensen–Shannon distance, past 0.2), cost per run and working time (Welch's z, past ±2) and refusal rate (two-proportion z). An agent with too few runs in either window is not compared. A shift past a threshold is raised in the attention queue.",
     suggested: ["Which runs failed in the last 7 days?", "Which agents drifted, and on what?", "Why does an agent say not enough runs?"],
   },
   "/guardian": {

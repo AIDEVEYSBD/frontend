@@ -11,6 +11,7 @@ import type { PickOption } from "../pick/logic";
 import { scopeOptions } from "./who-picker";
 import { appName, words } from "./people-logic";
 import { stamp } from "@/lib/when";
+import { useSession } from "@/lib/use-session";
 import { AccessPage, Answered, Fact, LIST_POLL_MS, NotAvailable, Problem, RowOpen, StaleLine, nextShown, startPoll, type Shown } from "./parts";
 
 /**
@@ -31,15 +32,18 @@ export function DecisionsView() {
   /** Whether the service serves "explain": the button stays off, saying why, until the probe answers it does. */
   const [explainDoor, setExplainDoor] = useState<Awaited<ReturnType<typeof probe>> | null>(null);
 
+  const { can, loaded } = useSession();
+  const mayExplain = can("identity") || can("audit.read");
   useEffect(() => {
+    if (!mayExplain) return;
     let live = true;
     probe("explain").then((r) => live && setExplainDoor(r));
     return () => {
       live = false;
     };
-  }, []);
+  }, [mayExplain]);
   const explainOff = explainDoor?.state !== "served";
-  const explainWhy = !explainDoor ? "Checking whether the service explains decisions…" : explainDoor.state === "served" ? undefined : sentenceOf(explainDoor);
+  const explainWhy = loaded && !mayExplain ? "Needs the identity permission." : !explainDoor ? "Checking whether the service explains decisions…" : explainDoor.state === "served" ? undefined : sentenceOf(explainDoor);
 
   /* Every 30 s while visible the newest page is asked again; not while older pages are open (a re-read would drop them). */
   const [tick, setTick] = useState(0);
