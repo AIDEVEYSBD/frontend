@@ -160,8 +160,8 @@ export const AREAS: Area[] = [
     pages: [
       // Evidence packs and the check of the record they are built from (the ledger), one page.
       { id: "evidence", label: "Evidence", href: "/evidence" },
-      // Access changes, approvals, configuration, records opened and access checks, one log: only for those who read the trail.
-      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "audit.read" },
+      // Access changes, approvals, configuration, records opened and access checks, one log: only for those who may read it.
+      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "audit.read", or: "identity" },
       { id: "attestations", label: "Attestations", href: "/attestations" },
       { id: "frameworks", label: "Frameworks", href: "/frameworks" },
       { id: "compliance", label: "Compliance", href: "/compliance" },

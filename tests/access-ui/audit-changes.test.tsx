@@ -25,16 +25,16 @@ describe("the audit log for an auditor (audit.read)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs audit.read", needs: "audit.read" }), { status: 403, headers: { "content-type": "application/json" } })));
     expect(await readAuditEvents({})).toMatchObject({ state: "error", status: 403 });
   });
-  it("Audit log and the identity pages open to audit.read; without it Audit log leaves the menu, identity or not", () => {
+  it("Audit log and the identity pages open to audit.read; Audit log to identity too, and it leaves the menu for a person with neither", () => {
     const holds = (...have: string[]) => (p: string) => have.includes(p);
     const auditor = holds("view", "audit.read");
     const paths = (can: (p: string) => boolean) => visibleAreas(can).flatMap((a) => a.pages.map((p) => p.href));
     expect(barredPage("/audit-log", null, "", auditor)).toBeNull();
     for (const p of AREAS.find((a) => a.id === "access")!.pages) expect(barredPage(p.href, null, "", auditor), p.href).toBeNull();
-    for (const other of [holds("view"), holds("view", "identity", "iam")]) {
-      expect(paths(other)).not.toContain("/audit-log");
-      expect(barredPage("/audit-log", null, "", other)?.label).toBe("Audit log");
-    }
+    expect(paths(holds("view", "identity"))).toContain("/audit-log");
+    expect(barredPage("/audit-log", null, "", holds("view", "identity"))).toBeNull();
+    expect(paths(holds("view", "run", "approve"))).not.toContain("/audit-log");
+    expect(barredPage("/audit-log", null, "", holds("view", "run"))?.label).toBe("Audit log");
     expect(paths(holds("view"))).not.toContain("/access/users");
     expect(paths(holds("view", "identity"))).toContain("/access/users");
   });

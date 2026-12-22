@@ -8,6 +8,7 @@ import { useDrill } from "./drill";
 import { Fact } from "./access/parts";
 import { readAuditEvents, unavailableText, type AuditEvent } from "@/lib/api/access-ui";
 import { stamp } from "@/lib/when";
+import { useSession } from "@/lib/use-session";
 
 /**
  * The audit trail's changes, newest first (`GET /api/audit/events`, permission audit.read): a page at a time, all or only what was
@@ -15,6 +16,9 @@ import { stamp } from "@/lib/when";
  * the identity permission opens), so nobody who read the changes before loses them. Reading only.
  */
 export function AuditChanges({ fallback }: { fallback: ReactNode }) {
+  const { can, loaded } = useSession();
+  /** Known not to read the trail: the older list at once, with no refused request on the record. */
+  const other = loaded && !can("audit.read") && can("identity");
   const [refused, setRefused] = useState(false);
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -25,6 +29,7 @@ export function AuditChanges({ fallback }: { fallback: ReactNode }) {
   const drill = useDrill();
 
   useEffect(() => {
+    if (!loaded || other) return;
     let live = true;
     void readAuditEvents({ refused }).then((r) => {
       if (!live) return;
@@ -39,9 +44,9 @@ export function AuditChanges({ fallback }: { fallback: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [refused]);
+  }, [refused, loaded, other]);
 
-  if (barred) return <>{fallback}</>;
+  if (barred || other) return <>{fallback}</>;
 
   const older = async () => {
     if (!next) return;
