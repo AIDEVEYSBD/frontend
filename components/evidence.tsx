@@ -17,7 +17,7 @@ import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
 import { downloadEvidence, listFrameworks, type FrameworkInfo } from "@/lib/api/assurance";
-import { citedChain, readPack, type ShownPack } from "@/lib/evidence-pack";
+import { basisLabel, citedChain, gateOutcome, packMoreOf, readPack, type ShownPack } from "@/lib/evidence-pack";
 import { VERDICT_META } from "@/lib/record-check";
 import { controlPackHref, placeAsked } from "@/lib/evidence";
 import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
@@ -29,7 +29,8 @@ import { NONE_YOU_CAN_SEE } from "./shell/states";
  * Evidence packs: what an assessor asks for. For a control or a framework's
  * controls, over a period, optionally for one agent: the firings, the signed
  * decisions on its gates (each digest checked again, each checked against the
- * chain), the definitions the cited runs ran and each control's enforcement as
+ * chain), the gates an agent or app opened outside a run, every approval and
+ * refusal of an agent's or app's policy, the definitions the cited runs ran and each control's enforcement as
  * read now, the identities that acted, and the chain of every run cited. The
  * pack reads here as JSON and downloads as a zip with a manifest and a SHA-256
  * per file; each cited run's journal is inside as stored, with every field its
@@ -77,6 +78,7 @@ const Run = ({ run, entry }: { run: string; entry?: string }) => (
 export function EvidencePackView({ pack, withheld = false, scoped = false }: { pack: ShownPack; /** Firings' detail or gate notes were withheld (no replay.read): said once. */ withheld?: boolean; /** The pack was cut to the reader's scopes: an empty list reads "None you can see." */ scoped?: boolean }) {
   const p = pack;
   const chain = citedChain(p);
+  const ran = p.more?.ran ?? packMoreOf({ policy: { versions: p.policy.versions } }).ran;
   const notBuilt = Object.entries(p.not_built);
   return (
     <div className="flex flex-col gap-4">
@@ -100,6 +102,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
           </>
         ) : undefined}
       </Banner>
+      {p.more?.empty && <Banner title={`${cap(p.more.empty_says || "no records in this period")}.`}>Approvals and policy changes are listed whatever the control.</Banner>}
       {p.truncated && (
         <Banner tone="warn" title="This pack lists only the first firings">
           Narrow the period or name an agent to list the rest.
@@ -134,12 +137,12 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
       <Section title="Firings" hue="control" meta={Object.entries(p.counts.by_key).map(([k, n]) => `${k} ${n}`).join(" · ") || "None"}>
         {p.firings.length ? (
           <Rows head={["When", "Run", "Control", "What", "Detail"]}>
-            {p.firings.map((f) => (
-              <tr key={`${f.entry}:${f.key}`} className="border-b border-line align-top last:border-0">
+            {p.firings.map((f, i) => (
+              <tr key={`${f.entry || `${f.at}:${i}`}:${f.key}`} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(f.at)}</td>
                 <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg">{f.agent}</span>
-                  <Run run={f.run} entry={f.entry} />
+                  {f.run ? <Run run={f.run} entry={f.entry} /> : <span className="text-[10.5px] text-faint">outside a run</span>}
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap gap-1">{f.control_ids.length ? f.control_ids.map((c) => <ControlRef key={c} control={c} />) : <ControlMark control={f.key} />}</span>
@@ -189,25 +192,94 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Definitions run" hue="guardrail" meta="the definition each cited run ran">
-        {p.policy.versions.length > 0 ? (
-          <Rows head={["Agent", "Version", "Digest", "Saved"]} min={620}>
-            {p.policy.versions.map((v) => (
-              <tr key={`${v.agent}:${v.digest}`} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5 text-fg">{v.agent}</td>
+      {p.more && p.more.requests.rows.length > 0 && (
+        <Section title="Gates outside a run" hue="approvals" meta="opened by an agent or app, closed in the period">
+          <Rows head={["Agent or app", "Asked", "Opened by", "Outcome", "When"]}>
+            {p.more.requests.rows.map((g) => (
+              <tr key={g.id} className="border-b border-line align-top last:border-0">
+                <td data-label="" className="px-3 py-1.5 text-fg">{g.workload}</td>
+                <td className="px-3 lg:max-w-[360px] py-1.5 leading-[1.5] break-words text-dim">{g.prompt || "Not shown to you"}</td>
                 <td className="px-3 py-1.5 text-dim">
-                  {v.draft ? "a draft, never saved as a version" : v.version}
+                  {g.opened_by}
+                  {g.requested_for && <span className="block text-[10.5px] text-faint">for {g.requested_for}</span>}
+                </td>
+                <td className="px-3 lg:max-w-[320px] py-1.5 leading-[1.5] break-words text-dim">
+                  {gateOutcome(g)}
+                  {g.note && <span className="block text-[10.5px] text-faint">{g.note}</span>}
+                </td>
+                <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(g.at)}</td>
+              </tr>
+            ))}
+          </Rows>
+          {p.more.requests.truncated && <p className="text-[11px] text-warn">Only the newest of {p.more.requests.count} are listed.</p>}
+        </Section>
+      )}
+
+      {p.more && (
+        <Section title="Agent and app approvals" hue="approvals" meta="policies approved or refused in the period">
+          {p.more.approvals.rows.length ? (
+            <Rows head={["Agent or app", "Decision", "Policy", "Proposed by", "Decided by", "When"]} min={820}>
+              {p.more.approvals.rows.map((a) => (
+                <tr key={a.id} className="border-b border-line align-top last:border-0">
+                  <td data-label="" className="px-3 py-1.5">
+                    <span className="block text-fg">{a.name}</span>
+                    <span className="block text-[10.5px] text-faint">{a.kind === "application" ? "App" : cap(a.kind)}</span>
+                  </td>
+                  <td className="px-3 lg:max-w-[300px] py-1.5 leading-[1.5] text-dim">
+                    {a.refused ? "Refused" : "Approved"} {!a.refused && <Tag tone={a.single_admin ? "warn" : "neutral"}>{basisLabel(a)}</Tag>}
+                    {a.reason && <span className="block text-[10.5px] break-words text-faint">{a.reason}</span>}
+                  </td>
+                  <td className="px-3 py-1.5 text-dim">
+                    {a.version !== null && `Version ${a.version} `}
+                    <DigestChip digest={a.digest} label="Policy digest" />
+                  </td>
+                  <td className="px-3 py-1.5 break-words text-dim">{a.proposed_by?.length ? a.proposed_by.join(", ") : "Not recorded"}</td>
+                  <td className="px-3 py-1.5 break-words text-dim">{a.by || "Not recorded"}</td>
+                  <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(a.at)}</td>
+                </tr>
+              ))}
+            </Rows>
+          ) : (
+            <p className="text-[12px] text-faint">{scoped ? NONE_YOU_CAN_SEE : "No agent or app policy was approved or refused in the period."}</p>
+          )}
+          {p.more.approvals.truncated && <p className="text-[11px] text-warn">Only the newest of {p.more.approvals.count} are listed.</p>}
+        </Section>
+      )}
+
+      <Section title="What the runs ran" hue="guardrail" meta="a platform-built agent's definition, an external agent's approved policy">
+        {ran.length ? (
+          <Rows head={["Agent", "Version", "Digest", "Saved or approved"]} min={620}>
+            {ran.map((v, i) => (
+              <tr key={`${v.agent}:${v.digest}:${i}`} className="border-b border-line align-top last:border-0">
+                <td className="px-3 py-1.5 text-fg">
+                  {v.agent}
+                  <span className="block text-[10.5px] text-faint">{v.external ? "External" : "Platform-built"}</span>
+                </td>
+                <td className="px-3 py-1.5 text-dim">
+                  {v.draft ? "a draft, never saved as a version" : v.version !== null ? `${v.external ? "Policy version " : ""}${v.version}` : "Not recorded"}
                   {v.deployed && <span className="text-faint"> · deployed now</span>}
                 </td>
                 <td className="px-3 py-1.5">
-                  <DigestChip digest={v.digest} label="Definition digest" />
+                  {v.digest ? <DigestChip digest={v.digest} label={v.external ? "Approved policy digest" : "Definition digest"} /> : <span className="text-faint">Not recorded on the run</span>}
                 </td>
-                <td className="px-3 py-1.5 text-faint">{v.draft ? "—" : `${whenText(v.saved_at)} by ${v.saved_by}`}</td>
+                <td className="px-3 py-1.5 text-faint">
+                  {v.external ? (
+                    <>
+                      {v.approved_at ? `${whenText(v.approved_at)} by ${v.approved_by || "someone not recorded"}` : "Approval not recorded on the run"}{" "}
+                      {v.basis && <Tag tone={v.single_admin ? "warn" : "neutral"}>{basisLabel(v)}</Tag>}
+                      {v.proposed_by.length > 0 && <span className="block text-[10.5px]">proposed by {v.proposed_by.join(", ")}</span>}
+                    </>
+                  ) : v.draft ? (
+                    "—"
+                  ) : (
+                    `${whenText(v.saved_at)} by ${v.saved_by}`
+                  )}
+                </td>
               </tr>
             ))}
           </Rows>
         ) : (
-          <p className="text-[12px] text-faint">No run is cited, so no definition is.</p>
+          <p className="text-[12px] text-faint">No run is cited, so nothing was run.</p>
         )}
         {notBuilt.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-[11px] leading-[1.5] text-faint">
@@ -227,6 +299,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
               <tr key={c.id} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5">
                   <Mono className="text-[10.5px] text-fg">{c.id}</Mono>
+                  {p.more?.single_admin_changes.includes(c.id) && <span className="ml-1"><Tag tone="warn">Single admin</Tag></span>}
                   {c.emergency && <span className="ml-1 text-[10.5px] text-warn">emergency</span>}
                   {c.rollback_of && <span className="block text-[10.5px] text-faint">rolls back {c.rollback_of}</span>}
                   {c.reason && <span className="block max-w-[40ch] text-[10.5px] text-faint">{c.reason}</span>}

@@ -12,9 +12,79 @@ import { NOT_SIGNED, type Verdict } from "./record-check";
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const objs = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
+const whole = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "") : []);
+const flag = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
+/** What a cited run ran: a platform-built agent's definition, or for an external agent the approved policy it opened under. */
+export interface RanUnder {
+  agent: string;
+  external: boolean;
+  version: number | null;
+  digest: string;
+  draft: boolean;
+  deployed: boolean;
+  saved_at: string;
+  saved_by: string;
+  basis: string;
+  single_admin: boolean | null;
+  proposed_by: string[];
+  approved_by: string;
+  approved_at: string;
+}
+
+/** An approval or a refusal of an agent's or an application's policy. */
+export interface WorkloadDecision {
+  id: string;
+  workload: string;
+  kind: string;
+  name: string;
+  refused: boolean;
+  digest: string;
+  version: number | null;
+  basis: string;
+  single_admin: boolean | null;
+  /** null: the record does not say who proposed the digest that was refused. */
+  proposed_by: string[] | null;
+  by: string;
+  at: string;
+  reason: string;
+}
+
+/** A gate a workload opened outside a run, closed in the period. */
+export interface OutsideGate {
+  id: string;
+  workload: string;
+  state: string;
+  approved: boolean | null;
+  opened_by: string;
+  requested_for: string;
+  by: string;
+  via: string;
+  answered_as: string;
+  at: string;
+  prompt: string;
+  note: string;
+}
+
+export interface Listed<T> {
+  rows: T[];
+  count: number;
+  truncated: boolean;
+}
+
 export interface PackMore {
+  /** The pack's format; null before packs were numbered. */
+  format: number | null;
+  /** The control left no record in the period. */
+  empty: boolean;
+  empty_says: string;
+  ran: RanUnder[];
+  approvals: Listed<WorkloadDecision>;
+  requests: Listed<OutsideGate>;
+  /** Policy changes one person both proposed and approved. */
+  single_admin_changes: string[];
   /** Cited runs whose record is short of what their state says it must hold. */
   incomplete: string[];
   /** Each cited run's verdict. */
@@ -28,7 +98,78 @@ export function packMoreOf(body: unknown): PackMore {
   const o = obj(body);
   const verdicts: Record<string, Verdict> = {};
   for (const r of objs(o.runs)) if (r.verdict === "broken" || r.verdict === "incomplete" || r.verdict === "no_break") verdicts[text(r.id)] = r.verdict;
-  return { incomplete: Object.keys(verdicts).filter((id) => verdicts[id] === "incomplete"), verdicts };
+  const listed = <T>(v: unknown, read: (r: Obj) => T): Listed<T> => {
+    const l = obj(v);
+    const rows = objs(l.rows).map(read);
+    return { rows, count: whole(l.count) ?? rows.length, truncated: l.truncated === true };
+  };
+  return {
+    format: whole(obj(o.pack).format),
+    empty: o.empty === true,
+    empty_says: text(o.empty_says),
+    ran: objs(obj(o.policy).versions).map((r) => ({
+      agent: text(r.agent),
+      external: r.external === true,
+      version: whole(r.version),
+      digest: text(r.digest),
+      draft: r.draft === true,
+      deployed: r.deployed === true,
+      saved_at: text(r.saved_at),
+      saved_by: text(r.saved_by),
+      basis: text(r.basis),
+      single_admin: flag(r.single_admin),
+      proposed_by: strs(r.proposed_by),
+      approved_by: text(r.approved_by),
+      approved_at: text(r.approved_at),
+    })),
+    approvals: listed(o.approvals, (r) => ({
+      id: text(r.id),
+      workload: text(r.workload),
+      kind: text(r.kind),
+      name: text(r.name) || text(r.workload),
+      refused: r.outcome !== "approved",
+      digest: text(r.digest),
+      version: whole(r.version),
+      basis: text(r.basis),
+      single_admin: flag(r.single_admin),
+      proposed_by: Array.isArray(r.proposed_by) ? strs(r.proposed_by) : null,
+      by: text(r.by),
+      at: text(r.at),
+      reason: text(r.reason),
+    })),
+    requests: listed(o.requests, (r) => ({
+      id: text(r.id),
+      workload: text(r.workload),
+      state: text(r.state),
+      approved: flag(r.approved),
+      opened_by: text(r.opened_by),
+      requested_for: text(r.requested_for),
+      by: text(r.by),
+      via: text(r.via),
+      answered_as: text(r.answered_as),
+      at: text(r.at),
+      prompt: text(r.prompt),
+      note: text(r.note),
+    })),
+    single_admin_changes: objs(obj(o.policy).changes).filter((c) => c.single_admin === true).map((c) => text(c.id)),
+    incomplete: Object.keys(verdicts).filter((id) => verdicts[id] === "incomplete"),
+    verdicts,
+  };
+}
+
+/** The basis of an approval in words; a digest approved before Saros recorded who did reads as that. */
+export function basisLabel(a: { basis: string; single_admin: boolean | null }): string {
+  if (a.single_admin) return "Single admin";
+  const said: Record<string, string> = { second_person: "Two people", policy_change: "Policy change", grandfathered: "In place before approvals", backfill: "Recorded afterwards" };
+  return said[a.basis] ?? "Basis not recorded";
+}
+
+/** How a gate opened outside a run ended. */
+export function gateOutcome(g: OutsideGate): string {
+  if (g.state === "expired") return "Expired unanswered";
+  if (g.state === "withdrawn") return "Withdrawn by the workload";
+  const said = g.approved === true ? "Approved" : g.approved === false ? "Refused" : "Answered";
+  return `${said} by ${g.by || "someone not recorded"}${g.via === "link" ? " (by link)" : ""}${g.answered_as === "platform_admin_override" ? ", as a platform admin without the gate's role" : ""}`;
 }
 
 /** `GET /api/evidence`: the pack, whether content was withheld from the reader, and whether it was cut to their scopes. */
