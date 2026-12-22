@@ -152,7 +152,7 @@ export function StatusCard({ s }: { s: DirectoryStatus }) {
       </div>
       {!s.scheduled && (
         <p className="text-[12.5px] text-fg" data-not-running>
-          {NOTHING_RUNS_IT} A person turned off in Entra stays active in Saros: hold them out under Users and access.
+          {NOTHING_RUNS_IT} Turning someone off in Entra does not reach Saros through it: hold them out under Users and access.
         </p>
       )}
       {!s.configured && s.reason && (
