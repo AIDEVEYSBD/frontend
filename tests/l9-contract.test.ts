@@ -1446,14 +1446,12 @@ describe("the pages of this phase", () => {
     expect(src("components/section.tsx")).toMatch(/className="[^"]*\bfont-semibold\b[^"]*\btext-fg\b[^"]*">\{x\.v\}/);
   });
 
-  // The map lives in components/shell/nav.ts (chrome.tsx re-exports the frame). /bom is a CONTRACTS §2.17 keep-list
-  // page outside the ABB navigation until its owner's external half is built (OUTSIDE), still reachable by address.
+  // The map lives in components/shell/nav.ts (chrome.tsx re-exports the frame). /bom is under Apps and agents.
   it("are reached from the navigation", () => {
     const nav = src("components/shell/nav.ts");
-    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks"]) expect(nav).toContain(`href: "${p}"`);
+    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks", "/bom", "/dependencies"]) expect(nav).toContain(`href: "${p}"`);
     // The ledger is the Check the record tab of Evidence since the console re-cut; its address lands there.
     expect(nav).toContain(`{ path: "/ledger", to: "/evidence?tab=record" }`);
-    expect(nav).toContain(`{ path: "/bom", label: "Bill of materials" }`);
   });
 });
 

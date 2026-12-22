@@ -7,13 +7,16 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Status, Tag } from "./ui";
 import { Banner } from "./overlays";
-import { Field, Switch, Textarea } from "./forms";
+import { Field, Textarea } from "./forms";
 import { Pick } from "./select";
 import { DigestChip } from "./digest-chip";
 import { SpecDiffView } from "./versions";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
+import { WorkloadStandingsView } from "./attestations-workloads";
 import { DrillModal } from "./drill";
+import { attestHref } from "@/lib/api/l5";
+import { readWorkloadStandings, type WorkloadStandings } from "@/lib/api/workload-ceremony";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
 import type { AgentSummary } from "@/lib/api/l2";
@@ -34,7 +37,8 @@ import { ReadNote } from "./access/parts";
  * deployment sets (ATTESTATION_PERIOD_DAYS, 90 days unless set otherwise); an
  * L5 tier requires one within 30 days before a production deploy. Overdue ones
  * are listed first. Only the owner or a platform admin attests. The doors are
- * lib/api/l9.ts, the words lib/attestations.ts.
+ * lib/api/l9.ts, the words lib/attestations.ts. The agents and applications on the register come first
+ * (attestations-workloads.tsx): each is attested on its own record. The saved agents' half shows only where there are any.
  */
 
 const standingHref = (agent: string) => `/attestations?agent=${encodeURIComponent(agent)}`;
@@ -288,6 +292,19 @@ function AttestationsPage() {
   const router = useRouter();
   // An address that names an agent (another page's "Attestations" button) opens its record over this page.
   const deep = params.get("agent");
+  // One that names a registered workload goes on to its record, where its owner attests.
+  const workload = params.get("workload");
+  useEffect(() => {
+    if (workload) router.replace(attestHref(workload));
+  }, [workload, router]);
+  const [registered, setRegistered] = useState<Read<WorkloadStandings> | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void readWorkloadStandings().then((r) => !stop && setRegistered(r));
+    return () => {
+      stop = true;
+    };
+  }, []);
   const [picked, setPicked] = useState("");
   const agent = picked || deep || "";
   const closeAgent = () => {
@@ -320,6 +337,8 @@ function AttestationsPage() {
   const never = (standings?.agents ?? []).filter((r) => !r.last).length;
   // The attestations door did not answer: the failure is shown once above, and every figure and table says it was not read.
   const quietDown = Boolean(error) && !standings;
+  /** Saved agents, or a read of them that failed: the half below is drawn. With none, the register's table is the page. */
+  const native = quietDown || Boolean(standings?.count) || agents.length > 0;
   const standing = standings?.agents.find((r) => r.agent === agent);
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -331,6 +350,8 @@ function AttestationsPage() {
           {error}
         </Banner>
       )}
+      <WorkloadStandingsView read={registered} overdueOnly={overdueOnly} onOverdueOnly={setOverdueOnly} />
+      {native && (
       <>
       {quietDown && <Figures items={["Deployed agents", "Overdue", "Never attested"].map((k) => ({ k, v: <span className="flex h-[15px] items-center text-[12px] font-normal text-faint">Not read</span> }))} />}
       {standings && (
@@ -343,10 +364,9 @@ function AttestationsPage() {
         />
       )}
       <Section
-        title="Standing"
+        title="Agents built here"
         hue="approvals"
-        meta="every deployed agent, overdue first"
-        action={<Switch label="Overdue only" checked={overdueOnly} onChange={setOverdueOnly} />}
+        meta="every deployed one, overdue first"
       >
         {standings ? (
           <StandingsTable rows={[...rows].sort((a, b) => Number(b.overdue) - Number(a.overdue))} selected={agent || null} onOpen={setPicked} />
@@ -366,12 +386,13 @@ function AttestationsPage() {
           <AgentsNote read={agentsRead} />
         </div>
       </Section>
+      </>
+      )}
       {agent && (
         <DrillModal key={agent} title={agents.find((a) => a.id === agent)?.name ?? agent} subtitle={standing ? [standingState(standing).label, standing.deployed ? `production runs version ${standing.deployed.version ?? "?"}` : ""].filter(Boolean).join(" · ") : "Owner attestations"} size="lg" onClose={closeAgent}>
           <AgentAttestations agent={agent} onChanged={load} />
         </DrillModal>
       )}
-      </>
     </div>
   );
 }

@@ -155,7 +155,7 @@ describe("W-access-ui-74 / 37: Explain asks the door as authz serves it (GET /ap
       return json(200, { allowed: true, reason: "granted by triager (country:DE, region:EU)", grants: ["g-1"], logged: false });
     }));
     const r = await explain(explainQuery({ principal: "user:u1", app: "sast", action: "triage", scope: "", resource: "workload:w1" }));
-    expect(r).toEqual({ state: "ok", data: { allowed: true, reason: "granted by triager (country:DE, region:EU)", grants: ["g-1"] } });
+    expect(r).toMatchObject({ state: "ok", data: { allowed: true, reason: "granted by triager (country:DE, region:EU)", grants: ["g-1"], because: [], holds: [], blocked: null } });
     const url = new URL(seen[0], "http://x");
     expect(url.pathname).toBe("/api/authz/explain");
     expect(Object.fromEntries(url.searchParams)).toEqual({ principal: "user:u1", app: "sast", action: "triage", resource: "workload:w1" });

@@ -24,6 +24,10 @@
  *   `isAbort` recognises, and the data hooks (components/shell/resource.ts) drop it.
  */
 
+import { installIdle } from "../idle";
+
+installIdle();
+
 /** The sentence the service answers for an address it does not have (agentfactory/api/app.py, its 404 handler). */
 const NO_ADDRESS = /^this service has no address /;
 

@@ -43,7 +43,7 @@ function Body({ id }: { id: string }) {
       {landingOf({ answered: Boolean(rows), error, found: Boolean(row) }) === "missing" && <RetiredRecord id={id} onChanged={reload} missing={<p className="m-0 text-[12.5px] text-dim">Nothing onboarded has the id {id}.</p>} />}
       {row && (
         <section className="overflow-hidden rounded-lg border border-line bg-surface">
-          <RecordTabs row={row} tab={tab} onTab={(t) => router.replace(withQuery(path, params?.toString() ?? "", { tab: t === "overview" ? null : t }), { scroll: false })} onChanged={reload} />
+          <RecordTabs row={row} tab={tab} onTab={(t) => router.replace(withQuery(path, params?.toString() ?? "", { tab: t === "overview" ? null : t, attest: null }), { scroll: false })} onChanged={reload} attest={params?.get("attest") === "1"} />
         </section>
       )}
     </div>

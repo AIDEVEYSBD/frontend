@@ -6,12 +6,12 @@ import { PickOne, PickSome } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
 import { Guide } from "../access/app-wizard";
-import { SELF_LINE, WhereAccess, WhoPick, scopeOptions, useScopes, useWhoOptions } from "../access/who-picker";
+import { SELF_LINE, WhereAccess, WhoPick, useScopes, useWhoOptions, whereText } from "../access/who-picker";
 import { OnboardingWizard } from "../onboarding/wizard";
 import { STEP_LABEL, stepsOf } from "../onboarding/logic";
 import { wizardKey } from "../onboarding/wizard-key";
 import { useSession } from "@/lib/use-session";
-import { readUsers, sentenceOf, setupApp, type AppSetupSent } from "@/lib/api/access-ui";
+import { readUsers, sentenceOf, setupApp, type AppSetupSent, type Where } from "@/lib/api/access-ui";
 import { SIGNIN_STEPS, WHAT_OPTIONS, addressProblems, bundleKind, emptySignin, keyOf, lines, reviewLine, setupBody, shortName, signinProblems, stepsFor, type AccessPick, type SigninDraft, type What } from "./logic";
 
 /**
@@ -248,13 +248,12 @@ function ActionsStep({ d, set }: StepProps) {
 function AccessStep({ d, set }: StepProps) {
   const who = useWhoOptions();
   const { scopes, failed } = useScopes();
-  const [adding, setAdding] = useState<{ principal: string; role: string; scopes: string[] | null } | null>(d.access.length ? null : { principal: "", role: "", scopes: null });
+  const [adding, setAdding] = useState<{ principal: string; role: string; where: Where | null } | null>(d.access.length ? null : { principal: "", role: "", where: null });
   const roles: PickOption[] = d.roles.filter((r) => r.name.trim()).map((r) => ({ key: r.name.trim(), title: r.label.trim() || r.name }));
   const labelOf = (key: string) => who.options?.find((o) => o.key === key)?.title ?? "Someone";
-  const scopeLabel = (refs: string[]) => (refs.length ? refs.map((r) => scopeOptions(scopes)?.find((o) => o.key === r)?.title ?? r).join(", ") : "Everywhere");
   const add = () => {
-    if (!adding?.principal || !adding.role || adding.scopes === null) return;
-    const pick: AccessPick = { principal: adding.principal, label: labelOf(adding.principal), role: adding.role, scopes: adding.scopes };
+    if (!adding?.principal || !adding.role || adding.where === null) return;
+    const pick: AccessPick = { principal: adding.principal, label: labelOf(adding.principal), role: adding.role, where: adding.where };
     set({ access: [...d.access.filter((a) => a.principal !== pick.principal || a.role !== pick.role), pick] });
     setAdding(null);
   };
@@ -265,7 +264,7 @@ function AccessStep({ d, set }: StepProps) {
         <div key={`${a.principal}:${a.role}`} className="flex flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2">
           <span className="min-w-0 grow text-[13px]">
             {a.label}: {d.roles.find((r) => r.name === a.role)?.label || a.role}
-            <span className="text-faint"> · {scopeLabel(a.scopes)}</span>
+            <span className="text-faint"> · {whereText(a.where, scopes)}</span>
           </span>
           <Button variant="secondary" h={28} onClick={() => set({ access: d.access.filter((_, j) => j !== i) })}>
             Remove
@@ -281,7 +280,7 @@ function AccessStep({ d, set }: StepProps) {
             <PickOne label="Role" options={roles} value={adding.role} onChange={(k) => setAdding({ ...adding, role: k })} />
           </Part>
           <Part label="Where it applies">
-            <WhereAccess scopes={scopes} failed={failed} value={adding.scopes} onChange={(v) => setAdding({ ...adding, scopes: v })} />
+            <WhereAccess scopes={scopes} failed={failed} value={adding.where} onChange={(v) => setAdding({ ...adding, where: v })} />
           </Part>
           <span className="flex flex-wrap justify-end gap-2">
             {d.access.length > 0 && (
@@ -289,14 +288,14 @@ function AccessStep({ d, set }: StepProps) {
                 Cancel
               </Button>
             )}
-            <Button variant="secondary" h={30} disabled={!adding.principal || !adding.role || adding.scopes === null} onClick={add}>
+            <Button variant="secondary" h={30} disabled={!adding.principal || !adding.role || adding.where === null} onClick={add}>
               Add to the list
             </Button>
           </span>
         </div>
       ) : (
         <span>
-          <Button variant="secondary" h={30} onClick={() => setAdding({ principal: "", role: "", scopes: null })}>
+          <Button variant="secondary" h={30} onClick={() => setAdding({ principal: "", role: "", where: null })}>
             Add someone
           </Button>
         </span>

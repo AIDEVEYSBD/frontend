@@ -41,7 +41,7 @@ const STATE_TONE: Record<string, "ok" | "warn" | "neutral"> = { approved: "ok", 
  * drafts for holders of `approve`. `history` null means the dataset's answer carried no versions: the service is from before
  * versions were kept, which the section says rather than showing none.
  */
-export function DatasetVersions({ id, history, onApproved, draftsWait: given }: { id: string; history: DatasetHistory | null; onApproved: () => void; draftsWait?: boolean | null }) {
+export function DatasetVersions({ id, history, onApproved, draftsWait: given, onChangeGrants, grantsOff }: { id: string; history: DatasetHistory | null; onApproved: () => void; draftsWait?: boolean | null; onChangeGrants?: () => void; grantsOff?: string }) {
   const { session } = useSession();
   const me = session?.sub ?? null;
   const [read, setRead] = useState<boolean | null>(null);
@@ -83,6 +83,11 @@ export function DatasetVersions({ id, history, onApproved, draftsWait: given }: 
         <span className="text-[11px] text-faint">
           Readable by: <span className="text-fg" data-grants>{grantsText(history.grants)}</span>
         </span>
+        {onChangeGrants && (
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={Boolean(grantsOff)} title={grantsOff} onClick={onChangeGrants}>
+            Change who may read it
+          </Button>
+        )}
       </div>
       {said && (
         <p className={`px-4 py-2 text-[11.5px] ${said.ok ? "text-ok" : "text-err"}`} role={said.ok ? "status" : "alert"}>
