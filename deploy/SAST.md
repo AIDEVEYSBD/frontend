@@ -558,7 +558,7 @@ Later versions: `helm upgrade ... --set image.tag=NEW --set web.image.tag=NEW` (
   target VMs or the database, and its account may not start VMs or builds.
 - **DAST needs its own Google Cloud parts:** a subnet and firewall rules for the target VMs, Cloud Build, storage
   buckets, and two service accounts. Section C of `docs/deploy-with-saros.md` in the SAST repository has the steps. It
-  has run on the EY sandbox; it has not been proven on ABB's network.
+  has run on a test deployment; it has not been proven on ABB's network.
 - **Claude models**: need Saros's Model Garden connector and Claude enabled in the project's Model
   Garden by someone allowed to accept Anthropic's terms.
 
