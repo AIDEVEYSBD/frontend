@@ -8,6 +8,7 @@ import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { Page, TopBar, UserChipFace } from "../kit/TopBar";
 import { Connect, Loading } from "./connect";
 import { Failed, SMALL } from "./parts";
+import { refOf } from "./words";
 
 export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
 
@@ -31,7 +32,7 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
     };
   }, [tick]);
   if (mine.apps && !mine.apps.length) return <>{fallback}</>;
-  const asked = pathname.startsWith("/connect/") ? decodeURIComponent(pathname.slice("/connect/".length)) : "";
+  const asked = pathname.startsWith("/connect/") ? refOf(pathname.slice("/connect/".length)) : "";
   const apps = mine.apps ?? [];
   const at = asked || (apps.length === 1 ? apps[0].ref : "");
   const app = apps.find((a) => a.ref === at);

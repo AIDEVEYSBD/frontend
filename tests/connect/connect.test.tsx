@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ 
 
 import type { ConnectKey, ConnectPage } from "@/lib/api/connect";
 import { ConnectBody } from "@/components/connect/connect";
-import { localTimes, stopsText } from "@/components/connect/words";
+import { localTimes, refOf, stopsText } from "@/components/connect/words";
 import { stopped } from "@/components/connect/secrets";
 import { whoText } from "@/components/connect/parts";
 
@@ -91,6 +91,13 @@ describe("its words", () => {
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));
+});
+
+describe("a broken address", () => {
+  it("is kept as it stands, and never throws", () => {
+    expect(refOf("app%3Adesk")).toBe("app:desk");
+    for (const bad of ["%E0%A4%A", "%", "%zz"]) expect(refOf(bad)).toBe(bad);
+  });
 });
 
 describe("times and keys", () => {

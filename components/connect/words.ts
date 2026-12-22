@@ -13,3 +13,12 @@ export function stopsText(at: string, stops: string | null): string {
   if (!stops) return "";
   return new Date(stops).getTime() <= new Date(at).getTime() ? "The old one stopped at once." : `The old one stops ${exact(stops)}.`;
 }
+
+/** An app's name as an address holds it, decoded; an address that is broken is kept as it stands, and then names no app. */
+export function refOf(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
