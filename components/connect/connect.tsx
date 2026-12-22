@@ -69,6 +69,7 @@ export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage
       <Test page={page} where={where} />
       {signInTest}
       <May page={page} />
+      {/* The app's own subagents go here, for its team and the admins (components/connect/subagents.tsx, night/runs). */}
       <Told page={page} />
     </div>
   );
@@ -202,6 +203,9 @@ function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onW
               <Segmented label="Sign-in client" size="filter" value={client || clients[0].client_id} onChange={setClient} options={clients.map((c) => ({ value: c.client_id, label: c.name }))} />
             </span>
           )}
+        <p style={SMALL} data-run-where="">
+          Run your {page.app.sort === "agent" ? "agent" : "app"}, and the check, where it is deployed. Saros can&apos;t be reached from a laptop or the office network.
+        </p>
         {error && <Failed>The file was not made. {error}</Failed>}
       </div>
       {GROUPS.map(([g, title]) => {

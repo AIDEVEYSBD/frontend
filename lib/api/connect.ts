@@ -47,6 +47,8 @@ export interface ConnectClient {
   state: string;
   secret: boolean;
   last_sign_in_at: string | null;
+  /** When the replaced secret stops, while it still works. */
+  old_secret_stops_at?: string | null;
 }
 export interface Notice {
   event: string;
@@ -113,7 +115,7 @@ export const testConnection = (ref: string) => sendJson<TestResult>("POST", at(r
 export const makeKey = (ref: string, overlapHours: number) =>
   sendJson<{ key: string; minted: { id: string }; old_stops_at: string | null; replaced: number }>("POST", at(ref, "/key"), { overlap_hours: overlapHours });
 export const revokeKey = (ref: string, keyId: string, reason: string) => sendJson<unknown>("POST", at(ref, `/key/${encodeURIComponent(keyId)}/revoke`), { reason });
-export const makeSecret = (ref: string, clientId: string) => sendJson<{ secret: string; note: string }>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}`), {});
+export const makeSecret = (ref: string, clientId: string, overlapHours: number) => sendJson<{ secret: string; old_stops_at: string | null }>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}`), { overlap_hours: overlapHours });
 export const readTeam = (ref: string) => getJson<{ team: Member[]; may: boolean }>(at(ref, "/team"));
 export const addToTeam = (ref: string, users: string[]) => sendJson<{ team: Member[] }>("POST", at(ref, "/team"), { users });
 export const removeFromTeam = (ref: string, userId: string) => sendJson<{ team: Member[] }>("DELETE", at(ref, `/team/${encodeURIComponent(userId)}`));

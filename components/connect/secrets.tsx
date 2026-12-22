@@ -91,7 +91,7 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
             }
           >
             <Code>{c.client_id}</Code>
-            <p style={HINT}>{c.last_sign_in_at ? <>Last sign-in <RelTime iso={c.last_sign_in_at} />.</> : "Nobody has signed in with it yet."}</p>
+            <p style={HINT}>{c.last_sign_in_at ? <>Last sign-in <RelTime iso={c.last_sign_in_at} />.</> : "Nobody has signed in with it yet."}{c.old_secret_stops_at ? ` The old secret stops ${exact(c.old_secret_stops_at)}.` : ""}</p>
           </Line>
         ))}
       </Lines>
@@ -107,6 +107,12 @@ const OVERLAPS = [
   { id: "24", name: "In 24 hours", gloss: "The running app keeps working while you change the key." },
   { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
   { id: "0", name: "Now", gloss: "For a key that is lost or seen by somebody else. The running app stops until it has the new key." },
+];
+
+const SECRET_OVERLAPS = [
+  { id: "24", name: "In 24 hours", gloss: "People keep signing in while you change the secret." },
+  { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
+  { id: "0", name: "Now", gloss: "For a secret that is lost or seen by somebody else. Nobody can sign in until the app has the new one." },
 ];
 
 function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; replaces: boolean; onClose: () => void; onMade: (o: Once) => void }) {
@@ -205,15 +211,18 @@ function Revoke({ page, k, onClose, onDone }: { page: ConnectPage; k: ConnectKey
 
 function ReplaceSecret({ page, client, onClose, onMade }: { page: ConnectPage; client: ConnectClient; onClose: () => void; onMade: (o: Once) => void }) {
   const id = useId();
+  const [hours, setHours] = useState(24);
   const act = useAct();
   return (
-    <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={460} danger>
-      <DialogHead id={id} title={`Replace the secret of ${client.name}?`} sub="The old secret stops at once. Nobody can sign in to the app until it has the new one." />
-      {act.error && (
-        <div style={{ padding: "14px 22px 0" }}>
-          <Failed>No secret was made. {act.error}</Failed>
+    <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={480} danger scroll>
+      <DialogHead id={id} title={`Replace the secret of ${client.name}?`} sub="You get a new secret, shown once. The old one stops when you say." />
+      <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 8 }}>
+        <Kicker>The old secret stops</Kicker>
+        <div onKeyDown={arrows}>
+          <RadioCards label="The old secret stops" options={SECRET_OVERLAPS} value={String(hours)} onPick={(v) => setHours(Number(v))} />
         </div>
-      )}
+        {act.error && <Failed>No secret was made. {act.error}</Failed>}
+      </div>
       <DialogFoot>
         <Button h={32} disabled={act.busy} onClick={onClose}>
           Cancel
@@ -224,8 +233,8 @@ function ReplaceSecret({ page, client, onClose, onMade }: { page: ConnectPage; c
           disabled={act.busy}
           onClick={() =>
             act.run(async () => {
-              const made = await makeSecret(page.app.ref, client.client_id);
-              onMade({ title: "Copy the new secret now", label: "The secret", value: made.secret, line: "The old secret has stopped.", name: "SAROS_CLIENT_SECRET" });
+              const made = await makeSecret(page.app.ref, client.client_id, hours);
+              onMade({ title: "Copy the new secret now", label: "The secret", value: made.secret, line: hours === 0 || !made.old_stops_at ? "The old secret has stopped." : `The old secret stops ${exact(made.old_stops_at)}.`, name: "SAROS_CLIENT_SECRET" });
             })
           }
         >
