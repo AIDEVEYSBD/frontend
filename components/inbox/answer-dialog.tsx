@@ -1056,7 +1056,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
             <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
               Keep the limit
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
               Raise
             </Button>
           </span>
