@@ -42,7 +42,8 @@ export function consolePath(raw: unknown): string | null {
   } catch {
     return null;
   }
-  if (url.origin !== HERE) return null;
+  // "/.//evil.example" resolves to the path "//evil.example", which a browser would then read as another site.
+  if (url.origin !== HERE || url.pathname.startsWith("//")) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

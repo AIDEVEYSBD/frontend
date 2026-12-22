@@ -10,7 +10,7 @@
  * service's decision on every /api request (proxy.ts forwards them all).
  */
 export const OPEN_PAGES = ["/", "/login", "/no-access", "/sso/denied"];
-export const OPEN_PREFIXES = ["/answer/", "/_next/", "/logos/", "/media/", "/.well-known/", "/favicon.ico", "/icon.svg"];
+export const OPEN_PREFIXES = ["/answer/", "/_next/", "/logos/", "/media/", "/fonts/", "/images/", "/.well-known/", "/favicon.ico", "/icon.svg"];
 
 /** Whether a page path (never an API path) stands alone, without the chrome. */
 export function isOpenPage(pathname: string): boolean {

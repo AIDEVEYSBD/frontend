@@ -146,9 +146,9 @@ describe("BACKEND_ORIGIN at run time (W-shell-02)", () => {
     expect(said).not.toContain("127.0.0.1");
   });
 
-  it("pages pass through to Next; only /api and the agent card are forwarded", async () => {
+  it("pages are Next's to draw; only /api and the agent card are forwarded (who may see a page: page-gate.test.ts)", async () => {
     process.env.BACKEND_ORIGIN = one.origin;
-    const r = await proxy(page("/overview"));
+    const r = await proxy(page("/login"));
     expect(r.headers.get("x-middleware-next")).toBe("1");
     expect(await (await proxy(page("/.well-known/agent.json"))).json()).toMatchObject({ name: "one", path: "/.well-known/agent.json" });
   });
