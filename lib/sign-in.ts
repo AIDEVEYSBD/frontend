@@ -20,15 +20,22 @@ export function signInState(raw: unknown): SignInState | null {
 
 /** Set by the service with a sign-in that failed: the reference it wrote to its log, and when (api/routes/session.py). */
 export const SIGN_IN_REF_COOKIE = "saros_sign_in_ref";
-export interface SignInRef { reference: string; time: string }
+/** `at`: seconds since 1970, the moment the service logged it (its log says it in UTC). */
+export interface SignInRef { reference: string; at: number }
 
-/** The reference and time to quote, or null. The time is in UTC, as the service's log has it. */
+/** The reference to quote and when it was made, or null. */
 export function signInRef(raw: string | undefined): SignInRef | null {
   const m = /^([2-9A-Z]{4}-[2-9A-Z]{4})\.(\d{10})$/.exec(raw ?? "");
-  if (!m) return null;
-  const at = new Date(Number(m[2]) * 1000);
-  const said = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(at);
-  return { reference: m[1]!, time: `${said.replace(" at ", ", ")} UTC` };
+  return m ? { reference: m[1]!, at: Number(m[2]) } : null;
+}
+
+/** A moment in a time zone, with the zone named: "23 December 2026, 02:40, India Standard Time". */
+export function refTime(at: number, timeZone: string): string {
+  const when = new Date(at * 1000);
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone }).format(when);
+  const parts = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone, timeZoneName: "long" }).formatToParts(when);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${day}, ${part("hour")}:${part("minute")}, ${timeZone === "UTC" ? "UTC" : part("timeZoneName")}`;
 }
 
 /** Where a person goes when no page was asked for. */
