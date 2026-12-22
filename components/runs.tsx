@@ -40,8 +40,12 @@ import { startRefusalOf, type StartRefusal } from "@/lib/start-refusal";
 import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
+import { StartedBy, startedByOf } from "./started-by";
+import { DepthMark } from "./run-depth";
+import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
+import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
-import { LIST_STATES, NO_FILTERS, agentOptions, countLine, narrowed, runListPath, runTotalsOf, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
+import { LIST_STATES, NO_FILTERS, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
 import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
@@ -66,7 +70,7 @@ import { decisionsOf, type SignedDecision } from "@/lib/api/l9";
 import { hasProvenance } from "@/lib/provenance";
 import { followsLive, steerOffer } from "@/lib/steer";
 import { Deadline, useNow } from "./gate-form";
-import { RunLimitsPanel, RunStrip, useRunSpec, type RunFacts } from "./run-limits";
+import { RunLimitsPanel, RunStrip, carriedToOf, useRunSpec, type RunFacts } from "./run-limits";
 import { RetrievalCard, retrievalOf } from "./run-retrieval";
 import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
 import { ModelMark, modelCallOf, routeLine, titleIsModel } from "./run-model";
@@ -81,6 +85,9 @@ const SteerPanel = dynamic(() => import("./steer").then((m) => m.SteerPanel));
 const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog));
 const RunFindings = dynamic(() => import("./run-findings").then((m) => m.RunFindings));
 const RunAuthorityPanel = dynamic(() => import("./run-authority").then((m) => m.RunAuthorityPanel));
+const RunSubagents = dynamic(() => import("./run-subagents").then((m) => m.RunSubagents));
+const SubagentRail = dynamic(() => import("./run-subagents").then((m) => m.SubagentRail));
+const SubagentLines = dynamic(() => import("./run-subagents").then((m) => m.SubagentLines));
 const RunBoundaryPanel = dynamic(() => import("./run-boundary").then((m) => m.RunBoundaryPanel));
 const SandboxOutput = dynamic(() => import("./sandbox-result").then((m) => m.SandboxOutput));
 const SandboxSummary = dynamic(() => import("./sandbox-result").then((m) => m.SandboxSummary));
@@ -345,6 +352,14 @@ function StreamLine({ stream, following, onRetry }: { stream: StreamState; follo
 type RunSummary = Pick<RunRowL6, "id" | "system" | "state" | "at" | "ms" | "denials" | "live" | "stuck" | "waiting_on" | "source" | "shadow" | "review" | "taint" | "eval" | "canary"> & {
   /** Why the run is stuck, when it is: no worker has taken it and none has reported in, or its job ended while it still ran. */
   stuck_reason?: string | null;
+  /** Who started it, and whose word that is. */
+  started_by?: unknown;
+  /** The scope values its app reported, and the check of them; how many agents inside it were at work. */
+  scopes?: unknown;
+  scope_check?: unknown;
+  subagents_count?: number;
+  /** How far below its root it is, against what its use case expects. */
+  depth?: unknown;
   /** What the run cost from its call records; null when a call used a model with no price set (unknown, never $0). */
   cost?: number | null;
 };
@@ -432,6 +447,52 @@ function KillOff({ label = "Kill run" }: { label?: string }) {
   );
 }
 
+const CHIP = (on: boolean) =>
+  `focusable shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${on ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`;
+
+/** Group and filter by the scopes apps report: one type's values with their counts, and each result of the check. Nothing is drawn until some run or the catalogue names a type. */
+function ScopeFilter({ filters, totals, onAsk }: { filters: RunFilters; totals: RunTotals | null; onAsk: (change: Partial<RunFilters>) => void }) {
+  const [type, setType] = useState("");
+  const got = useResource(scopeGroupsPath(filters, type), scopeGroupsOf);
+  const [types, setTypes] = useState<string[]>([]);
+  if (got.data && got.data.types.join() !== types.join()) setTypes(got.data.types);
+  const checks = Object.keys(SCOPE_CHECKS).filter((c) => (totals?.scopeChecks[c] ?? 0) > 0 || filters.scopeCheck === c);
+  if (!types.length && !checks.length) return null;
+  const n = (x: number) => x.toLocaleString("en-GB");
+  const groups = type && got.data?.type === type ? got.data : null;
+  const toggle = (ref: string) => onAsk({ scopes: filters.scopes.includes(ref) ? filters.scopes.filter((s) => s !== ref) : [...filters.scopes, ref] });
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Scope reported by the app">
+      <span className="w-[170px] max-w-full">
+        <Pick value={type} onChange={setType} options={[{ value: "", label: "Group by scope" }, ...types.map((t) => ({ value: t, label: t }))]} aria-label="Group by scope" />
+      </span>
+      {type && !groups && !got.error && <span className="px-2 text-[11px] text-faint">Reading…</span>}
+      {type && got.error && <span className="px-2 text-[11px] text-err" role="alert">The counts could not be read: {got.error.text}</span>}
+      {groups?.groups.map((g) => (
+        <button key={g.value} type="button" aria-pressed={filters.scopes.includes(`${type}:${g.value}`)} title={g.label || undefined} onClick={() => toggle(`${type}:${g.value}`)} className={CHIP(filters.scopes.includes(`${type}:${g.value}`))}>
+          {g.value} ({n(g.runs)})
+        </button>
+      ))}
+      {groups && (
+        <span className="px-2 text-[11px] text-faint" title={groups.overlapping ? "A run that reported two values counts under both." : undefined}>
+          {[groups.unknown ? `unknown ${n(groups.unknown)}` : "", `not reported ${n(groups.notReported)}`, groups.overlapping ? "a run can count twice" : ""].filter(Boolean).join(" · ")}
+        </span>
+      )}
+      {/* A picked value of a type not on show stays in view, so it can be taken off. */}
+      {filters.scopes.filter((s) => !type || !s.startsWith(`${type}:`)).map((s) => (
+        <button key={s} type="button" aria-pressed onClick={() => toggle(s)} className={CHIP(true)}>
+          {s} ×
+        </button>
+      ))}
+      {checks.map((c) => (
+        <button key={c} type="button" aria-pressed={filters.scopeCheck === c} onClick={() => onAsk({ scopeCheck: filters.scopeCheck === c ? "" : c })} className={CHIP(filters.scopeCheck === c)}>
+          {SCOPE_CHECKS[c].text} ({n(totals?.scopeChecks[c] ?? 0)})
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
 function RunHistory() {
   const [list, setList] = useState<RunList | null>(null);
@@ -441,10 +502,14 @@ function RunHistory() {
   const ask = (change: Partial<RunFilters>) => setFilters((f) => ({ ...f, ...change }));
   /** The search as typed; sent once the typing rests. */
   const [typed, setTyped] = useState("");
+  const tooLong = typed.trim().length > SEARCH_MOST;
   useEffect(() => {
+    if (typed.trim().length > SEARCH_MOST) return;
     const t = setTimeout(() => setFilters((f) => (f.q === typed.trim() ? f : { ...f, q: typed.trim() })), 300);
     return () => clearTimeout(t);
   }, [typed]);
+  /** The rows opened to show the agents inside, by run. */
+  const [expanded, setExpanded] = useState<string[]>([]);
   const { scope } = filters;
   const totals = list?.totals ?? null;
   /** A run row opens the run's card over the list; its "Open page" opens the run itself. */
@@ -518,6 +583,7 @@ function RunHistory() {
             {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
             <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
+            {tooLong && <span className="text-[11.5px] text-err" role="alert">Search takes at most {SEARCH_MOST} characters. The list below is not narrowed by this text.</span>}
             {/* The agents with a run in view, counted by the service. */}
             <span className="w-[220px] max-w-full">
               <Pick value={filters.agent} onChange={(agent) => ask({ agent })} options={agentOptions(totals, filters.agent)} loading={!list && !failure} aria-label="Agent" />
@@ -580,6 +646,7 @@ function RunHistory() {
               </Button>
             )}
           </div>
+          <ScopeFilter filters={filters} totals={totals} onAsk={ask} />
           <div className="af-list af-list-tall flex flex-col rounded-lg border border-line bg-surface elev-1">
             {failure?.unavailable && <UnavailableBlock error={failure} what="Runs" />}
             {failure && !failure.unavailable && <Failure className="m-3" what="The run ledger could not be read" message={failure.text} />}
@@ -591,23 +658,24 @@ function RunHistory() {
             {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
-            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{filters.q || filters.agent || filters.state || filters.hideShadows ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
+            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
-                const owner = ownerOf(r);
+                const inside = r.subagents_count ?? 0;
+                const shown = expanded.includes(r.id);
                 return (
+                <div key={r.id} className={i > 0 ? "border-t border-line" : ""}>
+                <div className="flex items-center transition-colors hover:bg-raise/60">
                 <button
-                  key={r.id}
                   onClick={() => runCard.open((close) => <RecordModal href={`/runs?id=${encodeURIComponent(r.id)}`} onClose={close} />)}
-                  className={`focusable flex cursor-pointer items-center gap-4 px-4 py-2.5 text-left transition-colors hover:bg-raise/60 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1.5 ${
-                    i > 0 ? "border-t border-line" : ""
-                  }`}
+                  className="focusable flex min-w-0 grow cursor-pointer items-center gap-4 px-4 py-2.5 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1.5"
                 >
                   <div className="flex min-w-0 grow flex-col max-sm:basis-full">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system || r.id}</span>
                       <RunSourceTag run={r} />
                       <RunMarkers run={r} />
+                      <DepthMark value={r.depth} />
                     </span>
                     {/* The id is never cut: on a narrow screen it wraps whole, and the time and length follow it. */}
                     <Mono className={`text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
@@ -625,19 +693,20 @@ function RunHistory() {
                       </span>
                     )}
                   </div>
-                  {owner && (
-                    <span
-                      className="hidden max-w-[220px] shrink-0 truncate text-[11px] text-dim sm:inline"
-                      title={[owner.on_behalf_of ? `For ${owner.on_behalf_of.email}, as ${owner.name} states` : owner.name, owner.team, owner.email].filter(Boolean).join(" · ")}
-                    >
-                      {owner.on_behalf_of ? owner.on_behalf_of.name || owner.on_behalf_of.email : owner.name}
-                      {owner.on_behalf_of ? <span className="text-faint"> · via {owner.name}</span> : owner.team ? <span className="text-faint"> · {owner.team}</span> : null}
-                    </span>
-                  )}
+                  <ScopeChips scopes={runScopesOf(r.scopes)} check={scopeCheckOf(r.scope_check)} />
+                  <StartedBy value={startedByOf(r.started_by)} className="max-w-[320px] shrink-0 max-sm:basis-full" />
                   {r.stuck && <Status tone="warn">stuck</Status>}
                   {r.denials > 0 && <Status tone="err">{r.denials} refused</Status>}
                   <StateBadge state={r.state} kill={pendingKillOf(r)} />
                 </button>
+                {inside > 0 && (
+                  <button type="button" aria-expanded={shown} onClick={() => setExpanded((e) => (shown ? e.filter((x) => x !== r.id) : [...e, r.id]))} className="focusable mr-3 shrink-0 cursor-pointer rounded-sm border border-line px-2 py-0.5 text-[11px] whitespace-nowrap text-dim hover:border-line-strong hover:text-fg max-sm:min-h-8">
+                    {inside} agent{inside === 1 ? "" : "s"} {shown ? "▴" : "▾"}
+                  </button>
+                )}
+                </div>
+                {shown && <SubagentLines runId={r.id} />}
+                </div>
                 );
             })}
           </div>
@@ -1318,6 +1387,12 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
     dataClass: text(data.data_class),
     startedAt: text(data.started_at),
     finishedAt: text(data.finished_at),
+    depth: (data as { depth?: unknown }).depth,
+    scopes: runScopesOf((data as { scopes?: unknown }).scopes),
+    scopeCheck: scopeCheckOf((data as { scope_check?: unknown }).scope_check),
+    startedBy: startedByOf((data as { started_by?: unknown }).started_by),
+    carriedTo: carriedToOf((data as { carried_to?: unknown }).carried_to),
+    carriedToMore: (data as { carried_to_more?: unknown }).carried_to_more === true,
   };
 }
 
@@ -2311,11 +2386,19 @@ export function Theater({
     setHoldTranscript(false);
     setChosenView(v);
   };
+  /* An external agent's run has no steps Saros carried out: its agents are drawn from what its calls say of them. */
+  const external = source === "sdk" && Boolean(traceOf ?? runId);
+  const showEntry = (id: string) => {
+    setJump((j) => ({ entry: id, n: (j?.n ?? 0) + 1 }));
+    setHoldTranscript(true);
+  };
   // The limits and the trust boundary share the room under the transcript: one is open at a time. null: neither was touched, and the limits strip opens by itself when a limit ended the run.
   const [strip, setStrip] = useState<"limits" | "boundary" | "findings" | "authority" | "" | null>(null);
   // The trust boundary's "Show them": the refused calls open over the page, which stays where it is.
   const [refusalsOpen, setRefusalsOpen] = useState(false);
   const showRefusals = () => setRefusalsOpen(true);
+  // An untrusted-content mark's lineage, opened from the trust boundary.
+  const [traced, setTraced] = useState<string | null>(null);
   // The whole journal, not the scrub position: a limit is a fact about the record.
   const record = allEntries ?? entries;
   const spec = useRunSpec(limits?.facts.spec, limits?.system ?? "", limits?.facts.specDigest ?? "", limits?.facts.specLoaded === true);
@@ -2351,6 +2434,9 @@ export function Theater({
         </div>
         <span className="text-[13px] font-semibold tracking-[-0.01em]">{title}</span>
         <RunSourceTag run={{ source }} />
+        <DepthMark value={limits?.facts.depth} />
+        <StartedBy value={limits?.facts.startedBy ?? null} label />
+        {limits && source === "sdk" && <ScopeChips scopes={limits.facts.scopes ?? []} check={limits.facts.scopeCheck ?? null} empty={limits.facts.scopes !== undefined} />}
         {stopping && (suspension || (runLive ?? live)) ? (
           <StoppingBadge kill={stopping} />
         ) : suspension ? (
@@ -2362,7 +2448,7 @@ export function Theater({
           <StateBadge state={finalState} />
         )}
         <div className="grow" />
-        <ViewSwitch view={view} setView={setView} fold={fold} setFold={setFold} />
+        <ViewSwitch view={view} setView={setView} fold={fold} setFold={setFold} folds={!external} />
         <div className="flex items-center gap-3 text-[11.5px] text-dim">
           <span className="tnum">{modelCalls} model call{modelCalls === 1 ? "" : "s"}</span>
           <span className="text-ghost">·</span>
@@ -2383,7 +2469,7 @@ export function Theater({
 
       {view === "cards" && (
         <div className="flex h-[min(80dvh,820px)] min-h-[420px] min-w-0 flex-col xl:h-auto xl:min-h-0 xl:grow">
-          <RunBoard nodes={nodes} edges={edges} entries={entries} allEntries={allEntries} live={live} fold={fold} plan={live && !allEntries} clockT={tNow} onRestart={onRestart} suspendedNode={suspension?.node ?? null} />
+          {external ? <RunSubagents runId={(traceOf ?? runId)!} live={runLive ?? live} entries={record} onEntry={showEntry} /> : <RunBoard nodes={nodes} edges={edges} entries={entries} allEntries={allEntries} live={live} fold={fold} plan={live && !allEntries} clockT={tNow} onRestart={onRestart} suspendedNode={suspension?.node ?? null} />}
           {(artifacts.length > 0 || (error && finalState === "failed") || finalState === "killed") && (
             <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-raise/40 px-4 py-2.5">
               <span className="text-[11px] font-medium text-faint">Artifacts</span>
@@ -2409,9 +2495,9 @@ export function Theater({
         {/* ── graph rail: the spine, filling as the run advances. Below md it
             lies down as a horizontal strip so the transcript keeps the room. ── */}
         <aside className="af-no-scrollbar flex min-h-0 min-w-0 flex-row gap-3 overflow-x-auto border-b border-line bg-raise/60 p-3 max-md:px-4 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0">
-          <span className="hidden px-1 pb-1.5 text-[11px] text-faint md:block">Workflow</span>
-          {/* A run whose agent reports it (an attached agent) carries no workflow here: said, not left blank. */}
-          {nodes.length === 0 && !live && entries.length > 0 && <span className="px-1 text-[11.5px] leading-[1.5] text-faint">No steps recorded for this run.</span>}
+          <span className="hidden px-1 pb-1.5 text-[11px] text-faint md:block">{external ? "Agents" : "Workflow"}</span>
+          {external && view !== "cards" && <SubagentRail runId={(traceOf ?? runId)!} live={runLive ?? live} onOpen={() => setView("cards")} />}
+          {nodes.length === 0 && !external && !live && entries.length > 0 && <span className="px-1 text-[11.5px] leading-[1.5] text-faint">No steps recorded for this run.</span>}
           {nodes.map((n, i) => {
             const s = nodeState.get(n.id) ?? "pending";
             const last = i === nodes.length - 1;
@@ -2535,7 +2621,7 @@ export function Theater({
       {limits && (
         <>
           <RunLimitsPanel key={`limits:${traceOf ?? runId ?? ""}`} runId={traceOf ?? runId} spec={spec} facts={limits.facts} entries={record} error={limits.error} live={runLive ?? live} open={strip === null ? null : strip === "limits"} onToggle={(o) => setStrip(o ? "limits" : "")} />
-          <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
+          <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} onOpenEntry={setTraced} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
         </>
       )}
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
@@ -2556,6 +2642,7 @@ export function Theater({
       {notice}
       {/* Below xl the page scrolls: the scrubber (or the live footer) stays at the foot of the screen. */}
       <div className="sticky bottom-0 z-20 shrink-0 bg-surface xl:static">{footer}</div>
+      {traced && <LineageDrawer runId={traceOf ?? runId ?? ""} entryId={traced} entries={record} onClose={() => setTraced(null)} />}
       {refusalsOpen && <RefusalsModal entries={record} live={runLive ?? live} onClose={() => setRefusalsOpen(false)} />}
     </div>
   );
@@ -3130,11 +3217,11 @@ export function TaintLine({ mark, marks }: { mark: TaintMark | undefined; marks:
         {mark.sources.length > 0 && <span>from {mark.sources.join(", ")}</span>}
       </span>
     );
-  const sources = [...new Set(mark.from.flatMap((id) => { const m = marks.get(id); return m?.kind === "entry" ? m.sources : []; }))];
+  const sources = [...new Set([...mark.from, ...(mark.wholeRun ?? [])].flatMap((id) => { const m = marks.get(id); return m?.kind === "entry" ? m.sources : []; }))];
   return (
     <span className="flex flex-wrap items-center gap-2 pl-12 text-[11px] text-warn" data-taint-line="tainted">
       <Tag tone="warn">tainted</Tag>
-      <span>carries untrusted content{sources.length ? ` from ${sources.join(", ")}` : ""}</span>
+      <span>carries untrusted content{sources.length ? ` from ${sources.join(", ")}` : ""}{mark.wholeRun ? " · the whole run is marked" : ""}</span>
     </span>
   );
 }

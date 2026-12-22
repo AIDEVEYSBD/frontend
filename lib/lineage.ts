@@ -52,7 +52,8 @@ export interface Lineage<E extends LineageEntry = LineageEntry> {
 
 const SINK_KINDS = new Set(["denied", "contract.breach"]);
 
-function isSink(e: LineageEntry): boolean {
+/** Whether an entry is where content leaves (an outward or high-risk call) or was stopped (a refusal). */
+export function isSink(e: LineageEntry): boolean {
   if (SINK_KINDS.has(e.kind)) return true;
   if (e.kind !== "tool.call") return false;
   const d = e.data ?? {};

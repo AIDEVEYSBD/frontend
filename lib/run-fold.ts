@@ -45,13 +45,14 @@ export interface Item {
 }
 
 /** Where untrusted content entered a run, or that an entry carries it and from which entry points. */
-export type TaintMark = { kind: "entry"; sources: string[] } | { kind: "tainted"; from: string[] };
+export type TaintMark = { kind: "entry"; sources: string[] } | { kind: "tainted"; from: string[]; wholeRun?: string[] };
 
 /**
  * Engine's taint view over a journal (O-47-engine): a `taint` entry is where untrusted content entered, naming its
  * sources in `data.sources`; every later entry it reached carries `tainted: true` and cites what it rests on in
  * `because`. The marks keep without `replay.read`: kind, `tainted` and `because` survive withholding, only the sources go.
- * `from` is the entry points found walking back along `because`.
+ * `from` is the entry points found walking back along `because`. An entry that cites none carries the marks before it that
+ * cover the whole run (`data.scope: "run"`, an external agent's), named in `wholeRun`: covered, not traced.
  */
 export function taintMarks(entries: readonly BoardEntry[]): Map<string, TaintMark> {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -62,7 +63,8 @@ export function taintMarks(entries: readonly BoardEntry[]): Map<string, TaintMar
       out.set(e.id, { kind: "entry", sources });
     }
   }
-  for (const e of entries) {
+  const covering = entries.flatMap((e, at) => (e.kind === "taint" && e.data?.scope === "run" ? [{ id: e.id, at }] : []));
+  for (const [i, e] of entries.entries()) {
     if (e.kind === "taint" || e.tainted !== true) continue;
     const from: string[] = [];
     const seen = new Set<string>();
@@ -76,7 +78,8 @@ export function taintMarks(entries: readonly BoardEntry[]): Map<string, TaintMar
       if (cited.kind === "taint") from.push(id);
       else walk.push(...(cited.because ?? []));
     }
-    out.set(e.id, { kind: "tainted", from });
+    const wholeRun = from.length ? [] : covering.filter((m) => m.at < i).map((m) => m.id);
+    out.set(e.id, { kind: "tainted", from, ...(wholeRun.length ? { wholeRun } : {}) });
   }
   return out;
 }
