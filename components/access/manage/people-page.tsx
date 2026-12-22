@@ -25,7 +25,7 @@ import { ImportWorkbook } from "./import";
 import { SessionsPane } from "./sessions-view";
 import { HolderDrawer } from "./drawer";
 import { inviteText, PEOPLE_MOST, addedLine, addressesOf, holders, machineKind, type Holder, type HolderKind } from "./logic";
-import { BODY, CUT, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Ticket } from "./parts";
+import { BODY, CUT, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Ticket, useFirstField } from "./parts";
 
 /**
  * Users and access: people, directory groups and machine identities, each on its own list and never mixed; what each may do,
@@ -233,6 +233,7 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState<Added[] | null>(null);
+  const first = useFirstField<HTMLTextAreaElement>();
   const { people, bad } = addressesOf(text);
   const finish = (list: Added[]) => {
     const added = list.filter((d) => d.result === "added" && d.userId);
@@ -251,7 +252,7 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
   };
   if (done)
     return (
-      <TaskDialog title="Add people" sub={addedLine(done)} go="Done" onGo={() => finish(done)} onClose={() => finish(done)} width={520}>
+      <TaskDialog title="Add people" sub={addedLine(done)} onClose={() => finish(done)} width={520}>
         <ul style={{ margin: 0, padding: 0, listStyle: "none", border: "1px solid var(--ar-line)", borderRadius: 8 }}>
           {done.map((d, i) => (
             <li key={`${d.email}${i}`} style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px", padding: "8px 12px", borderTop: i ? "1px solid var(--ar-raised)" : undefined, fontSize: 13 }}>
@@ -267,7 +268,7 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
   return (
     <TaskDialog title="Add people" sub="They are found by this address when they first sign in, within 14 days. Give access now, and it is ready for them." go={people.length > 1 ? `Add ${people.length} people` : "Add"} busy={busy} problems={problems} onGo={() => void go()} onClose={onClose} width={520}>
       <Labelled label="Email addresses" hint="One per line. A name may go first: Ana Rao <ana.rao@example.com>">
-        <textarea value={text} onChange={(e) => (setText(e.target.value), setProblems([]))} rows={5} autoFocus aria-label="Email addresses" className="ar-input" style={{ width: "100%", height: "auto", padding: "8px 12px", fontSize: 13, lineHeight: 1.5, resize: "vertical" }} />
+        <textarea ref={first} value={text} onChange={(e) => (setText(e.target.value), setProblems([]))} rows={5} aria-label="Email addresses" className="ar-input" style={{ width: "100%", height: "auto", padding: "8px 12px", fontSize: 13, lineHeight: 1.5, resize: "vertical" }} />
       </Labelled>
       <p style={HINT}>Being on this list does not let them past your company&rsquo;s sign-in: that is set up in Google or Entra.</p>
       <Ticket value={reason} onChange={setReason} />

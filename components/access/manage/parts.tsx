@@ -94,10 +94,25 @@ export function Labelled({ label, hint, children }: { label: string; hint?: Reac
   );
 }
 
+/**
+ * Puts the cursor in a dialog's first field. Not the browser's own autoFocus: that moves the cursor before the dialog has noted which
+ * button opened it, and closing would then have nowhere to go back to.
+ */
+export function useFirstField<T extends HTMLElement>(on = true) {
+  const field = useRef<T>(null);
+  useEffect(() => {
+    if (!on) return;
+    const soon = requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(soon);
+  }, [on]);
+  return field;
+}
+
 export function Text({ label, hint, value, onChange, type = "text", mono = false, autoFocus = false }: { label: string; hint?: ReactNode; value: string; onChange: (v: string) => void; type?: string; mono?: boolean; autoFocus?: boolean }) {
+  const first = useFirstField<HTMLInputElement>(autoFocus);
   return (
     <Labelled label={label} hint={hint}>
-      <TextField type={type} value={value} onChange={(e) => onChange(e.target.value)} h={34} aria-label={label} autoFocus={autoFocus} style={mono ? { fontFamily: "var(--ar-mono)" } : undefined} />
+      <TextField ref={first} type={type} value={value} onChange={(e) => onChange(e.target.value)} h={34} aria-label={label} style={mono ? { fontFamily: "var(--ar-mono)" } : undefined} />
     </Labelled>
   );
 }

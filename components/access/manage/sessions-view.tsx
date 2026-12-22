@@ -135,7 +135,7 @@ function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s
     <TaskDialog title={own ? (edit ? `Sign-in times for ${label}` : "Stricter times for an app") : "How long a sign-in lasts"} sub="Shorter applies at once, to people signed in now too. Longer waits for a second admin." go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={520}>
       {!edit && (
         <Labelled label="App">
-          <Choose label="App" noun="apps" options={apps?.filter((a) => a.name !== SAROS_APP && !a.retired && !taken.has(a.name)).map((a) => ({ key: a.name, title: appName(a.name, apps) })) ?? null} picked={app ? [app] : []} onPick={([k]) => (setApp(k), setProblems([]))} empty="Every app has its own times already." />
+          <Choose label="App" noun="apps" options={apps?.filter((a) => a.name !== SAROS_APP && !a.retired && !taken.has(a.name)).map((a) => ({ key: a.name, title: appName(a.name, apps) })) ?? null} picked={app ? [app] : []} onPick={([k]) => (setApp(k), setProblems([]))} empty={apps?.some((a) => a.name !== SAROS_APP && !a.retired) ? "Every app has its own times already." : "No apps yet. Add one first."} />
         </Labelled>
       )}
       <Text label="Longest sign-in, in minutes" hint={/^\d+$/.test(max) ? minutesText(m) : undefined} value={max} onChange={(v) => (setMax(v), setProblems([]))} />
