@@ -131,12 +131,13 @@ async function pageGate(request: NextRequest, origin: string, backend: string): 
   const signedOut = request.cookies.has(SIGNED_OUT_COOKIE);
   const signedOutPage = (next: string) => {
     const r = send(request, origin, signInPage(next, "signed-out"));
-    r.cookies.delete(SIGNED_OUT_COOKIE);
+    // Used up only by a page somebody sees: a refused prefetch from another tab must not take it from the tab that signed out.
+    if (isDocument(request)) r.cookies.delete(SIGNED_OUT_COOKIE);
     return r;
   };
   if (isOpenPage(pathname)) {
     // The identity provider sends a person back to its registered post-logout address, "/" unless the deployment says otherwise.
-    if (signedOut && (pathname === "/" || pathname === SIGN_IN_PAGE) && isDocument(request)) return signedOutPage(nextPage(request.nextUrl.searchParams.get("next")));
+    if (signedOut && (pathname === "/" || (pathname === SIGN_IN_PAGE && !request.nextUrl.searchParams.has("state"))) && isDocument(request)) return signedOutPage(nextPage(request.nextUrl.searchParams.get("next")));
     // Sent here by an address the proxy does not stand in front of, and now through it: the page asked for, checked as any page is.
     if (pathname === "/no-access" && request.nextUrl.searchParams.get("reason") === "iap-missing" && request.headers.has("x-goog-iap-jwt-assertion") && isDocument(request))
       return send(request, origin, nextPage(request.nextUrl.searchParams.get("next")));

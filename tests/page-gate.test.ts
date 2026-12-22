@@ -1,11 +1,13 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { config, proxy } from "@/proxy";
 import { checkSession, GATE_HEADER, questionHeaders, SESSION_HEADER, unpackSession } from "@/lib/session-check";
 import { consolePath } from "@/lib/safe-link";
-import { nextPage, signInDoor, signInPage, signInRef, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
+import { nextPage, plainlyLocal, signInDoor, signInPage, signInRef, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
 import { noAccessCopy, signInCopy } from "@/lib/sign-in-copy";
 
 /**
@@ -245,6 +247,13 @@ describe("after signing out", () => {
       expect(r.headers.get("set-cookie"), path).toMatch(/saros_signed_out=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/);
     }
     expect(passed(await ask("/login?state=signed-out"))).toBe(true);
+    // Another tab sent here by the sign-out leaves the marker for the tab that is still on its way back to "/".
+    const other = await ask("/login?state=signed-out&next=%2Fruns", OUT);
+    expect(passed(other)).toBe(true);
+    expect(other.headers.get("set-cookie")).toBeNull();
+    const prefetch = await ask("/control?_rsc=x", { ...PAYLOAD, cookie: "saros_signed_out=1" });
+    expect(prefetch.status).toBe(401);
+    expect(prefetch.headers.get("set-cookie")).toBeNull();
     expect(to(await ask("/runs", OUT))).toBe(`${ORIGIN}/login?state=signed-out&next=%2Fruns`);
   });
   it("the marker is worth nothing to anyone signed in, and opens nothing", async () => {
@@ -290,6 +299,27 @@ describe("where a person goes on to", () => {
       expect(nextPage(raw).startsWith("//"), raw).toBe(false);
     }
     expect(consolePath("/.//evil.example")).toBeNull();
+  });
+  it("the one list the service is tested on too: judged as a browser resolves it", () => {
+    const { local, elsewhere } = JSON.parse(readFileSync(join(__dirname, "fixtures/next-addresses.json"), "utf8")) as Record<string, string[]>;
+    for (const raw of local) {
+      expect(plainlyLocal(raw), raw).toBe(true);
+      expect(new URL(raw, ORIGIN).origin, raw).toBe(ORIGIN);
+    }
+    for (const raw of elsewhere) {
+      expect(plainlyLocal(raw), JSON.stringify(raw)).toBe(false);
+      expect(nextPage(raw), JSON.stringify(raw)).toBe("/overview");
+    }
+  });
+  it("whatever address the service redirects to, a relative one stays on this site once Next writes it relative again", async () => {
+    for (const raw of ["/.//evil.example", "/x/..//evil.example", "/%2e//evil.example", "/runs/..//evil.example/a?b=1"]) {
+      door = (_q, res) => { res.writeHead(302, { location: raw }); res.end(); };
+      const at = new URL(to(await ask("/api/auth/callback?code=c&state=s"))!);
+      expect(at.origin, raw).toBe(ORIGIN);
+      expect(at.pathname.startsWith("//"), raw).toBe(false);
+    }
+    door = (_q, res) => { res.writeHead(302, { location: "https://login.example.test//authorize" }); res.end(); };
+    expect(to(await ask("/api/auth/login"))).toBe("https://login.example.test//authorize");
   });
   it("never a circle, nor an /api address but the single sign-on doors", () => {
     for (const raw of ["/login", "/login?next=/login", "/login#x", "/no-access?reason=disabled", "/", "/api/auth/logout", "/api/auth/login?next=/runs", "/api/sso/../auth/login"]) expect(nextPage(raw), raw).toBe("/overview");

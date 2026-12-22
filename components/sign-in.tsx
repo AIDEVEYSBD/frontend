@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { request } from "@/lib/api/shell";
+import { tellOtherTabs } from "@/lib/use-session";
 import { BrandLockup } from "@/components/kit/BrandLockup";
 import { KeyValue } from "@/components/kit/meta";
 import { Button, ButtonLink, Card, Icon, MONO, StepLine, type IconName } from "@/components/kit/primitives";
@@ -151,6 +152,7 @@ function SignOut() {
     try {
       const r = await request("/api/auth/logout", { method: "POST" });
       if (!r.ok) throw new Error(String(r.status));
+      tellOtherTabs("signed-out");
       window.location.assign(((await r.json()) as { redirect?: string }).redirect || "/");
     } catch {
       setBusy(false);
