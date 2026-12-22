@@ -38,9 +38,10 @@ import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApp
 /**
  * `onChanged`: something the list shows changed and is read again now (access, keys, acceptance). `onSoftChange`: the
  * dashboard's or the agent panel's own change (block, remove, approve, detach), which they show themselves; the list is
- * read again when the record closes, so a removed app's record does not vanish under the person reading it.
+ * read again when the record closes, so a removed app's record does not vanish under the person reading it. `attest`: the
+ * record was opened to attest it.
  */
-export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void; onSoftChange?: () => void }) {
+export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void; onSoftChange?: () => void; attest?: boolean }) {
   const soft = onSoftChange ?? (() => {});
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
@@ -68,7 +69,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: 
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
-        {shown === "approvals" && row.register && <Governance id={row.id} name={row.name} retired={Boolean(row.register.retired)} />}
+        {shown === "approvals" && row.register && <Governance id={row.id} name={row.name} retired={Boolean(row.register.retired)} attest={attest} />}
         {/* Approvals 4. Roll back and retire (approvals): one line here, with shown === "approvals". */}
       </div>
     </div>

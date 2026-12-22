@@ -3,6 +3,7 @@ import { Failure } from "./pending";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
+import dynamic from "next/dynamic";
 import { DrillLink, RecordModal, isRecordHref, useDrill } from "./drill";
 import { KillDialog } from "./kill-dialog";
 import { hueFor } from "@/lib/hue";
@@ -39,6 +40,9 @@ import { rateLimitText } from "@/lib/rate-limit";
 import { useNow } from "./gate-form";
 import { budgetDollars } from "./paused-at-budget";
 import { stamp } from "@/lib/when";
+
+/* An overdue attestation opens the record it is about; the record is loaded then. */
+const RecordDrill = dynamic(() => import("./apps/record-drill").then((m) => m.RecordDrillBody), { ssr: false, loading: () => <p className="m-0 px-[22px] py-4 text-[12.5px] text-faint">Reading its record…</p> });
 
 /**
  * What needs a person, ranked.
@@ -317,6 +321,10 @@ export function AttentionPanel({
   const openItem = (item: AttentionItem, href: string | null) => {
     if (href && isRecordHref(href) && !href.startsWith("/approvals")) {
       drill.open((close) => <RecordModal href={href} onClose={close} />);
+      return;
+    }
+    if (item.kind === "attestation" && typeof item.data?.workload_id === "string") {
+      drill.open(<RecordDrill id={item.data.workload_id} at="approvals" attest />, { title: item.data.workload_id, subtitle: "Its attestation is overdue", href: href ?? undefined, size: "xl" });
       return;
     }
     drill.open(<AttentionDetail item={item} />, {
