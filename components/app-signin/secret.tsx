@@ -43,7 +43,7 @@ export function SecretOnce({ clientId, secret, waiting, oldStopsAt, onClose }: {
 export const OVERLAPS = [
   { hours: 24, name: "In 24 hours", gloss: "Sign-in keeps working while the app's team puts the new one in." },
   { hours: 168, name: "In 7 days", gloss: "For an app that takes days to change." },
-  { hours: 0, name: "Now", gloss: "For a secret someone else has seen. Nobody can sign in until the app has the new one." },
+  { hours: 0, name: "Now", gloss: "For a secret someone else has seen. Every earlier one stops too. Nobody can sign in until the app has the new one." },
 ];
 
 /** Replace the secret: when the old one stops is chosen here and said again with the new one. */
@@ -84,20 +84,20 @@ export function ReplaceSecret({ app, client, onClose, onDone }: { app: string; c
   );
 }
 
-/** End the overlap early, for an old secret someone else has seen. */
-export function StopOldSecret({ app, client, onClose, onDone }: { app: string; client: SsoClient; onClose: () => void; onDone: () => void }) {
+/** End the overlap early, for an old secret someone else has seen: one of them, or every one (`old` null). */
+export function StopOldSecret({ app, client, old, onClose, onDone }: { app: string; client: SsoClient; old: SecretFact | null; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const go = async () => {
     setBusy(true);
-    const r = await stopOldSecret(app, client, "Old secret stopped from the app's sign-in screen");
+    const r = await stopOldSecret(app, client, old?.id ?? null, "Old secret stopped from the app's sign-in screen");
     setBusy(false);
     if (r.state === "ok") onDone();
     else setProblem(sayFailed(r, "Stopping the old secret"));
   };
   return (
     <Dialog danger onClose={() => !busy && onClose()} labelledBy="stop-old" width={460}>
-      <DialogHead id="stop-old" title="Stop the old secret now?" sub="If the app does not have the new one yet, nobody can sign in to it until it does." />
+      <DialogHead id="stop-old" title={old ? "Stop this old secret now?" : "Stop every old secret now?"} sub={`${old?.created_at ? `The one made ${absoluteTime(old.created_at)}. ` : ""}If the app still uses it, nobody can sign in until the app has the new one.`} />
       {problem && (
         <div style={{ padding: "12px 22px 0" }}>
           <Failed>{problem}</Failed>
@@ -126,7 +126,8 @@ export function AppSignInSecret({ app, clientId }: { app: string; clientId?: str
 
 function SecretCard({ app, client, again }: { app: string; client: SsoClient; again: () => void }) {
   const gate = useGate("iam");
-  const [open, setOpen] = useState<"replace" | "stop" | null>(null);
+  const [open, setOpen] = useState<"replace" | null>(null);
+  const [stopping, setStopping] = useState<Stopping>(null);
   const [made, setMade] = useState<{ secret: string; oldStopsAt: string | null } | null>(null);
   const [secrets, setSecrets] = useState<SecretFact[] | null>(null);
   const [problem, setProblem] = useState("");
@@ -153,21 +154,26 @@ function SecretCard({ app, client, again }: { app: string; client: SsoClient; ag
         }
       />
       <div style={{ ...PAD, display: "grid", gap: 10 }}>
-        {!client.secret_set ? <p style={BODY}>This app keeps no secret.</p> : problem ? <Failed>{problem}</Failed> : secrets ? <SecretLines secrets={secrets} off={gate.off} onStop={() => setOpen("stop")} /> : <Bone size={12.5} lineHeight={1.5} width="80%" />}
+        {!client.secret_set ? <p style={BODY}>This app keeps no secret.</p> : problem ? <Failed>{problem}</Failed> : secrets ? <SecretLines secrets={secrets} off={gate.off} onStop={setStopping} /> : <Bone size={12.5} lineHeight={1.5} width="80%" />}
       </div>
       {open === "replace" && <ReplaceSecret app={app} client={client} onClose={() => setOpen(null)} onDone={(m) => (setOpen(null), setMade(m))} />}
-      {open === "stop" && <StopOldSecret app={app} client={client} onClose={() => setOpen(null)} onDone={() => (setOpen(null), again())} />}
+      {stopping && <StopOldSecret app={app} client={client} old={stopping === "all" ? null : stopping} onClose={() => setStopping(null)} onDone={() => (setStopping(null), again())} />}
       {made && <SecretOnce clientId={client.client_id} secret={made.secret} oldStopsAt={made.oldStopsAt} waiting={false} onClose={() => (setMade(null), again())} />}
     </Card>
   );
 }
 
+/** Which old secret is being stopped. */
+export type Stopping = SecretFact | "all" | null;
+
 /** Each secret that works: when it was made, last used and from where, and the way to stop a replaced one now. */
-export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; off: boolean; onStop: () => void }) {
+export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; off: boolean; onStop: (which: Stopping) => void }) {
+  const old = secrets.filter((s) => s.which === "old");
   return (
+    <>
     <ul aria-label="Secrets that work now" style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {secrets.map((s) => (
-        <li key={s.which} data-secret-fact={s.which} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 14px", padding: "10px 0", borderTop: "1px solid var(--ar-raised)" }}>
+        <li key={s.id ?? s.which} data-secret-fact={s.which} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 14px", padding: "10px 0", borderTop: "1px solid var(--ar-raised)" }}>
           <span style={{ flex: "0 1 170px", minWidth: 130, fontSize: 12.5, fontWeight: 500 }}>{s.which === "old" ? "Old client secret" : "Client secret"}</span>
           <span style={{ flex: "1 1 200px", minWidth: 0 }}>
             <span style={{ ...BODY, display: "block" }}>
@@ -178,12 +184,20 @@ export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; o
           </span>
           {s.unused && <Chip tone="warn">unused for 90 days</Chip>}
           {s.which === "old" && (
-            <Button h={30} variant="danger-outline" disabled={off} onClick={onStop}>
+            <Button h={30} variant="danger-outline" disabled={off} onClick={() => onStop(s)}>
               Stop it now
             </Button>
           )}
         </li>
       ))}
     </ul>
+    {old.length > 1 && (
+      <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 0 10px" }}>
+        <Button h={30} variant="danger-outline" disabled={off} onClick={() => onStop("all")}>
+          Stop all old ones now
+        </Button>
+      </div>
+    )}
+    </>
   );
 }
