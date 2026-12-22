@@ -3,6 +3,7 @@
 import { request } from "./api/shell";
 import { useEffect, useSyncExternalStore } from "react";
 import type { Permission } from "@/lib/permissions";
+import { signInPage, whereNow } from "@/lib/sign-in";
 
 /**
  * The signed-in person, on the client.
@@ -71,10 +72,14 @@ interface Snapshot {
   session: SessionInfo | null;
   failure: SessionFailure | null;
   loaded: boolean;
+  /** The person is on their way out (signing out, or to sign in again): nothing of the console is drawn any more. */
+  left?: boolean;
 }
 
 /** On the server, and during hydration, nothing is read yet: every component first renders what the server rendered. */
 const UNREAD: Snapshot = { session: null, failure: null, loaded: false };
+
+const LEFT: Snapshot = { ...UNREAD, left: true };
 
 let snapshot: Snapshot = UNREAD;
 let inflight: Promise<SessionInfo | null> | null = null;
@@ -88,16 +93,29 @@ function publish(next: Snapshot): void {
 /** Where a person an administrator has held out is sent: the page that says so in a plain sentence. */
 const HELD_OUT = "/no-access?reason=disabled";
 
+/**
+ * To the sign-in page, with the page the person is on kept whole (path, query and hash). A full navigation, so nothing of the
+ * console stays in the window; what was read about the person is dropped at once, so the frame goes too. Once per page load:
+ * several reads refused together send the person once.
+ */
+let leaving = false;
+export function goToSignIn(ended: boolean): void {
+  if (leaving || typeof window === "undefined") return;
+  leaving = true;
+  publish(LEFT);
+  window.location.assign(signInPage(whereNow(window.location), ended ? "expired" : null));
+}
+
 /** Read who is signed in (once per page load unless `force`), shared by every caller; every subscribed component re-renders when it lands. */
 export async function loadSession(force = false): Promise<SessionInfo | null> {
   if (snapshot.loaded && snapshot.session && !force) return snapshot.session;
   if (!inflight) {
     inflight = request("/api/auth/session", { cache: "no-store" })
       .then(async (r) => {
-        const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { error?: string; reason?: string }) | null;
+        const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { error?: string; reason?: string; code?: string }) | null;
         if (j && !j.signedIn && j.reauth && typeof window !== "undefined") {
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the service's sign-in redirect, not a page: it must be a full navigation
-          window.location.href = `/api/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
+          goToSignIn(j.code === "session_ended" || snapshot.session !== null);
+          return null;
         }
         if (!r.ok || !j) {
           publish({ session: null, loaded: true, failure: { status: r.status, reason: (j && (j.error || j.reason)) || `the platform answered ${r.status} with no reason` } });
@@ -139,8 +157,8 @@ const subscribe = (l: () => void) => {
  * and turns on in the next render: it never looks usable while React holds it disabled. A component mounted later (a
  * client-side navigation) reads the session already in hand on its first render.
  */
-export function useSession(): { session: SessionInfo | null; loaded: boolean; failure: SessionFailure | null; can: (p: Permission) => boolean; signOut: () => Promise<void> } {
-  const { session, loaded, failure } = useSyncExternalStore(subscribe, () => snapshot, () => UNREAD);
+export function useSession(): { session: SessionInfo | null; loaded: boolean; failure: SessionFailure | null; left: boolean; can: (p: Permission) => boolean; signOut: () => Promise<void> } {
+  const { session, loaded, failure, left = false } = useSyncExternalStore(subscribe, () => snapshot, () => UNREAD);
   useEffect(() => {
     void loadSession();
   }, []);
@@ -148,11 +166,12 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     session,
     loaded,
     failure,
+    left,
     can: (p) => (session ? session.permissions.includes(p) : false),
     signOut: async () => {
       const r = await request("/api/auth/logout", { method: "POST" });
       const j = (await r.json().catch(() => ({}))) as { redirect?: string };
-      publish(UNREAD);
+      publish(LEFT);
       window.location.href = j.redirect || "/";
     },
   };

@@ -1,31 +1,33 @@
-import { BrandLockup } from "@/components/brand";
+import { headers } from "next/headers";
+import { SignInScreen } from "@/components/sign-in";
+import { GATE_HEADER } from "@/lib/session-check";
+import { nextPage, signInCode, signInState, type SignInState } from "@/lib/sign-in";
+import { signInCopy } from "@/lib/sign-in-copy";
 
-export const metadata = { title: "Sign in — Saros" };
 export const dynamic = "force-dynamic";
 
+type Query = Promise<Record<string, string | string[] | undefined>>;
+
 /**
- * The way in. Google Identity-Aware Proxy signs a person in before any
- * request reaches the console, and the platform's service decides at
- * /api/auth/login whether they may enter: it sends them on, or to /no-access
- * with the reason. This page says nothing about sign-in itself, because it
- * cannot know; it is one plain link to that door (a full request, so IAP's
- * header is on it). With BACKEND_ORIGIN set it answers 200 without asking the
- * service, which is what a health probe reads; without it proxy.ts answers 503.
+ * Why this page is shown. When proxy.ts draws it in place of a page (the service could not say who is asking), that is the
+ * reason, whatever the address says; otherwise the address's own `state`, one of a fixed list.
  */
-export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function why(searchParams: Query): Promise<{ state: SignInState | null; next: string; code: string | null }> {
   const q = await searchParams;
-  const next = typeof q.next === "string" && q.next.startsWith("/") && !q.next.startsWith("//") ? q.next : "/overview";
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 sm:px-6">
-      <div className="flex w-[min(440px,100%)] flex-col gap-5 rounded-lg border border-line bg-surface p-7 elev-2">
-        <BrandLockup />
-        <span className="text-[20px] leading-tight font-semibold tracking-[-0.01em]">Open the console</span>
-        <span>
-          <a href={`/api/auth/login?next=${encodeURIComponent(next)}`} className="focusable inline-flex h-9 items-center rounded-md bg-fg px-4 text-[13px] font-medium text-canvas">
-            Continue
-          </a>
-        </span>
-      </div>
-    </div>
-  );
+  if ((await headers()).get(GATE_HEADER) === "failed") return { state: "check-failed", next: nextPage(q.next), code: null };
+  return { state: signInState(q.state), next: nextPage(q.next), code: signInCode(q.code) };
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: Query }) {
+  return { title: `${signInCopy((await why(searchParams)).state).title} — Saros` };
+}
+
+/**
+ * The way in. The page asks the service nothing, so a health probe reads 200 from it whatever the service does; it names no
+ * identity provider, because it cannot know which one the deployment uses. Its action is the service's sign-in door
+ * (/api/auth/login), which starts the sign-in, or behind Identity-Aware Proxy sends the person on.
+ */
+export default async function LoginPage({ searchParams }: { searchParams: Query }) {
+  const { state, next, code } = await why(searchParams);
+  return <SignInScreen state={state} next={next} code={code} />;
 }

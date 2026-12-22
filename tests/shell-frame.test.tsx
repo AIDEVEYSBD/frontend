@@ -65,7 +65,41 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
     who.now = { session: null, loaded: false, failure: null };
     const html = draw("/overview");
     expect(html).not.toContain("PAGE BODY");
+    expect(html).toContain("Opening Saros");
+  });
+
+  const FRAME = /<aside|<nav|<header|data-sidebar|Apps and agents|Identity and access|PAGE BODY/;
+  const drawFor = (seed: unknown, extra: object = {}) => {
+    nav.pathname = "/overview";
+    nav.search = "";
+    return renderToStaticMarkup(createElement(AppShell, { seed, ...extra } as never, createElement("div", null, "PAGE BODY")));
+  };
+
+  it("draws no frame and no menu until somebody is confirmed, when the check fails, or once the person is leaving", () => {
+    who.now = { session: null, loaded: false, failure: null };
+    expect(draw("/overview")).not.toMatch(FRAME);
+    who.now = { session: null, loaded: true, failure: { status: 503, reason: "down" } };
+    const failed = drawFor(person(["view"]));
+    expect(failed).not.toMatch(FRAME);
+    expect(failed).toContain("Saros could not check your session");
+    who.now = { session: person(["view"]), loaded: true, failure: null, left: true } as never;
+    expect(drawFor(person(["view"]))).not.toMatch(FRAME);
+  });
+
+  it("the person the service confirmed for this request gets their own menu at once, and no page until the browser has read the session", () => {
+    who.now = { session: null, loaded: false, failure: null };
+    const html = drawFor(person(["view"]));
+    expect(html).toContain('data-sidebar="full"');
+    expect(html).toContain("Ada Reviewer");
     expect(html).toContain("Reading who you are");
+    expect(html).not.toContain("PAGE BODY");
+    const admin = drawFor(person(["view", "configure", "iam", "identity", "approve"]));
+    expect(html.match(/<a /g)!.length).toBeLessThanOrEqual(admin.match(/<a /g)!.length);
+  });
+
+  it("the sign-in page standing in for a page is drawn without the frame, whatever the address", () => {
+    who.now = { session: null, loaded: false, failure: null };
+    expect(drawFor(null, { bare: true })).toBe("<div>PAGE BODY</div>");
   });
 
   it("a person with no role: no page, the no-access screen, no breadcrumb, no tabs, no launcher, and the badge is never asked", () => {
