@@ -1229,6 +1229,13 @@
    "not_built": []
   },
   {
+   "path": "/api/callers/refusals",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/calls",
    "methods": [
     "GET"
