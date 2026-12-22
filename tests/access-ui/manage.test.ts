@@ -4,7 +4,7 @@ import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, 
 import { approvers } from "@/components/access/people-logic";
 import { addedLine, addressesOf, beneath, giveBody, holders, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
-import { limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
+import { appsHeldLines, limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
 import { IDLE_HEADER, idleFetch } from "@/lib/idle";
 import type { Session } from "@/lib/api/pending";
 
@@ -92,6 +92,14 @@ describe("how long a sign-in lasts", () => {
     expect(limitProblems("30", "20", s, null)).toEqual(["The idle time cannot be longer than the sign-in itself."]);
     expect(limitProblems("30", "480", s, cap)).toEqual(["An app cannot be looser than Saros: 8 hours at most, 20 minutes idle."]);
   });
+  it("says which times each kind of app follows, and names what does not hold", () => {
+    const [oidc, saml] = appsHeldLines({ oidc: ["longest", "idle"], saml: ["longest"] });
+    expect(oidc).toEqual({ held: true, text: "Apps that sign in with OpenID Connect follow both times." });
+    expect(saml.held).toBe(false);
+    expect(saml.text).toContain("follow the longest time. The idle time does not reach them");
+    expect(appsHeldLines({ oidc: [], saml: [] }).every((l) => l.text.includes("do not follow these times"))).toBe(true);
+  });
+
   it("tells the service how long nobody has been there, on its own requests only", async () => {
     const seen: [string, string | null][] = [];
     const f = idleFetch((async (i: RequestInfo | URL, init?: RequestInit) => (seen.push([String(i instanceof Request ? i.url : i), new Headers(init?.headers).get(IDLE_HEADER)]), new Response())) as typeof fetch, () => 95_500, "http://x");

@@ -14,7 +14,7 @@ import { BODY, Failed, Loading, NOTE, PAD, Value, useConnections } from "./parts
 import { ReplaceSecret, SecretLines, SecretOnce, StopOldSecret, type Stopping } from "./secret";
 import { SetupDialog } from "./setup-dialog";
 import { TestSignInDialog } from "./test-sign-in";
-import { ITEM, STATE, deploymentFaults, fixedBy, wordOf } from "./words";
+import { IF_FAILING, ITEM, STATE, deploymentFaults, fixedBy, wordOf } from "./words";
 
 /**
  * How people sign in to one app through Saros: set it up, give the app's team its values, test it, and see what is wrong and who fixes
@@ -216,6 +216,7 @@ export function Standing({ client, report, faults }: { client: SsoClient; report
 export function Checks({ report }: { report: SetupReport | null }) {
   if (!report) return <p style={NOTE} role="status">Reading the checks</p>;
   return (
+    <>
     <ul style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Checks of this sign-in">
       {report.items
         .filter((i) => i.state !== "not_needed")
@@ -234,6 +235,8 @@ export function Checks({ report }: { report: SetupReport | null }) {
           </li>
         ))}
     </ul>
+    <p style={{ ...NOTE, paddingTop: 10, borderTop: "1px solid var(--ar-raised)" }}>{IF_FAILING}</p>
+    </>
   );
 }
 

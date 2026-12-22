@@ -33,7 +33,7 @@ import {
   validateSsoClient,
   type SsoClientForm,
 } from "@/lib/api/access-ui";
-import { ClientCard, ClientDialog, SecretOnceModal, clientStateText, problemsFor, ReadOnlyLine } from "@/components/access/sso/clients";
+import { ClientActDialog, ClientCard, ClientDialog, SecretOnceModal, clientStateText, problemsFor, ReadOnlyLine } from "@/components/access/sso/clients";
 import { SamlCard, SamlDialog, EMAIL_LINE, CERT_LINE } from "@/components/access/sso/saml";
 import { SheetText } from "@/components/access/sso/sheet";
 import { AppSignInModal, AppList } from "@/components/access/sso/apps";
@@ -221,6 +221,18 @@ describe("W3-access-ui-32: the client secret is shown once", () => {
     vi.stubGlobal("fetch", reply(O.rotate));
     const r = ok(await rotateSsoSecret("case-desk", w.client, "RITM4"));
     expect(r.secret).toBe("SECRET_SHOWN_ONCE");
+  });
+
+  it("says how long a replaced secret still works, never that it stopped", () => {
+    expect(ssoWriteOf({ ...(O.rotate.body as object), old_stops_at: "2026-12-24T04:00:00.000Z" }).oldSecretStopsAt).toBe("2026-12-24T04:00:00.000Z");
+    expect(ssoWriteOf(O.create_confidential.body)).not.toHaveProperty("oldSecretStopsAt");
+    const c = { ...ssoWriteOf(O.create_confidential.body).client, old_secret_stops_at: "2026-12-24T04:00:00.000Z", old_secrets: 1 };
+    const card = text(render(createElement(ClientCard, { c, onEdit: () => {}, onRotate: () => {}, onRetire: () => {}, onStopOld: () => {} })));
+    expect(card).toMatch(/The old secret works until 24 Dec 2026, \d\d:\d\d \S+\./);
+    expect(card).toContain("Stop the old secret now");
+    const act = text(render(createElement(ClientActDialog, { app: "case-desk", client: ssoWriteOf(O.create_confidential.body).client, act: "rotate", onClose: () => {}, onDone: () => {} })));
+    expect(act).toContain("The old secret works for 24 hours more.");
+    expect(readFileSync(path.join(process.cwd(), "components/access/sso/clients.tsx"), "utf8")).not.toMatch(/stops at once|one stopped working/);
   });
 
   it("W3-access-ui-V1-12: the secret sits inside the element marked data-secret, the marker a browser check reads it by", () => {

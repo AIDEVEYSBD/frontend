@@ -38,6 +38,20 @@ export const TEST_STEPS: { step: StepId; name: string; waiting: string; done: st
   { step: "userinfo", name: "The app reads your access again", waiting: "Optional. Some apps only use what they got at sign-in.", done: "It read your roles and scopes.", optional: true },
 ];
 
+/** One person's failed sign-in never changes the card, so it always says where to look. */
+export const IF_FAILING = "If people cannot sign in, run Test sign-in: it names the step that fails and who fixes it.";
+
+const INDIA = ["Asia/Kolkata", "Asia/Calcutta"];
+/** A moment in the reader's own time zone, with its name: "24 Dec 2026, 09:30 IST". `zone` only for a test. */
+export function whenHere(iso: string | null | undefined, zone?: string): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  const f = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short", timeZone: zone });
+  const india = INDIA.includes(f.resolvedOptions().timeZone);
+  return f.formatToParts(new Date(t)).map((p) => (p.type === "timeZoneName" && india ? "IST" : p.value)).join("");
+}
+export const worksUntil = (iso: string): string => `The old secret works until ${whenHere(iso)}.`;
+
 export type Verdict = "waiting" | "passed" | "failed";
 export const stepOf = (r: SetupReport | null, id: StepId): AttemptStep | null => r?.attempt?.steps.find((s) => s.step === id) ?? null;
 
