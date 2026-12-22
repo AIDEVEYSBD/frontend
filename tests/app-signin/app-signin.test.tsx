@@ -11,7 +11,7 @@ import { changeAddresses, itemOf, readSetupCheck, sayFailed, type AttemptStep, t
 import { Checks, Standing } from "@/components/app-signin/app-sign-in";
 import { bodyOf, changeOf, plain } from "@/components/app-signin/setup-dialog";
 import { DeniedNotice } from "@/components/app-signin/denied-page";
-import { deploymentFaults, verdict, wordOf } from "@/components/app-signin/words";
+import { deploymentFaults, quietText, verdict, wordOf } from "@/components/app-signin/words";
 import { FRAMELESS } from "@/components/shell/nav";
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -60,6 +60,12 @@ describe("a fault says what and who", () => {
   it("tells a deployment's own fault from an app's", () => {
     const issuer = itemOf({ item: "issuer", state: "fault", fault: "issuer_not_set", who_fixes: "devops" });
     expect(deploymentFaults([faulty, issuer])).toEqual([issuer]);
+  });
+  it("says why nobody may be arriving, and that the address is private when it is", () => {
+    const issuer = itemOf({ item: "issuer", state: "ok", value: "https://saros-sandbox.autogrc.cloud/api/sdk/sso" });
+    const inside = itemOf({ item: "issuer_answers", state: "unknown", sentence: "Not checked. It is a private address: only servers on the company's network can reach it." });
+    expect(quietText([issuer])).toContain("cannot reach https://saros-sandbox.autogrc.cloud/api/sdk/sso. To fix: the app's team.");
+    expect(quietText([issuer, inside])).toContain("must be on the company's network");
   });
   it("turns a failed call into words", () => {
     expect(sayFailed({ state: "error", status: null, message: "x" }, "Saving")).toMatch(/did not answer/);
