@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { titleOf } from "@/lib/names";
 import { Suspense, createContext, lazy, useCallback, useContext, type ReactNode } from "react";
 import { OFFERS_PATH, workloadOffersOf, type WorkloadOffer } from "@/lib/workloads";
 import { useResource, type Resource } from "./shell/resource";
@@ -108,7 +109,7 @@ export function useWorkloadName(): (id: string) => string {
  * seeded list in lib/api/pending.ts. They move to `useWorkloadName` by patch request, and the seeded list goes with
  * them; nothing in this team's pages calls this.
  */
-export const workloadName = (id: string): string => WORKLOADS.find((w) => w.id === id)?.name ?? id;
+export const workloadName = (id: string): string => titleOf(id) ?? WORKLOADS.find((w) => w.id === id)?.name ?? id;
 
 /**
  * The console's one date format (lib/when.ts), in UTC, without the zone word: `17 Nov 2026, 09:12`. Some callers write

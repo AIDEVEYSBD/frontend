@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
 
 import { Suspense, useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -314,7 +315,7 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] wrap-anywhere text-faint">
         <span className="min-w-0">
-          {d.agent},{" "}
+          <Named id={d.agent} />,{" "}
           {d.run ? (
             <>
               run{" "}

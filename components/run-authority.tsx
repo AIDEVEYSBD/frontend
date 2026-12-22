@@ -1,6 +1,7 @@
 "use client";
 
 import { Tag } from "./ui";
+import { Named } from "./named";
 import { DrillLink } from "./drill";
 import { tierLabel } from "./use-cases-dialog";
 import { workloadHref } from "@/lib/workloads";
@@ -48,7 +49,7 @@ function UseCaseRow({ a }: { a: RunAuthority }) {
             {u.workload && (
               // The use case opens over the run, picked out among the use cases; its card's Open page goes to the workload.
               <DrillLink href={workloadHref(u.workload)} label={u.id} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-                {u.workload}
+                <Named id={u.workload} />
               </DrillLink>
             )}
           </span>

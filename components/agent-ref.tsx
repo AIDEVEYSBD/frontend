@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { DrillLink, useDrill, type DrillSize } from "./drill";
 import { useAgentLinks } from "@/lib/use-agent-links";
+import { labelIn, useNames } from "@/lib/names";
 
 /* The record is loaded when a name is first opened, not with every page that shows an agent's name. */
 const RecordDrill = dynamic(() => import("./apps/record-drill").then((m) => m.RecordDrillBody), {
@@ -18,16 +19,19 @@ const RecordDrill = dynamic(() => import("./apps/record-drill").then((m) => m.Re
  */
 export function AgentRef({ id, className, children }: { id: string; className?: string; children?: ReactNode }) {
   const t = useAgentLinks()(id);
+  // The bare id, given as the text or not at all, is shown as its label: which one of that name it is.
+  const label = labelIn(useNames(), id);
+  const text = children === undefined || children === id ? label : children;
   if (t.href)
     return (
-      <DrillLink href={t.href} title={id} subtitle="Apps and agents" size="xl" modal={() => <RecordDrill id={id} />} className={className}>
-        {children ?? id}
+      <DrillLink href={t.href} title={label} subtitle="Apps and agents" size="xl" modal={() => <RecordDrill id={id} />} className={className}>
+        {text}
       </DrillLink>
     );
   const plain = (className ?? "").split(/\s+/).filter((c) => c && !/(^|:)(underline|decoration-\S+)$|^hover:|^focusable$/.test(c)).join(" ");
   return (
     <span className={plain || undefined} title={t.why} data-agent-unlinked="">
-      {children ?? id}
+      {text}
     </span>
   );
 }

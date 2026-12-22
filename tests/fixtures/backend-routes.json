@@ -3412,6 +3412,20 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/names",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/names/free",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/offers",
    "methods": [
     "GET"
@@ -3472,6 +3486,13 @@
   },
   {
    "path": "/api/workloads/register/{workload_id}/build/check",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/disconnect",
    "methods": [
     "POST"
    ],
@@ -3550,6 +3571,13 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/register/{workload_id}/reconnect",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/register/{workload_id}/reject",
    "methods": [
     "POST"
@@ -3558,6 +3586,20 @@
   },
   {
    "path": "/api/workloads/register/{workload_id}/retire",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/returns",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/revive",
    "methods": [
     "POST"
    ],

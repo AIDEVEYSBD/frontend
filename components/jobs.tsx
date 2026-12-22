@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Named } from "./named";
 import { Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { Pick } from "./select";
@@ -56,7 +57,7 @@ function JobModal({ job: j, onClose }: { job: JobView; onClose: () => void }) {
   const taint = taintOf(j.taint);
   const facts: [string, React.ReactNode][] = [
     ["Job", <Mono key="job" className="text-[11px] break-all">{j.job}</Mono>],
-    ["Agent", <Mono key="agent" className="text-[11px]">{j.agent}</Mono>],
+    ["Agent", <Mono key="agent" className="text-[11px]"><Named id={j.agent} /></Mono>],
     ["Status", <Status key="status" tone={TONE[meta.tone] ?? "neutral"}>{meta.label}</Status>],
     ["Source", j.source || "an unnamed source"],
     ["Attempts", `${j.attempts} of ${j.max_attempts}`],
@@ -115,7 +116,7 @@ export function JobsListView({ jobs, onOpen }: { jobs: JobView[]; onOpen?: (job:
             className={`flex flex-col gap-0.5 border-b border-line px-3 py-1.5 text-[11px] last:border-b-0 ${onOpen ? "focusable cursor-pointer hover:bg-raise/40" : ""}`}
           >
             <span className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-fg">{j.agent}</span>
+              <span className="font-mono text-fg"><Named id={j.agent} /></span>
               {j.run_id ? (
                 <span title={j.job}>
                   <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable rounded-sm font-mono text-dim hover:underline">

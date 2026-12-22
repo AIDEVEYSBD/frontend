@@ -532,6 +532,8 @@ export interface RegisterRow {
   retired: string;
   console_url: string;
   created_at: string;
+  /** Disconnected until someone reconnects it: why, by whom and when. */
+  disconnected?: { reason: string; by: string; at: string } | null;
 }
 
 /** One register row from the service's `WorkloadView`. */
@@ -562,6 +564,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
     created_at: str(w.created_at),
+    ...(w.disconnected ? { disconnected: { reason: str(rec(w.disconnected).reason), by: str(rec(w.disconnected).by), at: str(rec(w.disconnected).at) } } : {}),
   };
 }
 

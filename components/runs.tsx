@@ -1,6 +1,8 @@
 "use client";
 
 import { CURRENT_USER } from "@/lib/user";
+import { Named } from "./named";
+import { nameOf, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
 import { roleLabel } from "@/lib/permissions";
 
@@ -495,6 +497,7 @@ function ScopeFilter({ filters, totals, onAsk }: { filters: RunFilters; totals: 
 
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
 function RunHistory() {
+  useNames(); // the agent picker says which one of a name each is
   const [list, setList] = useState<RunList | null>(null);
   const history = list?.runs ?? null;
   /** What the reader asked for. Every filter is sent to the service, so it reads the whole record and not only the rows loaded here. */
@@ -672,7 +675,7 @@ function RunHistory() {
                 >
                   <div className="flex min-w-0 grow flex-col max-sm:basis-full">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system || r.id}</span>
+                      <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system ? <Named id={r.system} /> : r.id}</span>
                       <RunSourceTag run={r} />
                       <RunMarkers run={r} />
                       <DepthMark value={r.depth} />
@@ -1652,7 +1655,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
     <>
     {withheld ? <WithheldBand /> : null}
     <Theater
-      title={meta.system}
+      title={nameOf(meta.system)}
       subtitle={meta.runId}
       runId={meta.runId}
       nodes={nodes}
