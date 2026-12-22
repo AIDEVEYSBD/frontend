@@ -6,7 +6,7 @@ import type { ListedApp } from "@/lib/api/access-apps";
 import { useSession } from "@/lib/use-session";
 import { Pagination, pageOf } from "../../kit/Pagination";
 import { Button, Card, CardHead, Chip, SearchField } from "../../kit/primitives";
-import { GiveAccessWizard } from "../give-access";
+import { GiveAccess } from "../manage/give";
 import { day } from "../logic";
 import { BODY, Empty, HINT, ReadFailed, RowBones } from "../manage/parts";
 import { useRead } from "../parts";
@@ -48,7 +48,7 @@ export function AccessTab({ app, apps, onChanged }: { app: ListedApp; apps: App[
       {KINDS.map((k) => (
         <Holders key={k.kind} title={k.title} empty={k.empty} hint={k.kind === "group" ? "Everyone in the group has this access." : undefined} list={all.filter((h) => h.kind === k.kind)} />
       ))}
-      {give && <GiveAccessWizard apps={apps} app={app.name} onClose={() => setGive(false)} onDone={(t) => (setGive(false), got.reload(), onChanged(t))} />}
+      {give && <GiveAccess apps={apps} start={{ kind: "user", who: "", label: "", app: app.name }} onClose={() => setGive(false)} onDone={(t) => (setGive(false), got.reload(), onChanged(t))} />}
     </>
   );
 }
