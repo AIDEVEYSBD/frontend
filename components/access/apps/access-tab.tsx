@@ -96,6 +96,11 @@ function Held({ a }: { a: HeldAccess }) {
         {a.until ? `Until ${day(a.until)}` : "No end date"}
         {a.source && `. ${a.source}`}
       </span>
+      {a.kept && a.kept.never.length > 0 && (
+        <span data-kept="" style={{ ...HINT, display: "block", color: "var(--ar-warn)", overflowWrap: "anywhere" }}>
+          {a.kept.rest ? "A machine never gets this part of the role" : "This role gives a machine nothing"}: {a.kept.never.join("; ")}.
+        </span>
+      )}
     </span>
   );
 }

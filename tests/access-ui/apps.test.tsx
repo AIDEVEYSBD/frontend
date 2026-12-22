@@ -9,7 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/access/apps", useRouter: () => ({ replace: () => {}, push: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 import { appListOf } from "@/lib/api/access-apps";
-import { readGrant } from "@/lib/api/access-ui";
+import { readGrant, type App } from "@/lib/api/access-ui";
+import { MachineLimit } from "@/components/access/apps/machine-limit";
 import { stillUsed } from "@/components/access/apps/dialogs";
 import { Sent } from "@/components/access/apps/sent";
 import { APP_NAME_RULE, belongsText, codeName, findApps, holdersByRole, holdersOf, holdersText, partCode, roleTaken, rolesHolding, sameNamed, ACTION_NAME_RULE, ROLE_NAME_RULE } from "@/components/access/apps/logic";
@@ -87,6 +88,19 @@ describe("people who can do nothing now", () => {
     const all = [g("a"), g("b", "disabled"), g("c", "held out")];
     expect(holdersOf(all, null).map((h) => h.out)).toEqual([null, "disabled", "held out"]);
     expect(holdersByRole(all).get("reader")).toEqual({ people: 1, groups: 0, machines: 0 });
+  });
+});
+
+describe("a machine and Saros's own roles", () => {
+  const app = { name: "saros", label: "Saros", actions: [{ name: "view", means: "Read every page." }, { name: "iam", means: "Change identity.", peopleOnly: true }], roles: [{ name: "admin", label: null, builtIn: true, actions: ["view", "iam"] }, { name: "only", label: null, builtIn: false, actions: ["iam"] }] } as never as App;
+  it("says what a machine never gets, where it is given and where it is listed", () => {
+    expect(renderToStaticMarkup(h(MachineLimit, { app, role: app.roles![0] }))).toContain("A machine can never do this in Saros, whatever its role: Change identity. It gets the rest of the role.");
+    expect(renderToStaticMarkup(h(MachineLimit, { app, role: app.roles![1] }))).toContain("This role gives it nothing.");
+    expect(renderToStaticMarkup(h(MachineLimit, { app, role: { ...app.roles![0], actions: ["view"] } }))).toBe("");
+    const g = (kind: string, role: string) => readGrant({ id: kind + role, app: "saros", role, scopes: [], global: true, granted_via: "R", state: "live", principal: { kind, id: kind, label: kind === "machine" ? "api_key Nightly" : "ana" } });
+    const [person] = holdersOf([g("user", "admin")], [app]), [machine] = holdersOf([g("machine", "admin")], [app]);
+    expect(person.access[0].kept).toBeNull();
+    expect(machine.access[0].kept).toEqual({ never: ["Change identity"], rest: true });
   });
 });
 

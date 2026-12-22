@@ -12,6 +12,7 @@ import { SAROS_APP, appName, mayText, words } from "../people-logic";
 import { iamRoleOf } from "../role-source";
 import { RoleSourceProblem } from "../role-source-parts";
 import { stillUsed, useSend } from "./dialogs";
+import { keptFromMachines } from "./machine-limit";
 import { ACTION_NAME_RULE, ROLE_NAME_RULE, holdersByRole, holdersText, partCode, roleTaken, rolesHolding } from "./logic";
 
 /**
@@ -62,6 +63,7 @@ export function RolesPanel({ app, retired = false, roleSource = null, onChanged 
                 {r.retired && <Chip>retired</Chip>}
               </span>
               <span style={{ ...BODY, display: "block", overflowWrap: "anywhere" }}>May: {mayText(app, r)}</span>
+              {keptFromMachines(app, r).never.length > 0 && <span style={{ ...HINT, display: "block" }} data-people-only="">A machine given this role {keptFromMachines(app, r).rest ? "gets only part of it" : "gets nothing from it"}: some actions are for people only.</span>}
               {r.builtIn && <span style={{ ...HINT, display: "block" }}>{LOCKED_LINE}</span>}
               {iamRoleOf(source, r.name) && <span data-iam-role={iamRoleOf(source, r.name)} style={{ ...HINT, display: "block", overflowWrap: "anywhere" }}>Given in Google Cloud IAM by the custom role <span style={{ fontFamily: MONO }}>{iamRoleOf(source, r.name)}</span></span>}
             </span>
@@ -82,6 +84,7 @@ export function RolesPanel({ app, retired = false, roleSource = null, onChanged 
                   {actionWords(a)}
                   {a.retired && <Chip>retired</Chip>}
                   {a.machineOnly && <Chip>keys and services only</Chip>}
+                  {a.peopleOnly && <Chip>people only</Chip>}
                 </span>
                 {!saros && <span style={{ ...HINT, display: "block", overflowWrap: "anywhere" }}>Name in code: <span style={{ fontFamily: MONO }}>{a.name}</span></span>}
               </span>

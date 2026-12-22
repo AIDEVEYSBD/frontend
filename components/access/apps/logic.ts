@@ -1,6 +1,7 @@
 /** The Apps page as data: names, what an app belongs to, who has access. Pure, so it is tested on its own. */
 import type { App, Grant } from "@/lib/api/access-ui";
 import type { ListedApp, Registered } from "@/lib/api/access-apps";
+import { keptFromMachines } from "./machine-limit";
 import { appliesTo, roleName } from "../people-logic";
 import { isBreakGlassGrant, isEnvSeedGrant, seedShort } from "../logic";
 
@@ -59,6 +60,8 @@ export interface HeldAccess {
   waiting: boolean;
   /** Where it came from: a ticket, or Google Cloud, or the deployment. */
   source: string;
+  /** What a machine never gets from this role, and whether anything is left of it. */
+  kept: { never: string[]; rest: boolean } | null;
 }
 export interface AppHolder {
   key: string;
@@ -82,6 +85,7 @@ export function holdersOf(grants: readonly Grant[], apps: readonly App[] | null)
     const h = by.get(key) ?? { key, kind, name: sort && rest.length ? rest.join(" ") : g.principal.label, sort, out: g.principal.out ?? null, access: [] };
     h.access.push({
       id: g.id, role: roleName(g.app, g.role, apps), where: appliesTo(g), everywhere: g.global || !g.scopes.length, until: g.expiresAt, waiting: g.state === "pending",
+      kept: kind === "machine" ? keptFromMachines(apps?.find((x) => x.name === g.app), apps?.find((x) => x.name === g.app)?.roles?.find((r) => r.name === g.role)) : null,
       source: isEnvSeedGrant(g.ticket) ? `Given ${seedShort(g.ticket)}` : isBreakGlassGrant(g.ticket) ? "Emergency access" : g.ticket ? `Ticket ${g.ticket}` : "",
     });
     by.set(key, h);
