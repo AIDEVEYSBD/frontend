@@ -66,7 +66,7 @@ import { decisionsOf, type SignedDecision } from "@/lib/api/l9";
 import { hasProvenance } from "@/lib/provenance";
 import { followsLive, steerOffer } from "@/lib/steer";
 import { Deadline, useNow } from "./gate-form";
-import { RunLimitsPanel, RunStrip, useRunSpec, type RunFacts } from "./run-limits";
+import { RunLimitsPanel, RunStrip, carriedToOf, useRunSpec, type RunFacts } from "./run-limits";
 import { RetrievalCard, retrievalOf } from "./run-retrieval";
 import { DrillLink, DrillModal, RecordModal, useDrill } from "./drill";
 import { ModelMark, modelCallOf, routeLine, titleIsModel } from "./run-model";
@@ -1318,6 +1318,7 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
     dataClass: text(data.data_class),
     startedAt: text(data.started_at),
     finishedAt: text(data.finished_at),
+    carriedTo: carriedToOf((data as { carried_to?: unknown }).carried_to),
   };
 }
 
@@ -2316,6 +2317,8 @@ export function Theater({
   // The trust boundary's "Show them": the refused calls open over the page, which stays where it is.
   const [refusalsOpen, setRefusalsOpen] = useState(false);
   const showRefusals = () => setRefusalsOpen(true);
+  // An untrusted-content mark's lineage, opened from the trust boundary.
+  const [traced, setTraced] = useState<string | null>(null);
   // The whole journal, not the scrub position: a limit is a fact about the record.
   const record = allEntries ?? entries;
   const spec = useRunSpec(limits?.facts.spec, limits?.system ?? "", limits?.facts.specDigest ?? "", limits?.facts.specLoaded === true);
@@ -2535,7 +2538,7 @@ export function Theater({
       {limits && (
         <>
           <RunLimitsPanel key={`limits:${traceOf ?? runId ?? ""}`} runId={traceOf ?? runId} spec={spec} facts={limits.facts} entries={record} error={limits.error} live={runLive ?? live} open={strip === null ? null : strip === "limits"} onToggle={(o) => setStrip(o ? "limits" : "")} />
-          <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
+          <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} onOpenEntry={setTraced} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
         </>
       )}
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
@@ -2556,6 +2559,7 @@ export function Theater({
       {notice}
       {/* Below xl the page scrolls: the scrubber (or the live footer) stays at the foot of the screen. */}
       <div className="sticky bottom-0 z-20 shrink-0 bg-surface xl:static">{footer}</div>
+      {traced && <LineageDrawer runId={traceOf ?? runId ?? ""} entryId={traced} entries={record} onClose={() => setTraced(null)} />}
       {refusalsOpen && <RefusalsModal entries={record} live={runLive ?? live} onClose={() => setRefusalsOpen(false)} />}
     </div>
   );
@@ -3130,11 +3134,11 @@ export function TaintLine({ mark, marks }: { mark: TaintMark | undefined; marks:
         {mark.sources.length > 0 && <span>from {mark.sources.join(", ")}</span>}
       </span>
     );
-  const sources = [...new Set(mark.from.flatMap((id) => { const m = marks.get(id); return m?.kind === "entry" ? m.sources : []; }))];
+  const sources = [...new Set([...mark.from, ...(mark.wholeRun ?? [])].flatMap((id) => { const m = marks.get(id); return m?.kind === "entry" ? m.sources : []; }))];
   return (
     <span className="flex flex-wrap items-center gap-2 pl-12 text-[11px] text-warn" data-taint-line="tainted">
       <Tag tone="warn">tainted</Tag>
-      <span>carries untrusted content{sources.length ? ` from ${sources.join(", ")}` : ""}</span>
+      <span>carries untrusted content{sources.length ? ` from ${sources.join(", ")}` : ""}{mark.wholeRun ? " · the whole run is marked" : ""}</span>
     </span>
   );
 }

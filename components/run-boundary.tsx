@@ -2,15 +2,17 @@
 import { Failure } from "./pending";
 
 import { useEffect, useState } from "react";
+import { DrillLink } from "./drill";
 import { Button, Tag } from "./ui";
-import { RunStrip, specLine, type LimitEntry, type RunFacts, type RunSpec } from "./run-limits";
+import { RunStrip, specLine, type CarriedTo, type LimitEntry, type RunFacts, type RunSpec } from "./run-limits";
 import { sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL, type SandboxRun } from "@/lib/sandbox";
 import { shortDigest } from "@/lib/digest";
 import { notBuilt, readConfiguration } from "@/lib/not-built";
 import { callOutcomes } from "@/lib/tool-calls";
 import { useDoorBuilt } from "@/lib/use-doors";
 import { controlLabel } from "@/lib/guardrails";
-import { runMarkLine, type RunMark } from "@/lib/run-fold";
+import { clock, runMarkLine, type RunMark } from "@/lib/run-fold";
+import { crossingsOf, wentLine, type Crossing } from "@/lib/run-trust";
 
 /**
  * The trust boundary of one run, stated in one place: where it executed and
@@ -186,12 +188,74 @@ export function untrustedLines(marks: RunMark[] | undefined, entries: LimitEntry
     });
 }
 
+const RunLink = ({ run, entry }: { run: string; entry?: string }) => (
+  <DrillLink href={`/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`} className="focusable rounded-sm font-mono text-[10.5px] text-fg underline [overflow-wrap:anywhere]">
+    {run}
+  </DrillLink>
+);
+
+/** What crossed into the run, where it was marked and where it went, one block per mark. Presentational. */
+export function CrossingsView({ crossings, carriedTo, onOpen }: { crossings: Crossing[]; carriedTo: CarriedTo[]; onOpen?: (entry: string) => void }) {
+  if (!crossings.length) return null;
+  return (
+    <section aria-label="Untrusted content" className="border-b border-line bg-surface" data-crossings={crossings.length}>
+      <h3 className="border-b border-line px-4 py-1.5 text-[11px] font-semibold text-dim">Untrusted content: entered, marked, went</h3>
+      <ul className="flex flex-col">
+        {crossings.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-line/70 px-4 py-2 last:border-b-0">
+            <span className="w-10 shrink-0 font-mono text-[10.5px] text-ghost">{clock(c.t)}</span>
+            <dl className="grid min-w-0 grow grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11.5px] leading-[1.5]">
+              <dt className="text-faint">Entered</dt>
+              <dd className="text-warn [overflow-wrap:anywhere]">
+                {c.reach === "withheld" ? "source withheld" : c.sources.length ? c.sources.join(", ") : "from a source already named"}
+                {c.carriedFrom.length > 0 && (
+                  <span className="text-dim">
+                    {" "}carried from{" "}
+                    {c.carriedFrom.map((r, i) => (
+                      <span key={r}>
+                        {i > 0 && ", "}
+                        <RunLink run={r} />
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </dd>
+              <dt className="text-faint">Marked</dt>
+              <dd className="text-dim">{c.reach === "run" ? "the whole run, from here on" : c.reach === "cited" ? "the values it reached" : "how far is withheld"}</dd>
+              <dt className="text-faint">Went to</dt>
+              <dd className="text-dim [overflow-wrap:anywhere]">{wentLine(c)}</dd>
+            </dl>
+            {onOpen && (
+              <Button size="sm" variant="quiet" onClick={() => onOpen(c.id)}>
+                Show entries
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {crossings.some((c) => c.reach === "run") && <p className="border-t border-line/70 px-4 py-1.5 text-[11px] text-faint">Saros cannot see inside the agent, so every later call counts as carrying it.</p>}
+      {carriedTo.length > 0 && (
+        <p className="border-t border-line/70 px-4 py-1.5 text-[11.5px] text-dim">
+          Carried on to {plural(carriedTo.length, "other run")} of this agent:{" "}
+          {carriedTo.map((r, i) => (
+            <span key={r.run}>
+              {i > 0 && ", "}
+              <RunLink run={r.run} entry={r.entry} />
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function RunBoundaryPanel({
   spec,
   facts,
   entries,
   source,
   marks,
+  onOpenEntry,
   onShowRefusals,
   open: asked = null,
   onToggle,
@@ -204,6 +268,8 @@ export function RunBoundaryPanel({
   marks?: RunMark[];
   /** Where the run came from: "" or `console` for the platform's own, `worker`, `sdk`, `a2a`, `gateway`. */
   source: string;
+  /** Open one entry's lineage. */
+  onOpenEntry?: (entry: string) => void;
   /** Show the refused calls in the activity list. */
   onShowRefusals: () => void;
   /** Whether the strip is open, when the page decides; null leaves it to the strip. */
@@ -227,6 +293,7 @@ export function RunBoundaryPanel({
   const models = [...new Set(entries.filter((e) => e.kind === "model.call").map((e) => str(e.data?.model) || str(e.title)).filter(Boolean))];
   const from = specLine(spec);
   const untrusted = untrustedLines(marks, entries);
+  const crossings = crossingsOf(entries);
 
   const body = spec.body;
   const stepCeilings = grants.filter((g) => g.maxDataClass);
@@ -254,6 +321,7 @@ export function RunBoundaryPanel({
           {toolsUnbuilt && " Tool registry: not built."}
           {serversBuilt === false && " Tool servers: not built."}
         </p>
+        <CrossingsView crossings={crossings} carriedTo={facts.carriedTo ?? []} onOpen={onOpenEntry} />
         <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,300px)]">
           <dl className="flex min-w-0 flex-col divide-y divide-line/70 bg-surface">
             <Fact k="Executed in">

@@ -56,6 +56,19 @@ export interface LimitEntry {
   data?: Rec;
 }
 
+/** Another run of the agent that took this run's untrusted content on, and the entry that says so (`carried_to`). */
+export interface CarriedTo {
+  run: string;
+  entry: string;
+}
+
+/** `carried_to` of a run record; empty when it names none. */
+export function carriedToOf(v: unknown): CarriedTo[] {
+  return arr(v)
+    .map(obj)
+    .flatMap((x) => (str(x.run) ? [{ run: str(x.run), entry: str(x.entry) }] : []));
+}
+
 /** What the run record says beside its journal. Every member may be empty: an older record holds none of it. */
 export interface RunFacts {
   /** The spec document stored with the run, when the record holds one. */
@@ -75,6 +88,8 @@ export interface RunFacts {
   dataClass: string;
   startedAt: string;
   finishedAt: string;
+  /** The agent's other runs that carried this run's untrusted content on (`carried_to`); absent when no record was read. */
+  carriedTo?: CarriedTo[];
 }
 
 /**
