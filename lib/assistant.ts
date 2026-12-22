@@ -130,7 +130,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/ledger": {
     title: "Ledger",
     shows:
-      "The hash chain across the estate: every run's journal is chained, and its last hash is anchored here in order, each run's first entry naming the anchor before it. Walking the ledger verifies every run, and names where a chain breaks, a gap in the ledger, or a genesis no earlier row holds. Retention rules and the tombstones a deletion leaves are here too.",
+      "The check of the record: each run's journal is hash-chained and the run's own row keeps the last hash. The check says how many runs were read, up to when, how many were not, and where a chain breaks. The chain is not signed with a key. Retention rules and the tombstones a deletion leaves are here too.",
     suggested: ["Which runs finished in the last 7 days?", "What does a broken chain mean?", "Why is a run tombstoned?"],
   },
   "/bom": {

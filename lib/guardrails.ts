@@ -727,7 +727,7 @@ export const CONTROL_LABELS: Record<string, string> = {
    * (phase2-contract.md §1, "unknown to the console"). Each gets a line in
    * plain words, so a refusal, a hold or a note never shows a bare key.
    */
-  lockdown: "The estate is locked down: a call that writes or acts outside waits for a person",
+  lockdown: "The estate is locked down: an external call is refused; a platform-built run's write or outside call waits for a person",
   "operator.hold": "An operator asked that the next call that writes wait for a person",
   "operator.guidance": "An operator's guidance for the next step",
   "operator.model": "An operator changed the model for the next call",
