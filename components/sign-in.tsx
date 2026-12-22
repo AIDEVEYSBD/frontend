@@ -3,9 +3,10 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { request } from "@/lib/api/shell";
 import { BrandLockup } from "@/components/kit/BrandLockup";
-import { Button, ButtonLink, Card, Icon, StepLine, type IconName } from "@/components/kit/primitives";
-import { signInCopy, noAccessCopy, SAROS_IS, SIGNING_IN, TRYING_AGAIN, type DoorCopy, type DoorTone } from "@/lib/sign-in-copy";
-import { nextPage, signInDoor, whereNow, type SignInState } from "@/lib/sign-in";
+import { KeyValue } from "@/components/kit/meta";
+import { Button, ButtonLink, Card, Icon, MONO, StepLine, type IconName } from "@/components/kit/primitives";
+import { signInCopy, noAccessCopy, QUOTE_THIS, SAROS_IS, SIGNING_IN, TRYING_AGAIN, type DoorCopy, type DoorTone } from "@/lib/sign-in-copy";
+import { nextPage, signInDoor, whereNow, type SignInRef, type SignInState } from "@/lib/sign-in";
 
 /**
  * The console's front door: the sign-in page in each of its states, the refusal page (/no-access) and what is shown in
@@ -16,29 +17,46 @@ import { nextPage, signInDoor, whereNow, type SignInState } from "@/lib/sign-in"
  * or failed sign-in always ends on a page that waits for the person, in either sign-in mode, and cannot go round in a circle.
  */
 
-/** The page around the card: the kit's page ground, a 16px gutter on phones, and the brand above. */
-function Door({ children }: { children: ReactNode }) {
+/**
+ * The frame every state shares, so nothing moves between them. From 1024px: the console's dark side on the left with the
+ * names and the one line saying what Saros does, and the card on the right, always starting at the same height. Below that
+ * (and when zoomed in): one column, the names above the card and the line under it.
+ *
+ * The panel is dark in both themes, so what stands on it takes the dark theme's tokens (`data-theme` on the inner box; the
+ * side's own colour is read outside it, from the page's theme, as the console's sidebar has it).
+ */
+export function FrontDoor({ children }: { children: ReactNode }) {
   return (
-    <main data-front-door="" style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: "24px 16px", background: "var(--ar-page)", color: "var(--ar-text)" }}>
-      <div style={{ width: "min(400px,100%)", minWidth: 0, display: "flex", flexDirection: "column", gap: 20 }}>
-        <BrandLockup />
-        {children}
-        <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text3)" }}>{SAROS_IS}</p>
+    <div data-front-door="" className="flex min-h-dvh" style={{ background: "var(--ar-page)", color: "var(--ar-text)" }}>
+      <div className="hidden w-2/5 max-w-[560px] shrink-0 lg:flex" style={{ background: "var(--t-side)", borderRight: "1px solid var(--t-side-line)" }}>
+        <div data-theme="dark" data-front-panel="" className="flex w-full min-w-0 flex-col justify-between" style={{ gap: 24, padding: 40, color: "var(--ar-text)" }}>
+          <BrandLockup />
+          <p style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.25, textWrap: "balance", overflowWrap: "anywhere" }}>{SAROS_IS}</p>
+        </div>
       </div>
-    </main>
+      <main className="flex min-w-0 grow justify-center" style={{ padding: "clamp(24px,28vh,280px) 16px 24px" }}>
+        <div className="flex min-w-0 flex-col" style={{ width: "min(400px,100%)", gap: 20 }}>
+          <div className="lg:hidden"><BrandLockup /></div>
+          {children}
+          <p className="lg:hidden" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text3)" }}>{SAROS_IS}</p>
+        </div>
+      </main>
+    </div>
   );
 }
 
 const TONE: Record<DoorTone, string> = { neutral: "var(--ar-text2)", ok: "var(--ar-ok)", warn: "var(--ar-warn)", err: "var(--ar-err)" };
 
-function Words({ copy, children }: { copy: DoorCopy; children: ReactNode }) {
+/** The card itself: what happened, what to do, anything to quote, and the action (`children`). It knows nothing of the frame. */
+export function DoorCard({ copy, reference, children }: { copy: DoorCopy; reference?: SignInRef | null; children: ReactNode }) {
   return (
     <Card as="section" style={{ padding: "24px 22px", display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {copy.icon && <Icon name={copy.icon as IconName} size={22} color={TONE[copy.tone]} style={{ marginBottom: 6 }} />}
         <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.2, textWrap: "balance", overflowWrap: "anywhere" }}>{copy.title}</h1>
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: "var(--ar-text2)", textWrap: "pretty" }}>{copy.line}</p>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: "var(--ar-text2)", textWrap: "pretty" }}>{reference ? QUOTE_THIS : copy.line}</p>
       </div>
+      {reference && <KeyValue items={[{ label: "Reference", value: <span style={{ fontFamily: MONO, color: "var(--ar-text)" }}>{reference.reference}</span> }, { label: "Time", value: reference.time }]} />}
       {children}
     </Card>
   );
@@ -53,7 +71,7 @@ const PENDING_MS = 12_000;
  * The page's one primary action. `go(hash)` is where it leads; the hash is read at the click, since only the browser has it
  * (a redirect keeps it on the address, and no server sees it). While the browser is on its way the button says so.
  */
-function Action({ label, go, retry = false }: { label: string; go: (hash: string) => string; retry?: boolean }) {
+function Action({ label, go, retry = false, quiet = false }: { label: string; go: (hash: string) => string; retry?: boolean; quiet?: boolean }) {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     if (!pending) return;
@@ -80,7 +98,7 @@ function Action({ label, go, retry = false }: { label: string; go: (hash: string
   const said = retry ? TRYING_AGAIN : SIGNING_IN;
   return (
     <div data-sign-in-action={pending ? "pending" : "ready"}>
-      <ButtonLink href={go("")} h={36} style={WIDE} onClick={onClick}>
+      <ButtonLink href={go("")} variant={quiet ? "secondary" : "primary"} h={36} style={WIDE} onClick={onClick}>
         {pending && <Icon name="spinner" size={14} spin />}
         {pending ? said.button : label}
       </ButtonLink>
@@ -92,18 +110,18 @@ function Action({ label, go, retry = false }: { label: string; go: (hash: string
 const withHash = (next: string, hash: string) => (hash && !next.includes("#") ? `${next}${hash}` : next);
 
 /** The sign-in page. `next` is the page to go on to; `state` why the person is here, when not simply to come in. */
-export function SignInScreen({ state = null, next }: { state?: SignInState | null; next: string }) {
+export function SignInScreen({ state = null, next, reference = null }: { state?: SignInState | null; next: string; reference?: SignInRef | null }) {
   const c = signInCopy(state);
   const to = nextPage(next);
   const retry = state === "check-failed";
   return (
-    <Door>
+    <FrontDoor>
       <div data-sign-in-state={state ?? "sign-in"}>
-        <Words copy={c}>
+        <DoorCard copy={c} reference={reference}>
           <Action label={c.action} retry={retry} go={(hash) => (retry ? withHash(to, hash) : signInDoor(withHash(to, hash), state === "denied"))} />
-        </Words>
+        </DoorCard>
       </div>
-    </Door>
+    </FrontDoor>
   );
 }
 
@@ -111,16 +129,16 @@ export function SignInScreen({ state = null, next }: { state?: SignInState | nul
 export function NoAccess({ reason, next }: { reason: string; next?: string }) {
   const c = noAccessCopy(reason);
   return (
-    <Door>
+    <FrontDoor>
       <div data-no-access-reason={reason}>
-        <Words copy={c}>
+        <DoorCard copy={c}>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Action label={c.action} go={(hash) => signInDoor(withHash(nextPage(next), hash))} />
+            <Action label={c.action} quiet={c.quiet} go={(hash) => signInDoor(withHash(nextPage(next), hash))} />
             {reason === "disabled" && <SignOut />}
           </div>
-        </Words>
+        </DoorCard>
       </div>
-    </Door>
+    </FrontDoor>
   );
 }
 

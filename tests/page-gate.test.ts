@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 import { config, proxy } from "@/proxy";
 import { checkSession, GATE_HEADER, questionHeaders, SESSION_HEADER, unpackSession } from "@/lib/session-check";
 import { consolePath } from "@/lib/safe-link";
-import { nextPage, signInDoor, signInPage, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
+import { nextPage, signInDoor, signInPage, signInRef, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
 import { noAccessCopy, signInCopy } from "@/lib/sign-in-copy";
 
 /**
@@ -209,6 +209,14 @@ describe("behind Identity-Aware Proxy", () => {
     expect(passed(await ask("/no-access?reason=iap-missing"))).toBe(true);
     expect(asked).toHaveLength(before);
   });
+  it("sent on from the wrong address to the right one, the person goes on to their page; a bad assertion there ends on its own page", async () => {
+    door = NO_ASSERTION;
+    const h = { ...DOCUMENT, "x-goog-iap-jwt-assertion": "x" };
+    expect(to(await ask("/no-access?reason=iap-missing&next=%2Fruns%3Fx%3D1", h))).toBe(`${ORIGIN}/runs?x=1`);
+    expect(to(await ask("/runs?x=1", h))).toContain("reason=iap-invalid");
+    expect(passed(await ask("/no-access?reason=iap-invalid", h))).toBe(true);
+    expect(to(await ask("/no-access?reason=iap-missing&next=%2F%2Fevil.example", h))).toBe(`${ORIGIN}/overview`);
+  });
   it("a good assertion passes", async () => {
     door = json(200, { ...ME, via: "iap", canSignOut: false });
     expect(passed(await ask("/runs", { ...DOCUMENT, "x-goog-iap-jwt-assertion": "good" }))).toBe(true);
@@ -300,6 +308,10 @@ describe("what the sign-in page says", () => {
     expect(signInState("expired")).toBe("expired");
     for (const raw of ["<b>x</b>", "constructor", "", undefined, ["expired"]]) expect(signInState(raw)).toBeNull();
     expect(noAccessCopy("__proto__").title).toBe("Access denied");
+  });
+  it("a reference to quote is shown only as the service wrote it, with its time in UTC", () => {
+    expect(signInRef("K7Q2-M9XD.1798000260")).toEqual({ reference: "K7Q2-M9XD", time: "23 December 2026, 04:31 UTC" });
+    for (const raw of [undefined, "", "K7Q2-M9XD", "<b>-xxxx.1798000260", "AADSTS50105.1798000260", "K7Q2-M9XD.1798000260x"]) expect(signInRef(raw)).toBeNull();
   });
   it("every state says what happened and what to do, in one short line each, naming no identity provider", () => {
     for (const s of [null, ...SIGN_IN_STATES]) {

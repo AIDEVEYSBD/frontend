@@ -1,7 +1,7 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { SignInScreen } from "@/components/sign-in";
 import { GATE_HEADER } from "@/lib/session-check";
-import { nextPage, signInState, type SignInState } from "@/lib/sign-in";
+import { nextPage, signInRef, SIGN_IN_REF_COOKIE, signInState, type SignInState } from "@/lib/sign-in";
 import { signInCopy } from "@/lib/sign-in-copy";
 
 export const dynamic = "force-dynamic";
@@ -29,5 +29,6 @@ export async function generateMetadata({ searchParams }: { searchParams: Query }
  */
 export default async function LoginPage({ searchParams }: { searchParams: Query }) {
   const { state, next } = await why(searchParams);
-  return <SignInScreen state={state} next={next} />;
+  const reference = state === "failed" ? signInRef((await cookies()).get(SIGN_IN_REF_COOKIE)?.value) : null;
+  return <SignInScreen state={state} next={next} reference={reference} />;
 }

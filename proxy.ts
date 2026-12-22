@@ -137,6 +137,9 @@ async function pageGate(request: NextRequest, origin: string, backend: string): 
   if (isOpenPage(pathname)) {
     // The identity provider sends a person back to its registered post-logout address, "/" unless the deployment says otherwise.
     if (signedOut && (pathname === "/" || pathname === SIGN_IN_PAGE) && isDocument(request)) return signedOutPage(nextPage(request.nextUrl.searchParams.get("next")));
+    // Sent here by an address the proxy does not stand in front of, and now through it: the page asked for, checked as any page is.
+    if (pathname === "/no-access" && request.nextUrl.searchParams.get("reason") === "iap-missing" && request.headers.has("x-goog-iap-jwt-assertion") && isDocument(request))
+      return send(request, origin, nextPage(request.nextUrl.searchParams.get("next")));
     return draw(request, pathname === SIGN_IN_PAGE || pathname === "/no-access" ? "front" : "open");
   }
 

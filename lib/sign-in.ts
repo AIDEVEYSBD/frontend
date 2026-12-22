@@ -4,8 +4,7 @@ import { consolePath } from "./safe-link";
  * The addresses of signing in, built in one place for the server's gate (proxy.ts), the sign-in page and the browser's own
  * code (lib/use-session.ts, the shell). Pure, no React and no server imports.
  *
- *   /login?state=<why>&next=<where to go on>     the sign-in page (the service adds `code`, the identity provider's error code,
- *                                                which stays in the address for an administrator and is never drawn)
+ *   /login?state=<why>&next=<where to go on>     the sign-in page
  *   /api/auth/login?next=<where to go on>        the service's sign-in door, which starts the sign-in
  */
 
@@ -17,6 +16,19 @@ export type SignInState = (typeof SIGN_IN_STATES)[number];
 
 export function signInState(raw: unknown): SignInState | null {
   return SIGN_IN_STATES.find((s) => s === raw) ?? null;
+}
+
+/** Set by the service with a sign-in that failed: the reference it wrote to its log, and when (api/routes/session.py). */
+export const SIGN_IN_REF_COOKIE = "saros_sign_in_ref";
+export interface SignInRef { reference: string; time: string }
+
+/** The reference and time to quote, or null. The time is in UTC, as the service's log has it. */
+export function signInRef(raw: string | undefined): SignInRef | null {
+  const m = /^([2-9A-Z]{4}-[2-9A-Z]{4})\.(\d{10})$/.exec(raw ?? "");
+  if (!m) return null;
+  const at = new Date(Number(m[2]) * 1000);
+  const said = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(at);
+  return { reference: m[1]!, time: `${said.replace(" at ", ", ")} UTC` };
 }
 
 /** Where a person goes when no page was asked for. */

@@ -120,7 +120,8 @@ async function signIn(page, landing) {
   await page.locator("[data-sidebar]").first().waitFor({ state: "attached", timeout: 90_000 });
 }
 /** Every state in light and dark (the console is pinned to light today; the page must be right in both), at each width. */
-const SIZES = [["light", 1440, 900], ["light", 1280, 800], ["light", 390, 844], ["light", 375, 812], ["dark", 1440, 900], ["dark", 1280, 800], ["dark", 375, 812]];
+const SIZES = [["light", 1440, 900], ["light", 1280, 800], ["light", 1024, 768], ["light", 390, 844], ["light", 375, 812], ["light", 720, 450], ["dark", 1440, 900], ["dark", 1280, 800], ["dark", 375, 812]];
+const tops = {};
 async function shots(name, prepare, options = {}) {
   for (const [theme, width, height] of SIZES) {
     const v = await visitor({ width, height, ...options, ...(width < 500 ? { hasTouch: true, deviceScaleFactor: 2 } : {}) });
@@ -128,15 +129,19 @@ async function shots(name, prepare, options = {}) {
     await v.page.evaluate((t) => void (document.documentElement.dataset.theme = t), theme);
     await v.page.evaluate(() => document.fonts.ready);
     await v.page.waitForTimeout(350);
+    const zoomed = width === 720; // 1440 wide at 200% zoom: the same layout as a 720px window
     const file = `${name}-${theme === "dark" ? "dark-" : ""}${width}`;
-    await v.page.screenshot({ path: `${OUT}/${file}.png` });
+    if (![1024, 720].includes(width)) await v.page.screenshot({ path: `${OUT}/${file}.png` });
+    else if (process.env.ALL_WIDTHS) await v.page.screenshot({ path: `${OUT}/extra-${file}.png` });
     const fit = await v.page.evaluate(() => {
-      const boxes = [...document.querySelectorAll("[data-front-door] :is(h1, p, a, button)")].filter((e) => e.textContent.trim()).map((e) => ({ e, r: e.getBoundingClientRect() }));
+      const boxes = [...document.querySelectorAll("[data-front-door] :is(h1, p, a, button)")].filter((e) => e.textContent.trim() && e.getClientRects().length).map((e) => ({ e, r: e.getBoundingClientRect() }));
       const overlap = boxes.some((a, i) => boxes.slice(i + 1).some((b) => !a.e.contains(b.e) && !b.e.contains(a.e) && a.r.bottom > b.r.top + 0.5 && b.r.bottom > a.r.top + 0.5 && a.r.right > b.r.left && b.r.right > a.r.left));
       const clipped = boxes.some(({ e }) => e.scrollWidth > e.clientWidth + 1);
-      return { wide: document.documentElement.scrollWidth - innerWidth, overlap, clipped, action: Math.round(document.querySelector("[data-sign-in-action]")?.getBoundingClientRect().bottom ?? 0), h: innerHeight, primaries: document.querySelectorAll('.ar-btn[data-v="primary"]').length };
+      return { wide: document.documentElement.scrollWidth - innerWidth, overlap, clipped, action: Math.round(document.querySelector("[data-sign-in-action]")?.getBoundingClientRect().bottom ?? 0), top: Math.round(document.querySelector("[data-front-door] .ar-card").getBoundingClientRect().top), panel: document.querySelector("[data-front-panel]").getClientRects().length > 0, h: innerHeight, primaries: document.querySelectorAll('.ar-btn[data-v="primary"]').length };
     });
-    check(`${file}: no sideways scroll, nothing overlaps or is cut, one primary button, on the first screen`, fit.wide <= 0 && !fit.overlap && !fit.clipped && fit.primaries === 1 && fit.action <= fit.h, fit);
+    check(`${file}: no sideways scroll, nothing overlaps or is cut, at most one primary button, on the first screen`, fit.wide <= 0 && !fit.overlap && !fit.clipped && fit.primaries === (name === "iap-missing" ? 0 : 1) && fit.panel === width >= 1024 && (zoomed || fit.action <= fit.h), fit);
+    tops[`${width}`] ??= fit.top;
+    check(`${file}: the card starts where it does in every state`, fit.top === tops[`${width}`], fit.top);
     const [aa, worst] = await contrast(v.page);
     check(`${file}: every word is AA`, aa, worst);
     check(`${file}: no script error`, v.errors.length === 0, v.errors);
@@ -319,6 +324,14 @@ async function entraLane() {
   await help({ do: "consent", on: false });
   const refused = async ({ page }) => { await page.goto(`${ORIGIN}/login?next=%2Fruns`); await button(page).click(); await page.waitForURL((u) => u.searchParams.has("state"), { timeout: 30_000 }); };
   await shots("sign-in-failed", refused);
+  {
+    const v = await visitor();
+    await refused(v);
+    const [ref, time] = await v.page.locator("[data-front-door] dd").allInnerTexts();
+    const log = fs.readFileSync(`${state.run_dir}/backend.log`, "utf8");
+    check("failed: the reference on the page is in the service's log, with the reason, and not in the address", /^[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(ref) && log.includes(`reference ${ref},`) && log.split(`reference ${ref},`)[1].slice(0, 200).includes("AADSTS65001") && !v.page.url().includes(ref) && !/AADSTS/.test(v.page.url()), { ref, time, at: here(v.page) });
+    await v.ctx.close();
+  }
   await help({ do: "consent", on: true });
   await help({ do: "other-directory", on: true });
   await shots("access-denied", refused);
