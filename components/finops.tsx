@@ -16,6 +16,7 @@ import { WindowPick, type Win } from "./window-pick";
 import { emptyLine, fmtUsd, saveModelSettings, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { ToolSpendButton } from "./security/tool-spend";
+import { waits } from "@/components/inbox/waiting";
 
 /**
  * Costs: what model calls cost, from the cost recorded with every call.
@@ -827,7 +828,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
     setBusy(`uc:${r.key}`);
     setSaid(null);
     try {
-      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`);
+      if (waits(await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`))) return;
       saved(`The budget of ${nameOf(r.key) || r.key} is removed.`);
     } catch (e) {
       setSaid({ tone: "err", text: (e as Error).message });
@@ -930,7 +931,7 @@ function DeploymentBudget({ state, onSaved }: { state: BudgetState | null; onSav
     setBusy(true);
     setSaid(null);
     try {
-      await write("POST", "/api/finops", { budget_usd: null, period: null });
+      if (waits(await write("POST", "/api/finops", { budget_usd: null, period: null }))) return;
       setSaid({ tone: "ok", text: "The deployment's budget is removed." });
       onSaved();
     } catch (e) {
@@ -988,7 +989,7 @@ function DeploymentBudgetDialog({ state, onClose, onSaved }: { state: BudgetStat
     setBusy(true);
     setError("");
     try {
-      await write("POST", "/api/finops", { budget_usd: typed(amount), period });
+      if (waits(await write("POST", "/api/finops", { budget_usd: typed(amount), period }))) return onClose();
       onSaved(`The deployment's budget is ${amount.trim()} USD per ${period}.`);
       onClose();
     } catch (e) {
@@ -1045,7 +1046,7 @@ function UseCaseBudgetDialog({ useCases, nameOf, from, onClose, onSaved }: { use
     setBusy(true);
     setError("");
     try {
-      await write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod });
+      if (waits(await write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod }))) return onClose();
       onSaved(`The budget of ${nameOf(uc) || uc} is ${ucAmount.trim()} USD per ${ucPeriod}.`);
       onClose();
     } catch (e) {
@@ -1103,7 +1104,7 @@ function UseCaseBudgetModal({ row, name, useCases, nameOf, onClose, onSaved }: {
     setBusy(true);
     setError("");
     try {
-      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(row.key)}`);
+      if (waits(await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(row.key)}`))) return onClose();
       onSaved(`The budget of ${name || row.key} is removed.`);
       onClose();
     } catch (e) {

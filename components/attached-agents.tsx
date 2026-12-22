@@ -35,6 +35,8 @@ import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { RetireDialog } from "./apps/retire";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 import { GATE_OPTIONS, LIMITS, limitProblem, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
+import { waits } from "@/components/inbox/waiting";
+import { setBlock } from "@/lib/waiting";
 
 /**
  * Third-party agents: how one attaches, and which ones have.
@@ -595,7 +597,8 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     setSaving(true);
     setError("");
     try {
-      await setAttachedPolicy({ id, ...body });
+      if (typeof body.blocked === "boolean") waits(await setBlock("agent", id, body.blocked));
+      else await setAttachedPolicy({ id, ...body });
       await load();
       return true;
     } catch (e) {
