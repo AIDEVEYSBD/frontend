@@ -8,6 +8,7 @@
  * PATCH (`PATCH /api/use-cases/{id}`): RW-81 says "the waiting records".
  */
 import { getJson, sendJson } from "@/lib/api/client";
+import { waitingOf } from "@/lib/waiting";
 import type { Preset } from "@/lib/api/onboarding";
 import { applicationBody, attachBody, classesUpTo, emptyDraft, gateProblems, gatesBody, newUid, stepProblems, type Draft, type GateDraft, type Kind, type RunAction, type StepContext, type StepId } from "./logic";
 
@@ -205,6 +206,7 @@ export function gatesFromWire(v: unknown): GateDraft[] {
       timeout: typeof minutes === "number" && Number.isFinite(minutes) ? String(minutes) : "",
       on_timeout: g.on_timeout === "stop" ? "stop" : "escalate",
       escalate_to: str(g.escalate_to),
+      ...(["read", "write", "risky", "destructive"].includes(str(g.at_or_above)) ? { at_or_above: str(g.at_or_above) as GateDraft["at_or_above"] } : {}),
     };
   });
 }
@@ -242,7 +244,6 @@ export function caseBody(d: Draft, base: Draft, stored?: string[]): Record<strin
 function caseProblems(d: Draft): string[] {
   const out: string[] = [];
   if (!d.useCaseName.trim()) out.push("Name the use case.");
-  if (!d.autonomy) out.push("Choose an autonomy level.");
   d.gates.forEach((g, i) => out.push(...gateProblems(g, i)));
   return out;
 }
@@ -315,7 +316,7 @@ export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = []
       ...(keepModels || kept.includes("model") ? {} : { model: a.model }),
       ...(keepModels ? {} : { ...(sameModels ? {} : { models: a.models }), fallbacks: d.fallbacks }),
       grants: a.grants,
-      ...(kept.includes("gate_at") ? {} : { gate_at: a.gate_at }),
+      ...(kept.includes("gate_at") ? {} : { gate_at: d.gateAt }),
       ...(sameLimits ? {} : { limits: a.limits }),
       screening: screeningOf(d, presets),
       ...mode,
@@ -386,6 +387,8 @@ export async function resubmit(d: Draft, presets: Preset[], scope: EditScope): P
   let digest: string | null = null;
   if (scope.workloadWaiting) {
     const answer = rec(await sendJson<unknown>("PATCH", EDIT_SOURCE[kind], resubmitBody(d, presets, scope.kept, scope.base)));
+    // An application whose key works already is loosened by two people, approved or not: nothing was written, its use case is not sent either.
+    if (waitingOf(answer)) throw new Error("Its key works already, so the looser policy waits for a second person. Nothing has changed yet; see Approvals.");
     const row = rec(kind === "agent" ? answer.agent : answer.application);
     digest = str(row.policy_digest) || str(rec(row.approval).digest);
   } else if (appAutonomy) {

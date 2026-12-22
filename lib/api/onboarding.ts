@@ -15,6 +15,7 @@
  * when the service does not serve it, the wizard says so and writes nothing.
  */
 
+import { waitingOf, type Waiting } from "@/lib/waiting";
 import { DATA_CLASSES, ask, type Answer as DoorAnswer, type AuthServerList, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
 import { ApiError, getJson, sendJson } from "./http";
 import { attachableTools } from "./l2";
@@ -159,7 +160,7 @@ function answered<T>(a: DoorAnswer<T>): T {
 const useCasesOf = (d: UseCaseList): UseCaseChoice[] =>
   list(d.use_cases).map((x) => {
     const u = rec(x);
-    return { id: str(u.id), name: str(u.name), workload: str(u.workload), state: str(u.state), data_classes: classes(u.data_classes), autonomy: str(u.autonomy) };
+    return { id: str(u.id), name: str(u.name), workload: str(u.workload), state: str(u.state), data_classes: classes(u.data_classes), autonomy: str(u.autonomy), gates: u.gates };
   });
 
 export const readUseCases = (): Promise<Read<UseCaseChoice[]>> => settle(ask<UseCaseList>("useCases").then(answered).then(useCasesOf));
@@ -928,7 +929,11 @@ export const egressHostsOf = (body: unknown): EgressHosts => {
 };
 
 /** Replace the allowed hosts (`configure`; the service audits the change). A refusal names its field in `Refused.field`. */
-export const saveEgressHosts = async (hosts: string[]): Promise<EgressHosts> => egressHostsOf(await write<unknown>("PUT", EGRESS_HOSTS_PATH, { hosts }));
+/** The list as it stands after the save, and the change that waits when it allows a new host (then nothing was saved). */
+export const saveEgressHosts = async (hosts: string[]): Promise<EgressHosts & { waiting: Waiting | null }> => {
+  const answer = await write<unknown>("PUT", EGRESS_HOSTS_PATH, { hosts });
+  return { ...egressHostsOf(answer), waiting: waitingOf(answer) };
+};
 
 /** The hosts typed in the editor: one per line or separated by commas, each once, blanks left out. */
 export const hostsOf = (text: string): string[] => [...new Set(text.split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter(Boolean))];

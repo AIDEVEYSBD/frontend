@@ -177,8 +177,15 @@ function EvidenceFacts({ evidence, label = "Evidence" }: { evidence: Record<stri
  */
 function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
   const mono = (k: string) => <Mono className="text-[11px] break-all">{text(d[k])}</Mono>;
+  // Why the service would refuse its approval now: its use case's acceptance, tier or gates (ceremony.approval_refusal).
+  const held = d.release_hold && typeof d.release_hold === "object" ? text((d.release_hold as Record<string, unknown>).error) : "";
   return (
     <>
+      {held && (
+        <Fact k="Cannot be approved yet">
+          <span className="text-warn">{held}</span>
+        </Fact>
+      )}
       <F d={d} k="workload_kind" label="Kind" />
       <F d={d} k="digest" label="Policy digest">
         {mono("digest")}
@@ -1049,7 +1056,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
             <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
               Keep the limit
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
               Raise
             </Button>
           </span>

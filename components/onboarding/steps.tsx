@@ -15,7 +15,7 @@ import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attache
 import { scopesOf, agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
 import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
 import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
-import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE, type KeptField } from "./resubmit";
+import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, gatesFromWire, KEPT_LINE, type KeptField } from "./resubmit";
 
 /** Everything the steps offer, each read on its own: null while it is being read. */
 export interface Choices {
@@ -362,8 +362,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
           </Field>
           {ceiling}
           <div className="md:col-span-2">
-            <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+            <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
             </Field>
           </div>
         </div>
@@ -386,7 +386,7 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               disabled={readOnly}
               onChange={(v) => {
                 const u = cases.find((c) => c.id === v);
-                set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy } : {}) });
+                set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy, gates: gatesFromWire(u.gates) } : draft.useCase !== v ? { autonomy: "", gates: [] } : {}) });
               }}
               options={[
                 { value: NEW_USE_CASE, label: "Create a new use case" },
@@ -406,8 +406,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               <Pick<DataClass> size="md" aria-label="Most sensitive data it handles" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
             </Field>
             <div className="md:col-span-2">
-              <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+              <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
               </Field>
             </div>
           </div>

@@ -55,6 +55,7 @@ import { Deadline, ShapeTag, useNow } from "./gate-form";
 import { escalationPath, servedAccess, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
 import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
+import { waits } from "@/components/inbox/waiting";
 
 const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
 const PERIOD_LABEL = { day: "day", week: "week", month: "month" } as const;
@@ -1931,7 +1932,7 @@ function FinOpsPanel({
                   setSaveError("");
                   try {
                     // A refusal is shown and the editor stays open: nothing is closed as if it were saved.
-                    await sendJson("POST", "/api/control", { budget_usd: n, period });
+                    waits(await sendJson("POST", "/api/control", { budget_usd: n, period }));
                     setEditing(false);
                     onSaved();
                   } catch (e) {

@@ -34,6 +34,7 @@ import { DrillModal } from "../drill";
 import { DetectionModal } from "./detections";
 import { FailureLine, LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
 import type { Detection } from "@/lib/api/security-ui";
+import { waits } from "@/components/inbox/waiting";
 
 /**
  * Alerts (GET /api/alerts) and the rules that open them (GET/PUT /api/alerts/rules). An alert opens when a family's
@@ -395,7 +396,7 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
     setThreshold(r.threshold === null ? "" : String(r.threshold));
     setWindowMin(r.windowMin === null ? "" : String(r.windowMin));
   };
-  const save = () => saving.run(body).then(onSaved, () => {});
+  const save = () => saving.run(body).then((answer) => (waits(answer), onSaved()), () => {});
   return (
     <DrillModal title={`Alert rule: ${rule.label}`} subtitle="Detections in monitor mode count the same as in enforce mode." size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">

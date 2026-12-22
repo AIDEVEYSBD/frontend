@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { noAccessCopy, roleWords } from "@/components/shell/no-access-copy";
 import { giveProblems, emptyGive } from "@/components/access/give-access";
-import { withDefaults, summaryOf, DEFAULT_AUTONOMY, defaultModel } from "@/components/onboard/defaults";
+import { withDefaults, summaryOf, defaultModel, gateFor } from "@/components/onboard/defaults";
 import { emptyDraft, type CatalogueModel } from "@/components/onboarding/logic";
 import { onboardOf, signinApps } from "@/components/onboarding/register";
 import type { App } from "@/lib/api/access-ui";
@@ -40,19 +40,19 @@ describe("the AI paths start from defaults", () => {
     { id: "public-only", label: "P", cleared_for: ["public"], price_in: 1, price_out: 1, withdrawn: "" },
     { id: "ok-model", label: "OK", cleared_for: ["public", "internal"], price_in: 1, price_out: 1, withdrawn: "" },
   ];
-  it("picks a served model cleared for the data, and a level for the kind", () => {
+  it("picks a served model cleared for the data, and never a level: nobody chose one", () => {
     expect(defaultModel(models, "internal")).toBe("ok-model");
     const app = withDefaults(emptyDraft("application", "o"), models);
     expect(app.models).toEqual(["ok-model"]);
-    expect(app.autonomy).toBe(DEFAULT_AUTONOMY.application);
+    expect(app.autonomy).toBe("");
     expect(app.gateAt).toBe("");
   });
-  it("keeps an agent's level true: at the default level a person approves anything destructive first", () => {
+  it("leaves an agent's level Not set until a person picks one, and then pre-sets only a gate that level accepts (item 92)", () => {
     const agent = withDefaults(emptyDraft("agent", "o"), models);
-    expect(agent.autonomy).toBe("L1");
-    expect(agent.gateAt).toBe("destructive");
-    expect(summaryOf("tools", agent, "agent")).toMatch(/a person approves destructive actions first/);
-    expect(summaryOf("usecase", agent, "agent")).toMatch(/a person approves anything destructive first/);
+    expect([agent.autonomy, agent.gateAt]).toEqual(["", ""]);
+    expect(summaryOf("usecase", agent, "agent")).toMatch(/autonomy level not set/);
+    // Each level also asks for what the ones below it do: from L3 every write waits for a person.
+    expect(["", "L0", "L1", "L2", "L3", "L4", "L5"].map(gateFor)).toEqual(["", "", "destructive", "risky", "write", "write", "write"]);
   });
   it("keeps what the person set", () => {
     const set = withDefaults({ ...emptyDraft("agent", "o"), autonomy: "L3", models: ["mine"] }, models);

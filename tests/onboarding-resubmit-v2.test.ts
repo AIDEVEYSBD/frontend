@@ -246,7 +246,7 @@ describe("the workload's own waiting use case is edited with it (W3-onboarding-V
     await expect(resubmit(d, [], scope)).rejects.toThrow(NOTHING_TO_RESUBMIT);
     // Its own steps ask nothing (they are locked); the use-case step asks what a new one would.
     expect(problemsOf("models", { ...d, models: [] }, CTX, scope)).toEqual([]);
-    expect(problemsOf("usecase", { ...d, useCaseName: " ", autonomy: "" }, CTX, scope)).toEqual(["Name the use case.", "Choose an autonomy level."]);
+    expect(problemsOf("usecase", { ...d, useCaseName: " ", autonomy: "" }, CTX, scope)).toEqual(["Name the use case."]);
   });
 
   it("a refused use-case PATCH after the workload's is answered beside the digest; alone, it is the refusal", async () => {
@@ -294,7 +294,7 @@ describe("the steps an edit asks are one function (W3-onboarding-V2-05)", () => 
     const bare = { ...d, useCaseName: "", autonomy: "", gates: [{ name: "", approver_role: "", threshold: "", timeout: "", on_timeout: "escalate" as const, escalate_to: "" }] };
     expect(problemsOf("usecase", bare, CTX, scope)).toEqual([]);
     expect(problemsOf("usecase", { ...bare, name: "", useCase: "__new__" }, CTX, null).length).toBeGreaterThan(0);
-    expect(problemsOf("usecase", bare, CTX, { ...scope, useCase: "uc-1" })).toContain("Choose an autonomy level.");
+    expect(problemsOf("usecase", bare, CTX, { ...scope, useCase: "uc-1" })).toContain("Name the use case.");
   });
 });
 

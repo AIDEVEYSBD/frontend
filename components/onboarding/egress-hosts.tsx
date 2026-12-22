@@ -8,6 +8,7 @@ import { useResource, type Resource } from "@/lib/data/resource";
 import { useSession } from "@/lib/use-session";
 import { EGRESS_HOSTS_PATH, egressHostsOf, hostsOf, NotServed, Refused, saveEgressHosts, type EgressHosts } from "@/lib/api/onboarding";
 import { utc } from "./logic";
+import { waits } from "@/components/inbox/waiting";
 
 /**
  * The hosts tool calls may reach (`GET|PUT /api/tools/egress-hosts`, `configure`; contracts/16 section 9): the list as
@@ -84,7 +85,7 @@ export function EgressHostsEdit({ text, onText, error, busy, mayEdit, onSave, on
   const n = hostsOf(text).length;
   return (
     <div className="flex flex-col gap-3 p-4">
-      <Field label="Allowed hosts" htmlFor="egress-hosts-text" hint="One host per line. The whole list replaces the one held now.">
+      <Field label="Allowed hosts" htmlFor="egress-hosts-text" hint="One host per line. Removing hosts acts at once; a new host waits for a second person.">
         <Textarea id="egress-hosts-text" value={text} onChange={onText} rows={8} mono disabled={!mayEdit || busy} invalid={Boolean(error)} />
       </Field>
       {error && (
@@ -127,7 +128,7 @@ export function EgressHostsPanel() {
     setBusy(true);
     setError("");
     try {
-      await saveEgressHosts(hostsOf(text));
+      waits((await saveEgressHosts(hostsOf(text))).waiting);
       setEditing(false);
       read.reload();
     } catch (e) {
