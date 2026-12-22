@@ -253,7 +253,7 @@ export function AccessLogView() {
   }, [key, subject, kind, since, limit]);
 
   const { can } = useSession();
-  const namesPeople = can("identity");
+  const namesPeople = can("identity") || can("audit.read");
   useEffect(() => {
     // The people the identity door knows, when this person may read it; the filter works without it.
     if (!namesPeople) return;

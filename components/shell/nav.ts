@@ -25,6 +25,8 @@ export interface NavPage {
   href: string;
   /** The permission the page needs beyond `view`; without it the page leaves the tabs and says so when opened. */
   needs?: Permission;
+  /** A second permission that opens the page as well: `audit.read` reads the identity pages, whose changes ask for `iam`. */
+  or?: Permission;
   /** Other paths this page stands for (a detail route beneath another path, a retired address). */
   also?: string[];
   /** Match the href's path only, not the paths beneath it (another team's pages live there with their own needs). */
@@ -145,10 +147,10 @@ export const AREAS: Area[] = [
     icon: "key-round",
     pages: [
       // Four pages, one per subject (the console re-cut): people, machines, roles, sign-in. Each task is a wizard on its page.
-      { id: "people", label: "Users and access", href: "/access/users", needs: "identity", also: ["/iam/data"] },
-      { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity" },
-      { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity" },
-      { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity" },
+      { id: "people", label: "Users and access", href: "/access/users", needs: "identity", or: "audit.read", also: ["/iam/data"] },
+      { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity", or: "audit.read" },
+      { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity", or: "audit.read" },
+      { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity", or: "audit.read" },
     ],
   },
   {
@@ -158,9 +160,8 @@ export const AREAS: Area[] = [
     pages: [
       // Evidence packs and the check of the record they are built from (the ledger), one page.
       { id: "evidence", label: "Evidence", href: "/evidence" },
-      // Access changes, approvals, configuration, records opened and access checks, one log. No `needs`: the session does not list
-      // audit.read, which opens it for an auditor, so the page is drawn and the service's refusal is what others read, as on Evidence.
-      { id: "auditlog", label: "Audit log", href: "/audit-log" },
+      // Access changes, approvals, configuration, records opened and access checks, one log: only for those who read the trail.
+      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "audit.read" },
       { id: "attestations", label: "Attestations", href: "/attestations" },
       { id: "frameworks", label: "Frameworks", href: "/frameworks" },
       { id: "compliance", label: "Compliance", href: "/compliance" },
@@ -312,18 +313,21 @@ export function resolve(pathname: string, search: URLSearchParams | null, hash =
   return out ? { kind: "outside", label: out.label } : { kind: "none" };
 }
 
+/** Whether a person may open a page. */
+const opens = (p: NavPage, can: (p: Permission) => boolean): boolean => !p.needs || can(p.needs) || Boolean(p.or && can(p.or));
+
 /**
  * The areas a person sees, each with the pages they may open. `can` answers for a permission; while the session is
  * unread, or could not be read, every page is shown (the service still decides every request).
  */
 export function visibleAreas(can: ((p: Permission) => boolean) | null): Area[] {
-  return AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => !p.needs || !can || can(p.needs)) })).filter((a) => a.pages.length);
+  return AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => !can || opens(p, can)) })).filter((a) => a.pages.length);
 }
 
 /** The page an address opens that the person may not: the first page of the map that matches and needs what they lack. */
 export function barredPage(pathname: string, search: URLSearchParams | null, hash: string, can: (p: Permission) => boolean): NavPage | null {
   const here = resolve(pathname, search, hash);
-  return here.kind === "area" && here.page.needs && !can(here.page.needs) ? here.page : null;
+  return here.kind === "area" && !opens(here.page, can) ? here.page : null;
 }
 
 /** Where an area's link goes: its first page the person may open. */

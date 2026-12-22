@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readAuditEvents } from "@/lib/api/access-ui";
 import { AuditRow } from "@/components/audit-changes";
-import { AREAS, barredPage } from "@/components/shell/nav";
+import { AREAS, barredPage, mayAnswerAnything, visibleAreas } from "@/components/shell/nav";
+import { loadSession } from "@/lib/use-session";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,9 +25,24 @@ describe("the audit log for an auditor (audit.read)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs audit.read", needs: "audit.read" }), { status: 403, headers: { "content-type": "application/json" } })));
     expect(await readAuditEvents({})).toMatchObject({ state: "error", status: 403 });
   });
-  it("the page is open to a person holding view; the identity pages stay closed without identity", () => {
-    const view = (p: string) => p === "view";
-    expect(barredPage("/audit-log", null, "", view)).toBeNull();
-    for (const p of AREAS.find((a) => a.id === "access")!.pages) expect(barredPage(p.href, null, "", view), p.href).not.toBeNull();
+  it("Audit log and the identity pages open to audit.read; without it Audit log leaves the menu, identity or not", () => {
+    const holds = (...have: string[]) => (p: string) => have.includes(p);
+    const auditor = holds("view", "audit.read");
+    const paths = (can: (p: string) => boolean) => visibleAreas(can).flatMap((a) => a.pages.map((p) => p.href));
+    expect(barredPage("/audit-log", null, "", auditor)).toBeNull();
+    for (const p of AREAS.find((a) => a.id === "access")!.pages) expect(barredPage(p.href, null, "", auditor), p.href).toBeNull();
+    for (const other of [holds("view"), holds("view", "identity", "iam")]) {
+      expect(paths(other)).not.toContain("/audit-log");
+      expect(barredPage("/audit-log", null, "", other)?.label).toBe("Audit log");
+    }
+    expect(paths(holds("view"))).not.toContain("/access/users");
+    expect(paths(holds("view", "identity"))).toContain("/access/users");
+  });
+  it("the session's reads open pages through can(), and make nobody look able to answer or change", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ signedIn: true, permissions: ["view"], reads: ["audit.read"] }), { status: 200, headers: { "content-type": "application/json" } })));
+    const s = await loadSession(true);
+    expect(s?.reads).toEqual(["audit.read"]);
+    expect(s?.permissions).toEqual(["view"]);
+    expect(mayAnswerAnything(s!.permissions)).toBe(false);
   });
 });

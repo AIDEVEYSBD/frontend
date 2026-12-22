@@ -32,6 +32,8 @@ export interface SessionInfo {
   /** The identity provider's group claims (absent from an older console's answer): roles for a gate's approvers, as the backend reads them. */
   groups?: string[];
   permissions: Permission[];
+  /** Record actions held everywhere that open pages (`audit.read`); absent from an older backend, read as none. */
+  reads?: Permission[];
   /** Actions held only at some scopes: action -> the scope labels it is held at (absent from an older backend's answer, read as none). */
   scopedPermissions?: Record<string, string[]>;
   disabled: boolean;
@@ -148,7 +150,7 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     session,
     loaded,
     failure,
-    can: (p) => (session ? session.permissions.includes(p) : false),
+    can: (p) => (session ? session.permissions.includes(p) || Boolean(session.reads?.includes(p)) : false),
     signOut: async () => {
       const r = await request("/api/auth/logout", { method: "POST" });
       const j = (await r.json().catch(() => ({}))) as { redirect?: string };

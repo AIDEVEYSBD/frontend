@@ -32,9 +32,8 @@ export function DecisionsView() {
   /** Whether the service serves "explain": the button stays off, saying why, until the probe answers it does. */
   const [explainDoor, setExplainDoor] = useState<Awaited<ReturnType<typeof probe>> | null>(null);
 
-  // "Explain" needs identity: an auditor who reads this log by audit.read is told so, without a refused request on the record.
   const { can, loaded } = useSession();
-  const mayExplain = can("identity");
+  const mayExplain = can("identity") || can("audit.read");
   useEffect(() => {
     if (!mayExplain) return;
     let live = true;
