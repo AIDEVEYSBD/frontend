@@ -8,6 +8,7 @@ import { AccessLogView } from "./access-log";
 import { DecisionsView } from "./access/decisions";
 import { EventLine, type People } from "./identity-shared";
 import { readUsers } from "@/lib/api/l2";
+import { AuditChanges } from "./audit-changes";
 
 /**
  * The audit log: one place for what was done and decided. Changes (access changes, approvals, configuration, sign-ins and
@@ -39,7 +40,7 @@ function Body() {
         <ViewSwitch label="Audit log" views={[...VIEWS]} value={view} onChange={setView} />
       </div>
       <Embedded.Provider value>
-        {view === "changes" && <Changes />}
+        {view === "changes" && <AuditChanges fallback={<Changes />} />}
         {view === "opened" && <AccessLogView />}
         {view === "checks" && <DecisionsView />}
       </Embedded.Provider>

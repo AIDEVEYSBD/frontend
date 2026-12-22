@@ -67,6 +67,14 @@ export function TemplateDownload({ disabled = false, variant = "secondary", h = 
   );
 }
 
+/** The blank workbook saved to the person's computer; answers what went wrong, or null. For a menu entry. */
+export async function downloadTemplate(): Promise<string | null> {
+  const r = await downloadWorkbookTemplate();
+  if (r.state !== "ok") return `The template could not be downloaded: ${sentenceOf(r)}`;
+  saveDownload(r.data, TEMPLATE_FILE);
+  return null;
+}
+
 /** Cancel (secondary) and the dialog's action. */
 function Footer({ busy, onClose, children }: { busy: boolean; onClose: () => void; children: ReactNode }) {
   return (

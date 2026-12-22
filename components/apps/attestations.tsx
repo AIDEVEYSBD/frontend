@@ -1,20 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DrillModal } from "../drill";
 import { Field, Textarea } from "../forms";
 import { Button } from "../ui";
 import { attestWorkload, readAttestations, type AttestationRecord } from "@/lib/api/workload-ceremony";
 import type { Read } from "@/lib/api/access-ui";
+import { useSession } from "@/lib/use-session";
 import { attestationLine, standingLine, statementProblem, viewOf } from "@/lib/workload-ceremony";
 
 /**
  * The owner attestations of a workload: when the next is due (or overdue), the history, and Attest. Only the accountable
- * owner or a platform admin may attest; any other answers the service's sentence, shown in the modal.
+ * owner or a platform admin may attest; any other answers the service's sentence, shown in the modal. `attest`: the link that
+ * opened the record asked for Attest (an overdue item), so it opens at once for who may, and the section is brought into view.
  */
-export function Attestations({ id, name, retired, tick, onAttested }: { id: string; name: string; retired: boolean; tick: number; onAttested: () => void }) {
+export function Attestations({ id, name, retired, tick, onAttested, attest = false }: { id: string; name: string; retired: boolean; tick: number; onAttested: () => void; attest?: boolean }) {
   const [read, setRead] = useState<{ for: string; read: Read<AttestationRecord> } | null>(null);
-  const [open, setOpen] = useState(false);
+  const { can } = useSession();
+  const [open, setOpen] = useState(attest);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (attest) section.current?.scrollIntoView({ block: "center" });
+  }, [attest]);
   const [said, setSaid] = useState("");
   const key = `${id}:${tick}`;
   useEffect(() => {
@@ -27,7 +34,7 @@ export function Attestations({ id, name, retired, tick, onAttested }: { id: stri
   const view = viewOf(read?.for === key ? read.read : null);
   const standing = view.kind === "ok" ? standingLine(view.data.standing) : null;
   return (
-    <section className="flex flex-col gap-2" data-section="attestations">
+    <section ref={section} className="flex flex-col gap-2" data-section="attestations">
       <span className="flex flex-wrap items-center gap-2">
         <h3 className="m-0 grow text-[13px] font-semibold">Owner attestations</h3>
         {!retired && (
@@ -48,7 +55,7 @@ export function Attestations({ id, name, retired, tick, onAttested }: { id: stri
             <span className="block text-[11.5px] text-dim">{attestationLine(a)}</span>
           </div>
         ))}
-      {open && (
+      {open && !retired && can("deploy") && (
         <AttestDialog
           id={id}
           name={name}

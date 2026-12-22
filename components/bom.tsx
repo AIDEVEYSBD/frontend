@@ -550,7 +550,8 @@ export function WorkloadBomView({ bom: b, sources, onNode }: { bom: WorkloadBom;
   );
 }
 
-function WorkloadBomBody({ id, version }: { id: string; version?: number }) {
+/** A registered agent's or application's bill, read on its own: the page's body, and what its record opens in a modal. */
+export function WorkloadBomBody({ id, version }: { id: string; version?: number }) {
   const [bom, setBom] = useState<Read<WorkloadBom> | null>(null);
   const [sources, setSources] = useState<Read<WorkloadSources> | null>(null);
   const [node, setNode] = useState<string | null>(null);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { readGrants, readScopeTree, readUsers, sentenceOf, type Scopes } from "@/lib/api/access-ui";
+import { readGrants, readScopeTree, readUsers, sentenceOf, type Scopes, type Where } from "@/lib/api/access-ui";
 import { useSession } from "@/lib/use-session";
 import { PickOne, PickSome } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
@@ -74,13 +74,30 @@ export function scopeOptions(scopes: Scopes | null): PickOption[] | null {
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
+/** How picked places combine, in one short line (the rule is `authz/scopes.py covers`). */
+export const COMBINE_LINE = "Places of one type are alternatives; different types must all match; a type you leave out is not restricted.";
+
+/** Picked places as the service reads them: "Region: EU or US, and Domain: DLP"; "Everywhere" when that was picked. */
+export function whereText(where: Where | null, scopes: Scopes | null): string {
+  if (where === null) return "Not chosen";
+  if (where === "everywhere") return "Everywhere";
+  const byType = new Map<string, string[]>();
+  for (const ref of where) {
+    const v = scopes?.values.find((x) => x.ref === ref || x.id === ref);
+    const type = v?.type ?? ref.split(":")[0];
+    byType.set(type, [...(byType.get(type) ?? []), v?.label || v?.value || ref]);
+  }
+  return [...byType].map(([t, names]) => `${scopes?.types.find((x) => x.name === t)?.label || t}: ${names.join(" or ")}`).join(", and ");
+}
+
 /**
- * Where access applies: Everywhere (`[]`), or only at the picked scope values and beneath them. `null` while nothing is
+ * Where access applies: Everywhere (picked, never assumed), or only at the picked scope values and beneath them. `null` while nothing is
  * chosen. `everywhereOff` says why Everywhere cannot be chosen here (a change of an existing grant never widens it to all).
  */
-export function WhereAccess({ scopes, failed, value, onChange, everywhereOff }: { scopes: Scopes | null; failed: string | null; value: string[] | null; onChange: (v: string[] | null) => void; everywhereOff?: string }) {
+export function WhereAccess({ scopes, failed, value, onChange, everywhereOff }: { scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (v: Where | null) => void; everywhereOff?: string }) {
   const options = useMemo(() => scopeOptions(scopes), [scopes]);
-  const [mode, setMode] = useState<"" | "all" | "some">(value === null ? "" : value.length ? "some" : everywhereOff ? "some" : "all");
+  const [mode, setMode] = useState<"" | "all" | "some">(everywhereOff ? "some" : value === null ? "" : value === "everywhere" ? "all" : "some");
+  const picked = value === null || value === "everywhere" ? [] : value;
   return (
     <div className="flex flex-col gap-3">
       {!everywhereOff && (
@@ -89,7 +106,7 @@ export function WhereAccess({ scopes, failed, value, onChange, everywhereOff }: 
           value={mode}
           onPick={(m) => {
             setMode(m);
-            onChange(m === "all" ? [] : null);
+            onChange(m === "all" ? "everywhere" : null);
           }}
           options={[
             { id: "all", name: "Everywhere", gloss: "Every scope value, now and later." },
@@ -98,7 +115,13 @@ export function WhereAccess({ scopes, failed, value, onChange, everywhereOff }: 
         />
       )}
       {everywhereOff && <p className="text-[12.5px] text-dim">{everywhereOff}</p>}
-      {mode === "some" && <PickSome label="Scope values" options={options} failed={failed} value={value ?? []} onChange={(v) => onChange(v.length ? v : null)} empty="No scope values yet." moreTitle="Choose where it applies" />}
+      {mode === "some" && (
+        <>
+          <PickSome label="Scope values" options={options} failed={failed} value={picked} onChange={(v) => onChange(v.length ? v : null)} empty="No scope values yet." moreTitle="Choose where it applies" />
+          <p className="m-0 text-[12px] text-faint">{COMBINE_LINE}</p>
+          {picked.length > 1 && <p className="m-0 text-[12.5px] text-fg" data-where="">{whereText(picked, scopes)}</p>}
+        </>
+      )}
     </div>
   );
 }

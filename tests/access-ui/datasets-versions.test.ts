@@ -133,7 +133,7 @@ describe("W-access-ui-03: the dataset's versions, grants and Approve", () => {
     const s = src("components/access/dataset-versions.tsx");
     expect(s).toContain("const a = await approveDatasetVersion(id, v.version);");
     expect(s).toContain('if (a.state === "ok") onApproved();');
-    expect(src("components/datasets.tsx")).toContain("<DatasetVersions id={id} history={datasetHistoryOf(answer.data)} onApproved={reload} />");
+    expect(src("components/datasets.tsx")).toContain("<DatasetVersions id={id} history={history} onApproved={reload}");
   });
 
   it("refusals show the service's sentence (403 second_person, 403 approve permission, 409 already approved)", async () => {
