@@ -45,7 +45,7 @@ describe("W-access-ui-01: a pending grant reads Waiting for a second person", ()
   });
   it("a 202 to the grant form, to a grid scopes PATCH and to a matrix role_actions create each read as sent, never done", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(202, PENDING)));
-    const made = await createGrant({ principal: { user: "u1" }, app: "saros", role: "platform_admin", scopes: [], granted_via: "RITM0012345" });
+    const made = await createGrant({ principal: { user: "u1" }, app: "saros", role: "platform_admin", where: "everywhere", granted_via: "RITM0012345" });
     expect(writeOutcome(made, "Granted platform_admin on saros.").text).toBe(`${SENT_LINE} (request req-77); nothing changes until then.`);
 
     vi.stubGlobal("fetch", vi.fn(async () => json(202, { row: { ...PENDING, id: "g-new", replaces: "g-old" }, pending: [{ request_id: "req-78", op: "widen" }] })));

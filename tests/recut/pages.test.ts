@@ -30,8 +30,8 @@ describe("Give access: each step says what it still needs", () => {
     expect(giveProblems(0, emptyGive(), now)).toEqual(["Choose who gets access."]);
     expect(giveProblems(1, emptyGive("user:u1"), now)).toEqual(["Choose the app.", "Choose the role."]);
     expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor" }, now)).toEqual(["Choose Everywhere, or pick where it applies."]);
-    expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor", scopes: [] }, now)).toEqual([]);
-    expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", scopes: [], ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future.", "Give the ticket that asked for this access."]);
+    expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere" }, now)).toEqual([]);
+    expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere", ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future.", "Give the ticket that asked for this access."]);
   });
 });
 

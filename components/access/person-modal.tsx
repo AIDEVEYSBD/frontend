@@ -7,7 +7,7 @@ import { KebabMenu } from "../kit/Menu";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards, ReviewRows, WizardModal } from "../pick/wizard";
-import { changeGrant, changeUser, readUserById, readUserRoleSource, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type PersonRoleSource, type Read, type RoleSource, type User } from "@/lib/api/access-ui";
+import { changeGrant, changeUser, readUserById, readUserRoleSource, revokeGrant, reviewGrant, sentenceOf, type App, type Grant, type PersonRoleSource, type Read, type RoleSource, type User, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { sendJson } from "@/lib/api/http";
 import { readUsers as readSignInRegister, revokeKey, setUserAccess, signOutUser } from "@/lib/api/l2";
@@ -368,15 +368,15 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: { grant: Grant; apps: A
 export const WHERE_LINE = "Narrower applies at once. Wider waits for a second admin, and the current access stays until then.";
 export const EVERYWHERE_OFF = "To make scoped access apply everywhere, give access again with Everywhere, then remove this one.";
 
-function WhereDialog({ grant: g, apps, onClose, onDone }: { grant: Grant; apps: App[] | null; onClose: () => void; onDone: (t: string) => void }) {
+export function WhereDialog({ grant: g, apps, onClose, onDone }: { grant: Grant; apps: App[] | null; onClose: () => void; onDone: (t: string) => void }) {
   const { scopes, failed } = useScopes();
-  const [value, setValue] = useState<string[] | null>(g.global ? null : g.scopes.map((s) => s.ref));
+  const [value, setValue] = useState<Where | null>(g.global ? null : g.scopes.map((s) => s.ref));
   const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const outcome = useOutcome();
   const go = async () => {
-    if (!value || !value.length) return setProblem("Pick where it applies.");
+    if (!value || value === "everywhere" || !value.length) return setProblem("Pick where it applies.");
     setBusy(true);
     const out = outcome(await changeGrant(g.id, { scopes: value }, ticket), `${accessText(g, apps)}: new places sent.`);
     setBusy(false);
@@ -438,7 +438,7 @@ function ReviewDialog({ grant: g, apps, onClose, onDone }: { grant: Grant; apps:
   );
 }
 
-function RemoveDialog({ grant: g, apps, who, onClose, onDone }: { grant: Grant; apps: App[] | null; who: string; onClose: () => void; onDone: (t: string) => void }) {
+export function RemoveDialog({ grant: g, apps, who, onClose, onDone }: { grant: Grant; apps: App[] | null; who: string; onClose: () => void; onDone: (t: string) => void }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");

@@ -701,7 +701,7 @@ export const readApps = () => call("apps", (b) => rows(b, "apps").map(readApp));
 export const readAppByName = (app: string) => call("app", readAppDetail, { params: { app } });
 /** The standings `GET /api/authz/grants?state=` filters by (authz `admin.list_grants`); the service defaults to `live`. */
 export type GrantFilter = "live" | "pending" | "expired" | "revoked" | "all";
-export const readGrants = (query: { app?: string; principal?: string; role?: string; state?: GrantFilter; review?: string } = {}) =>
+export const readGrants = (query: { app?: string; principal?: string; role?: string; state?: GrantFilter; review?: string; /** "true": only access with no scope, which applies everywhere. */ everywhere?: "true" | "false" } = {}) =>
   call("grants", (b) => rows(b, "grants").map(readGrant), { query });
 export const readPendingReviews = (withinDays = 30) => call("reviews", readReviews, { query: { within_days: withinDays } });
 export const readDecisions = (query: { principal?: string; app?: string; action?: string; allowed?: string; via?: string; before?: string; limit?: number } = {}) =>
@@ -728,12 +728,17 @@ const done = (b: unknown) => obj(b);
 
 export type PrincipalRef = { user: string } | { machine: string } | { group: string; label?: string };
 
+/** Where new access applies, always said: "everywhere" (picked, never the absence of a choice) or scope refs (`type:value` or id). */
+export type Where = "everywhere" | string[];
+
+/** The choice as the service takes it. An empty list is sent as it is, and the service refuses it: it never means everywhere. */
+export const whereBody = (w: Where): { everywhere: true } | { scopes: string[] } => (w === "everywhere" ? { everywhere: true } : { scopes: w });
+
 export interface GrantDraft {
   principal: PrincipalRef;
   app: string;
   role: string;
-  /** Scope refs (`type:value` or id); empty for a global grant. */
-  scopes: string[];
+  where: Where;
   granted_via: string;
   expires_at?: string;
   review_due_at?: string;
@@ -748,8 +753,7 @@ export function withReason<T extends object>(body: T, reason: string): T & { rea
 }
 
 export function grantBody(d: GrantDraft): Record<string, unknown> {
-  const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, granted_via: d.granted_via };
-  if (d.scopes.length) body.scopes = d.scopes;
+  const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, granted_via: d.granted_via, ...whereBody(d.where) };
   if (d.expires_at) body.expires_at = d.expires_at;
   if (d.review_due_at) body.review_due_at = d.review_due_at;
   if (d.reason?.trim()) body.reason = d.reason.trim();
@@ -772,8 +776,8 @@ export interface AppSetup {
   actions: { name: string; means?: string }[];
   roles: { name: string; label?: string; actions: string[] }[];
   client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; home_url?: string; request_access?: string; jwks_uri?: string };
-  /** Access made in the same approval as the app: a role of this set-up, at scopes (none: everywhere), under a ticket. */
-  grants?: { principal: string; role: string; scopes: string[]; granted_via: string; expires_at?: string; review_due_at?: string }[];
+  /** Access made in the same approval as the app: a role of this set-up, everywhere or at scopes, under a ticket. */
+  grants?: { principal: string; role: string; everywhere?: true; scopes?: string[]; granted_via: string; expires_at?: string; review_due_at?: string }[];
 }
 
 /** What the wizard's last step shows: the request it waits on, and the values the app team configures (the secret, once). */

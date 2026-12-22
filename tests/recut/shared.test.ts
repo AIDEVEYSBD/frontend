@@ -119,12 +119,12 @@ describe("Onboard wizard: steps and address checks", () => {
   it("needs a ticket only when access is chosen, and every pick names one of the app's roles", () => {
     const d = { ...emptySignin("owner"), label: "Case Desk", redirects: "https://a.test/cb" };
     expect(signinProblems(4, d)).toEqual([]);
-    const withAccess = { ...d, access: [{ principal: "user:u1", label: "U One", role: "viewer", scopes: [] }] };
+    const withAccess = { ...d, access: [{ principal: "user:u1", label: "U One", role: "viewer", where: "everywhere" as const }] };
     expect(signinProblems(4, withAccess)).toEqual(["Give the ticket that asked for this access."]);
     expect(signinProblems(4, { ...withAccess, ticket: "T-9", access: [{ ...withAccess.access[0], role: "ghost" }] })[0]).toMatch(/pick one of the app's roles/);
   });
   it("sends one set-up with the app, its sign-in and its access", () => {
-    const d = { ...emptySignin("owner"), label: "Case Desk", redirects: "https://a.test/cb", home: "https://a.test", ticket: "T-9", access: [{ principal: "user:u1", label: "U One", role: "viewer", scopes: ["country:de"] }] };
+    const d = { ...emptySignin("owner"), label: "Case Desk", redirects: "https://a.test/cb", home: "https://a.test", ticket: "T-9", access: [{ principal: "user:u1", label: "U One", role: "viewer", where: ["country:de"] }] };
     const b = setupBody(d);
     expect(b.name).toBe("case-desk");
     expect(b.client?.home_url).toBe("https://a.test");
