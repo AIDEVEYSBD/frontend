@@ -85,7 +85,7 @@ export function DecisionsView() {
   return (
     <AccessPage
       title="Decisions"
-      line="Every refusal, change and external check, newest first."
+      line="Every refusal, change and external check, newest first. The same read by the same person is logged once a minute."
       actions={
         <span title={explainWhy} data-explain={explainOff ? "off" : "on"}>
           <Button size="sm" variant="solid" tone="ink" disabled={explainOff} title={explainWhy} onClick={() => setExplaining(true)}>
