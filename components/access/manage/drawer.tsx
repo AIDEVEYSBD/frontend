@@ -46,7 +46,8 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
   const person = row.kind === "user";
   const isMe = person && row.id === session?.userId;
   const off = !may || isMe;
-  const why = isMe ? "Another admin changes your access." : may ? undefined : "This needs the access admin permission.";
+  // Someone who may only read sees no button at all; an admin on their own record is told why there is none.
+  const why = may && isMe ? "Another admin changes your access." : undefined;
   const out = u?.state === "disabled" || row.held;
   const done = (text: string) => (setAct(null), onChanged(text));
   const more: MenuEntry[] = person && u ? [
@@ -69,8 +70,8 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
             </div>
             <CloseButton onClick={onClose} label={`Close ${row.name}`} />
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "12px 0" }}>
-            <Button variant={off || out ? "disabled" : "primary"} h={32} disabled={off || out} title={why ?? (out ? "Let them back in first." : undefined)} onClick={onGive}>Give access</Button>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: off && !why ? "6px 0" : "12px 0" }}>
+            {!off && <Button variant={out ? "disabled" : "primary"} h={32} disabled={out} title={out ? "Let them back in first." : undefined} onClick={onGive}>Give access</Button>}
             {more.length > 0 && !off && <KebabMenu label={`More for ${row.name}`} items={more} />}
             {why && <span style={HINT}>{why}</span>}
           </div>
@@ -167,11 +168,11 @@ function DetailsTab({ row, groupNames, may, onTeam }: { row: Holder; groupNames:
 /* ═══════════════════ changes to a piece of access ═══════════════════ */
 
 /** Runs a change and says what became of it: in place, or waiting for a second admin by name. */
-function useSend(onDone: (t: string) => void) {
-  const approvers = useApprovers();
+function useSend(onDone: (t: string) => void, forUser: string | null = null) {
+  const approvers = useApprovers(forUser);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  const send = async (make: () => Promise<Read<unknown>>, did: string) => {
+  const send = async (make: () => Promise<Read<unknown>>, did: string, sent = did) => {
     setBusy(true);
     setProblems([]);
     const r = await make();
@@ -179,11 +180,13 @@ function useSend(onDone: (t: string) => void) {
     if (r.state !== "ok") return setProblems([sentenceOf(r)]);
     const x = r.data as Record<string, unknown> | null;
     const waits = Boolean(x && ("pending" in x || x.state === "pending" || x.waiting));
-    onDone(waits ? `${did} ${sentLine(true, approvers)}` : did);
+    onDone(waits ? `${sent} ${sentLine(true, approvers)}` : did);
   };
   return { busy, problems, setProblems, send };
 }
 
+/** The person a grant is for, whom nobody asks to approve it; null for a group or a machine. */
+const userOf = (g: Grant) => (g.principal.kind === "user" ? g.principal.id : null);
 type GrantProps = { grant: Grant; apps: App[] | null; onClose: () => void; onDone: (t: string) => void };
 
 function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
@@ -192,7 +195,7 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   const [review, setReview] = useState(was.review);
   const [ticket, setTicket] = useState("");
   const [now] = useState(() => Date.now());
-  const { busy, problems, setProblems, send } = useSend(onDone);
+  const { busy, problems, setProblems, send } = useSend(onDone, userOf(g));
   const go = () => {
     const patch: { expires_at?: string | null; review_due_at?: string | null } = {};
     if (ends !== was.ends) patch.expires_at = ends ? (endOfDay(ends) ?? ends) : null;
@@ -215,7 +218,7 @@ export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   const { scopes, failed } = useScopes();
   const [where, setWhere] = useState<Where | null>(g.global ? null : g.scopes.map((s) => s.ref));
   const [ticket, setTicket] = useState("");
-  const { busy, problems, send } = useSend(onDone);
+  const { busy, problems, send } = useSend(onDone, userOf(g));
   const picked = Array.isArray(where) && where.length ? where : null;
   const same = picked !== null && [...picked].sort().join() === g.scopes.map((s) => s.ref).sort().join();
   const effect = useEffectOf(picked && !same ? { change: "change_access", grant: g.id, body: { scopes: picked } } : null);
@@ -233,7 +236,7 @@ function ReviewDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   const [keep, setKeep] = useState<"keep" | "revoke" | "">("");
   const [next, setNext] = useState("");
   const [note, setNote] = useState("");
-  const { busy, problems, setProblems, send } = useSend(onDone);
+  const { busy, problems, setProblems, send } = useSend(onDone, userOf(g));
   const effect = useEffectOf(keep === "revoke" ? { change: "remove_access", grant: g.id } : null);
   const go = () => {
     if (!keep) return setProblems(["Keep it or remove it."]);
@@ -251,7 +254,7 @@ function ReviewDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
 
 export function RemoveDialog({ grant: g, apps, who, onClose, onDone }: GrantProps & { who: string }) {
   const [reason, setReason] = useState("");
-  const { busy, problems, setProblems, send } = useSend(onDone);
+  const { busy, problems, setProblems, send } = useSend(onDone, userOf(g));
   const effect = useEffectOf({ change: "remove_access", grant: g.id });
   return (
     <DangerDialog title={`Remove ${accessText(g, apps)} from ${who}?`} go="Remove access" busy={busy} off={!mayGo(effect)} problems={problems} onClose={onClose}
@@ -373,10 +376,10 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function LinkDialog({ user, onClose, onDone }: UserProps) {
   const [oid, setOid] = useState("");
   const [ticket, setTicket] = useState("");
-  const { busy, problems, setProblems, send } = useSend(onDone);
+  const { busy, problems, setProblems, send } = useSend(onDone, user.id);
   return (
     <TaskDialog title={`Link ${user.name} to Entra`} go="Link" busy={busy} problems={problems} onClose={onClose} width={520}
-      onGo={() => (GUID.test(oid.trim()) ? void send(() => changeUser(user.id, { entra_oid: oid.trim() }, ticket), `${user.name} is linked to Entra.`) : setProblems(["The object id is the 36-character id on their Entra profile."]))}>
+      onGo={() => (GUID.test(oid.trim()) ? void send(() => changeUser(user.id, { entra_oid: oid.trim() }, ticket), `${user.name} is linked to Entra.`, `The Entra link for ${user.name} is sent.`) : setProblems(["The object id is the 36-character id on their Entra profile."]))}>
       <Text label="Entra object id" hint="Set once: whoever signs in with it becomes this person." mono value={oid} onChange={setOid} />
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>

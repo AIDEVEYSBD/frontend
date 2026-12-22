@@ -69,6 +69,9 @@ export const AUTHZ = {
   scopeRemove: { method: "DELETE", path: "/api/authz/scopes/{value}" },
   resourceScopes: { method: "GET", path: "/api/authz/resources/{kind}/{id}/scopes" },
   resourceScopesSet: { method: "PUT", path: "/api/authz/resources/{kind}/{id}/scopes" },
+  sessionLimits: { method: "GET", path: "/api/authz/session-limits" },
+  sessionLimitsEnding: { method: "GET", path: "/api/authz/session-limits/ending" },
+  sessionLimitsSet: { method: "PUT", path: "/api/authz/session-limits" },
   grants: { method: "GET", path: "/api/authz/grants" },
   grantCreate: { method: "POST", path: "/api/authz/grants" },
   grantChange: { method: "PATCH", path: "/api/authz/grants/{id}" },
@@ -768,9 +771,25 @@ export function readEffect(body: unknown): Effect {
 
 /* ═══════════════════ reads ═══════════════════ */
 
-/** The most people one read lists (authz `LIST_MOST`); a list this long is cut, and the pickers say so. */
-export const USERS_MOST = 500;
-export const readUsers = (query: { q?: string; state?: string; limit?: number } = {}) => call("users", (b) => rows(b, "users").map(readUser), { query: { limit: USERS_MOST, ...query } });
+/**
+ * Every page of a list, in order: `more` says whether another follows what has been read. A page that fails fails the whole read, since a
+ * list cut without saying so misleads (a platform admin shown with "No access"). Rows are kept once each: a row added meanwhile shifts pages.
+ */
+async function everyPage<T extends { id: string }>(page: (offset: number) => Promise<Read<{ rows: T[]; more: (read: number) => boolean }>>): Promise<Read<T[]>> {
+  const got = new Map<string, T>();
+  for (let read = 0; ; ) {
+    const r = await page(read);
+    if (r.state !== "ok") return r;
+    r.data.rows.forEach((x) => got.set(x.id, x));
+    read += r.data.rows.length;
+    if (!r.data.rows.length || !r.data.more(read)) return { state: "ok", data: [...got.values()] };
+  }
+}
+/** The most people one page holds (authz `LIST_MOST`). */
+const USERS_PAGE = 500;
+/** Everybody the question matches; with `limit`, only the first so many. */
+export const readUsers = ({ limit, ...query }: { q?: string; state?: string; limit?: number } = {}) =>
+  everyPage<User>((offset) => call("users", (b) => { const got = rows(b, "users").map(readUser); return { rows: got, more: () => !limit && got.length === USERS_PAGE }; }, { query: { limit: limit ?? USERS_PAGE, ...query, offset: offset || undefined } }));
 export const readUserById = (id: string) => call("user", readUserDetail, { params: { id } });
 export const readMachines = () => call("machines", (b) => rows(b, "machines").map(readMachine));
 export const readApps = () => call("apps", (b) => rows(b, "apps").map(readApp));
@@ -778,7 +797,7 @@ export const readAppByName = (app: string) => call("app", readAppDetail, { param
 /** The standings `GET /api/authz/grants?state=` filters by (authz `admin.list_grants`); the service defaults to `live`. */
 export type GrantFilter = "live" | "pending" | "expired" | "revoked" | "all";
 export const readGrants = (query: { app?: string; principal?: string; role?: string; state?: GrantFilter; review?: string; /** "true": only access with no scope, which applies everywhere. */ everywhere?: "true" | "false" } = {}) =>
-  call("grants", (b) => rows(b, "grants").map(readGrant), { query });
+  everyPage<Grant>((offset) => call("grants", (b) => ({ rows: rows(b, "grants").map(readGrant), more: (read) => read < Number(obj(b).total ?? 0) }), { query: { ...query, offset: offset || undefined } }));
 export const readPendingReviews = (withinDays = 30) => call("reviews", readReviews, { query: { within_days: withinDays } });
 export const readDecisions = (query: { principal?: string; app?: string; action?: string; allowed?: string; via?: string; before?: string; limit?: number } = {}) =>
   call("decisions", readDecisionPage, { query });
@@ -852,9 +871,12 @@ export interface Added {
   result: "added" | "exists" | "refused";
   why: string | null;
   userId: string | null;
+  /** Of someone on the list already: who the address belongs to, and when they last signed in. */
+  name: string | null;
+  lastSignIn: string | null;
 }
 export const addPeople = (people: { email: string; name?: string }[], reason = "") =>
-  call("peopleAdd", (b): Added[] => rows(b, "people").map((x) => ({ email: str(obj(x).email) ?? "", result: (str(obj(x).result) ?? "refused") as Added["result"], why: str(obj(x).why), userId: str(obj(x).user_id) })), { body: withReason({ people }, reason) });
+  call("peopleAdd", (b): Added[] => rows(b, "people").map((x) => ({ email: str(obj(x).email) ?? "", result: (str(obj(x).result) ?? "refused") as Added["result"], why: str(obj(x).why), userId: str(obj(x).user_id), name: str(obj(x).name), lastSignIn: str(obj(x).last_sign_in_at) })), { body: withReason({ people }, reason) });
 const asked = (reason: string, retire = false): Record<string, string> => ({ ...(retire ? { retire: "true" } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) });
 export const takeOffPerson = (id: string, reason = "") => call("personOff", done, { params: { id }, query: asked(reason) });
 /** Ends every session Saros keeps for them; `googleSession` says their Google sign-in goes on (behind IAP). */
@@ -870,8 +892,46 @@ export const removeScopeType = (type: string, reason = "") => call("scopeTypeRem
 /** New types and places together, for one approval. */
 export const setUpScopes = (body: { types: { name: string; label?: string }[]; values: { type: string; value: string; label?: string; parent?: string }[] }, reason = "") => call("scopeSetup", done, { body: withReason(body, reason) });
 export const removeScope = (value: string, reason = "") => call("scopeRemove", done, { params: { value }, query: asked(reason) });
+/** How long a sign-in lasts, in minutes: with nothing done, and in all. `set`: an administrator set it; otherwise it is inherited. */
+export interface Limit {
+  idle: number;
+  max: number;
+  set: boolean;
+  by: string | null;
+  at: string | null;
+}
+export interface SessionLimits {
+  overall: Limit;
+  deployment: number;
+  idleLeast: number;
+  maxLeast: number;
+  most: number;
+  /** `oidc`: Entra signs people in and Saros keeps the session. `iap`: Google's proxy does, on every request. */
+  signIn: string;
+  /** Whether sign-ins to apps through Saros are held to these limits on this deployment. */
+  appsHeld: boolean;
+  apps: (Limit & { app: string; label: string })[];
+}
+const readLimit = (x: unknown): Limit => {
+  const o = obj(x);
+  if (typeof o.idle_minutes !== "number" || typeof o.max_minutes !== "number") throw new Error("limits without their minutes");
+  return { idle: o.idle_minutes, max: o.max_minutes, set: o.set === true, by: str(o.updated_by), at: str(o.updated_at) };
+};
+export const readSessionLimits = () =>
+  call("sessionLimits", (b): SessionLimits => {
+    const o = obj(b);
+    const n = (k: string) => {
+      if (typeof o[k] !== "number") throw new Error(`no ${k}`);
+      return o[k] as number;
+    };
+    return { overall: readLimit(o.overall), deployment: n("deployment_minutes"), idleLeast: n("idle_least"), maxLeast: n("max_least"), most: n("most"), signIn: str(o.sign_in) ?? "", appsHeld: o.apps_held === true, apps: rows(b, "apps").map((x) => ({ ...readLimit(x), app: need(obj(x), "app limit", "app"), label: str(obj(x).label) ?? "" })) };
+  });
+export const readSessionsEnding = (idle: number, max: number) => call("sessionLimitsEnding", (b) => Number(obj(b).people ?? 0), { query: { idle_minutes: idle, max_minutes: max } });
+export const setSessionLimits = (body: { app?: string; idle_minutes?: number; max_minutes?: number; clear?: true }, reason = "") => call("sessionLimitsSet", done, { body: withReason(body, reason) });
 export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }, reason = "") => call("userCreate", readUser, { body: withReason(body, reason) });
-export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => call("userChange", readUser, { params: { id }, body: withReason(patch, reason) });
+export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => 
+  /** `waiting`: part of it (linking a sign-in to someone with access) waits for a second admin. */
+  call("userChange", (b): User & { waiting?: true } => ({ ...readUser(b), ...(Array.isArray(obj(b).pending) && (obj(b).pending as unknown[]).length ? { waiting: true as const } : {}) }), { params: { id }, body: withReason(patch, reason) });
 export const createApp = (body: { name: string; label?: string; workload_id?: string }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
 /** The Add an app wizard's one request (authz/held.py `propose_setup`): the app, its actions and roles and its sign-in client. */
 export interface AppSetup {
@@ -1211,6 +1271,8 @@ export interface WorkbookResult {
   notes: string[];
   /** True when everything in the workbook is already in Saros: nothing was sent. */
   nothing: boolean;
+  /** Who gains and who loses by it; null when the service did not say. */
+  effect?: Effect | null;
 }
 
 export function readWorkbook(body: unknown): WorkbookResult {
@@ -1239,6 +1301,7 @@ export function readWorkbook(body: unknown): WorkbookResult {
       return { app: str(o.app) ?? "", clientId: str(o.client_id) ?? "", clientSecret: str(o.client_secret) };
     }),
     pending: pendingOf(body),
+    effect: b.effect && typeof b.effect === "object" ? readEffect(b.effect) : null,
     notes: strings(b.notes),
     nothing: b.nothing === true,
   };

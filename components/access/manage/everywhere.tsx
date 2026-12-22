@@ -22,8 +22,6 @@ import { BODY, Empty, HINT, ReadFailed, RowBones, TaskDialog } from "./parts";
 const NAMES: Record<HolderKind, string> = { user: "People", group: "Groups", machine: "Machines" };
 const KINDS: HolderKind[] = ["user", "group", "machine"];
 const PER = 20;
-/** The most the service lists at once. */
-const MOST = 1000;
 
 /** Where a piece of access comes from: its ticket, or the deployment's own source. */
 export const sourceText = (g: Pick<Grant, "ticket">): string => {
@@ -54,7 +52,6 @@ export function EverywhereDialog({ apps, onClose, onChanged }: { apps: App[] | n
         <Segmented label="Show" size="filter" value={kind} onChange={(k) => (setKind(k), setPage(1))} options={KINDS.map((k) => ({ value: k, label: read?.state === "ok" ? `${NAMES[k]} ${grants.filter((g) => g.principal.kind === k).length}` : NAMES[k] }))} />
         <SearchField value={q} onChange={(v) => (setQ(v), setPage(1))} placeholder="Search name, role or source" style={{ flex: "1 1 200px", minWidth: 0 }} />
       </div>
-      {grants.length >= MOST && <p style={{ ...HINT, color: "var(--ar-warn)" }}>These are the newest {MOST.toLocaleString("en-GB")}; export the grants table for all of them.</p>}
       <Card>
         {!read && <RowBones template="minmax(0,1fr)" cells={1} rows={5} />}
         {read && read.state !== "ok" && <ReadFailed what="The list" read={read} onRetry={reload} />}

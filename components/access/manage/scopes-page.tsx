@@ -30,7 +30,6 @@ export function ScopesPage() {
   const [open, setOpen] = useState<Open | null>(null);
   const [note, setNote] = useState("");
   const scopes = read?.state === "ok" ? read.data : null;
-  const off = may ? undefined : "This needs the access admin permission.";
   const done = (text: string, waits: boolean) => {
     setOpen(null);
     if (waits) setNote(text);
@@ -40,7 +39,7 @@ export function ScopesPage() {
   const props = { onClose: () => setOpen(null), onDone: done };
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3 px-4 py-6 sm:px-5">
-      <PageHeader title="Scopes" action={<Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={off} onClick={() => setOpen({ kind: "type" })}>Add a type</Button>}>
+      <PageHeader title="Scopes" action={may && <Button variant="primary" h={32} onClick={() => setOpen({ kind: "type" })}>Add a type</Button>}>
         The places access can be limited to, shared by every app.
       </PageHeader>
       {note && (

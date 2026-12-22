@@ -322,8 +322,8 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     expect(src("components/access/manage/people-page.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {
-    // Give access reads its own lists inside its dialog, so it waits only for the permission; Add app for the apps.
-    expect(src("components/access/manage/people-page.tsx")).toContain("disabled={!may} title={off}");
+    // Give access and Add app: someone who may not use them sees no button at all; Add app also waits for the list.
+    expect(src("components/access/manage/people-page.tsx")).toContain('{may && view !== "sessions" && <Button variant="primary"');
     expect(src("components/access/apps/page.tsx")).toContain("disabled={!data}");
   });
   it("60: an import preview's create rows read new, never an id", () => {

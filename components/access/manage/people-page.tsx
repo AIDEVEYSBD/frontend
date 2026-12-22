@@ -9,12 +9,10 @@ import { Pagination, pageOf } from "../../kit/Pagination";
 import { useDrawer } from "../../kit/Drawer";
 import { useToast } from "../../kit/Toast";
 import { useViewport } from "../../kit/hooks";
-import { Embedded, ViewSwitch, useView } from "../../shell/views";
-import { SessionsView } from "../../sessions";
-import { WorkbookDialog, downloadTemplate } from "../editor/dialogs";
-import { ReasonProvider } from "../editor/reason";
+import { ViewSwitch, useView } from "../../shell/views";
+import { downloadTemplate } from "../editor/dialogs";
 import { useSession } from "@/lib/use-session";
-import { USERS_MOST, addPeople, readApps, readGrants, readMachines, readPendingReviews, readRoleSourceOf, readUsers, type Added, type App, type Failed, type Grant, type Machine, type Reviews, type RoleSource, type User } from "@/lib/api/access-ui";
+import { addPeople, readApps, readGrants, readMachines, readPendingReviews, readRoleSourceOf, readUsers, type Added, type App, type Failed, type Grant, type Machine, type Reviews, type RoleSource, type User } from "@/lib/api/access-ui";
 import { readUsers as readSignIns } from "@/lib/api/l2";
 import { sentenceOf } from "@/lib/api/access-ui";
 import { day } from "../logic";
@@ -23,6 +21,8 @@ import { RoleSourceBlock } from "../role-source-parts";
 import { seedSource } from "../role-source";
 import { EverywhereDialog } from "./everywhere";
 import { GiveAccess } from "./give";
+import { ImportWorkbook } from "./import";
+import { SessionsPane } from "./sessions-view";
 import { HolderDrawer } from "./drawer";
 import { PEOPLE_MOST, addedLine, addressesOf, holders, machineKind, type Holder, type HolderKind } from "./logic";
 import { BODY, CUT, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Ticket } from "./parts";
@@ -44,9 +44,7 @@ const KIND: Record<Exclude<View, "sessions">, HolderKind> = { people: "user", gr
 export function PeoplePage() {
   return (
     <Suspense>
-      <ReasonProvider>
-        <Body />
-      </ReasonProvider>
+      <Body />
     </Suspense>
   );
 }
@@ -109,16 +107,15 @@ function Body() {
     else if (asked !== "|") setNote("The person in the link is not on the list.");
   }
   const row = drawer.item && all ? [...all.user, ...all.group, ...all.machine].find((r) => r.key === drawer.item) : undefined;
-  const off = may ? undefined : "This needs the access admin permission.";
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-3 px-4 py-6 sm:px-5">
       <PageHeader title="Users and access" action={
         <>
-          {view === "people" && <Button variant="secondary" h={32} disabled={!may} title={off} onClick={() => setOpen("add")}>Add people</Button>}
-          <Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={off} onClick={() => setGiving("new")}>Give access</Button>
+          {may && view === "people" && <Button variant="secondary" h={32} onClick={() => setOpen("add")}>Add people</Button>}
+          {may && view !== "sessions" && <Button variant="primary" h={32} onClick={() => setGiving("new")}>Give access</Button>}
           <KebabMenu label="More for users and access" items={[
-            { label: "Access that applies everywhere", onSelect: () => setOpen("everywhere") }, "divider",
-            { label: "Import from Excel", disabled: !may, onSelect: () => setOpen("import") }, { label: "Download the Excel template", disabled: !may, onSelect: () => void downloadTemplate().then((bad) => bad && toast.show(bad, "err")) }]} />
+            { label: "Access that applies everywhere", onSelect: () => setOpen("everywhere") },
+            ...(may ? ["divider" as const, { label: "Import from Excel", onSelect: () => setOpen("import") }, { label: "Download the Excel template", onSelect: () => void downloadTemplate().then((bad) => bad && toast.show(bad, "err")) }] : [])]} />
         </>
       }>
         Who can do what, where, and until when.
@@ -131,9 +128,9 @@ function Body() {
         </div>
       )}
       {view === "sessions" ? (
-        <Embedded.Provider value><SessionsView /></Embedded.Provider>
+        <SessionsPane onChanged={changed} />
       ) : (
-        <HolderList key={view} kind={KIND[view]} rows={all?.[KIND[view]] ?? null} apps={data?.apps ?? null} failed={failed} onRetry={reload} cut={view === "people" && (data?.users.length ?? 0) >= USERS_MOST} asked={params?.get("filter") ?? null}
+        <HolderList key={view} kind={KIND[view]} rows={all?.[KIND[view]] ?? null} apps={data?.apps ?? null} failed={failed} onRetry={reload} asked={params?.get("filter") ?? null}
           current={drawer.item} onOpen={drawer.open} over={view === "people" && data?.roleSource ? <RoleSourceBlock read={{ state: "ok", data: data.roleSource }} /> : null} />
       )}
       {view !== "sessions" && <span><ButtonLink href="/iam/data" variant="ghost">Edit all access data as a table</ButtonLink></span>}
@@ -143,7 +140,7 @@ function Body() {
       )}
       {giving && <GiveAccess apps={data?.apps ?? null} start={giving === "new" ? undefined : giving} onClose={() => setGiving(null)} onDone={(t) => (setGiving(null), changed(t))} />}
       {open === "add" && <AddPeople onClose={() => setOpen(null)} onDone={(t, one) => { setOpen(null); changed(t); if (one) setGiving(one); }} />}
-      {open === "import" && <WorkbookDialog onClose={() => setOpen(null)} onDone={(t) => (setOpen(null), changed(t))} />}
+      {open === "import" && <ImportWorkbook onClose={() => setOpen(null)} onDone={(t) => (setOpen(null), changed(t))} />}
       {open === "everywhere" && <EverywhereDialog apps={data?.apps ?? null} onClose={() => setOpen(null)} onChanged={changed} />}
     </div>
   );
@@ -161,7 +158,7 @@ const EMPTY: Record<HolderKind, [string, string]> = {
 const FIND: Record<HolderKind, string> = { user: "Search people", group: "Search groups", machine: "Search machines" };
 const NOUN: Record<HolderKind, string> = { user: "people", group: "groups", machine: "machines" };
 
-function HolderList({ kind, rows, apps, failed, onRetry, cut, asked, current, onOpen, over }: { kind: HolderKind; rows: Holder[] | null; apps: App[] | null; failed: Failed | null; onRetry: () => void; cut: boolean; asked: string | null; current: string | null; onOpen: (key: string) => void; over: React.ReactNode }) {
+function HolderList({ kind, rows, apps, failed, onRetry, asked, current, onOpen, over }: { kind: HolderKind; rows: Holder[] | null; apps: App[] | null; failed: Failed | null; onRetry: () => void; asked: string | null; current: string | null; onOpen: (key: string) => void; over: React.ReactNode }) {
   const { narrow } = useViewport();
   const [filter, setFilter] = useState<RowFilter>(() => (FILTERS[kind] as string[]).includes(asked ?? "") ? (asked as RowFilter) : "all");
   const [q, setQ] = useState("");
@@ -180,7 +177,6 @@ function HolderList({ kind, rows, apps, failed, onRetry, cut, asked, current, on
         <SearchField value={q} onChange={(v) => (setQ(v), setPage(1))} placeholder={FIND[kind]} style={{ width: narrow ? "100%" : 260 }} />
       </div>
       {over}
-      {cut && <p style={{ ...HINT, color: "var(--ar-warn)" }}>These are the {USERS_MOST} people seen most recently.</p>}
       <Card>
         {!narrow && <TableHead template={T} cols={[{ label: kind === "user" ? "Person" : kind === "group" ? "Group" : "Machine" }, { label: "Access" }, { label: "Where" }, { label: "Ends" }, { label: "Status" }]} />}
         {failed && <ReadFailed what="The list" read={failed} onRetry={onRetry} />}
@@ -261,6 +257,7 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
             <li key={`${d.email}${i}`} style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px", padding: "8px 12px", borderTop: i ? "1px solid var(--ar-raised)" : undefined, fontSize: 13 }}>
               <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere" }}>{d.email}</span>
               <Chip tone={d.result === "added" ? "ok" : d.result === "exists" ? "neutral" : "err"}>{d.result === "added" ? "Added" : d.result === "exists" ? "On the list already" : "Not added"}</Chip>
+              {d.result === "exists" && <span style={{ ...HINT, flexBasis: "100%" }}>{d.name || "No name"}, {d.lastSignIn ? `last signed in ${day(d.lastSignIn)}` : "not signed in yet"}. Check that this is who you mean.</span>}
               {d.why && <span style={{ ...HINT, flexBasis: "100%" }}>{d.why[0].toUpperCase() + d.why.slice(1)}.</span>}
             </li>
           ))}
