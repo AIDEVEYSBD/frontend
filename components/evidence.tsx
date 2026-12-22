@@ -3,7 +3,7 @@
 import { FailureOrUnserved, failureText } from "./observability-shared";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Mono, TableScroll, Tag } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input } from "./forms";
 import { Pick } from "./select";
@@ -16,10 +16,11 @@ import { DrillLink, DrillModal } from "./drill";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
-import { downloadEvidence, listFrameworks, type EvidencePack, type FrameworkInfo } from "@/lib/api/assurance";
-import { readShownEvidence } from "@/lib/api/access-ui";
+import { downloadEvidence, listFrameworks, type FrameworkInfo } from "@/lib/api/assurance";
+import { citedChain, readPack, type ShownPack } from "@/lib/evidence-pack";
+import { VERDICT_META } from "@/lib/record-check";
 import { controlPackHref, placeAsked } from "@/lib/evidence";
-import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packChainLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
+import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
 import { WithheldLine } from "./access/withheld";
 import { NONE_YOU_CAN_SEE } from "./shell/states";
@@ -73,9 +74,9 @@ const Run = ({ run, entry }: { run: string; entry?: string }) => (
 );
 
 /** The pack as an assessor reads it. Presentational. */
-export function EvidencePackView({ pack, withheld = false, scoped = false }: { pack: EvidencePack; /** Firings' detail or gate notes were withheld (no replay.read): said once. */ withheld?: boolean; /** The pack was cut to the reader's scopes: an empty list reads "None you can see." */ scoped?: boolean }) {
+export function EvidencePackView({ pack, withheld = false, scoped = false }: { pack: ShownPack; /** Firings' detail or gate notes were withheld (no replay.read): said once. */ withheld?: boolean; /** The pack was cut to the reader's scopes: an empty list reads "None you can see." */ scoped?: boolean }) {
   const p = pack;
-  const chain = packChainLine(p.chain);
+  const chain = citedChain(p);
   const notBuilt = Object.entries(p.not_built);
   return (
     <div className="flex flex-col gap-4">
@@ -174,8 +175,8 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <Tag tone={d.digest_holds ? "ok" : "err"}>{d.digest_holds ? "Digest holds" : "Digest does not match"}</Tag>
-                    <Tag tone={d.chained ? "ok" : "err"}>{d.chained ? "On the chain" : "Not on the chain"}</Tag>
+                    <Tag tone={d.digest_holds ? "neutral" : "err"}>{d.digest_holds ? "Digest matches" : "Digest does not match"}</Tag>
+                    <Tag tone={d.chained ? "neutral" : "err"}>{d.chained ? "On the chain" : "Not on the chain"}</Tag>
                     {d.digest && <DigestChip digest={d.digest} label="Decision digest" />}
                   </span>
                   <span className="mt-0.5 block text-[10.5px] text-ghost">{stampLine(d)}</span>
@@ -300,8 +301,8 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5 text-dim">{cap(r.state)}</td>
                 <td className="px-3 py-1.5 lg:max-w-[360px]">
-                  <ChainStatus chain={r.chain} />
-                  {r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
+                  {p.more?.verdicts[r.id] === "incomplete" ? <Status tone={VERDICT_META.incomplete.tone}>Record incomplete</Status> : <ChainStatus chain={r.chain} />}
+                  {r.chain === "broken" && r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
                 </td>
                 <td className="px-3 py-1.5">{r.anchor ? <DigestChip digest={r.anchor} label="Last hash" /> : <span className="text-[11px] text-ghost">—</span>}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(r.started_at)}</td>
@@ -321,7 +322,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
  * "Go to page" (the page with that form filled in) builds the same pack.
  */
 export function EvidencePackPanel({ form }: { form: PackForm }) {
-  const [shown, setShown] = useState<{ pack: EvidencePack; withheld: boolean; scoped: boolean } | null>(null);
+  const [shown, setShown] = useState<{ pack: ShownPack; withheld: boolean; scoped: boolean } | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -330,7 +331,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
   useEffect(() => {
     let stop = false;
     const cancel = soon(() =>
-      readShownEvidence(JSON.parse(query))
+      readPack(JSON.parse(query))
         .then((p) => !stop && setShown(p))
         .catch((e) => !stop && setError(failureText(e, "GET", "/api/evidence"))),
     );
@@ -438,7 +439,7 @@ function EvidencePage() {
   const [catalogue, setCatalogue] = useState<ControlsCatalogue | null>(null);
   const [frameworkList, setFrameworkList] = useState<FrameworkInfo[] | null>(null);
   const [form, setForm] = useState<PackForm>(() => ({ ...EMPTY_PACK_FORM, control: params.get("control") ?? "", framework: params.get("framework") ?? "", agent: params.get("agent") ?? "" }));
-  const [pack, setPack] = useState<{ pack: EvidencePack; withheld: boolean; scoped: boolean } | null>(null);
+  const [pack, setPack] = useState<{ pack: ShownPack; withheld: boolean; scoped: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -452,7 +453,7 @@ function EvidencePage() {
   const build = useCallback((f: PackForm) => {
     setBusy(true);
     setError("");
-    readShownEvidence(packQuery(f))
+    readPack(packQuery(f))
       .then(setPack)
       .catch((e) => {
         setPack(null);
