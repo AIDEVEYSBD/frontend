@@ -628,6 +628,13 @@
    "not_built": []
   },
   {
+   "path": "/api/attestations/workloads",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/audit/events",
    "methods": [
     "GET"
@@ -755,6 +762,13 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/app-list",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/apps",
    "methods": [
     "GET",
@@ -878,7 +892,21 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/apps/{app}/sso-clients/{client_id}/check",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/sso-clients/{client_id}/stop-old-secret",
    "methods": [
     "POST"
    ],
@@ -958,6 +986,27 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/people",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/people/{user_id}",
+   "methods": [
+    "DELETE"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/preview",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/resources/{kind}/{resource_id}/scopes",
    "methods": [
     "GET",
@@ -1004,10 +1053,32 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/scopes/setup",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/scopes/{value}",
    "methods": [
     "DELETE",
     "PATCH"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/session-limits",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/session-limits/ending",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -1076,6 +1147,13 @@
    "path": "/api/authz/users/{user_id}/role-source",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/users/{user_id}/sign-out",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },
@@ -1348,6 +1426,91 @@
   },
   {
    "path": "/api/configuration",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/env",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/key",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/key/{key_id}/revoke",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/secret/{client_id}",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/team",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/team/{user_id}",
+   "methods": [
+    "DELETE"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/test",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/mine",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/notices",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/owed",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/teams",
    "methods": [
     "GET"
    ],
@@ -2806,6 +2969,14 @@
    "not_built": []
   },
   {
+   "path": "/api/sdk/connect/check",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/sdk/runs",
    "methods": [
     "POST"
@@ -2858,6 +3029,13 @@
    "path": "/api/sdk/sso/jwks.json",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/sso/revoke",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },
@@ -2960,6 +3138,13 @@
    "path": "/api/sso/saml/{app}/slo/confirm",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sso/status",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },

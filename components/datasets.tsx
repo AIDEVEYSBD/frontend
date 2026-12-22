@@ -18,6 +18,7 @@ import { absoluteTime } from "./kit/metaText";
 import { DATASET_KINDS, ask, type Dataset, type DatasetList, type Door } from "@/lib/api/pending";
 import { datasetHistoryOf } from "@/lib/api/access-ui";
 import { DatasetVersions } from "./access/dataset-versions";
+import { DatasetGrantsDialog } from "./dataset-grants";
 
 /**
  * Datasets: what a security workload is run on.
@@ -303,9 +304,11 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
   const [waits, setWaits] = useState<Door | null>(null);
   const [fetching, setFetching] = useState(false);
   const [refused, setRefused] = useState("");
+  const [granting, setGranting] = useState(false);
 
   const d: Dataset | null = answer?.state === "ok" && answer.data && typeof answer.data.id === "string" ? answer.data : row;
   const used = d?.used_by;
+  const history = answer?.state === "ok" ? datasetHistoryOf(answer.data) : null;
 
   const remove = async () => {
     if (!d) return;
@@ -328,7 +331,7 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
         title={d?.name ?? "Dataset"}
         subtitle={<span className="font-mono text-[10.5px]">{id}</span>}
         width="w-[min(860px,100%)]"
-        locked={confirming}
+        locked={confirming || granting}
         onClose={onClose}
         footer={
           d ? (
@@ -411,7 +414,7 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
             </div>
 
             {/* Versions, grants and approval (api/knowledge.md §9.8), from the dataset's own answer. */}
-            {answer?.state === "ok" && <DatasetVersions id={id} history={datasetHistoryOf(answer.data)} onApproved={reload} />}
+            {answer?.state === "ok" && <DatasetVersions id={id} history={history} onApproved={reload} onChangeGrants={() => setGranting(true)} grantsOff={scopedOf(answer.data) ? "You see only part of who may read it, so it cannot be changed from here." : undefined} />}
 
             {d.mode === "live" && (
               <p className="border-b border-line px-4 py-2.5 text-[12px] text-dim">
@@ -473,6 +476,18 @@ function DatasetDetail({ id, row, now, onClose, onRemoved }: { id: string; row: 
         )}
       </DatasetDialog>
 
+      {granting && d && history && (
+        <DatasetGrantsDialog
+          id={id}
+          name={d.name}
+          grants={history.grants}
+          onClose={() => setGranting(false)}
+          onDone={() => {
+            setGranting(false);
+            reload();
+          }}
+        />
+      )}
       {confirming && d && (
         <Dialog modal title={`Remove ${d.name}?`} confirm="Remove" cancel="Cancel" tone="err" loading={busy} onConfirm={remove} onClose={() => !busy && setConfirming(false)}>
           <span className="flex flex-col gap-2">

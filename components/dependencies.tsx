@@ -458,7 +458,7 @@ function NodeDetail({
               Drift
             </DrillLink>
             <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(agent)}`}>
-              Run it
+              Its runs
             </Button>
           </span>
         )}

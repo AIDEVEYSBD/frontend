@@ -133,6 +133,8 @@ export interface SourceAddBody {
   family?: string;
   use_for?: string;
   cadence?: string;
+  /** Days between fetches; left out, the service reads the cadence, and with none it fetches only when a person asks. */
+  refresh_days?: number;
 }
 
 /** What `PATCH /api/knowledge/sources/{id}` (door `knowledgeSourceClass`) is sent. */
@@ -141,6 +143,19 @@ export interface SourceClassBody {
   data_class: DataClass;
   /** Names a caller must hold one of to retrieve from it. Empty means no named restriction: the data class alone decides. */
   entitled: string[];
+}
+
+/** The same door asked only for how often the source is fetched again; null: only when a person asks. */
+export interface SourceIntervalBody {
+  namespace: string;
+  refresh_days: number | null;
+}
+
+/** The intervals offered for fetching a source again ("" is only when a person asks), with one already set that is not among them. */
+export function intervalOptions(current?: number | null): { value: string; label: string }[] {
+  const offered: [number, string][] = [[1, "Every day"], [7, "Every week"], [30, "Every 30 days"], [90, "Every 90 days"], [180, "Every 180 days"], [365, "Every year"]];
+  if (current && !offered.some(([d]) => d === current)) offered.push([current, `Every ${current} days`]);
+  return [{ value: "", label: "Only when a person asks" }, ...offered.sort((a, b) => a[0] - b[0]).map(([d, label]) => ({ value: String(d), label }))];
 }
 
 /** The fields a source row gains once the deployment classifies sources; both optional, shown when present. */

@@ -134,6 +134,42 @@ export function attestationRecordOf(b: unknown): AttestationRecord {
 export const readAttestations = (id: string): Promise<Read<AttestationRecord>> =>
   readDoor("/api/workloads/register/{id}/attestations", `${base(id)}/attestations`, attestationRecordOf);
 
+/** One registered agent or application in `GET /api/attestations/workloads`. */
+export interface WorkloadStanding {
+  id: string;
+  kind: string;
+  name: string;
+  owner: Person | null;
+  last: { at: string | null; version: number | null; by: string } | null;
+  dueAt: string | null;
+  overdue: boolean;
+}
+export interface WorkloadStandings {
+  workloads: WorkloadStanding[];
+  overdue: number;
+  periodDays: number | null;
+  scoped: boolean;
+}
+
+export function workloadStandingsOf(b: unknown): WorkloadStandings {
+  const o = obj(b);
+  return {
+    workloads: rows(b, "workloads").map((v) => {
+      const w = obj(v);
+      const id = str(w.id);
+      if (!id) throw new Error("a workload without id");
+      const last = w.last ? obj(w.last) : null;
+      return { id, kind: str(w.kind) ?? "", name: str(w.name) ?? id, owner: personOf(w.owner), last: last ? { at: str(last.at), version: num(last.version), by: str(last.by) ?? "" } : null, dueAt: str(w.due_at), overdue: w.overdue === true };
+    }),
+    overdue: num(o.overdue) ?? 0,
+    periodDays: num(o.period_days),
+    scoped: o.scoped === true,
+  };
+}
+
+/** `GET /api/attestations/workloads` (view, cut to the reader's scopes): where every registered agent and application stands. */
+export const readWorkloadStandings = (): Promise<Read<WorkloadStandings>> => readDoor("/api/attestations/workloads", "/api/attestations/workloads", workloadStandingsOf);
+
 /** `POST /api/workloads/register/{id}/attestations` `{statement}`: only the accountable owner or a platform admin (403 `attestation_owner`). */
 export const attestWorkload = (id: string, statement: string): Promise<Read<Attestation>> =>
   sendDoor("POST", "/api/workloads/register/{id}/attestations", `${base(id)}/attestations`, { statement: statement.trim() }, attestationOf);
