@@ -77,6 +77,7 @@ const METRIC: Record<string, string> = {
   runs: "Runs at once",
   sub_runs: "Sub-runs at once",
   depth: "Sub-run depth",
+  tree_runs: "Runs in this tree",
   silence_s: "Silence from the agent",
 };
 
@@ -122,7 +123,7 @@ const THEN: Record<string, string> = {
   close: "then the run is closed",
   cut: "then the call is cut short",
   flag: "flagged only",
-  warn: "warns only",
+  warn: "then marked, and it goes on",
 };
 const SET_IN: Record<string, string> = { limits: "Limits", tool_budget: "Tool budget", policy: "Agent's policy", guardian: "Guardian", deployment: "Deployment setting" };
 

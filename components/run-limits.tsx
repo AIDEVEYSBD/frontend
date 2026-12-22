@@ -92,6 +92,8 @@ export interface RunFacts {
   finishedAt: string;
   /** Who started it and whose word that is (`started_by`); absent when no record was read. */
   startedBy?: StartedByValue | null;
+  /** `{depth, most, over}` of a sub-run, as its record holds it. */
+  depth?: unknown;
   /** The scope values its app reported and what the check of them found; absent when no record was read. */
   scopes?: RunScope[];
   scopeCheck?: ScopeCheck | null;

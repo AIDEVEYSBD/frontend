@@ -41,6 +41,7 @@ import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
 import { StartedBy, startedByOf } from "./started-by";
+import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
@@ -357,6 +358,8 @@ type RunSummary = Pick<RunRowL6, "id" | "system" | "state" | "at" | "ms" | "deni
   scopes?: unknown;
   scope_check?: unknown;
   subagents_count?: number;
+  /** How far below its root it is, against what its use case expects. */
+  depth?: unknown;
   /** What the run cost from its call records; null when a call used a model with no price set (unknown, never $0). */
   cost?: number | null;
 };
@@ -669,6 +672,7 @@ function RunHistory() {
                       <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system || r.id}</span>
                       <RunSourceTag run={r} />
                       <RunMarkers run={r} />
+                      <DepthMark value={r.depth} />
                     </span>
                     {/* The id is never cut: on a narrow screen it wraps whole, and the time and length follow it. */}
                     <Mono className={`text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
@@ -1380,6 +1384,7 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
     dataClass: text(data.data_class),
     startedAt: text(data.started_at),
     finishedAt: text(data.finished_at),
+    depth: (data as { depth?: unknown }).depth,
     scopes: runScopesOf((data as { scopes?: unknown }).scopes),
     scopeCheck: scopeCheckOf((data as { scope_check?: unknown }).scope_check),
     startedBy: startedByOf((data as { started_by?: unknown }).started_by),
@@ -2425,6 +2430,7 @@ export function Theater({
         </div>
         <span className="text-[13px] font-semibold tracking-[-0.01em]">{title}</span>
         <RunSourceTag run={{ source }} />
+        <DepthMark value={limits?.facts.depth} />
         <StartedBy value={limits?.facts.startedBy ?? null} label />
         {limits && source === "sdk" && <ScopeChips scopes={limits.facts.scopes ?? []} check={limits.facts.scopeCheck ?? null} empty={limits.facts.scopes !== undefined} />}
         {stopping && (suspension || (runLive ?? live)) ? (
