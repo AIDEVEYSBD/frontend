@@ -56,6 +56,7 @@ export interface WorkloadDecision {
 export interface OutsideGate {
   id: string;
   workload: string;
+  name: string;
   state: string;
   approved: boolean | null;
   opened_by: string;
@@ -140,6 +141,7 @@ export function packMoreOf(body: unknown): PackMore {
     requests: listed(o.requests, (r) => ({
       id: text(r.id),
       workload: text(r.workload),
+      name: text(r.name) || text(r.workload),
       state: text(r.state),
       approved: flag(r.approved),
       opened_by: text(r.opened_by),
@@ -188,4 +190,23 @@ export function citedChain(p: ShownPack): { title: string; tone: Tone; line: str
   const short = p.more?.incomplete.length ?? 0;
   if (short) return { title: `${short} cited run${short === 1 ? " is" : "s are"} incomplete`, tone: "warn", line: `${runs} ${NOT_SIGNED}` };
   return { title: "No break found in the cited runs", tone: "neutral", line: `${runs} ${NOT_SIGNED}` };
+}
+
+/** What the pack holds, in a line: decisions made outside runs included, and what external runs ran counted as policies. */
+export function packSummary(c: EvidencePack["counts"], m: PackMore): string {
+  const n = (x: number, one: string, many = `${one}s`) => `${x.toLocaleString("en-GB")} ${x === 1 ? one : many}`;
+  const external = m.ran.filter((r) => r.external).length;
+  const built = m.ran.length - external;
+  return [
+    n(c.firings, "firing"),
+    n(c.decisions, "signed decision"),
+    m.requests.count ? n(m.requests.count, "gate outside a run", "gates outside a run") : "",
+    n(m.approvals.count, "policy approval or refusal", "policy approvals and refusals"),
+    n(c.runs, "run"),
+    built ? n(built, "definition") : "",
+    external ? n(external, "approved policy", "approved policies") : "",
+    n(c.identities, "identity", "identities"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

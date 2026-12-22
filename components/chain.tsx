@@ -411,6 +411,7 @@ function LedgerPage() {
         {ledger && (
           <>
             <Figures items={[{ k: "runs checked", v: ledger.runs }, { k: "runs not checked", v: ledger.not_checked ?? "Not said" }, { k: "no break found", v: ledger.counts.ok }, { k: "chain broken", v: ledger.counts.broken }]} />
+            <p className="text-[11px] text-faint">This reads the chains only. Open a run to see whether its record is complete.</p>
             <LedgerBreaks ledger={ledger} />
             <LedgerWalk ledger={ledger} />
           </>

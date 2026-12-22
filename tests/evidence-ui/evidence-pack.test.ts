@@ -15,7 +15,7 @@ const body = (o: object = {}) => ({
   controls: [{ id: "AF-HO-01", title: "Authorisation gate", statement: "s" }],
   firings: [{ run: null, agent: "sast", entry: null, detection: "d1", at: AT, key: "gate", control_ids: ["AF-HO-01"], kind: "detection", title: "t", detail: "" }],
   decisions: [],
-  requests: { rows: [{ id: "ar1", workload: "letters", state: "answered", approved: false, opened_by: "app:letters", requested_for: "eve@example.test", by: "bob@example.test", via: "console", at: AT, prompt: "Send it?", note: "no" }], count: 1, truncated: false },
+  requests: { rows: [{ id: "ar1", workload: "letters", state: "answered", approved: false, opened_by: "application:letters", requested_for: "eve@example.test", by: "bob@example.test", via: "console", at: AT, prompt: "Send it?", note: "no" }], count: 1, truncated: false },
   approvals: {
     rows: [
       { id: "wa1", workload: "sast", kind: "agent", name: "SAST", outcome: "approved", digest: "sha256:aaa", version: 2, basis: "one_person", single_admin: true, proposed_by: ["ada@example.test"], by: "ada@example.test", at: AT, reason: "" },
@@ -48,7 +48,7 @@ describe("an evidence pack on screen", () => {
   });
 
   it("shows a gate opened outside a run with who opened it, for whom, and the answer", async () => {
-    expect(await page()).toMatch(/letters Send it\? app:letters for eve@example\.test Refused by bob@example\.test no/);
+    expect(await page()).toMatch(/letters Send it\? Itself for eve@example\.test Refused by bob@example\.test no/);
   });
 
   it("an external run is shown under its approved policy, never as a draft", async () => {
@@ -57,6 +57,14 @@ describe("an evidence pack on screen", () => {
     expect(text).not.toContain("a draft");
     expect(await page({ policy: { versions: [{ agent: "sast", version: null, digest: "", external: true, draft: false }], platform: [], changes: [], deployments: [] } })).toMatch(/sast External Not recorded Not recorded on the run Approval not recorded on the run/);
     expect(await page({ policy: { versions: [{ agent: "n", version: null, digest: "d", external: false, draft: true }], platform: [], changes: [], deployments: [] } })).toContain("a draft, never saved as a version");
+  });
+
+  it("the summary counts what was decided outside runs, and an unknown enforcement is not drawn as a failure", async () => {
+    const counts = { firings: 1, decisions: 0, runs: 1, versions: 1, identities: 2, by_key: {} };
+    expect(await page({ counts })).toContain("1 firing · 0 signed decisions · 1 gate outside a run · 2 policy approvals and refusals · 1 run · 1 approved policy · 2 identities");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body({ policy: { versions: [], platform: [{ control: "AF-HO-01", state: null, why: "" }], changes: [], deployments: [] } })), { status: 200, headers: { "content-type": "application/json" } })));
+    const html = renderToStaticMarkup(createElement(EvidencePackView, await readPack({ control: "AF-HO-01" })));
+    expect(html.slice(0, html.indexOf("Enforcement unknown")).split("<span").pop()).not.toMatch(/err/);
   });
 
   it("an empty control says no records in this period, and a detection outside a run links to no run", async () => {

@@ -17,7 +17,7 @@ import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
 import { downloadEvidence, listFrameworks, type FrameworkInfo } from "@/lib/api/assurance";
-import { basisLabel, citedChain, gateOutcome, packMoreOf, readPack, type ShownPack } from "@/lib/evidence-pack";
+import { basisLabel, citedChain, gateOutcome, packMoreOf, packSummary, readPack, type ShownPack } from "@/lib/evidence-pack";
 import { VERDICT_META } from "@/lib/record-check";
 import { controlPackHref, placeAsked } from "@/lib/evidence";
 import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
@@ -83,7 +83,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[11px] text-faint">
-        {packLine(p)} · {periodLine(p.pack)}
+        {p.more ? packSummary(p.counts, p.more) : packLine(p)} · {periodLine(p.pack)}
         {p.pack.agent ? ` · ${p.pack.agent}` : ""} · built by {p.pack.generated_by}
       </p>
       {withheld && <WithheldLine />}
@@ -121,7 +121,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                     <span className="text-[12px] font-semibold text-fg">{c.title}</span>
                     {enforced && (
                       <span className="inline-flex">
-                        <Tag tone={enforced.state === "enforced" ? "ok" : enforced.state === "partly" ? "warn" : "err"}>{enforced.state ? cap(enforced.state.replace("_", " ")) : "Enforcement unknown"}</Tag>
+                        <Tag tone={enforced.state === "enforced" ? "ok" : enforced.state === "partly" ? "warn" : !enforced.state || enforced.state === "unknown" ? "neutral" : "err"}>{enforced.state ? cap(enforced.state.replace("_", " ")) : "Enforcement unknown"}</Tag>
                       </span>
                     )}
                   </span>
@@ -197,10 +197,13 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
           <Rows head={["Agent or app", "Asked", "Opened by", "Outcome", "When"]}>
             {p.more.requests.rows.map((g) => (
               <tr key={g.id} className="border-b border-line align-top last:border-0">
-                <td data-label="" className="px-3 py-1.5 text-fg">{g.workload}</td>
+                <td data-label="" className="px-3 py-1.5 text-fg">
+                  {g.name}
+                  {g.name !== g.workload && <span className="block font-mono text-[10.5px] text-faint">{g.workload}</span>}
+                </td>
                 <td className="px-3 lg:max-w-[360px] py-1.5 leading-[1.5] break-words text-dim">{g.prompt || "Not shown to you"}</td>
                 <td className="px-3 py-1.5 text-dim">
-                  {g.opened_by}
+                  {g.opened_by.endsWith(`:${g.workload}`) ? "Itself" : g.opened_by}
                   {g.requested_for && <span className="block text-[10.5px] text-faint">for {g.requested_for}</span>}
                 </td>
                 <td className="px-3 lg:max-w-[320px] py-1.5 leading-[1.5] break-words text-dim">

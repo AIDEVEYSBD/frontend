@@ -102,7 +102,8 @@ export function runsChecked(l: LedgerCheck): string {
   if (!l.runs) return "No run was created in this view.";
   const all = l.total === null ? of(l.runs, "run") : `${count(l.runs)} of ${of(l.total, "run")}`;
   const left = l.not_checked === null ? " The rest were not checked." : l.not_checked ? ` ${of(l.not_checked, "newer run")} not checked.` : "";
-  return `${all} checked${upTo(l.checked_to)}.${left}`;
+  const broken = l.breaks.length ? ` ${of(l.breaks.length, "run does", "runs do")} not check out.` : "";
+  return `${all} checked${upTo(l.checked_to)}.${broken}${left}`;
 }
 
 export function trailLine(l: LedgerCheck): string {

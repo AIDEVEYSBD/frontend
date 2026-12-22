@@ -40,6 +40,10 @@ describe("the check over every run", () => {
     expect(ledgerLine(l)).toContain("breaks at row 7");
   });
 
+  it("a broken run is counted in the headline", () => {
+    expect(ledgerLine(ledger({ valid: false, breaks: [{ seq: 2, run: "r2", broken_at: 3, reason: "x" }], counts: { ok: 2, broken: 1 } }))).toContain("1 run does not check out.");
+  });
+
   it("asks for the runs it was told to", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (u: string) => (asked.push(String(u)), new Response(JSON.stringify({ runs: 0, audit: trail }), { status: 200, headers: { "content-type": "application/json" } }))));
