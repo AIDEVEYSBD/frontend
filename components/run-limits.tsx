@@ -11,6 +11,7 @@ import { tooSmallUsd } from "@/lib/api/security-ui";
 import { useRunTree } from "./run-tree";
 import { notBuilt, readRunRowsNotBuilt } from "@/lib/not-built";
 import type { StartedByValue } from "./started-by";
+import type { RunScope, ScopeCheck } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { boundMost, boundScope, boundThen, boundTitle, boundUsed, boundsNotes, noOwnBound, ownBound, reachedCount, runBoundsOf, type Bound, type BoundsRead, type RunBounds } from "@/lib/run-bounds";
 
@@ -91,6 +92,9 @@ export interface RunFacts {
   finishedAt: string;
   /** Who started it and whose word that is (`started_by`); absent when no record was read. */
   startedBy?: StartedByValue | null;
+  /** The scope values its app reported and what the check of them found; absent when no record was read. */
+  scopes?: RunScope[];
+  scopeCheck?: ScopeCheck | null;
   /** The agent's other runs that carried this run's untrusted content on (`carried_to`); absent when no record was read. */
   carriedTo?: CarriedTo[];
 }

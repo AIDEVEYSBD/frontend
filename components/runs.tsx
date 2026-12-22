@@ -41,8 +41,10 @@ import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
 import { StartedBy, startedByOf } from "./started-by";
+import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
+import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
-import { LIST_STATES, NO_FILTERS, agentOptions, countLine, narrowed, runListPath, runTotalsOf, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
+import { LIST_STATES, NO_FILTERS, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
 import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
@@ -348,6 +350,10 @@ type RunSummary = Pick<RunRowL6, "id" | "system" | "state" | "at" | "ms" | "deni
   stuck_reason?: string | null;
   /** Who started it, and whose word that is. */
   started_by?: unknown;
+  /** The scope values its app reported, and the check of them; how many agents inside it were at work. */
+  scopes?: unknown;
+  scope_check?: unknown;
+  subagents_count?: number;
   /** What the run cost from its call records; null when a call used a model with no price set (unknown, never $0). */
   cost?: number | null;
 };
@@ -432,6 +438,52 @@ function KillOff({ label = "Kill run" }: { label?: string }) {
         {label}
       </Button>
     </span>
+  );
+}
+
+const CHIP = (on: boolean) =>
+  `focusable shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${on ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`;
+
+/** Group and filter by the scopes apps report: one type's values with their counts, and each result of the check. Nothing is drawn until some run or the catalogue names a type. */
+function ScopeFilter({ filters, totals, onAsk }: { filters: RunFilters; totals: RunTotals | null; onAsk: (change: Partial<RunFilters>) => void }) {
+  const [type, setType] = useState("");
+  const got = useResource(scopeGroupsPath(filters, type), scopeGroupsOf);
+  const [types, setTypes] = useState<string[]>([]);
+  if (got.data && got.data.types.join() !== types.join()) setTypes(got.data.types);
+  const checks = Object.keys(SCOPE_CHECKS).filter((c) => (totals?.scopeChecks[c] ?? 0) > 0 || filters.scopeCheck === c);
+  if (!types.length && !checks.length) return null;
+  const n = (x: number) => x.toLocaleString("en-GB");
+  const groups = type && got.data?.type === type ? got.data : null;
+  const toggle = (ref: string) => onAsk({ scopes: filters.scopes.includes(ref) ? filters.scopes.filter((s) => s !== ref) : [...filters.scopes, ref] });
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Scope reported by the app">
+      <span className="w-[170px] max-w-full">
+        <Pick value={type} onChange={setType} options={[{ value: "", label: "Group by scope" }, ...types.map((t) => ({ value: t, label: t }))]} aria-label="Group by scope" />
+      </span>
+      {type && !groups && !got.error && <span className="px-2 text-[11px] text-faint">Reading…</span>}
+      {type && got.error && <span className="px-2 text-[11px] text-err" role="alert">The counts could not be read: {got.error.text}</span>}
+      {groups?.groups.map((g) => (
+        <button key={g.value} type="button" aria-pressed={filters.scopes.includes(`${type}:${g.value}`)} title={g.label || undefined} onClick={() => toggle(`${type}:${g.value}`)} className={CHIP(filters.scopes.includes(`${type}:${g.value}`))}>
+          {g.value} ({n(g.runs)})
+        </button>
+      ))}
+      {groups && (
+        <span className="px-2 text-[11px] text-faint" title={groups.overlapping ? "A run that reported two values counts under both." : undefined}>
+          {[groups.unknown ? `unknown ${n(groups.unknown)}` : "", `not reported ${n(groups.notReported)}`, groups.overlapping ? "a run can count twice" : ""].filter(Boolean).join(" · ")}
+        </span>
+      )}
+      {/* A picked value of a type not on show stays in view, so it can be taken off. */}
+      {filters.scopes.filter((s) => !type || !s.startsWith(`${type}:`)).map((s) => (
+        <button key={s} type="button" aria-pressed onClick={() => toggle(s)} className={CHIP(true)}>
+          {s} ×
+        </button>
+      ))}
+      {checks.map((c) => (
+        <button key={c} type="button" aria-pressed={filters.scopeCheck === c} onClick={() => onAsk({ scopeCheck: filters.scopeCheck === c ? "" : c })} className={CHIP(filters.scopeCheck === c)}>
+          {SCOPE_CHECKS[c].text} ({n(totals?.scopeChecks[c] ?? 0)})
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -583,6 +635,7 @@ function RunHistory() {
               </Button>
             )}
           </div>
+          <ScopeFilter filters={filters} totals={totals} onAsk={ask} />
           <div className="af-list af-list-tall flex flex-col rounded-lg border border-line bg-surface elev-1">
             {failure?.unavailable && <UnavailableBlock error={failure} what="Runs" />}
             {failure && !failure.unavailable && <Failure className="m-3" what="The run ledger could not be read" message={failure.text} />}
@@ -594,7 +647,7 @@ function RunHistory() {
             {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
-            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{filters.q || filters.agent || filters.state || filters.hideShadows ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
+            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 return (
@@ -627,6 +680,7 @@ function RunHistory() {
                       </span>
                     )}
                   </div>
+                  <ScopeChips scopes={runScopesOf(r.scopes)} check={scopeCheckOf(r.scope_check)} />
                   <StartedBy value={startedByOf(r.started_by)} className="max-w-[320px] shrink-0 max-sm:basis-full" />
                   {r.stuck && <Status tone="warn">stuck</Status>}
                   {r.denials > 0 && <Status tone="err">{r.denials} refused</Status>}
@@ -1312,6 +1366,8 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
     dataClass: text(data.data_class),
     startedAt: text(data.started_at),
     finishedAt: text(data.finished_at),
+    scopes: runScopesOf((data as { scopes?: unknown }).scopes),
+    scopeCheck: scopeCheckOf((data as { scope_check?: unknown }).scope_check),
     startedBy: startedByOf((data as { started_by?: unknown }).started_by),
     carriedTo: carriedToOf((data as { carried_to?: unknown }).carried_to),
   };
@@ -2350,6 +2406,7 @@ export function Theater({
         <span className="text-[13px] font-semibold tracking-[-0.01em]">{title}</span>
         <RunSourceTag run={{ source }} />
         <StartedBy value={limits?.facts.startedBy ?? null} label />
+        {limits && source === "sdk" && <ScopeChips scopes={limits.facts.scopes ?? []} check={limits.facts.scopeCheck ?? null} empty={limits.facts.scopes !== undefined} />}
         {stopping && (suspension || (runLive ?? live)) ? (
           <StoppingBadge kill={stopping} />
         ) : suspension ? (
