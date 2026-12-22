@@ -14,7 +14,9 @@ const people = {
 };
 const sessions = new Map(); // cookie value -> { who, ended, disabled }
 let asked = 0;
+let gone = false; // the service, or the way to it, is away
 const service = http.createServer((req, res) => {
+  if (gone) return void req.socket.destroy();
   const cookie = /saros_session=([^;]+)/.exec(req.headers.cookie ?? "")?.[1];
   const s = sessions.get(cookie);
   const say = (status, body, headers = {}) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...headers }); res.end(JSON.stringify(body)); };
@@ -112,6 +114,55 @@ try {
     p.s.who = "admin";
     const ok = await page.waitForFunction(() => document.body.innerText.includes("Ada Admin"), null, { timeout: 7_000 }).then(() => true, () => false);
     check("another person signed in from another tab: the page becomes theirs", ok && !(await page.evaluate(() => document.body.innerText)).includes("Rae Reader"));
+    await p.ctx.close();
+  }
+  {
+    // One tab, one person after another: nothing the first asked or wrote is there for the second.
+    const TALK = JSON.stringify([{ role: "user", content: "which key leaked" }, { role: "assistant", content: "the payroll one" }]);
+    const talk = (page) => page.evaluate((t) => { sessionStorage.setItem("saros.ask.v1", t); sessionStorage.setItem("saros.onboarding.draft", "x"); }, TALK);
+    const shows = async (page) => (await page.evaluate(() => document.body.innerText)).includes("which key leaked");
+    for (const [how, end] of [["signed out", async (page) => page.getByRole("button", { name: "Sign out" }).first().click()], ["session ended", async (_, p) => void (p.s.ended = true)], ["ended while the tab was elsewhere", async (page, p) => { await page.goto("about:blank"); p.s.ended = true; await page.goto(`${ORIGIN}/ask`); }], ["replaced from another tab", async (_, p) => void (p.s.who = "admin")]]) {
+      const p = await person("reader");
+      const page = await p.tab("/ask");
+      await talk(page);
+      await page.reload();
+      await page.getByText("which key leaked").first().waitFor({ timeout: 10_000 });
+      await end(page, p);
+      if (how !== "replaced from another tab") {
+        await page.locator("[data-sign-in-state]").waitFor({ timeout: 10_000 });
+        sessions.set("next", { who: "admin" });
+        await p.ctx.addCookies([{ name: "saros_session", value: "next", url: ORIGIN, httpOnly: true }]);
+        await page.goto(`${ORIGIN}/ask`);
+      }
+      await page.waitForFunction(() => document.body.innerText.includes("Ada Admin"), null, { timeout: 10_000 });
+      await page.waitForTimeout(500);
+      const kept = await page.evaluate(() => [sessionStorage.getItem("saros.ask.v1"), sessionStorage.getItem("saros.onboarding.draft")]);
+      check(`${how}: the next person in this tab sees nothing of the conversation or the draft`, !(await shows(page)) && !/leaked/.test(kept[0] ?? "") && kept[1] === null, kept);
+      await p.ctx.close();
+    }
+  }
+  {
+    // A laptop wakes and its network is not back: the clock has moved on eight hours, and nobody answers.
+    const p = await person("admin");
+    const page = await p.tab("/runs");
+    await page.keyboard.press("ControlOrMeta+k");
+    const box = page.locator("input:visible").last();
+    await box.fill("half a thought");
+    gone = true;
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 8 * 3_600_000; window.dispatchEvent(new Event("focus")); });
+    await page.waitForTimeout(12_000);
+    gone = false;
+    await page.waitForTimeout(6_000);
+    check("awake with no network for a while: the page stays, what was typed still there", (await box.inputValue()) === "half a thought" && page.url() === `${ORIGIN}/runs`, await box.inputValue());
+    await p.ctx.close();
+  }
+  {
+    const p = await person("reader");
+    const page = await p.tab("/runs");
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() - 3_600_000; });
+    p.s.ended = true;
+    const r = await leaves(page, "[data-sign-in-state='expired']", 7_000);
+    check("the clock set back an hour: a page whose session ended still leaves", r.ok, r);
     await p.ctx.close();
   }
   {

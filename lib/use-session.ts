@@ -4,6 +4,7 @@ import { request } from "./api/shell";
 import { useEffect, useSyncExternalStore } from "react";
 import type { Permission } from "@/lib/permissions";
 import { signInPage, whereNow } from "@/lib/sign-in";
+import { claimTab, forgetPerson } from "@/lib/tab-memory";
 
 /**
  * The signed-in person, on the client.
@@ -105,8 +106,13 @@ let leaving = false;
 /** Take the console off the window, then go. The navigation waits for that render, so a page that asks before it is left (unsaved work) is gone and cannot hold it up. */
 function leave(go: () => void): void {
   leaving = true;
+  forgetPerson();
   publish(LEFT);
-  window.setTimeout(go, 0);
+  window.setTimeout(() => {
+    // Again, after the page has come down: a form taken off the window may have kept its draft once more.
+    forgetPerson();
+    go();
+  }, 0);
 }
 
 export function goToSignIn(ended: boolean): void {
@@ -171,8 +177,9 @@ export function recheckSession(): Promise<void> {
       if (leaving || !held) return;
       if (r.status === 401 && j && !j.signedIn) {
         tellOtherTabs("check");
-        if (j.reauth) goToSignIn(true);
-        else publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
+        if (j.reauth) return goToSignIn(true);
+        forgetPerson();
+        publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
         return;
       }
       if (!r.ok || !j?.signedIn) return unconfirmed(r.status, sinceLast);
@@ -263,6 +270,7 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
           leaveHeldOut();
           return session;
         }
+        claimTab(session.sub || session.email);
         publish({ session, loaded: true, failure: null });
         return session;
       })
