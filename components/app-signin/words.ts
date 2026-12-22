@@ -47,6 +47,13 @@ export function verdict(r: SetupReport | null): Verdict {
   return stepOf(r, "token")?.ok ? "passed" : "waiting";
 }
 
+/** Nobody has arrived from the app: the likely cause is the app's own server, which Saros cannot see. */
+export function quietText(items: SetupItem[]): string {
+  const at = items.find((i) => i.item === "issuer")?.value ?? "Saros's address";
+  const inside = items.some((i) => i.item === "issuer_answers" && i.sentence.includes("private address")) ? " It is a private address, so the app's server must be on the company's network." : "";
+  return `Nobody has come from the app yet. If the app shows an error before it sends you to Saros, its server probably cannot reach ${at}.${inside} ${fixedBy("app_team")}`;
+}
+
 export const fixedBy = (who: Fixer | null): string => (who ? `To fix: ${FIXER[who]}.` : "");
 export const broken = (items: SetupItem[]): SetupItem[] => items.filter((i) => i.state === "fault");
 /** The deployment's own faults: with one of these no app can sign in, whatever its settings. */

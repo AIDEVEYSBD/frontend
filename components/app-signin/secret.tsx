@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { rotateSsoSecret, type SsoClient } from "@/lib/api/access-ui";
-import { sayFailed } from "@/lib/api/app-signin";
+import { useEffect, useState } from "react";
+import type { SsoClient } from "@/lib/api/access-ui";
+import { readSetupCheck, replaceSecret, sayFailed, stopOldSecret } from "@/lib/api/app-signin";
 import { useGate } from "../ui";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
-import { Button, Callout, Card, CardHead } from "../kit/primitives";
+import { RadioCard } from "../kit/formParts";
+import { absoluteTime } from "../kit/metaText";
+import { Button, Callout, Card, CardHead, Kicker, onChoiceKeys } from "../kit/primitives";
 import { BODY, Failed, PAD, Value, WithConnection } from "./parts";
 
 /**
  * The client ID and the secret, the one time the secret can be seen. It lives in the state of whoever opened this and goes when it
  * closes. Escape and the scrim ask first: closing loses the secret for good.
  */
-export function SecretOnce({ clientId, secret, waiting, onClose }: { clientId: string; secret: string; waiting: boolean; onClose: () => void }) {
+export function SecretOnce({ clientId, secret, waiting, oldStopsAt, onClose }: { clientId: string; secret: string; waiting: boolean; oldStopsAt?: string | null; onClose: () => void }) {
   const [leaving, setLeaving] = useState(false);
   return (
     <Dialog onClose={() => setLeaving(true)} labelledBy="secret-once" width={560}>
@@ -21,6 +23,7 @@ export function SecretOnce({ clientId, secret, waiting, onClose }: { clientId: s
         <Value label="Client ID" value={clientId} />
         <Value label="Client secret" value={secret} />
         {waiting && <Callout style={{ marginTop: 12 }}>A second Saros administrator must approve this connection. Until then the app cannot sign anyone in.</Callout>}
+        {oldStopsAt !== undefined && <Callout style={{ marginTop: 12 }}>{oldStopsAt ? `The old secret stops on ${absoluteTime(oldStopsAt)}. Put this one in the app before then.` : "The old secret has stopped. Nobody can sign in to the app until it has this one."}</Callout>}
         {leaving && (
           <p role="alert" style={{ ...BODY, marginTop: 12, color: "var(--ar-err)" }}>
             If you close without copying it, the only way back is a new secret.
@@ -36,21 +39,64 @@ export function SecretOnce({ clientId, secret, waiting, onClose }: { clientId: s
   );
 }
 
-/** Replace the secret: what stops is said before it happens. */
-export function ReplaceSecret({ app, client, onClose, onDone }: { app: string; client: SsoClient; onClose: () => void; onDone: (secret: string) => void }) {
+export const OVERLAPS = [
+  { hours: 24, name: "In 24 hours", gloss: "Sign-in keeps working while the app's team puts the new one in." },
+  { hours: 168, name: "In 7 days", gloss: "For an app that takes days to change." },
+  { hours: 0, name: "Now", gloss: "For a secret someone else has seen. Nobody can sign in until the app has the new one." },
+];
+
+/** Replace the secret: when the old one stops is chosen here and said again with the new one. */
+export function ReplaceSecret({ app, client, onClose, onDone }: { app: string; client: SsoClient; onClose: () => void; onDone: (made: { secret: string; oldStopsAt: string | null }) => void }) {
+  const [hours, setHours] = useState(24);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const go = async () => {
     setBusy(true);
     setProblem("");
-    const r = await rotateSsoSecret(app, client, "Secret replaced from the app's sign-in screen");
+    const r = await replaceSecret(app, client, hours, "Secret replaced from the app's sign-in screen");
     setBusy(false);
-    if (r.state === "ok" && r.data.secret) onDone(r.data.secret);
-    else setProblem(r.state === "ok" ? "Saros answered without a new secret. Reload the page before you try again." : sayFailed(r, "Replacing the secret"));
+    if (r.state === "ok") onDone(r.data);
+    else setProblem(sayFailed(r, "Replacing the secret"));
+  };
+  const pick = (k: string) => setHours(Number(k));
+  return (
+    <Dialog danger onClose={() => !busy && onClose()} labelledBy="replace-secret" width={480} scroll>
+      <DialogHead id="replace-secret" title="Replace the secret?" sub="You get a new one, shown once. People already signed in stay signed in." />
+      <div style={{ padding: "14px 22px 0", display: "grid", gap: 10 }}>
+        <Kicker id="old-stops">The old secret stops</Kicker>
+        <div role="radiogroup" aria-labelledby="old-stops" onKeyDown={(e) => onChoiceKeys(e, OVERLAPS.map((o) => ({ key: String(o.hours), available: true })), String(hours), pick)} style={{ display: "grid", gap: 8 }}>
+          {OVERLAPS.map((o) => (
+            <RadioCard key={o.hours} on={hours === o.hours} label={o.name} gloss={o.gloss} onPick={() => setHours(o.hours)} />
+          ))}
+        </div>
+        {problem && <Failed>{problem}</Failed>}
+      </div>
+      <DialogFoot>
+        <Button disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="danger" disabled={busy} onClick={() => void go()}>
+          {busy ? "Replacing" : "Replace secret"}
+        </Button>
+      </DialogFoot>
+    </Dialog>
+  );
+}
+
+/** End the overlap early, for an old secret someone else has seen. */
+export function StopOldSecret({ app, client, onClose, onDone }: { app: string; client: SsoClient; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const go = async () => {
+    setBusy(true);
+    const r = await stopOldSecret(app, client, "Old secret stopped from the app's sign-in screen");
+    setBusy(false);
+    if (r.state === "ok") onDone();
+    else setProblem(sayFailed(r, "Stopping the old secret"));
   };
   return (
-    <Dialog danger onClose={() => !busy && onClose()} labelledBy="replace-secret" width={460}>
-      <DialogHead id="replace-secret" title="Replace the secret?" sub="The old secret stops at once. Nobody new can sign in to the app until its team puts in the new one. People already signed in stay signed in." />
+    <Dialog danger onClose={() => !busy && onClose()} labelledBy="stop-old" width={460}>
+      <DialogHead id="stop-old" title="Stop the old secret now?" sub="If the app does not have the new one yet, nobody can sign in to it until it does." />
       {problem && (
         <div style={{ padding: "12px 22px 0" }}>
           <Failed>{problem}</Failed>
@@ -61,7 +107,7 @@ export function ReplaceSecret({ app, client, onClose, onDone }: { app: string; c
           Cancel
         </Button>
         <Button variant="danger" disabled={busy} onClick={() => void go()}>
-          {busy ? "Replacing" : "Replace secret"}
+          {busy ? "Stopping" : "Stop it now"}
         </Button>
       </DialogFoot>
     </Dialog>
@@ -79,25 +125,47 @@ export function AppSignInSecret({ app, clientId }: { app: string; clientId?: str
 
 function SecretCard({ app, client, again }: { app: string; client: SsoClient; again: () => void }) {
   const gate = useGate("iam");
-  const [asking, setAsking] = useState(false);
-  const [secret, setSecret] = useState("");
+  const [open, setOpen] = useState<"replace" | "stop" | null>(null);
+  const [made, setMade] = useState<{ secret: string; oldStopsAt: string | null } | null>(null);
+  const [stops, setStops] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    readSetupCheck(app, client.client_id).then((r) => live && r.state === "ok" && setStops(r.data.old_secret_stops_at), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [app, client.client_id, client.version]);
   return (
     <Card as="section">
       <CardHead
         title="Sign-in secret"
         right={
           client.secret_set && (
-            <Button h={32} disabled={gate.off} title={gate.why || undefined} onClick={() => setAsking(true)}>
+            <Button h={32} disabled={gate.off} title={gate.why || undefined} onClick={() => setOpen("replace")}>
               Replace secret
             </Button>
           )
         }
       />
-      <div style={PAD}>
+      <div style={{ ...PAD, display: "grid", gap: 10 }}>
         <p style={BODY}>{client.secret_set ? "The app has a secret. Saros cannot show it again: if it is lost or was seen by someone, replace it." : "This app keeps no secret."}</p>
+        {stops && <OldSecret stops={stops} off={gate.off} onStop={() => setOpen("stop")} />}
       </div>
-      {asking && <ReplaceSecret app={app} client={client} onClose={() => setAsking(false)} onDone={(s) => (setAsking(false), setSecret(s))} />}
-      {secret && <SecretOnce clientId={client.client_id} secret={secret} waiting={false} onClose={() => (setSecret(""), again())} />}
+      {open === "replace" && <ReplaceSecret app={app} client={client} onClose={() => setOpen(null)} onDone={(m) => (setOpen(null), setMade(m))} />}
+      {open === "stop" && <StopOldSecret app={app} client={client} onClose={() => setOpen(null)} onDone={() => (setOpen(null), setStops(null), again())} />}
+      {made && <SecretOnce clientId={client.client_id} secret={made.secret} oldStopsAt={made.oldStopsAt} waiting={false} onClose={() => (setMade(null), again())} />}
     </Card>
+  );
+}
+
+/** The old secret still works: until when, and the way to stop it now. */
+export function OldSecret({ stops, off, onStop }: { stops: string; off: boolean; onStop: () => void }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }} data-old-secret>
+      <p style={{ ...BODY, flex: "1 1 220px" }}>The secret before this one still works. It stops on {absoluteTime(stops)}.</p>
+      <Button h={30} variant="danger-outline" disabled={off} onClick={onStop}>
+        Stop it now
+      </Button>
+    </div>
   );
 }

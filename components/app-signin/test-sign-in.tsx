@@ -7,11 +7,13 @@ import { readSetupCheck, sayFailed, type SetupReport } from "@/lib/api/app-signi
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { Bone, Button, ButtonLink, Callout, Chip, Dot } from "../kit/primitives";
 import { BODY, Failed, NOTE, WithConnection } from "./parts";
-import { SENTENCE_CASE, TEST_STEPS, deploymentFaults, fixedBy, stepOf, verdict } from "./words";
+import { SENTENCE_CASE, TEST_STEPS, deploymentFaults, fixedBy, quietText, stepOf, verdict } from "./words";
 
 /** How long a test waits for the person to sign in to the app, and how often it looks. */
 export const TEST_FOR_MS = 5 * 60_000;
 export const LOOK_EVERY_MS = 2_000;
+/** An app that cannot reach Saros fails before it sends anyone here, so Saros sees nothing: say so after this long. */
+export const QUIET_MS = 30_000;
 
 /**
  * "Test sign-in": the person signs in to the real app in another tab, and each step appears here as Saros sees it happen. Nothing is
@@ -27,6 +29,7 @@ function Round({ app, client, onClose, onAgain }: { app: string; client: SsoClie
   const [now, setNow] = useState<SetupReport | null>(null);
   const [problem, setProblem] = useState("");
   const [late, setLate] = useState(false);
+  const [quiet, setQuiet] = useState(false);
   const since = useRef("");
 
   const look = useCallback(async () => {
@@ -51,7 +54,9 @@ function Round({ app, client, onClose, onAgain }: { app: string; client: SsoClie
   const result = verdict(now);
   const blocked = first ? deploymentFaults(first.items) : [];
   const pending = client.state === "pending";
-  const over = late || result === "failed" || (result === "passed" && !!stepOf(now, "userinfo")) || blocked.length > 0 || pending;
+  // Silence from the app's server may still end in a call: keep looking.
+  const silent = stepOf(now, "token")?.fault === "app_silent";
+  const over = late || (result === "failed" && !silent) || (result === "passed" && !!stepOf(now, "userinfo")) || blocked.length > 0 || pending;
   useEffect(() => {
     if (over) return;
     let live = true;
@@ -68,7 +73,11 @@ function Round({ app, client, onClose, onAgain }: { app: string; client: SsoClie
   }, [look, over]);
   useEffect(() => {
     const t = window.setTimeout(() => setLate(true), TEST_FOR_MS);
-    return () => window.clearTimeout(t);
+    const q = window.setTimeout(() => setQuiet(true), QUIET_MS);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(q);
+    };
   }, []);
 
   const stop = blocked[0];
@@ -113,6 +122,7 @@ function Round({ app, client, onClose, onAgain }: { app: string; client: SsoClie
                 );
               })}
             </ol>
+            {quiet && first && !now?.attempt && <Callout>{quietText(first.items)}</Callout>}
             <p role="status" style={{ ...BODY, fontWeight: 500, color: result === "failed" ? "var(--ar-err)" : result === "passed" ? "var(--ar-ok)" : "var(--ar-text2)" }}>
               {result === "passed" ? "The sign-in works." : result === "failed" ? "The sign-in failed at the step marked above." : late ? "No finished sign-in was seen in 5 minutes. Start the test again when you are ready." : "Waiting for your sign-in."}
             </p>
