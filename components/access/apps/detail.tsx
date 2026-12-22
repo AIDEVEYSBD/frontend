@@ -9,6 +9,7 @@ import { Drawer, DrawerHead, DrawerPanel, DrawerTabs } from "../../kit/Drawer";
 import { KebabMenu, type MenuEntry } from "../../kit/Menu";
 import { MONO, Button, Callout, Chip, CloseButton } from "../../kit/primitives";
 import { AppSignIn } from "../../app-signin";
+import { OwnConsoleAndRunner } from "../../apps/own-console-form";
 import { Connect } from "../../connect/connect";
 import { TeamEditor } from "../../connect/team";
 import { HINT } from "../manage/parts";
@@ -40,10 +41,18 @@ const WRAPPED = "min-w-0 [&_a]:!shrink [&_a]:!h-auto [&_a]:!min-h-8 [&_a]:!white
 /** The tabs of an app, in order: a tab another part of Saros owns is one line here. */
 export const TABS: AppTab[] = [
   { id: "access", label: "Who has access", draw: (c) => <AccessTab app={c.app} apps={c.apps} onChanged={c.onChanged} /> },
+  { id: "console", label: "Console", notForSaros: true, draw: (c) => <ConsoleTab c={c} /> },
   { id: "team", label: "Team", notForSaros: true, draw: (c) => <TeamEditor reference={c.reference} name={c.app.label} /> },
   { id: "connect", label: "Connect", notForSaros: true, draw: (c) => <div className={WRAPPED}><Connect reference={c.reference} /></div> },
   { id: "sign-in", label: "Sign-in", notForSaros: true, draw: (c) => <AppSignIn app={c.app.name} /> },
 ];
+
+/** The team's own console and the agent behind it, which only something registered has. */
+function ConsoleTab({ c }: { c: TabContext }) {
+  if (c.app.belongsTo === "hidden") return <Callout>This app belongs to an agent or app you cannot open.</Callout>;
+  if (!c.app.belongsTo) return <Callout>This app is not a registered agent or application, so it has no console address or agent to set here.</Callout>;
+  return <OwnConsoleAndRunner id={c.app.belongsTo.id} />;
+}
 
 type Act = "rename" | "link" | "retire" | "delete" | "back";
 

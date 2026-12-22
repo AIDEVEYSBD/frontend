@@ -22,6 +22,7 @@ import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { OwnConsole } from "./own-console";
+import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
@@ -57,6 +58,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: 
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <Overview row={row} onChanged={soft} />}
+        {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
         {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}

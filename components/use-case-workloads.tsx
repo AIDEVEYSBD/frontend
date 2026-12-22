@@ -7,6 +7,7 @@ import { KeyValue, absoluteTime, relativeTime } from "./kit/meta";
 import { DrillLink } from "./drill";
 import { AgentRef } from "./agent-ref";
 import { OwnConsole } from "./apps/own-console";
+import { useConsoleLinks } from "@/lib/use-links";
 import { runHref } from "./observability-shared";
 import { ErrorBlock, LoadingBlock, NONE_YOU_CAN_SEE, UnavailableBlock, EmptyBlock } from "./shell/states";
 import { useResource, type Resource } from "./shell/resource";
@@ -67,6 +68,7 @@ const STAGE_TONE: Record<UseCaseCard["stage"], ChipTone> = { registered: "neutra
 
 export function UseCaseCardView({ c }: { c: UseCaseCard }) {
   const reached = STAGES.indexOf(c.stage);
+  const { links } = useConsoleLinks();
   return (
     <Card as="section" aria-label={c.name} data-workload={c.id} style={{ display: "flex", flexDirection: "column" }}>
       <CardHead
@@ -103,6 +105,7 @@ export function UseCaseCardView({ c }: { c: UseCaseCard }) {
       </div>
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-[18px] py-3">
         {c.console.kind === "none" ? <span className="text-[12.5px] text-dim">No console address registered yet</span> : <OwnConsole url={c.console.kind === "link" ? c.console.href : c.console.raw} />}
+        {c.console.kind !== "none" && links?.from_deployment?.includes(c.id) && <span className="text-[11.5px] text-faint">Set in the deployment</span>}
         <span className="grow" />
         <DrillLink href={c.record} title={c.name} subtitle="Apps and agents" size="xl" modal={() => <RecordDrill id={c.id} />} className="focusable rounded-sm text-[12.5px] font-medium text-dim underline decoration-line underline-offset-2 hover:text-fg">
           Open record
