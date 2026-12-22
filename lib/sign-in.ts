@@ -4,7 +4,8 @@ import { consolePath } from "./safe-link";
  * The addresses of signing in, built in one place for the server's gate (proxy.ts), the sign-in page and the browser's own
  * code (lib/use-session.ts, the shell). Pure, no React and no server imports.
  *
- *   /login?state=<why>&next=<where to go on>     the sign-in page
+ *   /login?state=<why>&next=<where to go on>     the sign-in page (the service adds `code`, the identity provider's error code,
+ *                                                which stays in the address for an administrator and is never drawn)
  *   /api/auth/login?next=<where to go on>        the service's sign-in door, which starts the sign-in
  */
 
@@ -16,11 +17,6 @@ export type SignInState = (typeof SIGN_IN_STATES)[number];
 
 export function signInState(raw: unknown): SignInState | null {
   return SIGN_IN_STATES.find((s) => s === raw) ?? null;
-}
-
-/** An Entra error code, or null: the only thing said by the identity provider that the page repeats. */
-export function signInCode(raw: unknown): string | null {
-  return typeof raw === "string" && /^AADSTS\d{4,8}$/.test(raw) ? raw : null;
 }
 
 /** Where a person goes when no page was asked for. */

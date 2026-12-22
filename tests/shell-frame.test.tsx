@@ -81,7 +81,7 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
     who.now = { session: null, loaded: true, failure: { status: 503, reason: "down" } };
     const failed = drawFor(person(["view"]));
     expect(failed).not.toMatch(FRAME);
-    expect(failed).toContain("Saros could not check your session");
+    expect(failed).toContain("Saros could not open this page");
     who.now = { session: person(["view"]), loaded: true, failure: null, left: true } as never;
     expect(drawFor(person(["view"]))).not.toMatch(FRAME);
   });

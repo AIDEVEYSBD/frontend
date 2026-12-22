@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { SignInScreen } from "@/components/sign-in";
 import { GATE_HEADER } from "@/lib/session-check";
-import { nextPage, signInCode, signInState, type SignInState } from "@/lib/sign-in";
+import { nextPage, signInState, type SignInState } from "@/lib/sign-in";
 import { signInCopy } from "@/lib/sign-in-copy";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +12,10 @@ type Query = Promise<Record<string, string | string[] | undefined>>;
  * Why this page is shown. When proxy.ts draws it in place of a page (the service could not say who is asking), that is the
  * reason, whatever the address says; otherwise the address's own `state`, one of a fixed list.
  */
-async function why(searchParams: Query): Promise<{ state: SignInState | null; next: string; code: string | null }> {
+async function why(searchParams: Query): Promise<{ state: SignInState | null; next: string }> {
   const q = await searchParams;
-  if ((await headers()).get(GATE_HEADER) === "failed") return { state: "check-failed", next: nextPage(q.next), code: null };
-  return { state: signInState(q.state), next: nextPage(q.next), code: signInCode(q.code) };
+  if ((await headers()).get(GATE_HEADER) === "failed") return { state: "check-failed", next: nextPage(q.next) };
+  return { state: signInState(q.state), next: nextPage(q.next) };
 }
 
 export async function generateMetadata({ searchParams }: { searchParams: Query }) {
@@ -28,6 +28,6 @@ export async function generateMetadata({ searchParams }: { searchParams: Query }
  * (/api/auth/login), which starts the sign-in, or behind Identity-Aware Proxy sends the person on.
  */
 export default async function LoginPage({ searchParams }: { searchParams: Query }) {
-  const { state, next, code } = await why(searchParams);
-  return <SignInScreen state={state} next={next} code={code} />;
+  const { state, next } = await why(searchParams);
+  return <SignInScreen state={state} next={next} />;
 }

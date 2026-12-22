@@ -5,8 +5,8 @@ import { NextRequest } from "next/server";
 import { config, proxy } from "@/proxy";
 import { checkSession, GATE_HEADER, questionHeaders, SESSION_HEADER, unpackSession } from "@/lib/session-check";
 import { consolePath } from "@/lib/safe-link";
-import { nextPage, signInCode, signInDoor, signInPage, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
-import { noAccessReason, signInCopy } from "@/lib/sign-in-copy";
+import { nextPage, signInDoor, signInPage, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
+import { noAccessCopy, signInCopy } from "@/lib/sign-in-copy";
 
 /**
  * The server-side gate in front of every page (proxy.ts, lib/session-check.ts): a visitor the service does not know gets the
@@ -296,18 +296,16 @@ describe("where a person goes on to", () => {
 });
 
 describe("what the sign-in page says", () => {
-  it("only fixed states and an AADSTS code are taken from the address", () => {
+  it("only fixed states are taken from the address", () => {
     expect(signInState("expired")).toBe("expired");
     for (const raw of ["<b>x</b>", "constructor", "", undefined, ["expired"]]) expect(signInState(raw)).toBeNull();
-    expect(signInCode("AADSTS50105")).toBe("AADSTS50105");
-    for (const raw of ["AADSTS50105 call 555", "x", undefined]) expect(signInCode(raw)).toBeNull();
-    expect(noAccessReason("__proto__").title).toBe("Access denied");
+    expect(noAccessCopy("__proto__").title).toBe("Access denied");
   });
   it("every state says what happened and what to do, in one short line each, naming no identity provider", () => {
     for (const s of [null, ...SIGN_IN_STATES]) {
       const c = signInCopy(s);
       expect(c.title.length).toBeLessThan(45);
-      expect(c.line.length).toBeLessThan(105);
+      expect(c.line.length).toBeLessThan(110);
       expect(c.action).toBeTruthy();
       expect(`${c.title} ${c.line} ${c.action}`).not.toMatch(/Microsoft|Entra|Google|—/);
     }

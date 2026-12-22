@@ -104,7 +104,7 @@ async function visitor({ slow = false, width = 1440, height = 900, ...more } = {
 }
 const leaks = async (v) => (await Promise.all(v.answers)).flatMap((a) => LABELS.filter((l) => a.body.includes(l)).map((l) => `${l} in ${a.status} ${a.url}`));
 const stateOf = (page) => page.locator("[data-sign-in-state]").getAttribute("data-sign-in-state");
-const button = (page) => page.locator("[data-sign-in-action]");
+const button = (page) => page.locator("[data-sign-in-action] a");
 const here = (page) => { const u = new URL(page.url()); return `${u.pathname}${u.search}${u.hash}`; };
 /** Keep the page as it is right after the click: Playwright cannot look at a page whose next document is still awaited. */
 const hold = (page) => page.evaluate(() => window.addEventListener("click", (e) => e.preventDefault()));
@@ -119,16 +119,27 @@ async function signIn(page, landing) {
   await page.waitForURL((u) => u.origin === ORIGIN && `${u.pathname}${u.search}${u.hash}` === landing, { timeout: 90_000 });
   await page.locator("[data-sidebar]").first().waitFor({ state: "attached", timeout: 90_000 });
 }
+/** Every state in light and dark (the console is pinned to light today; the page must be right in both), at each width. */
+const SIZES = [["light", 1440, 900], ["light", 1280, 800], ["light", 390, 844], ["light", 375, 812], ["dark", 1440, 900], ["dark", 1280, 800], ["dark", 375, 812]];
 async function shots(name, prepare, options = {}) {
-  for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]]) {
+  for (const [theme, width, height] of SIZES) {
     const v = await visitor({ width, height, ...options, ...(width < 500 ? { hasTouch: true, deviceScaleFactor: 2 } : {}) });
     await prepare(v);
+    await v.page.evaluate((t) => void (document.documentElement.dataset.theme = t), theme);
     await v.page.evaluate(() => document.fonts.ready);
-    await v.page.waitForTimeout(250);
-    if (width !== 1280) await v.page.screenshot({ path: `${OUT}/${name}-${width}.png` });
-    const fit = await v.page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight - innerHeight, action: document.querySelector("[data-sign-in-action]")?.getBoundingClientRect().bottom ?? 0, h: innerHeight }));
-    check(`${name} at ${width}: nothing overflows sideways and the action is on the first screen`, fit.wide <= 0 && fit.action <= fit.h, fit);
-    check(`${name} at ${width}: no script error`, v.errors.length === 0, v.errors);
+    await v.page.waitForTimeout(350);
+    const file = `${name}-${theme === "dark" ? "dark-" : ""}${width}`;
+    await v.page.screenshot({ path: `${OUT}/${file}.png` });
+    const fit = await v.page.evaluate(() => {
+      const boxes = [...document.querySelectorAll("[data-front-door] :is(h1, p, a, button)")].filter((e) => e.textContent.trim()).map((e) => ({ e, r: e.getBoundingClientRect() }));
+      const overlap = boxes.some((a, i) => boxes.slice(i + 1).some((b) => !a.e.contains(b.e) && !b.e.contains(a.e) && a.r.bottom > b.r.top + 0.5 && b.r.bottom > a.r.top + 0.5 && a.r.right > b.r.left && b.r.right > a.r.left));
+      const clipped = boxes.some(({ e }) => e.scrollWidth > e.clientWidth + 1);
+      return { wide: document.documentElement.scrollWidth - innerWidth, overlap, clipped, action: Math.round(document.querySelector("[data-sign-in-action]")?.getBoundingClientRect().bottom ?? 0), h: innerHeight, primaries: document.querySelectorAll('.ar-btn[data-v="primary"]').length };
+    });
+    check(`${file}: no sideways scroll, nothing overlaps or is cut, one primary button, on the first screen`, fit.wide <= 0 && !fit.overlap && !fit.clipped && fit.primaries === 1 && fit.action <= fit.h, fit);
+    const [aa, worst] = await contrast(v.page);
+    check(`${file}: every word is AA`, aa, worst);
+    check(`${file}: no script error`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
 }
@@ -317,14 +328,14 @@ async function entraLane() {
   v = await visitor();
   await v.page.goto(`${ORIGIN}/login?next=%2Fruns`);
   await v.page.keyboard.press("Tab");
-  const focus = await v.page.evaluate(() => { const a = document.activeElement; const s = getComputedStyle(a); return { is: a.hasAttribute("data-sign-in-action"), ring: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}` }; });
+  const focus = await v.page.evaluate(() => { const a = document.activeElement; const s = getComputedStyle(a); return { is: a.matches("[data-sign-in-action] a"), ring: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}` }; });
   check("keyboard: the first Tab is the action, with a visible ring", focus.is && focus.ring.startsWith("solid 2px"), focus.ring);
   await v.page.screenshot({ path: `${OUT}/sign-in-focus-1440.png` });
   check("contrast: every word is AA", ...(await contrast(v.page)));
   await hold(v.page);
   await v.page.keyboard.press("Enter");
-  await v.page.locator("[data-sign-in-action][aria-disabled]").waitFor();
-  check("signing in: said in a status region", /Taking you/.test(await v.page.locator("main [role=status]").innerText()) && (await button(v.page).innerText()).trim() === "Signing in");
+  await v.page.locator("[data-sign-in-action='pending']").waitFor();
+  check("signing in: said in a status region", /Taking you/.test(await v.page.locator("main [role=status]").textContent()) && (await button(v.page).innerText()).trim() === "Signing in");
   check("contrast while signing in is AA", ...(await contrast(v.page)));
   await v.page.goto(`${ORIGIN}/login?next=%2Fruns`);
   await v.page.keyboard.press("Tab");
@@ -365,7 +376,7 @@ async function entraLane() {
   // 12. The remaining pictures.
   const open = (path) => async ({ page }) => void (await page.goto(`${ORIGIN}${path}`));
   await shots("sign-in", open("/login"));
-  await shots("signing-in", async ({ page }) => { await page.goto(`${ORIGIN}/login`); await hold(page); await button(page).click(); await page.locator("[data-sign-in-action][aria-disabled]").waitFor(); });
+  await shots("signing-in", async ({ page }) => { await page.goto(`${ORIGIN}/login`); await hold(page); await button(page).click(); await page.locator("[data-sign-in-action='pending']").waitFor(); });
   await shots("session-expired", open("/login?state=expired&next=%2Fruns"));
   await shots("signed-out", open("/login?state=signed-out"));
   await shots("sign-in-stale", open("/login?state=stale"));

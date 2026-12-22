@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { goToSignIn, useSession } from "@/lib/use-session";
 import type { PageSession } from "@/lib/session-check";
-import { SignInScreen } from "../sign-in";
+import { Opening, SignInScreen } from "../sign-in";
 import { isOpenPage } from "@/lib/route-policy";
 import { guardedFetch } from "@/lib/api/client";
 import { getJson, startNavigation } from "@/lib/api/shell";
@@ -567,16 +567,6 @@ function SignedIn({ pathname, seed, children }: { pathname: string; seed: PageSe
 function SessionUnread({ pathname }: { pathname: string }) {
   const search = useSearchParams()?.toString() ?? "";
   return <SignInScreen state="check-failed" next={`${pathname}${search ? `?${search}` : ""}`} />;
-}
-
-/** While the session is read with nobody confirmed yet: the brand alone, shown only if it takes a moment. */
-function Opening() {
-  return (
-    <div role="status" className="grid min-h-dvh place-items-center bg-canvas" data-opening="">
-      <span className="af-fade-late"><BrandLockup /></span>
-      <span className="sr-only">Opening Saros</span>
-    </div>
-  );
 }
 
 function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
