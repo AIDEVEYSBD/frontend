@@ -284,7 +284,7 @@ function StopSecret({ page, client, which, onClose, onDone }: { page: ConnectPag
             })
           }
         >
-          {act.busy ? "Stopping…" : all ? "Stop them now" : "Stop it now"}
+          {act.busy ? "Stopping…" : all ? "Stop all old secrets now" : "Stop the old secret now"}
         </Button>
       </DialogFoot>
     </Dialog>
