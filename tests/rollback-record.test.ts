@@ -27,6 +27,8 @@ describe("rolling a workload back from its record", () => {
     const out = renderToStaticMarkup(createElement(RollbackFacts, { change: change({}) }));
     expect(out).toContain("finding.record, crm.write → finding.record");
     expect(out).toContain("more tools");
+    const limits = change({ diff: { target: { kind: "attached", id: "sast" }, same: false, summary: [], changes: [{ field: "limits", label: "limits", from: {}, to: { cost_per_day_usd: 100 }, added: null, removed: null, changed: null }] } });
+    expect(renderToStaticMarkup(createElement(RollbackFacts, { change: limits }))).toContain("cost per day usd: 100 → none");
   });
 
   it("is on the record, beside its versions, for a person who may approve", () => {

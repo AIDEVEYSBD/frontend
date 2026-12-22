@@ -25,6 +25,7 @@ export function valueWords(v: unknown): string {
     // A block: why, and who put it.
     const o = v as Record<string, unknown>;
     if (typeof o.reason === "string" && ("by_email" in o || "by_sub" in o)) return [o.reason || "blocked", text(o.by_email) && `by ${text(o.by_email)}`].filter(Boolean).join(", ");
+    if (!Object.keys(o).length) return "none";
     return Object.entries(o).map(([k, x]) => `${k.replace(/_/g, " ")}: ${valueWords(x)}`).join("; ");
   }
   return String(v);
