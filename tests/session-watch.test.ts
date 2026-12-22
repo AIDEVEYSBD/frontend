@@ -42,7 +42,7 @@ const pass = async (ms: number) => {
 beforeEach(() => {
   answer = { status: 200, body: ME };
   asked = 0;
-  vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearInterval", "clearTimeout", "Date"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearInterval", "clearTimeout", "Date", "performance"] });
   vi.stubGlobal("CustomEvent", class { detail: unknown; constructor(_n: string, o: { detail: unknown }) { this.detail = o.detail; } });
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
     if (String(u).endsWith("/logout")) return answer === "down" ? new Response("{}", { status: 503 }) : new Response('{"redirect":"https://idp.test/logout"}');
@@ -119,6 +119,33 @@ describe("a page left open", () => {
     answer = { status: 503, body: {} };
     expect(await tab.session.loadSession()).toBeNull();
     expect(tab.went).toEqual([]);
+    stop();
+  });
+});
+
+describe("a laptop, not an outage", () => {
+  it("waking after hours with the network not back yet keeps the page, and it is confirmed on the next turn", async () => {
+    const tab = await open();
+    const stop = tab.session.watchSession();
+    answer = "down"; // the last question before the lid closed already failed
+    await pass(tab.session.WATCH_MS);
+    vi.setSystemTime(Date.now() + 8 * 3600_000);
+    for (const f of tab.on.focus!) f({});
+    await pass(tab.session.WATCH_MS);
+    expect(await tab.session.loadSession()).toMatchObject({ sub: "user:1" });
+    answer = { status: 200, body: ME };
+    await pass(tab.session.WATCH_MS);
+    expect(tab.went).toEqual([]);
+    stop();
+  });
+
+  it("the clock set back does not stop the watch", async () => {
+    const tab = await open();
+    const stop = tab.session.watchSession();
+    vi.setSystemTime(Date.now() - 3600_000);
+    answer = { status: 401, body: GONE };
+    await pass(tab.session.WATCH_MS);
+    expect(tab.went).toHaveLength(1);
     stop();
   });
 });
