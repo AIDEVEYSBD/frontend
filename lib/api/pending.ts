@@ -261,7 +261,7 @@ export interface KnowledgeSourceClass {
 
 export type Workload = "sast" | "pentest" | "firewall" | "threat_hunt";
 export const WORKLOADS: { id: Workload; name: string; line: string }[] = [
-  { id: "sast", name: "Static code analysis", line: "Find and validate vulnerabilities in a code snapshot" },
+  { id: "sast", name: "SAST/DAST", line: "Find and validate vulnerabilities in a code snapshot" },
   { id: "pentest", name: "Penetration testing", line: "Test agreed targets; the pentest enforces its own rules of engagement" },
   { id: "firewall", name: "Firewall rule review", line: "Review rules, objects and NAT for risk and propose changes" },
   { id: "threat_hunt", name: "Threat hunting", line: "Investigate telemetry against threat intelligence" },

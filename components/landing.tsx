@@ -95,7 +95,7 @@ export function Hero() {
  */
 interface Workload { name: string; icon: NavIconName; summary: string; input: string; review: string; output: string }
 const WORKLOADS: Workload[] = [
-  { name: "Static code analysis", icon: "file-code", summary: "Identify vulnerabilities in source code and assess potential attack paths.", input: "Source code submitted for analysis.", review: "Validate findings and resolve false positives.", output: "Prioritised findings with remediation guidance." },
+  { name: "SAST/DAST", icon: "file-code", summary: "Identify vulnerabilities in source code and assess potential attack paths.", input: "Source code submitted for analysis.", review: "Validate findings and resolve false positives.", output: "Prioritised findings with remediation guidance." },
   { name: "Penetration testing", icon: "crosshair", summary: "Assess the security exposure of agreed targets.", input: "Agreed targets. The pentest enforces its own rules of engagement.", review: "Answer the gates the pentest raises during a run.", output: "Risk-ranked findings with test evidence and retest guidance." },
   { name: "Firewall rule review", icon: "brick-wall", summary: "Understand effective policy and identify rules that introduce risk.", input: "Rule sets, network objects, NAT and topology exports.", review: "Route proposed changes to owners and security approvers.", output: "Targeted rule changes with rollback guidance." },
   { name: "Threat hunting", icon: "radar", summary: "Investigate suspicious activity using telemetry and threat intelligence.", input: "Offline datasets or approved live sources.", review: "Validate assessments before reporting.", output: "Evidence-linked assessments and investigation reports." },

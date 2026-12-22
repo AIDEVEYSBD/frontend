@@ -372,7 +372,7 @@ them so nothing is missed.
 - Scans started from the SAST screens. Each one opens a Saros run, records a step at each stage,
   checks every minute whether someone stopped it, and files each finding with `finding.record`.
 - Every model call goes to the Saros gateway; nothing calls Vertex AI directly. Runtime proof (DAST)
-  is off. Private repositories are not supported in this mode yet (see Limits).
+  tests a copy built from source, once its Google Cloud parts exist (see Limits). Private repositories are not supported in this mode yet (see Limits).
 
 ### Versions
 
@@ -446,7 +446,7 @@ replicaCount: 1
 podDisruptionBudget: {enabled: false}
 keda: {enabled: false}
 workers: {mode: deployment}
-dastWorker: {enabled: false}
+dastWorker: {enabled: true}       # needs the Google Cloud parts under Limits; false until they exist
 scanWorker:    {replicaCount: 1, env: {SAROS_DB_URL: "postgresql+psycopg://sast_app@DB_HOST:5432/sast?sslmode=require"}}
 relayNotifier: {replicaCount: 1, env: {SAROS_DB_URL: "postgresql+psycopg://sast_app@DB_HOST:5432/sast?sslmode=require"}}
 reaper:        {env: {SAROS_DB_URL: "postgresql+psycopg://sast_app@DB_HOST:5432/sast?sslmode=require"}}
@@ -550,7 +550,15 @@ Later versions: `helm upgrade ... --set image.tag=NEW --set web.image.tag=NEW` (
 - **Private repositories**: not yet; storing a repository token needs Google Secret Manager, i.e. a
   Google service account, which this setup does not use. The alternative (tokens encrypted in the
   SAST database) is not built.
-- **Runtime proof (DAST)**: off, until the Saros team has tuned Model Armor on real SAST content.
+- **Runtime proof (DAST) tests a copy, not a deployed app.** It clones the repository, builds the app with Cloud Build,
+  starts it on a short-lived VM and attacks that VM. It takes no target URL, so it cannot test an app that is already
+  running, inside ABB or on the internet; no network rule changes this. An app that cannot be built from its source, or
+  that needs an internal API, SSO or database to start, cannot be proven this way.
+- **DAST runs in namespace `sast`, beside SAST.** Never put it in `saros-workloads`: that namespace has no path to the
+  target VMs or the database, and its account may not start VMs or builds.
+- **DAST needs its own Google Cloud parts:** a subnet and firewall rules for the target VMs, Cloud Build, storage
+  buckets, and two service accounts. Section C of `docs/deploy-with-saros.md` in the SAST repository has the steps. It
+  has run on the EY sandbox; it has not been proven on ABB's network.
 - **Claude models**: need Saros's Model Garden connector and Claude enabled in the project's Model
   Garden by someone allowed to accept Anthropic's terms.
 
