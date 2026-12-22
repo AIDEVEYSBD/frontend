@@ -41,6 +41,10 @@ vi.mock("@/components/shell/resource", async (orig) => {
   };
 });
 
+/** What the service answers about the person's teams (GET /api/connect/mine), as TeamHome draws it: on one, or on none. */
+const team = vi.hoisted(() => ({ on: false }));
+vi.mock("@/components/connect/home", () => ({ TeamHome: ({ fallback }: { fallback: unknown }) => (team.on ? "THE TEAM'S CONNECT PAGE" : fallback) }));
+
 const { AppShell, BADGE_POLL_MS, BadgeNote, noteKeys, readCount, useAccent } = await import("@/components/shell/app-shell");
 const { errorFor } = await import("@/lib/api/shell");
 
@@ -58,6 +62,7 @@ function draw(path: string, search = "") {
 beforeEach(() => {
   reads.calls = [];
   reads.answer = null;
+  team.on = false;
 });
 
 describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
@@ -123,6 +128,16 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
     expect(html).toContain("May: See cases");
     expect(html).toContain("Admin One, Admin Two");
     expect(html).not.toContain("platform admin and the auditor");
+  });
+
+  it("a person with no role who is on an app's team sees that app's page and nothing of the console; one whose access was ended does not", () => {
+    team.on = true;
+    who.now = { session: person([]), loaded: true, failure: null };
+    for (const path of ["/connect/alpha-agent", "/runs", "/overview"]) expect(draw(path), path).toBe("THE TEAM&#x27;S CONNECT PAGE");
+    who.now = { session: person([], { disabled: true }), loaded: true, failure: null };
+    expect(draw("/connect/alpha-agent")).not.toContain("CONNECT PAGE");
+    who.now = { session: person(["view"]), loaded: true, failure: null };
+    expect(draw("/overview")).toContain("PAGE BODY");
   });
 
   it("a person with a role sees the page", () => {

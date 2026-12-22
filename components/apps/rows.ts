@@ -123,11 +123,12 @@ export function halfLine(r: AppRow): string {
   return "";
 }
 
-export type Tab = "overview" | "policy" | "access" | "keys" | "approvals";
+export type Tab = "overview" | "policy" | "connect" | "access" | "keys" | "approvals";
 
 export const TAB_WORDS: Record<Tab, string> = {
   overview: "Overview",
   policy: "Policy and prompts",
+  connect: "Connect",
   access: "Sign-in and access",
   keys: "Keys",
   approvals: "Approvals and acceptance",
@@ -135,10 +136,11 @@ export const TAB_WORDS: Record<Tab, string> = {
 
 /** The tabs that apply to a row: only what it has, or could have, a record of. */
 export function tabsFor(r: Pick<AppRow, "kind" | "register" | "application" | "attached" | "app">): Tab[] {
-  if (r.kind === "signin") return ["overview", "access"];
+  if (r.kind === "signin") return ["overview", "connect", "access"];
   const tabs: Tab[] = ["overview"];
   if ((r.kind === "chatbot" || r.kind === "rag") && r.application) tabs.push("policy");
   if (r.kind === "agent" && r.attached) tabs.push("policy");
+  if (r.register && r.kind !== "declared") tabs.push("connect");
   tabs.push("access");
   if (r.register && r.kind !== "declared") tabs.push("keys");
   if (r.register) tabs.push("approvals");

@@ -10,7 +10,7 @@ import { useAppRows } from "./use-rows";
 import { withQuery } from "./page";
 import { landingOf } from "@/lib/agent-link";
 
-const TABS: Tab[] = ["overview", "policy", "access", "keys", "approvals"];
+const TABS: Tab[] = ["overview", "policy", "connect", "access", "keys", "approvals"];
 
 /** `/workloads/[id]`: one onboarded thing's record as a page, the same tabs its modal on Apps and agents has. */
 export function AppRecordPage({ id }: { id: string }) {

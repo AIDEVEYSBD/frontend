@@ -10,6 +10,7 @@ import { useSession } from "@/lib/use-session";
 import { SAROS_APP, appName, groupsOffered, mayText, sentLine, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
+import { MachineLimit } from "../apps/machine-limit";
 import { Choose, EffectBlock, HINT, Labelled, TaskDialog, Text, Ticket, mayGo, useEffectOf, type Option } from "./parts";
 import { GIVE_STEPS, giveBody, giveChange, machineKind, newDraft, openApps, stepProblems, type Draft, type HolderKind } from "./logic";
 
@@ -135,6 +136,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
               <Choose label="Role" noun="roles" options={(app.roles ?? []).filter((r) => !r.retired).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` }))} picked={d.role ? [d.role] : []} onPick={([k]) => set({ role: k })} empty="This app has no roles yet." />
             </Labelled>
           )}
+          {d.kind === "machine" && <MachineLimit app={app} role={role} />}
         </>
       )}
       {at === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} />}
@@ -151,6 +153,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
             { label: "Who", value: d.label }, { label: "Role", value: `${role?.label || words(d.role)} in ${appName(d.app, apps)}` }, { label: "Where", value: whereText(d.where, scopes) },
             { label: "Ends", value: d.ends || "When someone removes it" }, ...(d.review ? [{ label: "Review by", value: d.review }] : []), { label: "Ticket", value: d.ticket.trim() },
           ]} />
+          {d.kind === "machine" && <MachineLimit app={app} role={role} />}
           <EffectBlock of={effect} />
           <p style={HINT}>{approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet."}</p>
         </>

@@ -365,6 +365,8 @@ export interface Action {
   retired?: boolean;
   /** Only a key or a service may hold it, never a person. */
   machineOnly?: boolean;
+  /** Only a person may hold it: a machine given a role with it gets the rest of the role. */
+  peopleOnly?: boolean;
 }
 
 export interface Role {
@@ -420,6 +422,8 @@ export interface Principal {
   kind: string;
   id: string;
   label: string;
+  /** A person who can do nothing now, whatever they hold: `disabled` or `held out`. Absent for everyone else. */
+  out?: string;
 }
 
 export interface Grant {
@@ -596,7 +600,7 @@ export function readMachine(x: unknown): Machine {
 
 function readAction(x: unknown): Action {
   const o = obj(x);
-  return { name: need(o, "action", "name"), means: str(o.means), retired: Boolean(o.retired_at), machineOnly: o.machine_only === true };
+  return { name: need(o, "action", "name"), means: str(o.means), retired: Boolean(o.retired_at), machineOnly: o.machine_only === true, peopleOnly: o.people_only === true };
 }
 
 function readRole(x: unknown): Role {
@@ -633,7 +637,7 @@ export function readAppDetail(x: unknown): AppDetail {
 function readPrincipal(x: unknown): Principal {
   const o = obj(x);
   const id = need(o, "principal", "id");
-  return { kind: str(o.kind) ?? "user", id, label: str(o.label) ?? id };
+  return { kind: str(o.kind) ?? "user", id, label: str(o.label) ?? id, ...(str(o.out) ? { out: str(o.out) as string } : {}) };
 }
 
 /** Who did it: the service writes `{sub, name}`; a bare string is kept as is. */

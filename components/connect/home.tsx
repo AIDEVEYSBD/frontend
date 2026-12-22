@@ -1,0 +1,119 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { readMine, said, type MyApp } from "@/lib/api/connect";
+import { Button, Card, CardHead, ChoiceRow, Chevron, onChoiceKeys } from "../kit/primitives";
+import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
+import { Page, TopBar, UserChipFace } from "../kit/TopBar";
+import { Connect, Loading } from "./connect";
+import { Failed, SMALL } from "./parts";
+import { refOf } from "./words";
+
+export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
+
+/**
+ * What a person who holds no role sees when they are on an app's team: that app's Connect page and nothing of the console. The
+ * shell shows it in place of its own frame (`fallback` is what it shows today: the no-access screen, for someone on no team).
+ * Who may open what is the service's decision on every request; this only chooses the screen.
+ */
+export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string; signOut: () => void; canSignOut: boolean; fallback: ReactNode }) {
+  const pathname = usePathname() || "/";
+  const [mine, setMine] = useState<{ apps: MyApp[] | null; error: string }>({ apps: null, error: "" });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    readMine().then(
+      (apps) => live && setMine({ apps, error: "" }),
+      (e: unknown) => live && setMine({ apps: null, error: said(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [tick]);
+  if (mine.apps && !mine.apps.length) return <>{fallback}</>;
+  const asked = pathname.startsWith("/connect/") ? refOf(pathname.slice("/connect/".length)) : "";
+  const apps = mine.apps ?? [];
+  const at = asked || (apps.length === 1 ? apps[0].ref : "");
+  const app = apps.find((a) => a.ref === at);
+  return (
+    <main style={{ height: "100dvh", overflowY: "auto", background: "var(--ar-page)" }}>
+      <div style={{ maxWidth: 920, margin: "0 auto", padding: "0 20px 40px", display: "flex", flexDirection: "column" }}>
+        <Page
+          label="Connect"
+          gap={16}
+          bar={
+            <TopBar
+              homeHref="/connect"
+              user={<UserChipFace name={name} />}
+              action={
+                canSignOut ? (
+                  <Button h={32} onClick={signOut}>
+                    Sign out
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        >
+          {!mine.apps && !mine.error && <Loading />}
+          {mine.error && (
+            <Card style={{ padding: "14px 18px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
+              <Failed>Your apps could not be read. {mine.error}</Failed>
+              <Button h={32} onClick={() => setTick((t) => t + 1)}>
+                Try again
+              </Button>
+            </Card>
+          )}
+          {mine.apps && (
+            <>
+              <Title title={app ? `Connect ${app.name}` : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : "Pick the app you want to connect."} />
+              {apps.length > 1 && <Pick apps={apps} at={at} />}
+              {at && <Connect key={at} reference={at} />}
+            </>
+          )}
+        </Page>
+      </div>
+    </main>
+  );
+}
+
+export function Title({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div>
+      <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.25, overflowWrap: "anywhere" }}>{title}</h1>
+      {sub && <p style={{ ...SMALL, marginTop: 4 }}>{sub}</p>}
+    </div>
+  );
+}
+
+/** The apps a person is on the team of: up to five in place, the rest behind More. */
+function Pick({ apps, at }: { apps: MyApp[]; at: string }) {
+  const router = useRouter();
+  const [more, setMore] = useState(false);
+  const go = (reference: string) => {
+    setMore(false);
+    router.push(connectHref(reference));
+  };
+  const first = [...apps.filter((a) => a.ref === at), ...apps.filter((a) => a.ref !== at)].slice(0, 5);
+  const found = (q: string) => apps.filter((a) => matches(q, a.name, a.kind));
+  const rows = (list: MyApp[]) => (
+    <div role="radiogroup" aria-label="Your apps" onKeyDown={(e) => onChoiceKeys(e, list.map((a) => ({ key: a.ref, available: true })), at || null, go)}>
+      {list.map((a, i) => (
+        <ChoiceRow key={a.ref} dataKey={a.ref} on={a.ref === at} tabbable={a.ref === at || (!list.some((x) => x.ref === at) && i === 0)} onPick={() => go(a.ref)} title={<span style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{a.name}</span>} sub={a.kind} value={<Chevron />} />
+      ))}
+    </div>
+  );
+  return (
+    <Card as="section">
+      <CardHead title="Your apps" />
+      {rows(first)}
+      {apps.length > 5 && <MoreButton onClick={() => setMore(true)}>More apps ({apps.length - 5})</MoreButton>}
+      {more && (
+        <SearchDialog title="Your apps" label="Search your apps" placeholder="Search by name" count={(q) => ({ shown: found(q).length, total: apps.length })} onClose={() => setMore(false)} onEnter={(q) => found(q)[0] && go(found(q)[0].ref)}>
+          {(q) => rows(found(q))}
+        </SearchDialog>
+      )}
+    </Card>
+  );
+}

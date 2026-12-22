@@ -28,7 +28,7 @@ describe("W3-access-ui-14: no workload id is written in any access-ui file", () 
   });
   it("the pin catches a planted id (mutation)", () => {
     // The roles page replaced the apps page (console re-cut); a planted id in one of its labels is caught.
-    expect(IDS.test(src("components/access/roles-page.tsx").replace('aria-label="Role name"', 'aria-label="sast"'))).toBe(true);
+    expect(IDS.test(src("components/access/apps/page.tsx").replace('label="Which apps"', 'aria-label="sast"'))).toBe(true);
   });
 });
 

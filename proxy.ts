@@ -193,6 +193,16 @@ async function signInDoor(request: NextRequest, origin: string, send_: (signal: 
 
 const SIGN_IN_DOORS = new Set(["/api/auth/login", "/api/auth/callback"]);
 
+/** Whether an address can be decoded: every percent sign starts a character that exists. */
+export function decodes(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function proxy(request: NextRequest): Promise<Response> {
   const { pathname, search } = request.nextUrl;
   const origin = serverOrigin();
@@ -200,6 +210,10 @@ export async function proxy(request: NextRequest): Promise<Response> {
   if (!origin) return refuse(pathname, ORIGIN_NOT_SET, 503);
   if (!backend) return refuse(pathname, BACKEND_NOT_SET, 503);
 
+  // A page address whose percent signs decode to nothing makes the framework fail before any page is drawn: the person is sent to the
+  // same address without them, where the page says what it says for anything it does not know. (Written out as %25 instead, a front that
+  // decodes the path once would send the person round for ever.)
+  if (!pathname.startsWith("/api/") && !decodes(pathname)) return NextResponse.redirect(`${origin}${pathname.replaceAll("%", "")}${search}`, 307);
   const forwarded = pathname.startsWith("/api/") || pathname === "/.well-known/agent.json";
   if (!forwarded) return pageGate(request, origin, backend);
 

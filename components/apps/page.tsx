@@ -32,7 +32,7 @@ export function AppsPage() {
   );
 }
 
-const TABS: Tab[] = ["overview", "policy", "access", "keys", "approvals"];
+const TABS: Tab[] = ["overview", "policy", "connect", "access", "keys", "approvals"];
 
 /** The address of the page with these query values changed (empty values removed), the rest kept. */
 export function withQuery(path: string, current: string, patch: Record<string, string | null>): string {
