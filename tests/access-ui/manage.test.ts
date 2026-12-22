@@ -4,6 +4,7 @@ import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, 
 import { approvers } from "@/components/access/people-logic";
 import { addedLine, addressesOf, beneath, giveBody, holders, inviteText, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
+import { whyText } from "@/components/access/manage/why";
 import { limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
 import { IDLE_HEADER, idleFetch } from "@/lib/idle";
 import type { Session } from "@/lib/api/pending";
@@ -181,5 +182,21 @@ describe("who can approve", () => {
     const r = await changeUser("u1", { entra_oid: "x" });
     vi.unstubAllGlobals();
     expect(r.state === "ok" && r.data.waiting).toBe(true);
+  });
+});
+
+describe("why someone can or cannot", () => {
+  const apps = [{ name: "sast", label: "Code scanning", roles: [{ name: "viewer", actions: ["view"] }] }] as unknown as App[];
+  const ana = { kind: "user" as const, name: "Ana" };
+  const say = (e: object, action = "view", placed = false) => whyText(ana, "sast", action, { allowed: false, reason: null, grants: [], because: [], holds: [], blocked: null, beside: [], ...e } as never, apps, placed);
+  it("says each case in words", () => {
+    expect(say({ allowed: true, because: [grant("1", "user", "ana")] })).toBe("Yes, because of this access:");
+    expect(say({ allowed: true })).toBe("Yes. Ana was made with this permission.");
+    expect(say({ blocked: "this user is disabled" })).toMatch(/^No\. Ana is disabled/);
+    expect(say({ blocked: "this user is held out by an administrator" })).toMatch(/kept out/);
+    expect(say({ holds: [grant("1", "user", "ana")] })).toMatch(/^Not everywhere/);
+    expect(say({ holds: [grant("1", "user", "ana")] }, "view", true)).toMatch(/other places/);
+    expect(say({ holds: [grant("1", "user", "ana")] }, "close")).toBe("No. They have access to Code scanning, but no role that includes this:");
+    expect(say({})).toBe("No. They have no access to Code scanning.");
   });
 });

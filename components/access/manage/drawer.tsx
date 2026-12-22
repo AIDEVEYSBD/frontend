@@ -22,6 +22,7 @@ import { useApprovers } from "../use-approvers";
 import { useScopes, whereText } from "../who-picker";
 import { WherePick } from "./give";
 import { EXTEND_DAYS, dayProblem, inviteText, machineKind, type Holder } from "./logic";
+import { WhyTab } from "./why";
 import { BODY, Choose, DangerDialog, EffectBlock, Empty, HINT, Labelled, Problems, TaskDialog, Text, Ticket, mayGo, useEffectOf } from "./parts";
 
 /**
@@ -32,7 +33,7 @@ import { BODY, Choose, DangerDialog, EffectBlock, Empty, HINT, Labelled, Problem
 type Act =
   | { kind: "ends" | "where" | "review" | "remove"; grant: Grant }
   | { kind: "extend" | "team" | "signout" | "disable" | "enable" | "off" | "rename" | "link" | "reviewed" };
-type Tab = "access" | "details" | "activity";
+type Tab = "access" | "why" | "details" | "activity";
 
 export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing, onClose, onGive, onChanged, facts }: {
   row: Holder; apps: App[] | null; teams: string[]; groupNames: Record<string, string>; roleSource: RoleSource | null; closing: boolean; onClose: () => void; onGive: () => void; onChanged: (text: string) => void;
@@ -60,7 +61,7 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
     "divider" as const,
     u.invite ? { label: "Take off the list", danger: true, onSelect: () => setAct({ kind: "off" }) } : out ? { label: "Let back in", onSelect: () => setAct({ kind: "enable" }) } : { label: "Disable", danger: true, onSelect: () => setAct({ kind: "disable" }) },
   ] : [];
-  const tabs = [{ id: "access" as const, label: "Access" }, { id: "details" as const, label: "Details" }, ...(person ? [{ id: "activity" as const, label: "Activity" }] : [])];
+  const tabs = [{ id: "access" as const, label: "Access" }, { id: "why" as const, label: person ? "Can they…?" : "Can it…?" }, { id: "details" as const, label: "Details" }, ...(person ? [{ id: "activity" as const, label: "Activity" }] : [])];
   return (
     <>
       <Drawer onClose={onClose} closing={closing} labelledBy="holder-title">
@@ -82,6 +83,7 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
         <DrawerPanel idBase="holder" tab={tab}>
           {tab === "access" && <AccessTab row={row} apps={apps} may={!off} roleSource={roleSource} onAct={setAct} />}
           {tab === "access" && facts?.(row)}
+          {tab === "why" && <WhyTab row={row} apps={apps} />}
           {tab === "details" && <DetailsTab row={row} groupNames={groupNames} may={may} onTeam={() => setAct({ kind: "team" })} />}
           {tab === "activity" && u && <ActivitySection person={{ subs: [row.signedIn?.sub, u.subject, u.googleSub, u.entraOid].filter((x): x is string => Boolean(x)), email: row.email, userId: row.id, grantIds: row.grants.map((g) => g.id) }} />}
         </DrawerPanel>
