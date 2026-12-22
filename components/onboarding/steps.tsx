@@ -362,8 +362,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
           </Field>
           {ceiling}
           <div className="md:col-span-2">
-            <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+            <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
             </Field>
           </div>
         </div>
@@ -406,8 +406,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               <Pick<DataClass> size="md" aria-label="Most sensitive data it handles" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
             </Field>
             <div className="md:col-span-2">
-              <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+              <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
               </Field>
             </div>
           </div>

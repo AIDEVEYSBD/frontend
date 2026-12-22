@@ -66,7 +66,7 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
 
   const tier = TIER_CHOICES.find((t) => t.value === autonomy);
 
-  const ready = Boolean(name.trim() && owner.trim() && classes.length && autonomy && workload) && gates.every((g, i) => gateProblems(g, i).length === 0);
+  const ready = Boolean(name.trim() && owner.trim() && classes.length && workload) && gates.every((g, i) => gateProblems(g, i).length === 0);
   const need = (missing: boolean, text: string) => (tried && missing ? text : undefined);
 
   const register = async () => {
@@ -122,8 +122,8 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
               <Pick size="md" aria-label="Workload it uses" value={workload} onChange={setWorkload} options={[{ value: "", label: "Choose a workload" }, ...workloads]} disabled={busy} invalid={tried && !workload} />
             </Field>
             <div className="sm:col-span-2">
-              <Field label="Autonomy level" error={need(!autonomy, "Choose an autonomy level.")} hint={tried && !autonomy ? undefined : tier ? `${tier.label}: checked at each production deploy.` : "How much a run may do without a person."}>
-                <Pick size="md" aria-label="Autonomy level" value={autonomy} onChange={setAutonomy} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={busy} invalid={tried && !autonomy} />
+              <Field label="Autonomy level" hint={tier ? `${tier.label}: approval is refused while a control it asks for is missing.` : "How much a run may do without a person."}>
+                <Pick size="md" aria-label="Autonomy level" value={autonomy} onChange={setAutonomy} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: t.label }))]} disabled={busy} />
               </Field>
             </div>
           </div>

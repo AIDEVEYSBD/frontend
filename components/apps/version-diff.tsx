@@ -5,6 +5,7 @@ import { DrillModal } from "../drill";
 import { PickOne } from "../pick/pick";
 import { Part } from "../pick/wizard";
 import { Button } from "../ui";
+import { TermsPanel } from "../onboarding/terms";
 import { RollbackButton } from "./rollback";
 import { readVersions, type Version } from "@/lib/api/workload-ceremony";
 import type { Read } from "@/lib/api/access-ui";
@@ -29,6 +30,8 @@ export function VersionDiff({ id, name, tick }: { id: string; name: string; tick
   const view = viewOf(read?.for === key ? read.read : null);
   const kept = view.kind === "ok" ? view.data.filter((v) => v.policy !== null).length : 0;
   return (
+    <>
+    <TermsPanel id={id} name={name} tick={tick + rolled} />
     <section className="flex flex-col gap-2" data-section="versions">
       <span className="flex flex-wrap items-center gap-2">
         <h3 className="m-0 grow text-[13px] font-semibold">Approved versions</h3>
@@ -52,6 +55,7 @@ export function VersionDiff({ id, name, tick }: { id: string; name: string; tick
         ))}
       {open && view.kind === "ok" && <CompareDialog name={name} versions={view.data} onClose={() => setOpen(false)} />}
     </section>
+    </>
   );
 }
 

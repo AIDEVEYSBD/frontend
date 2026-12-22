@@ -242,7 +242,6 @@ export function caseBody(d: Draft, base: Draft, stored?: string[]): Record<strin
 function caseProblems(d: Draft): string[] {
   const out: string[] = [];
   if (!d.useCaseName.trim()) out.push("Name the use case.");
-  if (!d.autonomy) out.push("Choose an autonomy level.");
   d.gates.forEach((g, i) => out.push(...gateProblems(g, i)));
   return out;
 }

@@ -292,7 +292,7 @@ export function UseCases({
                         <span className="text-faint" title="No data class declared">—</span>
                       )}
                     </td>
-                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint" title="Not set">—</span>}</td>
+                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint">Not set</span>}</td>
                     <td data-label="Workload" className="px-3 py-2.5 lg:max-w-[170px]">
                       {u.workload ? (
                         <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg hover:underline">

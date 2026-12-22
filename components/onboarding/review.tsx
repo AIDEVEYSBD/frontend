@@ -137,7 +137,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
           <>
             <Row k="Use case">{`${d.useCaseName.trim()} (waiting for approval)`}</Row>
             <Row k="Data-class ceiling">{d.ceiling}</Row>
-            <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : none}</Row>
+            <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : "Not set"}</Row>
             <Row k="Gates">{d.gates.length ? d.gates.map((g) => g.name).join(", ") : none}</Row>
             <p className="py-1 text-[11.5px] text-faint">{EDIT_USE_CASE_SENT_LINE}</p>
           </>
@@ -150,7 +150,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
           <>
         <Row k="Use case">{useCase ? `${useCase.name} (existing)` : `${d.useCaseName} (new)`}</Row>
         <Row k="Data-class ceiling">{d.ceiling}</Row>
-        <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : none}</Row>
+        <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : "Not set"}</Row>
         {!useCase && <Row k="Gates">{d.gates.length ? d.gates.map((g) => g.name).join(", ") : none}</Row>}
           </>
         )}

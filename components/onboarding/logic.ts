@@ -322,7 +322,6 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
     case "usecase":
       if (d.useCase === NEW_USE_CASE) {
         if (!newCaseName(d)) out.push("Name the use case.");
-        if (!d.autonomy) out.push("Choose an autonomy level.");
         d.gates.forEach((g, i) => out.push(...gateProblems(g, i)));
       } else if (ctx.useCases && !ctx.useCases.some((u) => u.id === d.useCase)) {
         out.push("The use case picked is no longer registered.");
