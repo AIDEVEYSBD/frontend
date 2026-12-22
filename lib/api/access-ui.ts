@@ -39,6 +39,7 @@ export const AUTHZ = {
   user: { method: "GET", path: "/api/authz/users/{id}" },
   userChange: { method: "PATCH", path: "/api/authz/users/{id}" },
   peopleAdd: { method: "POST", path: "/api/authz/people" },
+  personExtend: { method: "POST", path: "/api/authz/people/{id}/extend" },
   personOff: { method: "DELETE", path: "/api/authz/people/{id}" },
   userSignOut: { method: "POST", path: "/api/authz/users/{id}/sign-out" },
   preview: { method: "POST", path: "/api/authz/preview" },
@@ -337,7 +338,8 @@ export interface User {
   /** How and when the person last signed in (contract 16 section 11.17); null when the service does not say. */
   signIn: { path: string | null; lastAt: string | null } | null;
   /** Added by email and not signed in yet: the address, who added them and when; null for anyone else. */
-  invite?: { email: string; addedBy: string; addedAt: string | null } | null;
+  /** They were added by email and have not signed in on it. `expired`: the address no longer finds them, nor does their access apply. */
+  invite?: { email: string; addedBy: string; addedAt: string | null; expiresAt: string | null; expired: boolean } | null;
   /** `attributes.entra`: what the directory sync mapped from Entra; read-only here (the sync is its only writer). */
   entra?: Record<string, unknown> | null;
 }
@@ -548,7 +550,7 @@ export function readUser(x: unknown): User {
     createdAt: str(o.created_at),
     lastSeenAt: str(o.last_seen_at),
     signIn: o.sign_in && typeof o.sign_in === "object" ? { path: str(obj(o.sign_in).path), lastAt: str(obj(o.sign_in).last_at) } : null,
-    invite: o.invite && typeof o.invite === "object" ? { email: str(obj(o.invite).email) ?? "", addedBy: str(obj(o.invite).added_by) ?? "", addedAt: str(obj(o.invite).added_at) } : null,
+    invite: o.invite && typeof o.invite === "object" ? { email: str(obj(o.invite).email) ?? "", addedBy: str(obj(o.invite).added_by) ?? "", addedAt: str(obj(o.invite).added_at), expiresAt: str(obj(o.invite).expires_at), expired: obj(o.invite).expired === true } : null,
     entra: entraOf(o.attributes),
   };
 }
@@ -872,10 +874,14 @@ export interface Added {
   /** Of someone on the list already: who the address belongs to, and when they last signed in. */
   name: string | null;
   lastSignIn: string | null;
+  /** They were added before and their invite has expired. */
+  expired: boolean;
 }
 export const addPeople = (people: { email: string; name?: string }[], reason = "") =>
-  call("peopleAdd", (b): Added[] => rows(b, "people").map((x) => ({ email: str(obj(x).email) ?? "", result: (str(obj(x).result) ?? "refused") as Added["result"], why: str(obj(x).why), userId: str(obj(x).user_id), name: str(obj(x).name), lastSignIn: str(obj(x).last_sign_in_at) })), { body: withReason({ people }, reason) });
+  call("peopleAdd", (b): Added[] => rows(b, "people").map((x) => ({ email: str(obj(x).email) ?? "", result: (str(obj(x).result) ?? "refused") as Added["result"], why: str(obj(x).why), userId: str(obj(x).user_id), name: str(obj(x).name), lastSignIn: str(obj(x).last_sign_in_at), expired: obj(x).expired === true })), { body: withReason({ people }, reason) });
 const asked = (reason: string, retire = false): Record<string, string> => ({ ...(retire ? { retire: "true" } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) });
+/** An unused invite runs `days` more from now. */
+export const extendInvite = (id: string, days: number, reason = "") => call("personExtend", done, { params: { id }, body: withReason({ days }, reason) });
 export const takeOffPerson = (id: string, reason = "") => call("personOff", done, { params: { id }, query: asked(reason) });
 /** Ends every session Saros keeps for them; `googleSession` says their Google sign-in goes on (behind IAP). */
 export const signOutPerson = (id: string, reason = "") => call("userSignOut", (b) => ({ ended: Number(obj(b).sessions_ended ?? 0), googleSession: obj(b).google_session === true }), { params: { id }, query: asked(reason) });

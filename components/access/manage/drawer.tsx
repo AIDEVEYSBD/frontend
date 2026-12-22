@@ -4,9 +4,10 @@ import { useState, type ReactNode } from "react";
 import { Drawer, DrawerHead, DrawerPanel, DrawerTabs } from "../../kit/Drawer";
 import { Button, ButtonLink, Chip, CloseButton, SelectBox } from "../../kit/primitives";
 import { KebabMenu, type MenuEntry } from "../../kit/Menu";
+import { Callout, Segmented } from "../../kit/primitives";
 import { KeyValue } from "../../kit/meta";
 import { RadioCards } from "../../pick/wizard";
-import { changeGrant, changeUser, readUserRoleSource, reviewGrant, revokeGrant, sentenceOf, signOutPerson, takeOffPerson, type App, type Change, type Grant, type PersonRoleSource, type Read, type RoleSource, type User, type Where } from "@/lib/api/access-ui";
+import { changeGrant, changeUser, extendInvite, readUserRoleSource, reviewGrant, revokeGrant, sentenceOf, signOutPerson, takeOffPerson, type App, type Change, type Grant, type PersonRoleSource, type Read, type RoleSource, type User, type Where } from "@/lib/api/access-ui";
 import { sendJson } from "@/lib/api/http";
 import { setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
@@ -20,7 +21,7 @@ import { GoogleCloudLink } from "../role-source-parts";
 import { useApprovers } from "../use-approvers";
 import { useScopes, whereText } from "../who-picker";
 import { WherePick } from "./give";
-import { dayProblem, machineKind, type Holder } from "./logic";
+import { EXTEND_DAYS, dayProblem, inviteText, machineKind, type Holder } from "./logic";
 import { BODY, Choose, DangerDialog, EffectBlock, Empty, HINT, Labelled, Problems, TaskDialog, Text, Ticket, mayGo, useEffectOf } from "./parts";
 
 /**
@@ -30,7 +31,7 @@ import { BODY, Choose, DangerDialog, EffectBlock, Empty, HINT, Labelled, Problem
 
 type Act =
   | { kind: "ends" | "where" | "review" | "remove"; grant: Grant }
-  | { kind: "team" | "signout" | "disable" | "enable" | "off" | "rename" | "link" | "reviewed" };
+  | { kind: "extend" | "team" | "signout" | "disable" | "enable" | "off" | "rename" | "link" | "reviewed" };
 type Tab = "access" | "details" | "activity";
 
 export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing, onClose, onGive, onChanged, facts }: {
@@ -52,6 +53,7 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
   const done = (text: string) => (setAct(null), onChanged(text));
   const more: MenuEntry[] = person && u ? [
     { label: "Rename", onSelect: () => setAct({ kind: "rename" }) },
+    ...(u.invite ? [{ label: "Extend their invite", onSelect: () => setAct({ kind: "extend" }) }] : []),
     ...(u.reviewFlag ? [{ label: "Mark as reviewed", onSelect: () => setAct({ kind: "reviewed" }) }] : []),
     ...(!u.entraOid && session?.via === "oidc" && !u.invite ? [{ label: "Link to their Entra account", onSelect: () => setAct({ kind: "link" }) }] : []),
     ...(!u.invite && !out ? [{ label: "Sign out everywhere", onSelect: () => setAct({ kind: "signout" }) }] : []),
@@ -92,6 +94,7 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
       {act?.kind === "signout" && <SignOutDialog id={row.id} who={row.name} iap={session?.via !== "oidc"} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "disable" && <DisableDialog row={row} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "enable" && <EnableDialog row={row} onClose={() => setAct(null)} onDone={done} />}
+      {act?.kind === "extend" && u?.invite && <ExtendDialog row={row} invite={u.invite} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "off" && <TakeOffDialog row={row} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "rename" && u && <RenameDialog user={u} onClose={() => setAct(null)} onDone={done} />}
       {act?.kind === "link" && u && <LinkDialog user={u} onClose={() => setAct(null)} onDone={done} />}
@@ -109,8 +112,17 @@ function AccessTab({ row, apps, may, roleSource, onAct }: { row: Holder; apps: A
   const iam = read?.state === "ok" && read.data?.iam ? read.data.iam : null;
   const said = iam ? personIam(row.grants, iam, (r) => roleName(SAROS_APP, r, apps)) : null;
   const url = iam?.changeUrl ?? roleSource?.iam?.changeUrl ?? null;
+  const invite = row.user?.invite;
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {invite && (
+        <Callout>
+          <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 12px" }} data-invite="">
+            <span style={{ flex: "1 1 200px", minWidth: 0 }}>{inviteText(invite)}.{invite.expired && " Their address no longer lets them in, and their access does not apply."}</span>
+            {may && <Button variant="secondary" h={28} onClick={() => onAct({ kind: "extend" })}>Extend</Button>}
+          </span>
+        </Callout>
+      )}
       {!row.grants.length && <Empty title="No access yet">Give access to let {row.kind === "user" ? "them" : "it"} do something.</Empty>}
       {row.grants.map((g) => {
         const seeded = isEnvSeedGrant(g.ticket);
@@ -154,7 +166,8 @@ function DetailsTab({ row, groupNames, may, onTeam }: { row: Holder; groupNames:
   return (
     <>
       <KeyValue layout="rows" items={[
-        { label: "Status", value: u?.state === "disabled" ? "Disabled" : row.held ? "Held out" : u?.invite ? `Added by ${u.invite.addedBy}, not signed in yet` : "Active" },
+        { label: "Status", value: u?.state === "disabled" ? "Disabled" : row.held ? "Held out" : u?.invite ? inviteText(u.invite) : "Active" },
+        ...(u?.invite ? [{ label: "Added by", value: u.invite.addedBy }] : []),
         { label: "Signed in", value: lastSeenText(s?.last_seen) },
         { label: "Team", value: <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>{s?.team || "None"}{s?.team && s.team_from === "domain" ? " (from their address)" : ""}{s && may && <Button variant="secondary" h={26} onClick={onTeam}>Change</Button>}</span> },
       ]} />
@@ -269,6 +282,21 @@ export function RemoveDialog({ grant: g, apps, who, onClose, onDone }: GrantProp
 /* ═══════════════════ changes to a person ═══════════════════ */
 
 type RowProps = { row: Holder; onClose: () => void; onDone: (t: string) => void };
+
+function ExtendDialog({ row, invite, onClose, onDone }: RowProps & { invite: NonNullable<User["invite"]> }) {
+  const [days, setDays] = useState<number>(14);
+  const [reason, setReason] = useState("");
+  const { busy, problems, send } = useSend(onDone);
+  return (
+    <TaskDialog title={`Extend the invite of ${row.name}`} sub={invite.expired ? "They can sign in with their address again, and the access waiting for them applies when they do." : "They get longer to sign in for the first time."} go="Extend" busy={busy} problems={problems} onClose={onClose} width={520}
+      onGo={() => void send(() => extendInvite(row.id, days, reason), `The invite of ${row.name} runs for ${days} more days.`)}>
+      <Labelled label="From today, for">
+        <Segmented label="How long" size="filter" value={String(days)} onChange={(v) => setDays(Number(v))} options={EXTEND_DAYS.map((n) => ({ value: String(n), label: `${n} days` }))} style={{ alignSelf: "flex-start" }} />
+      </Labelled>
+      <Ticket value={reason} onChange={setReason} />
+    </TaskDialog>
+  );
+}
 
 function TakeOffDialog({ row, onClose, onDone }: RowProps) {
   const [reason, setReason] = useState("");

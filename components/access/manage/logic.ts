@@ -4,7 +4,7 @@
  */
 import type { Added, App, Change, Grant, Machine, Reviews, ScopeValue, Scopes, User, Where } from "@/lib/api/access-ui";
 import { whereBody } from "@/lib/api/access-ui";
-import { endOfDay } from "../logic";
+import { day, endOfDay } from "../logic";
 import { accessRows, words, type AccessRow, type SignedIn } from "../people-logic";
 
 export type HolderKind = "user" | "group" | "machine";
@@ -70,6 +70,11 @@ export function addedLine(done: readonly Added[]): string {
   ].filter(Boolean);
   return `${parts.join(", ")}.`;
 }
+
+/** What an unused invite says: "Not signed in yet, expires 6 January", or that it has run out. */
+export const inviteText = (i: NonNullable<User["invite"]>): string => (i.expired ? `Not signed in yet, expired${i.expiresAt ? ` ${day(i.expiresAt)}` : ""}` : `Not signed in yet${i.expiresAt ? `, expires ${day(i.expiresAt)}` : ""}`);
+/** How long an invite can be made to run. */
+export const EXTEND_DAYS = [7, 14, 30] as const;
 
 /* ═══════════════════ giving access ═══════════════════ */
 

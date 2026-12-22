@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, type Scopes, type User } from "@/lib/api/access-ui";
 import { approvers } from "@/components/access/people-logic";
-import { addedLine, addressesOf, beneath, giveBody, holders, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
+import { addedLine, addressesOf, beneath, giveBody, holders, inviteText, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
 import { limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
 import { IDLE_HEADER, idleFetch } from "@/lib/idle";
@@ -26,15 +26,20 @@ describe("people, groups and machines are never mixed", () => {
 describe("adding people by email", () => {
   it("someone who has not arrived is never matched to another person's sign-in by address", () => {
     const other = { sub: "s-old", email: "ana@x.com", name: "Old Ana", team: "Claims", team_from: "set", disabled_at: "2026-01-01T00:00:00Z", last_seen: null, sessions: 0 };
-    const users = [{ id: "u9", name: "Ana", email: "ana@x.com", state: "active", invite: { email: "ana@x.com", addedBy: "Admin", addedAt: null } } as User];
+    const users = [{ id: "u9", name: "Ana", email: "ana@x.com", state: "active", invite: { email: "ana@x.com", addedBy: "Admin", addedAt: null, expiresAt: null, expired: false } } as User];
     const [row] = holders("user", { users, signedIn: [other], reviews: null, machines: [], grants: [] }, NOW);
     expect([row.signedIn, row.held]).toEqual([null, false]);
   });
   it("reads what people paste", () => {
     expect(addressesOf("Ana Rao <Ana@X.com>\nbo@x.com; bo@x.com, nope")).toEqual({ people: [{ email: "ana@x.com", name: "Ana Rao" }, { email: "bo@x.com" }], bad: ["nope"] });
   });
+  it("says until when an invite runs", () => {
+    const i = { email: "a@x.com", addedBy: "Admin", addedAt: null, expiresAt: "2027-01-06T12:00:00Z", expired: false };
+    expect(inviteText(i)).toMatch(/^Not signed in yet, expires 6 Jan/);
+    expect(inviteText({ ...i, expired: true })).toMatch(/^Not signed in yet, expired 6 Jan/);
+  });
   it("says what became of each", () => {
-    const d = (result: "added" | "exists" | "refused") => ({ email: "a@x.com", result, why: null, userId: null, name: null, lastSignIn: null });
+    const d = (result: "added" | "exists" | "refused") => ({ email: "a@x.com", result, why: null, userId: null, name: null, lastSignIn: null, expired: false });
     expect(addedLine([d("added"), d("added"), d("exists"), d("refused")])).toBe("2 added, 1 was on the list already, 1 not added.");
   });
 });

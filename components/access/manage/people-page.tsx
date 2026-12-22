@@ -24,7 +24,7 @@ import { GiveAccess } from "./give";
 import { ImportWorkbook } from "./import";
 import { SessionsPane } from "./sessions-view";
 import { HolderDrawer } from "./drawer";
-import { PEOPLE_MOST, addedLine, addressesOf, holders, machineKind, type Holder, type HolderKind } from "./logic";
+import { inviteText, PEOPLE_MOST, addedLine, addressesOf, holders, machineKind, type Holder, type HolderKind } from "./logic";
 import { BODY, CUT, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Ticket } from "./parts";
 
 /**
@@ -206,7 +206,7 @@ function States({ r }: { r: Holder }) {
   return (
     <>
       {r.user?.state === "disabled" ? <Chip tone="err">Disabled</Chip> : r.held ? <Chip tone="err">Kept out</Chip> : null}
-      {r.user?.invite && <Chip>Not signed in yet</Chip>}
+      {r.user?.invite && <Chip tone={r.user.invite.expired ? "warn" : undefined} title={inviteText(r.user.invite)}>{r.user.invite.expired ? "Invite expired" : "Not signed in yet"}</Chip>}
       {r.waiting > 0 && <Chip tone="warn">{r.waiting === 1 ? "Waiting for approval" : `${r.waiting} waiting for approval`}</Chip>}
       {r.reviewDue && <Chip tone="warn">Review due</Chip>}
       {!r.grants.length && <Chip>No access</Chip>}
@@ -257,7 +257,7 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
             <li key={`${d.email}${i}`} style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px", padding: "8px 12px", borderTop: i ? "1px solid var(--ar-raised)" : undefined, fontSize: 13 }}>
               <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere" }}>{d.email}</span>
               <Chip tone={d.result === "added" ? "ok" : d.result === "exists" ? "neutral" : "err"}>{d.result === "added" ? "Added" : d.result === "exists" ? "On the list already" : "Not added"}</Chip>
-              {d.result === "exists" && <span style={{ ...HINT, flexBasis: "100%" }}>{d.name || "No name"}, {d.lastSignIn ? `last signed in ${day(d.lastSignIn)}` : "not signed in yet"}. Check that this is who you mean.</span>}
+              {d.result === "exists" && <span style={{ ...HINT, flexBasis: "100%" }}>{d.name || "No name"}, {d.lastSignIn ? `last signed in ${day(d.lastSignIn)}` : "not signed in yet"}. {d.expired ? "Their invite has expired: open them on the list and extend it." : "Check that this is who you mean."}</span>}
               {d.why && <span style={{ ...HINT, flexBasis: "100%" }}>{d.why[0].toUpperCase() + d.why.slice(1)}.</span>}
             </li>
           ))}
@@ -265,7 +265,7 @@ function AddPeople({ onClose, onDone }: { onClose: () => void; onDone: (text: st
       </TaskDialog>
     );
   return (
-    <TaskDialog title="Add people" sub="They are found by this address when they first sign in. Give access now, and it is ready for them." go={people.length > 1 ? `Add ${people.length} people` : "Add"} busy={busy} problems={problems} onGo={() => void go()} onClose={onClose} width={520}>
+    <TaskDialog title="Add people" sub="They are found by this address when they first sign in, within 14 days. Give access now, and it is ready for them." go={people.length > 1 ? `Add ${people.length} people` : "Add"} busy={busy} problems={problems} onGo={() => void go()} onClose={onClose} width={520}>
       <Labelled label="Email addresses" hint="One per line. A name may go first: Ana Rao <ana.rao@example.com>">
         <textarea value={text} onChange={(e) => (setText(e.target.value), setProblems([]))} rows={5} autoFocus aria-label="Email addresses" className="ar-input" style={{ width: "100%", height: "auto", padding: "8px 12px", fontSize: 13, lineHeight: 1.5, resize: "vertical" }} />
       </Labelled>
