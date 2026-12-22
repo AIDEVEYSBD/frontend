@@ -55,7 +55,7 @@ describe("the Connect page", () => {
     const client = { client_id: "sso_1", name: "Desk", state: "active", secret: true, last_sign_in_at: null, secrets: [secret("current", null, null), secret("old", "os-1", "2026-12-24T00:00:00Z"), secret("old", "os-2", "2026-12-30T00:00:00Z")] };
     const html = draw(page({ signin: { app: "desk", clients: [client] } }));
     expect(html.match(/data-secret-fact="old"/g)).toHaveLength(2);
-    expect(html).toContain("Stop all old ones now");
+    expect(html).toContain("Stop all old secrets now");
     expect(html).toContain("Replace the secret");
     expect(html).toContain("If you do not have it, replace it.");
     expect(html).toContain("Only an access admin can run Test sign-in.");
@@ -107,7 +107,7 @@ describe("the Connect page", () => {
 describe("its words", () => {
   it("an old secret stops at once, an old key later", () => {
     expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
-    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")).toMatch(/^The old one stops /);
+    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2026, /);
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));

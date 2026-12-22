@@ -20,7 +20,7 @@ const ORIGIN = "https://console.saros.test";
 const saved = { PUBLIC_ORIGIN: process.env.PUBLIC_ORIGIN, BACKEND_ORIGIN: process.env.BACKEND_ORIGIN };
 const ME = {
   signedIn: true, sso: true, mode: "sso", via: "oidc", canSignOut: true, sub: "user:1", name: "Åda Reviewer", email: "ada@abb.test", initials: "ÅR",
-  roles: ["auditor"], appRoles: ["auditor"], groups: ["5b0c2f3e-8d41-4a7e-b6c9-1f2e3d4c5b6a"], permissions: ["view"], scopedPermissions: {}, disabled: false,
+  roles: ["auditor"], appRoles: ["auditor"], groups: ["5b0c2f3e-8d41-4a7e-b6c9-1f2e3d4c5b6a"], permissions: ["view"], reads: ["audit.read"], scopedPermissions: {}, disabled: false,
   expiresAt: "2026-12-23T10:00:00Z", accent: true, accessHelp: null,
 };
 type Door = (req: IncomingMessage, res: ServerResponse) => void;
@@ -140,7 +140,7 @@ describe("a person the service knows", () => {
     expect(asked[0]!.headers.authorization).toBeUndefined();
     expect(told(r, GATE_HEADER)).toBe("in");
     const seed = unpackSession(told(r, SESSION_HEADER));
-    expect(seed).toMatchObject({ name: "Åda Reviewer", permissions: ["view"], appRoles: ["auditor"], accent: true });
+    expect(seed).toMatchObject({ name: "Åda Reviewer", permissions: ["view"], reads: ["audit.read"], appRoles: ["auditor"], accent: true });
     expect(seed).not.toHaveProperty("groups");
     // What opens the audit log and the identity pages for an auditor must reach the frame's first drawing too.
     door = json(200, { ...ME, reads: ["audit.read"] });
