@@ -247,6 +247,13 @@ describe("after signing out", () => {
       expect(r.headers.get("set-cookie"), path).toMatch(/saros_signed_out=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/);
     }
     expect(passed(await ask("/login?state=signed-out"))).toBe(true);
+    // Another tab sent here by the sign-out leaves the marker for the tab that is still on its way back to "/".
+    const other = await ask("/login?state=signed-out&next=%2Fruns", OUT);
+    expect(passed(other)).toBe(true);
+    expect(other.headers.get("set-cookie")).toBeNull();
+    const prefetch = await ask("/control?_rsc=x", { ...PAYLOAD, cookie: "saros_signed_out=1" });
+    expect(prefetch.status).toBe(401);
+    expect(prefetch.headers.get("set-cookie")).toBeNull();
     expect(to(await ask("/runs", OUT))).toBe(`${ORIGIN}/login?state=signed-out&next=%2Fruns`);
   });
   it("the marker is worth nothing to anyone signed in, and opens nothing", async () => {
