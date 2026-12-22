@@ -14,7 +14,7 @@ import { rowsFor, waitingApproval, type AppRow } from "@/components/apps/rows";
 import { workloadName } from "@/components/finding-marks";
 import { cameBackOf, nameOfRow, namesOf } from "@/lib/api/names";
 import { rowOf } from "@/lib/api/onboarding";
-import { holdNames, nameOf, titleOf } from "@/lib/names";
+import { holdNames, labelInPath, nameOf, titleOf } from "@/lib/names";
 
 const row = (o: Record<string, unknown>) => nameOfRow({ kind: "agent", state: "live", ...o });
 const OLD = row({ id: "triage", name: "triage", title: "Triage", label: "triage (retired 18 Dec)", title_label: "Triage (retired 18 Dec)", state: "name_given_away", why: "over", held_by: { id: "triage.2", kind: "agent", name: "Triage" } });
@@ -37,6 +37,16 @@ describe("which one a record belongs to", () => {
     expect(nameOf("triage")).toBe("triage");
     holdNames([APP]);
     expect([nameOf("saved-agent"), nameOf("app-1"), titleOf("app-1"), titleOf("saved-agent")]).toEqual(["saved-agent", "app-1", null, null]);
+  });
+});
+
+describe("an audit row", () => {
+  it("names which one its address is about, and nothing for an address about none", () => {
+    const names = new Map([OLD, NEW].map((n) => [n.id, n]));
+    expect(labelInPath(names, "/api/workloads/register/triage/retire")).toBe("triage (retired 18 Dec)");
+    expect(labelInPath(names, "/api/workloads/register/triage.2/approve")).toBe("triage");
+    expect(labelInPath(names, "/api/attached?id=triage")).toBe("triage (retired 18 Dec)");
+    expect([labelInPath(names, "/api/settings"), labelInPath(names, "/api/%E0%A4%A")]).toEqual(["", ""]);
   });
 });
 

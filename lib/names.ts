@@ -47,6 +47,23 @@ export function labelIn(names: ReadonlyMap<string, WorkloadName>, id: string): s
   return n.label;
 }
 
+/** The label of the workload a service address is about (`/api/workloads/register/{id}/retire`, `/api/attached?id=`), or "". Pure. */
+export function labelInPath(names: ReadonlyMap<string, WorkloadName>, path: string): string {
+  const [road, query = ""] = path.split("?");
+  const parts = [...road.split("/"), ...new URLSearchParams(query).values()];
+  for (const part of parts) {
+    let id = part;
+    try {
+      id = decodeURIComponent(part);
+    } catch {
+      /* not an encoded id: read as it is */
+    }
+    const n = names.get(id);
+    if (n) return n.label;
+  }
+  return "";
+}
+
 /** The label now, for text that is not an element (a title, a filter's words). */
 export const nameOf = (id: string): string => labelIn(held, id);
 

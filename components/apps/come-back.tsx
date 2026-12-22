@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { FIELD, HINT, LABEL, RadioCard } from "../kit/formParts";
 import { KeyValue, absoluteTime, relativeTime } from "../kit/meta";
@@ -37,6 +37,16 @@ function Reason({ id, value, onChange, label = "Reason", hint = "Kept on its rec
       </span>
     </div>
   );
+}
+
+/** Arrow keys move along a group of radio cards, choosing as they go. */
+function arrows<T extends string>(e: KeyboardEvent<HTMLElement>, values: readonly T[], chosen: T, pick: (v: T) => void) {
+  const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+  if (!step || values.length < 2) return;
+  e.preventDefault();
+  const next = (values.indexOf(chosen) + step + values.length) % values.length;
+  pick(values[next]);
+  e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
 }
 
 const BODY = { display: "flex", flexDirection: "column", gap: 16, padding: "16px 22px 0" } as const;
@@ -260,7 +270,7 @@ export function ComeBackDialog({ n, onClose, onDone, onNew }: { n: WorkloadName;
     <Dialog onClose={() => !busy && onClose()} labelledBy="come-back-title" width={520} scroll>
       <DialogHead id="come-back-title" title={`Use the name ${n.name} again`} sub={`${n.label}${n.why ? `: ${n.why}` : ""}`} />
       <div style={BODY}>
-        <div role="radiogroup" aria-label="Who gets the name" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div role="radiogroup" aria-label="Who gets the name" onKeyDown={(e) => arrows<Choice>(e, app || !n.burned ? ["same"] : ["same", "new"], choice, setChoice)} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <RadioCard
             on={choice === "same"}
             onPick={() => setChoice("same")}
@@ -273,7 +283,7 @@ export function ComeBackDialog({ n, onClose, onDone, onNew }: { n: WorkloadName;
         </div>
         {away && <Problem>{`${n.heldBy?.name ?? "A new one"} has this name now. Retire it first to bring this one back.`}</Problem>}
         {choice === "new" && used.length > 0 && (
-          <div role="radiogroup" aria-label={`What happens to ${used.map((c) => c.name).join(", ")}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div role="radiogroup" onKeyDown={(e) => arrows<Cards>(e, ["fresh", "keep"], cards, setCards)} aria-label={`What happens to ${used.map((c) => c.name).join(", ")}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <span style={LABEL}>{`It ran ${used.map((c) => c.name).join(", ")}`}</span>
             <RadioCard on={cards === "fresh"} onPick={() => setCards("fresh")} label="Start that workload again, empty" gloss="Its runs, findings and use case stay with the old one." />
             <RadioCard on={cards === "keep"} onPick={() => setCards("keep")} label="Keep it as it is" gloss="The next team's results are filed beside the old ones." />

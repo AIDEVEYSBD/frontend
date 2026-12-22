@@ -8,7 +8,10 @@ import { absoluteTime, relativeTime } from "../kit/meta";
 import { useSession } from "@/lib/use-session";
 import { refreshNames } from "@/lib/names";
 import { freeNames, readNames, refusalText, type WorkloadName } from "@/lib/api/names";
+import { Pagination, pageOf } from "../kit/Pagination";
 import { ComeBackDialog } from "./come-back";
+
+const PER_PAGE = 10;
 
 const KIND: Record<string, string> = { agent: "Agent", application: "Chat application", declared: "Workload" };
 
@@ -30,6 +33,7 @@ export function RetiredNames({ query, onChanged, onNew }: { query: string; onCha
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<WorkloadName | null>(null);
   const [freeing, setFreeing] = useState(false);
+  const [page, setPage] = useState(1);
   useEffect(() => {
     let live = true;
     void readNames().then((r) => {
@@ -40,6 +44,7 @@ export function RetiredNames({ query, onChanged, onNew }: { query: string; onCha
     };
   }, [tick]);
   const rows = retiredRows(got.names ?? [], query);
+  const paged = pageOf(rows, page, PER_PAGE);
   const chosen = rows.filter((n) => n.burned && picked.has(n.id));
   const again = () => {
     setTick((t) => t + 1);
@@ -83,7 +88,7 @@ export function RetiredNames({ query, onChanged, onNew }: { query: string; onCha
         <p style={{ margin: 0, padding: "14px 18px", fontSize: 12.5, color: "var(--ar-text3)" }}>{query.trim() ? "No retired one matches the search." : "Nothing has been retired. An app or agent shows here once you retire it."}</p>
       )}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {rows.map((n) => (
+        {paged.rows.map((n) => (
           <li key={n.id} data-retired={n.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px", padding: "10px 18px", borderTop: "1px solid var(--ar-line)" }}>
             {may && <span style={{ width: 18, flexShrink: 0 }}>{n.burned && <SelectBox checked={picked.has(n.id)} onToggle={() => toggle(n.id)} label={`Pick ${n.label}`} />}</span>}
             <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -103,6 +108,7 @@ export function RetiredNames({ query, onChanged, onNew }: { query: string; onCha
           </li>
         ))}
       </ul>
+      {paged.pages > 1 && <Pagination paged={paged} onPage={setPage} label="Pages of retired ones" style={{ padding: "10px 18px", borderTop: "1px solid var(--ar-line)" }} />}
       {open && (
         <ComeBackDialog
           n={open}
