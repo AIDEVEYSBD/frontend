@@ -89,7 +89,7 @@ describe("the navigation map", () => {
   });
 
   it("keeps the keep-list pages out of the areas; native agent development is in no area either (its addresses redirect)", () => {
-    for (const p of ["/evals", "/drift", "/bom", "/datasets"]) expect(at(p).kind, p).toBe("outside");
+    for (const p of ["/evals", "/drift", "/bom"]) expect(at(p).kind, p).toBe("outside");
     for (const p of ["/builder", "/templates", "/lifecycle", "/agents"]) expect(at(p).kind, p).toBe("none");
   });
 
@@ -162,6 +162,6 @@ describe("the Models area and the outside pages after the merge (W3-shell-06)", 
   });
 
   it("names /datasets \"Datasets\" in the breadcrumb", () => {
-    expect(label("/datasets")).toBe("outside › Datasets");
+    expect(label("/datasets")).toBe("Knowledge › Datasets");
   });
 });

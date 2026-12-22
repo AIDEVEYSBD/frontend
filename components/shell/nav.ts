@@ -122,6 +122,7 @@ export const AREAS: Area[] = [
     icon: "database",
     pages: [
       { id: "knowledge", label: "Knowledge", href: "/knowledge" },
+      { id: "datasets", label: "Datasets", href: "/datasets" },
       { id: "retrieval", label: "Retrieval access", href: "/retrieval-access" },
     ],
   },
@@ -172,7 +173,7 @@ export const AREAS: Area[] = [
 
 /**
  * Routes that stay reachable by address but are outside the ABB navigation: the assistant's full page, and the
- * CONTRACTS §2.17 keep-list pages (bill of materials, evaluations, drift, datasets, dependencies), which enter an area
+ * CONTRACTS §2.17 keep-list pages (bill of materials, evaluations, drift, dependencies), which enter an area
  * once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
  * still draw.
  */
@@ -181,7 +182,6 @@ export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/bom", label: "Bill of materials" },
   { path: "/evals", label: "Quality" },
   { path: "/drift", label: "Quality" },
-  { path: "/datasets", label: "Datasets" },
   { path: "/dependencies", label: "Resilience" },
 ];
 

@@ -1386,6 +1386,14 @@ export const readDraftsWait = () =>
     return value("second_person_admin") === "on" && value("second_person") !== "off";
   });
 
+/** `PUT /api/datasets/{id}/grants` (permission configure): the workloads that may read it, `["*"]` for any; answers the grants in force. */
+export const putDatasetGrants = (id: string, workloads: string[]) =>
+  sendDoor("PUT", "/api/datasets/{id}/grants", `/api/datasets/${encodeURIComponent(id)}/grants`, { workloads }, (b): string[] => {
+    const g = (b as { grants?: unknown } | null)?.grants;
+    if (!Array.isArray(g)) throw new Error("no grants");
+    return g.filter((x): x is string => typeof x === "string");
+  });
+
 /** `POST /api/datasets/{id}/versions/{v}/approve` (permission approve): the version as approved, or the service's refusal. */
 export const approveDatasetVersion = (id: string, version: number, note = "") =>
   sendDoor("POST", "/api/datasets/{id}/versions/{v}/approve", `/api/datasets/${encodeURIComponent(id)}/versions/${version}/approve`, note ? { note } : {}, readDatasetVersion);
