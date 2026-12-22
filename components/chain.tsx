@@ -2,7 +2,7 @@
 import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
 import { Failure } from "./pending";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status } from "./ui";
@@ -15,7 +15,7 @@ import { DrillLink, useDrill } from "./drill";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getRetention, type ChainReading, type LedgerBreak, type LedgerRow, type RetentionView } from "@/lib/api/assurance";
-import { MOST_RUNS, VERDICT_META, ledgerLine, ledgerTitle, readLedgerCheck, readRunCheck, runCheckLabel, runCheckLine, type LedgerCheck, type RunCheck } from "@/lib/record-check";
+import { END_UNSEEN, MOST_RUNS, VERDICT_META, ledgerLine, ledgerTitle, readLedgerCheck, readRunCheck, runCheckLabel, runCheckLine, type LedgerCheck, type RunCheck } from "@/lib/record-check";
 import { whenText } from "@/lib/lifecycle";
 
 /**
@@ -156,6 +156,7 @@ function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] })
 /** The walk, run by run. A row opens its entry in a modal. */
 export function LedgerWalk({ ledger }: { ledger: LedgerCheck }) {
   const drill = useDrill();
+  const short = new Set((ledger.short ?? []).map((s) => s.run));
   if (!ledger.walk.length) return <p className="text-[12px] text-faint">No run was created in this view.</p>;
   const openRow = (r: LedgerRow) =>
     drill.open(<LedgerEntry row={r} breaks={ledger.breaks.filter((b) => b.run === r.run)} />, {
@@ -206,7 +207,7 @@ export function LedgerWalk({ ledger }: { ledger: LedgerCheck }) {
               </td>
               <td data-label="State" className="px-3 py-1.5 text-dim">{r.state}</td>
               <td data-label="Reading" className="px-3 py-1.5">
-                <ChainStatus chain={r.chain} />
+                {short.has(r.run) ? <Status tone="warn">Record incomplete</Status> : <ChainStatus chain={r.chain} />}
                 {r.broken_at !== null && <span className="block text-[10.5px] text-err">at entry {r.broken_at}</span>}
               </td>
               <td data-label="Entries" className="tnum px-3 py-1.5 text-right text-dim">{r.entries}</td>
@@ -242,6 +243,24 @@ export function LedgerBreaks({ ledger }: { ledger: LedgerCheck }) {
   );
 }
 
+/** The runs whose record is short of what their state says it must hold. */
+function LedgerShort({ ledger }: { ledger: LedgerCheck }) {
+  if (!ledger.short.length) return null;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {ledger.short.map((s) => (
+        <li key={s.run} className="rounded-md border border-warn-line px-3 py-2 text-[11.5px] leading-[1.5] text-fg">
+          <RunLink run={s.run} />
+          <span className="block break-words">
+            Missing: {s.missing.join("; ")}
+            {s.count > s.missing.length ? `; and ${s.count - s.missing.length} more` : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The audit trail's chain, walked whole. Presentational. */
 function AuditTrail({ ledger }: { ledger: LedgerCheck }) {
   const a = ledger.audit;
@@ -251,7 +270,7 @@ function AuditTrail({ ledger }: { ledger: LedgerCheck }) {
       <span className="flex flex-wrap items-center gap-2">
         <Status tone={a.valid ? "neutral" : "err"}>{!a.valid ? "Audit trail broken" : a.rows ? "No break found" : "Nothing to check"}</Status>
         <span className="tnum text-faint">
-          {a.rows.toLocaleString("en-GB")} row{a.rows === 1 ? "" : "s"} checked{ledger.trail_checked_to ? `, up to ${whenText(ledger.trail_checked_to)}` : ""}. Not signed with a key.
+          {a.rows.toLocaleString("en-GB")} row{a.rows === 1 ? "" : "s"} checked{ledger.trail_checked_to ? `, up to ${whenText(ledger.trail_checked_to)}` : ""}. Not signed with a key; {END_UNSEEN}
         </span>
         {a.head && <DigestChip digest={a.head} label="Hash of the last audit row" />}
       </span>
@@ -338,28 +357,44 @@ export function RetentionPanel({ view }: { view: RetentionView }) {
 
 const iso = (local: string): string | undefined => (local && !Number.isNaN(Date.parse(local)) ? new Date(local).toISOString() : local || undefined);
 
+/**
+ * The check over every run, read for these filters. An answer is dropped the moment another is asked for, so a check that
+ * then fails, or other filters, never leave the last answer on screen; an answer that lands late is ignored.
+ */
+export function useLedgerCheck(agent: string, from: string, to: string) {
+  const [ledger, setLedger] = useState<LedgerCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const asked = useRef(0);
+  /** How many runs the last check was asked to take: "Check again" asks for as many. */
+  const most = useRef<number | undefined>(undefined);
+  const read = useCallback(() => {
+    const mine = ++asked.current;
+    setBusy(true);
+    setError("");
+    setLedger(null);
+    readLedgerCheck({ agent: agent || undefined, from: iso(from), to: iso(to), limit: most.current })
+      .then((l) => mine === asked.current && setLedger(l))
+      .catch((e) => mine === asked.current && setError(failureText(e, "GET", "/api/ledger/verify")))
+      .finally(() => mine === asked.current && setBusy(false));
+  }, [agent, from, to]);
+  useEffect(() => soon(read), [read]);
+  const everyRun = useCallback(() => {
+    most.current = MOST_RUNS;
+    read();
+  }, [read]);
+  return { ledger, busy, error, again: read, everyRun };
+}
+
 function LedgerPage() {
   const params = useSearchParams();
   const [agent, setAgent] = useState(params.get("agent") ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [ledger, setLedger] = useState<LedgerCheck | null>(null);
   const [retention, setRetention] = useState<RetentionView | null>(null);
   /** The retention door did not answer: said in place of "Reading" for good. */
   const [retentionDown, setRetentionDown] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const walk = useCallback((limit?: number) => {
-    setBusy(true);
-    readLedgerCheck({ agent: agent || undefined, from: iso(from), to: iso(to), limit })
-      .then((l) => {
-        setLedger(l);
-        setError("");
-      })
-      .catch((e) => setError(failureText(e, "GET", "/api/ledger/verify")))
-      .finally(() => setBusy(false));
-  }, [agent, from, to]);
-  useEffect(() => soon(() => walk()), [walk]);
+  const { ledger, busy, error, again, everyRun } = useLedgerCheck(agent, from, to);
   useEffect(() => {
     getRetention()
       .then(setRetention)
@@ -389,7 +424,7 @@ function LedgerPage() {
           title={ledgerTitle(ledger)}
           action={
             more ? (
-              <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={() => walk(MOST_RUNS)}>
+              <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={everyRun}>
                 {ledger.total !== null && ledger.total <= MOST_RUNS ? "Check every run" : `Check ${MOST_RUNS.toLocaleString("en-GB")} runs`}
               </Button>
             ) : undefined
@@ -398,7 +433,7 @@ function LedgerPage() {
           {ledgerLine(ledger)}
         </Banner>
       )}
-      <Section title="Runs" hue="ledger" action={<Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={() => walk(ledger && ledger.runs > 500 ? MOST_RUNS : undefined)}>Check again</Button>}>
+      <Section title="Runs" hue="ledger" action={<Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={again}>Check again</Button>}>
         <div className="grid gap-3 md:grid-cols-3">
           <AgentPick value={agent} onChange={setAgent} all="The whole estate" />
           <Field label="From" hint="runs created at or after it">
@@ -410,15 +445,16 @@ function LedgerPage() {
         </div>
         {ledger && (
           <>
-            <Figures items={[{ k: "runs checked", v: ledger.runs }, { k: "runs not checked", v: ledger.not_checked ?? "Not said" }, { k: "no break found", v: ledger.counts.ok }, { k: "chain broken", v: ledger.counts.broken }]} />
-            <p className="text-[11px] text-faint">This reads the chains only. Open a run to see whether its record is complete.</p>
+            <Figures items={[{ k: "runs checked", v: ledger.runs }, { k: "runs not checked", v: ledger.not_checked ?? "Not said" }, { k: "record incomplete", v: ledger.incomplete }, { k: "chain broken", v: ledger.counts.broken }]} />
             <LedgerBreaks ledger={ledger} />
+            <LedgerShort ledger={ledger} />
             <LedgerWalk ledger={ledger} />
           </>
         )}
+        {!ledger && !quietDown && <p className="text-[12px] text-faint">Checking every run…</p>}
         {quietDown && (
           <>
-            <Figures items={[{ k: "runs checked", v: unread }, { k: "runs not checked", v: unread }, { k: "no break found", v: unread }, { k: "chain broken", v: unread }]} />
+            <Figures items={[{ k: "runs checked", v: unread }, { k: "runs not checked", v: unread }, { k: "record incomplete", v: unread }, { k: "chain broken", v: unread }]} />
             <p className="text-[12px] text-faint">Not read.</p>
           </>
         )}
