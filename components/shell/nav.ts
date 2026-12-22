@@ -237,8 +237,8 @@ export function iamTarget(params: Record<string, string | string[] | undefined>)
 /** Detail routes whose retired parent is a redirect: the area page they belong to, for the breadcrumb. */
 const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [{ prefix: "/onboarding/", area: "workloads", page: "workloads" }];
 
-/** Pages drawn without the frame: signing in, the no-access sentence, and an emailed one-time answer link. */
-export const FRAMELESS: string[] = ["/login", "/no-access", "/answer/[token]"];
+/** Pages drawn without the frame: signing in, the no-access sentence, a refused app sign-in, and an emailed one-time answer link. */
+export const FRAMELESS: string[] = ["/login", "/no-access", "/sso/denied", "/answer/[token]"];
 
 /** Detail routes beneath a tab, reached by a drill-down's "Go to page", never a tab of their own. */
 export const DETAILS: string[] = ["/workloads/[id]", "/onboarding/[kind]/[id]"];
