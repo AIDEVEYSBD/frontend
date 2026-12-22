@@ -52,7 +52,7 @@ describe("W3-access-ui-19: every row button on Runs opens a modal with Go to pag
 
 describe("W3-access-ui-V1-02: directory values the deployment sets show as locked, with their source", () => {
   it("W3-access-ui-V1-02: the schedule, credential, tenant and App ID each name their setting", () => {
-    const html = renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_configured_never_run.body) }));
+    const html = renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf({ ...(D.status_configured_never_run.body as object), scheduled: true }) }));
     const t = text(html);
     // The setting's name is on hover (the title), never printed as text on the page.
     expect(t).toContain("every 60 minutes Set by your deployment");
@@ -66,8 +66,8 @@ describe("W3-access-ui-V1-02: directory values the deployment sets show as locke
   });
 
   it("W3-access-ui-V1-02: not configured, the schedule is still the deployment's", () => {
-    const t = text(renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_not_configured.body) })));
-    const html = renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(D.status_not_configured.body) }));
+    const t = text(renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf({ ...(D.status_not_configured.body as object), scheduled: true }) })));
+    const html = renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf({ ...(D.status_not_configured.body as object), scheduled: true }) }));
     expect(t).toContain("Set by your deployment");
     expect(html).toContain('title="Setting: ENTRA_SYNC_MINUTES"');
     expect(html).not.toContain(`title="Setting: ${SOURCES.credential}"`);

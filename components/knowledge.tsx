@@ -36,8 +36,10 @@ import {
   NAMESPACE_SLOT,
   SOURCES,
   UPLOAD_FIELDS,
+  intervalOptions,
   type Licence,
   type SourceAddBody,
+  type SourceIntervalBody,
   type SourceClassBody,
   type SourceClassFields,
 } from "@/lib/knowledge";
@@ -1558,6 +1560,10 @@ function SourceDialog({
   const [error, setError] = useState("");
   const [waits, setWaits] = useState<Door | null>(null);
   const [removing, setRemoving] = useState(false);
+  const savedInterval = String(s.refresh_days ?? "");
+  const [every, setEvery] = useState(savedInterval);
+  const [timing, setTiming] = useState(false);
+  const [timeError, setTimeError] = useState("");
 
   const pending = there === "pending" || waits !== null;
   const names = namesOf(entitled);
@@ -1577,6 +1583,17 @@ function SourceDialog({
     else onSaved(`${s.name}: data class set to ${cls}${names.length ? `, entitled: ${names.join(", ")}` : ""}.`);
   };
 
+  const saveInterval = async () => {
+    setTiming(true);
+    setTimeError("");
+    const body: SourceIntervalBody = { namespace, refresh_days: every ? Number(every) : null };
+    const a = await ask<unknown>("knowledgeSourceClass", { params: { id: s.id }, body });
+    setTiming(false);
+    if (a.state === "pending") setWaits(a.door);
+    else if (a.state === "error") setTimeError(a.message);
+    else onSaved(every ? `${s.name}: fetched again every ${every} day${every === "1" ? "" : "s"}${s.last_fetch_at ? "" : ", once a person has fetched it"}.` : `${s.name}: fetched again only when a person asks.`);
+  };
+
   return (
     <>
       <Frame
@@ -1584,7 +1601,7 @@ function SourceDialog({
         subtitle={[s.publisher, familyName(s.family)].filter(Boolean).join(" · ")}
         mark={<BrandMark name={s.publisher} size={22} />}
         width="w-[min(780px,100%)]"
-        locked={removing || saving}
+        locked={removing || saving || timing}
         onClose={onClose}
         footer={
           <>
@@ -1661,6 +1678,24 @@ function SourceDialog({
             </dd>
           </dl>
 
+          {/* how often it is fetched again */}
+          {s.enabled && canFetch(s) && s.licence !== "licensed" && (
+            <div className="flex flex-col gap-2 border-b border-line px-4 py-3">
+              <span className="flex flex-wrap items-end gap-2">
+                <span className="w-60">
+                  <Field label="Fetch again">
+                    <Pick<string> size="md" value={every} onChange={setEvery} disabled={pending || timing} options={intervalOptions(s.refresh_days)} />
+                  </Field>
+                </span>
+                <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={pending || every === savedInterval} title={every === savedInterval ? "Pick another interval first." : undefined} loading={timing} onClick={saveInterval}>
+                  Save interval
+                </Button>
+              </span>
+              <span className="text-[11.5px] text-faint">A changed text waits for a person before it is used.</span>
+              {timeError && <p role="alert" className="text-[11.5px] leading-[1.5] text-err">{timeError}</p>}
+            </div>
+          )}
+
           {/* data class and entitlement */}
           <div className="flex items-center gap-2 border-b border-line bg-raise/55 px-4 py-2">
             <span className="text-[12px] font-semibold">Data class and entitlement</span>
@@ -1719,6 +1754,7 @@ function AddSourceDialog({ namespace, namespaces, onClose, onDone }: { namespace
   const [licence, setLicence] = useState<Licence | "">("");
   const [into, setInto] = useState(namespace);
   const [cls, setCls] = useState<DataClass | null>(null);
+  const [every, setEvery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [waits, setWaits] = useState<Door | null>(null);
@@ -1734,7 +1770,7 @@ function AddSourceDialog({ namespace, namespaces, onClose, onDone }: { namespace
     if (missing.length || badAddress || !licence || !cls) return;
     setBusy(true);
     setError("");
-    const body: SourceAddBody = { namespace: into, name: name.trim(), url: address.join(" "), publisher: publisher.trim(), licence, data_class: cls };
+    const body: SourceAddBody = { namespace: into, name: name.trim(), url: address.join(" "), publisher: publisher.trim(), licence, data_class: cls, ...(every && licence !== "licensed" ? { refresh_days: Number(every) } : {}) };
     const a = await ask<unknown>("knowledgeSourceAdd", { body });
     setBusy(false);
     if (a.state === "pending") setWaits(a.door);
@@ -1791,6 +1827,9 @@ function AddSourceDialog({ namespace, namespaces, onClose, onDone }: { namespace
             <span className="text-[11.5px] text-faint">The classification of its content, as your organisation labels it.</span>
           </div>
         </div>
+        <Field label="Fetch again" hint={licence === "licensed" ? "A licensed source is cited, never fetched." : "Counted from its first fetch, which a person starts."}>
+          <Pick<string> size="md" value={licence === "licensed" ? "" : every} disabled={off || licence === "licensed"} onChange={setEvery} options={intervalOptions()} />
+        </Field>
         {error && (<p role="alert" className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{error}</p>)}
       </div>
     </Frame>
