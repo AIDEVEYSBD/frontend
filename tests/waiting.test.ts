@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WaitingBody } from "@/components/inbox/waiting";
 import { rollbackWords } from "@/lib/policy";
 import { twoPeopleOf } from "@/lib/use-two-people";
+import { settledOutcome } from "@/lib/api/approvals-ui";
 import { setBlock, waitingOf } from "@/lib/waiting";
 
 // Deck item 84: loosening waits for a second person, and no screen says it is done meanwhile.
@@ -40,6 +41,17 @@ describe("a change that waits for a second person", () => {
     expect(await setBlock("agent", "sast", true, "odd calls")).toBeNull();
     answer(200, {});
     await expect(setBlock("application", "app-1", false)).rejects.toThrow("not known whether its block changed");
+  });
+});
+
+describe("an approval that could not be applied", () => {
+  it("is a failure with its reason, never Approved, on its own and in a batch", () => {
+    const failed = { state: "failed", error: "the setting changed after this was proposed" };
+    for (const body of [{ result: failed }, failed]) {
+      expect(settledOutcome({ ok: true, body })).toMatchObject({ ok: false, conflict: true, message: "Not applied: the setting changed after this was proposed" });
+    }
+    const applied = { ok: true as const, body: { result: { state: "applied", error: "" } } };
+    expect(settledOutcome(applied)).toBe(applied);
   });
 });
 
@@ -79,6 +91,8 @@ describe("no caller of these addresses takes a 202 for done", () => {
     /setAttachedPolicy\(\{[^}]*\bblocked\b/,
     /patchApplication\([^)]*\bblocked\b/,
     /setBlock\("/,
+    /"(PATCH)",\s*EDIT_SOURCE\[kind\],\s*resubmitBody/,
+    /"(PUT|DELETE)",\s*[`"]\/api\/tool-prices/,
   ];
   // Reads the answer some way of its own, checked by hand: alerts.tsx reads it where the mutation settles.
   const READS = /waits\(|waitingOf\(|sentForApprovalOf\(/;

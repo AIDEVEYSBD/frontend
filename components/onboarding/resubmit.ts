@@ -8,6 +8,7 @@
  * PATCH (`PATCH /api/use-cases/{id}`): RW-81 says "the waiting records".
  */
 import { getJson, sendJson } from "@/lib/api/client";
+import { waitingOf } from "@/lib/waiting";
 import type { Preset } from "@/lib/api/onboarding";
 import { applicationBody, attachBody, classesUpTo, emptyDraft, gateProblems, gatesBody, newUid, stepProblems, type Draft, type GateDraft, type Kind, type RunAction, type StepContext, type StepId } from "./logic";
 
@@ -386,6 +387,8 @@ export async function resubmit(d: Draft, presets: Preset[], scope: EditScope): P
   let digest: string | null = null;
   if (scope.workloadWaiting) {
     const answer = rec(await sendJson<unknown>("PATCH", EDIT_SOURCE[kind], resubmitBody(d, presets, scope.kept, scope.base)));
+    // An application whose key works already is loosened by two people, approved or not: nothing was written, its use case is not sent either.
+    if (waitingOf(answer)) throw new Error("Its key works already, so the looser policy waits for a second person. Nothing has changed yet; see Approvals.");
     const row = rec(kind === "agent" ? answer.agent : answer.application);
     digest = str(row.policy_digest) || str(rec(row.approval).digest);
   } else if (appAutonomy) {
