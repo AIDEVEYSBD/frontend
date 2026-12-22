@@ -67,6 +67,15 @@ describe("an evidence pack on screen", () => {
     expect(html.slice(0, html.indexOf("Enforcement unknown")).split("<span").pop()).not.toMatch(/err/);
   });
 
+  it("a pack of format 1 says what it does not hold, instead of saying nothing happened", async () => {
+    const versions = [{ agent: "sast", version: null, digest: "sha256:ccc", saved_at: "", saved_by: "", deployed: false, draft: true }];
+    const text = await page({ pack: { control: "AF-HO-01", from: AT, to: AT, generated_at: AT, generated_by: "a" }, requests: undefined, approvals: undefined, empty: undefined, policy: { versions, platform: [], changes: [], deployments: [] } });
+    expect(text).toMatch(/Agent and app approvals policies approved or refused in the period Not recorded in this pack format\./);
+    expect(text).toMatch(/sast Kind not recorded in this pack format Not recorded in this pack format\./);
+    expect(text).not.toMatch(/No agent or app policy was approved|Platform-built(?! agent)|a draft, never saved/);
+    expect(text).not.toMatch(/0 policy approvals/);
+  });
+
   it("an empty control says no records in this period, and a detection outside a run links to no run", async () => {
     expect(await page({ empty: true, empty_says: "no records in this period" })).toContain("No records in this period.");
     expect(await page()).toMatch(/sast outside a run/);
@@ -78,5 +87,6 @@ it("words: every basis and every way a gate ends", () => {
   const g = { state: "answered", approved: true, by: "b", via: "link", answered_as: "platform_admin_override" } as OutsideGate;
   expect(gateOutcome(g)).toBe("Approved by b (by link), as a platform admin without the gate's role");
   expect(gateOutcome({ ...g, state: "expired" })).toBe("Expired unanswered");
+  expect(gateOutcome({ ...g, approved: false, by: "", via: "deadline" })).toBe("Refused at its deadline: nobody answered");
   expect(gateOutcome({ ...g, state: "withdrawn" })).toBe("Withdrawn by the workload");
 });

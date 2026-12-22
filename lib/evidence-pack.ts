@@ -20,7 +20,8 @@ const text = (v: unknown): string => (typeof v === "string" ? v : "");
 /** What a cited run ran: a platform-built agent's definition, or for an external agent the approved policy it opened under. */
 export interface RanUnder {
   agent: string;
-  external: boolean;
+  /** null: a pack of format 1, which did not say. */
+  external: boolean | null;
   version: number | null;
   digest: string;
   draft: boolean;
@@ -78,12 +79,13 @@ export interface Listed<T> {
 export interface PackMore {
   /** The pack's format; null before packs were numbered. */
   format: number | null;
+  /** null in a pack of format 1, which did not hold them. */
+  approvals: Listed<WorkloadDecision> | null;
+  requests: Listed<OutsideGate> | null;
   /** The control left no record in the period. */
   empty: boolean;
   empty_says: string;
   ran: RanUnder[];
-  approvals: Listed<WorkloadDecision>;
-  requests: Listed<OutsideGate>;
   /** Policy changes one person both proposed and approved. */
   single_admin_changes: string[];
   /** Cited runs whose record is short of what their state says it must hold. */
@@ -99,7 +101,8 @@ export function packMoreOf(body: unknown): PackMore {
   const o = obj(body);
   const verdicts: Record<string, Verdict> = {};
   for (const r of objs(o.runs)) if (r.verdict === "broken" || r.verdict === "incomplete" || r.verdict === "no_break") verdicts[text(r.id)] = r.verdict;
-  const listed = <T>(v: unknown, read: (r: Obj) => T): Listed<T> => {
+  const listed = <T>(v: unknown, read: (r: Obj) => T): Listed<T> | null => {
+    if (!v || typeof v !== "object") return null;
     const l = obj(v);
     const rows = objs(l.rows).map(read);
     return { rows, count: whole(l.count) ?? rows.length, truncated: l.truncated === true };
@@ -110,7 +113,7 @@ export function packMoreOf(body: unknown): PackMore {
     empty_says: text(o.empty_says),
     ran: objs(obj(o.policy).versions).map((r) => ({
       agent: text(r.agent),
-      external: r.external === true,
+      external: flag(r.external),
       version: whole(r.version),
       digest: text(r.digest),
       draft: r.draft === true,
@@ -166,9 +169,13 @@ export function basisLabel(a: { basis: string; single_admin: boolean | null }): 
   return said[a.basis] ?? "Basis not recorded";
 }
 
+/** Said where a pack was made before its format held a section. */
+export const NOT_IN_FORMAT = "Not recorded in this pack format.";
+
 /** How a gate opened outside a run ended. */
 export function gateOutcome(g: OutsideGate): string {
   if (g.state === "expired") return "Expired unanswered";
+  if (g.via === "deadline") return "Refused at its deadline: nobody answered";
   if (g.state === "withdrawn") return "Withdrawn by the workload";
   const said = g.approved === true ? "Approved" : g.approved === false ? "Refused" : "Answered";
   return `${said} by ${g.by || "someone not recorded"}${g.via === "link" ? " (by link)" : ""}${g.answered_as === "platform_admin_override" ? ", as a platform admin without the gate's role" : ""}`;
@@ -196,15 +203,17 @@ export function citedChain(p: ShownPack): { title: string; tone: Tone; line: str
 export function packSummary(c: EvidencePack["counts"], m: PackMore): string {
   const n = (x: number, one: string, many = `${one}s`) => `${x.toLocaleString("en-GB")} ${x === 1 ? one : many}`;
   const external = m.ran.filter((r) => r.external).length;
-  const built = m.ran.length - external;
+  const unsaid = m.ran.filter((r) => r.external === null).length;
+  const built = m.ran.length - external - unsaid;
   return [
     n(c.firings, "firing"),
     n(c.decisions, "signed decision"),
-    m.requests.count ? n(m.requests.count, "gate outside a run", "gates outside a run") : "",
-    n(m.approvals.count, "policy approval or refusal", "policy approvals and refusals"),
+    m.requests?.count ? n(m.requests.count, "gate outside a run", "gates outside a run") : "",
+    m.approvals ? n(m.approvals.count, "policy approval or refusal", "policy approvals and refusals") : "",
     n(c.runs, "run"),
     built ? n(built, "definition") : "",
     external ? n(external, "approved policy", "approved policies") : "",
+    unsaid ? n(unsaid, "definition or policy", "definitions or policies") : "",
     n(c.identities, "identity", "identities"),
   ]
     .filter(Boolean)
