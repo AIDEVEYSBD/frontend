@@ -47,7 +47,27 @@ export function TermsPanel({ id, name, tick }: { id: string; name: string; tick:
   );
 }
 
+/** A granted tool that reaches a safety system or writes to OT, and which servers are said to: one line, "Not set" never read as "none". */
+export function BoundaryLine({ boundary: b }: { boundary: NonNullable<Terms["boundary"]> }) {
+  if (b.refused) return <p className="m-0 text-[12.5px] text-warn">Its calls of this tool are refused: {b.refused}.</p>;
+  const unset = b.safety === "Not set" || b.ot === "Not set";
+  return (
+    <p className="m-0 text-[12.5px] text-dim">
+      Tool servers reaching safety systems: {b.safety}; OT: {b.ot}.{unset && " Until set, only the servers' own tags are checked."}
+    </p>
+  );
+}
+
 export function TermsSummary({ terms: t }: { terms: Terms }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <CaseSummary terms={t} />
+      {t.boundary && <BoundaryLine boundary={t.boundary} />}
+    </div>
+  );
+}
+
+function CaseSummary({ terms: t }: { terms: Terms }) {
   if (!t.useCase) return <p className="m-0 text-[12.5px] text-dim">No use case is bound to it, so no tier or gate is asked of it.</p>;
   return (
     <div className="flex flex-col gap-1.5 text-[12.5px]">

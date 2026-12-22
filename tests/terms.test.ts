@@ -42,4 +42,14 @@ describe("a workload against its use case", () => {
     expect(termsOf({})).toBe("absent");
     expect(termsOf({ terms: null })).toBeNull();
   });
+
+  it("says Not set apart from None, and names a refused tool while the workload keeps running", () => {
+    const withBoundary = (b: object) => html(termsOf({ terms: { ...BODY.terms, boundary: b } }) as Terms);
+    const unset = withBoundary({ safety: "Not set", ot: "Not set", refused: null });
+    expect(unset).toContain("Tool servers reaching safety systems: Not set; OT: Not set.");
+    expect(unset).toContain("only the servers&#x27; own tags are checked");
+    expect(withBoundary({ safety: "None", ot: "None", refused: null })).not.toContain("own tags are checked");
+    expect(withBoundary({ safety: "plant", ot: "None", refused: "'plant.tag' may not be granted: the tool server 'plant' reaches a safety system" })).toContain("Its calls of this tool are refused: &#x27;plant.tag&#x27;");
+    expect(html(termsOf(BODY) as Terms)).not.toContain("Tool servers");
+  });
 });

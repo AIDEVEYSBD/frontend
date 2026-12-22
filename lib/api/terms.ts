@@ -21,6 +21,8 @@ export interface Terms {
   tier: { set: boolean; name: string; why: string; controls: TierControl[] };
   gates: GateTerm[];
   lacks: string[];
+  /** The tool servers said to reach safety systems and OT ("Not set" until someone says), and why a granted tool is refused; null when the service does not say. */
+  boundary: { safety: string; ot: string; refused: string } | null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -52,6 +54,7 @@ export function termsOf(body: unknown): Terms | null | "absent" {
       record: Object.entries(obj(g.record)).filter(([, v]) => str(v)).map(([k, v]) => ({ label: RECORD[k] ?? k.replace(/_/g, " "), value: str(v) })),
     })),
     lacks: Array.isArray(t.lacks) ? t.lacks.map(str).filter(Boolean) : [],
+    boundary: t.boundary ? { safety: str(obj(t.boundary).safety), ot: str(obj(t.boundary).ot), refused: str(obj(t.boundary).refused) } : null,
   };
 }
 
