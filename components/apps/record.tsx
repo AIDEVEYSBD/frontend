@@ -23,11 +23,17 @@ import { workloadHref } from "@/lib/workloads";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { OwnConsole } from "./own-console";
 import { AgentsInsideAction } from "./agents-inside-action";
+import { MadeOfActions } from "./made-of";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
  * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
  * (a modal with Go to page) or as /workloads/[id]. Every action either half had stays here, through the dialog it had.
+ *
+ * Where a section goes (each is one line that draws nothing when it does not apply; it reads what it needs from `row`):
+ *   Overview    1 state and actions   2 the register's record   3 subagents it declares   4 controls in force
+ *   Approvals   1 approval   2 acceptance   3 lifecycle, attestations, versions   4 roll back and retire
+ * An application's Overview is its dashboard, with the same two sections after it (`OverviewSections`).
  */
 /**
  * `onChanged`: something the list shows changed and is read again now (access, keys, acceptance). `onSoftChange`: the
@@ -63,6 +69,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange }: { row: 
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
         {shown === "approvals" && row.register && <Governance id={row.id} name={row.name} retired={Boolean(row.register.retired)} />}
+        {/* Approvals 4. Roll back and retire (approvals): one line here, with shown === "approvals". */}
       </div>
     </div>
   );
@@ -90,7 +97,11 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
     return (
       <>
         {line && <p className="m-0 text-[12.5px] text-warn">{line}</p>}
+        <span className="flex flex-wrap items-center gap-2">
+          <MadeOfActions row={row} />
+        </span>
         <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
+        <OverviewSections row={row} onChanged={onChanged} />
       </>
     );
   const a = row.attached;
@@ -109,6 +120,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
         )}
         <OwnConsole url={row.register?.console_url} />
         <AgentsInsideAction row={row} />
+        <MadeOfActions row={row} />
         {row.application && row.application.source !== "application" && agentHref && (
           <ButtonLink href={agentHref} variant="secondary" h={32}>
             Open the agent
@@ -128,6 +140,17 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
           ]}
         />
       )}
+      <OverviewSections row={row} onChanged={onChanged} />
+    </>
+  );
+}
+
+/** The Overview's later sections, in order, the same for every kind. */
+function OverviewSections({}: { row: AppRow; onChanged: () => void }) {
+  return (
+    <>
+      {/* 3. Subagents it declares (runs): one line here. */}
+      {/* 4. Controls in force on it (counts): one line here. */}
     </>
   );
 }

@@ -64,6 +64,9 @@ export const AREAS: Area[] = [
       { id: "use-cases", label: "Workloads", href: "/use-cases" },
       // Using a chatbot, not managing it (starting a turn needs `run`; the page says so). A chatbot's record has Try it.
       { id: "chat", label: "Chat", href: "/chat" },
+      // What each agent and application is made of, and what depends on what; each record opens its own in place.
+      { id: "bom", label: "Bill of materials", href: "/bom" },
+      { id: "dependencies", label: "Dependency map", href: "/dependencies" },
     ],
   },
   {
@@ -173,16 +176,13 @@ export const AREAS: Area[] = [
 
 /**
  * Routes that stay reachable by address but are outside the ABB navigation: the assistant's full page, and the
- * CONTRACTS §2.17 keep-list pages (bill of materials, evaluations, drift, dependencies), which enter an area
- * once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
+ * CONTRACTS §2.17 keep-list pages (evaluations, drift), which enter an area once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
  * still draw.
  */
 export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/ask", label: "Assistant" },
-  { path: "/bom", label: "Bill of materials" },
   { path: "/evals", label: "Quality" },
   { path: "/drift", label: "Quality" },
-  { path: "/dependencies", label: "Resilience" },
 ];
 
 

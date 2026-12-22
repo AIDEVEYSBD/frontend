@@ -50,7 +50,7 @@ describe("the navigation map", () => {
     const { areaHref } = await import("@/components/shell/nav");
     expect(label("/use-cases")).toBe("Apps and agents › Workloads");
     const apps = AREAS.find((a) => a.id === "workloads")!;
-    expect(apps.pages.map((p) => [p.id, p.href])).toEqual([["workloads", "/workloads"], ["use-cases", "/use-cases"], ["chat", "/chat"]]);
+    expect(apps.pages.map((p) => [p.id, p.href])).toEqual([["workloads", "/workloads"], ["use-cases", "/use-cases"], ["chat", "/chat"], ["bom", "/bom"], ["dependencies", "/dependencies"]]);
     // /workloads and its records stay Apps and agents: the new page is not beneath them.
     expect(label("/workloads")).toBe("Apps and agents › Apps and agents");
     expect(label("/workloads/app-1")).toBe("Apps and agents › Apps and agents");
@@ -89,7 +89,7 @@ describe("the navigation map", () => {
   });
 
   it("keeps the keep-list pages out of the areas; native agent development is in no area either (its addresses redirect)", () => {
-    for (const p of ["/evals", "/drift", "/bom"]) expect(at(p).kind, p).toBe("outside");
+    for (const p of ["/evals", "/drift"]) expect(at(p).kind, p).toBe("outside");
     for (const p of ["/builder", "/templates", "/lifecycle", "/agents"]) expect(at(p).kind, p).toBe("none");
   });
 
