@@ -6,6 +6,8 @@
  * `runListPath`; a further count is one more member of `RunTotals`.
  */
 
+import { nameOf } from "@/lib/names";
+
 export interface RunFilters {
   /** Text the run's id, agent, workload, owner or the person it was opened for holds. */
   q: string;
@@ -88,7 +90,7 @@ export function agentOptions(totals: RunTotals | null, picked: string): { value:
   return [
     { value: "", label: "Every agent" },
     // Two agents of one name are told apart by their ids.
-    ...known.map((a) => ({ value: a.id, label: `${(names.get(a.name) ?? 0) > 1 ? `${a.name} · ${a.id}` : a.name} (${n(a.runs)})` })),
-    ...(picked && !known.some((a) => a.id === picked) ? [{ value: picked, label: `${picked} (0)` }] : []),
+    ...known.map((a) => ({ value: a.id, label: `${(names.get(a.name) ?? 0) > 1 ? `${a.name} · ${nameOf(a.id)}` : a.name} (${n(a.runs)})` })),
+    ...(picked && !known.some((a) => a.id === picked) ? [{ value: picked, label: `${nameOf(picked)} (0)` }] : []),
   ];
 }

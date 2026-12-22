@@ -2,7 +2,7 @@
 
 import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
-import { nameOf } from "@/lib/names";
+import { nameOf, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
 import { roleLabel } from "@/lib/permissions";
 
@@ -436,6 +436,7 @@ function KillOff({ label = "Kill run" }: { label?: string }) {
 
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
 function RunHistory() {
+  useNames(); // the agent picker says which one of a name each is
   const [list, setList] = useState<RunList | null>(null);
   const history = list?.runs ?? null;
   /** What the reader asked for. Every filter is sent to the service, so it reads the whole record and not only the rows loaded here. */
