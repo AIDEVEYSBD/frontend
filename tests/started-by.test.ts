@@ -17,8 +17,8 @@ describe("who started a run", () => {
     expect(text(by({ kind: "schedule", basis: "reported", name: "nightly", email: "" }))).toBe("nightly Scheduled, reported by app");
   });
   it("says not reported when nobody was named, and draws nothing without an answer", () => {
-    expect(text({ kind: null, basis: "not_reported", note: "the sign-in proof has expired" })).toBe("Not reported");
-    expect(text({ kind: "person", name: "x" })).toBe("Not reported");
+    expect(text({ kind: null, basis: "not_reported", note: "the sign-in proof has expired" })).toBe("Starter not reported");
+    expect(text({ kind: "person", name: "x" })).toBe("Starter not reported");
     expect(text(undefined)).toBe("");
   });
 });

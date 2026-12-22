@@ -41,7 +41,8 @@ export function StartedBy({ value, label = false, className = "" }: { value: Sta
     <span className={`inline-flex min-w-0 items-center gap-1.5 text-[11px] text-dim ${className}`} data-started-by={value.basis} title={[value.email, value.note].filter(Boolean).join(" · ") || undefined}>
       {label && <span className="shrink-0 text-faint">Started by</span>}
       {who && <span className="truncate">{who}</span>}
-      <Tag tone={tone}>{mark}</Tag>
+      {/* On its own, "Not reported" would not say what. */}
+      <Tag tone={tone}>{!label && value.basis === "not_reported" ? "Starter not reported" : mark}</Tag>
     </span>
   );
 }

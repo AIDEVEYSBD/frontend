@@ -33,7 +33,7 @@ const spanWords = (a: InsideAgent) => (a.spans.length ? `${clock(a.spans[0][0])}
 const backWords = (a: InsideAgent) => (a.visits > 1 ? `came back ${a.visits === 2 ? "once" : `${n(a.visits - 1)} times`}` : "");
 
 const W = 236;
-const H = 148;
+const H = 160;
 const GX = 52;
 const GY = 14;
 
