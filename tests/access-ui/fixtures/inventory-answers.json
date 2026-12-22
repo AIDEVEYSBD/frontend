@@ -526,7 +526,7 @@
      "id": "pentest",
      "kind": "declared",
      "name": "Penetration testing",
-     "line": "Test agreed targets inside signed rules of engagement",
+     "line": "Test agreed targets; the pentest enforces its own rules of engagement",
      "capabilities": [],
      "state": "approved",
      "owner": null,

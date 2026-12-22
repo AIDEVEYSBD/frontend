@@ -69,7 +69,7 @@ export function MappingCard({
           onClose={() => setEditing(false)}
           onSaved={(saved) => {
             setEditing(false);
-            onSaved(`Mapping saved (version ${saved.version}). The next round refills each person's Entra attributes; nobody is flagged by the change.`);
+            onSaved(`Mapping saved (version ${saved.version}). It takes effect only when a sync round runs; nobody is flagged by the change.`);
           }}
         />
       )}

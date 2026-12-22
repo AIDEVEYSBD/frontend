@@ -167,8 +167,10 @@ describe("mappers", () => {
     expect(readMe({}).apps).toBeNull();
   });
   it("leaves optional fields out of a grant request rather than sending them empty", () => {
-    expect(grantBody({ principal: { user: "u1" }, app: "saros", role: "auditor", scopes: [], granted_via: "RITM1" })).toEqual({ principal: { user: "u1" }, app: "saros", role: "auditor", granted_via: "RITM1" });
-    expect(grantBody({ principal: { group: "g" }, app: "sast", role: "analyst", scopes: ["country:DE"], granted_via: "RITM2", expires_at: "2027-01-01T23:59:59Z" })).toMatchObject({ scopes: ["country:DE"], expires_at: "2027-01-01T23:59:59Z" });
+    expect(grantBody({ principal: { user: "u1" }, app: "saros", role: "auditor", where: "everywhere", granted_via: "RITM1" })).toEqual({ principal: { user: "u1" }, app: "saros", role: "auditor", everywhere: true, granted_via: "RITM1" });
+    // An empty list is never turned into everywhere: it goes as it is and the service refuses it.
+    expect(grantBody({ principal: { user: "u1" }, app: "saros", role: "auditor", where: [], granted_via: "RITM1" })).toEqual({ principal: { user: "u1" }, app: "saros", role: "auditor", scopes: [], granted_via: "RITM1" });
+    expect(grantBody({ principal: { group: "g" }, app: "sast", role: "analyst", where: ["country:DE"], granted_via: "RITM2", expires_at: "2027-01-01T23:59:59Z" })).toMatchObject({ scopes: ["country:DE"], expires_at: "2027-01-01T23:59:59Z" });
   });
 });
 

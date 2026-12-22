@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { TextField } from "../kit/primitives";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, ReviewRows, WizardModal } from "../pick/wizard";
-import { createGrant, sentenceOf, type App } from "@/lib/api/access-ui";
+import { createGrant, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
 import { endOfDay } from "./logic";
 import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
-import { WhereAccess, WhoPick, scopeOptions, useScopes, useWhoOptions } from "./who-picker";
+import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 
 /**
@@ -21,19 +21,20 @@ export interface GiveDraft {
   who: string;
   app: string;
   role: string;
-  scopes: string[] | null;
+  /** Null until it is said: there is no default. */
+  where: Where | null;
   ends: string;
   review: string;
   ticket: string;
 }
 
-export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "", scopes: null, ends: "", review: "", ticket: "" });
+export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "", where: null, ends: "", review: "", ticket: "" });
 
 /** What stops a step, in plain words. The ticket is required: the service refuses a grant without one. */
 export function giveProblems(step: number, d: GiveDraft, now: number): string[] {
   if (step === 0 && !d.who) return ["Choose who gets access."];
   if (step === 1) return [...(!d.app ? ["Choose the app."] : []), ...(!d.role ? ["Choose the role."] : [])];
-  if (step === 2 && d.scopes === null) return ["Choose Everywhere, or pick where it applies."];
+  if (step === 2 && d.where === null) return ["Choose Everywhere, or pick where it applies."];
   if (step === 3) {
     const out: string[] = [];
     const day = (v: string) => (v ? Date.parse(endOfDay(v) ?? v) : null);
@@ -64,19 +65,20 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
   const appOptions: PickOption[] | null = apps ? apps.map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "The console itself" : undefined })) : null;
   const roleOptions: PickOption[] | null = app ? (app.roles ?? []).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` })) : null;
   const whoTitle = who.options?.find((o) => o.key === d.who)?.title ?? "";
-  const where = useMemo(() => (d.scopes && d.scopes.length ? d.scopes.map((r) => scopeOptions(scopes)?.find((o) => o.key === r)?.title ?? r).join(", ") : "Everywhere"), [d.scopes, scopes]);
+  const where = whereText(d.where, scopes);
   const next = async () => {
     const p = giveProblems(at, d, now);
     setProblems(p);
     if (p.length) return;
     if (at < STEPS.length - 1) return setAt(at + 1);
+    if (d.where === null) return;
     setBusy(true);
     const [kind, id] = [d.who.slice(0, d.who.indexOf(":")), d.who.slice(d.who.indexOf(":") + 1)];
     const r = await createGrant({
       principal: kind === "group" ? { group: id, label: whoTitle } : { user: id },
       app: d.app,
       role: d.role,
-      scopes: d.scopes ?? [],
+      where: d.where,
       granted_via: d.ticket.trim(),
       reason: d.ticket.trim(),
       ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}),
@@ -108,7 +110,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
       )}
       {at === 2 && (
         <Part label="Where it applies">
-          <WhereAccess scopes={scopes} failed={failed} value={d.scopes} onChange={(v) => set({ scopes: v })} />
+          <WhereAccess scopes={scopes} failed={failed} value={d.where} onChange={(v) => set({ where: v })} />
         </Part>
       )}
       {at === 3 && (

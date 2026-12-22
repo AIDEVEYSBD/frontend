@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { Button } from "../ui";
 import { Field, Input } from "../forms";
-import { Pick, PickMany } from "../select";
+import { Pick } from "../select";
+import { WhereAccess } from "./who-picker";
 import { DrillModal } from "../drill";
-import { createGrant, readApps, readMachines, readScopeTree, readUsers, type PrincipalRef, type Read } from "@/lib/api/access-ui";
+import { createGrant, readApps, readMachines, readScopeTree, readUsers, type PrincipalRef, type Read, type Where } from "@/lib/api/access-ui";
 import { DateInput, Problem, Unserved, useRead, writeOutcome } from "./parts";
-import { endOfDay, flatten, grantProblems, scopeForest } from "./logic";
+import { endOfDay, grantProblems } from "./logic";
 
 /**
  * The grant form the access data editor opens (its "Grant" on the grants table). Users and access has its own Give access
@@ -42,7 +43,7 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
   const [groupLabel, setGroupLabel] = useState("");
   const [app, setApp] = useState("");
   const [role, setRole] = useState("");
-  const [scopeRefs, setScopeRefs] = useState<string[]>([]);
+  const [where, setWhere] = useState<Where | null>(null);
   const [expires, setExpires] = useState("");
   const [review, setReview] = useState("");
   const [ticket, setTicket] = useState(prefill);
@@ -53,17 +54,16 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
   const appList = apps?.state === "ok" ? apps.data : [];
   const theApp = appList.find((a) => a.name === app);
   const roles = theApp?.roles ?? [];
-  const scopeOptions = scopes?.state === "ok" ? flatten(scopeForest(scopes.data.values).roots).map((n) => ({ value: n.value.ref, label: `${"· ".repeat(n.depth)}${n.value.ref}${n.value.label ? ` (${n.value.label})` : ""}` })) : [];
-  const problems = grantProblems({ principalId: principalId.trim(), app, role, expiresAt: expires, reviewDueAt: review, ticket }, now);
+  const problems = [...grantProblems({ principalId: principalId.trim(), app, role, expiresAt: expires, reviewDueAt: review, ticket }, now), ...(where === null ? ["Choose Everywhere, or pick where it applies."] : [])];
   const source = kind === "machine" ? machines : users;
 
   const send = async () => {
     setTried(true);
-    if (problems.length) return;
+    if (problems.length || where === null) return;
     setBusy(true);
     setProblem("");
     const ref: PrincipalRef = kind === "user" ? { user: principalId } : kind === "machine" ? { machine: principalId } : groupLabel.trim() ? { group: principalId.trim(), label: groupLabel.trim() } : { group: principalId.trim() };
-    const r = await createGrant({ principal: ref, app, role, scopes: scopeRefs, granted_via: ticket.trim(), expires_at: endOfDay(expires) ?? undefined, review_due_at: endOfDay(review) ?? undefined, reason: ticket });
+    const r = await createGrant({ principal: ref, app, role, where, granted_via: ticket.trim(), expires_at: endOfDay(expires) ?? undefined, review_due_at: endOfDay(review) ?? undefined, reason: ticket });
     setBusy(false);
     const out = writeOutcome(r, `Granted ${role} on ${app}.`);
     if (out.tone === "ok") onDone(out.text, ticket.trim());
@@ -138,14 +138,8 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
             <Pick size="md" value={role} onChange={setRole} disabled={!theApp} options={[{ value: "", label: theApp ? (roles.length ? "Choose…" : "This app has no roles") : "Choose the app first" }, ...roles.map((r) => ({ value: r.name, label: r.label ?? r.name }))]} />
           </Field>
         </div>
-        <Field label="Scopes" hint="None chosen: a global grant.">
-          {!scopes ? (
-            <span className="text-[12px] text-faint">Reading…</span>
-          ) : scopes.state === "ok" ? (
-            scopeOptions.length ? <PickMany size="md" values={scopeRefs} onChange={setScopeRefs} options={scopeOptions} placeholder="Global" /> : <span className="text-[12px] text-dim">No scope is defined.</span>
-          ) : (
-            <Unserved read={scopes} />
-          )}
+        <Field label="Where it applies">
+          {!scopes ? <span className="text-[12px] text-faint">Reading…</span> : scopes.state === "ok" ? <WhereAccess scopes={scopes.data} failed={null} value={where} onChange={setWhere} /> : <Unserved read={scopes} />}
         </Field>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Ticket">

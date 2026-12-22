@@ -40,6 +40,8 @@ import { startRefusalOf, type StartRefusal } from "@/lib/start-refusal";
 import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
+import { SearchField } from "./kit/primitives";
+import { LIST_STATES, NO_FILTERS, agentOptions, countLine, narrowed, runListPath, runTotalsOf, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
 import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
@@ -347,18 +349,22 @@ type RunSummary = Pick<RunRowL6, "id" | "system" | "state" | "at" | "ms" | "deni
   cost?: number | null;
 };
 
-/** The list as `GET /api/runs` answers it: the rows, and whether they were cut to what the reader may see. */
+/** A page of the list as `GET /api/runs` answers it: the rows, whether they were cut to what the reader may see, and the totals. */
 export interface RunList {
   runs: RunSummary[];
   scoped: boolean;
   notBuilt: string[];
+  /** The cursor of the page after this one; null on the last. */
+  next: string | null;
+  /** What the service counted under the filters; null on a later page. */
+  totals: RunTotals | null;
 }
 
 /** Read `GET /api/runs` (through the shell's client); a list without its rows is an answer the console cannot read. */
 export function runListOf(body: unknown): RunList {
-  const b = (body && typeof body === "object" ? body : {}) as { runs?: unknown; scoped?: unknown };
+  const b = (body && typeof body === "object" ? body : {}) as { runs?: unknown; scoped?: unknown; next?: unknown };
   if (!Array.isArray(b.runs)) throw new Error("GET /api/runs answered without its runs list");
-  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body) };
+  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body) };
 }
 
 /** A row's time and money: how long it took, and what it cost (unknown when the service could not price a call). */
@@ -430,46 +436,92 @@ function KillOff({ label = "Kill run" }: { label?: string }) {
 function RunHistory() {
   const [list, setList] = useState<RunList | null>(null);
   const history = list?.runs ?? null;
-  const [stateFilter, setStateFilter] = useState("");
-  /** L8, second round: a canary's shadow runs are listed, marked; a person may set them aside. */
-  const [hideShadows, setHideShadows] = useState(false);
-  const shadows = (history ?? []).filter((r) => r.shadow === true).length;
+  /** What the reader asked for. Every filter is sent to the service, so it reads the whole record and not only the rows loaded here. */
+  const [filters, setFilters] = useState<RunFilters>(NO_FILTERS);
+  const ask = (change: Partial<RunFilters>) => setFilters((f) => ({ ...f, ...change }));
+  /** The search as typed; sent once the typing rests. */
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setFilters((f) => (f.q === typed.trim() ? f : { ...f, q: typed.trim() })), 300);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const { scope } = filters;
+  const totals = list?.totals ?? null;
   /** A run row opens the run's card over the list; its "Open page" opens the run itself. */
   const runCard = useDrill();
-  /** Whose runs: sent as `scope` on the list call once chosen. Offered only when the ledger's rows carry owners. */
-  const [scope, setScope] = useState<Scope | "">("");
+  /** Whose runs are offered only when the ledger's rows carry owners. */
   const [owned, setOwned] = useState(false);
   /* Why the read failed, when it did. A failed read is shown as the failure, never as "no runs yet". */
   const [failure, setFailure] = useState<ApiError | null>(null);
+  /** The address the rows on the page answer; another one in force means its answer is still being read. */
+  const [answered, setAnswered] = useState("");
+  /** The later page being read, or why it failed, for one first page. */
+  const [later, setLater] = useState({ of: "", busy: false, error: "" });
+  /** Aborts what is being read for the filters in force: a later page of other filters is never added to these rows. */
+  const read = useRef<AbortController | null>(null);
+  const first = runListPath(filters);
+  const reading = answered !== first;
+  const readingMore = later.of === first && later.busy;
+  const moreError = later.of === first ? later.error : "";
 
   useEffect(() => {
     const ctl = new AbortController();
-    getJson(`/api/runs${scope ? `?scope=${encodeURIComponent(scope)}` : ""}`, { signal: ctl.signal, read: runListOf }).then(
+    read.current = ctl;
+    getJson(first, { signal: ctl.signal, read: runListOf }).then(
       (l) => {
         setList(l);
         setFailure(null);
+        setAnswered(first);
+        setLater({ of: first, busy: false, error: "" });
         if (l.runs.some((r) => ownerOf(r))) setOwned(true);
       },
       (e: unknown) => {
         if (isAbort(e)) return;
         setList(null);
+        setAnswered(first);
         setFailure(e instanceof ApiError ? e : new ApiError({ status: 0, method: "GET", path: "/api/runs", text: (e as Error)?.message || String(e), unavailable: false }));
       },
     );
     return () => ctl.abort();
-  }, [scope]);
+  }, [first]);
+
+  const loadMore = () => {
+    const ctl = read.current;
+    if (!list?.next || !ctl || reading || readingMore) return;
+    setLater({ of: first, busy: true, error: "" });
+    getJson(runListPath(filters, list.next), { signal: ctl.signal, read: runListOf }).then(
+      (page) => {
+        if (ctl.signal.aborted) return;
+        setList((held) => held && { ...held, runs: withPage(held.runs, page.runs), next: page.next });
+        setLater({ of: first, busy: false, error: "" });
+      },
+      (e: unknown) => {
+        if (isAbort(e) || ctl.signal.aborted) return;
+        setLater({ of: first, busy: false, error: e instanceof ApiError ? e.text : (e as Error)?.message || String(e) });
+      },
+    );
+  };
+  const clear = () => {
+    setTyped("");
+    setFilters(NO_FILTERS);
+  };
 
   return (
     <div className="min-h-full" data-hue="blue">
       <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-8 px-5 py-7">
-        <PageHeader title="Runs">Every run on this deployment, newest first.</PageHeader>
+        <PageHeader title="Runs">Every run you can see, newest first.</PageHeader>
         {runCard.element}
-
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="tnum text-[13px] font-semibold text-fg">{history ? `${history.length} run${history.length === 1 ? "" : "s"}` : "Runs"}</h2>
+            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? countLine(history.length, totals, Boolean(list?.next)) : "Runs"}</h2>
+            {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
+            <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
+            {/* The agents with a run in view, counted by the service. */}
+            <span className="w-[220px] max-w-full">
+              <Pick value={filters.agent} onChange={(agent) => ask({ agent })} options={agentOptions(totals, filters.agent)} loading={!list && !failure} aria-label="Agent" />
+            </span>
             {/* Whose runs: only once the ledger says whose each is. */}
             {(owned || scope) && (
               <div role="radiogroup" aria-label="Whose runs" className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px">
@@ -486,7 +538,7 @@ function RunHistory() {
                       aria-disabled={o.off ? true : undefined}
                       disabled={Boolean(o.off)}
                       title={o.off}
-                      onClick={() => setScope(o.id)}
+                      onClick={() => ask({ scope: o.id })}
                       className={`focusable rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors duration-100 max-sm:min-h-8 ${o.off ? "cursor-not-allowed font-medium text-ghost" : on ? "cursor-pointer bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "cursor-pointer font-medium text-faint hover:text-dim"}`}
                     >
                       {o.label}
@@ -496,34 +548,37 @@ function RunHistory() {
                 })}
               </div>
             )}
-            {/* Filter by outcome — the list grows without bound. On a phone the buttons wrap to a second row, so every one shows. */}
-            <div className="flex flex-wrap items-center gap-1">
-              {["", "done", "failed", "suspended", "killed"].map((s) => (
-                <button
-                  key={s || "all"}
-                  onClick={() => setStateFilter(s)}
-                  aria-pressed={stateFilter === s}
-                  className={`focusable shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${
-                    stateFilter === s
-                      ? "bg-raise font-semibold text-fg"
-                      : "font-medium text-faint hover:text-dim"
-                  }`}
-                >
-                  {s ? (RUN_STATE[s]?.label ?? s) : "Every state"}
-                  {s && history ? ` (${history.filter((r) => r.state === s).length})` : ""}
-                </button>
-              ))}
-              {shadows > 0 && (
-                <button
-                  onClick={() => setHideShadows((h) => !h)}
-                  aria-pressed={hideShadows}
-                  title="A shadow run is a canary's mirror of a production run: its calls at or above write and calls that act outside were recorded as would-call, not made."
-                  className={`focusable ml-2 shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${hideShadows ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
-                >
-                  {hideShadows ? `Show shadow runs (${shadows})` : `Hide shadow runs (${shadows})`}
-                </button>
-              )}
-            </div>
+          </div>
+          {/* By state, each with the service's count under the other filters. On a phone the buttons wrap, so every one shows. */}
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="State">
+            {["", ...LIST_STATES].map((s) => (
+              <button
+                key={s || "all"}
+                onClick={() => ask({ state: s })}
+                aria-pressed={filters.state === s}
+                className={`focusable shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${
+                  filters.state === s ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"
+                }`}
+              >
+                {s ? (RUN_STATE[s]?.label ?? s) : "Every state"}
+                {s && totals ? ` (${(totals.states[s] ?? 0).toLocaleString("en-GB")})` : ""}
+              </button>
+            ))}
+            {((totals?.shadows ?? 0) > 0 || filters.hideShadows) && (
+              <button
+                onClick={() => ask({ hideShadows: !filters.hideShadows })}
+                aria-pressed={filters.hideShadows}
+                title="A shadow run is a canary's mirror of a production run: its calls at or above write and calls that act outside were recorded as would-call, not made."
+                className={`focusable ml-2 shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${filters.hideShadows ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+              >
+                {filters.hideShadows ? "Show shadow runs" : "Hide shadow runs"}{totals ? ` (${totals.shadows.toLocaleString("en-GB")})` : ""}
+              </button>
+            )}
+            {narrowed(filters) && (
+              <Button size="sm" variant="quiet" className="ml-2" onClick={clear}>
+                Clear filters
+              </Button>
+            )}
           </div>
           <div className="af-list af-list-tall flex flex-col rounded-lg border border-line bg-surface elev-1">
             {failure?.unavailable && <UnavailableBlock error={failure} what="Runs" />}
@@ -536,11 +591,8 @@ function RunHistory() {
             {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
-            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{runsEmptyLine(list, scope === "mine")}</p>}
-            {(history ?? [])
-              .filter((r) => !stateFilter || r.state === stateFilter)
-              .filter((r) => !hideShadows || r.shadow !== true)
-              .map((r, i) => {
+            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{filters.q || filters.agent || filters.state || filters.hideShadows ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
+            {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 const owner = ownerOf(r);
                 return (
@@ -587,8 +639,18 @@ function RunHistory() {
                   <StateBadge state={r.state} kill={pendingKillOf(r)} />
                 </button>
                 );
-              })}
+            })}
           </div>
+          {(list?.next || moreError) && (
+            <div className="flex flex-wrap items-center gap-3">
+              {list?.next && (
+                <Button size="sm" variant="solid" tone="neutral" loading={readingMore} onClick={loadMore}>
+                  Load more
+                </Button>
+              )}
+              {moreError && <span className="text-[12px] text-err" role="alert">The next runs could not be read: {moreError}</span>}
+            </div>
+          )}
         </section>
       </div>
     </div>

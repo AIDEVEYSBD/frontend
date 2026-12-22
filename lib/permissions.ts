@@ -6,7 +6,8 @@
  */
 
 export const PERMISSIONS = ["view", "identity", "run", "approve", "deploy", "configure", "iam"] as const;
-export type Permission = (typeof PERMISSIONS)[number];
+/** `audit.read` is a record action, answered on the session as `reads` and never among `permissions`: it opens pages, no button asks for it. */
+export type Permission = (typeof PERMISSIONS)[number] | "audit.read";
 
 export const PERMISSION_META: Record<Permission, string> = {
   view: "Read every page: control, runs, evals, knowledge, controls, configuration.",
@@ -15,6 +16,7 @@ export const PERMISSION_META: Record<Permission, string> = {
   approve: "Answer human gates; the answer is signed with the person's SSO identity.",
   deploy: "Save, deploy and retire workflows.",
   configure: "Models, credentials, API keys, attached agents, knowledge admissions.",
+  "audit.read": "Read the audit trail and the logs, and read the identity pages.",
   iam: "Change identity: grant and revoke, keys, owners, ending sessions.",
 };
 

@@ -711,6 +711,9 @@ function agentNamed(path: string, agent: string): string {
   }
 }
 
+/** A workload's record, open at its attestations with Attest asked for. */
+export const attestHref = (workload: string): string => `/workloads/${encodeURIComponent(workload)}?tab=approvals&attest=1`;
+
 /** L7 and L8 kinds: the console's page or lever for the backend's door. */
 function l7Action(kind: AttentionKind, method: string, path: string, agent: string, body: Record<string, unknown> | null, data: Record<string, unknown> | null): { kind: AttentionActionKind; href?: string } {
   if (method === "POST" && /\/api\/runs\/[^/]+\/kill$/.test(path)) return { kind: "kill" };
@@ -729,6 +732,8 @@ function l7Action(kind: AttentionKind, method: string, path: string, agent: stri
   if (kind === "override" || kind === "rollback") return { kind: "open" };
   // L9: a rollback names the history door and an overdue attestation the door that clears it; a person reads the diff first, so both open a page.
   if (kind === "policy_rollback") return { kind: "open", href: data && typeof data.change === "string" && data.change ? `/policy?change=${encodeURIComponent(data.change)}` : "/policy" };
+  // A registered agent's or application's owner attests on its record; a native agent's on the attestations page.
+  if (kind === "attestation" && data && typeof data.workload_id === "string" && data.workload_id) return { kind: "open", href: attestHref(data.workload_id) };
   if (kind === "attestation") return { kind: "open", href: agent ? `/attestations?agent=${encodeURIComponent(agent)}` : "/attestations" };
   return { kind: "open" };
 }
