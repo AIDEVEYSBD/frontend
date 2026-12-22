@@ -160,7 +160,7 @@ function answered<T>(a: DoorAnswer<T>): T {
 const useCasesOf = (d: UseCaseList): UseCaseChoice[] =>
   list(d.use_cases).map((x) => {
     const u = rec(x);
-    return { id: str(u.id), name: str(u.name), workload: str(u.workload), state: str(u.state), data_classes: classes(u.data_classes), autonomy: str(u.autonomy) };
+    return { id: str(u.id), name: str(u.name), workload: str(u.workload), state: str(u.state), data_classes: classes(u.data_classes), autonomy: str(u.autonomy), gates: u.gates };
   });
 
 export const readUseCases = (): Promise<Read<UseCaseChoice[]>> => settle(ask<UseCaseList>("useCases").then(answered).then(useCasesOf));

@@ -64,9 +64,9 @@ function Gate({ gate: g }: { gate: UseCaseGate }) {
         <span className="font-medium text-fg">{g.name}</span>
         <span className="text-dim">{g.approver_role ? `answered by ${g.approver_role}` : "no approver role recorded"}</span>
       </span>
-      {g.threshold && <span className="leading-[1.45] text-dim">Applies when: {g.threshold}</span>}
+      {g.threshold && <span className="leading-[1.45] text-dim">For the record: {g.threshold}</span>}
       <span className="leading-[1.45] text-dim">
-        Recorded: waits {waitText(g.timeout_minutes)}, then {g.on_timeout === "stop" ? "the run stops" : g.escalate_to ? `escalates to ${g.escalate_to}` : "escalates"}.
+        Waits {waitText(g.timeout_minutes)}, then {g.on_timeout === "stop" ? "the run stops" : g.escalate_to ? `escalates to ${g.escalate_to}` : "escalates"}.
       </span>
     </li>
   );

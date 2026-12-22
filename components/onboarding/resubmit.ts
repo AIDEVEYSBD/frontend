@@ -205,6 +205,7 @@ export function gatesFromWire(v: unknown): GateDraft[] {
       timeout: typeof minutes === "number" && Number.isFinite(minutes) ? String(minutes) : "",
       on_timeout: g.on_timeout === "stop" ? "stop" : "escalate",
       escalate_to: str(g.escalate_to),
+      ...(["read", "write", "risky", "destructive"].includes(str(g.at_or_above)) ? { at_or_above: str(g.at_or_above) as GateDraft["at_or_above"] } : {}),
     };
   });
 }
@@ -314,7 +315,7 @@ export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = []
       ...(keepModels || kept.includes("model") ? {} : { model: a.model }),
       ...(keepModels ? {} : { ...(sameModels ? {} : { models: a.models }), fallbacks: d.fallbacks }),
       grants: a.grants,
-      ...(kept.includes("gate_at") ? {} : { gate_at: a.gate_at }),
+      ...(kept.includes("gate_at") ? {} : { gate_at: d.gateAt }),
       ...(sameLimits ? {} : { limits: a.limits }),
       screening: screeningOf(d, presets),
       ...mode,
