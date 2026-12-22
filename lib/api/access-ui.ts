@@ -1579,6 +1579,8 @@ export interface DirectoryRun {
 export interface DirectoryStatus {
   configured: boolean;
   schedule_minutes: number | null;
+  /** Whether anything on the deployment runs the sync; false (or unsaid) means no round starts, on the schedule or on Run now. */
+  scheduled: boolean;
   tenant_id: string | null;
   client_id: string | null;
   credential: "google-workload-identity" | "secret" | null;
@@ -1625,6 +1627,7 @@ export function directoryStatusOf(b: unknown): DirectoryStatus {
   return {
     configured: o.configured as boolean,
     schedule_minutes: typeof o.schedule_minutes === "number" ? o.schedule_minutes : null,
+    scheduled: o.scheduled === true,
     tenant_id: strOrNull(o.tenant_id),
     client_id: strOrNull(o.client_id),
     credential: o.credential === "secret" || o.credential === "google-workload-identity" ? o.credential : null,
