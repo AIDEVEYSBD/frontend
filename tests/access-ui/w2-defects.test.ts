@@ -94,7 +94,7 @@ describe("W-access-ui-22: the scopes buttons' hover is the one shared sentence w
   it("not served: the title names the door and the status", () => {
   });
   it("one sentence builder: no access-ui component writes the not-available sentence itself", () => {
-    for (const f of ["grants", "decisions", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "person-facts", "give-access", "roles-page", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
+    for (const f of ["grants", "decisions", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "person-facts", "give-access", "roles-page", "apps/page", "apps/detail", "apps/roles", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
   });
 });
 
@@ -192,7 +192,8 @@ describe("W-access-ui-25: every typed access write carries the reason", () => {
     expect(src("components/access/manage/people-page.tsx")).toMatch(/addPeople\(people, reason\)/);
     expect(src("components/access/manage/give.tsx")).toContain("reason: d.ticket.trim(),");
     expect(src("components/access/give-access.tsx")).toContain("reason: d.ticket.trim(),");
-    carries("components/access/roles-page.tsx", ["createAction", "createRole", "changeRole", "createScopeType", "createScope", "changeScope"]);
+    carries("components/access/apps/roles.tsx", ["createAction", "createRole", "patchRole", "changeAction", "endPart"]);
+    carries("components/access/apps/dialogs.tsx", ["createApp", "changeApp", "linkApp", "endApp"]);
     carries("components/access/bind-and-tag.tsx", ["bindClient", "unbindClient", "setResourceScopes"]);
     expect(src("components/onboard/wizard.tsx")).toMatch(/setupApp\(setupBody\(d\), reason \|\| d\.ticket\)/);
   });
@@ -221,7 +222,7 @@ describe("W-access-ui-28: set Entra links are read-only in the editor", () => {
 });
 
 describe("W-access-ui-29 / W-access-ui-30: one page header with the shell's title", () => {
-  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["decisions", "grants", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "person-facts", "give-access", "roles-page", "sso-page", "parts"].map((f) => `components/access/${f}.tsx`)];
+  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["decisions", "grants", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "person-facts", "give-access", "roles-page", "apps/page", "apps/detail", "apps/roles", "sso-page", "parts"].map((f) => `components/access/${f}.tsx`)];
   it("no access-ui page draws its own h1", () => {
     for (const f of owned) expect(src(f), f).not.toMatch(/<h1[\s>]/);
   });
@@ -321,10 +322,9 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     expect(src("components/access/manage/people-page.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {
-    // Give access reads its own lists inside its dialog, so it waits only for the permission; New role for the apps; Add scope values for the tree.
+    // Give access reads its own lists inside its dialog, so it waits only for the permission; Add app for the apps.
     expect(src("components/access/manage/people-page.tsx")).toContain("disabled={!may} title={off}");
-    expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !appList}");
-    expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !tree}");
+    expect(src("components/access/apps/page.tsx")).toContain("disabled={!data}");
   });
   it("60: an import preview's create rows read new, never an id", () => {
     expect(src("components/access/editor/dialogs.tsx")).toContain('l.id && l.op !== "create" ? <Mono className="text-[11px]">{l.id}</Mono> : <span className="text-faint">new</span>');

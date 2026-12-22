@@ -2,21 +2,23 @@
 
 import { useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { App, Read } from "@/lib/api/access-ui";
+import { readRoleSourceOf, type App, type Read } from "@/lib/api/access-ui";
 import type { ListedApp, Registered } from "@/lib/api/access-apps";
 import { useSession } from "@/lib/use-session";
 import { Drawer, DrawerHead, DrawerPanel, DrawerTabs } from "../../kit/Drawer";
 import { KebabMenu, type MenuEntry } from "../../kit/Menu";
-import { MONO, Button, Callout, Chip, CloseButton } from "../../kit/primitives";
+import { MONO, Button, Callout, Card, Chip, CloseButton } from "../../kit/primitives";
 import { AppSignIn } from "../../app-signin";
 import { OwnConsoleAndRunner } from "../../apps/own-console-form";
 import { Connect } from "../../connect/connect";
 import { TeamEditor } from "../../connect/team";
-import { HINT } from "../manage/parts";
+import { HINT, ReadFailed, RowBones } from "../manage/parts";
+import { useRead } from "../parts";
 import { AccessTab } from "./access-tab";
 import { BringBackDialog, DeleteAppDialog, EndAppDialog, LinkAppDialog, RenameAppDialog } from "./dialogs";
 import { belongsText } from "./logic";
-import { Sent } from "./page";
+import { Sent } from "./sent";
+import { RolesPanel } from "./roles";
 
 /** What a tab is drawn from. */
 export interface TabContext {
@@ -26,6 +28,8 @@ export interface TabContext {
   /** How Connect and the app's team name it: its agent's or application's id, or `app:<name>`. */
   reference: string;
   onChanged: (text: string) => void;
+  /** Read the apps and their roles again. */
+  reload: () => void;
 }
 export interface AppTab {
   id: string;
@@ -41,11 +45,22 @@ const WRAPPED = "min-w-0 [&_a]:!shrink [&_a]:!h-auto [&_a]:!min-h-8 [&_a]:!white
 /** The tabs of an app, in order: a tab another part of Saros owns is one line here. */
 export const TABS: AppTab[] = [
   { id: "access", label: "Who has access", draw: (c) => <AccessTab app={c.app} apps={c.apps} onChanged={c.onChanged} /> },
+  { id: "roles", label: "Roles", draw: (c) => <RolesTab c={c} /> },
   { id: "console", label: "Console", notForSaros: true, draw: (c) => <ConsoleTab c={c} /> },
   { id: "team", label: "Team", notForSaros: true, draw: (c) => <TeamEditor reference={c.reference} name={c.app.label} /> },
   { id: "connect", label: "Connect", notForSaros: true, draw: (c) => <div className={WRAPPED}><Connect reference={c.reference} /></div> },
   { id: "sign-in", label: "Sign-in", notForSaros: true, draw: (c) => <AppSignIn app={c.app.name} /> },
 ];
+
+function RolesTab({ c }: { c: TabContext }) {
+  const saros = c.app.builtIn;
+  const source = useRead(() => (saros ? readRoleSourceOf() : Promise.resolve({ state: "error" as const, status: null, message: "" })), [saros]);
+  if (!c.appsRead) return <Card><RowBones template="minmax(0,2fr) minmax(0,1fr)" cells={2} rows={4} /></Card>;
+  if (c.appsRead.state !== "ok") return <Card><ReadFailed what="The roles" read={c.appsRead} onRetry={c.reload} /></Card>;
+  const app = c.appsRead.data.find((a) => a.name === c.app.name);
+  if (!app) return <Callout>This app&apos;s roles were not listed. Reload the page.</Callout>;
+  return <RolesPanel app={app} retired={Boolean(c.app.retiredAt)} roleSource={saros ? source.read : null} onChanged={c.onChanged} />;
+}
 
 /** The team's own console and the agent behind it, which only something registered has. */
 function ConsoleTab({ c }: { c: TabContext }) {
@@ -56,8 +71,8 @@ function ConsoleTab({ c }: { c: TabContext }) {
 
 type Act = "rename" | "link" | "retire" | "delete" | "back";
 
-export function AppDrawer({ app, apps, appsRead, without, closing, onClose, onChanged, notice, onNotice }: {
-  app: ListedApp; apps: App[] | null; appsRead: Read<App[]> | null; without: Registered[]; closing: boolean; onClose: () => void; onChanged: (text: string) => void; notice: string; onNotice: (text: string) => void;
+export function AppDrawer({ app, apps, appsRead, without, closing, onClose, onChanged, reload, notice, onNotice }: {
+  app: ListedApp; apps: App[] | null; appsRead: Read<App[]> | null; without: Registered[]; closing: boolean; onClose: () => void; onChanged: (text: string) => void; reload: () => void; notice: string; onNotice: (text: string) => void;
 }) {
   const { can } = useSession();
   const params = useSearchParams();
@@ -84,7 +99,7 @@ export function AppDrawer({ app, apps, appsRead, without, closing, onClose, onCh
       ];
   const done = (text: string) => (setAct(null), onChanged(text));
   const dialog = { app, onClose: () => setAct(null), onDone: done };
-  const context: TabContext = { app, apps, appsRead, reference: linked?.id ?? `app:${app.name}`, onChanged };
+  const context: TabContext = { app, apps, appsRead, reference: linked?.id ?? `app:${app.name}`, onChanged, reload };
   return (
     <>
       <Drawer onClose={onClose} closing={closing} labelledBy="app-title" width={860}>

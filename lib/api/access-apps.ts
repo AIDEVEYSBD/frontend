@@ -105,3 +105,9 @@ export function endApp(app: string, retire: boolean, reason = ""): Promise<Read<
   const q = new URLSearchParams({ ...(retire ? { retire: "true" } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) }).toString();
   return sendDoor("DELETE", APP, q ? `${at(app)}?${q}` : at(app), undefined, obj);
 }
+/** Retire one role or action of an app, or with `retire` false delete one nothing names. */
+export function endPart(app: string, part: { role: string } | { action: string }, retire: boolean, reason = ""): Promise<Read<Obj>> {
+  const [kind, name] = "role" in part ? ["roles", part.role] : ["actions", part.action];
+  const q = new URLSearchParams({ ...(retire ? { retire: "true" } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) }).toString();
+  return sendDoor("DELETE", `${APP}/${kind}/{name}`, `${at(app)}/${kind}/${encodeURIComponent(name)}${q ? `?${q}` : ""}`, undefined, obj);
+}

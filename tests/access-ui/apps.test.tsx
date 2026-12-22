@@ -11,8 +11,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/access/apps", useRouter
 import { appListOf } from "@/lib/api/access-apps";
 import { readGrant } from "@/lib/api/access-ui";
 import { stillUsed } from "@/components/access/apps/dialogs";
-import { Sent } from "@/components/access/apps/page";
-import { APP_NAME_RULE, belongsText, codeName, findApps, holdersOf, holdersText, sameNamed } from "@/components/access/apps/logic";
+import { Sent } from "@/components/access/apps/sent";
+import { APP_NAME_RULE, belongsText, codeName, findApps, holdersByRole, holdersOf, holdersText, partCode, roleTaken, rolesHolding, sameNamed, ACTION_NAME_RULE, ROLE_NAME_RULE } from "@/components/access/apps/logic";
 
 const agent = { id: "a1", name: "Claims helper", kind: "Agent", retired: false };
 const app = (o: object) => ({ name: "claims", label: "Claims", built_in: false, retired_at: null, belongs_to: null, maybe: null, roles: 2, actions: 3, holders: { people: 1, groups: 0, machines: 2 }, waiting: 0, ...o });
@@ -93,5 +93,30 @@ describe("ending an app", () => {
     expect(html).toContain("Waiting for a second admin.");
     expect(html).toContain('role="status"');
     expect(html).toContain("Close");
+  });
+});
+
+describe("roles and actions", () => {
+  const roles = [{ name: "reader", label: "Reader", builtIn: false, actions: ["view"] }, { name: "lead", label: null, builtIn: false, actions: ["view", "close"] }];
+  it("makes names in code the service takes", () => {
+    expect(partCode("Case reviewer")).toBe("case_reviewer");
+    for (const s of ["Close a case", "É tude", "x".repeat(99)]) {
+      expect(partCode(s), s).toMatch(ROLE_NAME_RULE);
+      expect(partCode(s), s).toMatch(ACTION_NAME_RULE);
+    }
+  });
+  it("names the roles that hold an action, so removing it is never silent", () => {
+    expect(rolesHolding({ roles }, "view")).toEqual(["Reader", "lead"]);
+    expect(rolesHolding({ roles }, "export")).toEqual([]);
+  });
+  it("notices a name taken by another role, and not its own", () => {
+    expect(roleTaken({ roles }, " reader ")).toBe(true);
+    expect(roleTaken({ roles }, "Reader", "reader")).toBe(false);
+  });
+  it("counts each holder once a role, and nobody who only waits", () => {
+    const g = (id: string, role: string, who: string, state = "live") => readGrant({ id, app: "claims", role, scopes: [], global: true, granted_via: "R", state, principal: { kind: "user", id: who, label: who } });
+    const by = holdersByRole([g("1", "reader", "a"), g("2", "reader", "a"), g("3", "reader", "b"), g("4", "lead", "c", "pending")]);
+    expect(by.get("reader")).toEqual({ people: 2, groups: 0, machines: 0 });
+    expect(by.has("lead")).toBe(false);
   });
 });

@@ -86,3 +86,28 @@ export function holdersOf(grants: readonly Grant[], apps: readonly App[] | null)
   }
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 }
+
+/* ═══════════════════ roles and actions ═══════════════════ */
+
+/** A role's or an action's name in code, from the words typed: "Case reviewer" reads case_reviewer. */
+export const partCode = (label: string): string => label.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+/, "").slice(0, 63).replace(/_+$/, "");
+export const ROLE_NAME_RULE = /^[a-z][a-z0-9_-]{0,62}$/;
+export const ACTION_NAME_RULE = /^[a-z][a-z0-9_.:-]{0,62}$/;
+
+/** How many hold each role now, each person, group and machine counted once a role; those that only wait are left out. */
+export function holdersByRole(grants: readonly Grant[]): Map<string, { people: number; groups: number; machines: number }> {
+  const seen = new Map<string, Set<string>>();
+  for (const g of grants) {
+    if (g.state === "pending") continue;
+    const kind = g.principal.kind === "group" ? "group" : g.principal.kind === "machine" ? "machine" : "user";
+    seen.set(g.role, (seen.get(g.role) ?? new Set()).add(`${kind}:${g.principal.id}`));
+  }
+  const n = (s: Set<string>, kind: string) => [...s].filter((k) => k.startsWith(`${kind}:`)).length;
+  return new Map([...seen].map(([role, s]) => [role, { people: n(s, "user"), groups: n(s, "group"), machines: n(s, "machine") }]));
+}
+
+/** The roles that hold an action, by the names people see. */
+export const rolesHolding = (app: Pick<App, "roles">, action: string): string[] => (app.roles ?? []).filter((r) => r.actions.includes(action)).map((r) => r.label || r.name);
+
+/** Whether a name people see is taken by another role of the app. */
+export const roleTaken = (app: Pick<App, "roles">, label: string, but = ""): boolean => (app.roles ?? []).some((r) => r.name !== but && (r.label || r.name).trim().toLowerCase() === label.trim().toLowerCase());

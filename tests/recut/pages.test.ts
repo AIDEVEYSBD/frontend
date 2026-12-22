@@ -4,8 +4,7 @@ import { giveProblems, emptyGive } from "@/components/access/give-access";
 import { withDefaults, summaryOf, DEFAULT_AUTONOMY, defaultModel } from "@/components/onboard/defaults";
 import { emptyDraft, type CatalogueModel } from "@/components/onboarding/logic";
 import { onboardOf, signinApps } from "@/components/onboarding/register";
-import { descendants, roleKey, valueKey } from "@/components/access/roles-page";
-import type { App, ScopeValue } from "@/lib/api/access-ui";
+import type { App } from "@/lib/api/access-ui";
 
 describe("the no-access screen says what the service answered, never a fixed list", () => {
   it("names the roles that exist and who can give access", () => {
@@ -71,17 +70,6 @@ describe("Apps and agents", () => {
     expect(onboardOf(new URLSearchParams("onboard=1"))).toEqual({ open: true, start: undefined });
     expect(onboardOf(new URLSearchParams("onboard=1&kind=application&edit=app-1"))).toEqual({ open: true, start: "chatbot", edit: { id: "app-1", kind: "application" } });
     expect(onboardOf(new URLSearchParams("tab=agent")).open).toBe(false);
-  });
-});
-
-describe("Roles and permissions", () => {
-  it("makes short names from the words typed", () => {
-    expect(roleKey("Case reviewer")).toBe("case_reviewer");
-    expect(valueKey(" Germany (DE) ")).toBe("Germany DE");
-  });
-  it("never offers a value, or anything beneath it, as its own new parent", () => {
-    const v = (id: string, parentId: string | null): ScopeValue => ({ id, type: "t", value: id, label: null, parentId, ref: `t:${id}` });
-    expect([...descendants("a", [v("a", null), v("b", "a"), v("c", "b"), v("d", null)])].sort()).toEqual(["b", "c"]);
   });
 });
 

@@ -11,11 +11,13 @@ import { RelTime } from "../../kit/meta";
 import { Pagination, pageOf } from "../../kit/Pagination";
 import { Button, ButtonLink, Callout, Card, Chip, SearchField, Segmented, TableHead, TableRow } from "../../kit/primitives";
 import { APPROVALS_HREF } from "../logic";
-import { BODY, Empty, HINT, ReadFailed, RowBones } from "../manage/parts";
+import { Empty, HINT, ReadFailed, RowBones } from "../manage/parts";
 import { useRead } from "../parts";
+import { PageHeader } from "../../section";
 import { viewOf } from "../../shell/views";
 import { AppDrawer } from "./detail";
 import { AddAppDialog } from "./dialogs";
+import { Sent } from "./sent";
 import { belongsText, findApps, holdersText, type AppsView } from "./logic";
 
 /**
@@ -68,17 +70,15 @@ function Body() {
   const opened = drawer.key ? (data?.apps.find((a) => a.name === drawer.key) ?? null) : null;
   return (
     <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px clamp(16px, 3vw, 20px) 40px", display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-      <header style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ minWidth: 0, flex: "1 1 280px" }}>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.25 }}>Apps</h1>
-          <p style={{ ...BODY, marginTop: 4 }}>The apps people are given access to: who has access, what each role may do, and how each app connects.</p>
-        </div>
-        {may && (
-          <Button variant={data ? "primary" : "disabled"} h={32} disabled={!data} onClick={() => setAdd("new")}>
-            Add app
-          </Button>
-        )}
-      </header>
+      <PageHeader title="Apps" action={
+          may && (
+            <Button variant={data ? "primary" : "disabled"} h={32} disabled={!data} onClick={() => setAdd("new")}>
+              Add app
+            </Button>
+          )
+        }>
+        The apps people are given access to: who has access, what each role may do, and how each app connects.
+      </PageHeader>
       {notice && <Sent text={notice} onClose={() => setNotice("")} />}
       {!list.read && (
         <Card aria-busy="true">
@@ -92,7 +92,7 @@ function Body() {
       )}
       {data && <Lists data={data} view={view} onView={(v) => write("view", v === "apps" ? null : v)} may={may} current={drawer.key} onOpen={drawer.open} onSetUp={setAdd} />}
       {add && data && <AddAppDialog start={add === "new" ? null : add} without={data.without} onClose={() => setAdd(null)} onDone={changed} />}
-      {opened && data && <AppDrawer key={opened.name} app={opened} apps={apps} appsRead={models.read} without={data.without} closing={drawer.closing} onClose={drawer.close} onChanged={changed} notice={notice} onNotice={setNotice} />}
+      {opened && data && <AppDrawer key={opened.name} app={opened} apps={apps} appsRead={models.read} without={data.without} closing={drawer.closing} onClose={drawer.close} onChanged={changed} reload={models.reload} notice={notice} onNotice={setNotice} />}
       {drawer.key && data && !opened && (
         <Callout>
           There is no app named {drawer.key} here, or you may not open it.{" "}
@@ -101,22 +101,6 @@ function Body() {
           </Button>
         </Callout>
       )}
-    </div>
-  );
-}
-
-/** What became of a change that was sent: it stays until it is closed, because somebody has to act on it. */
-export function Sent({ text, onClose }: { text: string; onClose: () => void }) {
-  return (
-    <div role="status" data-sent="">
-      <Callout style={{ justifyContent: "space-between" }}>
-        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 12px", overflowWrap: "anywhere" }}>
-          <span style={{ minWidth: 0 }}>{text}</span>
-          <Button variant="ghost" h={26} onClick={onClose}>
-            Close
-          </Button>
-        </span>
-      </Callout>
     </div>
   );
 }
