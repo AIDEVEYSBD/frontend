@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { readMine, said, type MyApp } from "@/lib/api/connect";
+import { MiddleName } from "../kit/meta";
 import { Button, Card, CardHead, ChoiceRow, Chevron, onChoiceKeys } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { Page, TopBar, UserChipFace } from "../kit/TopBar";
@@ -99,7 +100,7 @@ function Pick({ apps, at }: { apps: MyApp[]; at: string }) {
   const rows = (list: MyApp[]) => (
     <div role="radiogroup" aria-label="Your apps" onKeyDown={(e) => onChoiceKeys(e, list.map((a) => ({ key: a.ref, available: true })), at || null, go)}>
       {list.map((a, i) => (
-        <ChoiceRow key={a.ref} dataKey={a.ref} on={a.ref === at} tabbable={a.ref === at || (!list.some((x) => x.ref === at) && i === 0)} onPick={() => go(a.ref)} title={a.name} sub={a.kind} value={<Chevron />} />
+        <ChoiceRow key={a.ref} dataKey={a.ref} on={a.ref === at} tabbable={a.ref === at || (!list.some((x) => x.ref === at) && i === 0)} onPick={() => go(a.ref)} title={<MiddleName name={a.name} />} sub={a.kind} value={<Chevron />} />
       ))}
     </div>
   );
