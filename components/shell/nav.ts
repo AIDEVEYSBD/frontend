@@ -146,8 +146,9 @@ export const AREAS: Area[] = [
     label: "Identity and access",
     icon: "key-round",
     pages: [
-      // Four pages, one per subject (the console re-cut): people, machines, roles, sign-in. Each task is a wizard on its page.
+      // One page per subject (the console re-cut): people, scopes, machines, roles, sign-in. Each task is a wizard on its page.
       { id: "people", label: "Users and access", href: "/access/users", needs: "identity", or: "audit.read", also: ["/iam/data"] },
+      { id: "scopes", label: "Scopes", href: "/access/scopes", needs: "identity", or: "audit.read" },
       { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity", or: "audit.read" },
       { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity", or: "audit.read" },
       { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity", or: "audit.read" },
@@ -205,13 +206,12 @@ export const REDIRECTS: { path: string; to: string }[] = [
   { path: "/observability/activity", to: "/explore?view=activity" },
   { path: "/observability/security", to: "/explore?view=security" },
   { path: "/observability/tools", to: "/explore?view=tools" },
-  // The console re-cut: Identity and access is four pages; each retired address lands on its page, view or modal.
+  // The console re-cut: Identity and access is one page per subject; each retired address lands on its page, view or modal.
   { path: "/iam", to: "/access/users" },
   { path: "/access/grants", to: "/access/users" },
   { path: "/access/reviews", to: "/access/users?filter=review" },
   { path: "/sessions", to: "/access/users?view=sessions" },
   { path: "/authorization", to: "/access/machines?tab=issuers" },
-  { path: "/access/scopes", to: "/access/roles?tab=scopes" },
   { path: "/iam/sign-in", to: "/access/sign-in?tab=saros" },
   { path: "/access/directory", to: "/access/sign-in?tab=directory" },
   { path: "/access", to: "/audit-log?view=opened" },

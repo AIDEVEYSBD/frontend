@@ -1,7 +1,7 @@
-import { redirect } from "next/navigation";
-import { keptQuery } from "@/components/shell/nav";
+import { ScopesPage } from "@/components/access/manage/scopes-page";
 
-/** The scope tree is a tab of Roles and permissions. */
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  redirect(keptQuery("/access/roles?tab=scopes", await searchParams));
+export const metadata = { title: "Scopes — Saros" };
+
+export default function Page() {
+  return <ScopesPage />;
 }

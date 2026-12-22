@@ -119,8 +119,8 @@ describe("one sentence and one request path (M3)", () => {
     expect(r2.state === "error" && r2.status === 403 && (r2.body as { error: string }).error).toBe("needs identity");
   });
   it("a grant carries its ticket as the change's reason (L1)", () => {
-    expect(grantBody({ principal: { user: "u" }, app: "sast", role: "scanner", scopes: [], granted_via: "RITM7", reason: "RITM7" }).reason).toBe("RITM7");
-    expect("reason" in grantBody({ principal: { user: "u" }, app: "sast", role: "scanner", scopes: [], granted_via: "RITM7", reason: " " })).toBe(false);
+    expect(grantBody({ principal: { user: "u" }, app: "sast", role: "scanner", where: "everywhere", granted_via: "RITM7", reason: "RITM7" }).reason).toBe("RITM7");
+    expect("reason" in grantBody({ principal: { user: "u" }, app: "sast", role: "scanner", where: "everywhere", granted_via: "RITM7", reason: " " })).toBe(false);
   });
 });
 
