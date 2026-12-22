@@ -94,9 +94,9 @@ describe("the new pages' lines (W-shell-12, W-shell-13)", () => {
     for (const id of ["screening", "detections", "alerts", "watch", "inforce"]) expect(ids).toContain(id);
   });
 
-  it("Identity and access is four pages, each needing identity; the retired addresses land on them", () => {
+  it("Identity and access is five pages, each needing identity; the retired addresses land on them", () => {
     const access = AREAS.find((a) => a.id === "access")!.pages;
-    expect(access.map((p) => p.label)).toEqual(["Users and access", "Agents and API keys", "Roles and permissions", "Single sign-on"]);
+    expect(access.map((p) => p.label)).toEqual(["Users and access", "Apps", "Agents and API keys", "Roles and permissions", "Single sign-on"]);
     for (const p of access) expect(p.needs, p.href).toBe("identity");
     expect(label("/iam/data")).toBe("Identity and access › Users and access");
     const to = (path: string) => REDIRECTS.find((r) => r.path === path)?.to;

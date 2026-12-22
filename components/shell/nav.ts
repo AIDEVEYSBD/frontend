@@ -140,8 +140,9 @@ export const AREAS: Area[] = [
     label: "Identity and access",
     icon: "key-round",
     pages: [
-      // Four pages, one per subject (the console re-cut): people, machines, roles, sign-in. Each task is a wizard on its page.
+      // One page per subject (the console re-cut): people, apps, machines, roles, sign-in. Each task is a wizard on its page.
       { id: "people", label: "Users and access", href: "/access/users", needs: "identity", also: ["/iam/data"] },
+      { id: "accessapps", label: "Apps", href: "/access/apps", needs: "identity" },
       { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity" },
       { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity" },
       { id: "sso", label: "Single sign-on", href: "/access/sign-in", needs: "identity" },

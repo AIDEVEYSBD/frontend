@@ -1,0 +1,97 @@
+/**
+ * The Apps page: one row per app joined to what it is, people, groups and machines apart, and what each dialog says before
+ * a change is sent. Drawn from the service's own answers.
+ */
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/access/apps", useRouter: () => ({ replace: () => {}, push: () => {} }), useSearchParams: () => new URLSearchParams() }));
+
+import { appListOf } from "@/lib/api/access-apps";
+import { readGrant } from "@/lib/api/access-ui";
+import { stillUsed } from "@/components/access/apps/dialogs";
+import { Sent } from "@/components/access/apps/page";
+import { APP_NAME_RULE, belongsText, codeName, findApps, holdersOf, holdersText, sameNamed } from "@/components/access/apps/logic";
+
+const agent = { id: "a1", name: "Claims helper", kind: "Agent", retired: false };
+const app = (o: object) => ({ name: "claims", label: "Claims", built_in: false, retired_at: null, belongs_to: null, maybe: null, roles: 2, actions: 3, holders: { people: 1, groups: 0, machines: 2 }, waiting: 0, ...o });
+const list = (apps: object[], without: object[] = [], waiting: object[] = []) => appListOf({ apps, without, waiting });
+
+describe("the list of apps", () => {
+  it("says what each app is, without telling what the caller may not open", () => {
+    const [linked, hidden, none, saros] = list([
+      app({ belongs_to: agent }),
+      app({ name: "b", belongs_to: { id: null, name: null, kind: null, retired: null } }),
+      app({ name: "c" }),
+      app({ name: "saros", built_in: true }),
+    ]).apps;
+    expect(belongsText(linked)).toBe("Agent: Claims helper");
+    expect(belongsText(hidden)).toBe("An agent or app you cannot open");
+    expect(belongsText(none)).toBe("Not a registered agent or app");
+    expect(belongsText(saros)).toBe("This console");
+    expect(belongsText({ ...linked, belongsTo: { ...agent, retired: true } })).toBe("Agent: Claims helper (retired)");
+  });
+  it("counts who has access, and never reads an unread count as nobody", () => {
+    expect(holdersText({ people: 1, groups: 0, machines: 2 })).toBe("1 person, 2 machines");
+    expect(holdersText({ people: 0, groups: 0, machines: 0 })).toBe("Nobody yet");
+    expect(holdersText(null)).toBeNull();
+    expect(list([app({ holders: null, waiting: null })]).apps[0]).toMatchObject({ holders: null, waiting: null });
+  });
+  it("refuses an answer that is not the list, so it never shows as empty", () => {
+    expect(() => appListOf({})).toThrow();
+    expect(() => appListOf({ apps: [{}], without: [], waiting: [] })).toThrow();
+  });
+  it("finds an app by its name or by what it is", () => {
+    const apps = list([app({ belongs_to: agent }), app({ name: "other", label: "Other" })]).apps;
+    expect(findApps(apps, "helper agent").map((a) => a.name)).toEqual(["claims"]);
+    expect(findApps(apps, "").length).toBe(2);
+  });
+});
+
+describe("adding an app", () => {
+  it("makes the name in code from the words typed, always one the service takes", () => {
+    expect(codeName("Claims helper")).toBe("claims-helper");
+    expect(codeName("  2nd Désk (EU) ")).toBe("nd-desk-eu");
+    for (const s of ["Claims helper", "x".repeat(200), "A b - ", `${"ab ".repeat(40)}`]) expect(codeName(s), s).toMatch(APP_NAME_RULE);
+  });
+  it("notices a registered agent of the same name, so one app is not entered twice", () => {
+    expect(sameNamed(["claims-HELPER", ""], [agent])?.id).toBe("a1");
+    expect(sameNamed(["Other", ""], [agent])).toBeNull();
+    expect(sameNamed(["", ""], [{ ...agent, name: "--" }])).toBeNull();
+  });
+});
+
+describe("who has access", () => {
+  const grant = (o: object) => readGrant({ id: "g", app: "claims", role: "reader", scopes: [], global: true, granted_via: "R1", state: "live", principal: { kind: "user", id: "u1", label: "ana@example.com" }, ...o });
+  const eu = [{ id: "v", type: "region", value: "EU", label: "Europe", ref: "region:EU" }];
+  it("lists each once with all they hold, and says everywhere only where it is so", () => {
+    const [ana, ...rest] = holdersOf([grant({}), grant({ id: "g2", role: "lead", scopes: eu, global: false, state: "pending" })], null);
+    expect(rest).toEqual([]);
+    expect(ana.access.map((a) => [a.role, a.where, a.everywhere, a.waiting])).toEqual([["Reader", "Everywhere", true, false], ["Lead", "Europe", false, true]]);
+  });
+  it("keeps people, groups and machines apart, and names a machine by what it is", () => {
+    const all = holdersOf([
+      grant({}),
+      grant({ id: "g2", principal: { kind: "group", id: "x", label: "Claims team" } }),
+      grant({ id: "g3", principal: { kind: "machine", id: "m", label: "api_key Nightly export" }, granted_via: "gcp-iam" }),
+    ], null);
+    expect(all.map((h) => [h.kind, h.name, h.sort])).toEqual([["user", "ana@example.com", null], ["group", "Claims team", null], ["machine", "Nightly export", "API key"]]);
+    expect(all[2].access[0].source).toBe("Given from Google Cloud IAM");
+  });
+});
+
+describe("ending an app", () => {
+  it("knows a refusal because something still names it from any other refusal", () => {
+    expect(stillUsed({ state: "error", status: 409, message: "x", body: { error: "x", references: { sso_clients: 1 } } })).toBe(true);
+    expect(stillUsed({ state: "error", status: 409, message: "x", body: { error: "x", code: "last_admin" } })).toBe(false);
+    expect(stillUsed({ state: "ok", data: {} })).toBe(false);
+    expect(stillUsed(null)).toBe(false);
+  });
+  it("keeps what was sent on screen until it is closed", () => {
+    const html = renderToStaticMarkup(h(Sent, { text: "Sent. Waiting for a second admin.", onClose: () => {} }));
+    expect(html).toContain("Waiting for a second admin.");
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Close");
+  });
+});
