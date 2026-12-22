@@ -69,12 +69,14 @@ export function refusalNotice(method: string, path: string, status: number): boo
 /**
  * Role-based access, the last line (installed once by components/shell/app-shell.tsx): `fetch` wrapped so that a
  * console API answer of 401 or 403 that asks for a new sign-in (`reauth`) sends the person to it, for any method, and a
- * refused write raises the notice with the service's sentence (`refusalNotice`). The answer itself is returned
+ * refused write raises the notice with the service's sentence (`refusalNotice`). A 401 that asks for nothing, and a 403
+ * that says the person's access was ended (`ended`), may mean the session is gone (signed out in another tab): `check` asks
+ * the service who is here, which decides. The answer itself is returned
  * unchanged to whoever asked.
  */
 export function guardedFetch(
   orig: typeof fetch,
-  on: { reauth: () => void; denied: (sentence: string) => void },
+  on: { reauth: () => void; denied: (sentence: string) => void; check?: () => void },
   origin?: string,
 ): typeof fetch {
   return async (input, init) => {
@@ -83,7 +85,8 @@ export function guardedFetch(
     const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
     if ((res.status === 403 || res.status === 401) && url.startsWith("/api/") && !url.startsWith("/api/auth/")) {
       try {
-        const j = (await res.clone().json()) as { error?: string; reauth?: boolean };
+        const j = (await res.clone().json()) as { error?: string; reauth?: boolean; ended?: boolean };
+        if (!j.reauth && (res.status === 401 || j.ended)) on.check?.();
         if (j.reauth) on.reauth();
         else if (refusalNotice(method, url, res.status)) on.denied(j.error ?? "not permitted");
       } catch {

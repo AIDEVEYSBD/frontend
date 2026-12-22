@@ -3,6 +3,7 @@
 import { request } from "./api/shell";
 import { useEffect, useSyncExternalStore } from "react";
 import type { Permission } from "@/lib/permissions";
+import { signInPage, whereNow } from "@/lib/sign-in";
 
 /**
  * The signed-in person, on the client.
@@ -73,10 +74,14 @@ interface Snapshot {
   session: SessionInfo | null;
   failure: SessionFailure | null;
   loaded: boolean;
+  /** The person is on their way out (signing out, or to sign in again): nothing of the console is drawn any more. */
+  left?: boolean;
 }
 
 /** On the server, and during hydration, nothing is read yet: every component first renders what the server rendered. */
 const UNREAD: Snapshot = { session: null, failure: null, loaded: false };
+
+const LEFT: Snapshot = { ...UNREAD, left: true };
 
 let snapshot: Snapshot = UNREAD;
 let inflight: Promise<SessionInfo | null> | null = null;
@@ -90,16 +95,151 @@ function publish(next: Snapshot): void {
 /** Where a person an administrator has held out is sent: the page that says so in a plain sentence. */
 const HELD_OUT = "/no-access?reason=disabled";
 
+/**
+ * To the sign-in page, with the page the person is on kept whole (path, query and hash). A full navigation, so nothing of the
+ * console stays in the window; what was read about the person is dropped at once, so the frame goes too. Once per page load:
+ * several reads refused together send the person once.
+ */
+let leaving = false;
+
+/** Take the console off the window, then go. The navigation waits for that render, so a page that asks before it is left (unsaved work) is gone and cannot hold it up. */
+function leave(go: () => void): void {
+  leaving = true;
+  publish(LEFT);
+  window.setTimeout(go, 0);
+}
+
+export function goToSignIn(ended: boolean): void {
+  if (leaving || typeof window === "undefined") return;
+  leave(() => window.location.assign(signInPage(whereNow(window.location), ended ? "expired" : null)));
+}
+
+/** An administrator has ended this person's access: the page goes at once, and the one that says so takes its place. */
+function leaveHeldOut(): void {
+  if (leaving || window.location.pathname.startsWith("/no-access")) return;
+  leave(() => window.location.replace(HELD_OUT));
+}
+
+/* ── The other tabs ── */
+
+/** Tabs of this console in this browser tell each other when the person leaves. Same origin only, by the browser's own rule. */
+const CHANNEL = "saros-session";
+type TabMessage = "signed-out" | "check";
+
+/** Tell every other open tab. "signed-out": leave now. "check": ask the service again, now. */
+export function tellOtherTabs(message: TabMessage): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.postMessage(message);
+  channel.close();
+}
+
+/**
+ * How often an open page asks whether its session still stands: while it is looked at, and while its tab is hidden (a hidden
+ * one also asks the moment it is shown). One small read of a millisecond or two: 12 a minute for the tab in view.
+ */
+export const WATCH_MS = 5_000;
+export const WATCH_HIDDEN_MS = 60_000;
+/** A page nobody could confirm for this long is taken down: until then a short outage of the service costs nobody their page. */
+export const UNCONFIRMED_MS = 5 * 60_000;
+/** A question nobody answers is given up after this long, so the next one is really asked. */
+const ANSWER_MS = 10_000;
+
+let confirmedAt = 0;
+let askedAt = 0;
+let rechecking: Promise<void> | null = null;
+
+/**
+ * Ask the service again who is here, for a page already open. Nobody any more: to sign in. Held out: to the page that says
+ * so. Another person (signed in from another tab): the page is loaded again as theirs. The same person: what they may do is
+ * brought up to date. Each of them without waiting for a click.
+ */
+export function recheckSession(): Promise<void> {
+  if (leaving || !snapshot.session) return Promise.resolve();
+  askedAt = Date.now();
+  rechecking ??= (async () => {
+    try {
+      const r = await request("/api/auth/session", { cache: "no-store", signal: AbortSignal.timeout(ANSWER_MS) });
+      const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { reason?: string; error?: string }) | null;
+      const held = snapshot.session;
+      if (leaving || !held) return;
+      if (r.status === 401 && j && !j.signedIn) {
+        tellOtherTabs("check");
+        if (j.reauth) goToSignIn(true);
+        else publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
+        return;
+      }
+      if (!r.ok || !j?.signedIn) return unconfirmed(r.status);
+      confirmedAt = Date.now();
+      if (j.disabled) {
+        tellOtherTabs("check");
+        return leaveHeldOut();
+      }
+      if (j.sub !== held.sub) {
+        return leave(() => window.location.reload());
+      }
+      const now = { ...j, signInCutoff: held.signInCutoff } as SessionInfo;
+      if (JSON.stringify(now) !== JSON.stringify(held)) publish({ session: now, loaded: true, failure: null });
+    } catch {
+      unconfirmed(0);
+    }
+  })().finally(() => {
+    rechecking = null;
+  });
+  return rechecking;
+}
+
+function unconfirmed(status: number): void {
+  if (Date.now() - confirmedAt < UNCONFIRMED_MS) return;
+  publish({ session: null, loaded: true, failure: { status, reason: "the platform has not said who is signed in for 5 minutes" } });
+}
+
+/**
+ * Keep watching the session while the console's frame is open (components/shell/app-shell.tsx): on a light timer, when the
+ * tab is looked at again, and when another tab says the person left. Answers how to stop.
+ */
+export function watchSession(): () => void {
+  confirmedAt = askedAt = Date.now();
+  const due = () => Date.now() - askedAt >= (document.visibilityState === "hidden" ? WATCH_HIDDEN_MS : WATCH_MS) - 50;
+  const timer = window.setInterval(() => {
+    if (due()) void recheckSession();
+  }, WATCH_MS);
+  // Focus and visibility arrive together: one question, and none within a second of the last.
+  const looked = () => {
+    if (document.visibilityState !== "hidden" && Date.now() - askedAt > 1_000) void recheckSession();
+  };
+  document.addEventListener("visibilitychange", looked);
+  window.addEventListener("focus", looked);
+  const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+  if (channel)
+    channel.onmessage = (e: MessageEvent<TabMessage>) => {
+      if (e.data === "signed-out") leaveSignedOut();
+      else if (e.data === "check") void recheckSession();
+    };
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", looked);
+    window.removeEventListener("focus", looked);
+    channel?.close();
+  };
+}
+
+/** Another tab signed out: this one leaves too, saying so, its page kept for the next sign-in. */
+function leaveSignedOut(): void {
+  if (leaving) return;
+  leave(() => window.location.assign(signInPage(whereNow(window.location), "signed-out")));
+}
+
 /** Read who is signed in (once per page load unless `force`), shared by every caller; every subscribed component re-renders when it lands. */
 export async function loadSession(force = false): Promise<SessionInfo | null> {
   if (snapshot.loaded && snapshot.session && !force) return snapshot.session;
   if (!inflight) {
     inflight = request("/api/auth/session", { cache: "no-store" })
       .then(async (r) => {
-        const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { error?: string; reason?: string }) | null;
+        const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { error?: string; reason?: string; code?: string }) | null;
         if (j && !j.signedIn && j.reauth && typeof window !== "undefined") {
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the service's sign-in redirect, not a page: it must be a full navigation
-          window.location.href = `/api/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
+          goToSignIn(j.code === "session_ended" || snapshot.session !== null);
+          return null;
         }
         if (!r.ok || !j) {
           publish({ session: null, loaded: true, failure: { status: r.status, reason: (j && (j.error || j.reason)) || `the platform answered ${r.status} with no reason` } });
@@ -110,11 +250,12 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
           return null;
         }
         const session = { ...j, signInCutoff: typeof j.signInCutoff === "string" && j.signInCutoff.trim() ? j.signInCutoff : null } as SessionInfo;
-        publish({ session, loaded: true, failure: null });
         // Held out by an administrator: signed in, with no roles. They are sent to the page that says so.
         if (j.disabled && typeof window !== "undefined" && !window.location.pathname.startsWith("/no-access")) {
-          window.location.replace(HELD_OUT);
+          leaveHeldOut();
+          return session;
         }
+        publish({ session, loaded: true, failure: null });
         return session;
       })
       .catch((e) => {
@@ -141,8 +282,8 @@ const subscribe = (l: () => void) => {
  * and turns on in the next render: it never looks usable while React holds it disabled. A component mounted later (a
  * client-side navigation) reads the session already in hand on its first render.
  */
-export function useSession(): { session: SessionInfo | null; loaded: boolean; failure: SessionFailure | null; can: (p: Permission) => boolean; signOut: () => Promise<void> } {
-  const { session, loaded, failure } = useSyncExternalStore(subscribe, () => snapshot, () => UNREAD);
+export function useSession(): { session: SessionInfo | null; loaded: boolean; failure: SessionFailure | null; left: boolean; can: (p: Permission) => boolean; signOut: () => Promise<void> } {
+  const { session, loaded, failure, left = false } = useSyncExternalStore(subscribe, () => snapshot, () => UNREAD);
   useEffect(() => {
     void loadSession();
   }, []);
@@ -150,12 +291,18 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     session,
     loaded,
     failure,
+    left,
     can: (p) => (session ? session.permissions.includes(p) || Boolean(session.reads?.includes(p)) : false),
     signOut: async () => {
       const r = await request("/api/auth/logout", { method: "POST" });
+      if (!r.ok) {
+        // Nothing ended: the person must not walk away believing it did.
+        window.dispatchEvent(new CustomEvent("af:denied", { detail: "You are still signed in: Saros did not answer. Try again." }));
+        return;
+      }
       const j = (await r.json().catch(() => ({}))) as { redirect?: string };
-      publish(UNREAD);
-      window.location.href = j.redirect || "/";
+      tellOtherTabs("signed-out");
+      leave(() => void (window.location.href = j.redirect || "/"));
     },
   };
 }
