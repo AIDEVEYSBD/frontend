@@ -36,7 +36,7 @@ export function Copy({ text, label }: { text: string; label: string }) {
 }
 
 /** A labelled value in code type with Copy. It wraps anywhere, so the longest address never widens the page. */
-export function Value({ label, value, hint, copy = true }: { label: string; value: string; hint?: string; copy?: boolean }) {
+export function Value({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 14px", padding: "10px 0", borderTop: "1px solid var(--ar-raised)" }}>
       <div style={{ flex: "0 1 170px", minWidth: 130 }}>
@@ -44,7 +44,7 @@ export function Value({ label, value, hint, copy = true }: { label: string; valu
         {hint && <p style={NOTE}>{hint}</p>}
       </div>
       <span style={{ flex: "1 1 200px", minWidth: 0, fontFamily: MONO, fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" }}>{value}</span>
-      {copy && <Copy text={value} label={label} />}
+      <Copy text={value} label={label} />
     </div>
   );
 }

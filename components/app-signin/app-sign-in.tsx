@@ -11,7 +11,7 @@ import { Button, Callout, Card, CardHead, Chip, Kicker } from "../kit/primitives
 import { RelTime } from "../kit/meta";
 import { useToast } from "../kit/Toast";
 import { BODY, Failed, Loading, NOTE, PAD, Value, useConnections } from "./parts";
-import { OldSecret, ReplaceSecret, SecretOnce, StopOldSecret } from "./secret";
+import { ReplaceSecret, SecretLines, SecretOnce, StopOldSecret } from "./secret";
 import { SetupDialog } from "./setup-dialog";
 import { TestSignInDialog } from "./test-sign-in";
 import { ITEM, STATE, deploymentFaults, fixedBy, wordOf } from "./words";
@@ -154,8 +154,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
               <Value label="Saros's address" value={t.issuer} hint="Most sign-in libraries call it the issuer." />
               <Value label="Settings document" value={t.discovery_url} hint="For libraries that ask for a discovery URL." />
               <Value label="Client ID" value={t.client_id} />
-              {c.secret_set && <Value label="Client secret" value="Shown once when it was made" hint="Lost it? Replace it from the menu." copy={false} />}
-              {report?.old_secret_stops_at && <OldSecret stops={report.old_secret_stops_at} off={gate.off} onStop={() => setOpen("stop")} />}
+              {report && c.secret_set && <SecretLines secrets={report.secrets} off={gate.off} onStop={() => setOpen("stop")} />}
               <Value label="Scopes to ask for" value={t.scopes} />
             </>
           ) : (

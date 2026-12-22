@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { SsoClient } from "@/lib/api/access-ui";
-import { readSetupCheck, replaceSecret, sayFailed, stopOldSecret } from "@/lib/api/app-signin";
+import { readSetupCheck, replaceSecret, sayFailed, stopOldSecret, type SecretFact } from "@/lib/api/app-signin";
+import { isAbort } from "@/lib/api/http";
 import { useGate } from "../ui";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { RadioCard } from "../kit/formParts";
 import { absoluteTime } from "../kit/metaText";
-import { Button, Callout, Card, CardHead, Kicker, onChoiceKeys } from "../kit/primitives";
-import { BODY, Failed, PAD, Value, WithConnection } from "./parts";
+import { Bone, Button, Callout, Card, CardHead, Chip, Kicker, onChoiceKeys } from "../kit/primitives";
+import { BODY, Failed, NOTE, PAD, Value, WithConnection } from "./parts";
 
 /**
  * The client ID and the secret, the one time the secret can be seen. It lives in the state of whoever opened this and goes when it
@@ -127,10 +128,14 @@ function SecretCard({ app, client, again }: { app: string; client: SsoClient; ag
   const gate = useGate("iam");
   const [open, setOpen] = useState<"replace" | "stop" | null>(null);
   const [made, setMade] = useState<{ secret: string; oldStopsAt: string | null } | null>(null);
-  const [stops, setStops] = useState<string | null>(null);
+  const [secrets, setSecrets] = useState<SecretFact[] | null>(null);
+  const [problem, setProblem] = useState("");
   useEffect(() => {
     let live = true;
-    readSetupCheck(app, client.client_id).then((r) => live && r.state === "ok" && setStops(r.data.old_secret_stops_at), () => undefined);
+    readSetupCheck(app, client.client_id).then(
+      (r) => live && (r.state === "ok" ? setSecrets(r.data.secrets) : setProblem(sayFailed(r, "Reading the secret's use"))),
+      (e: unknown) => live && !isAbort(e) && setProblem("The secret's use could not be read. Reload the page."),
+    );
     return () => {
       live = false;
     };
@@ -148,24 +153,37 @@ function SecretCard({ app, client, again }: { app: string; client: SsoClient; ag
         }
       />
       <div style={{ ...PAD, display: "grid", gap: 10 }}>
-        <p style={BODY}>{client.secret_set ? "The app has a secret. Saros cannot show it again: if it is lost or was seen by someone, replace it." : "This app keeps no secret."}</p>
-        {stops && <OldSecret stops={stops} off={gate.off} onStop={() => setOpen("stop")} />}
+        {!client.secret_set ? <p style={BODY}>This app keeps no secret.</p> : problem ? <Failed>{problem}</Failed> : secrets ? <SecretLines secrets={secrets} off={gate.off} onStop={() => setOpen("stop")} /> : <Bone size={12.5} lineHeight={1.5} width="80%" />}
       </div>
       {open === "replace" && <ReplaceSecret app={app} client={client} onClose={() => setOpen(null)} onDone={(m) => (setOpen(null), setMade(m))} />}
-      {open === "stop" && <StopOldSecret app={app} client={client} onClose={() => setOpen(null)} onDone={() => (setOpen(null), setStops(null), again())} />}
+      {open === "stop" && <StopOldSecret app={app} client={client} onClose={() => setOpen(null)} onDone={() => (setOpen(null), again())} />}
       {made && <SecretOnce clientId={client.client_id} secret={made.secret} oldStopsAt={made.oldStopsAt} waiting={false} onClose={() => (setMade(null), again())} />}
     </Card>
   );
 }
 
-/** The old secret still works: until when, and the way to stop it now. */
-export function OldSecret({ stops, off, onStop }: { stops: string; off: boolean; onStop: () => void }) {
+/** Each secret that works: when it was made, last used and from where, and the way to stop a replaced one now. */
+export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; off: boolean; onStop: () => void }) {
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }} data-old-secret>
-      <p style={{ ...BODY, flex: "1 1 220px" }}>The secret before this one still works. It stops on {absoluteTime(stops)}.</p>
-      <Button h={30} variant="danger-outline" disabled={off} onClick={onStop}>
-        Stop it now
-      </Button>
-    </div>
+    <ul aria-label="Secrets that work now" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      {secrets.map((s) => (
+        <li key={s.which} data-secret-fact={s.which} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 14px", padding: "10px 0", borderTop: "1px solid var(--ar-raised)" }}>
+          <span style={{ flex: "0 1 170px", minWidth: 130, fontSize: 12.5, fontWeight: 500 }}>{s.which === "old" ? "Old client secret" : "Client secret"}</span>
+          <span style={{ flex: "1 1 200px", minWidth: 0 }}>
+            <span style={{ ...BODY, display: "block" }}>
+              {s.created_at ? `Made ${absoluteTime(s.created_at)}. ` : ""}
+              {s.last_used_at ? `Last used ${absoluteTime(s.last_used_at)}${s.last_used_from ? ` from ${s.last_used_from}` : ""}.` : "No use seen yet."}
+            </span>
+            <span style={{ ...NOTE, display: "block" }}>{s.stops_at ? `It stops on ${absoluteTime(s.stops_at)}.` : "Saros cannot show it again. It works until you replace it."}</span>
+          </span>
+          {s.unused && <Chip tone="warn">unused for 90 days</Chip>}
+          {s.which === "old" && (
+            <Button h={30} variant="danger-outline" disabled={off} onClick={onStop}>
+              Stop it now
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
