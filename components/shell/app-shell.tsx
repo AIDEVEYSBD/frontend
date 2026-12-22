@@ -25,6 +25,7 @@ import { useResource } from "./resource";
 import { LoadingBlock } from "./states";
 import { NoAccessScreen } from "./no-access";
 import { MyAccessModal } from "./my-access";
+import { TeamHome } from "../connect/home";
 
 /**
  * The application shell: the sidebar of areas with each area's pages beneath it, the header band with the breadcrumb (and
@@ -710,7 +711,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   const { rail } = usePrefs();
   const shownArea = here.kind === "area" ? areas.find((a) => a.id === here.area.id) : undefined;
 
-  return (
+  const frame = (
     <ShellHere.Provider value={here}>
       <div className="flex h-dvh overflow-hidden bg-canvas">
         <a href="#main" className="focusable fixed top-2 left-2 z-[60] -translate-y-16 rounded-md bg-ink px-3 py-2 text-[13px] font-medium text-on-ink focus:translate-y-0">
@@ -790,4 +791,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
       </div>
     </ShellHere.Provider>
   );
+  // Somebody with no role who is on an app's team sees that app's Connect page and nothing of the console; anybody else with no role
+  // sees the no-access screen. A person whose access was ended is on no page at all, whatever team they were on.
+  return loaded && noRole && !session.disabled ? <TeamHome name={me.name} signOut={signOut} canSignOut={me.sso} fallback={frame} /> : frame;
 }
