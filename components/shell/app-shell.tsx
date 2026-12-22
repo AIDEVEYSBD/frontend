@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ShellPageHeader } from "@/components/shell/header";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
-import { goToSignIn, useSession } from "@/lib/use-session";
+import { goToSignIn, recheckSession, useSession, watchSession } from "@/lib/use-session";
 import type { PageSession } from "@/lib/session-check";
 import { Opening, SignInScreen } from "../sign-in";
 import { isOpenPage } from "@/lib/route-policy";
@@ -558,6 +558,9 @@ function SignedIn({ pathname, seed, children }: { pathname: string; seed: PageSe
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, [left]);
+  // From the first read on, the session is watched: whoever is here leaves when it ends, without a click.
+  const watched = loaded && Boolean(read);
+  useEffect(() => (watched ? watchSession() : undefined), [watched]);
   const session: PageSession | null = left ? null : (read ?? (loaded ? null : seed));
   if (session) return <Frame pathname={pathname} session={session} loaded={loaded} signOut={signOut}>{children}</Frame>;
   return loaded ? <SessionUnread pathname={pathname} /> : <Opening />;
@@ -570,7 +573,7 @@ function SessionUnread({ pathname }: { pathname: string }) {
 }
 
 function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
-  const can = useCallback((p: Permission) => session.permissions.includes(p), [session]);
+  const can = useCallback((p: Permission) => session.permissions.includes(p) || Boolean(session.reads?.includes(p)), [session]);
   // Read on the first render, on the server and in the browser alike (the root layout renders every page per request),
   // so the breadcrumb and tabs of a `?tab=` or `?view=` page are right on first paint and hydrate without a mismatch.
   const searchParams = useSearchParams();
@@ -680,6 +683,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
     w.__afFetchGuard = true;
     window.fetch = guardedFetch(window.fetch.bind(window), {
       reauth: () => goToSignIn(true),
+      check: () => void recheckSession(),
       denied: (sentence) => window.dispatchEvent(new CustomEvent("af:denied", { detail: sentence })),
     });
     let timer = 0;

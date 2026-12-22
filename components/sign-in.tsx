@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { request } from "@/lib/api/shell";
+import { tellOtherTabs } from "@/lib/use-session";
 import { Eclipse } from "@/components/eclipse";
 import { BrandLockup } from "@/components/kit/BrandLockup";
 import { KeyValue } from "@/components/kit/meta";
@@ -38,7 +39,7 @@ export function FrontDoor({ children }: { children: ReactNode }) {
         </div>
       </div>
       <main className="flex min-w-0 grow justify-center px-4 pt-[clamp(24px,28vh,280px)] pb-6 lg:items-center lg:p-6">
-        <div className="flex w-full max-w-[400px] min-w-0 flex-col [--door-min:0px] [--door-pad:24px_22px] lg:max-w-[480px] lg:[--door-min:304px] lg:[--door-pad:36px]" style={{ gap: 20 }}>
+        <div className="flex w-full max-w-[400px] min-w-0 flex-col [--door-min:0px] [--door-pad:24px_22px] lg:max-w-[480px] lg:[--door-min:320px] lg:[--door-pad:36px]" style={{ gap: 20 }}>
           <div className="lg:hidden"><BrandLockup /></div>
           {children}
           <p className="lg:hidden" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text3)" }}>{SAROS_IS}</p>
@@ -59,7 +60,7 @@ export function DoorCard({ copy, reference, children }: { copy: DoorCopy; refere
         <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.2, textWrap: "balance", overflowWrap: "anywhere" }}>{copy.title}</h1>
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: "var(--ar-text2)", textWrap: "pretty" }}>{reference ? QUOTE_THIS : copy.line}</p>
       </div>
-      {reference && <KeyValue items={[{ label: "Reference", value: <span style={{ fontFamily: MONO, color: "var(--ar-text)" }}>{reference.reference}</span> }, { label: "Time", value: <LocalTime at={reference.at} /> }]} />}
+      {reference && <KeyValue layout="rows" items={[{ label: "Reference", value: <span style={{ fontFamily: MONO, color: "var(--ar-text)" }}>{reference.reference}</span> }, { label: "Time", value: <LocalTime at={reference.at} /> }]} />}
       {children}
     </Card>
   );
@@ -160,6 +161,7 @@ function SignOut() {
     try {
       const r = await request("/api/auth/logout", { method: "POST" });
       if (!r.ok) throw new Error(String(r.status));
+      tellOtherTabs("signed-out");
       window.location.assign(((await r.json()) as { redirect?: string }).redirect || "/");
     } catch {
       setBusy(false);

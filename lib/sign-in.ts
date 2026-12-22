@@ -43,13 +43,27 @@ export const HOME = "/overview";
 const LONGEST_NEXT = 4096;
 
 /**
+ * Whether an address is plainly a path of this site, judged as a browser reads it and not only by its first letters: it
+ * starts with one slash; it holds no backslash, space or control character (a browser turns or drops them); its path has no
+ * doubled slash and no dot segment, plain or encoded (`/.//host`, `/x/..//host` and `/%2e//host` all resolve to `//host`),
+ * and does not begin with an encoded slash or backslash. The service applies the same rule (identity/oidc.py `local_next`);
+ * both are tested on one list, tests/fixtures/next-addresses.json.
+ */
+export function plainlyLocal(raw: string): boolean {
+  if (!raw.startsWith("/") || /[\\\u0000-\u0020\u007f-\u00a0]/.test(raw)) return false;
+  const path = raw.split(/[?#]/, 1)[0]!;
+  if (path.includes("//") || /^\/%(2f|5c)/i.test(path)) return false;
+  return !path.split("/").some((part) => /^(\.|%2e){1,2}$/i.test(part));
+}
+
+/**
  * The page to go on to after signing in: a page of this console, as `consolePath` resolves it (path, query and hash), or
  * HOME. Never another site, never the sign-in pages themselves (a circle), never an /api address except the single sign-on
  * doors, which send a person on to the application they came from.
  */
 export function nextPage(raw: unknown): string {
   if (typeof raw !== "string" || raw.length > LONGEST_NEXT) return HOME;
-  const path = consolePath(raw);
+  const path = plainlyLocal(raw) ? consolePath(raw) : null;
   if (!path) return HOME;
   const at = path.split(/[?#]/, 1)[0]!;
   if (at === "/" || at === SIGN_IN_PAGE || at === "/no-access") return HOME;
