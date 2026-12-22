@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LOCKDOWN_HOLDS } from "@/components/operate";
 import { TIER_CHOICES } from "@/components/use-cases-dialog";
 import { BASELINE, CHANGES_LABEL, liveSettings } from "@/lib/baseline-policies";
 
@@ -41,6 +42,15 @@ describe("baseline policy sentences", () => {
   it("the guardian row does not claim it does nothing while per-run limits can still act", () => {
     expect(all("BP-13")).not.toContain("does nothing");
     expect(JSON.stringify(liveSettings("guardian", { agents: "*" }))).not.toContain("does nothing");
+  });
+
+  it("BP-17 and the lock dialog: external calls are refused, platform-built writes wait for a person", () => {
+    for (const said of [all("BP-17"), LOCKDOWN_HOLDS]) {
+      expect(said).toMatch(/every model and tool call/);
+      expect(said).toMatch(/refused until|refuses every new run/);
+      expect(said).toMatch(/writes and outside-acting calls wait for a person/i);
+      expect(said).not.toMatch(/runs in flight go on with writes held|across the estate for a person/);
+    }
   });
 
   it("the tiers a use case picks still read their names from BP-12", () => {
