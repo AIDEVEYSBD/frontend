@@ -1,0 +1,9 @@
+{
+  "local": ["/overview", "/runs?state=failed", "/approvals?view=decided&q=a%26b#row-3", "/api/sso/authorize?client_id=a&redirect_uri=https%3A%2F%2Fapp.test%2Fcb&state=s1",
+    "/workloads/a%2Fb", "/knowledge?url=https://example.com//x/../y", "/.well-known", "/a/...", "/a..b/.c", "/runs/", "/%09/x", "/caf%C3%A9"],
+  "elsewhere": ["", "overview", "//evil.example", "///evil.example", "/\\evil.example", "\\\\evil.example", "/\\/evil.example", "/x\\..\\\\evil.example", "/\t/evil.example", "/\n/evil.example",
+    "/\r/evil.example", "/\u0000/evil.example", "/\u007f/evil.example", "/ /evil.example", " /overview", " //evil.example", "/.//evil.example", "/..//evil.example", "/x/..//evil.example",
+    "/runs/..//evil.example/a", "/x/y/../..//evil.example", "/%2e//evil.example", "/%2E%2e//evil.example", "/x/%2e%2e//evil.example", "/x/.%2e//evil.example", "/x//evil.example", "/./overview",
+    "/x/../overview", "/%2f/evil.example", "/%2Fevil.example", "/%5cevil.example", "/%5C/evil.example", "https://evil.example", "https:evil.example", "http:///evil.example", "javascript:alert(1)",
+    "data:text/html,x", "//console@evil.example", "/x/..", "/."]
+}
