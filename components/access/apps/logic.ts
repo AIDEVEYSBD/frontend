@@ -66,6 +66,8 @@ export interface AppHolder {
   name: string;
   /** What a machine is. */
   sort: string | null;
+  /** Why a person can do nothing with it now: disabled, or held out of Saros. */
+  out: string | null;
   access: HeldAccess[];
 }
 
@@ -77,7 +79,7 @@ export function holdersOf(grants: readonly Grant[], apps: readonly App[] | null)
     const key = `${kind}:${g.principal.id}`;
     const [first, ...rest] = g.principal.label.split(" ");
     const sort = kind === "machine" ? (MACHINE[first] ?? null) : null;
-    const h = by.get(key) ?? { key, kind, name: sort && rest.length ? rest.join(" ") : g.principal.label, sort, access: [] };
+    const h = by.get(key) ?? { key, kind, name: sort && rest.length ? rest.join(" ") : g.principal.label, sort, out: g.principal.out ?? null, access: [] };
     h.access.push({
       id: g.id, role: roleName(g.app, g.role, apps), where: appliesTo(g), everywhere: g.global || !g.scopes.length, until: g.expiresAt, waiting: g.state === "pending",
       source: isEnvSeedGrant(g.ticket) ? `Given ${seedShort(g.ticket)}` : isBreakGlassGrant(g.ticket) ? "Emergency access" : g.ticket ? `Ticket ${g.ticket}` : "",
@@ -94,11 +96,11 @@ export const partCode = (label: string): string => label.normalize("NFKD").repla
 export const ROLE_NAME_RULE = /^[a-z][a-z0-9_-]{0,62}$/;
 export const ACTION_NAME_RULE = /^[a-z][a-z0-9_.:-]{0,62}$/;
 
-/** How many hold each role now, each person, group and machine counted once a role; those that only wait are left out. */
+/** How many hold each role now, each person, group and machine counted once a role; those that only wait, and people who can do nothing now, are left out. */
 export function holdersByRole(grants: readonly Grant[]): Map<string, { people: number; groups: number; machines: number }> {
   const seen = new Map<string, Set<string>>();
   for (const g of grants) {
-    if (g.state === "pending") continue;
+    if (g.state === "pending" || g.principal.out) continue;
     const kind = g.principal.kind === "group" ? "group" : g.principal.kind === "machine" ? "machine" : "user";
     seen.set(g.role, (seen.get(g.role) ?? new Set()).add(`${kind}:${g.principal.id}`));
   }

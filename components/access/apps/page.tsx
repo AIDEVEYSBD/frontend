@@ -13,6 +13,7 @@ import { Button, ButtonLink, Callout, Card, Chip, SearchField, Segmented, TableH
 import { APPROVALS_HREF } from "../logic";
 import { Empty, HINT, ReadFailed, RowBones } from "../manage/parts";
 import { useRead } from "../parts";
+import { ConnectNotices } from "../../connect/team";
 import { PageHeader } from "../../section";
 import { viewOf } from "../../shell/views";
 import { AppDrawer } from "./detail";
@@ -91,6 +92,7 @@ function Body() {
         </Card>
       )}
       {data && <Lists data={data} view={view} onView={(v) => write("view", v === "apps" ? null : v)} may={may} current={drawer.key} onOpen={drawer.open} onSetUp={setAdd} />}
+      {data && can("configure") && <ConnectNotices />}
       {add && data && <AddAppDialog start={add === "new" ? null : add} without={data.without} onClose={() => setAdd(null)} onDone={changed} />}
       {opened && data && <AppDrawer key={opened.name} app={opened} apps={apps} appsRead={models.read} without={data.without} closing={drawer.closing} onClose={drawer.close} onChanged={changed} reload={models.reload} notice={notice} onNotice={setNotice} />}
       {drawer.key && data && !opened && (

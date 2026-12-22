@@ -81,6 +81,15 @@ describe("who has access", () => {
   });
 });
 
+describe("people who can do nothing now", () => {
+  it("marks them and leaves them out of every count", () => {
+    const g = (id: string, out?: string) => readGrant({ id, app: "claims", role: "reader", scopes: [], global: true, granted_via: "R", state: "live", principal: { kind: "user", id, label: id, ...(out ? { out } : {}) } });
+    const all = [g("a"), g("b", "disabled"), g("c", "held out")];
+    expect(holdersOf(all, null).map((h) => h.out)).toEqual([null, "disabled", "held out"]);
+    expect(holdersByRole(all).get("reader")).toEqual({ people: 1, groups: 0, machines: 0 });
+  });
+});
+
 describe("ending an app", () => {
   it("knows a refusal because something still names it from any other refusal", () => {
     expect(stillUsed({ state: "error", status: 409, message: "x", body: { error: "x", references: { sso_clients: 1 } } })).toBe(true);

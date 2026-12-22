@@ -60,7 +60,7 @@ function Holders({ title, empty, hint, list }: { title: string; empty: string; h
   const paged = pageOf(found, page, PER);
   return (
     <Card as="section" data-holders={title}>
-      <CardHead title={`${title} (${list.length.toLocaleString("en-GB")})`} sub={list.length ? hint : undefined} right={list.length > PER && <SearchField value={q} onChange={(v) => (setQ(v), setPage(1))} placeholder={`Search ${title.toLowerCase()}`} />} />
+      <CardHead title={`${title} (${list.filter((h) => !h.out && h.access.some((a) => !a.waiting)).length.toLocaleString("en-GB")})`} sub={list.length ? hint : undefined} right={list.length > PER && <SearchField value={q} onChange={(v) => (setQ(v), setPage(1))} placeholder={`Search ${title.toLowerCase()}`} />} />
       {!list.length && <p style={{ ...HINT, padding: "12px 18px" }}>{empty}</p>}
       {list.length > 0 && !found.length && <Empty title={`Nothing matches "${q.trim()}"`} />}
       <ul aria-label={title} style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -69,6 +69,7 @@ function Holders({ title, empty, hint, list }: { title: string; empty: string; h
             <span style={{ minWidth: 0 }}>
               <span style={{ display: "block", fontSize: 13, fontWeight: 500, overflowWrap: "anywhere" }}>{h.name}</span>
               {h.sort && <span style={HINT}>{h.sort}</span>}
+              {h.out && <Chip tone="err" title="They cannot sign in or do anything until an admin lets them back in.">{h.out}: no access now</Chip>}
             </span>
             <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
               {h.access.map((a) => (

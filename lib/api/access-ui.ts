@@ -417,6 +417,8 @@ export interface Principal {
   kind: string;
   id: string;
   label: string;
+  /** A person who can do nothing now, whatever they hold: `disabled` or `held out`. Absent for everyone else. */
+  out?: string;
 }
 
 export interface Grant {
@@ -630,7 +632,7 @@ export function readAppDetail(x: unknown): AppDetail {
 function readPrincipal(x: unknown): Principal {
   const o = obj(x);
   const id = need(o, "principal", "id");
-  return { kind: str(o.kind) ?? "user", id, label: str(o.label) ?? id };
+  return { kind: str(o.kind) ?? "user", id, label: str(o.label) ?? id, ...(str(o.out) ? { out: str(o.out) as string } : {}) };
 }
 
 /** Who did it: the service writes `{sub, name}`; a bare string is kept as is. */
