@@ -628,6 +628,13 @@
    "not_built": []
   },
   {
+   "path": "/api/attestations/workloads",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/audit/events",
    "methods": [
     "GET"
