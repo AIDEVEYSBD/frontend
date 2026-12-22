@@ -84,6 +84,9 @@ const SteerPanel = dynamic(() => import("./steer").then((m) => m.SteerPanel));
 const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog));
 const RunFindings = dynamic(() => import("./run-findings").then((m) => m.RunFindings));
 const RunAuthorityPanel = dynamic(() => import("./run-authority").then((m) => m.RunAuthorityPanel));
+const RunSubagents = dynamic(() => import("./run-subagents").then((m) => m.RunSubagents));
+const SubagentRail = dynamic(() => import("./run-subagents").then((m) => m.SubagentRail));
+const SubagentLines = dynamic(() => import("./run-subagents").then((m) => m.SubagentLines));
 const RunBoundaryPanel = dynamic(() => import("./run-boundary").then((m) => m.RunBoundaryPanel));
 const SandboxOutput = dynamic(() => import("./sandbox-result").then((m) => m.SandboxOutput));
 const SandboxSummary = dynamic(() => import("./sandbox-result").then((m) => m.SandboxSummary));
@@ -500,6 +503,8 @@ function RunHistory() {
     const t = setTimeout(() => setFilters((f) => (f.q === typed.trim() ? f : { ...f, q: typed.trim() })), 300);
     return () => clearTimeout(t);
   }, [typed]);
+  /** The rows opened to show the agents inside, by run. */
+  const [expanded, setExpanded] = useState<string[]>([]);
   const { scope } = filters;
   const totals = list?.totals ?? null;
   /** A run row opens the run's card over the list; its "Open page" opens the run itself. */
@@ -650,13 +655,14 @@ function RunHistory() {
             {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
+                const inside = r.subagents_count ?? 0;
+                const shown = expanded.includes(r.id);
                 return (
+                <div key={r.id} className={i > 0 ? "border-t border-line" : ""}>
+                <div className="flex items-center transition-colors hover:bg-raise/60">
                 <button
-                  key={r.id}
                   onClick={() => runCard.open((close) => <RecordModal href={`/runs?id=${encodeURIComponent(r.id)}`} onClose={close} />)}
-                  className={`focusable flex cursor-pointer items-center gap-4 px-4 py-2.5 text-left transition-colors hover:bg-raise/60 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1.5 ${
-                    i > 0 ? "border-t border-line" : ""
-                  }`}
+                  className="focusable flex min-w-0 grow cursor-pointer items-center gap-4 px-4 py-2.5 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1.5"
                 >
                   <div className="flex min-w-0 grow flex-col max-sm:basis-full">
                     <span className="flex min-w-0 items-center gap-2">
@@ -686,6 +692,14 @@ function RunHistory() {
                   {r.denials > 0 && <Status tone="err">{r.denials} refused</Status>}
                   <StateBadge state={r.state} kill={pendingKillOf(r)} />
                 </button>
+                {inside > 0 && (
+                  <button type="button" aria-expanded={shown} onClick={() => setExpanded((e) => (shown ? e.filter((x) => x !== r.id) : [...e, r.id]))} className="focusable mr-3 shrink-0 cursor-pointer rounded-sm border border-line px-2 py-0.5 text-[11px] whitespace-nowrap text-dim hover:border-line-strong hover:text-fg max-sm:min-h-8">
+                    {inside} agent{inside === 1 ? "" : "s"} {shown ? "▴" : "▾"}
+                  </button>
+                )}
+                </div>
+                {shown && <SubagentLines runId={r.id} />}
+                </div>
                 );
             })}
           </div>
@@ -2363,6 +2377,12 @@ export function Theater({
     setHoldTranscript(false);
     setChosenView(v);
   };
+  /* An external agent's run has no steps Saros carried out: its agents are drawn from what its calls say of them. */
+  const external = source === "sdk" && Boolean(traceOf ?? runId);
+  const showEntry = (id: string) => {
+    setJump((j) => ({ entry: id, n: (j?.n ?? 0) + 1 }));
+    setHoldTranscript(true);
+  };
   // The limits and the trust boundary share the room under the transcript: one is open at a time. null: neither was touched, and the limits strip opens by itself when a limit ended the run.
   const [strip, setStrip] = useState<"limits" | "boundary" | "findings" | "authority" | "" | null>(null);
   // The trust boundary's "Show them": the refused calls open over the page, which stays where it is.
@@ -2418,7 +2438,7 @@ export function Theater({
           <StateBadge state={finalState} />
         )}
         <div className="grow" />
-        <ViewSwitch view={view} setView={setView} fold={fold} setFold={setFold} />
+        <ViewSwitch view={view} setView={setView} fold={fold} setFold={setFold} folds={!external} />
         <div className="flex items-center gap-3 text-[11.5px] text-dim">
           <span className="tnum">{modelCalls} model call{modelCalls === 1 ? "" : "s"}</span>
           <span className="text-ghost">·</span>
@@ -2439,7 +2459,7 @@ export function Theater({
 
       {view === "cards" && (
         <div className="flex h-[min(80dvh,820px)] min-h-[420px] min-w-0 flex-col xl:h-auto xl:min-h-0 xl:grow">
-          <RunBoard nodes={nodes} edges={edges} entries={entries} allEntries={allEntries} live={live} fold={fold} plan={live && !allEntries} clockT={tNow} onRestart={onRestart} suspendedNode={suspension?.node ?? null} />
+          {external ? <RunSubagents runId={(traceOf ?? runId)!} live={runLive ?? live} entries={record} onEntry={showEntry} /> : <RunBoard nodes={nodes} edges={edges} entries={entries} allEntries={allEntries} live={live} fold={fold} plan={live && !allEntries} clockT={tNow} onRestart={onRestart} suspendedNode={suspension?.node ?? null} />}
           {(artifacts.length > 0 || (error && finalState === "failed") || finalState === "killed") && (
             <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-raise/40 px-4 py-2.5">
               <span className="text-[11px] font-medium text-faint">Artifacts</span>
@@ -2465,9 +2485,9 @@ export function Theater({
         {/* ── graph rail: the spine, filling as the run advances. Below md it
             lies down as a horizontal strip so the transcript keeps the room. ── */}
         <aside className="af-no-scrollbar flex min-h-0 min-w-0 flex-row gap-3 overflow-x-auto border-b border-line bg-raise/60 p-3 max-md:px-4 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0">
-          <span className="hidden px-1 pb-1.5 text-[11px] text-faint md:block">Workflow</span>
-          {/* A run whose agent reports it (an attached agent) carries no workflow here: said, not left blank. */}
-          {nodes.length === 0 && !live && entries.length > 0 && <span className="px-1 text-[11.5px] leading-[1.5] text-faint">No steps recorded for this run.</span>}
+          <span className="hidden px-1 pb-1.5 text-[11px] text-faint md:block">{external ? "Agents" : "Workflow"}</span>
+          {external && view !== "cards" && <SubagentRail runId={(traceOf ?? runId)!} live={runLive ?? live} onOpen={() => setView("cards")} />}
+          {nodes.length === 0 && !external && !live && entries.length > 0 && <span className="px-1 text-[11.5px] leading-[1.5] text-faint">No steps recorded for this run.</span>}
           {nodes.map((n, i) => {
             const s = nodeState.get(n.id) ?? "pending";
             const last = i === nodes.length - 1;
