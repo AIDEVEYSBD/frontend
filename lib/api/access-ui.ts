@@ -38,21 +38,34 @@ export const AUTHZ = {
   userCreate: { method: "POST", path: "/api/authz/users" },
   user: { method: "GET", path: "/api/authz/users/{id}" },
   userChange: { method: "PATCH", path: "/api/authz/users/{id}" },
+  peopleAdd: { method: "POST", path: "/api/authz/people" },
+  personOff: { method: "DELETE", path: "/api/authz/people/{id}" },
+  userSignOut: { method: "POST", path: "/api/authz/users/{id}/sign-out" },
+  preview: { method: "POST", path: "/api/authz/preview" },
   machines: { method: "GET", path: "/api/authz/machines" },
   apps: { method: "GET", path: "/api/authz/apps" },
   appCreate: { method: "POST", path: "/api/authz/apps" },
   appSetup: { method: "POST", path: "/api/authz/apps/setup" },
   app: { method: "GET", path: "/api/authz/apps/{app}" },
+  appChange: { method: "PATCH", path: "/api/authz/apps/{app}" },
+  appRemove: { method: "DELETE", path: "/api/authz/apps/{app}" },
   actionCreate: { method: "POST", path: "/api/authz/apps/{app}/actions" },
+  actionChange: { method: "PATCH", path: "/api/authz/apps/{app}/actions/{action}" },
+  actionRemove: { method: "DELETE", path: "/api/authz/apps/{app}/actions/{action}" },
+  rolePatch: { method: "PATCH", path: "/api/authz/apps/{app}/roles/{role}" },
+  roleRemove: { method: "DELETE", path: "/api/authz/apps/{app}/roles/{role}" },
   roleCreate: { method: "POST", path: "/api/authz/apps/{app}/roles" },
   roleChange: { method: "PUT", path: "/api/authz/apps/{app}/roles/{role}" },
   clientBind: { method: "POST", path: "/api/authz/apps/{app}/clients" },
   clientUnbind: { method: "DELETE", path: "/api/authz/apps/{app}/clients/{machine_id}" },
   scopeTypes: { method: "GET", path: "/api/authz/scope-types" },
   scopeTypeCreate: { method: "POST", path: "/api/authz/scope-types" },
+  scopeTypeChange: { method: "PATCH", path: "/api/authz/scope-types/{type}" },
+  scopeTypeRemove: { method: "DELETE", path: "/api/authz/scope-types/{type}" },
   scopes: { method: "GET", path: "/api/authz/scopes" },
   scopeCreate: { method: "POST", path: "/api/authz/scopes" },
   scopeChange: { method: "PATCH", path: "/api/authz/scopes/{value}" },
+  scopeRemove: { method: "DELETE", path: "/api/authz/scopes/{value}" },
   resourceScopes: { method: "GET", path: "/api/authz/resources/{kind}/{id}/scopes" },
   resourceScopesSet: { method: "PUT", path: "/api/authz/resources/{kind}/{id}/scopes" },
   grants: { method: "GET", path: "/api/authz/grants" },
@@ -319,6 +332,8 @@ export interface User {
   lastSeenAt: string | null;
   /** How and when the person last signed in (contract 16 section 11.17); null when the service does not say. */
   signIn: { path: string | null; lastAt: string | null } | null;
+  /** Added by email and not signed in yet: the address, who added them and when; null for anyone else. */
+  invite?: { email: string; addedBy: string; addedAt: string | null } | null;
   /** `attributes.entra`: what the directory sync mapped from Entra; read-only here (the sync is its only writer). */
   entra?: Record<string, unknown> | null;
 }
@@ -342,6 +357,10 @@ export interface Machine {
 export interface Action {
   name: string;
   means: string | null;
+  /** Retired: kept where it is used, given to no new role. */
+  retired?: boolean;
+  /** Only a key or a service may hold it, never a person. */
+  machineOnly?: boolean;
 }
 
 export interface Role {
@@ -349,6 +368,8 @@ export interface Role {
   label: string | null;
   builtIn: boolean;
   actions: string[];
+  /** Retired: whoever holds it keeps it; nobody new is given it. */
+  retired?: boolean;
 }
 
 export interface ScopeValue {
@@ -371,6 +392,8 @@ export interface App {
   actions: Action[] | null;
   roles: Role[] | null;
   scopes: ScopeValue[] | null;
+  /** Retired: nobody signs in to it through Saros, and no new access is given. */
+  retired?: boolean;
 }
 
 export interface AppDetail extends App {
@@ -380,6 +403,7 @@ export interface AppDetail extends App {
 export interface ScopeType {
   name: string;
   label: string | null;
+  retired?: boolean;
 }
 
 export interface Scopes {
@@ -467,6 +491,38 @@ export interface Explained {
   allowed: boolean | null;
   reason: string | null;
   grants: string[];
+  /** The access that allows it. */
+  because?: Grant[];
+  /** Access they hold in the app that does not reach this. */
+  holds?: Grant[];
+  /** Why nothing is allowed whatever they hold (disabled, held out); null otherwise. */
+  blocked?: string | null;
+  /** Facts beside access worth knowing here (a place on the app's team); never the reason for the answer. */
+  beside?: string[];
+}
+
+/** What one principal gains or loses in one app (authz/effect.py), each action with where. */
+export interface EffectRow {
+  principal: Principal;
+  app: string;
+  appLabel: string;
+  gains: EffectAct[];
+  loses: EffectAct[];
+}
+export interface EffectAct {
+  action: string;
+  means: string;
+  where: string[];
+}
+export type EffectCount = { people: number; groups: number; machines: number };
+/** Who gains and who loses by a change, before it is saved. */
+export interface Effect {
+  gains: EffectCount;
+  loses: EffectCount;
+  rows: EffectRow[];
+  /** Rows past the ones listed. */
+  more: number;
+  notes: string[];
 }
 
 /* ═══════════════════ mappers ═══════════════════ */
@@ -488,6 +544,7 @@ export function readUser(x: unknown): User {
     createdAt: str(o.created_at),
     lastSeenAt: str(o.last_seen_at),
     signIn: o.sign_in && typeof o.sign_in === "object" ? { path: str(obj(o.sign_in).path), lastAt: str(obj(o.sign_in).last_at) } : null,
+    invite: o.invite && typeof o.invite === "object" ? { email: str(obj(o.invite).email) ?? "", addedBy: str(obj(o.invite).added_by) ?? "", addedAt: str(obj(o.invite).added_at) } : null,
     entra: entraOf(o.attributes),
   };
 }
@@ -535,12 +592,12 @@ export function readMachine(x: unknown): Machine {
 
 function readAction(x: unknown): Action {
   const o = obj(x);
-  return { name: need(o, "action", "name"), means: str(o.means) };
+  return { name: need(o, "action", "name"), means: str(o.means), retired: Boolean(o.retired_at), machineOnly: o.machine_only === true };
 }
 
 function readRole(x: unknown): Role {
   const o = obj(x);
-  return { name: need(o, "role", "name"), label: str(o.label), builtIn: o.built_in === true, actions: strings(o.actions) };
+  return { name: need(o, "role", "name"), label: str(o.label), builtIn: o.built_in === true, actions: strings(o.actions), retired: Boolean(o.retired_at) };
 }
 
 export function readScopeValue(x: unknown): ScopeValue {
@@ -561,6 +618,7 @@ export function readApp(x: unknown): App {
     actions: list(o.actions, readAction),
     roles: list(o.roles, readRole),
     scopes: list(o.scopes, readScopeValue),
+    retired: Boolean(o.retired_at),
   };
 }
 
@@ -687,7 +745,22 @@ export function readMe(body: unknown): MyAccess {
 
 export function readExplained(body: unknown): Explained {
   const o = obj(body);
-  return { allowed: bool(o.allowed), reason: str(o.reason), grants: Array.isArray(o.grants) ? o.grants.map((g) => (typeof g === "string" ? g : (str(obj(g).id) ?? ""))).filter(Boolean) : [] };
+  return { allowed: bool(o.allowed), reason: str(o.reason), grants: Array.isArray(o.grants) ? o.grants.map((g) => (typeof g === "string" ? g : (str(obj(g).id) ?? ""))).filter(Boolean) : [],
+    because: list(o.because, readGrant) ?? [], holds: list(o.holds, readGrant) ?? [], blocked: str(o.blocked), beside: strings(o.beside) };
+}
+
+export function readEffect(body: unknown): Effect {
+  const o = obj(body);
+  const count = (x: unknown): EffectCount => ({ people: Number(obj(x).people ?? 0), groups: Number(obj(x).groups ?? 0), machines: Number(obj(x).machines ?? 0) });
+  const acts = (x: unknown): EffectAct[] => (list(x, (a) => ({ action: need(obj(a), "changed action", "action"), means: str(obj(a).means) ?? "", where: strings(obj(a).where) })) ?? []);
+  if (!o.counts) throw new Error("no counts in the answer");
+  return {
+    gains: count(obj(o.counts).gains),
+    loses: count(obj(o.counts).loses),
+    rows: rows(body, "rows").map((x) => ({ principal: readPrincipal(obj(x).principal), app: need(obj(x), "effect row", "app"), appLabel: str(obj(x).app_label) ?? "", gains: acts(obj(x).gains), loses: acts(obj(x).loses) })),
+    more: Number(o.more ?? 0),
+    notes: strings(o.notes),
+  };
 }
 
 /* ═══════════════════ reads ═══════════════════ */
@@ -711,12 +784,12 @@ export const readMyAccess = () => call("me", readMe);
  * Why the service would decide as it would (authz `GET /api/authz/explain`): `principal` is "user:<id>", `scope` a scope
  * reference ("region:EU") and `resource` "<kind>:<id>"; ask with scope or resource, not both (the service says so).
  */
-export const explain = (query: { principal: string; app: string; action: string; scope?: string; resource?: string }) => call("explain", readExplained, { query });
+export const explain = (query: { principal: string; app: string; action: string; scope?: string; resource?: string; /** One record's places, "region:EU,domain:DLP". */ tags?: string }) => call("explain", readExplained, { query });
 export const readResourceScopes = (kind: string, id: string) => call("resourceScopes", (b) => rows(b, "scopes").map(readScopeValue), { params: { kind, id } });
 
 /** Scope types and values are two doors; one not served makes the whole tree not available (a tree without its types would mislead). */
 export async function readScopeTree(): Promise<Read<Scopes>> {
-  const [t, v] = await Promise.all([call("scopeTypes", (b) => rows(b, "types").map((x): ScopeType => ({ name: need(obj(x), "scope type", "name"), label: str(obj(x).label) }))), call("scopes", (b) => rows(b, "scopes").map(readScopeValue))]);
+  const [t, v] = await Promise.all([call("scopeTypes", (b) => rows(b, "types").map((x): ScopeType => ({ name: need(obj(x), "scope type", "name"), label: str(obj(x).label), retired: Boolean(obj(x).retired_at) }))), call("scopes", (b) => rows(b, "scopes").map(readScopeValue))]);
   if (t.state !== "ok") return t;
   if (v.state !== "ok") return v;
   return { state: "ok", data: { types: t.data, values: v.data } };
@@ -765,8 +838,35 @@ export const changeGrant = (id: string, patch: { expires_at?: string; review_due
 export const revokeGrant = (id: string, reason: string) => call("grantRevoke", readGrant, { params: { id }, body: { reason } });
 export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
   call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
+/** One change, as the preview takes it: its name in `authz/effect.py CHANGES`, and what the change itself would be sent. */
+export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; grant?: string; retire?: boolean; body?: Record<string, unknown> };
+/** Who gains and who loses by a change, before it is saved; a change that would be refused fails with the sentence saving it would get. */
+export const previewChange = (c: Change) => call("preview", readEffect, { body: { ...c } });
+
+/** What became of one address asked to be added. */
+export interface Added {
+  email: string;
+  result: "added" | "exists" | "refused";
+  why: string | null;
+  userId: string | null;
+}
+export const addPeople = (people: { email: string; name?: string }[], reason = "") =>
+  call("peopleAdd", (b): Added[] => rows(b, "people").map((x) => ({ email: str(obj(x).email) ?? "", result: (str(obj(x).result) ?? "refused") as Added["result"], why: str(obj(x).why), userId: str(obj(x).user_id) })), { body: withReason({ people }, reason) });
+const asked = (reason: string, retire = false): Record<string, string> => ({ ...(retire ? { retire: "true" } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) });
+export const takeOffPerson = (id: string, reason = "") => call("personOff", done, { params: { id }, query: asked(reason) });
+/** Ends every session Saros keeps for them; `googleSession` says their Google sign-in goes on (behind IAP). */
+export const signOutPerson = (id: string, reason = "") => call("userSignOut", (b) => ({ ended: Number(obj(b).sessions_ended ?? 0), googleSession: obj(b).google_session === true }), { params: { id }, query: asked(reason) });
+export const changeApp = (app: string, body: { label?: string; retired?: boolean }, reason = "") => call("appChange", done, { params: { app }, body: withReason(body, reason) });
+export const removeApp = (app: string, reason = "") => call("appRemove", done, { params: { app }, query: asked(reason) });
+export const changeAction = (app: string, action: string, body: { means?: string; retired?: boolean }, reason = "") => call("actionChange", done, { params: { app, action }, body: withReason(body, reason) });
+export const removeAction = (app: string, action: string, reason = "") => call("actionRemove", done, { params: { app, action }, query: asked(reason) });
+export const patchRole = (app: string, role: string, body: { label?: string; actions?: string[]; retired?: boolean }, reason = "") => call("rolePatch", done, { params: { app, role }, body: withReason(body, reason) });
+export const removeRole = (app: string, role: string, reason = "") => call("roleRemove", done, { params: { app, role }, query: asked(reason) });
+export const changeScopeType = (type: string, body: { label?: string; retired?: boolean }, reason = "") => call("scopeTypeChange", done, { params: { type }, body: withReason(body, reason) });
+export const removeScopeType = (type: string, reason = "") => call("scopeTypeRemove", done, { params: { type }, query: asked(reason) });
+export const removeScope = (value: string, reason = "") => call("scopeRemove", done, { params: { value }, query: asked(reason) });
 export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }, reason = "") => call("userCreate", readUser, { body: withReason(body, reason) });
-export const changeUser = (id: string, patch: { state?: "active" | "disabled"; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => call("userChange", readUser, { params: { id }, body: withReason(patch, reason) });
+export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => call("userChange", readUser, { params: { id }, body: withReason(patch, reason) });
 export const createApp = (body: { name: string; label?: string; workload_id?: string }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
 /** The Add an app wizard's one request (authz/held.py `propose_setup`): the app, its actions and roles and its sign-in client. */
 export interface AppSetup {
