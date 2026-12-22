@@ -11,7 +11,7 @@ import { Button, Callout, Card, CardHead, Chip, Kicker } from "../kit/primitives
 import { RelTime } from "../kit/meta";
 import { useToast } from "../kit/Toast";
 import { BODY, Failed, Loading, NOTE, PAD, Value, useConnections } from "./parts";
-import { OldSecret, ReplaceSecret, SecretOnce, StopOldSecret } from "./secret";
+import { ReplaceSecret, SecretLines, SecretOnce, StopOldSecret, type Stopping } from "./secret";
 import { SetupDialog } from "./setup-dialog";
 import { TestSignInDialog } from "./test-sign-in";
 import { ITEM, STATE, deploymentFaults, fixedBy, wordOf } from "./words";
@@ -84,7 +84,7 @@ export function AppSignIn({ app }: { app: string }) {
   );
 }
 
-type Open = "test" | "change" | "replace" | "stop" | "retire" | null;
+type Open = "test" | "change" | "replace" | "retire" | null;
 /** A secret just made; `oldStopsAt` only when it replaced one (null: the old one has stopped). */
 type Made = SsoWrite & { oldStopsAt?: string | null };
 
@@ -92,6 +92,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
   const gate = useGate("iam");
   const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
+  const [stopping, setStopping] = useState<Stopping>(null);
   const [report, setReport] = useState<SetupReport | null>(null);
   const [problem, setProblem] = useState("");
   const [n, setN] = useState(0);
@@ -154,8 +155,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
               <Value label="Saros's address" value={t.issuer} hint="Most sign-in libraries call it the issuer." />
               <Value label="Settings document" value={t.discovery_url} hint="For libraries that ask for a discovery URL." />
               <Value label="Client ID" value={t.client_id} />
-              {c.secret_set && <Value label="Client secret" value="Shown once when it was made" hint="Lost it? Replace it from the menu." copy={false} />}
-              {report?.old_secret_stops_at && <OldSecret stops={report.old_secret_stops_at} off={gate.off} onStop={() => setOpen("stop")} />}
+              {report && c.secret_set && <SecretLines secrets={report.secrets} off={gate.off} onStop={setStopping} />}
               <Value label="Scopes to ask for" value={t.scopes} />
             </>
           ) : (
@@ -199,7 +199,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
           }}
         />
       )}
-      {open === "stop" && <StopOldSecret app={app} client={c} onClose={() => setOpen(null)} onDone={() => (setOpen(null), again())} />}
+      {stopping && <StopOldSecret app={app} client={c} old={stopping === "all" ? null : stopping} onClose={() => setStopping(null)} onDone={() => (setStopping(null), again())} />}
       {open === "retire" && <Remove app={app} client={c} onClose={() => setOpen(null)} onDone={() => (setOpen(null), again())} />}
     </Card>
   );

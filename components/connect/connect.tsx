@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { downloadEnv, readConnect, said, statusOf, testConnection, type ConnectPage, type ConnectValue, type OwedItem, type TestResult } from "@/lib/api/connect";
+import { TestSignIn } from "../app-signin";
 import { useViewport } from "../kit/hooks";
 import { KeyValue, RelTime, Tag } from "../kit/meta";
 import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented, StepLine, Well } from "../kit/primitives";
@@ -67,7 +68,7 @@ export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage
       {page.keys && <KeyCard page={page} onChanged={onChanged} />}
       <SecretCard page={page} onChanged={onChanged} />
       <Test page={page} where={where} />
-      {signInTest}
+      {signInTest ?? (page.via === "permission" && page.signin?.clients.length ? <TestSignIn app={page.signin.app} /> : null)}
       <May page={page} />
       {/* The app's own subagents go here, for its team and the admins (components/connect/subagents.tsx, night/runs). */}
       <Told page={page} />

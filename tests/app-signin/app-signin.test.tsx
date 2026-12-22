@@ -10,7 +10,7 @@ import type { SsoClient } from "@/lib/api/access-ui";
 import { changeAddresses, itemOf, readSetupCheck, replaceSecret, sayFailed, type AttemptStep, type SetupReport } from "@/lib/api/app-signin";
 import { Checks, Standing } from "@/components/app-signin/app-sign-in";
 import { bodyOf, changeOf, plain } from "@/components/app-signin/setup-dialog";
-import { OVERLAPS } from "@/components/app-signin/secret";
+import { OVERLAPS, SecretLines } from "@/components/app-signin/secret";
 import { DeniedNotice } from "@/components/app-signin/denied-page";
 import { deploymentFaults, quietText, verdict, wordOf } from "@/components/app-signin/words";
 import { FRAMELESS } from "@/components/shell/nav";
@@ -18,7 +18,7 @@ import { FRAMELESS } from "@/components/shell/nav";
 const ROOT = path.join(__dirname, "..", "..");
 const text = (el: unknown) => renderToStaticMarkup(el as never).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 const step = (s: AttemptStep["step"], ok = true, fault: string | null = null): AttemptStep => ({ step: s, ok, fault, sentence: "", at: "2026-12-23T00:00:00.000Z", who_fixes: null });
-const report = (over: Partial<SetupReport> = {}): SetupReport => ({ client_id: "sso_x", app: "case-desk", checked_at: "2026-12-23T00:00:00.000Z", home_url: null, old_secret_stops_at: null, ready: false, items: [], attempt: null, ...over });
+const report = (over: Partial<SetupReport> = {}): SetupReport => ({ client_id: "sso_x", app: "case-desk", checked_at: "2026-12-23T00:00:00.000Z", home_url: null, secrets: [], ready: false, items: [], attempt: null, ...over });
 const client: SsoClient = {
   client_id: "sso_x", app: "case-desk", name: "case-desk sign-in", kind: "confidential", auth_method: "client_secret_basic", redirect_uris: ["https://a.test/cb", "https://b.test/cb"],
   post_logout_redirect_uris: [], backchannel_logout_uri: "https://a.test/out", home_url: null, request_access: null, jwks_uri: null, secret_set: true, state: "active", version: 3, change_id: null,
@@ -134,4 +134,15 @@ describe("replacing the secret", () => {
     const now = await replaceSecret("case-desk", client, 0, "why");
     expect(now.state === "ok" && now.data.oldStopsAt).toBe(null);
   });
+});
+
+it("shows each secret's age and use, flags disuse, and promises no end", () => {
+  const fact = { which: "current" as const, id: null, created_at: "2026-01-02T00:00:00.000Z", last_used_at: null, last_used_from: null, stops_at: null, unused: true };
+  const said = text(createElement(SecretLines, { secrets: [fact, { ...fact, which: "old" as const, id: "os-1", last_used_at: "2026-01-03T00:00:00.000Z", last_used_from: "10.10.1.5, desk/1", stops_at: "2026-01-04T00:00:00.000Z", unused: false }], off: false, onStop: () => undefined }));
+  expect(said).toMatch(/Client secret Made .*2026.*No use seen yet\. .*It works until you replace it\. unused for 90 days/);
+  expect(said).not.toContain("Stop all old ones now");
+  const two = text(createElement(SecretLines, { secrets: [fact, { ...fact, which: "old" as const, id: "os-1" }, { ...fact, which: "old" as const, id: "os-2" }], off: false, onStop: () => undefined }));
+  expect(two.match(/Stop it now/g)).toHaveLength(2);
+  expect(two).toContain("Stop all old ones now");
+  expect(said).toMatch(/Old client secret .*from 10\.10\.1\.5, desk\/1\. It stops on .* Stop it now/);
 });

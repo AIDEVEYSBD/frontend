@@ -1,11 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { makeKey, makeSecret, revokeKey, said, type ConnectClient, type ConnectKey, type ConnectPage } from "@/lib/api/connect";
+import { makeKey, makeSecret, revokeKey, said, stopOldSecret, type ConnectClient, type ConnectKey, type ConnectPage } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { RelTime } from "../kit/meta";
 import { Button, Card, CardHead, Kicker, TextField, Well } from "../kit/primitives";
 import { useToast } from "../kit/Toast";
+import { SecretLines, type Stopping } from "../app-signin/secret";
 import { RadioCards } from "../pick/wizard";
 import { Code, Copy, Failed, HINT, Line, Lines, SMALL, exact } from "./parts";
 
@@ -70,6 +71,7 @@ export const stopped = (keys: readonly ConnectKey[], id: string | undefined): bo
 
 export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: () => void }) {
   const [open, setOpen] = useState<ConnectClient | null>(null);
+  const [stop, setStop] = useState<{ client: ConnectClient; which: Exclude<Stopping, null> } | null>(null);
   const [once, setOnce] = useState<Once | null>(null);
   const clients = (page.signin?.clients ?? []).filter((c) => c.secret);
   if (!clients.length) return null;
@@ -91,11 +93,13 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
             }
           >
             <Code>{c.client_id}</Code>
-            <p style={HINT}>{c.last_sign_in_at ? <>Last sign-in <RelTime iso={c.last_sign_in_at} />.</> : "Nobody has signed in with it yet."}{c.old_secret_stops_at ? ` The old secret stops ${exact(c.old_secret_stops_at)}.` : ""}</p>
+            <p style={HINT}>{c.last_sign_in_at ? <>Last sign-in <RelTime iso={c.last_sign_in_at} />.</> : "Nobody has signed in with it yet. The admin who set it up was shown the first secret. If you do not have it, replace it."}</p>
+            <SecretLines secrets={c.secrets} off={!page.may.secret} onStop={(which) => which && setStop({ client: c, which })} />
           </Line>
         ))}
       </Lines>
       {open && <ReplaceSecret page={page} client={open} onClose={() => setOpen(null)} onMade={(o) => (setOpen(null), setOnce(o), onChanged())} />}
+      {stop && <StopSecret page={page} {...stop} onClose={() => setStop(null)} onDone={() => (setStop(null), onChanged())} />}
       {once && <ShownOnce {...once} onClose={() => setOnce(null)} />}
     </Card>
   );
@@ -112,7 +116,7 @@ const OVERLAPS = [
 const SECRET_OVERLAPS = [
   { id: "24", name: "In 24 hours", gloss: "People keep signing in while you change the secret." },
   { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
-  { id: "0", name: "Now", gloss: "For a secret that is lost or seen by somebody else. Nobody can sign in until the app has the new one." },
+  { id: "0", name: "Now", gloss: "For a secret that is lost or seen by somebody else. Every earlier one stops too. Nobody can sign in until the app has the new one." },
 ];
 
 function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; replaces: boolean; onClose: () => void; onMade: (o: Once) => void }) {
@@ -234,11 +238,52 @@ function ReplaceSecret({ page, client, onClose, onMade }: { page: ConnectPage; c
           onClick={() =>
             act.run(async () => {
               const made = await makeSecret(page.app.ref, client.client_id, hours);
-              onMade({ title: "Copy the new secret now", label: "The secret", value: made.secret, line: hours === 0 || !made.old_stops_at ? "The old secret has stopped." : `The old secret stops ${exact(made.old_stops_at)}.`, name: "SAROS_CLIENT_SECRET" });
+              onMade({ title: "Copy the new secret now", label: "The secret", value: made.secret, line: hours === 0 || !made.old_stops_at ? "Every earlier secret has stopped." : `The old secret stops ${exact(made.old_stops_at)}.`, name: "SAROS_CLIENT_SECRET" });
             })
           }
         >
           {act.busy ? "Making it…" : "Replace the secret"}
+        </Button>
+      </DialogFoot>
+    </Dialog>
+  );
+}
+
+/** End an old secret's time early: one, or every one. The current one goes on. */
+function StopSecret({ page, client, which, onClose, onDone }: { page: ConnectPage; client: ConnectClient; which: Exclude<Stopping, null>; onClose: () => void; onDone: () => void }) {
+  const id = useId();
+  const act = useAct();
+  const toast = useToast();
+  const all = which === "all";
+  return (
+    <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={460} danger>
+      <DialogHead
+        id={id}
+        title={all ? `Stop every old secret of ${client.name}?` : `Stop this old secret of ${client.name}?`}
+        sub={`${!all && which.created_at ? `The one made ${exact(which.created_at)}. ` : ""}If the app still uses it, nobody can sign in until it has the new one.`}
+      />
+      {act.error && (
+        <div style={{ padding: "12px 22px 0" }}>
+          <Failed>Nothing was stopped. {act.error}</Failed>
+        </div>
+      )}
+      <DialogFoot>
+        <Button h={32} disabled={act.busy} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          h={32}
+          variant="danger"
+          disabled={act.busy}
+          onClick={() =>
+            act.run(async () => {
+              await stopOldSecret(page.app.ref, client.client_id, all ? null : which.id);
+              toast.show(all ? "Old secrets stopped" : "Old secret stopped");
+              onDone();
+            })
+          }
+        >
+          {act.busy ? "Stopping…" : all ? "Stop them now" : "Stop it now"}
         </Button>
       </DialogFoot>
     </Dialog>

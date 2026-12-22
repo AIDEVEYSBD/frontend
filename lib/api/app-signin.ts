@@ -26,13 +26,24 @@ export interface AttemptStep {
   at: string;
   who_fixes: Fixer | null;
 }
+export interface SecretFact {
+  which: "current" | "old";
+  /** An old one's id, to stop just that one. */
+  id: string | null;
+  created_at: string | null;
+  last_used_at: string | null;
+  last_used_from: string | null;
+  stops_at: string | null;
+  /** Nobody used it for 90 days. A flag: nothing switches it off. */
+  unused: boolean;
+}
 export interface SetupReport {
   client_id: string;
   app: string;
   checked_at: string;
   home_url: string | null;
-  /** While a replaced secret still works: when it stops. */
-  old_secret_stops_at: string | null;
+  /** The secrets that work now: the current one, and a replaced one until it stops. */
+  secrets: SecretFact[];
   ready: boolean;
   items: SetupItem[];
   attempt: { started_at: string; redirect_uri: string; steps: AttemptStep[] } | null;
@@ -54,6 +65,17 @@ const itemsOf = (b: unknown): SetupItem[] => {
   return list.map(itemOf);
 };
 
+const secretsOf = (v: unknown): SecretFact[] =>
+  (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).map((s) => ({
+    which: s.which === "old" ? "old" : "current",
+    id: text(s.id),
+    created_at: text(s.created_at),
+    last_used_at: text(s.last_used_at),
+    last_used_from: text(s.last_used_from),
+    stops_at: text(s.stops_at),
+    unused: s.unused === true,
+  }));
+
 /** Whether apps can sign in through this deployment at all. */
 export const readSignInStatus = (probe = false): Promise<Read<SetupItem[]>> => readDoor("/api/sso/status", `/api/sso/status${probe ? "?probe=1" : ""}`, itemsOf);
 
@@ -63,7 +85,7 @@ export function readSetupCheck(app: string, clientId: string, opts: { since?: st
   return readDoor("/api/authz/apps/{app}/sso-clients/{client_id}/check", url, (b) => {
     const o = (b ?? {}) as Record<string, unknown>;
     if (!text(o.client_id) || !text(o.checked_at)) throw new Error("not a setup check");
-    return { client_id: String(o.client_id), app: String(o.app), checked_at: String(o.checked_at), home_url: text(o.home_url), old_secret_stops_at: text(o.old_secret_stops_at), ready: o.ready === true, items: itemsOf(b), attempt: (o.attempt as SetupReport["attempt"]) ?? null };
+    return { client_id: String(o.client_id), app: String(o.app), checked_at: String(o.checked_at), home_url: text(o.home_url), secrets: secretsOf(o.secrets), ready: o.ready === true, items: itemsOf(b), attempt: (o.attempt as SetupReport["attempt"]) ?? null };
   });
 }
 
@@ -83,7 +105,7 @@ export function changeAddresses(app: string, c: SsoClient, change: AddressChange
 
 const clientUrl = (app: string, c: SsoClient) => `/api/authz/apps/${encodeURIComponent(app)}/sso-clients/${encodeURIComponent(c.client_id)}`;
 
-/** A new secret, shown in this answer only; the one it replaces works for `overlapHours` more (0: it stops now). */
+/** A new secret, shown in this answer only. The one it replaces works for `overlapHours` more and older ones keep their own time; 0 stops them all now. */
 export function replaceSecret(app: string, c: SsoClient, overlapHours: number, reason: string): Promise<Read<{ secret: string; oldStopsAt: string | null }>> {
   return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret", `${clientUrl(app, c)}/rotate-secret`, { overlap_hours: overlapHours, reason }, (b) => {
     const o = (b ?? {}) as Record<string, unknown>;
@@ -92,8 +114,9 @@ export function replaceSecret(app: string, c: SsoClient, overlapHours: number, r
   });
 }
 
-export function stopOldSecret(app: string, c: SsoClient, reason: string): Promise<Read<null>> {
-  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/stop-old-secret", `${clientUrl(app, c)}/stop-old-secret`, { reason }, () => null);
+/** Stop one replaced secret now, or every one (null). */
+export function stopOldSecret(app: string, c: SsoClient, old: string | null, reason: string): Promise<Read<null>> {
+  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/stop-old-secret", `${clientUrl(app, c)}/stop-old-secret`, { reason, ...(old ? { old } : {}) }, () => null);
 }
 
 /** A failure in words for a person: no address, no code. */

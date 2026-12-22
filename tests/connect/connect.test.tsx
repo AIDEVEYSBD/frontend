@@ -49,6 +49,16 @@ describe("the Connect page", () => {
     expect(html).toContain("On your side");
     expect(html).toContain("Not known. DevOps sets IT.");
   });
+  it("lists each sign-in secret that works with its own time, and stops one or all", () => {
+    const secret = (which: "current" | "old", id: string | null, stops_at: string | null) => ({ which, id, created_at: "2026-12-01T00:00:00Z", last_used_at: null, last_used_from: null, stops_at, unused: false });
+    const client = { client_id: "sso_1", name: "Desk", state: "active", secret: true, last_sign_in_at: null, secrets: [secret("current", null, null), secret("old", "os-1", "2026-12-24T00:00:00Z"), secret("old", "os-2", "2026-12-30T00:00:00Z")] };
+    const html = draw(page({ signin: { app: "desk", clients: [client] } }));
+    expect(html.match(/data-secret-fact="old"/g)).toHaveLength(2);
+    expect(html).toContain("Stop all old ones now");
+    expect(html).toContain("Replace the secret");
+    expect(html).toContain("If you do not have it, replace it.");
+    expect(html).not.toContain("Test sign-in");
+  });
   it("says who sets a value it does not have, and shows no copy button for it", () => {
     const html = draw(page({ addresses: { cluster: { address: null, note: "" }, outside: { address: "https://x.example.com", note: "" } } }));
     expect(html).toContain('data-value="address_outside"');
