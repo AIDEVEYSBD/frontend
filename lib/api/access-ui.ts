@@ -1564,6 +1564,43 @@ export function afterMissingStore(list: { namespaces: string[]; scoped: boolean 
   return list.namespaces.includes(opened) ? { state: "missing" } : { state: "switch", to: list.namespaces[0] };
 }
 
+/* ═══════════════════ the audit trail (api/observability.md `GET /api/audit/events`, permission audit.read) ═══════════════════ */
+
+export interface AuditEvent {
+  id: number;
+  at: string;
+  action: string;
+  allowed: boolean;
+  /** Who acted: their address, else their subject. */
+  actor: string;
+  subject: string;
+  method: string;
+  path: string;
+  permission: string;
+  requestId: string;
+  detail: Record<string, unknown>;
+}
+
+export function auditEventOf(v: unknown): AuditEvent {
+  const o = obj(v);
+  if (typeof o.id !== "number") throw new Error("an audit event without id");
+  const a = obj(o.actor);
+  const s = obj(o.subject);
+  return {
+    id: o.id, at: txt(o.at), action: txt(o.action), allowed: o.allowed === true, actor: txt(a.email) || txt(a.sub) || "Not recorded", subject: [txt(s.kind), txt(s.id)].filter(Boolean).join(" "),
+    method: txt(o.method), path: txt(o.path), permission: txt(o.permission), requestId: txt(o.request_id), detail: obj(o.detail),
+  };
+}
+
+export const readAuditEvents = ({ refused, before }: { refused?: boolean; before?: string }) => {
+  const q = new URLSearchParams({ limit: "100", ...(refused ? { allowed: "false" } : {}), ...(before ? { before } : {}) });
+  return readDoor("/api/audit/events", `/api/audit/events?${q}`, (b) => {
+    const o = obj(b);
+    if (!Array.isArray(o.events)) throw new Error("no events");
+    return { events: o.events.map(auditEventOf), next: strOrNull(o.next), count: num(o.count) };
+  });
+};
+
 /* ═══════════════════ the Entra directory sync (api/directory.md, W3-access-ui-36) ═══════════════════ */
 
 /** Who started a sync round: the chore (`"service"`) or a person. */

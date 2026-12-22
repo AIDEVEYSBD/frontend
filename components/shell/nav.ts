@@ -158,8 +158,9 @@ export const AREAS: Area[] = [
     pages: [
       // Evidence packs and the check of the record they are built from (the ledger), one page.
       { id: "evidence", label: "Evidence", href: "/evidence" },
-      // Access changes, approvals, configuration, records opened and access checks, one log.
-      { id: "auditlog", label: "Audit log", href: "/audit-log", needs: "identity" },
+      // Access changes, approvals, configuration, records opened and access checks, one log. No `needs`: the session does not list
+      // audit.read, which opens it for an auditor, so the page is drawn and the service's refusal is what others read, as on Evidence.
+      { id: "auditlog", label: "Audit log", href: "/audit-log" },
       { id: "attestations", label: "Attestations", href: "/attestations" },
       { id: "frameworks", label: "Frameworks", href: "/frameworks" },
       { id: "compliance", label: "Compliance", href: "/compliance" },
