@@ -108,7 +108,7 @@ export function StopOldSecret({ app, client, old, onClose, onDone }: { app: stri
           Cancel
         </Button>
         <Button variant="danger" disabled={busy} onClick={() => void go()}>
-          {busy ? "Stopping" : "Stop it now"}
+          {busy ? "Stopping" : old ? "Stop it now" : "Stop them now"}
         </Button>
       </DialogFoot>
     </Dialog>
