@@ -40,6 +40,7 @@ import { startRefusalOf, type StartRefusal } from "@/lib/start-refusal";
 import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
+import { StartedBy, startedByOf } from "./started-by";
 import { SearchField } from "./kit/primitives";
 import { LIST_STATES, NO_FILTERS, agentOptions, countLine, narrowed, runListPath, runTotalsOf, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
@@ -345,6 +346,8 @@ function StreamLine({ stream, following, onRetry }: { stream: StreamState; follo
 type RunSummary = Pick<RunRowL6, "id" | "system" | "state" | "at" | "ms" | "denials" | "live" | "stuck" | "waiting_on" | "source" | "shadow" | "review" | "taint" | "eval" | "canary"> & {
   /** Why the run is stuck, when it is: no worker has taken it and none has reported in, or its job ended while it still ran. */
   stuck_reason?: string | null;
+  /** Who started it, and whose word that is. */
+  started_by?: unknown;
   /** What the run cost from its call records; null when a call used a model with no price set (unknown, never $0). */
   cost?: number | null;
 };
@@ -594,7 +597,6 @@ function RunHistory() {
             {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{filters.q || filters.agent || filters.state || filters.hideShadows ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
-                const owner = ownerOf(r);
                 return (
                 <button
                   key={r.id}
@@ -625,15 +627,7 @@ function RunHistory() {
                       </span>
                     )}
                   </div>
-                  {owner && (
-                    <span
-                      className="hidden max-w-[220px] shrink-0 truncate text-[11px] text-dim sm:inline"
-                      title={[owner.on_behalf_of ? `For ${owner.on_behalf_of.email}, as ${owner.name} states` : owner.name, owner.team, owner.email].filter(Boolean).join(" · ")}
-                    >
-                      {owner.on_behalf_of ? owner.on_behalf_of.name || owner.on_behalf_of.email : owner.name}
-                      {owner.on_behalf_of ? <span className="text-faint"> · via {owner.name}</span> : owner.team ? <span className="text-faint"> · {owner.team}</span> : null}
-                    </span>
-                  )}
+                  <StartedBy value={startedByOf(r.started_by)} className="max-w-[320px] shrink-0 max-sm:basis-full" />
                   {r.stuck && <Status tone="warn">stuck</Status>}
                   {r.denials > 0 && <Status tone="err">{r.denials} refused</Status>}
                   <StateBadge state={r.state} kill={pendingKillOf(r)} />
@@ -1318,6 +1312,7 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
     dataClass: text(data.data_class),
     startedAt: text(data.started_at),
     finishedAt: text(data.finished_at),
+    startedBy: startedByOf((data as { started_by?: unknown }).started_by),
     carriedTo: carriedToOf((data as { carried_to?: unknown }).carried_to),
   };
 }
@@ -2354,6 +2349,7 @@ export function Theater({
         </div>
         <span className="text-[13px] font-semibold tracking-[-0.01em]">{title}</span>
         <RunSourceTag run={{ source }} />
+        <StartedBy value={limits?.facts.startedBy ?? null} label />
         {stopping && (suspension || (runLive ?? live)) ? (
           <StoppingBadge kill={stopping} />
         ) : suspension ? (

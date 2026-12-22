@@ -80,10 +80,16 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
     <div className="flex min-w-0 flex-col gap-2.5">
       <p className="text-[11px] leading-[1.5] text-dim">
         {starter ? <>Started by {starter}.</> : "Started by: not recorded."}
-        {a.on_behalf_of?.email && (
-          <span title="The agent named this person when it opened the run. The platform did not sign them in.">
-            {" "}For {a.on_behalf_of.name || a.on_behalf_of.email}, as the agent states.
-          </span>
+        {a.on_behalf_of?.email &&
+          ((a.on_behalf_of as { basis?: string }).basis === "verified" ? (
+            <span title="The app passed this person's Saros sign-in when it opened the run. It proves who was signed in, not that they asked for it.">
+              {" "}For {a.on_behalf_of.name || a.on_behalf_of.email}, signed in through Saros.
+            </span>
+          ) : (
+            <span title="The agent named this person when it opened the run. The platform did not sign them in.">
+              {" "}For {a.on_behalf_of.name || a.on_behalf_of.email}, as the agent states.
+            </span>
+          )
         )}
         {a.caller && (
           <>
