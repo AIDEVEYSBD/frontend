@@ -157,7 +157,7 @@ function ToolPolicyWizard({ id, name, now, onClose, onDone }: { id: string; name
           <Part label="A call waits for a person from risk">
             <Select options={[NO_GATE, ...RISKS]} value={gate ?? NO_GATE} onChange={(v) => setGate(v === NO_GATE ? null : (v as Risk))} aria-label="A call waits for a person from risk" />
           </Part>
-          <Part label="Review before sending" hint="Everything it sends outside waits for a person, who sees its unreviewed documents.">
+          <Part label="Review before sending" hint="Each call of a tool that sends or changes something outside waits for a person. Fetches and findings do not.">
             <Switch checked={review} onChange={setReview} label={review ? "On" : "Off"} />
           </Part>
           <Part label="Repeated calls" hint={`Calls of one outside-acting tool in an hour before each further one waits. Empty: ${DEFAULT_MASS_ACTION}.`}>
