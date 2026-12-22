@@ -32,6 +32,7 @@ import { Button, Mono, Status, Tag } from "../ui";
 import { Pick } from "../select";
 import { DrillModal } from "../drill";
 import { FailureLine, LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
+import { RefusedCallsButton } from "./refused-calls";
 import { useWorkloads } from "./use-workloads";
 
 /**
@@ -113,7 +114,7 @@ export function Detections() {
 
   return (
     <SecurityPage>
-      <SecurityHeader page="detections" actions={<Button size="sm" variant="solid" tone="neutral" onClick={first.reload}>Refresh</Button>}>
+      <SecurityHeader page="detections" actions={<><RefusedCallsButton /><Button size="sm" variant="solid" tone="neutral" onClick={first.reload}>Refresh</Button></>}>
         Every screening verdict, tool refusal and denied call on record, in both modes.
       </SecurityHeader>
 
