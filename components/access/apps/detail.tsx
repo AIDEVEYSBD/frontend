@@ -39,16 +39,13 @@ export interface AppTab {
   draw: (c: TabContext) => ReactNode;
 }
 
-/** Connect's longest action ("Register the app's sign-in client with its redirect address") wraps on a phone instead of pushing the panel sideways. */
-const WRAPPED = "min-w-0 [&_a]:!shrink [&_a]:!h-auto [&_a]:!min-h-8 [&_a]:!whitespace-normal [&_a]:!py-1.5";
-
 /** The tabs of an app, in order: a tab another part of Saros owns is one line here. */
 export const TABS: AppTab[] = [
   { id: "access", label: "Who has access", draw: (c) => <AccessTab app={c.app} apps={c.apps} onChanged={c.onChanged} /> },
   { id: "roles", label: "Roles", draw: (c) => <RolesTab c={c} /> },
   { id: "console", label: "Console", notForSaros: true, draw: (c) => <ConsoleTab c={c} /> },
   { id: "team", label: "Team", notForSaros: true, draw: (c) => <TeamEditor reference={c.reference} name={c.app.label} /> },
-  { id: "connect", label: "Connect", notForSaros: true, draw: (c) => <div className={WRAPPED}><Connect reference={c.reference} /></div> },
+  { id: "connect", label: "Connect", notForSaros: true, draw: (c) => <Connect reference={c.reference} /> },
   { id: "sign-in", label: "Sign-in", notForSaros: true, draw: (c) => <AppSignIn app={c.app.name} /> },
 ];
 

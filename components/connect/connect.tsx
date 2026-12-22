@@ -52,6 +52,9 @@ export function Connect({ reference, signInTest, onRead }: { reference: string; 
   return <ConnectBody page={got.page} onChanged={again} signInTest={signInTest} />;
 }
 
+/** An action in a full sentence wraps on a phone instead of pushing the page sideways. */
+const WRAPS = { height: "auto", minHeight: 32, padding: "6px 14px", whiteSpace: "normal", flexShrink: 1 } as const;
+
 type Where = "cluster" | "outside";
 
 export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage; onChanged: () => void; signInTest?: ReactNode }) {
@@ -120,7 +123,7 @@ function Missing({ page }: { page: ConnectPage }) {
                   i.state !== "done" &&
                   i.action &&
                   i.who.link && (
-                    <ButtonLink href={i.who.link} variant="secondary" h={32}>
+                    <ButtonLink href={i.who.link} variant="secondary" h={32} style={WRAPS}>
                       {i.action} <Icon name="arrowRight" />
                     </ButtonLink>
                   )
@@ -309,7 +312,7 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
                     chip={<CheckChip state={c.state} />}
                     right={
                       c.who?.link && c.state !== "not known" ? (
-                        <ButtonLink href={c.who.link} variant="secondary" h={32}>
+                        <ButtonLink href={c.who.link} variant="secondary" h={32} style={WRAPS}>
                           Go and fix it <Icon name="arrowRight" />
                         </ButtonLink>
                       ) : undefined
