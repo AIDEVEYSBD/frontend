@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
 import { PageHeader } from "./section";
 import { LimitsPanel, readLimits } from "./security/limits";
 import { useResource } from "@/components/shell/resource";
@@ -529,7 +530,7 @@ export function GuardianActionsTable({ actions }: { actions: readonly object[] }
             </td>
             <td data-label="Run" className="px-3 py-2">
               <span className="flex flex-col gap-0.5">
-                <span className="text-fg">{a.agent}</span>
+                <span className="text-fg"><Named id={a.agent} /></span>
                 <DrillLink href={`/runs?id=${encodeURIComponent(a.run)}`} className="focusable rounded-sm font-mono text-[10.5px] whitespace-nowrap text-dim hover:underline">
                   {a.run}
                 </DrillLink>

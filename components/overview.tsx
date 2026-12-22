@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
 
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -483,7 +484,7 @@ function Overview() {
                       <span className="flex min-w-0 flex-col" title={`${n.title}${n.agent ? ` · ${n.agent}` : ""}${n.run ? ` · ${n.run}` : ""}`}>
                         <span className="truncate text-[12px] text-mist">
                           {n.title}
-                          {n.agent && <span className="text-faint"> · {n.agent}</span>}
+                          {n.agent && <span className="text-faint"> · <Named id={n.agent} /></span>}
                         </span>
                         {subject && <span className="tnum truncate font-mono text-[10.5px] text-faint">{subject}</span>}
                       </span>

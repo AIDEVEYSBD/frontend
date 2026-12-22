@@ -1,6 +1,8 @@
 "use client";
 
 import { CURRENT_USER } from "@/lib/user";
+import { Named } from "./named";
+import { nameOf } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
 import { roleLabel } from "@/lib/permissions";
 
@@ -553,7 +555,7 @@ function RunHistory() {
                 >
                   <div className="flex min-w-0 grow flex-col max-sm:basis-full">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system || r.id}</span>
+                      <span className={`truncate text-[13px] font-semibold ${r.shadow ? "text-dim" : "text-fg"}`}>{r.system ? <Named id={r.system} /> : r.id}</span>
                       <RunSourceTag run={r} />
                       <RunMarkers run={r} />
                     </span>
@@ -1515,7 +1517,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
     <>
     {withheld ? <WithheldBand /> : null}
     <Theater
-      title={meta.system}
+      title={nameOf(meta.system)}
       subtitle={meta.runId}
       runId={meta.runId}
       nodes={nodes}

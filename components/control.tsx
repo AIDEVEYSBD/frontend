@@ -1,5 +1,6 @@
 "use client";
 import { Failure, AnswerFailure } from "./pending";
+import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
 
 import { useAgentLinks } from "@/lib/use-agent-links";
@@ -1383,7 +1384,7 @@ export function Control() {
                   <span className={`size-1.5 shrink-0 rounded-[2px] ${DOT_BG[r.state] ?? "bg-line-strong"}`} />
                   <span className="flex min-w-0 grow flex-col">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[11.5px] font-medium text-fg">{r.system}</span>
+                      <span className="truncate text-[11.5px] font-medium text-fg"><Named id={r.system} /></span>
                       <RunSourceTag run={r} />
                       <ShadowMark run={r} />
                     </span>
@@ -1418,7 +1419,7 @@ export function Control() {
                   className="focusable flex min-w-0 grow cursor-pointer flex-col text-left"
                 >
                   <span className="flex items-center gap-2">
-                    <span className="truncate text-[12.5px] font-medium text-fg">{r.system}</span>
+                    <span className="truncate text-[12.5px] font-medium text-fg"><Named id={r.system} /></span>
                     <RunSourceTag run={r} />
                     {r.kill && <StoppingBadge kill={r.kill} />}
                     {r.stuck && <Status tone="warn">stuck</Status>}
@@ -1474,7 +1475,7 @@ export function Control() {
                     className="focusable flex min-w-0 grow cursor-pointer flex-col text-left"
                   >
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-[12.5px] font-medium text-fg">{g.agent}</span>
+                      <span className="truncate text-[12.5px] font-medium text-fg"><Named id={g.agent} /></span>
                       <ShapeTag shape={g.shape} />
                       {/* A report gate (L8, second round): what the run wrote waits for this review. */}
                       {(g.control === "report" || g.deliverables.length > 0) && (
@@ -1629,7 +1630,7 @@ export function Control() {
                   >
                     <span className="truncate text-[11.5px] font-medium text-fg">{name}</span>
                     <span className="truncate font-mono text-[9.5px] text-faint">
-                      {r.system} · {ago(r.at)}
+                      <Named id={r.system} /> · {ago(r.at)}
                     </span>
                   </button>
                 </div>
@@ -2397,7 +2398,7 @@ function GateAnswers({ window }: { window: Win }) {
           </span>
           {x.detail && <span className="text-[11.5px] leading-[1.5] text-mist">{x.detail}</span>}
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10.5px] text-faint">
-            <span>{x.agent || "—"}</span>
+            <span>{x.agent ? <Named id={x.agent} /> : "—"}</span>
             {x.node && <Mono className="text-[10px]">{x.node}</Mono>}
             {x.actor && <span>by {x.actor}</span>}
             {x.run && (
@@ -2436,7 +2437,7 @@ function RunList({
           <span className={`size-1.5 shrink-0 rounded-[2px] ${DOT_BG[r.state] ?? "bg-line-strong"}`} />
           <span className="flex min-w-0 grow flex-col">
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[12px] font-medium text-fg">{r.system}</span>
+              <span className="truncate text-[12px] font-medium text-fg"><Named id={r.system} /></span>
               <RunSourceTag run={r} />
                       <ShadowMark run={r} />
             </span>
@@ -2806,7 +2807,7 @@ function renderDrill(
               <div key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
                 <button type="button" onClick={() => onOpen({ kind: "run", id: l.id })} className="focusable flex min-w-0 grow cursor-pointer flex-col text-left">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[12px] font-medium text-fg">{l.system}</span>
+                    <span className="truncate text-[12px] font-medium text-fg"><Named id={l.system} /></span>
                     <RunSourceTag run={l} />
                     {l.kill && <StoppingBadge kill={l.kill} />}
                   </span>
@@ -2924,7 +2925,7 @@ function renderDrill(
                       up is a denial nobody reviews. */}
                   {x.detail && <span className="text-[11.5px] leading-[1.5] text-mist">{x.detail}</span>}
                   <span className="flex items-baseline gap-2 text-[10.5px] text-faint">
-                    <span>{x.agent}</span>
+                    <span><Named id={x.agent} /></span>
                     {x.node && <Mono className="text-[10px]">{x.node}</Mono>}
                     <span className="grow" />
                     <span>{ago(x.at)}</span>
@@ -3341,7 +3342,7 @@ export function QueuePanel({ queue, error, unserved = null, now }: { queue: Queu
           </span>
           {queue.dead_letters.slice(0, 6).map((j) => (
             <span key={j.job} className="flex min-w-0 items-baseline gap-2 px-3 py-1 text-[10.5px]">
-              <span className="shrink-0 font-mono text-fg">{j.agent}</span>
+              <span className="shrink-0 font-mono text-fg"><Named id={j.agent} /></span>
               {j.run_id ? (
                 <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable shrink-0 rounded-sm font-mono text-dim hover:underline">
                   {j.job.slice(0, 8)}

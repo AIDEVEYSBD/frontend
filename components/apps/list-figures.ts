@@ -79,7 +79,7 @@ export function filterNote(filter: string, rows: readonly AppRow[] | null, heldE
 
 /** The count a filter shows beside its name, or null when part of what it counts was not read (never a "(0)" for unknown). */
 export function filterCount(filter: string, rows: readonly AppRow[] | null, shown: number, held: unknown, read: Unread = NONE_UNREAD): number | null {
-  if (!rows) return null;
+  if (!rows || filter === "retired") return null;
   if (filter === "paused" && held === null) return null;
   if (filter === "blocked" && (read.apps || read.attached || rows.some(blockUnknown))) return null;
   return shown;

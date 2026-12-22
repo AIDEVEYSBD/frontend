@@ -1,5 +1,6 @@
 "use client";
 import { getJson, sendJson } from "@/lib/api/shell";
+import { titleOf, useNames } from "@/lib/names";
 import { Failure } from "./pending";
 
 import Link from "next/link";
@@ -252,7 +253,8 @@ export function FinOps() {
   const callsIn = useMemo(() => (d ? d.calls.filter((c) => new Date(c.at).getTime() >= since) : []), [d, since]);
   const runsIn = useMemo(() => (d ? d.runs.filter((r) => new Date(r.at).getTime() >= since) : []), [d, since]);
   const agentsById = useMemo(() => new Map((d?.agents ?? []).map((a) => [a.id, a])), [d]);
-  const name = (agent: string) => agentsById.get(agent)?.name ?? agent;
+  useNames();
+  const name = (agent: string) => titleOf(agent) ?? agentsById.get(agent)?.name ?? agent;
   const toggleFold = (id: string) => setFolds((f) => ({ ...f, [id]: !f[id] }));
 
   usePageFacts(
@@ -511,6 +513,7 @@ export const notSplit = (by: string) => `This service does not split spend by ${
  * is checked against the totals. A service that answers neither list says so in the section; it is never read as none.
  */
 export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { s: Spend; scoped: boolean | null; folds?: Record<string, boolean>; onToggle?: (id: string) => void }) {
+  useNames();
   const empty = emptyLine(scoped, "No model call was recorded in this window.");
   const notServed = (by: string) => <p className="px-4 py-6 text-center text-[12px] text-faint">{notSplit(by)}</p>;
   return (
@@ -518,7 +521,7 @@ export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { 
       <Section id="workloads" title="Spend by workload" caption="Every call under the agent or application it was made for." folded={folds.workloads} onToggle={() => onToggle("workloads")}>
         {s.by_workload ? (
           <Groups
-            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${w.label} · ${w.kind}` : w.label, f: w }))}
+            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${titleOf(w.workload ?? "") ?? w.label} · ${w.kind}` : w.label, f: w }))}
             totals={s.totals}
             empty={empty}
           />

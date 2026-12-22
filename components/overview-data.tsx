@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { titleOf } from "@/lib/names";
 import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type Gate } from "@/lib/api/l5";
 import { useResource } from "@/components/shell/resource";
 import { listRuns } from "@/lib/api/l2";
@@ -213,7 +214,7 @@ export type RunMeasure = "runs" | "spend";
 
 /** Agents by runs, or by what their priced calls cost (a cost of null, every call unpriced, ranks nowhere). */
 export function rankAgents(f: EstateFigures, measure: RunMeasure, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: a.name, value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name, value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 const KIND_WORD: Record<string, string> = { key: "key", service: "service" };

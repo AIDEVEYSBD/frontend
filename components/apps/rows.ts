@@ -145,7 +145,7 @@ export function tabsFor(r: Pick<AppRow, "kind" | "register" | "application" | "a
   return tabs;
 }
 
-export type Filter = "all" | Kind | "approval" | "acceptance" | "blocked" | "paused";
+export type Filter = "all" | Kind | "approval" | "acceptance" | "blocked" | "paused" | "retired";
 
 export const FILTER_WORDS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
@@ -158,13 +158,14 @@ export const FILTER_WORDS: { value: Filter; label: string }[] = [
   { value: "acceptance", label: "Waiting for acceptance" },
   { value: "blocked", label: "Blocked" },
   { value: "paused", label: "Paused" },
+  { value: "retired", label: "Retired" },
 ];
 
 /** Blocked, as its row's chip says: its application or attached agent is blocked (a removed application says Removed). */
 export const isBlocked = (r: AppRow): boolean => !r.application?.removed_at && Boolean(r.application?.blocked || r.attached?.blocked);
 
-/** Waiting for approval: the register's approval is not given yet. */
-export const waitingApproval = (r: AppRow): boolean => Boolean(r.register?.approval && r.register.approval.state !== "approved");
+/** Waiting for approval: the register's approval is not given yet. A disconnected one waits for nothing until it is reconnected. */
+export const waitingApproval = (r: AppRow): boolean => !r.register?.disconnected && Boolean(r.register?.approval && r.register.approval.state !== "approved");
 
 /** Waiting for acceptance: its acceptance record is open and not accepted (nor rejected). */
 export const waitingAcceptance = (r: AppRow): boolean => r.acceptance !== null && (r.acceptance.status === "not_started" || r.acceptance.status === "in_test");
@@ -180,6 +181,7 @@ export function filterOf(tab: string | null | undefined): Filter {
 export function rowsFor(rows: readonly AppRow[], f: Filter, query = "", held: Readonly<Record<string, unknown>> | null = null): AppRow[] {
   const q = query.trim().toLowerCase();
   return rows.filter((r) => {
+    if (f === "retired") return false; // not among the live registers' rows: components/apps/retired-names.tsx lists them
     if (f === "approval" && !waitingApproval(r)) return false;
     if (f === "acceptance" && !waitingAcceptance(r)) return false;
     if (f === "blocked" && !isBlocked(r)) return false;

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
+import { nameOf, titleOf, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
 import { Button, Meter, RUN_STATE } from "./ui";
 import { DrillLink, DrillTable } from "./drill";
@@ -286,7 +287,8 @@ function SecurityBoard({ win, setWin }: BoardProps) {
   const { gates, gatesError } = useWaiting(30_000, { attention: false });
   const chip = chipOf(win);
   const now = figures.at || 0;
-  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
+  const held = useNames();
+  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? titleOf(a.id) ?? a.name : a.name])), [f, held]);
   const agentLink = useAgentLinks();
   const refusers = useMemo(() => (f ? leaders(rankRefusals(f, names, agentLink)) : { top: [], of: 0 }), [f, names, agentLink]);
   const controls = useMemo(() => (f ? leaders(rankControls(f)) : { top: [], of: 0 }), [f]);
@@ -423,9 +425,9 @@ function SecurityBoard({ win, setWin }: BoardProps) {
                   <li key={g.run} className="border-b border-line last:border-0">
                     {/* The approvals card, with this gate's run picked out; its Open page goes to Approvals. */}
                     <DrillLink href="/approvals" label={g.run} className="focusable -mx-2 grid h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 hover:bg-raise/50">
-                      <span className="truncate text-[12px] text-mist" title={`${asks}${g.agent ? ` · ${names[g.agent] ?? g.agent}` : ""}`}>
+                      <span className="truncate text-[12px] text-mist" title={`${asks}${g.agent ? ` · ${names[g.agent] ?? nameOf(g.agent)}` : ""}`}>
                         {asks}
-                        {g.agent && <span className="text-faint"> · {names[g.agent] ?? g.agent}</span>}
+                        {g.agent && <span className="text-faint"> · {names[g.agent] ?? nameOf(g.agent)}</span>}
                       </span>
                       <span className="tnum text-right font-mono text-[11px] text-dim">{Number.isNaN(since) ? "" : fmtAge(now - since)}</span>
                     </DrillLink>
@@ -557,7 +559,8 @@ function CostBoard({ win, setWin }: BoardProps) {
     </Button>
   );
   const unpricedNote = spend?.unpriced_calls ? ` · ${unpricedWords(spend)}` : "";
-  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
+  const held = useNames();
+  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? titleOf(a.id) ?? a.name : a.name])), [f, held]);
   const spendDrill: DrillSpec | null = f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> };
   const runsDrill: DrillSpec | null = f && {
     title: `Runs in ${windowWords(win)}`,

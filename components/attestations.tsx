@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -73,7 +74,7 @@ export function StandingsTable({ rows, selected, onOpen }: { rows: Standing[]; s
                     }}
                     className="focusable rounded-sm font-medium text-fg hover:underline"
                   >
-                    {r.agent}
+                    <Named id={r.agent} />
                   </Link>
                   {r.deployed && <span className="block text-[10.5px] text-faint">production runs version&nbsp;{r.deployed.version ?? "?"}</span>}
                 </td>

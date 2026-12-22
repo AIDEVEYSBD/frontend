@@ -1,6 +1,8 @@
 "use client";
 
 import { FailureOrUnserved, failureText } from "./observability-shared";
+import { Named } from "./named";
+import { nameOf } from "@/lib/names";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, TableScroll, Tag } from "./ui";
@@ -81,7 +83,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
     <div className="flex flex-col gap-4">
       <p className="text-[11px] text-faint">
         {packLine(p)} · {periodLine(p.pack)}
-        {p.pack.agent ? ` · ${p.pack.agent}` : ""} · built by {p.pack.generated_by}
+        {p.pack.agent ? ` · ${nameOf(p.pack.agent)}` : ""} · built by {p.pack.generated_by}
       </p>
       {withheld && <WithheldLine />}
       {p.pack.framework && !p.controls.length && (
@@ -137,7 +139,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
               <tr key={`${f.entry}:${f.key}`} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(f.at)}</td>
                 <td data-label="" className="px-3 py-1.5">
-                  <span className="block text-fg">{f.agent}</span>
+                  <span className="block text-fg"><Named id={f.agent} /></span>
                   <Run run={f.run} entry={f.entry} />
                 </td>
                 <td className="px-3 py-1.5">
@@ -165,7 +167,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
             {p.decisions.map((d) => (
               <tr key={d.digest || `${d.run}:${d.gate}`} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-1.5">
-                  <span className="block text-fg">{d.agent}</span>
+                  <span className="block text-fg"><Named id={d.agent} /></span>
                   <Run run={d.run} entry={d.entry || d.gate} />
                 </td>
                 <td className="px-3 lg:max-w-[420px] py-1.5 leading-[1.5] text-dim">{decisionLine(d)}</td>
@@ -193,7 +195,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
           <Rows head={["Agent", "Version", "Digest", "Saved"]} min={620}>
             {p.policy.versions.map((v) => (
               <tr key={`${v.agent}:${v.digest}`} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5 text-fg">{v.agent}</td>
+                <td className="px-3 py-1.5 text-fg"><Named id={v.agent} /></td>
                 <td className="px-3 py-1.5 text-dim">
                   {v.draft ? "a draft, never saved as a version" : v.version}
                   {v.deployed && <span className="text-faint"> · deployed now</span>}
@@ -249,7 +251,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
             {p.policy.deployments.map((d) => (
               <tr key={d.id} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5 text-fg">
-                  {d.agent}
+                  <Named id={d.agent} />
                   <span className="block text-[10.5px] text-faint">{d.environment}</span>
                 </td>
                 <td className="px-3 py-1.5 text-dim">
@@ -295,7 +297,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
             {p.runs.map((r) => (
               <tr key={r.id} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-1.5">
-                  <span className="block text-fg">{r.agent}</span>
+                  <span className="block text-fg"><Named id={r.agent} /></span>
                   <Run run={r.id} />
                 </td>
                 <td className="px-3 py-1.5 text-dim">{cap(r.state)}</td>
