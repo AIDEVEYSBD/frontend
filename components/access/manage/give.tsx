@@ -84,7 +84,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
   const [now] = useState(() => Date.now());
   const who = useHolderOptions(d.kind);
   const { scopes, failed } = useScopes();
-  const approvers = useApprovers();
+  const approvers = useApprovers(d.who.startsWith("user:") ? d.who.slice(5) : null);
   /** A group not seen here before: its object id in Entra, and the name to show for it. */
   const [fresh, setFresh] = useState("");
   const last = at === GIVE_STEPS.length - 1;

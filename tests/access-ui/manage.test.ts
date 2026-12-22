@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import type { Grant, Machine, Scopes, User } from "@/lib/api/access-ui";
+import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, type Scopes, type User } from "@/lib/api/access-ui";
+import { approvers } from "@/components/access/people-logic";
 import { addedLine, addressesOf, beneath, giveBody, holders, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
 
@@ -24,7 +25,7 @@ describe("adding people by email", () => {
     expect(addressesOf("Ana Rao <Ana@X.com>\nbo@x.com; bo@x.com, nope")).toEqual({ people: [{ email: "ana@x.com", name: "Ana Rao" }, { email: "bo@x.com" }], bad: ["nope"] });
   });
   it("says what became of each", () => {
-    const d = (result: "added" | "exists" | "refused") => ({ email: "a@x.com", result, why: null, userId: null });
+    const d = (result: "added" | "exists" | "refused") => ({ email: "a@x.com", result, why: null, userId: null, name: null, lastSignIn: null });
     expect(addedLine([d("added"), d("added"), d("exists"), d("refused")])).toBe("2 added, 1 was on the list already, 1 not added.");
   });
 });
@@ -74,5 +75,53 @@ describe("the new screens keep to the design system's kit", () => {
     expect(src).not.toMatch(/from "(\.\.\/)+(ui|bits|forms|select|overlays|filters|drill)"/);
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expect(src).not.toMatch(/[\u2190-\u21ff\u2713\u2714\u2717\u26a0\u2605]/);
+  });
+});
+
+describe("long lists are read whole", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** A service that serves `all` in pages of `size`, as authz does. */
+  const serve = (key: string, all: unknown[], size: number, fail = -1) => {
+    const asked: number[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const from = Number(new URL(url, "http://x").searchParams.get("offset") ?? 0);
+      asked.push(from);
+      return from === fail ? new Response(JSON.stringify({ error: "down" }), { status: 500, headers: { "content-type": "application/json" } }) : new Response(JSON.stringify({ [key]: all.slice(from, from + size), total: all.length }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    return asked;
+  };
+  const grants = Array.from({ length: 2300 }, (_, i) => ({ id: `g${i}`, principal: { kind: "user", id: "u", label: "U" }, app: "saros", role: "auditor", scopes: [], global: true, state: "live" }));
+  it("grants past the first thousand", async () => {
+    const asked = serve("grants", grants, 1000);
+    const r = await readGrants({ state: "live" });
+    expect(r.state === "ok" && r.data.length).toBe(2300);
+    expect(asked).toEqual([0, 1000, 2000]);
+  });
+  it("people past the first five hundred, and only as many as asked for", async () => {
+    const users = Array.from({ length: 501 }, (_, i) => ({ id: `u${i}`, name: "N", state: "active" }));
+    serve("users", users, 500);
+    const r = await readUsers();
+    expect(r.state === "ok" && r.data.length).toBe(501);
+    const asked = serve("users", users, 500);
+    await readUsers({ limit: 500 });
+    expect(asked).toEqual([0]);
+  });
+  it("a page that fails fails the read; it is never shown short", async () => {
+    serve("grants", grants, 1000, 1000);
+    expect((await readGrants()).state).toBe("error");
+  });
+});
+
+describe("who can approve", () => {
+  const saros = [{ name: "saros", roles: [{ name: "platform_admin", actions: ["iam"] }] }] as unknown as App[];
+  const admin = (id: string) => ({ ...grant(id, "user", id), app: "saros", role: "platform_admin" });
+  it("leaves out the asker and the person the access is for", () => {
+    expect(approvers(saros, [admin("ana"), admin("bo"), admin("cy")], { userId: "ana" }, "bo")).toEqual(["cy"]);
+  });
+  it("a link that waits for a second admin is not called done", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "u1", name: "A", state: "active", pending: [{ op: "link", request_id: "r1" }] }), { status: 200, headers: { "content-type": "application/json" } })));
+    const r = await changeUser("u1", { entra_oid: "x" });
+    vi.unstubAllGlobals();
+    expect(r.state === "ok" && r.data.waiting).toBe(true);
   });
 });

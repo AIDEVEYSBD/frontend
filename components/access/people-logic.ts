@@ -173,9 +173,9 @@ export function appliesTo(g: Pick<Grant, "global" | "scopes">): string {
 
 /**
  * Who may approve an access change now: people and groups holding a live Saros role that may change access (`iam`),
- * the asker left out. Built from the live grants and the live roles, never a fixed list. Null when either is unread.
+ * the asker left out, and whoever the access is for (nobody approves their own). Built from the live grants and the live roles, never a fixed list. Null when either is unread.
  */
-export function approvers(apps: readonly App[] | null, grants: readonly Grant[] | null, me: { userId?: string | null; email?: string | null }): string[] | null {
+export function approvers(apps: readonly App[] | null, grants: readonly Grant[] | null, me: { userId?: string | null; email?: string | null }, forUser: string | null = null): string[] | null {
   if (!apps || !grants) return null;
   const saros = apps.find((a) => a.name === SAROS_APP);
   if (!saros?.roles) return null;
@@ -183,6 +183,7 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
   const names = grants
     .filter((g) => g.app === SAROS_APP && can.has(g.role) && g.state !== "pending" && !g.revokedAt)
     .filter((g) => !(g.principal.kind === "user" && me.userId && g.principal.id === me.userId))
+    .filter((g) => !(forUser && g.principal.kind === "user" && g.principal.id === forUser))
     .filter((g) => !(me.email && lower(g.principal.label) === lower(me.email)))
     .map((g) => g.principal.label)
     .filter(Boolean);
