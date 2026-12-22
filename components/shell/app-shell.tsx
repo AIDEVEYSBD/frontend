@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { goToSignIn, recheckSession, useSession, watchSession } from "@/lib/use-session";
 import type { PageSession } from "@/lib/session-check";
+import { claimTab } from "@/lib/tab-memory";
 import { Opening, SignInScreen } from "../sign-in";
 import { isOpenPage } from "@/lib/route-policy";
 import { guardedFetch } from "@/lib/api/client";
@@ -550,6 +551,8 @@ export function AppShell({ children, seed = null, bare = false }: { children: Re
  */
 function SignedIn({ pathname, seed, children }: { pathname: string; seed: PageSession | null; children: React.ReactNode }) {
   const { session: read, loaded, left, signOut } = useSession();
+  // Before anything of the page reads what the tab kept: is it this person's?
+  useState(() => (typeof window !== "undefined" && seed ? claimTab(seed.sub || seed.email) : undefined));
   // A page brought back whole by the Back button after the person left it is read again from the server.
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
