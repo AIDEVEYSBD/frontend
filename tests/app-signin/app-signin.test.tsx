@@ -12,7 +12,7 @@ import { Checks, Standing } from "@/components/app-signin/app-sign-in";
 import { bodyOf, changeOf, plain } from "@/components/app-signin/setup-dialog";
 import { OVERLAPS, SecretLines } from "@/components/app-signin/secret";
 import { DeniedNotice } from "@/components/app-signin/denied-page";
-import { deploymentFaults, quietText, verdict, wordOf } from "@/components/app-signin/words";
+import { IF_FAILING, deploymentFaults, quietText, verdict, whenHere, wordOf } from "@/components/app-signin/words";
 import { FRAMELESS } from "@/components/shell/nav";
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -57,6 +57,12 @@ describe("a fault says what and who", () => {
     const said = text(createElement(Checks, { report: report({ items: [faulty] }) }));
     expect(said).toContain("The app's secret was refused. To fix: the app's team.");
     expect(said).not.toContain("secret_wrong");
+  });
+  it("always points to the test, in fixed words, and says a time in the reader's own zone", () => {
+    expect(text(createElement(Checks, { report: report({ items: [] }) }))).toBe(IF_FAILING);
+    expect(whenHere("2026-12-24T04:00:00.000Z", "Asia/Kolkata")).toBe("24 Dec 2026, 09:30 IST");
+    expect(whenHere("2026-12-24T04:00:00.000Z", "Asia/Calcutta")).toMatch(/09:30 IST$/);
+    expect(whenHere("2026-12-24T04:00:00.000Z", "UTC")).toBe("24 Dec 2026, 04:00 UTC");
   });
   it("tells a deployment's own fault from an app's", () => {
     const issuer = itemOf({ item: "issuer", state: "fault", fault: "issuer_not_set", who_fixes: "devops" });
@@ -140,9 +146,9 @@ it("shows each secret's age and use, flags disuse, and promises no end", () => {
   const fact = { which: "current" as const, id: null, created_at: "2026-01-02T00:00:00.000Z", last_used_at: null, last_used_from: null, stops_at: null, unused: true };
   const said = text(createElement(SecretLines, { secrets: [fact, { ...fact, which: "old" as const, id: "os-1", last_used_at: "2026-01-03T00:00:00.000Z", last_used_from: "10.10.1.5, desk/1", stops_at: "2026-01-04T00:00:00.000Z", unused: false }], off: false, onStop: () => undefined }));
   expect(said).toMatch(/Client secret Made .*2026.*No use seen yet\. .*It works until you replace it\. unused for 90 days/);
-  expect(said).not.toContain("Stop all old ones now");
+  expect(said).not.toContain("Stop all old secrets now");
   const two = text(createElement(SecretLines, { secrets: [fact, { ...fact, which: "old" as const, id: "os-1" }, { ...fact, which: "old" as const, id: "os-2" }], off: false, onStop: () => undefined }));
-  expect(two.match(/Stop it now/g)).toHaveLength(2);
-  expect(two).toContain("Stop all old ones now");
-  expect(said).toMatch(/Old client secret .*from 10\.10\.1\.5, desk\/1\. It stops on .* Stop it now/);
+  expect(two.match(/Stop the old secret now/g)).toHaveLength(2);
+  expect(two).toContain("Stop all old secrets now");
+  expect(said).toMatch(/Old client secret .*from 10\.10\.1\.5, desk\/1\. The old secret works until .* Stop the old secret now/);
 });

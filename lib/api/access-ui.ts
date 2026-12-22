@@ -911,7 +911,8 @@ export interface SessionLimits {
   /** `oidc`: Entra signs people in and Saros keeps the session. `iap`: Google's proxy does, on every request. */
   signIn: string;
   /** Whether sign-ins to apps through Saros are held to these limits on this deployment. */
-  appsHeld: boolean;
+  /** Which of the two times (`longest`, `idle`) hold for each kind of app sign-in. */
+  appsHeld: { oidc: string[]; saml: string[] };
   apps: (Limit & { app: string; label: string })[];
 }
 const readLimit = (x: unknown): Limit => {
@@ -926,7 +927,7 @@ export const readSessionLimits = () =>
       if (typeof o[k] !== "number") throw new Error(`no ${k}`);
       return o[k] as number;
     };
-    return { overall: readLimit(o.overall), deployment: n("deployment_minutes"), idleLeast: n("idle_least"), maxLeast: n("max_least"), most: n("most"), signIn: str(o.sign_in) ?? "", appsHeld: o.apps_held === true, apps: rows(b, "apps").map((x) => ({ ...readLimit(x), app: need(obj(x), "app limit", "app"), label: str(obj(x).label) ?? "" })) };
+    return { overall: readLimit(o.overall), deployment: n("deployment_minutes"), idleLeast: n("idle_least"), maxLeast: n("max_least"), most: n("most"), signIn: str(o.sign_in) ?? "", appsHeld: { oidc: strs(obj(o.apps_held).oidc), saml: strs(obj(o.apps_held).saml) }, apps: rows(b, "apps").map((x) => ({ ...readLimit(x), app: need(obj(x), "app limit", "app"), label: str(obj(x).label) ?? "" })) };
   });
 export const readSessionsEnding = (idle: number, max: number) => call("sessionLimitsEnding", (b) => Number(obj(b).people ?? 0), { query: { idle_minutes: idle, max_minutes: max } });
 export const setSessionLimits = (body: { app?: string; idle_minutes?: number; max_minutes?: number; clear?: true }, reason = "") => call("sessionLimitsSet", done, { body: withReason(body, reason) });
@@ -2293,6 +2294,10 @@ export interface SsoClient {
   request_access: string | null;
   jwks_uri: string | null;
   secret_set: boolean;
+  /** When the last replaced secret stops working; null when none works. */
+  old_secret_stops_at?: string | null;
+  /** How many replaced secrets still work. */
+  old_secrets?: number;
   state: "active" | "pending" | "retired";
   version: number;
   change_id: string | null;
@@ -2321,6 +2326,8 @@ export function ssoClientOf(v: unknown): SsoClient {
     home_url: strOrNull(o.home_url),
     request_access: strOrNull(o.request_access),
     jwks_uri: strOrNull(o.jwks_uri),
+    old_secret_stops_at: strOrNull(o.old_secret_stops_at),
+    old_secrets: (Array.isArray(o.secrets) ? (o.secrets as Obj[]) : []).filter((x) => x?.which === "old").length,
     secret_set: o.secret_set === true,
     state: o.state === "pending" || o.state === "retired" ? o.state : "active",
     version: num(o.version),
@@ -2349,6 +2356,8 @@ export function ssoClientOf(v: unknown): SsoClient {
 export interface SsoWrite {
   client: SsoClient;
   secret: string | null;
+  /** After a replacement: when the secret it replaced stops working. */
+  oldSecretStopsAt?: string;
   waiting: { id: string; summary: string } | null;
 }
 
@@ -2359,6 +2368,7 @@ export function ssoWriteOf(b: unknown): SsoWrite {
   return {
     client: ssoClientOf(raw),
     secret: typeof raw?.client_secret === "string" && raw.client_secret ? raw.client_secret : null,
+    ...(typeof raw?.old_stops_at === "string" && raw.old_stops_at ? { oldSecretStopsAt: raw.old_stops_at } : {}),
     waiting: change ? { id: txt(change.id ?? change.request_id), summary: txt(change.summary) || "Waiting for a second person" } : null,
   };
 }
@@ -2433,7 +2443,7 @@ export function retireSsoClient(app: string, c: SsoClient, reason: string): Prom
   return sendDoor("DELETE", "/api/authz/apps/{app}/sso-clients/{client_id}", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}?${q.toString()}`, undefined, ssoClientOf);
 }
 
-/** `POST .../rotate-secret`: the new secret, shown once; the old one stops at once. */
+/** `POST .../rotate-secret`: the new secret, shown once; the old one works for a day more. */
 export function rotateSsoSecret(app: string, c: SsoClient, reason: string): Promise<Read<SsoWrite>> {
   return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}/rotate-secret`, reason.trim() ? { reason: reason.trim() } : {}, ssoWriteOf);
 }

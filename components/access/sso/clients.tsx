@@ -6,6 +6,7 @@ import { Field, Input } from "../../forms";
 import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
 import { CopyButton } from "../../code";
+import { worksUntil } from "../../app-signin/words";
 import {
   createSsoClient,
   patchSsoClient,
@@ -44,7 +45,7 @@ const METHOD: Record<SsoClient["auth_method"], string> = {
   none: "public, PKCE only",
 };
 
-export function ClientCard({ c, onEdit, onRotate, onRetire }: { c: SsoClient; onEdit: () => void; onRotate: () => void; onRetire: () => void }) {
+export function ClientCard({ c, onEdit, onRotate, onRetire, onStopOld }: { c: SsoClient; onEdit: () => void; onRotate: () => void; onRetire: () => void; onStopOld?: () => void }) {
   const t = c.for_the_app_team;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5" data-sso-client={c.client_id} data-state={c.state}>
@@ -57,6 +58,16 @@ export function ClientCard({ c, onEdit, onRotate, onRetire }: { c: SsoClient; on
       </span>
       <span className="font-mono text-[11.5px] text-dim">Redirects: {c.redirect_uris.join(", ") || "none"}</span>
       {t ? <TeamValues t={t} /> : c.not_configured && <span className="text-[12px] text-err">{c.not_configured}</span>}
+      {c.old_secret_stops_at && (
+        <span className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-dim" data-old-secret>
+          {worksUntil(c.old_secret_stops_at)}
+          {onStopOld && (
+            <Button size="sm" variant="solid" tone="err" permission="iam" onClick={onStopOld}>
+              {(c.old_secrets ?? 1) > 1 ? "Stop all old secrets now" : "Stop the old secret now"}
+            </Button>
+          )}
+        </span>
+      )}
       {c.state !== "retired" && (
         <span className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="solid" tone="neutral" permission="iam" onClick={onEdit}>
@@ -248,7 +259,7 @@ export function ClientActDialog({ app, client, act, onClose, onDone }: { app: st
       setBusy(false);
       if (r.state === "ok") {
         used();
-        onDone(r.data, `New secret made for ${client.name}; the old one stopped working.`);
+        onDone(r.data, `New secret made for ${client.name}. ${r.data.oldSecretStopsAt ? worksUntil(r.data.oldSecretStopsAt) : "The old secret works for 24 hours more."}`);
       } else setProblem(r.state === "unavailable" ? unavailableText(r) : r.message);
       return;
     }
