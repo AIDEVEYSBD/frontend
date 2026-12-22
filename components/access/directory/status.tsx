@@ -24,9 +24,9 @@ import { MovesCard } from "./moves";
 
 /**
  * Directory: the Entra sync's state as the service answers it (api/directory.md `GET /api/directory/status`): configured or
- * not, the credential's kind (never the secret), the schedule, the last round and when the next is due. "Run now" asks the
- * service for a round (`POST /api/directory/run`, 202); the round runs in the background and its result shows here when it
- * ends. Nothing is drawn that the service did not answer; not configured is the service's own sentence.
+ * not, the credential's kind (never the secret), whether anything runs it (`scheduled`), the last round and when the next is due.
+ * While nothing runs it, the page says so: no interval, no next round, and "Run now" is off. Once something does, "Run now" asks
+ * for a round (`POST /api/directory/run`, 202) and its result shows here when it ends. Nothing is drawn that the service did not answer; not configured is the service's own sentence.
  */
 export function DirectoryView() {
   const { read, reload } = useRead(() => readDirectoryStatus());
@@ -41,7 +41,7 @@ export function DirectoryView() {
   return (
     <AccessPage
       title="Directory"
-      line="People and their attributes, read from Entra on a schedule."
+      line="The connection to Entra, what is read from it, and the last round."
       actions={
         <span className="flex flex-wrap gap-2">
           <Button size="sm" variant="solid" tone="neutral" permission="iam" disabled={!status} onClick={() => setChecking(true)}>
@@ -93,12 +93,16 @@ export function DirectoryView() {
   );
 }
 
+/** What the page says while no part of the deployment runs the sync. */
+export const NOTHING_RUNS_IT = "Nothing on this deployment runs the sync yet.";
+
 /** Why Run now is off, or null when it may be asked. */
 export function runNowOff(read: Read<DirectoryStatus> | null): string | null {
   if (!read) return "Reading the sync's status…";
   if (read.state === "unavailable") return unavailableText(read);
   if (read.state === "error") return read.message;
   if (!read.data.configured) return read.data.reason ?? "The directory sync is not configured.";
+  if (!read.data.scheduled) return NOTHING_RUNS_IT;
   if (read.data.running) return "A round is running now; its result shows here when it ends.";
   return null;
 }
@@ -138,7 +142,7 @@ export function StatusCard({ s }: { s: DirectoryStatus }) {
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface px-5 py-4 elev-1" data-directory-status={s.configured ? "configured" : "not-configured"}>
       <div className="flex flex-wrap items-center gap-3">
-        <Status tone={!s.configured ? "neutral" : s.stale ? "warn" : "ok"}>{!s.configured ? "Not configured" : s.stale ? "Behind" : "In step"}</Status>
+        <Status tone={!s.configured ? "neutral" : !s.scheduled || s.stale ? "warn" : "ok"}>{!s.configured ? "Not configured" : !s.scheduled ? "Not running" : s.stale ? "Behind" : "In step"}</Status>
         {s.running && <Status tone="run">Running</Status>}
         {s.proven_against && (
           <span className="text-[11.5px] text-faint" title={`Proven against ${s.proven_against}`}>
@@ -146,6 +150,11 @@ export function StatusCard({ s }: { s: DirectoryStatus }) {
           </span>
         )}
       </div>
+      {!s.scheduled && (
+        <p className="text-[12.5px] text-fg" data-not-running>
+          {NOTHING_RUNS_IT} Turning someone off in Entra does not reach Saros through it: hold them out under Users and access.
+        </p>
+      )}
       {!s.configured && s.reason && (
         // The service's sentence names the deployment's settings: one short line on the page, the sentence a click away.
         <details className="text-[12.5px]" data-not-configured>
@@ -178,12 +187,17 @@ export function StatusCard({ s }: { s: DirectoryStatus }) {
             </Fact>
           )}
           <Fact k="Schedule">
-            {s.schedule_minutes === null ? "—" : s.schedule_minutes === 0 ? "off (Run now still works)" : `every ${s.schedule_minutes} minutes`}{" "}
-            <DeploymentSet source={SOURCES.schedule} />
+            {!s.scheduled ? (
+              "Not running"
+            ) : (
+              <>
+                {s.schedule_minutes === null ? "—" : s.schedule_minutes === 0 ? "off (Run now still works)" : `every ${s.schedule_minutes} minutes`} <DeploymentSet source={SOURCES.schedule} />
+              </>
+            )}
           </Fact>
         </div>
         <div>
-          <Fact k="Next round">{s.run_requested_at ? `asked for at ${whenText(s.run_requested_at)}` : s.next_due_at ? whenText(s.next_due_at) : "None due"}</Fact>
+          <Fact k="Next round">{!s.scheduled ? "None" : s.run_requested_at ? `asked for at ${whenText(s.run_requested_at)}` : s.next_due_at ? whenText(s.next_due_at) : "None due"}</Fact>
           <Fact k="Last success">{s.last_success_at ? whenText(s.last_success_at) : "Never"}</Fact>
         </div>
       </div>

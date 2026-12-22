@@ -61,7 +61,7 @@ describe("W-access-ui-01: a pending grant reads Waiting for a second person", ()
     expect(tickOutcome({ row: { id: "r1:a1" } })).toBeNull();
   });
   it("nothing in the access area navigates on its own", () => {
-    for (const f of ["decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts", "editor/grid", "editor/matrix", "editor/tree", "editor/dialogs", "editor/data-editor"])
+    for (const f of ["decisions", "grants", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "manage/everywhere", "person-facts", "give-access", "roles-page", "sso-page", "parts", "editor/grid", "editor/matrix", "editor/tree", "editor/dialogs", "editor/data-editor"])
       expect(src(`components/access/${f}.tsx`), f).not.toMatch(/router\.push|useRouter/);
   });
 });

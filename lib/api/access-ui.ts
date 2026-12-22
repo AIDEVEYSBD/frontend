@@ -65,6 +65,7 @@ export const AUTHZ = {
   scopes: { method: "GET", path: "/api/authz/scopes" },
   scopeCreate: { method: "POST", path: "/api/authz/scopes" },
   scopeChange: { method: "PATCH", path: "/api/authz/scopes/{value}" },
+  scopeSetup: { method: "POST", path: "/api/authz/scopes/setup" },
   scopeRemove: { method: "DELETE", path: "/api/authz/scopes/{value}" },
   resourceScopes: { method: "GET", path: "/api/authz/resources/{kind}/{id}/scopes" },
   resourceScopesSet: { method: "PUT", path: "/api/authz/resources/{kind}/{id}/scopes" },
@@ -834,7 +835,7 @@ export function grantBody(d: GrantDraft): Record<string, unknown> {
 }
 
 export const createGrant = (d: GrantDraft) => call("grantCreate", readGrantWrite, { body: grantBody(d) });
-export const changeGrant = (id: string, patch: { expires_at?: string; review_due_at?: string; review_flag?: boolean; scopes?: string[] }, reason = "") => call("grantChange", readGrantWrite, { params: { id }, body: withReason(patch, reason) });
+export const changeGrant = (id: string, patch: { expires_at?: string | null; review_due_at?: string | null; review_flag?: boolean; scopes?: string[] }, reason = "") => call("grantChange", readGrantWrite, { params: { id }, body: withReason(patch, reason) });
 export const revokeGrant = (id: string, reason: string) => call("grantRevoke", readGrant, { params: { id }, body: { reason } });
 export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
   call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
@@ -864,6 +865,8 @@ export const patchRole = (app: string, role: string, body: { label?: string; act
 export const removeRole = (app: string, role: string, reason = "") => call("roleRemove", done, { params: { app, role }, query: asked(reason) });
 export const changeScopeType = (type: string, body: { label?: string; retired?: boolean }, reason = "") => call("scopeTypeChange", done, { params: { type }, body: withReason(body, reason) });
 export const removeScopeType = (type: string, reason = "") => call("scopeTypeRemove", done, { params: { type }, query: asked(reason) });
+/** New types and places together, for one approval. */
+export const setUpScopes = (body: { types: { name: string; label?: string }[]; values: { type: string; value: string; label?: string; parent?: string }[] }, reason = "") => call("scopeSetup", done, { body: withReason(body, reason) });
 export const removeScope = (value: string, reason = "") => call("scopeRemove", done, { params: { value }, query: asked(reason) });
 export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }, reason = "") => call("userCreate", readUser, { body: withReason(body, reason) });
 export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => call("userChange", readUser, { params: { id }, body: withReason(patch, reason) });
@@ -1683,6 +1686,8 @@ export interface DirectoryRun {
 export interface DirectoryStatus {
   configured: boolean;
   schedule_minutes: number | null;
+  /** Whether anything on the deployment runs the sync; false (or unsaid) means no round starts, on the schedule or on Run now. */
+  scheduled: boolean;
   tenant_id: string | null;
   client_id: string | null;
   credential: "google-workload-identity" | "secret" | null;
@@ -1729,6 +1734,7 @@ export function directoryStatusOf(b: unknown): DirectoryStatus {
   return {
     configured: o.configured as boolean,
     schedule_minutes: typeof o.schedule_minutes === "number" ? o.schedule_minutes : null,
+    scheduled: o.scheduled === true,
     tenant_id: strOrNull(o.tenant_id),
     client_id: strOrNull(o.client_id),
     credential: o.credential === "secret" || o.credential === "google-workload-identity" ? o.credential : null,

@@ -1,7 +1,7 @@
-import { UsersAndAccessPage } from "@/components/access/people";
+import { PeoplePage } from "@/components/access/manage/people-page";
 
 export const metadata = { title: "Users and access — Saros" };
 
 export default function Page() {
-  return <UsersAndAccessPage />;
+  return <PeoplePage />;
 }
