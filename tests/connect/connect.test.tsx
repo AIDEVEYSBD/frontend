@@ -32,6 +32,7 @@ const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
   keys: [{ id: "k1", prefix: "afatt_abcdefgh", state: "live", created_at: "2026-12-01T00:00:00Z", created_by: "a@example.com", expires_at: null, last_used_at: null }],
   signin: null,
   signin_unread: false,
+  access_admins: { role: "Access admin", people: ["Ana Rao", "Ben Osei", "Chidi Nwosu", "Dana Weiss"], link: null },
   approval: null,
   owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
   notices: [],
@@ -57,7 +58,16 @@ describe("the Connect page", () => {
     expect(html).toContain("Stop all old ones now");
     expect(html).toContain("Replace the secret");
     expect(html).toContain("If you do not have it, replace it.");
-    expect(html).not.toContain("Test sign-in");
+    expect(html).toContain("Only an access admin can run Test sign-in.");
+    expect(html).toContain("Ana Rao, Ben Osei, Chidi Nwosu, Dana Weiss");
+    expect(html).not.toMatch(/<button[^>]*>Test sign-in/);
+  });
+  it("tells a team with no sign-in who registers it, by name, and what to send", () => {
+    const html = draw(page({ signin: { app: "desk", clients: [] } }));
+    for (const said of ["Only an access admin can register it.", "Return address", "Sign-out address", "Ana Rao, Ben Osei, Chidi Nwosu, Dana Weiss"]) expect(html).toContain(said);
+    expect(draw(page({ signin: { app: "desk", clients: [] }, access_admins: { role: "Access admin", people: [], link: null } }))).toContain("Nobody is an access admin on this Saros now.");
+    expect(draw(page({ signin: { app: "desk", clients: [], saml: {} } }))).not.toContain("is not registered");
+    expect(draw(page())).not.toContain("data-sign-in");
   });
   it("says who sets a value it does not have, and shows no copy button for it", () => {
     const html = draw(page({ addresses: { cluster: { address: null, note: "" }, outside: { address: "https://x.example.com", note: "" } } }));

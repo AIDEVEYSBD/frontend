@@ -69,11 +69,54 @@ export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage
       {page.keys && <KeyCard page={page} onChanged={onChanged} />}
       <SecretCard page={page} onChanged={onChanged} />
       <Test page={page} where={where} />
-      {signInTest ?? (page.via === "permission" && page.signin?.clients.length ? <TestSignIn app={page.signin.app} /> : null)}
+      {signInTest ?? <SignIn page={page} />}
       <May page={page} />
       <Subagents reference={page.app.ref} />
       <Told page={page} />
     </div>
+  );
+}
+
+/* ═══════════════════ sign-in ═══════════════════ */
+
+/**
+ * The test, for those who may read sign-in settings. A team is told who runs it, and, while no sign-in is registered, who registers
+ * it and what to send them.
+ */
+function SignIn({ page }: { page: ConnectPage }) {
+  if (page.app.retired || !page.signin) return null;
+  const { clients, app, saml } = page.signin;
+  if (page.via === "permission") return clients.length ? <TestSignIn app={app} /> : null;
+  const names = page.access_admins.people ?? [];
+  const admins = <p style={SMALL}>{names.length ? <>Access admins: <b>{names.join(", ")}</b>.</> : "Nobody is an access admin on this Saros now. Ask DevOps."}</p>;
+  if (clients.length || saml)
+    return (
+      <Card as="section" data-sign-in="test">
+        <CardHead title="Test sign-in" />
+        <div style={{ padding: PAD, display: "grid", gap: 6 }}>
+          <p style={SMALL}>Only an access admin can run Test sign-in. Ask one when your app is ready.</p>
+          {admins}
+        </div>
+      </Card>
+    );
+  return (
+    <Card as="section" data-sign-in="missing">
+      <CardHead title="Sign-in" sub="Only for an app people sign in to through Saros." />
+      <div style={{ padding: PAD, display: "grid", gap: 6 }}>
+        <p style={SMALL}>
+          Your app&apos;s sign-in is not registered, so nobody can sign in to it through Saros. Only an access admin can register it. Send them these two addresses of your app:
+        </p>
+        <ul style={{ ...SMALL, paddingLeft: 18 }}>
+          <li>
+            <b>Return address</b>: where your app receives a finished sign-in, letter for letter. Example: <Code>https://app.example.com/callback</Code>
+          </li>
+          <li>
+            <b>Sign-out address</b>: the page people land on after they sign out. Example: <Code>https://app.example.com/</Code>
+          </li>
+        </ul>
+        {admins}
+      </div>
+    </Card>
   );
 }
 
