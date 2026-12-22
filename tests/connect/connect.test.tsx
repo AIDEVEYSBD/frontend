@@ -8,9 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {} }) }));
 
-import type { ConnectPage } from "@/lib/api/connect";
+import type { ConnectKey, ConnectPage } from "@/lib/api/connect";
 import { ConnectBody } from "@/components/connect/connect";
-import { stopsText } from "@/components/connect/words";
+import { localTimes, stopsText } from "@/components/connect/words";
+import { stopped } from "@/components/connect/secrets";
 import { whoText } from "@/components/connect/parts";
 
 const value = (key: string, group: "address" | "identity", v: string | null, more: object = {}) => ({ key, group, label: key, what: "What it is.", value: v, source: "the register", unset: v ? null : "Not set. DevOps sets IT.", note: null, ...more });
@@ -90,4 +91,19 @@ describe("its words", () => {
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));
+});
+
+describe("times and keys", () => {
+  it("writes each time in a service's sentence as the reader's own clock shows it", () => {
+    const said = localTimes("It waits for approval since 2026-12-22T21:14:35.215Z. Another 2026-12-22T21:14:35+00:00.");
+    expect(said).not.toMatch(/T21:14|Z\./);
+    expect(said).toMatch(/^It waits for approval since .*2026.*\. Another .*2026.*\.$/);
+    expect(localTimes("No time in it: 2026-12-22")).toBe("No time in it: 2026-12-22");
+  });
+  it("says so when a key just made was replaced by somebody else at the same moment", () => {
+    const k = (id: string, state: ConnectKey["state"]): ConnectKey => ({ id, prefix: "x", state, created_at: "", created_by: "", expires_at: null, last_used_at: null });
+    expect(stopped([k("mine", "expired"), k("theirs", "live")], "mine")).toBe(true);
+    expect(stopped([k("mine", "overlap")], "mine")).toBe(false);
+    expect(stopped([k("old", "live")], "mine"), "the list was read before it was made").toBe(false);
+  });
 });

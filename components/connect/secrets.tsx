@@ -60,10 +60,13 @@ export function KeyCard({ page, onChanged }: { page: ConnectPage; onChanged: () 
       )}
       {open === "make" && <MakeKey page={page} replaces={working.length > 0} onClose={() => setOpen(null)} onMade={(o) => (setOpen(null), setOnce(o), onChanged())} />}
       {open && open !== "make" && <Revoke page={page} k={open} onClose={() => setOpen(null)} onDone={() => (setOpen(null), onChanged())} />}
-      {once && <ShownOnce {...once} onClose={() => setOnce(null)} />}
+      {once && <ShownOnce {...once} gone={stopped(keys, once.keyId)} onCopied={onChanged} onClose={() => setOnce(null)} />}
     </Card>
   );
 }
+
+/** Whether a key just made is on record and no longer works: somebody made another since, with no overlap. */
+export const stopped = (keys: readonly ConnectKey[], id: string | undefined): boolean => keys.some((k) => k.id === id && k.state !== "live" && k.state !== "overlap");
 
 export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: () => void }) {
   const [open, setOpen] = useState<ConnectClient | null>(null);
@@ -143,6 +146,7 @@ function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; repla
                 title: "Copy the new key now",
                 label: "The key",
                 value: made.key,
+                keyId: made.minted.id,
                 line: !made.replaced ? "" : !made.old_stops_at || hours === 0 ? "The old key has stopped." : `The old key stops ${exact(made.old_stops_at)}.`,
                 name: page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY",
               });
@@ -238,10 +242,12 @@ interface Once {
   value: string;
   line: string;
   name: string;
+  /** The id of a new key, to see whether it still works. */
+  keyId?: string;
 }
 
 /** The new key or secret, once. Closing before it was copied asks first, since it cannot be shown again. */
-export function ShownOnce({ title, label, value, line, name, onClose }: Once & { onClose: () => void }) {
+export function ShownOnce({ title, label, value, line, name, gone = false, onCopied, onClose }: Once & { /** Somebody made another key since, and this one has stopped. */ gone?: boolean; onCopied?: () => void; onClose: () => void }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -258,13 +264,14 @@ export function ShownOnce({ title, label, value, line, name, onClose }: Once & {
         <p style={SMALL}>
           Put it in the app&apos;s secret store as <Code>{name}</Code>. {line}
         </p>
+        {gone && <Failed>This key does not work any more: somebody made another one just after you. Agree who holds it, or make a new one.</Failed>}
         {asked && !copied && <Failed>You have not copied it. Close again to lose it, and make another later.</Failed>}
       </div>
       <DialogFoot>
         <Button h={32} onClick={close}>
           Close
         </Button>
-        <Copy text={value} label={label} variant="primary" onCopied={() => setCopied(true)} />
+        <Copy text={value} label={label} variant="primary" onCopied={() => (setCopied(true), onCopied?.())} />
       </DialogFoot>
     </Dialog>
   );

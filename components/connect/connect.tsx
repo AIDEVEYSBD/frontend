@@ -7,7 +7,7 @@ import { KeyValue, RelTime, Tag } from "../kit/meta";
 import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented, StepLine, Well } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
-import { CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, stopsText, whoText } from "./parts";
+import { CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
 import { KeyCard, SecretCard } from "./secrets";
 
 /**
@@ -129,7 +129,7 @@ function Missing({ page }: { page: ConnectPage }) {
                   )
                 }
               >
-                <p style={SMALL}>{i.detail}</p>
+                <p style={SMALL}>{localTimes(i.detail)}</p>
                 {i.state !== "done" && (
                   <p style={HINT}>
                     {i.who.link || !i.action ? "" : `${i.action}. `}
@@ -318,7 +318,7 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
                       ) : undefined
                     }
                   >
-                    <p style={SMALL}>{c.said}</p>
+                    <p style={SMALL}>{localTimes(c.said)}</p>
                     {c.fix && (
                       <p style={HINT}>
                         {c.fix} {whoText(c.who)}
@@ -335,7 +335,7 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
                 .filter((c) => c.state === "ok")
                 .map((c) => (
                   <StepLine key={c.id} state="done">
-                    {c.label}: {c.said}
+                    {c.label}: {localTimes(c.said)}
                   </StepLine>
                 ))}
             </div>

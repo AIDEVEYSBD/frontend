@@ -1,4 +1,7 @@
 /** Times as Connect writes them, in the reader's own time zone. */
+/** A sentence of the service's with each of its times written as the reader's own clock shows it. */
+export const localTimes = (said: string): string => said.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)/g, (iso) => exact(iso) || iso);
+
 export function exact(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);

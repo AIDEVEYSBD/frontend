@@ -115,4 +115,4 @@ export function Failed({ children }: { children: ReactNode }) {
   );
 }
 
-export { exact, stopsText } from "./words";
+export { exact, localTimes, stopsText } from "./words";

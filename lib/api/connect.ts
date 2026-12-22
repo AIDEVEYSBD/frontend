@@ -111,7 +111,7 @@ export const readTeamsOf = (userId: string) => getJson<{ apps: MyApp[] }>(`/api/
 export const readNotices = () => getJson<{ notices: Notice[]; channels: { on: string[]; says: string } }>("/api/connect/notices");
 export const testConnection = (ref: string) => sendJson<TestResult>("POST", at(ref, "/test"), {});
 export const makeKey = (ref: string, overlapHours: number) =>
-  sendJson<{ key: string; old_stops_at: string | null; replaced: number }>("POST", at(ref, "/key"), { overlap_hours: overlapHours });
+  sendJson<{ key: string; minted: { id: string }; old_stops_at: string | null; replaced: number }>("POST", at(ref, "/key"), { overlap_hours: overlapHours });
 export const revokeKey = (ref: string, keyId: string, reason: string) => sendJson<unknown>("POST", at(ref, `/key/${encodeURIComponent(keyId)}/revoke`), { reason });
 export const makeSecret = (ref: string, clientId: string) => sendJson<{ secret: string; note: string }>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}`), {});
 export const readTeam = (ref: string) => getJson<{ team: Member[]; may: boolean }>(at(ref, "/team"));
