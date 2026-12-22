@@ -350,12 +350,14 @@ describe("what the sign-in page says", () => {
     for (const raw of [undefined, "", "K7Q2-M9XD", "<b>-xxxx.1798000260", "AADSTS50105.1798000260", "K7Q2-M9XD.1798000260x"]) expect(signInRef(raw)).toBeNull();
   });
   it("its time is said in the reader's zone, named, and is the same moment as the log's UTC", () => {
-    expect(refTime(1798000260, "UTC")).toBe("23 December 2026, 04:31, UTC");
-    expect(refTime(1798000260, "Asia/Kolkata")).toBe("23 December 2026, 10:01, India Standard Time");
-    expect(refTime(1798000260, "Europe/Zurich")).toBe("23 December 2026, 05:31, Central European Standard Time");
-    expect(refTime(1798000260, "America/Los_Angeles")).toBe("22 December 2026, 20:31, Pacific Standard Time");
-    expect(refTime(1782000000, "Europe/Zurich")).toContain("Summer Time");
-    expect(refTime(1797984000, "UTC")).toBe("23 December 2026, 00:00, UTC");
+    expect(refTime(1798000260, "UTC")).toBe("23 December 2026, 04:31 UTC");
+    expect(refTime(1798000260, "Asia/Kolkata")).toBe("23 December 2026, 10:01 IST");
+    expect(refTime(1798000260, "Asia/Calcutta")).toBe("23 December 2026, 10:01 IST");
+    expect(refTime(1798000260, "Asia/Colombo")).toBe("23 December 2026, 10:01 GMT+5:30"); // the same offset, not India
+    expect(refTime(1798000260, "Europe/Zurich")).toBe("23 December 2026, 05:31 CET");
+    expect(refTime(1798000260, "America/New_York")).toBe("22 December 2026, 23:31 EST");
+    expect(refTime(1782000000, "Europe/Zurich")).toMatch(/ CEST$/);
+    expect(refTime(1797984000, "UTC")).toBe("23 December 2026, 00:00 UTC");
   });
   it("access ended: the one action is Sign out, and signing in again is not offered; other refusals keep theirs", () => {
     const ended = renderToStaticMarkup(createElement(NoAccess, { reason: "disabled" }));
@@ -369,7 +371,7 @@ describe("what the sign-in page says", () => {
   it("a failed sign-in shows the reference and, before the page's script runs, the time in UTC; the eclipse is silent", () => {
     const html = renderToStaticMarkup(createElement(SignInScreen, { state: "failed", next: "/runs", reference: { reference: "K7Q2-M9XD", at: 1798000260 } }));
     expect(html).toContain("K7Q2-M9XD");
-    expect(html).toContain("23 December 2026, 04:31, UTC");
+    expect(html).toContain("23 December 2026, 04:31 UTC");
     expect(html).toContain('dateTime="2026-12-23T04:31:00.000Z"');
     expect(html).toMatch(/<div aria-hidden="true" data-eclipse=""/);
     expect(html).not.toMatch(/<animate|animation/);

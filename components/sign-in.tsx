@@ -21,9 +21,9 @@ import { nextPage, refTime, signInDoor, whereNow, type SignInRef, type SignInSta
 
 /**
  * The frame every state shares, so nothing moves between them. From 1024px: the console's dark side on the left with the
- * names, the one line saying what Saros does and a quiet eclipse, and the card in the middle of the right side. The card is
- * the same size in every state there (`--door-*`), its action at its foot, so being centred does not make it jump. Below
- * that width (and when zoomed in): one column, the names above the card and the line under it.
+ * names, the one line saying what Saros does and a quiet eclipse, and the card in the middle of the right side. What is
+ * centred there is a box of one fixed height, with the card at its top: the card is as tall as its words and its top edge is
+ * at the same place in every state. Below that width (and when zoomed in): one column, the names above the card and the line under it.
  *
  * The panel is dark in both themes, so what stands on it takes the dark theme's tokens (`data-theme` on the inner box; the
  * side's own colour is read outside it, from the page's theme, as the console's sidebar has it).
@@ -39,7 +39,7 @@ export function FrontDoor({ children }: { children: ReactNode }) {
         </div>
       </div>
       <main className="flex min-w-0 grow justify-center px-4 pt-[clamp(24px,28vh,280px)] pb-6 lg:items-center lg:p-6">
-        <div className="flex w-full max-w-[400px] min-w-0 flex-col [--door-min:0px] [--door-pad:24px_22px] lg:max-w-[480px] lg:[--door-min:320px] lg:[--door-pad:36px]" style={{ gap: 20 }}>
+        <div className="flex w-full max-w-[400px] min-w-0 flex-col [--door-pad:24px_22px] lg:h-[290px] lg:max-w-[480px] lg:[--door-pad:36px]" style={{ gap: 20 }}>
           <div className="lg:hidden"><BrandLockup /></div>
           {children}
           <p className="lg:hidden" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text3)" }}>{SAROS_IS}</p>
@@ -54,8 +54,8 @@ const TONE: Record<DoorTone, string> = { neutral: "var(--ar-text2)", ok: "var(--
 /** The card itself: what happened, what to do, anything to quote, and the action (`children`). It knows nothing of the frame. */
 export function DoorCard({ copy, reference, children }: { copy: DoorCopy; reference?: SignInRef | null; children: ReactNode }) {
   return (
-    <Card as="section" style={{ padding: "var(--door-pad)", minHeight: "var(--door-min)", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 20 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flexGrow: 1 }}>
+    <Card as="section" style={{ padding: "var(--door-pad)", display: "flex", flexDirection: "column", gap: 20 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {copy.icon && <span className={copy.wide ? "hidden lg:block" : "block"} style={{ marginBottom: 6, lineHeight: 0 }}><Icon name={copy.icon as IconName} size={22} color={TONE[copy.tone]} style={{ verticalAlign: "top" }} /></span>}
         <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.2, textWrap: "balance", overflowWrap: "anywhere" }}>{copy.title}</h1>
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: "var(--ar-text2)", textWrap: "pretty" }}>{reference ? QUOTE_THIS : copy.line}</p>

@@ -59,7 +59,7 @@ async function contrast(page) {
     return low;
   }, [png, words]);
 }
-const SIZES = [["light", 1440, 900], ["dark", 1440, 900], ["light", 1280, 800], ["dark", 1280, 800], ["light", 1920, 1080], ["dark", 1920, 1080], ["light", 1024, 768], ["light", 1024, 1600], ["light", 1280, 420], ["light", 375, 812], ["dark", 375, 812], ["light", 720, 450]];
+const SIZES = [["light", 1440, 900], ["dark", 1440, 900], ["light", 1280, 800], ["dark", 1280, 800], ["light", 1920, 1080], ["dark", 1920, 1080], ["light", 1024, 768], ["light", 1024, 1600], ["light", 1280, 420], ["light", 375, 812], ["dark", 375, 812], ["light", 390, 844], ["light", 375, 667], ["dark", 375, 667], ["light", 375, 553], ["light", 720, 450]];
 const FEW = ["sign-in", "sign-in-failed", "access-ended"];
 try {
   const place = {};
@@ -67,7 +67,7 @@ try {
     for (const [theme, width, height] of SIZES) {
       const v = await open(state, width, height, theme);
       const file = `${state}-${theme === "dark" ? "dark-" : ""}${width}`;
-      if (width === 1440 || ([1280, 1920].includes(width) && height > 500 && FEW.includes(state))) await v.page.screenshot({ path: `${OUT}/${file}.png` });
+      if (width === 1440 || (width < 500 && theme === "light" && height !== 812) || ([1280, 1920].includes(width) && height > 500 && FEW.includes(state))) await v.page.screenshot({ path: `${OUT}/${file}${width < 500 ? `x${height}` : ""}.png` });
       const fit = await v.page.evaluate(() => {
         const card = document.querySelector("[data-front-door] .ar-card").getBoundingClientRect();
         const boxes = [...document.querySelectorAll("[data-front-door] :is(h1, p, a, button, dd)")].filter((e) => e.textContent.trim() && e.getClientRects().length).map((e) => ({ e, r: e.getBoundingClientRect() }));
@@ -75,8 +75,10 @@ try {
           wide: document.documentElement.scrollWidth - innerWidth,
           overlap: boxes.some((a, i) => boxes.slice(i + 1).some((b) => !a.e.contains(b.e) && a.r.bottom > b.r.top + 0.5 && b.r.bottom > a.r.top + 0.5 && a.r.right > b.r.left && b.r.right > a.r.left)),
           clipped: boxes.some(({ e }) => e.scrollWidth > e.clientWidth + 1),
-          card: innerWidth >= 1024 ? [card.top, card.left, card.width, card.height, document.querySelector("h1").getBoundingClientRect().top].map(Math.round).join() : String(Math.round(card.top)),
-          off: innerWidth >= 1024 ? Math.abs(card.top + card.bottom - Math.max(innerHeight, document.documentElement.scrollHeight)) : 0,
+          card: innerWidth >= 1024 ? [card.top, card.left, card.width, document.querySelector("h1").getBoundingClientRect().top].map(Math.round).join() : String(Math.round(card.top)),
+          off: innerWidth >= 1024 ? Math.abs((card.top + card.bottom) / 2 - innerHeight / 2) : 0,
+          gap: Math.round(document.querySelector("[data-front-door] .ar-card :is(a, button)").getBoundingClientRect().top - (document.querySelector("[data-front-door] dl") ?? document.querySelector("[data-front-door] h1 + p")).getBoundingClientRect().bottom),
+          action: Math.round(document.querySelector("[data-front-door] .ar-card :is(a, button)").getBoundingClientRect().bottom),
           primary: [...document.querySelectorAll('.ar-btn[data-v="primary"]')].map((b) => b.textContent.trim()).join("|"),
           moving: document.getAnimations().filter((a) => !a.effect.target.closest(".ar-btn")).length,
         };
@@ -84,14 +86,15 @@ try {
       const at = `${width}x${height}`;
       place[at] ??= fit.card;
       check(`${file} (${height}): fits, nothing overlaps or is cut, nothing moves`, fit.wide <= 0 && !fit.overlap && !fit.clipped && fit.moving === 0, fit);
-      check(`${file} (${height}): the card is centred, and where it is in every state`, fit.off <= 2 && fit.card === place[at], { is: fit.card, elsewhere: place[at], off: fit.off });
+      check(`${file} (${height}): the card starts where it does in every state, near the middle`, fit.off <= 50 && fit.card === place[at], { is: fit.card, elsewhere: place[at], off: fit.off });
+      check(`${file} (${height}): no empty gap above the button, which is on the first screen`, fit.gap === 20 && (width === 720 || fit.action <= height), { gap: fit.gap, action: fit.action });
       check(`${file} (${height}): the main action`, state === "access-ended" ? fit.primary === "Sign out" : state === "iap-missing" ? fit.primary === "" : fit.primary !== "" && !fit.primary.includes("|"), fit.primary);
       const low = await contrast(v.page);
       check(`${file} (${height}): every word is AA against what is drawn behind it`, low.ratio >= 4.5, low);
       check(`${file} (${height}): no script error`, v.errors.length === 0, v.errors);
       await v.ctx.close();
     }
-  for (const [zone, said] of [["Asia/Kolkata", "23 December 2026, 10:01, India Standard Time"], ["Europe/Zurich", "23 December 2026, 05:31, Central European Standard Time"], ["America/New_York", "22 December 2026, 23:31, Eastern Standard Time"], ["UTC", "23 December 2026, 04:31, UTC"]]) {
+  for (const [zone, said] of [["Asia/Kolkata", "23 December 2026, 10:01 IST"], ["Asia/Colombo", "23 December 2026, 10:01 GMT+5:30"], ["Europe/Zurich", "23 December 2026, 05:31 CET"], ["America/New_York", "22 December 2026, 23:31 EST"], ["UTC", "23 December 2026, 04:31 UTC"]]) {
     const v = await open("sign-in-failed", 1280, 800, "light", zone);
     const time = v.page.locator("[data-front-door] time");
     check(`the time in ${zone}, named, the same moment as the log's`, (await time.innerText()) === said && (await time.getAttribute("datetime")) === new Date(AT * 1000).toISOString() && v.errors.length === 0, [await time.innerText(), v.errors]);
