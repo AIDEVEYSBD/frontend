@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { readGrant, whereBody, type Scopes } from "@/lib/api/access-ui";
-import { everywhereOf, sourceText } from "@/components/access/everywhere";
+import { everywhereOf, sourceText } from "@/components/access/manage/everywhere";
 import { emptyGive, giveProblems } from "@/components/access/give-access";
 import { COMBINE_LINE, whereText } from "@/components/access/who-picker";
 
@@ -30,6 +30,6 @@ describe("everywhere is picked, never assumed", () => {
     const all = [raw("1", "user", "RITM1"), raw("2", "user", "gcp-iam"), raw("3", "machine", "env-seed"), raw("4", "group", "break_glass")].map(readGrant);
     expect(everywhereOf(all, "user", "", null).map((g) => g.id)).toEqual(["1", "2"]);
     expect(everywhereOf(all, "user", "google", null).map((g) => g.id)).toEqual(["2"]);
-    expect(all.map(sourceText)).toEqual(["RITM1", "Google Cloud IAM", "role map", "Break-glass"]);
+    expect(all.map(sourceText)).toEqual(["Ticket RITM1", "From Google Cloud IAM", "From the deployment's role map", "Break-glass"]);
   });
 });

@@ -24,7 +24,9 @@ const HERE = path.join(__dirname);
 const A = JSON.parse(readFileSync(path.join(HERE, "fixtures", "directory-answers.json"), "utf8")) as Record<string, { status: number; body: unknown }>;
 const answer = (name: string) => vi.fn(async () => new Response(JSON.stringify(A[name].body), { status: A[name].status, headers: { "content-type": "application/json" } }));
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const card = (name: string) => text(renderToStaticMarkup(createElement(StatusCard, { s: directoryStatusOf(A[name].body) })));
+/** The recorded answers predate `scheduled`; these tests read them as once something runs the sync. */
+const scheduled = (name: string) => directoryStatusOf({ ...(A[name].body as object), scheduled: true });
+const card = (name: string) => text(renderToStaticMarkup(createElement(StatusCard, { s: scheduled(name) })));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,7 +44,7 @@ describe("W3-access-ui-36: the Entra sync's status, from the recorded answers", 
     expect(t).toContain("No round has run yet.");
     expect(t).toContain("Last success Never");
     expect(t).not.toMatch(/entra-graph-secret|delta/i);
-    expect(runNowOff(r)).toBeNull();
+    expect(runNowOff({ state: "ok", data: scheduled("status_configured_never_run") })).toBeNull();
   });
 
   it("W3-access-ui-36: not configured: the service's sentence as one line, Run now off with it, no credential shown", () => {
@@ -76,9 +78,23 @@ describe("W3-access-ui-36: the Entra sync's status, from the recorded answers", 
   });
 
   it("W3-access-ui-36: while a round runs, Run now is off and says so", () => {
-    const s = directoryStatusOf(A.status_running.body);
+    const s = scheduled("status_running");
     expect(s.running).toBe(true);
     expect(runNowOff({ state: "ok", data: s })).toBe("A round is running now; its result shows here when it ends.");
+  });
+});
+
+describe("F121: while nothing runs the sync, the page claims no round", () => {
+  it("shows Not running, no interval and no next round, and Run now is off", () => {
+    for (const name of ["status_configured_never_run", "status_good", "status_run_requested"]) {
+      const s = directoryStatusOf(A[name].body);
+      expect(s.scheduled).toBe(false);
+      const t = text(renderToStaticMarkup(createElement(StatusCard, { s })));
+      expect(t).toContain("Not running");
+      expect(t).toContain("Next round None");
+      expect(t).not.toMatch(/every \d+ minutes|In step|asked for at/);
+      expect(runNowOff({ state: "ok", data: s })).toBe("Nothing on this deployment runs the sync yet.");
+    }
   });
 });
 

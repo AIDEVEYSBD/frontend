@@ -94,16 +94,16 @@ describe("the new pages' lines (W-shell-12, W-shell-13)", () => {
     for (const id of ["screening", "detections", "alerts", "watch", "inforce"]) expect(ids).toContain(id);
   });
 
-  it("Identity and access is five pages, each needing identity; the retired addresses land on them", () => {
+  it("Identity and access is one page per subject, each needing identity; the retired addresses land on them", () => {
     const access = AREAS.find((a) => a.id === "access")!.pages;
-    expect(access.map((p) => p.label)).toEqual(["Users and access", "Apps", "Agents and API keys", "Roles and permissions", "Single sign-on"]);
+    expect(access.map((p) => p.label)).toEqual(["Users and access", "Apps", "Scopes", "Agents and API keys", "Roles and permissions", "Single sign-on"]);
     for (const p of access) expect(p.needs, p.href).toBe("identity");
     expect(label("/iam/data")).toBe("Identity and access › Users and access");
     const to = (path: string) => REDIRECTS.find((r) => r.path === path)?.to;
     expect(to("/iam")).toBe("/access/users");
     expect(to("/access/grants")).toBe("/access/users");
     expect(to("/access/reviews")).toBe("/access/users?filter=review");
-    expect(to("/access/scopes")).toBe("/access/roles?tab=scopes");
+    expect(to("/access/scopes")).toBeUndefined(); // its own page again
     expect(to("/access/directory")).toBe("/access/sign-in?tab=directory");
     expect(to("/iam/sign-in")).toBe("/access/sign-in?tab=saros");
     expect(to("/authorization")).toBe("/access/machines?tab=issuers");

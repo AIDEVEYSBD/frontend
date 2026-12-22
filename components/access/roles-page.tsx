@@ -19,7 +19,6 @@ import { iamRoleOf } from "./role-source";
 import { RoleSourceProblem } from "./role-source-parts";
 import { OnboardWizard } from "../onboard/wizard";
 import { TagDialog } from "./bind-and-tag";
-import { EverywhereModal } from "./everywhere";
 
 /**
  * Roles and permissions: each app's roles and what each may do, and the scope tree access can be limited to. New role,
@@ -58,8 +57,7 @@ type Open =
   | { kind: "values" }
   | { kind: "move"; value: ScopeValue }
   | { kind: "action"; app: App }
-  | { kind: "tag" }
-  | { kind: "everywhere" };
+  | { kind: "tag" };
 
 function Body() {
   const [view, setView] = useView<View>(IDS);
@@ -96,9 +94,6 @@ function Body() {
             </>
           ) : (
             <>
-              <Button variant="secondary" h={32} onClick={() => setOpen({ kind: "everywhere" })}>
-                Access that applies everywhere
-              </Button>
               <Button variant="secondary" h={32} disabled={!may} title={off} onClick={() => setOpen({ kind: "tag" })}>
                 Tag a record
               </Button>
@@ -138,7 +133,6 @@ function Body() {
       )}
       {open?.kind === "values" && tree && <AddValuesWizard scopes={tree} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "tag" && <TagDialog onClose={() => setOpen(null)} onDone={done} />}
-      {open?.kind === "everywhere" && <EverywhereModal apps={appList} onClose={() => setOpen(null)} onChanged={(text) => setNotice({ tone: "ok", text })} />}
       {open?.kind === "action" && <AddActionDialog app={open.app} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "move" && tree && <ReorganiseDialog scopes={tree} value={open.value} onClose={() => setOpen(null)} onDone={done} />}
     </div>
