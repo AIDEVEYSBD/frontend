@@ -31,7 +31,7 @@ import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /** What a lockdown holds while it is on, as the platform carries it out (agentfactory/control/lockdown.py). */
 export const LOCKDOWN_HOLDS =
-  "Every start is refused. External agents and apps: every model and tool call is refused until lifted. Platform-built runs go on; their writes and outside-acting calls wait for a person.";
+  "Every start, and every model and tool call of an external agent or app, is refused until lifted. Platform-built runs: writes and outside-acting calls wait for a person.";
 
 /** Each fleet action's consequence, in one short line. */
 export const FLEET_LINE: Record<FleetAction, string> = {
