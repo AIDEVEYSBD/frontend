@@ -46,7 +46,8 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
   const person = row.kind === "user";
   const isMe = person && row.id === session?.userId;
   const off = !may || isMe;
-  const why = isMe ? "Another admin changes your access." : may ? undefined : "This needs the access admin permission.";
+  // Someone who may only read sees no button at all; an admin on their own record is told why there is none.
+  const why = may && isMe ? "Another admin changes your access." : undefined;
   const out = u?.state === "disabled" || row.held;
   const done = (text: string) => (setAct(null), onChanged(text));
   const more: MenuEntry[] = person && u ? [
@@ -69,8 +70,8 @@ export function HolderDrawer({ row, apps, teams, groupNames, roleSource, closing
             </div>
             <CloseButton onClick={onClose} label={`Close ${row.name}`} />
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "12px 0" }}>
-            <Button variant={off || out ? "disabled" : "primary"} h={32} disabled={off || out} title={why ?? (out ? "Let them back in first." : undefined)} onClick={onGive}>Give access</Button>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: off && !why ? "6px 0" : "12px 0" }}>
+            {!off && <Button variant={out ? "disabled" : "primary"} h={32} disabled={out} title={out ? "Let them back in first." : undefined} onClick={onGive}>Give access</Button>}
             {more.length > 0 && !off && <KebabMenu label={`More for ${row.name}`} items={more} />}
             {why && <span style={HINT}>{why}</span>}
           </div>

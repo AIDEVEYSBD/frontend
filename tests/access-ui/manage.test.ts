@@ -4,6 +4,9 @@ import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, 
 import { approvers } from "@/components/access/people-logic";
 import { addedLine, addressesOf, beneath, giveBody, holders, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
+import { limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
+import { IDLE_HEADER, idleFetch } from "@/lib/idle";
+import type { Session } from "@/lib/api/pending";
 
 const NOW = Date.parse("2026-12-23T00:00:00Z");
 const grant = (id: string, kind: string, who: string, more: Partial<Grant> = {}) => ({ id, principal: { kind, id: who, label: who }, app: "sast", role: "viewer", scopes: [], global: true, state: "live", ticket: "R", revokedAt: null, expiresAt: null, ...more }) as Grant;
@@ -21,6 +24,12 @@ describe("people, groups and machines are never mixed", () => {
 });
 
 describe("adding people by email", () => {
+  it("someone who has not arrived is never matched to another person's sign-in by address", () => {
+    const other = { sub: "s-old", email: "ana@x.com", name: "Old Ana", team: "Claims", team_from: "set", disabled_at: "2026-01-01T00:00:00Z", last_seen: null, sessions: 0 };
+    const users = [{ id: "u9", name: "Ana", email: "ana@x.com", state: "active", invite: { email: "ana@x.com", addedBy: "Admin", addedAt: null } } as User];
+    const [row] = holders("user", { users, signedIn: [other], reviews: null, machines: [], grants: [] }, NOW);
+    expect([row.signedIn, row.held]).toEqual([null, false]);
+  });
   it("reads what people paste", () => {
     expect(addressesOf("Ana Rao <Ana@X.com>\nbo@x.com; bo@x.com, nope")).toEqual({ people: [{ email: "ana@x.com", name: "Ana Rao" }, { email: "bo@x.com" }], bad: ["nope"] });
   });
@@ -65,6 +74,50 @@ describe("who gains and who loses", () => {
     expect(effectLine({ gains: { people: 3, groups: 1, machines: 0 }, loses: { ...none, machines: 1 } })).toBe("3 people, 1 group gain access; 1 machine loses access.");
     expect(effectLine({ gains: none, loses: none })).toBe("Nobody gains or loses access by this.");
     expect(actsText([{ action: "run", means: "Run a scan.", where: ["Germany", "France"] }, { action: "view", means: "View", where: ["Everywhere"] }])).toBe("Run a scan at Germany, France; View everywhere");
+  });
+});
+
+describe("how long a sign-in lasts", () => {
+  const s = { idleLeast: 5, maxLeast: 15, most: 1440 };
+  const cap = { idle: 20, max: 480, set: true, by: null, at: null };
+  it("is said in hours and minutes, and whether there is an idle time", () => {
+    expect([minutesText(45), minutesText(60), minutesText(90), minutesText(1440)]).toEqual(["45 minutes", "1 hour", "1 hour 30 minutes", "24 hours"]);
+    expect(limitText({ idle: 60, max: 60 })).toBe("1 hour, no separate idle time");
+    expect(limitText(cap)).toBe("8 hours at most, 20 minutes idle");
+  });
+  it("names what stops the times being saved", () => {
+    expect(limitProblems("20", "480", s, null)).toEqual([]);
+    expect(limitProblems("", "60", s, null)).toEqual(["Give both times in whole minutes."]);
+    expect(limitProblems("4", "14", s, null)).toHaveLength(2);
+    expect(limitProblems("30", "20", s, null)).toEqual(["The idle time cannot be longer than the sign-in itself."]);
+    expect(limitProblems("30", "480", s, cap)).toEqual(["An app cannot be looser than Saros: 8 hours at most, 20 minutes idle."]);
+  });
+  it("tells the service how long nobody has been there, on its own requests only", async () => {
+    const seen: [string, string | null][] = [];
+    const f = idleFetch((async (i: RequestInfo | URL, init?: RequestInit) => (seen.push([String(i instanceof Request ? i.url : i), new Headers(init?.headers).get(IDLE_HEADER)]), new Response())) as typeof fetch, () => 95_500, "http://x");
+    await f("/api/ui");
+    await f("/api/authz/grants", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    await f("/page");
+    await f("https://elsewhere.example/api/ui");
+    expect(seen.map(([, v]) => v)).toEqual(["95", "95", null, null]);
+  });
+  it("lists live sessions first, then the latest seen, by kind and words", () => {
+    const row = (id: string, kind: string, state: string, at: string) => ({ id, kind, state, started_at: at, last_seen_at: at, principal: { id, name: `Name ${id}` }, client: { name: "Browser", kind: "browser" }, target: { id: "c", name: "Console", kind: "console" }, issued_by: { name: "x" } }) as unknown as Session;
+    const all = [row("a", "person", "expired", "2026-12-23T10:00:00Z"), row("b", "person", "active", "2026-12-23T08:00:00Z"), row("c", "agent", "active", "2026-12-23T09:00:00Z")];
+    expect(sessionsShown(all, "all", "").map((x) => x.id)).toEqual(["c", "b", "a"]);
+    expect(sessionsShown(all, "person", "name b").map((x) => x.id)).toEqual(["b"]);
+  });
+});
+
+describe("someone who may only read sees no button that changes anything", () => {
+  const src = (f: string) => readFileSync(`components/access/manage/${f}.tsx`, "utf8");
+  it("the pages offer their changes only with the permission", () => {
+    expect(src("people-page")).toContain('{may && view === "people" && <Button');
+    expect(src("people-page")).toContain("...(may ? [");
+    expect(src("scopes-page")).toContain('action={may && <Button variant="primary"');
+    expect(src("drawer")).toContain("{!off && <Button variant={out");
+    expect(src("sessions-view")).toContain('right={may && s && <Button');
+    for (const f of ["people-page", "scopes-page", "drawer", "sessions-view", "everywhere"]) expect(src(f), f).not.toMatch(/disabled=\{!may/);
   });
 });
 

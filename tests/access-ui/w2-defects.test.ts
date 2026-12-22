@@ -321,8 +321,8 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     expect(src("components/access/manage/people-page.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {
-    // Give access reads its own lists inside its dialog, so it waits only for the permission; New role for the apps; Add scope values for the tree.
-    expect(src("components/access/manage/people-page.tsx")).toContain("disabled={!may} title={off}");
+    // Give access reads its own lists inside its dialog; someone who may not give access sees no button at all. New role for the apps; Add scope values for the tree.
+    expect(src("components/access/manage/people-page.tsx")).toContain('{may && view !== "sessions" && <Button variant="primary"');
     expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !appList}");
     expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !tree}");
   });

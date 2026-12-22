@@ -9,10 +9,8 @@ import { Pagination, pageOf } from "../../kit/Pagination";
 import { useDrawer } from "../../kit/Drawer";
 import { useToast } from "../../kit/Toast";
 import { useViewport } from "../../kit/hooks";
-import { Embedded, ViewSwitch, useView } from "../../shell/views";
-import { SessionsView } from "../../sessions";
-import { WorkbookDialog, downloadTemplate } from "../editor/dialogs";
-import { ReasonProvider } from "../editor/reason";
+import { ViewSwitch, useView } from "../../shell/views";
+import { downloadTemplate } from "../editor/dialogs";
 import { useSession } from "@/lib/use-session";
 import { addPeople, readApps, readGrants, readMachines, readPendingReviews, readRoleSourceOf, readUsers, type Added, type App, type Failed, type Grant, type Machine, type Reviews, type RoleSource, type User } from "@/lib/api/access-ui";
 import { readUsers as readSignIns } from "@/lib/api/l2";
@@ -23,6 +21,8 @@ import { RoleSourceBlock } from "../role-source-parts";
 import { seedSource } from "../role-source";
 import { EverywhereDialog } from "./everywhere";
 import { GiveAccess } from "./give";
+import { ImportWorkbook } from "./import";
+import { SessionsPane } from "./sessions-view";
 import { HolderDrawer } from "./drawer";
 import { PEOPLE_MOST, addedLine, addressesOf, holders, machineKind, type Holder, type HolderKind } from "./logic";
 import { BODY, CUT, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Ticket } from "./parts";
@@ -44,9 +44,7 @@ const KIND: Record<Exclude<View, "sessions">, HolderKind> = { people: "user", gr
 export function PeoplePage() {
   return (
     <Suspense>
-      <ReasonProvider>
-        <Body />
-      </ReasonProvider>
+      <Body />
     </Suspense>
   );
 }
@@ -109,16 +107,15 @@ function Body() {
     else if (asked !== "|") setNote("The person in the link is not on the list.");
   }
   const row = drawer.item && all ? [...all.user, ...all.group, ...all.machine].find((r) => r.key === drawer.item) : undefined;
-  const off = may ? undefined : "This needs the access admin permission.";
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-3 px-4 py-6 sm:px-5">
       <PageHeader title="Users and access" action={
         <>
-          {view === "people" && <Button variant="secondary" h={32} disabled={!may} title={off} onClick={() => setOpen("add")}>Add people</Button>}
-          <Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={off} onClick={() => setGiving("new")}>Give access</Button>
+          {may && view === "people" && <Button variant="secondary" h={32} onClick={() => setOpen("add")}>Add people</Button>}
+          {may && view !== "sessions" && <Button variant="primary" h={32} onClick={() => setGiving("new")}>Give access</Button>}
           <KebabMenu label="More for users and access" items={[
-            { label: "Access that applies everywhere", onSelect: () => setOpen("everywhere") }, "divider",
-            { label: "Import from Excel", disabled: !may, onSelect: () => setOpen("import") }, { label: "Download the Excel template", disabled: !may, onSelect: () => void downloadTemplate().then((bad) => bad && toast.show(bad, "err")) }]} />
+            { label: "Access that applies everywhere", onSelect: () => setOpen("everywhere") },
+            ...(may ? ["divider" as const, { label: "Import from Excel", onSelect: () => setOpen("import") }, { label: "Download the Excel template", onSelect: () => void downloadTemplate().then((bad) => bad && toast.show(bad, "err")) }] : [])]} />
         </>
       }>
         Who can do what, where, and until when.
@@ -131,7 +128,7 @@ function Body() {
         </div>
       )}
       {view === "sessions" ? (
-        <Embedded.Provider value><SessionsView /></Embedded.Provider>
+        <SessionsPane onChanged={changed} />
       ) : (
         <HolderList key={view} kind={KIND[view]} rows={all?.[KIND[view]] ?? null} apps={data?.apps ?? null} failed={failed} onRetry={reload} asked={params?.get("filter") ?? null}
           current={drawer.item} onOpen={drawer.open} over={view === "people" && data?.roleSource ? <RoleSourceBlock read={{ state: "ok", data: data.roleSource }} /> : null} />
@@ -143,7 +140,7 @@ function Body() {
       )}
       {giving && <GiveAccess apps={data?.apps ?? null} start={giving === "new" ? undefined : giving} onClose={() => setGiving(null)} onDone={(t) => (setGiving(null), changed(t))} />}
       {open === "add" && <AddPeople onClose={() => setOpen(null)} onDone={(t, one) => { setOpen(null); changed(t); if (one) setGiving(one); }} />}
-      {open === "import" && <WorkbookDialog onClose={() => setOpen(null)} onDone={(t) => (setOpen(null), changed(t))} />}
+      {open === "import" && <ImportWorkbook onClose={() => setOpen(null)} onDone={(t) => (setOpen(null), changed(t))} />}
       {open === "everywhere" && <EverywhereDialog apps={data?.apps ?? null} onClose={() => setOpen(null)} onChanged={changed} />}
     </div>
   );

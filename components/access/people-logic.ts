@@ -47,7 +47,9 @@ const lower = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
  * subject, IAP subject or Entra object id); failing that, by address. A user added before their first sign-in has
  * none, so no team, hold or sessions are offered for them until they sign in.
  */
-export function signedInOf(u: Pick<User, "subject" | "googleSub" | "entraOid" | "email" | "id">, people: readonly SignedIn[]): SignedIn | null {
+export function signedInOf(u: Pick<User, "subject" | "googleSub" | "entraOid" | "email" | "id"> & Pick<Partial<User>, "invite">, people: readonly SignedIn[]): SignedIn | null {
+  // Added and not arrived: whoever signed in with the same address is somebody else, and must not lend them a team, a hold or sessions.
+  if (u.invite) return null;
   const subs = [u.subject, u.googleSub, u.entraOid, `user:${u.id}`].filter((s): s is string => Boolean(s));
   const bySub = people.find((p) => subs.includes(p.sub));
   if (bySub) return bySub;

@@ -69,6 +69,9 @@ export const AUTHZ = {
   scopeRemove: { method: "DELETE", path: "/api/authz/scopes/{value}" },
   resourceScopes: { method: "GET", path: "/api/authz/resources/{kind}/{id}/scopes" },
   resourceScopesSet: { method: "PUT", path: "/api/authz/resources/{kind}/{id}/scopes" },
+  sessionLimits: { method: "GET", path: "/api/authz/session-limits" },
+  sessionLimitsEnding: { method: "GET", path: "/api/authz/session-limits/ending" },
+  sessionLimitsSet: { method: "PUT", path: "/api/authz/session-limits" },
   grants: { method: "GET", path: "/api/authz/grants" },
   grantCreate: { method: "POST", path: "/api/authz/grants" },
   grantChange: { method: "PATCH", path: "/api/authz/grants/{id}" },
@@ -887,6 +890,42 @@ export const removeScopeType = (type: string, reason = "") => call("scopeTypeRem
 /** New types and places together, for one approval. */
 export const setUpScopes = (body: { types: { name: string; label?: string }[]; values: { type: string; value: string; label?: string; parent?: string }[] }, reason = "") => call("scopeSetup", done, { body: withReason(body, reason) });
 export const removeScope = (value: string, reason = "") => call("scopeRemove", done, { params: { value }, query: asked(reason) });
+/** How long a sign-in lasts, in minutes: with nothing done, and in all. `set`: an administrator set it; otherwise it is inherited. */
+export interface Limit {
+  idle: number;
+  max: number;
+  set: boolean;
+  by: string | null;
+  at: string | null;
+}
+export interface SessionLimits {
+  overall: Limit;
+  deployment: number;
+  idleLeast: number;
+  maxLeast: number;
+  most: number;
+  /** `oidc`: Entra signs people in and Saros keeps the session. `iap`: Google's proxy does, on every request. */
+  signIn: string;
+  /** Whether sign-ins to apps through Saros are held to these limits on this deployment. */
+  appsHeld: boolean;
+  apps: (Limit & { app: string; label: string })[];
+}
+const readLimit = (x: unknown): Limit => {
+  const o = obj(x);
+  if (typeof o.idle_minutes !== "number" || typeof o.max_minutes !== "number") throw new Error("limits without their minutes");
+  return { idle: o.idle_minutes, max: o.max_minutes, set: o.set === true, by: str(o.updated_by), at: str(o.updated_at) };
+};
+export const readSessionLimits = () =>
+  call("sessionLimits", (b): SessionLimits => {
+    const o = obj(b);
+    const n = (k: string) => {
+      if (typeof o[k] !== "number") throw new Error(`no ${k}`);
+      return o[k] as number;
+    };
+    return { overall: readLimit(o.overall), deployment: n("deployment_minutes"), idleLeast: n("idle_least"), maxLeast: n("max_least"), most: n("most"), signIn: str(o.sign_in) ?? "", appsHeld: o.apps_held === true, apps: rows(b, "apps").map((x) => ({ ...readLimit(x), app: need(obj(x), "app limit", "app"), label: str(obj(x).label) ?? "" })) };
+  });
+export const readSessionsEnding = (idle: number, max: number) => call("sessionLimitsEnding", (b) => Number(obj(b).people ?? 0), { query: { idle_minutes: idle, max_minutes: max } });
+export const setSessionLimits = (body: { app?: string; idle_minutes?: number; max_minutes?: number; clear?: true }, reason = "") => call("sessionLimitsSet", done, { body: withReason(body, reason) });
 export const createUser = (body: { entra_oid: string; entra_tid?: string; email?: string; name?: string }, reason = "") => call("userCreate", readUser, { body: withReason(body, reason) });
 export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => 
   /** `waiting`: part of it (linking a sign-in to someone with access) waits for a second admin. */
@@ -1230,6 +1269,8 @@ export interface WorkbookResult {
   notes: string[];
   /** True when everything in the workbook is already in Saros: nothing was sent. */
   nothing: boolean;
+  /** Who gains and who loses by it; null when the service did not say. */
+  effect?: Effect | null;
 }
 
 export function readWorkbook(body: unknown): WorkbookResult {
@@ -1258,6 +1299,7 @@ export function readWorkbook(body: unknown): WorkbookResult {
       return { app: str(o.app) ?? "", clientId: str(o.client_id) ?? "", clientSecret: str(o.client_secret) };
     }),
     pending: pendingOf(body),
+    effect: b.effect && typeof b.effect === "object" ? readEffect(b.effect) : null,
     notes: strings(b.notes),
     nothing: b.nothing === true,
   };
