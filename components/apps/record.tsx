@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ComeBackActions } from "./come-back";
 import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
 import { Embedded } from "../shell/views";
@@ -65,6 +66,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
         ))}
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
+        {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
         {shown === "overview" && <Overview row={row} onChanged={soft} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
@@ -117,7 +119,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
         <Chip>{KIND_WORDS[row.kind]}</Chip>
         {waitingApproval(row) && <Chip tone="warn">Waiting for approval</Chip>}
         {waitingAcceptance(row) && <Chip tone="warn">Waiting for acceptance</Chip>}
-        {a?.blocked && <Chip tone="err">Blocked</Chip>}
+        {a?.blocked && !row.register?.disconnected && <Chip tone="err">Blocked</Chip>}
         {row.kind === "declared" && (
           <ButtonLink href={workloadHref(row.id)} variant="primary" h={32}>
             Set up a run

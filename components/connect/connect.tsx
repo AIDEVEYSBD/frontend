@@ -1,5 +1,6 @@
 "use client";
 
+import { Subagents } from "./subagents";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { downloadEnv, readConnect, said, statusOf, testConnection, type ConnectPage, type ConnectValue, type OwedItem, type TestResult } from "@/lib/api/connect";
 import { TestSignIn } from "../app-signin";
@@ -70,7 +71,7 @@ export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage
       <Test page={page} where={where} />
       {signInTest ?? (page.via === "permission" && page.signin?.clients.length ? <TestSignIn app={page.signin.app} /> : null)}
       <May page={page} />
-      {/* The app's own subagents go here, for its team and the admins (components/connect/subagents.tsx, night/runs). */}
+      <Subagents reference={page.app.ref} />
       <Told page={page} />
     </div>
   );

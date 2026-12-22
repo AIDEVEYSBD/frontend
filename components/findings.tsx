@@ -1,5 +1,6 @@
 "use client";
 
+import { FiledBy } from "./run-findings";
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Named } from "./named";
 import Link from "next/link";
@@ -428,6 +429,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
               <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>
               <td className="px-3 py-2">
                 <FindingStatusMark status={f.status} />
+                <FiledBy finding={f} />
               </td>
               <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden"><Named id={f.agent} /></td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">

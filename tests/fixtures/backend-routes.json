@@ -1481,6 +1481,21 @@
    "not_built": []
   },
   {
+   "path": "/api/connect/apps/{ref}/subagents",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/subagents/{change_id}",
+   "methods": [
+    "DELETE"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/connect/apps/{ref}/team",
    "methods": [
     "GET",
@@ -2864,9 +2879,24 @@
    "not_built": []
   },
   {
+   "path": "/api/runs/depth",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/runs/kill-all",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/runs/scope-groups",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -2906,6 +2936,13 @@
    "not_built": []
   },
   {
+   "path": "/api/runs/{run_id}/limits",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/runs/{run_id}/resume",
    "methods": [
     "POST"
@@ -2916,6 +2953,13 @@
    "path": "/api/runs/{run_id}/steer",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/runs/{run_id}/subagents",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
