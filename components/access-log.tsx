@@ -12,6 +12,7 @@ import { ask, type AccessEvent, type AccessLog, type Answer } from "@/lib/api/pe
 import { readUsers } from "@/lib/api/l2";
 import { DrillLink, useDrill } from "./drill";
 import { stamp } from "@/lib/when";
+import { useSession } from "@/lib/use-session";
 
 /**
  * The access log: who opened which record, and when (`GET /api/access-log`).
@@ -251,8 +252,11 @@ export function AccessLogView() {
     };
   }, [key, subject, kind, since, limit]);
 
+  const { can } = useSession();
+  const namesPeople = can("identity");
   useEffect(() => {
     // The people the identity door knows, when this person may read it; the filter works without it.
+    if (!namesPeople) return;
     readUsers()
       .then((u) => {
         setPeople((cur) => {
@@ -262,7 +266,7 @@ export function AccessLogView() {
         });
       })
       .catch(() => undefined);
-  }, []);
+  }, [namesPeople]);
 
   const current = answer && answer.key === key ? answer.a : null;
   // While a new read is on its way the last answer stays on screen, unless nothing serves the door at all.

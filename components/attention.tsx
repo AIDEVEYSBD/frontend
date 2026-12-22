@@ -319,12 +319,12 @@ export function AttentionPanel({
      itself, its page the modal's Go to page. Approvals is not one record: a budget hold opens it, and its card lists gates. */
   const drill = useDrill();
   const openItem = (item: AttentionItem, href: string | null) => {
-    if (href && isRecordHref(href) && !href.startsWith("/approvals")) {
-      drill.open((close) => <RecordModal href={href} onClose={close} />);
-      return;
-    }
     if (item.kind === "attestation" && typeof item.data?.workload_id === "string") {
       drill.open(<RecordDrill id={item.data.workload_id} at="approvals" attest />, { title: item.data.workload_id, subtitle: "Its attestation is overdue", href: href ?? undefined, size: "xl" });
+      return;
+    }
+    if (href && isRecordHref(href) && !href.startsWith("/approvals")) {
+      drill.open((close) => <RecordModal href={href} onClose={close} />);
       return;
     }
     drill.open(<AttentionDetail item={item} />, {
