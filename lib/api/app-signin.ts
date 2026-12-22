@@ -31,6 +31,8 @@ export interface SetupReport {
   app: string;
   checked_at: string;
   home_url: string | null;
+  /** While a replaced secret still works: when it stops. */
+  old_secret_stops_at: string | null;
   ready: boolean;
   items: SetupItem[];
   attempt: { started_at: string; redirect_uri: string; steps: AttemptStep[] } | null;
@@ -61,7 +63,7 @@ export function readSetupCheck(app: string, clientId: string, opts: { since?: st
   return readDoor("/api/authz/apps/{app}/sso-clients/{client_id}/check", url, (b) => {
     const o = (b ?? {}) as Record<string, unknown>;
     if (!text(o.client_id) || !text(o.checked_at)) throw new Error("not a setup check");
-    return { client_id: String(o.client_id), app: String(o.app), checked_at: String(o.checked_at), home_url: text(o.home_url), ready: o.ready === true, items: itemsOf(b), attempt: (o.attempt as SetupReport["attempt"]) ?? null };
+    return { client_id: String(o.client_id), app: String(o.app), checked_at: String(o.checked_at), home_url: text(o.home_url), old_secret_stops_at: text(o.old_secret_stops_at), ready: o.ready === true, items: itemsOf(b), attempt: (o.attempt as SetupReport["attempt"]) ?? null };
   });
 }
 
@@ -77,6 +79,21 @@ export type AddressChange = Partial<Record<"redirect_uris" | "post_logout_redire
 export function changeAddresses(app: string, c: SsoClient, change: AddressChange, reason: string): Promise<Read<SsoWrite>> {
   const url = `/api/authz/apps/${encodeURIComponent(app)}/sso-clients/${encodeURIComponent(c.client_id)}`;
   return sendDoor("PATCH", "/api/authz/apps/{app}/sso-clients/{client_id}", url, { ...change, expected_version: c.version, reason }, ssoWriteOf);
+}
+
+const clientUrl = (app: string, c: SsoClient) => `/api/authz/apps/${encodeURIComponent(app)}/sso-clients/${encodeURIComponent(c.client_id)}`;
+
+/** A new secret, shown in this answer only; the one it replaces works for `overlapHours` more (0: it stops now). */
+export function replaceSecret(app: string, c: SsoClient, overlapHours: number, reason: string): Promise<Read<{ secret: string; oldStopsAt: string | null }>> {
+  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret", `${clientUrl(app, c)}/rotate-secret`, { overlap_hours: overlapHours, reason }, (b) => {
+    const o = (b ?? {}) as Record<string, unknown>;
+    if (!text(o.client_secret)) throw new Error("no new secret in the answer");
+    return { secret: String(o.client_secret), oldStopsAt: overlapHours > 0 ? text(o.old_stops_at) : null };
+  });
+}
+
+export function stopOldSecret(app: string, c: SsoClient, reason: string): Promise<Read<null>> {
+  return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/stop-old-secret", `${clientUrl(app, c)}/stop-old-secret`, { reason }, () => null);
 }
 
 /** A failure in words for a person: no address, no code. */

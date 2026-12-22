@@ -7,9 +7,10 @@ import path from "node:path";
 vi.mock("@/lib/use-session", () => ({ useSession: () => ({ loaded: true, session: { permissions: ["identity", "iam"], appRoles: ["platform_admin"] } }) }));
 
 import type { SsoClient } from "@/lib/api/access-ui";
-import { changeAddresses, itemOf, readSetupCheck, sayFailed, type AttemptStep, type SetupReport } from "@/lib/api/app-signin";
+import { changeAddresses, itemOf, readSetupCheck, replaceSecret, sayFailed, type AttemptStep, type SetupReport } from "@/lib/api/app-signin";
 import { Checks, Standing } from "@/components/app-signin/app-sign-in";
 import { bodyOf, changeOf, plain } from "@/components/app-signin/setup-dialog";
+import { OVERLAPS } from "@/components/app-signin/secret";
 import { DeniedNotice } from "@/components/app-signin/denied-page";
 import { deploymentFaults, quietText, verdict, wordOf } from "@/components/app-signin/words";
 import { FRAMELESS } from "@/components/shell/nav";
@@ -17,7 +18,7 @@ import { FRAMELESS } from "@/components/shell/nav";
 const ROOT = path.join(__dirname, "..", "..");
 const text = (el: unknown) => renderToStaticMarkup(el as never).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 const step = (s: AttemptStep["step"], ok = true, fault: string | null = null): AttemptStep => ({ step: s, ok, fault, sentence: "", at: "2026-12-23T00:00:00.000Z", who_fixes: null });
-const report = (over: Partial<SetupReport> = {}): SetupReport => ({ client_id: "sso_x", app: "case-desk", checked_at: "2026-12-23T00:00:00.000Z", home_url: null, ready: false, items: [], attempt: null, ...over });
+const report = (over: Partial<SetupReport> = {}): SetupReport => ({ client_id: "sso_x", app: "case-desk", checked_at: "2026-12-23T00:00:00.000Z", home_url: null, old_secret_stops_at: null, ready: false, items: [], attempt: null, ...over });
 const client: SsoClient = {
   client_id: "sso_x", app: "case-desk", name: "case-desk sign-in", kind: "confidential", auth_method: "client_secret_basic", redirect_uris: ["https://a.test/cb", "https://b.test/cb"],
   post_logout_redirect_uris: [], backchannel_logout_uri: "https://a.test/out", home_url: null, request_access: null, jwks_uri: null, secret_set: true, state: "active", version: 3, change_id: null,
@@ -120,4 +121,17 @@ it("uses the design system only: tokens, no raw colour, no typed symbol, no olde
     expect(src, f).not.toMatch(/[→←✓✗×★⚠…]/);
     for (const m of src.matchAll(/import \{([^}]*)\} from "\.\.\/ui"/g)) expect(m[1].trim(), f).toBe("useGate");
   }
+});
+
+describe("replacing the secret", () => {
+  it("offers the same overlaps as an agent key, a day first, and sends the one picked", async () => {
+    expect(OVERLAPS.map((o) => o.hours)).toEqual([24, 168, 0]);
+    const f = answer(200, { client_id: "sso_x", client_secret: "new", old_stops_at: "2026-12-24T00:00:00.000Z" });
+    vi.stubGlobal("fetch", f);
+    const kept = await replaceSecret("case-desk", client, 24, "why");
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ overlap_hours: 24, reason: "why" });
+    expect(kept.state === "ok" && kept.data).toEqual({ secret: "new", oldStopsAt: "2026-12-24T00:00:00.000Z" });
+    const now = await replaceSecret("case-desk", client, 0, "why");
+    expect(now.state === "ok" && now.data.oldStopsAt).toBe(null);
+  });
 });

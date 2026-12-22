@@ -11,7 +11,7 @@ import { Button, Callout, Card, CardHead, Chip, Kicker } from "../kit/primitives
 import { RelTime } from "../kit/meta";
 import { useToast } from "../kit/Toast";
 import { BODY, Failed, Loading, NOTE, PAD, Value, useConnections } from "./parts";
-import { ReplaceSecret, SecretOnce } from "./secret";
+import { OldSecret, ReplaceSecret, SecretOnce, StopOldSecret } from "./secret";
 import { SetupDialog } from "./setup-dialog";
 import { TestSignInDialog } from "./test-sign-in";
 import { ITEM, STATE, deploymentFaults, fixedBy, wordOf } from "./words";
@@ -24,7 +24,7 @@ export function AppSignIn({ app }: { app: string }) {
   const { read, again } = useConnections(app);
   const [status, setStatus] = useState<SetupItem[] | null>(null);
   const [setup, setSetup] = useState(false);
-  const [made, setMade] = useState<SsoWrite | null>(null);
+  const [made, setMade] = useState<Made | null>(null);
   const gate = useGate("iam");
   useEffect(() => {
     let live = true;
@@ -45,7 +45,7 @@ export function AppSignIn({ app }: { app: string }) {
       </Card>
     );
   const missing = status ? deploymentFaults(status)[0] : undefined;
-  const once = made?.secret && <SecretOnce clientId={made.client.client_id} secret={made.secret} waiting={!!made.waiting} onClose={() => (setMade(null), again())} />;
+  const once = made?.secret && <SecretOnce clientId={made.client.client_id} secret={made.secret} waiting={!!made.waiting} oldStopsAt={made.oldStopsAt} onClose={() => (setMade(null), again())} />;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 14 }} data-app-signin={app}>
       {missing && (
@@ -84,9 +84,11 @@ export function AppSignIn({ app }: { app: string }) {
   );
 }
 
-type Open = "test" | "change" | "replace" | "retire" | null;
+type Open = "test" | "change" | "replace" | "stop" | "retire" | null;
+/** A secret just made; `oldStopsAt` only when it replaced one (null: the old one has stopped). */
+type Made = SsoWrite & { oldStopsAt?: string | null };
 
-function Connection({ app, client: c, main, again, onMade }: { app: string; client: SsoClient; main: boolean; again: () => void; onMade: (w: SsoWrite) => void }) {
+function Connection({ app, client: c, main, again, onMade }: { app: string; client: SsoClient; main: boolean; again: () => void; onMade: (w: Made) => void }) {
   const gate = useGate("iam");
   const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
@@ -153,6 +155,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
               <Value label="Settings document" value={t.discovery_url} hint="For libraries that ask for a discovery URL." />
               <Value label="Client ID" value={t.client_id} />
               {c.secret_set && <Value label="Client secret" value="Shown once when it was made" hint="Lost it? Replace it from the menu." copy={false} />}
+              {report?.old_secret_stops_at && <OldSecret stops={report.old_secret_stops_at} off={gate.off} onStop={() => setOpen("stop")} />}
               <Value label="Scopes to ask for" value={t.scopes} />
             </>
           ) : (
@@ -190,12 +193,13 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
           app={app}
           client={c}
           onClose={() => setOpen(null)}
-          onDone={(secret) => {
+          onDone={({ secret, oldStopsAt }) => {
             setOpen(null);
-            onMade({ client: c, secret, waiting: null });
+            onMade({ client: c, secret, waiting: null, oldStopsAt });
           }}
         />
       )}
+      {open === "stop" && <StopOldSecret app={app} client={c} onClose={() => setOpen(null)} onDone={() => (setOpen(null), again())} />}
       {open === "retire" && <Remove app={app} client={c} onClose={() => setOpen(null)} onDone={() => (setOpen(null), again())} />}
     </Card>
   );
