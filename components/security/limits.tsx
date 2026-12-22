@@ -9,6 +9,7 @@ import { Checkbox, Field, Input } from "../forms";
 import { Pick } from "../select";
 import { Button, Mono, Tag } from "../ui";
 import { ReadState } from "./area";
+import { waits } from "@/components/inbox/waiting";
 
 /**
  * Run limits (`/guardian`): every limit on the one limits table (pipeline, `GET /api/limits`, contracts/05 §2.4 and
@@ -113,12 +114,15 @@ export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scop
   );
 }
 
-/** Send a limit's edit; only the fields that changed. A refusal is the service's sentence with its door. */
-export async function saveLimit(l: LimitView, draft: { amount: string; action: string; disabled: boolean }): Promise<"saved" | "unchanged"> {
+/**
+ * Send a limit's edit; only the fields that changed. A lower limit is saved at once; a looser one waits for a second person,
+ * which the notice says. A refusal is the service's sentence with its door.
+ */
+export async function saveLimit(l: LimitView, draft: { amount: string; action: string; disabled: boolean }): Promise<"saved" | "unchanged" | "waiting"> {
   const patch = limitPatch(l, draft);
   if (Object.keys(patch).length === 0) return "unchanged";
-  await sendJson("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, patch);
-  return "saved";
+  const answer = await sendJson<unknown>("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, patch);
+  return waits(answer) ? "waiting" : "saved";
 }
 
 /** The edit, in the shell's modal. */
@@ -149,6 +153,7 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
           <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: a }))} aria-label="At the limit" disabled={busy} />
         </Field>
         <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
+        <p className="m-0 text-[11.5px] text-faint">Tightening acts at once. Loosening waits for a second person.</p>
         {error && <p className="text-[11.5px] text-err">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>

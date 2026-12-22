@@ -408,7 +408,7 @@ describe("the changes", () => {
     me.session = viewer;
     const asViewer = html(createElement(ChangeDetail, { change: pending, who: { name: "Owen", email: "owen@example.com" } }));
     expect(button(asViewer, "Approve")).toContain(off);
-    expect(button(asViewer, "Approve")).toContain('Needs the &quot;configure&quot; permission');
+    expect(button(asViewer, "Approve")).toContain('Needs the &quot;approve&quot; permission');
     expect(button(asViewer, "Reject")).toContain(off);
     me.session = admin;
     const asAdmin = html(createElement(ChangeDetail, { change: pending, who: BEN }));
@@ -420,8 +420,8 @@ describe("the changes", () => {
     expect(button(asProposer, "Approve")).toContain(' disabled=""');
     expect(asProposer).toContain("You proposed it; another administrator approves");
     const applied = html(createElement(ChangeDetail, { change: l9.policyChangeOf(body("approve.applied")), who: BEN }));
-    expect(button(applied, "Emergency rollback")).toContain("bg-err");
-    expect(button(applied, "Emergency rollback")).toContain("text-on-solid");
+    expect(button(applied, "Roll back")).toContain("bg-err");
+    expect(button(applied, "Roll back")).toContain("text-on-solid");
   });
 
   it("takes an effective time in the person's zone and refuses one that has passed", () => {
