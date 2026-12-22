@@ -33,6 +33,26 @@ describe("baseline policy sentences", () => {
     expect(all("BP-15")).toMatch(/every tool counts/);
   });
 
+  it("BP-02: https only", () => {
+    expect(all("BP-02")).toContain("over https");
+    expect(all("BP-02")).not.toMatch(/http or https/);
+  });
+
+  it("BP-04 and BP-11: a high tier's writes wait until the policy names a gate; an app is answered before it is approved, by which setting", () => {
+    expect(all("BP-04")).toMatch(/risk tier is high, until the policy names a gate of its own/);
+    for (const id of ["BP-04", "BP-11"]) expect(all(id)).toMatch(/app.*(answered).*'Applications need approval' is set to 'Refuse until approved'/);
+    expect(all("BP-11")).not.toMatch(/Second admin for use cases, agents, apps/);
+  });
+
+  it("BP-06, 08, 13, 18 and 19 say what tests on the service found", () => {
+    expect(all("BP-06")).toMatch(/recorded in a reply or a call that acts outside/);
+    expect(all("BP-06")).toMatch(/sensitive data coming in is recorded/);
+    expect(all("BP-08")).toMatch(/with no use case, an external agent's run takes on the higher class/);
+    expect(all("BP-13")).toMatch(/Past a limit: raise it for a person/);
+    expect(all("BP-18")).toMatch(/a peer whose card changed, once a rescan finds it/);
+    expect(all("BP-19")).toMatch(/external agent's or app's grants are not checked/);
+  });
+
   it("a rule that does not reach external agents or apps says so", () => {
     for (const id of ["BP-01", "BP-05", "BP-07", "BP-08", "BP-10", "BP-12", "BP-19"]) expect(all(id), id).toMatch(/\bnot\b|\bno\b|kept as sent/);
     expect(all("BP-07")).toMatch(/external agent's tool calls, results and own entries: kept as sent/);
