@@ -71,7 +71,9 @@ export interface ConnectPage {
   models: { allowed: { id: string; label: string; location: string | null; kind: string }[]; default: string | null };
   granted: { tools: string[]; datasets: { id: string; name: string; how: string }[]; stores: string[] };
   keys: ConnectKey[] | null;
-  signin: { app: string; clients: ConnectClient[] } | null;
+  signin: { app: string; clients: ConnectClient[]; saml?: object | null } | null;
+  /** Who registers its sign-in and can run Test sign-in: its team can do neither. */
+  access_admins: Who;
   signin_unread: boolean;
   approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null } | null;
   owed: OwedItem[];
