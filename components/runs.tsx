@@ -45,7 +45,7 @@ import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
-import { LIST_STATES, NO_FILTERS, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
+import { LIST_STATES, NO_FILTERS, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
 import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
@@ -502,7 +502,9 @@ function RunHistory() {
   const ask = (change: Partial<RunFilters>) => setFilters((f) => ({ ...f, ...change }));
   /** The search as typed; sent once the typing rests. */
   const [typed, setTyped] = useState("");
+  const tooLong = typed.trim().length > SEARCH_MOST;
   useEffect(() => {
+    if (typed.trim().length > SEARCH_MOST) return;
     const t = setTimeout(() => setFilters((f) => (f.q === typed.trim() ? f : { ...f, q: typed.trim() })), 300);
     return () => clearTimeout(t);
   }, [typed]);
@@ -581,6 +583,7 @@ function RunHistory() {
             {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
             <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
+            {tooLong && <span className="text-[11.5px] text-err" role="alert">Search takes at most {SEARCH_MOST} characters. The list below is not narrowed by this text.</span>}
             {/* The agents with a run in view, counted by the service. */}
             <span className="w-[220px] max-w-full">
               <Pick value={filters.agent} onChange={(agent) => ask({ agent })} options={agentOptions(totals, filters.agent)} loading={!list && !failure} aria-label="Agent" />
@@ -1389,6 +1392,7 @@ function runFactsOf(data: Schemas["RunState"]): RunFacts {
     scopeCheck: scopeCheckOf((data as { scope_check?: unknown }).scope_check),
     startedBy: startedByOf((data as { started_by?: unknown }).started_by),
     carriedTo: carriedToOf((data as { carried_to?: unknown }).carried_to),
+    carriedToMore: (data as { carried_to_more?: unknown }).carried_to_more === true,
   };
 }
 

@@ -49,6 +49,20 @@ describe("where a whole-run mark went", () => {
     const own = [E("e1", "model.call", { tainted: true, data: { model: "m" } }), E("e2", "taint", { because: ["e1"], data: { scope: "run", sources: ["read_file"] } })];
     expect(wentLine(crossingsOf(own)[0])).toBe("m (1 call)");
   });
+  it("content sent to a provider that failed went there, in the call that brought it and in later ones, and refused model calls are counted", () => {
+    const failing = [
+      E("e1", "error", { title: "Model call failed", data: { via: "gateway", model: "stand-failing", provider: "eu" } }),
+      E("e2", "taint", { because: ["e1"], tainted: true, data: { scope: "run", sources: ["read_file"] } }),
+      E("e3", "model.call", { tainted: true, data: { model: "m", provider: "eu" } }),
+      E("e4", "error", { tainted: true, title: "Model call failed", data: { via: "gateway", model: "m", provider: "eu" } }),
+      E("e5", "denied", { title: "Model call refused", data: { via: "gateway", model: null } }),
+      E("e6", "denied", { title: "Refused mail.send", tainted: true, data: { tool: "mail.send" } }),
+      E("e7", "error", { title: "a step of the agent's own that failed", data: {} }),
+    ];
+    expect(wentLine(crossingsOf(failing)[0])).toBe("stand-failing at eu (1 call, 1 failed) · m at eu (2 calls, 1 failed) · 2 refused");
+    expect(carriedAfter(failing, failing[1]).map((e) => e.id)).toEqual(["e3", "e4", "e5", "e6"]);
+    expect(wentLine(crossingsOf(failing.slice(0, 2))[0])).toBe("stand-failing at eu (1 call, 1 failed)");
+  });
   it("says there was no call, and says withheld when the reader may not see how far it reaches", () => {
     expect(wentLine(crossingsOf([RUN[4]])[0])).toBe("No call so far.");
     const hidden = crossingsOf(RUN.map((e) => ({ ...e, data: undefined })))[0];
@@ -78,6 +92,8 @@ describe("what the screens say", () => {
     expect(out).toContain("Marked the whole run, from here on");
     expect(out).toContain("Saros cannot see inside the agent, so every later call counts as carrying it.");
     expect(out).toContain("Carried on to 1 other run of this agent: sast-2");
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ run: `r-${i}`, entry: "" }));
+    expect(text(createElement(CrossingsView, { crossings: crossingsOf(RUN), carriedTo: fifty, more: true }))).toContain("Carried on to more than 50 other runs of this agent; the first 50:");
     expect(renderToStaticMarkup(createElement(CrossingsView, { crossings: [], carriedTo: [] }))).toBe("");
   });
   it("the transcript names the source on a later call that cites nothing, and says the whole run is marked", () => {

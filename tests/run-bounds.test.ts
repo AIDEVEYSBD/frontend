@@ -33,7 +33,7 @@ describe("the spend rows of an external agent's run", () => {
     const rows = rowsOf(read());
     expect([rows.cost_usd.ceiling, rows.cost_usd.ceilingText]).toEqual([2, "$2.00"]);
     expect([rows.tokens.ceiling, rows.tokens.ceilingText]).toEqual([null, "1 shared limit applies"]);
-    expect([rows.tool_calls.ceiling, rows.tool_calls.ceilingText]).toEqual([null, "no limit set"]);
+    expect([rows.tool_calls.ceiling, rows.tool_calls.ceilingText]).toEqual([null, "1 limit on single tools"]);
   });
   it("never say there is no limit while that is not known", () => {
     expect(rowsOf({ state: "reading" }).cost_usd.ceilingText).toBe("reading its limits…");
@@ -74,9 +74,18 @@ describe("the list of limits that apply", () => {
     expect(boundScope(b, "r-1")).toBe("Run r-0 and its sub-runs");
     expect(boundScope({ ...b, scopeRef: "r-1" }, "r-1")).toBe("This run and its sub-runs");
   });
-  it("a tool's own limit is never the run's tool-call ceiling", () => {
+  it("a tool's own limit is not the run's ceiling, and is never answered with 'no limit set'", () => {
     const r = runBoundsOf(ANSWER);
     expect(ownBound(r, "tool_calls")).toBeNull();
-    expect(noOwnBound({ state: "read", bounds: r }, "tool_calls")).toBe("no limit set");
+    expect(noOwnBound({ state: "read", bounds: r }, "tool_calls")).toBe("1 limit on single tools");
+    expect(noOwnBound({ state: "read", bounds: r }, "steps")).toBe("no limit set");
+  });
+  it("a child of a run that used its limit up shows what the tree used, never its own 0 as if all were left", () => {
+    const limit = { key: "limit:p", source: "limits", scope_kind: "run", scope_ref: "parent", metric: "tokens", tool: "", amount: 100, window: "run", used: 1500, raised_to: null, action: "refuse", state: "reached", counts: "" };
+    const child = { ...FACTS, spent: { tokens: 0, cost_usd: 0, tool_calls: 0 } };
+    const row = spendRows(ATTACHED, child, [], 0, null, true, null, undefined, read({ bounds: [limit] })).find((x) => x.key === "tokens")!;
+    expect([row.used, row.usedText, row.ceilingText]).toEqual([1500, "1,500 in its run tree", "100"]);
+    const alone = spendRows(ATTACHED, { ...child, spent: { tokens: 40 } }, [], 0, null, true, null, undefined, read({ bounds: [{ ...limit, used: 40 }] })).find((x) => x.key === "tokens")!;
+    expect(alone.usedText).toBe("40");
   });
 });

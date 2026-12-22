@@ -22,6 +22,9 @@ export interface RunFilters {
   scopeCheck: string;
 }
 
+/** The longest text the service searches for; it refuses a longer one rather than search for a part of it. */
+export const SEARCH_MOST = 200;
+
 export const NO_FILTERS: RunFilters = { q: "", agent: "", state: "", scope: "", hideShadows: false, scopes: [], scopeCheck: "" };
 
 /** Every state the list can be filtered by, in the order a run passes through them. */

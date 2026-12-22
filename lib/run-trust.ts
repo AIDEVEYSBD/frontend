@@ -18,22 +18,29 @@ export function reachOf(mark: LineageEntry): Reach {
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "") : []);
 
-/** The later entries a whole-run mark reaches: those the service itself marked as carrying untrusted content, in journal order. */
+/**
+ * A model call through the gateway that failed or was refused. The gateway did not always mark these entries, so in a record written
+ * before it did they are known by where they come from.
+ */
+const gatewayCall = (e: LineageEntry) => e.data?.via === "gateway" && (e.kind === "error" || e.kind === "denied");
+
+/** The later entries a whole-run mark reaches: those the service marked as carrying untrusted content, and every model call, in journal order. */
 export function carriedAfter<E extends LineageEntry>(entries: readonly E[], mark: E): E[] {
   if (mark.kind !== "taint" || reachOf(mark) !== "run") return [];
   const at = entries.findIndex((e) => e.id === mark.id);
-  return at < 0 ? [] : entries.slice(at + 1).filter((e) => e.tainted === true && e.kind !== "taint");
+  return at < 0 ? [] : entries.slice(at + 1).filter((e) => (e.tainted === true || gatewayCall(e)) && e.kind !== "taint");
 }
 
 /** The whole-run marks an entry carries because it came after them, in journal order. */
 export function wholeRunMarks<E extends LineageEntry>(entries: readonly E[], entry: E): E[] {
-  if (entry.tainted !== true || entry.kind === "taint") return [];
+  if ((entry.tainted !== true && !gatewayCall(entry)) || entry.kind === "taint") return [];
   const at = entries.findIndex((e) => e.id === entry.id);
   return entries.slice(0, Math.max(0, at)).filter((e) => e.kind === "taint" && reachOf(e) === "run");
 }
 
 export interface Went {
-  model: { name: string; provider: string; calls: number }[];
+  /** `failed`: calls sent to the provider that it did not answer; the content went with them all the same. */
+  model: { name: string; provider: string; calls: number; failed: number }[];
   /** `outward`: the tool acts outside the platform, or is rated risky or destructive. */
   tools: { name: string; calls: number; outward: boolean }[];
   /** Calls refused before the content left with them. */
@@ -60,11 +67,13 @@ function wentOf(entries: readonly LineageEntry[]): Went {
   const tools = new Map<string, Went["tools"][number]>();
   let refused = 0;
   for (const e of entries) {
-    if (e.kind === "model.call") {
+    const failedCall = e.kind === "error" && typeof e.data?.model === "string" && e.data.model !== "";
+    if (e.kind === "model.call" || failedCall) {
       const name = String(e.data?.model ?? e.title ?? "");
       const provider = String(e.data?.provider ?? "");
-      const held = model.get(`${name}\n${provider}`) ?? { name, provider, calls: 0 };
+      const held = model.get(`${name}\n${provider}`) ?? { name, provider, calls: 0, failed: 0 };
       held.calls += 1;
+      if (failedCall) held.failed += 1;
       model.set(`${name}\n${provider}`, held);
     } else if (e.kind === "tool.call") {
       const name = String(e.data?.tool ?? e.title ?? "");
@@ -90,8 +99,8 @@ export function crossingsOf(entries: readonly LineageEntry[]): Crossing[] {
       const cause = byId.get(e.because?.[0] ?? "");
       let reached: LineageEntry[] = [];
       if (reach === "run") {
-        // A model call the mark cites is the call the agent sent the content in: it went there first.
-        reached = [...(cause?.kind === "model.call" ? [cause] : []), ...carriedAfter(entries, e)];
+        // The call the mark cites is the one the agent sent the content in, answered, failed or refused: it went there first.
+        reached = [...(cause && (cause.kind === "model.call" || gatewayCall(cause)) ? [cause] : []), ...carriedAfter(entries, e)];
       } else if (reach === "cited") {
         const seen = new Set<string>([e.id]);
         for (const from of [e.id, ...(e.because ?? [])])
@@ -111,7 +120,7 @@ const calls = (n: number) => `${n} call${n === 1 ? "" : "s"}`;
 export function wentLine(c: Pick<Crossing, "reach" | "went">): string {
   if (c.reach === "withheld") return "Where it went is withheld.";
   const parts = [
-    ...c.went.model.map((m) => `${m.name || "a model"}${m.provider ? ` at ${m.provider}` : ""} (${calls(m.calls)})`),
+    ...c.went.model.map((m) => `${m.name || "a model"}${m.provider ? ` at ${m.provider}` : ""} (${calls(m.calls)}${m.failed ? `, ${m.failed} failed` : ""})`),
     ...c.went.tools.map((x) => `${x.name}${x.outward ? ", acts outside" : ""} (${calls(x.calls)})`),
   ];
   const refused = c.went.refused ? `${c.went.refused} refused` : "";

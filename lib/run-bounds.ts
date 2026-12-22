@@ -77,6 +77,7 @@ const METRIC: Record<string, string> = {
   runs: "Runs at once",
   sub_runs: "Sub-runs at once",
   depth: "Sub-run depth",
+  starts: "Runs started",
   tree_runs: "Runs in this tree",
   silence_s: "Silence from the agent",
 };
@@ -146,12 +147,16 @@ export function ownBound(r: RunBounds, metric: string): Bound | null {
   return own[0] ?? null;
 }
 
+/** Limits on this metric for some tools only: not a ceiling on the run's calls, and not nothing either. */
+const onTools = (r: RunBounds, metric: string) => r.bounds.filter((b) => b.metric === metric && b.window !== "now" && b.tool && b.tool !== "*").length;
+
 /** What to say where a run has no ceiling of its own: never "none" while one that is shared applies, or while it is not known. */
 export function noOwnBound(read: BoundsRead, metric: string): string {
   if (read.state === "reading") return "reading its limits…";
   if (read.state === "failed") return "limits not read";
   const shared = read.bounds.bounds.filter((b) => covers(b, metric)).length;
-  return shared ? `${shared} shared limit${shared === 1 ? "" : "s"} appl${shared === 1 ? "ies" : "y"}` : "no limit set";
+  const tools = onTools(read.bounds, metric);
+  return [shared ? `${shared} shared limit${shared === 1 ? "" : "s"} appl${shared === 1 ? "ies" : "y"}` : "", tools ? `${tools} limit${tools === 1 ? "" : "s"} on single tools` : ""].filter(Boolean).join(", ") || "no limit set";
 }
 
 /** The one line that says what the figures are as of, and what is not watched. */

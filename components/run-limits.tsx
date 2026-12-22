@@ -99,6 +99,8 @@ export interface RunFacts {
   scopeCheck?: ScopeCheck | null;
   /** The agent's other runs that carried this run's untrusted content on (`carried_to`); absent when no record was read. */
   carriedTo?: CarriedTo[];
+  /** More runs took it on than `carriedTo` names. */
+  carriedToMore?: boolean;
 }
 
 /**
@@ -384,7 +386,15 @@ export function spendRows(
     basis: calls !== null ? "counted by the runtime (spent.tool_calls)" : "the journal's recorded calls; a call refused before it was recorded is not among them",
     stopped: stopped?.kind === "tool_calls",
   };
-  return [
+  /* A limit of the limits table for one run counts the run's whole tree (its parent's calls and its children's), so the figure drawn
+     against it is the limit's own, never this run's alone: a child of a run that used everything has nothing left. */
+  const treeUsed = (row: SpendRow): SpendRow => {
+    const b = own(row.key);
+    if (!b || b.source !== "limits" || row.ceiling !== b.amount || row.key === "wall_clock_s") return row;
+    if (b.used === row.used) return row;
+    return { ...row, used: b.used, usedText: b.used === null ? boundUsed(b) : `${boundUsed(b)} in its run tree`, basis: `counted by the limit over the run's whole tree; this run's own: ${row.usedText}` };
+  };
+  const rows: SpendRow[] = [
     {
       key: "tokens",
       label: "Tokens",
@@ -436,6 +446,7 @@ export function spendRows(
     },
     ...(toolCalls ? [callRow] : []),
   ];
+  return rows.map(treeUsed);
 }
 
 /* ═══════════════════ budget pauses ═══════════════════ */

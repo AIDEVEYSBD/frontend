@@ -195,7 +195,7 @@ const RunLink = ({ run, entry }: { run: string; entry?: string }) => (
 );
 
 /** What crossed into the run, where it was marked and where it went, one block per mark. Presentational. */
-export function CrossingsView({ crossings, carriedTo, onOpen }: { crossings: Crossing[]; carriedTo: CarriedTo[]; onOpen?: (entry: string) => void }) {
+export function CrossingsView({ crossings, carriedTo, more = false, onOpen }: { crossings: Crossing[]; carriedTo: CarriedTo[]; /** More runs took it on than are named. */ more?: boolean; onOpen?: (entry: string) => void }) {
   if (!crossings.length) return null;
   return (
     <section aria-label="Untrusted content" className="border-b border-line bg-surface" data-crossings={crossings.length}>
@@ -236,7 +236,7 @@ export function CrossingsView({ crossings, carriedTo, onOpen }: { crossings: Cro
       {crossings.some((c) => c.reach === "run") && <p className="border-t border-line/70 px-4 py-1.5 text-[11px] text-faint">Saros cannot see inside the agent, so every later call counts as carrying it.</p>}
       {carriedTo.length > 0 && (
         <p className="border-t border-line/70 px-4 py-1.5 text-[11.5px] text-dim">
-          Carried on to {plural(carriedTo.length, "other run")} of this agent:{" "}
+          Carried on to {more ? `more than ${carriedTo.length} other runs` : plural(carriedTo.length, "other run")} of this agent{more ? `; the first ${carriedTo.length}` : ""}:{" "}
           {carriedTo.map((r, i) => (
             <span key={r.run}>
               {i > 0 && ", "}
@@ -321,7 +321,7 @@ export function RunBoundaryPanel({
           {toolsUnbuilt && " Tool registry: not built."}
           {serversBuilt === false && " Tool servers: not built."}
         </p>
-        <CrossingsView crossings={crossings} carriedTo={facts.carriedTo ?? []} onOpen={onOpenEntry} />
+        <CrossingsView crossings={crossings} carriedTo={facts.carriedTo ?? []} more={facts.carriedToMore} onOpen={onOpenEntry} />
         <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,300px)]">
           <dl className="flex min-w-0 flex-col divide-y divide-line/70 bg-surface">
             <Fact k="Executed in">
