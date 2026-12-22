@@ -210,10 +210,12 @@ export function AgentsInsideSection({ of }: { of: Of }) {
   );
 }
 
+const KINDS = { attached: "attached agent", saved: "platform-built agent", application: "application" } as const;
+
 export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void }) {
   const got = useAgentsInside(of);
   const { answer } = got;
-  const who = answer?.agent ? `${answer.agent.id} · ${answer.agent.kind === "attached" ? "attached agent" : "platform-built agent"}` : "workload" in of ? `Workload ${of.workload}` : `Agent ${of.agent}`;
+  const who = answer?.agent ? `${answer.agent.id} · ${KINDS[answer.agent.kind]}` : "workload" in of ? `Workload ${of.workload}` : `Agent ${of.agent}`;
 
   return createPortal(
     <DrillModal

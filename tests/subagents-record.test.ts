@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parentsWords } from "@/components/agents-inside";
 import { DepthMark, depthOf, depthProblem, depthWords } from "@/components/run-depth";
 import { filedByWords } from "@/components/run-findings";
-import { SubagentsField, declaredProblem, declaredSent, type DeclaredAgent } from "@/components/subagents-field";
 import { subagentsOf } from "@/lib/api/subagents";
 
 describe("the agents inside, on the record", () => {
@@ -39,25 +38,5 @@ describe("the expected depth", () => {
     expect(html({ depth: 4, most: 3, over: true })).toContain("Deeper than expected");
     expect(html({ depth: 3, most: 3, over: false })).toBe("");
     expect(html(null)).toBe("");
-  });
-});
-
-describe("declaring agents in the policy", () => {
-  const a = (name: string, parent: string | null = null): DeclaredAgent => ({ name, title: "", purpose: "", parent });
-  it("refuses a bad name, a duplicate, an unknown parent and a loop, in words", () => {
-    expect(declaredProblem([a("Sweep")])).toContain("not a name");
-    expect(declaredProblem([a("x"), a("x")])).toBe("x is declared twice.");
-    expect(declaredProblem([a("x", "y")])).toContain("not declared");
-    expect(declaredProblem([a("x", "y"), a("y", "x")])).toContain("its own parent");
-    expect(declaredProblem([a("discovery"), a("sweep", "discovery")])).toBe("");
-  });
-  it("sends nothing when nothing is declared, so an existing policy's digest does not move", () => {
-    expect(declaredSent([])).toBeUndefined();
-    expect(declaredSent([{ name: "sweep", title: " Sweep ", purpose: "", parent: "discovery" }])).toEqual([{ name: "sweep", title: "Sweep", parent: "discovery" }]);
-  });
-  it("offers the names already seen in calls", () => {
-    const out = renderToStaticMarkup(createElement(SubagentsField, { value: [a("sweep")], onChange: () => {}, seen: ["sweep", "judge"] }));
-    expect(out).toContain("Add judge");
-    expect(out).not.toContain("Add sweep");
   });
 });

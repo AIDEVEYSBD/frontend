@@ -50,7 +50,7 @@ export interface SubagentRow extends SubagentFigures {
 }
 
 export interface SubagentsAnswer {
-  agent: { id: string; kind: "attached" | "saved" } | null;
+  agent: { id: string; kind: "attached" | "saved" | "application" } | null;
   /** Why the list is empty (no agent is connected to this workload, ...); null otherwise. */
   reason: string | null;
   agents: SubagentRow[];
@@ -86,7 +86,7 @@ function figuresOf(v: unknown): SubagentFigures {
 export function subagentsOf(v: unknown): SubagentsAnswer {
   const o = obj(v);
   const a = obj(o.agent);
-  const agent = typeof a.id === "string" && a.id ? { id: a.id, kind: a.kind === "saved" ? ("saved" as const) : ("attached" as const) } : null;
+  const agent = typeof a.id === "string" && a.id ? { id: a.id, kind: a.kind === "saved" ? ("saved" as const) : a.kind === "application" ? ("application" as const) : ("attached" as const) } : null;
   return {
     agent,
     reason: strOrNull(o.reason),
