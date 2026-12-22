@@ -1,0 +1,93 @@
+/**
+ * Connect's screens from the service's answer: every value with where it came from or who sets it, one set of addresses at a time,
+ * no link for a team member, and a new key drawn only where it is shown once.
+ */
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {} }) }));
+
+import type { ConnectPage } from "@/lib/api/connect";
+import { ConnectBody } from "@/components/connect/connect";
+import { stopsText } from "@/components/connect/words";
+import { whoText } from "@/components/connect/parts";
+
+const value = (key: string, group: "address" | "identity", v: string | null, more: object = {}) => ({ key, group, label: key, what: "What it is.", value: v, source: "the register", unset: v ? null : "Not set. DevOps sets IT.", note: null, ...more });
+
+const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
+  app: { ref: "one", id: "one", name: "One", sort: "agent", kind: "Agent", retired: false },
+  via: "team",
+  may: { key: true, secret: true, test: true, env: true, team: false },
+  values: [value("address_cluster", "address", "http://saros.inside.svc", { where: "cluster" }), value("address_outside", "address", null, { where: "outside" }), value("app_id", "identity", "one")],
+  addresses: { cluster: { address: "http://saros.inside.svc", note: "" }, outside: { address: null, note: "Not set." } },
+  env_file: "saros-one.env",
+  own_side: [
+    { id: "network", do: "Let your namespace send traffic to Saros", detail: "Ask your Saros admin to confirm it.", value: "inside", unset: null },
+    { id: "address", do: "Point your app at it", detail: "", value: null, unset: "Not known. DevOps sets IT." },
+  ],
+  models: { allowed: Array.from({ length: 7 }, (_, i) => ({ id: `model-${i}`, label: "", location: null, kind: "chat" })), default: "model-0" },
+  granted: { tools: [], datasets: [], stores: [] },
+  keys: [{ id: "k1", prefix: "afatt_abcdefgh", state: "live", created_at: "2026-12-01T00:00:00Z", created_by: "a@example.com", expires_at: null, last_used_at: null }],
+  signin: null,
+  signin_unread: false,
+  approval: null,
+  owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
+  notices: [],
+  channels: { on: [], says: "Shown in Saros only: no email or webhook is configured on this deployment." },
+  ...over,
+});
+const draw = (p: ConnectPage) => renderToStaticMarkup(h(ConnectBody, { page: p, onChanged: () => {} }));
+
+describe("the Connect page", () => {
+  it("shows the chosen place's address, its source, and what the team does on its side", () => {
+    const html = draw(page());
+    expect(html).toContain("http://saros.inside.svc");
+    expect(html).toContain("From the register.");
+    expect(html).not.toContain('data-value="address_outside"');
+    expect(html).toContain("On your side");
+    expect(html).toContain("Not known. DevOps sets IT.");
+  });
+  it("says who sets a value it does not have, and shows no copy button for it", () => {
+    const html = draw(page({ addresses: { cluster: { address: null, note: "" }, outside: { address: "https://x.example.com", note: "" } } }));
+    expect(html).toContain('data-value="address_outside"');
+    expect(html).toContain("Not set. DevOps sets IT.");
+    expect(html).not.toContain('aria-label="Copy address_outside"');
+    expect(html).not.toContain("On your side");
+  });
+  it("names who acts, and gives a team member no link", () => {
+    const html = draw(page());
+    expect(html).toContain("Approve it. A second platform admin: A, B, C and 1 more");
+    expect(html).not.toContain("href=");
+  });
+  it("shows five models and puts the rest behind More", () => {
+    const html = draw(page());
+    expect(html).toContain("model-4");
+    expect(html).not.toContain("model-5");
+    expect(html).toContain("More models (2)");
+  });
+  it("has one primary button, and cannot revoke the only key", () => {
+    const html = draw(page());
+    expect(html.match(/data-v="primary"/g)).toHaveLength(1);
+    expect(html).not.toContain("Revoke");
+  });
+  it("never says a message was sent", () => {
+    const html = draw(page({ notices: [{ event: "key_made", what: "A new key was made.", by: "a@example.com", at: "2026-12-01T00:00:00Z", old_stops_at: "2026-12-02T00:00:00Z", queued: ["email"] }] }));
+    expect(html).toContain("Queued for email.");
+    expect(html.toLowerCase()).not.toMatch(/\bsent\b/);
+  });
+  it("retired: says so, and offers no action", () => {
+    const html = draw(page({ app: { ...page().app, retired: true }, may: { key: false, secret: false, test: false, env: false, team: false } }));
+    expect(html).toContain("This app is retired");
+    expect(html).not.toContain("Replace the key");
+  });
+});
+
+describe("its words", () => {
+  it("an old secret stops at once, an old key later", () => {
+    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
+    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")).toMatch(/^The old one stops /);
+    expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
+  });
+  it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));
+});

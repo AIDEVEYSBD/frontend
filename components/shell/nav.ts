@@ -194,6 +194,7 @@ export const REDIRECTS: { path: string; to: string }[] = [
   { path: "/roster", to: "/agents" },
   // Native agent development left the console in Wave 3 (CONTRACTS §8, §9.6): each address lands on the Workloads register.
   { path: "/agents", to: "/workloads" },
+  { path: "/connect", to: "/workloads" },
   { path: "/agent", to: "/workloads" },
   { path: "/templates", to: "/workloads" },
   { path: "/lifecycle", to: "/workloads" },
@@ -236,13 +237,16 @@ export function iamTarget(params: Record<string, string | string[] | undefined>)
 }
 
 /** Detail routes whose retired parent is a redirect: the area page they belong to, for the breadcrumb. */
-const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [{ prefix: "/onboarding/", area: "workloads", page: "workloads" }];
+const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [
+  { prefix: "/onboarding/", area: "workloads", page: "workloads" },
+  { prefix: "/connect/", area: "workloads", page: "workloads" },
+];
 
 /** Pages drawn without the frame: signing in, the no-access sentence, and an emailed one-time answer link. */
 export const FRAMELESS: string[] = ["/login", "/no-access", "/answer/[token]"];
 
 /** Detail routes beneath a tab, reached by a drill-down's "Go to page", never a tab of their own. */
-export const DETAILS: string[] = ["/workloads/[id]", "/onboarding/[kind]/[id]"];
+export const DETAILS: string[] = ["/workloads/[id]", "/connect/[ref]", "/onboarding/[kind]/[id]"];
 
 /**
  * The Configuration page picks its tab from the address after `#` when no `?tab=` is given (the retired /settings

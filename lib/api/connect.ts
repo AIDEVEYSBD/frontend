@@ -1,0 +1,138 @@
+/**
+ * An app's Connect page and its team (GET /api/connect/...). A key or a secret is in one answer only: these functions hand it
+ * to the caller and keep nothing.
+ */
+import { ApiError, getBlob, getJson, sendJson } from "./http";
+
+export type OwedState = "done" | "missing" | "waiting" | "not known";
+export type CheckState = "ok" | "fail" | "warn" | "not known";
+export interface Who {
+  role: string;
+  people?: string[];
+  link?: string | null;
+}
+export interface ConnectValue {
+  key: string;
+  group: "address" | "identity" | "models" | "signin";
+  label: string;
+  what: string;
+  value: string | null;
+  source: string;
+  unset: string | null;
+  note: string | null;
+  /** For an address and the URLs made from it: the place it is for. */
+  where?: "cluster" | "outside";
+}
+export interface OwedItem {
+  id: string;
+  what: string;
+  state: OwedState;
+  detail: string;
+  who: Who;
+  action: string;
+  for_owner: boolean;
+}
+export interface ConnectKey {
+  id: string;
+  prefix: string;
+  state: "live" | "overlap" | "expired" | "revoked" | "retired";
+  created_at: string | null;
+  created_by: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
+}
+export interface ConnectClient {
+  client_id: string;
+  name: string;
+  state: string;
+  secret: boolean;
+  last_sign_in_at: string | null;
+}
+export interface Notice {
+  event: string;
+  what: string;
+  by: string | null;
+  at: string;
+  old_stops_at: string | null;
+  queued: string[];
+  app?: { ref: string; name: string } | null;
+}
+export interface ConnectPage {
+  app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
+  via: "team" | "permission";
+  may: { key: boolean; secret: boolean; test: boolean; env: boolean; team: boolean };
+  values: ConnectValue[];
+  addresses: Record<"cluster" | "outside", { address: string | null; note: string }>;
+  env_file: string;
+  own_side: { id: string; do: string; detail: string; value: string | null; unset: string | null }[];
+  models: { allowed: { id: string; label: string; location: string | null; kind: string }[]; default: string | null };
+  granted: { tools: string[]; datasets: { id: string; name: string; how: string }[]; stores: string[] };
+  keys: ConnectKey[] | null;
+  signin: { app: string; clients: ConnectClient[] } | null;
+  signin_unread: boolean;
+  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null } | null;
+  owed: OwedItem[];
+  notices: Notice[];
+  channels: { on: string[]; says: string };
+}
+export interface Check {
+  id: string;
+  label: string;
+  state: CheckState;
+  said: string;
+  fix: string | null;
+  who: Who | null;
+}
+export interface TestResult {
+  ok: boolean;
+  checks: Check[];
+  not_tested: string;
+}
+export interface Member {
+  user_id: string;
+  name: string;
+  email: string;
+  signed_in: boolean;
+  active: boolean;
+  added_at: string;
+  added_by: string | null;
+}
+export interface MyApp {
+  ref: string;
+  name: string;
+  kind: string;
+}
+
+const at = (ref: string, rest = "") => `/api/connect/apps/${encodeURIComponent(ref)}${rest}`;
+
+export const readConnect = (ref: string) => getJson<ConnectPage>(at(ref));
+export const readMine = () => getJson<{ apps: MyApp[] }>("/api/connect/mine").then((b) => b.apps);
+export const readTeamsOf = (userId: string) => getJson<{ apps: MyApp[] }>(`/api/connect/teams?user=${encodeURIComponent(userId)}`).then((b) => b.apps);
+export const readNotices = () => getJson<{ notices: Notice[]; channels: { on: string[]; says: string } }>("/api/connect/notices");
+export const testConnection = (ref: string) => sendJson<TestResult>("POST", at(ref, "/test"), {});
+export const makeKey = (ref: string, overlapHours: number) =>
+  sendJson<{ key: string; old_stops_at: string | null; replaced: number }>("POST", at(ref, "/key"), { overlap_hours: overlapHours });
+export const revokeKey = (ref: string, keyId: string, reason: string) => sendJson<unknown>("POST", at(ref, `/key/${encodeURIComponent(keyId)}/revoke`), { reason });
+export const makeSecret = (ref: string, clientId: string) => sendJson<{ secret: string; note: string }>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}`), {});
+export const readTeam = (ref: string) => getJson<{ team: Member[]; may: boolean }>(at(ref, "/team"));
+export const addToTeam = (ref: string, users: string[]) => sendJson<{ team: Member[] }>("POST", at(ref, "/team"), { users });
+export const removeFromTeam = (ref: string, userId: string) => sendJson<{ team: Member[] }>("DELETE", at(ref, `/team/${encodeURIComponent(userId)}`));
+
+/** Save the env file as the browser saves any download. */
+export async function downloadEnv(ref: string, where: "cluster" | "outside", client: string): Promise<string> {
+  const q = new URLSearchParams({ where, ...(client ? { client } : {}) });
+  const got = await getBlob(at(ref, `/env?${q}`));
+  const url = URL.createObjectURL(got.blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = got.filename ?? "saros.env";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return a.download;
+}
+
+/** A failure in one plain sentence. */
+export const said = (e: unknown): string => (e instanceof ApiError ? e.text : e instanceof Error ? e.message : "It failed.");
+export const statusOf = (e: unknown): number => (e instanceof ApiError ? e.status : 0);
