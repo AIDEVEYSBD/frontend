@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ToastProvider } from "@/components/kit/Toast";
 import type { WizardModal as RealModal } from "@/components/pick/wizard";
 
 type Shown = Parameters<typeof RealModal>[0];
@@ -10,6 +12,7 @@ vi.mock("@/components/pick/wizard", async (real) => ({ ...(await real<object>())
 vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: (p: Record<string, unknown>) => ((drawn.drill = p), null) }));
 
 import { AddTool, addSays, addedSays, addsATool, changesOf, ownerSays } from "@/components/onboarding/add-tool";
+import { TellApprovers, handOver } from "@/components/onboarding/hand-over";
 import { PeopleSearch } from "@/components/add/people";
 import { ReviewLine } from "@/components/add/parts";
 import { PickOne } from "@/components/pick/pick";
@@ -32,6 +35,7 @@ let sent: Record<string, unknown>[];
 let answer: { status: number; body: unknown };
 beforeEach(() => {
   s = stage();
+  Object.assign(document, { documentElement: { getAttribute: () => "https://saros.example.com" } });
   sent = [];
   went.length = 0;
   drawn.wizard = drawn.drill = null;
@@ -53,7 +57,8 @@ const press = async () => {
 
 describe("one screen, one button", () => {
   it("asks which, who and where, and adds it for its owner as it was read", async () => {
-    open();
+    // The person pressing owns it here: they go straight to its Connect page.
+    open({ you: SAM });
     expect([w().steps.length, w().primary.label, w().primary.disabled]).toEqual([1, "Add", true]);
     act(() => props(PickOne).onChange("scan"));
     expect(w().primary.title).toBe("Say where it runs.");
@@ -67,7 +72,7 @@ describe("one screen, one button", () => {
   it("shows what is filled in, one line each, and sends only what was changed", async () => {
     open({}, "scan");
     const lines = all().filter((e) => e.type === ReviewLine).map((e) => [e.props.label, e.props.value]);
-    expect(lines).toEqual([["Models", "Model One"], ["Security testing", "Yes. Monitor and alert."], ["Tools", "Records a finding"], ["Daily limit", "$250 a day"]]);
+    expect(lines).toEqual([["Models", "Model One"], ["Security testing", "Yes. Saros flags and alerts. It never stops a call for its content."], ["Tools", "Records a finding"], ["Daily limit", "$250 a day"]]);
     expect(changesOf(settings as never, settings as never)).toBeUndefined();
     expect(changesOf(settings as never, { ...settings, models: ["m-2"], day_limit_usd: 9 } as never)).toEqual({ models: ["m-2"], day_limit_usd: 9 });
   });
@@ -105,7 +110,7 @@ describe("an owner who is no admin", () => {
     open({ tools: [entry({ owner: null })], something_else: false, adds_people: false, approves: false });
     expect(w().primary.title).toBe("Say where it runs.");
     expect(all().some((e) => e.props.children === "Someone new to Saros")).toBe(false);
-    expect(said()).toBe("Then Pat Admin approves it, with one click.");
+    expect(said()).toBe("Then Pat Admin approves it, with one click. Saros sends no email: tell them.");
     act(() => (all().find((e) => e.props.children === "Change")!.props.onClick as () => void)());
     expect(props(PeopleSearch).nobody).toBe("Nobody matches. Ask Pat Admin to add them to Saros.");
   });
@@ -132,7 +137,7 @@ describe("what the service says", () => {
   });
   it("never says live when the approval was held back", async () => {
     answer = { status: 201, body: { ref: "scan-agent", name: "Code scan", state: "waiting", approvers: [PAT], why: "Its acceptance comes first." } };
-    open({}, "scan");
+    open({ you: SAM }, "scan");
     act(() => props(RadioCards, "Where does it run?").onPick("cluster"));
     await press();
     expect(drawn.drill!.title).toBe("Code scan is added, not approved yet");
@@ -141,5 +146,40 @@ describe("what the service says", () => {
   it("says what the press does", () => {
     expect(addSays({ approves: true, approvers: [] })).toBe("Adding it also approves it, with the settings above. It is live at once.");
     expect(addSays({ approves: false, approvers: [] })).toBe("Then a platform admin approves it. Nobody else can right now.");
+  });
+});
+
+describe("added for somebody else", () => {
+  const LEE = { name: "Lee Wu", email: "lee@example.com" };
+  const added = { ref: "scan-agent", name: "Code scan", state: "live" as const, request: "", approvers: [], why: "" };
+  beforeEach(() => vi.stubEnv("PUBLIC_ORIGIN", "https://saros.example.com"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("ends with a message to send, and does not lead to its Connect page", async () => {
+    const onAdded = vi.fn();
+    s.mount(createElement(AddTool, { offer: offerOf(wire()), tool: "scan", onClose: () => {}, onOther: other, onAdded }));
+    act(() => props(RadioCards, "Where does it run?").onPick("cluster"));
+    await press();
+    expect(went).toEqual([]);
+    expect(drawn.drill!.title).toBe("Code scan is added");
+    expect(onAdded).not.toHaveBeenCalled();
+    act(() => (drawn.drill!.onClose as () => void)());
+    expect([onAdded.mock.calls.length, went]).toEqual([1, []]);
+  });
+  it("names the person, the tool, their Connect page and the steps", () => {
+    vi.stubGlobal("document", undefined);
+    const text = handOver(added, LEE);
+    expect(text).toContain("Hi Lee Wu, Code scan is added to Saros for you.");
+    expect(text).toContain("https://saros.example.com/connect/scan-agent and sign in as lee@example.com.");
+    for (const step of ["Make the block", "Run the connect script", "Press Test"]) expect(text).toContain(step);
+    expect(text).not.toContain("approved");
+    expect(handOver({ ...added, state: "waiting", approvers: [PAT] }, LEE)).toContain("Wait until Pat Admin has approved it");
+  });
+  it("links the approver straight to the request, or to the inbox", () => {
+    vi.stubGlobal("document", undefined);
+    const html = (request?: string) => renderToStaticMarkup(createElement(ToastProvider, null, createElement(TellApprovers, { request })));
+    expect(html("r-1")).toContain("They see it under Approvals. Saros sends no email about it: tell them on Teams.");
+    const link = (request?: string) => (TellApprovers({ request }).props.children as { props?: { text?: string } }[]).find((c) => c?.props?.text)!.props!.text;
+    expect([link("r-1"), link()]).toEqual(["https://saros.example.com/workloads?request=r-1", "https://saros.example.com/approvals"]);
   });
 });

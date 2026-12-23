@@ -20,10 +20,10 @@ import { rowOf } from "@/lib/api/onboarding";
 const draw = (w: object) => renderToStaticMarkup(h(ToastProvider, null, h(CardNextStep, { row: rowOf({ id: "scan.2", handle: "scan", kind: "declared", name: "Code scan", state: "approved", ...w }) })));
 
 describe("a listed use case", () => {
-  it("with no agent: not connected, add its agent under its own name, no run to set up", () => {
+  it("with no agent: not added yet, add its agent under its own name, no run to set up", () => {
     may = true;
     const html = draw({});
-    expect(html).toContain("Not connected");
+    expect(html).toContain("Not added yet");
     expect(html).toContain("Add its agent");
     expect(html).toContain('under the name <b class="text-fg">scan</b>');
     expect(html).toContain("do not add a second one");

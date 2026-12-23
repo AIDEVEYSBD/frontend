@@ -87,8 +87,8 @@ function Body() {
   /** Add a new agent under a name just freed. */
   const onboardUnder = (name: string) => setWizard({ open: true, start: "agent", name });
   const right = loaded && mayAdd(session);
-  // Someone without that right may still own a listed use case, which is enough to add its tool.
-  const { offer } = useOffer(!loaded || right);
+  // Someone without that right may still own a listed use case, which is enough to add its tool. It also says which rows offer Add.
+  const { offer, again: offerAgain } = useOffer(!loaded);
   const may = right || addsATool(offer);
   const label = addLabel(session);
   const [tick, setTick] = useState(0);
@@ -96,6 +96,7 @@ function Body() {
   const again = () => {
     setTick((t) => t + 1);
     reload();
+    offerAgain();
   };
   const requestId = params?.get("request") ?? "";
   const shown = rowsFor(rows ?? [], filter, q, held);
@@ -176,23 +177,40 @@ function Body() {
             )}
           </div>
         )}
-        {shown.map((r) => (
-          <TableRow key={r.id} template={T} onClick={() => {
-              const waits = waitingFor(requests.list, r.id);
-              go(waits ? { request: waits.id } : { open: r.id, rec: null });
-            }} title={`Open ${r.name}`}>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>
-              {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
-            </span>
-            <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
-            <span className="flex flex-wrap gap-1">{statusOf(r, held)}</span>
-            <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
-            <span className="text-[12.5px] text-dim tabular-nums" title={lastThirtyTitle(r)}>
-              {lastThirty(r)}
-            </span>
-          </TableRow>
-        ))}
+        {shown.map((r) => {
+          const waits = waitingFor(requests.list, r.id);
+          const show = () => go(waits ? { request: waits.id } : { open: r.id, rec: null });
+          const adds = !waits && notConnected(r) && Boolean(offer?.tools.some((t) => t.id === r.id && t.may_add));
+          const name = <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>;
+          // A row that offers Add holds two controls, so its name is the button that opens it.
+          return (
+            <TableRow key={r.id} template={T} onClick={adds ? undefined : show} title={adds ? undefined : `Open ${r.name}`}>
+              <span className="flex min-w-0 flex-col">
+                {adds ? (
+                  <button type="button" title={`Open ${r.name}`} onClick={show} className="focusable flex min-w-0 cursor-pointer rounded-sm text-left hover:underline">
+                    {name}
+                  </button>
+                ) : (
+                  name
+                )}
+                {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
+              </span>
+              <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                {statusOf(r, held)}
+                {adds && (
+                  <Button variant="secondary" h={28} aria-label={`Add ${r.name}`} onClick={() => setWizard({ open: true, name: r.id })}>
+                    Add
+                  </Button>
+                )}
+              </span>
+              <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
+              <span className="text-[12.5px] text-dim tabular-nums" title={lastThirtyTitle(r)}>
+                {lastThirty(r)}
+              </span>
+            </TableRow>
+          );
+        })}
         </div>
         </div>
       </Card>
@@ -263,7 +281,7 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
-  if (notConnected(r) && !out.length) out.push(<Chip key="none">Not connected</Chip>);
+  if (notConnected(r) && !out.length) out.push(<Chip key="none">Not added yet</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
   return out;
 }
