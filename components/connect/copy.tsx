@@ -23,8 +23,8 @@ const PLACES: { id: Placement; name: string; gloss: string }[] = [
 export const placeName = (p: Placement): string => PLACES.find((x) => x.id === p)?.name ?? p;
 
 const STOPS: { id: StopOld; name: string; gloss: string }[] = [
-  { id: "in_24_hours", name: "In 24 hours", gloss: "The running app keeps working while you change the block. Choose this for a lost key too." },
-  { id: "now", name: "Now", gloss: "Only for a key somebody else has seen. The app stops at once, until it has the new block." },
+  { id: "in_24_hours", name: "In 24 hours", gloss: "The running app keeps working while you put in the new connection file. Choose this for a lost key too." },
+  { id: "now", name: "Now", gloss: "Only for a key somebody else has seen. The app stops at once, until it has the new connection file." },
 ];
 
 const PRE = { margin: 0, fontFamily: MONO, fontSize: 12, lineHeight: 1.6, color: "var(--ar-text)", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
@@ -44,12 +44,12 @@ export function CopyCard({ page, block, onChanged }: { page: ConnectPage; block:
   // Without a place every address is unknown, and that one question is asked above: it is no gap for somebody to fill.
   const gaps = place ? block.missing : [];
   const make = () => (works ? setAsking(true) : act.run(async () => setMade(await makeBlock(page.app.ref, "in_24_hours"))));
-  const word = `${works ? "Make a new block" : "Make the block"}${gaps.length ? ", not complete" : ""}`;
+  const word = `${works ? "Make a new connection file" : "Make the connection file"}${gaps.length ? ", not complete" : ""}`;
   return (
     <Card as="section" data-copy="">
       <CardHead
         title="Copy"
-        sub="One block with everything the app needs, its key included."
+        sub="One connection file with everything the app needs, its key included."
         right={
           mayMake && (
             <Button variant={works ? "secondary" : "primary"} h={32} disabled={act.busy || !place} title={place ? undefined : "First choose where it runs."} onClick={make}>
@@ -60,18 +60,18 @@ export function CopyCard({ page, block, onChanged }: { page: ConnectPage; block:
       />
       <div style={{ padding: PAD, display: "flex", flexDirection: "column", gap: 10 }}>
         {place ? <Runs page={page} block={block} place={place} onChange={() => setMoving(true)} /> : <Where page={page} onDone={onChanged} />}
-        {act.error && <Failed>No block was made. {act.error}</Failed>}
-        {!mayMake && <p style={SMALL}>The app&apos;s team, its owner or a platform admin can make the block.</p>}
+        {act.error && <Failed>No connection file was made. {act.error}</Failed>}
+        {!mayMake && <p style={SMALL}>The app&apos;s team, its owner or a platform admin can make the connection file.</p>}
       </div>
       <Changed page={page} />
-      <Group title="In the block">
+      <Group title="In the connection file">
         {gaps.length > 0 && (
           <p style={{ ...SMALL, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12 }}>
             <Chip tone="warn">Not complete</Chip>
             {gaps.length === 1 ? "One line isn't known yet." : `${gaps.length} lines aren't known yet.`}
           </p>
         )}
-        <ul aria-label="Lines of the block" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+        <ul aria-label="Lines of the connection file" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
           {block.lines.map((l) => (
             <li key={l.name} data-line={l.name} style={{ display: "flex", flexWrap: "wrap", gap: "2px 16px", minWidth: 0 }}>
               <span style={{ flex: "0 1 260px", minWidth: 0 }}>
@@ -87,7 +87,7 @@ export function CopyCard({ page, block, onChanged }: { page: ConnectPage; block:
         {block.last_made && (
           <p style={{ ...HINT, marginTop: 6 }}>
             Last key made <RelTime iso={block.last_made.at} />
-            {block.last_made.by ? ` by ${block.last_made.by}` : ""}. It was shown once. If nobody has it, make a new block.
+            {block.last_made.by ? ` by ${block.last_made.by}` : ""}. It was shown once. If nobody has it, make a new connection file.
           </p>
         )}
       </Group>
@@ -101,7 +101,7 @@ export function CopyCard({ page, block, onChanged }: { page: ConnectPage; block:
 }
 
 function LineValue({ line, placed, mayFill, onFill }: { line: BlockLine; placed: boolean; mayFill: boolean; onFill: () => void }) {
-  if (line.from === "key") return <span style={SMALL}>A new key, shown once when you make the block.</span>;
+  if (line.from === "key") return <span style={SMALL}>A new key, shown once when you make the connection file.</span>;
   if (!line.unset) return <Code>{line.value}</Code>;
   if (!placed && line.from === "endpoint") return <span style={SMALL}>{line.unset}</span>;
   return (
@@ -258,20 +258,20 @@ function Replace({ page, onClose, onMade }: { page: ConnectPage; onClose: () => 
   const act = useAct();
   return (
     <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={480} danger={stop === "now"} scroll>
-      <DialogHead id={id} title={`Make a new block for ${page.app.name}?`} sub="It has a new key. The old key stops when you say." />
+      <DialogHead id={id} title={`Make a new connection file for ${page.app.name}?`} sub="It has a new key. The old key stops when you say." />
       <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 8 }}>
         <Kicker>The old key stops</Kicker>
         <div onKeyDown={arrows}>
           <RadioCards label="The old key stops" options={STOPS} value={stop} onPick={setStop} />
         </div>
-        {act.error && <Failed>No block was made. {act.error}</Failed>}
+        {act.error && <Failed>No connection file was made. {act.error}</Failed>}
       </div>
       <DialogFoot>
         <Button h={32} disabled={act.busy} onClick={onClose}>
           Cancel
         </Button>
         <Button h={32} variant={stop === "now" ? "danger" : "primary"} disabled={act.busy} onClick={() => act.run(async () => onMade(await makeBlock(page.app.ref, stop)))}>
-          {act.busy ? "Making it…" : "Make a new block"}
+          {act.busy ? "Making it…" : "Make a new connection file"}
         </Button>
       </DialogFoot>
     </Dialog>
@@ -288,7 +288,7 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
   const close = () => (taken || asked ? onClose() : setAsked(true));
   return (
     <Dialog onClose={close} labelledBy={id} width={680} scroll>
-      <DialogHead id={id} title={made.complete ? "Download the block now" : "Download the block now. It isn't complete"} sub="It holds the key. Saros doesn't keep it, so it is never shown again." />
+      <DialogHead id={id} title={made.complete ? "Download the connection file now" : "Download the connection file now. It isn't complete"} sub="Your connection file holds your key and is shown once. Saros keeps no copy." />
       <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 10 }}>
         {!made.complete && (
           <ul aria-label="Not known yet" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
@@ -300,7 +300,7 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
           </ul>
         )}
         <Well>
-          <div tabIndex={0} role="group" aria-label="The block" data-block-once={shown ? "shown" : "hidden"} style={{ maxHeight: 300, overflowY: "auto" }}>
+          <div tabIndex={0} role="group" aria-label="The connection file" data-block-once={shown ? "shown" : "hidden"} style={{ maxHeight: 300, overflowY: "auto" }}>
             <pre style={PRE}>{shown ? made.text : hideKey(made.text, keyNames)}</pre>
           </div>
         </Well>
@@ -323,7 +323,7 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
         <Button h={32} onClick={close}>
           Close
         </Button>
-        <Copy text={made.text} label="The block" variant="secondary" onCopied={() => setTaken(true)} />
+        <Copy text={made.text} label="The connection file" variant="secondary" onCopied={() => setTaken(true)} />
         <Button h={32} variant="primary" onClick={() => (saveBlock(made.text, made.file_name), setTaken(true), toast.show(`Saved ${made.file_name}. It holds the key.`))}>
           Download
         </Button>
