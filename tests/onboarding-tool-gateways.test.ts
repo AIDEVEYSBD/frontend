@@ -117,9 +117,9 @@ describe("the tool gateways screen (W-onboarding-C-01)", () => {
 
   it("the approval line shows the digest, the approver and the time", () => {
     const g = gatewayOf(view({ status: "approved", approval: { by: "Second Admin <second.admin@example.com>", at: "2026-12-10T10:00:00+00:00", digest: D1 } }));
-    expect(approvalLine(g)).toBe(`Approved at digest ${D1} by Second Admin <second.admin@example.com> at 2026-12-10 10:00 UTC`);
+    expect(approvalLine(g)).toBe(`Approved at digest ${D1} by Second Admin <second.admin@example.com> at 10 Dec 2026, 10:00 UTC`);
     const out = html(createElement(GatewayRow, { g, me: ADMIN, barred: "", mayConfigure: true, onApprove: () => {}, onMtls: () => {} }));
-    expect(out).toContain(`Approved at digest ${D1} by Second Admin &lt;second.admin@example.com&gt; at 2026-12-10 10:00 UTC`);
+    expect(out).toContain(`Approved at digest ${D1} by Second Admin &lt;second.admin@example.com&gt; at 10 Dec 2026, 10:00 UTC`);
     expect(approvalLine(gatewayOf(view()))).toMatch(/^Not approved as configured now/);
   });
 

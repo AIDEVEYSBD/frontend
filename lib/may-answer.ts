@@ -36,7 +36,12 @@ export function whyNotApprove(inbox: Pick<Resource<unknown>, "data" | "error">, 
   const list = (inbox.data as { items?: unknown } | null)?.items;
   const item = serviceItems(Array.isArray(list) ? list : []).find((i) => (i.kind === kind || (kind === "workload" && i.kind === "attachment")) && i.id === id);
   if (!item) return "The approvals inbox does not list it as waiting for you.";
-  if (item.nobody_can_answer === true) return `${sentence(item.why_not ?? "")} Nobody can approve it now${item.nobody_why ? `: ${sentence(nobodyReason(item.nobody_why))}` : "."}`.trim();
+  if (item.nobody_can_answer === true) {
+    // The service lists each reason after how many people were asked; this person's own is already said once.
+    const [own, all] = [item.why_not ?? "", nobodyReason(item.nobody_why)];
+    const rest = own && all.endsWith(`: ${own}`) ? all.slice(0, -own.length - 2) : all;
+    return `${sentence(own)} Nobody can approve it now${rest ? `: ${sentence(rest)}` : "."}`.trim();
+  }
   if (item.can_answer !== false) return "";
   return withWho(item.why_not ?? "", "approve");
 }

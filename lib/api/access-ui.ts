@@ -22,6 +22,7 @@
 import type { VersionView } from "@/lib/versions";
 import type { AgentSummary } from "@/lib/api/l2";
 import { ApiError, errorFor, getBlob, getJson, isAbort, sendJson, sendText, type Download } from "./http";
+import { plainPermission } from "./shell";
 import { evidencePackOf, healthOf, type EvidencePack, type EvidenceQuery, type PlatformHealth } from "./assurance";
 
 /* ═══════════════════ doors ═══════════════════ */
@@ -1370,7 +1371,8 @@ export function fieldOf(r: Read<unknown>): string | null {
 export function sentenceOf(r: Read<unknown>): string {
   if (r.state === "ok") return "";
   if (r.state === "unavailable") return unavailableText(r);
-  return str(obj(r.body).error) ?? r.message;
+  const said = str(obj(r.body).error);
+  return said ? plainPermission(said) : r.message;
 }
 
 export interface RowQuery {

@@ -206,7 +206,7 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
-      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} />
+      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
       </F>
@@ -736,7 +736,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   // The daily spending limit: the approver may change one that was filled in by default.
   const daily = i.kind === "workload" || i.kind === "attachment" ? dailyLimitOf(i.detail.daily_limit) : null;
   const [dailyTyped, setDailyTyped] = useState<string | null>(null);
-  const cannotApprove = daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0." :
+  const cannotApprove = daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0, at most 100,000." :
     (i.kind === "attachment" || i.kind === "workload") && !digestOf(i)
       ? "The policy digest was not read; open its page."
       : i.kind === "tool_gateway" && !digestOf(i)

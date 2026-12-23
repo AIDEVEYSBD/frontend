@@ -172,9 +172,9 @@ describe("a rejected row shows its record and offers no Approve or Rescan (W3-on
 
   it("a tool server", () => {
     const [s] = boundRegistryOf({ servers: [serverView({ status: "refused", rejection: REJECTION })], count: 1, two_person: true }).servers;
-    expect(rejectionLine(s.rejection!)).toBe("Rejected by Second Admin <second.admin@example.com> at 2026-12-11 09:30 UTC: not a tool we run");
+    expect(rejectionLine(s.rejection!)).toBe("Rejected by Second Admin <second.admin@example.com> at 11 Dec 2026, 09:30 UTC: not a tool we run");
     const out = html(createElement(ServerRow, { server: s, twoPerson: true, me: ME, onChanged: () => {} }));
-    expect(out).toContain("Rejected by Second Admin &lt;second.admin@example.com&gt; at 2026-12-11 09:30 UTC: not a tool we run");
+    expect(out).toContain("Rejected by Second Admin &lt;second.admin@example.com&gt; at 11 Dec 2026, 09:30 UTC: not a tool we run");
     expect(out).toContain("Remove it and register it again");
     const labels = buttons(out).map((b) => b.text);
     expect(labels).toContain("Delete");
@@ -189,7 +189,7 @@ describe("a rejected row shows its record and offers no Approve or Rescan (W3-on
     expect(peers[0].rejection?.reason).toBe("not a tool we run");
     const out = html(createElement(PeerRow, { peer: peers[0], twoPerson: true, me: ME, onChanged: () => {} }));
     expect(out).toContain(">Rejected<");
-    expect(out).toContain("Rejected by Second Admin &lt;second.admin@example.com&gt; at 2026-12-11 09:30 UTC: not a tool we run");
+    expect(out).toContain("Rejected by Second Admin &lt;second.admin@example.com&gt; at 11 Dec 2026, 09:30 UTC: not a tool we run");
     const labels = buttons(out).map((b) => b.text);
     expect(labels).toContain("Delete");
     expect(labels.filter((l) => /^(Approve|Rescan|Reject)/.test(l))).toEqual([]);

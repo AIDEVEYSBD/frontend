@@ -115,7 +115,7 @@ export function AppDrawer({ app, apps, appsRead, without, closing, onClose, onCh
               {(app.retiredAt || !!app.waiting) && (
                 <span style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                   {app.retiredAt && <Chip>retired</Chip>}
-                  {!!app.waiting && <Chip tone="warn">{app.waiting === 1 ? "1 change waits for a second admin" : `${app.waiting} changes wait for a second admin`}</Chip>}
+                  {!!app.waiting && <Chip tone="warn">{app.waiting === 1 ? "1 change waits for approval" : `${app.waiting} changes wait for approval`}</Chip>}
                 </span>
               )}
             </div>

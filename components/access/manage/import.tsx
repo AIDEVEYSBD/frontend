@@ -51,7 +51,7 @@ export function ImportWorkbook({ onClose, onDone }: { onClose: () => void; onDon
     );
   const ready = seen !== null && !seen.problems.length;
   return (
-    <TaskDialog title="Import from Excel" sub="Nothing changes until a second admin approves it." go={seen ? "Send for approval" : undefined} off={!ready} busy={busy} problems={problems} onGo={() => file && void run(false, file)} onClose={onClose} width={680}>
+    <TaskDialog title="Import from Excel" sub="Nothing changes until it is approved." go={seen ? "Send for approval" : undefined} off={!ready} busy={busy} problems={problems} onGo={() => file && void run(false, file)} onClose={onClose} width={680}>
       <Labelled label="Workbook">
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
           <input ref={input} type="file" accept=".xlsx" aria-label="Access workbook" style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} tabIndex={-1}

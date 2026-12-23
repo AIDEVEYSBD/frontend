@@ -36,8 +36,11 @@ function limitWords(key: string, v: number): string {
   return key.endsWith("_usd") ? `${amount} a ${per[2]}` : `${amount} ${spaced(per[1])} a ${per[2]}`;
 }
 
-/** An agent's or application's stored policy: which models, which limits, what screening only marks. Nothing the policy does not say is made up. */
-export function ruleLines(kind: string, raw: unknown, known: ScreeningControls | null = null): Line[] {
+/**
+ * An agent's or application's stored policy: which models, which limits, what screening only marks. Nothing the policy does not say is made
+ * up. `spendBelow`: the spending limit is shown on its own beneath these (daily-limit.tsx), so it is not said here too.
+ */
+export function ruleLines(kind: string, raw: unknown, known: ScreeningControls | null = null, spendBelow = false): Line[] {
   const p = obj(raw);
   if (!Object.keys(p).length) return [];
   const out: Line[] = [];
@@ -56,17 +59,19 @@ export function ruleLines(kind: string, raw: unknown, known: ScreeningControls |
     const b = obj(p.budget);
     const spend = num(b.amount_usd);
     const rate = num(p.rate_per_minute);
-    out.push({ k: "Limits", lines: [spend === null ? "No spending limit" : `${money(spend)} a ${str(b.period) || "period"}`, ...(rate === null ? [] : [`${n(rate)} calls a minute`])] });
+    const l = [...(spendBelow ? [] : [spend === null ? "No spending limit" : `${money(spend)} a ${str(b.period) || "period"}`]), ...(rate === null ? [] : [`${n(rate)} calls a minute`])];
+    if (l.length) out.push({ k: "Limits", lines: l });
   } else {
-    const l = Object.entries(obj(p.limits)).flatMap(([k, v]) => (num(v) === null ? [] : [limitWords(k, v as number)]));
-    if (num(obj(p.limits).cost_per_day_usd) === null) l.push("No daily spending limit");
-    out.push({ k: "Limits", lines: l });
+    const l = Object.entries(obj(p.limits)).flatMap(([k, v]) => (num(v) === null || (spendBelow && k === "cost_per_day_usd") ? [] : [limitWords(k, v as number)]));
+    if (!spendBelow && num(obj(p.limits).cost_per_day_usd) === null) l.push("No daily spending limit");
+    if (l.length) out.push({ k: "Limits", lines: l });
   }
   if (str(p.data_class)) out.push({ k: "Data allowed", lines: [`Up to ${spaced(str(p.data_class))}`] });
   if (kind !== "application") {
     const flags = effectiveFlags(screeningOf(p.screening), p.injection === "flag" ? "flag" : "block");
     const names = [...new Set(flags.map((f) => detectorsOf(known?.controls ?? []).find((d) => d.places.some((x) => x.control === f))?.label ?? f))];
-    out.push({ k: "Screening", lines: names.length ? ["Every check is on. These are recorded and let through:", ...names] : ["Every check is on, as standard"] });
+    // Which checks may stop a call matters only under Enforce: Monitor and alert lets every one through.
+    out.push({ k: "If you choose Enforce", lines: names.length ? ["Every check can stop a call, except these, which only record:", ...names] : ["Every check can stop a call"] });
   }
   return out;
 }
@@ -167,7 +172,7 @@ function Lines({ lines }: { lines: Line[] }) {
 }
 
 /** The rules an approval of an agent or application would put in force. */
-export function RuleFacts({ kind, policy }: { kind: string; policy: unknown }) {
+export function RuleFacts({ kind, policy, spendBelow = false }: { kind: string; policy: unknown; spendBelow?: boolean }) {
   const [known, setKnown] = useState<ScreeningControls | null>(null);
   useEffect(() => {
     let live = true;
@@ -177,7 +182,7 @@ export function RuleFacts({ kind, policy }: { kind: string; policy: unknown }) {
       live = false;
     };
   }, []);
-  return <Lines lines={ruleLines(kind, policy, known)} />;
+  return <Lines lines={ruleLines(kind, policy, known, spendBelow)} />;
 }
 
 /** A held access change in words, the raw request behind Details. `raw` is already without any secret. */

@@ -90,7 +90,7 @@ function Held({ a }: { a: HeldAccess }) {
       <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", fontSize: 13 }}>
         <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{a.role}</span>
         {a.everywhere ? <Chip dot={{ tone: "accent" }}>everywhere</Chip> : <span style={{ ...HINT, overflowWrap: "anywhere" }}>at {a.where}</span>}
-        {a.waiting && <Chip tone="warn">waits for a second admin</Chip>}
+        {a.waiting && <Chip tone="warn">waits for approval</Chip>}
       </span>
       <span style={{ ...HINT, display: "block", overflowWrap: "anywhere" }}>
         {a.until ? `Until ${day(a.until)}` : "No end date"}
