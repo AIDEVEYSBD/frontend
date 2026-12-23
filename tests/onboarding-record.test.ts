@@ -80,7 +80,8 @@ describe("rotating a key (W-onboarding-31)", () => {
     expect(calls).toEqual([{ method: "POST", path: "/api/workloads/register/sast/keys/rotate", body: { overlap_hours: 24 } }]);
     expect(r).toEqual({ key: "afatt_NEWKEYsecret", prefix: "afatt_NEWK", overlapUntil: "2026-12-11T10:00:00Z" });
     const shown = renderToStaticMarkup(createElement(RotateBody, { made: r, hours: "24", onHours: () => {}, bad: "", error: "", busy: false, mayRotate: true, onRotate: () => {} }));
-    expect(shown).toContain("afatt_NEWKEYsecret");
+    expect(shown).not.toContain("afatt_NEWKEYsecret");
+    expect(shown).toContain("Show the new key");
     expect(shown).toContain("Shown once");
     expect(shown).toContain("The keys it replaces work until 2026-12-11 10:00 UTC.");
   });

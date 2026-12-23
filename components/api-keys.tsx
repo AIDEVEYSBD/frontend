@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "./kit/HiddenSecret";
 import { BindDialog } from "./access/bind-and-tag";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag, TableScroll } from "./ui";
@@ -187,7 +188,7 @@ export function ApiKeys() {
       </span>
       <span className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 grow rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-[12px] break-all text-fg" data-minted-key>
-          {minted.key}
+          <HiddenSecret value={minted.key} label="the key" />
         </span>
         <Button
           size="sm"
@@ -305,8 +306,8 @@ export function ApiKeys() {
         </Button>
       </div>
 
-      {/* ── shown once: also above the list, so closing the dialog cannot lose it ── */}
-      {minted && shownOnce}
+      {/* ── shown in one place: in the dialog, and above the list only once the dialog is closed, so closing cannot lose it ── */}
+      {minted && !(minting && justMinted) && shownOnce}
 
       {minting && (
         <DrillModal title={justMinted && minted ? `${minted.name} is ready` : "New key"} size="lg" onClose={() => !busy && setMinting(false)}>
