@@ -207,7 +207,7 @@ function Missing({ page, onChanged }: { page: ConnectPage; onChanged: () => void
                 key={i.id}
                 first={n === 0}
                 title={i.what}
-                chip={<OwedChip state={i.state} />}
+                chip={<OwedChip state={i.state} word={i.id === "key" && i.state === "not known" && page.standing.key_unused ? "not used yet" : undefined} />}
                 right={
                   i.id === "team" && i.state !== "done" ? (
                     // The place to add people, here: a link would lead back to this same page.
@@ -310,7 +310,7 @@ function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onW
         if (!of.length) return null;
         return (
           <Group key={g} title={title}>
-            <KeyValue layout={narrow ? "across" : "rows"} style={narrow ? { flexDirection: "column", gap: 14 } : { gridTemplateColumns: "170px minmax(0, 1fr)", gap: "14px 16px" }} items={of.map((v) => ({ label: v.label, value: <Value v={v} /> }))} />
+            <KeyValue layout={narrow ? "across" : "rows"} style={narrow ? { flexDirection: "column", gap: 14 } : { gridTemplateColumns: "170px minmax(0, 1fr)", gap: "14px 16px" }} items={of.map((v) => ({ label: v.label, value: <Value v={v} names={v.key === "model" ? page.models.allowed.map((m) => m.id) : []} /> }))} />
           </Group>
         );
       })}
@@ -350,11 +350,14 @@ function OwnSide({ page }: { page: ConnectPage }) {
   );
 }
 
-function Value({ v }: { v: ConnectValue }) {
+/** `names`: with nothing set, what the app may name in its place; nothing is wrong then. */
+function Value({ v, names }: { v: ConnectValue; names: string[] }) {
   return (
     <span data-value={v.key} style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, textAlign: "left" }}>
       <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
-        {v.value ? <Code>{v.value}</Code> : <span style={{ fontSize: 12.5, color: "var(--ar-err)" }}>{v.unset}</span>}
+        {v.value ? <Code>{v.value}</Code> : <span style={{ fontSize: 12.5, color: names.length ? "var(--ar-text2)" : "var(--ar-err)", minWidth: 0 }}>
+            {v.unset} {names.length > 0 && <Code>{`${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`}</Code>}
+          </span>}
         {v.value && <Copy text={v.value} label={v.label} />}
       </span>
       <span style={HINT}>
