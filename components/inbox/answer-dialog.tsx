@@ -12,7 +12,7 @@ import { emptyForm, validateForm, validateVerdicts, type FormState } from "@/lib
 import { DailyLimitField } from "./daily-limit";
 import { dailyLimitOf, dailyLimitProblem, dailyLimitSent } from "@/lib/daily-limit";
 import { DecideDialog, measureLabel, usedLine } from "../budget-holds-parts";
-import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
+import { answerBatch, answerItem, changeLine, isWorkload, onlyRefusable, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
 import { useResource } from "../shell/resource";
 import type { BudgetHold, BudgetHoldDecision } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
@@ -58,10 +58,10 @@ export function Eligibility({ item: i }: { item: InboxItem }) {
         {answersAsOverride(i) && <Tag tone="warn">Your answer is recorded as a platform-admin override</Tag>}
       </span>
     );
-  if (a.tone === "err")
+  if (a.tone === "err" || i.only_refuse)
     return (
       <span className="flex flex-col gap-0.5">
-        <span className="text-[11.5px] leading-[1.45] font-medium text-err" title={nobodyReason(i.nobody_why) || undefined}>
+        <span className={`text-[11.5px] leading-[1.45] font-medium ${a.tone === "err" ? "text-err" : "text-warn"}`} title={nobodyReason(i.nobody_why) || undefined}>
           {a.head}
         </span>
         {a.own && (
@@ -81,7 +81,7 @@ export function Eligibility({ item: i }: { item: InboxItem }) {
 /** Why nobody can answer, in every dialog (the row says just that nobody can). */
 export function NobodyWhy({ item: i }: { item: InboxItem }) {
   const why = nobodyReason(i.nobody_why);
-  if (i.nobody_can_answer !== true || !why) return null;
+  if (i.nobody_can_answer !== true || i.only_refuse || !why) return null;
   return (
     <Fact k="Why nobody can">
       <span className="line-clamp-3" title={why}>
@@ -754,7 +754,9 @@ export function SimulationPart({ item: i, disabled, initial = null }: { item: In
 const takesChanges = (i: InboxItem): boolean => i.decisions.includes("request_changes");
 
 /** One governance item: what it is, whether you may answer, and the answers the service lists for it. */
-export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: DialogProps) {
+export function GovernanceDialog({ item, onClose, onAnswered, onReload }: DialogProps) {
+  // An access change that no longer fits, found when Approve was pressed: the dialog stays, with Refuse as the one answer left.
+  const [i, setItem] = useState(item);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [outcome, setOutcome] = useState<{ o: Outcome; done: string } | null>(null);
@@ -770,7 +772,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const mayRefuse = !blocked || i.can_refuse === true;
   const finished = settled(outcome?.o);
   const typed = approveNote || (rejects && (keepsNote(i, "reject") || reason !== "none")) || asking;
-  const label = asking ? "What should change" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
+  const label = asking ? "What should change" : i.only_refuse ? "Reason, sent with a refusal" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
   // A pinned tool list is approved with each tool's risk set, as on its own page; without the list nothing is offered.
   const tools = pinnedToolsOf(i);
   const pinnedServer = i.kind === "tool_server" && !credentialsWaiting(i);
@@ -800,7 +802,11 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
     const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}), ...dailyLimitSent(daily, dailyTyped) };
     const o = await answerItem(i, decision, extras);
     setBusy("");
-    record(o, doneLine(i, decision, o));
+    const left = decision === "approve" ? onlyRefusable(i, o) : null;
+    if (left) {
+      setItem(left);
+      onReload();
+    } else record(o, doneLine(i, decision, o));
   };
   const ask = async () => {
     setBusy("changes");
@@ -831,7 +837,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
             )}
             {!asking && cannotApprove && <span className="text-[11px] text-warn">{cannotApprove}</span>}
             {!asking && !cannotApprove && !blocked && modeOff && <span className="text-[12px] text-dim">{modeOff}</span>}
-            {!asking && i.decisions.includes("approve") && (
+            {!asking && !i.only_refuse && i.decisions.includes("approve") && (
               <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || Boolean(busy) || Boolean(cannotApprove) || Boolean(modeOff)} title={modeOff || undefined} loading={busy === "approve"} onClick={() => go("approve")}>
                 {unset ? `Approve, ${unset} left destructive` : "Approve"}
               </Button>
@@ -941,6 +947,10 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
   );
 }
 
+/** The items an answer to several could not reach (503, try again): the ones to press the same button for once more. */
+export const tryAgain = (rows: BatchRow[] | null): InboxItem[] =>
+  (rows ?? []).filter((r) => !r.outcome.ok && r.outcome.status === 503).map((r) => r.item);
+
 /**
  * Several items answered with one yes or no, one call per kind; each row then shows its own outcome. `sample`: the items
  * picked at random to be read before a shared yes (`itemKey`s); `seen`: the items opened so far; `onRead` opens one.
@@ -950,6 +960,7 @@ export function BatchDialog({ items, sample = [], seen = new Set(), onRead, onCl
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [rows, setRows] = useState<BatchRow[] | null>(null);
+  const [did, setDid] = useState<"approve" | "reject">("approve");
   const rejectable = batchRejectable(items);
   const reasonNeeded = items.some((i) => refusalReason(i.kind) === "required");
   // An approval keeps the note only where the item's `keeps_note` lists approve; a refusal keeps it on every kind that can be refused.
@@ -967,11 +978,15 @@ export function BatchDialog({ items, sample = [], seen = new Set(), onRead, onCl
         : `Note, kept for ${keepers} of ${items.length}`;
   const go = async (decision: "approve" | "reject") => {
     setBusy(decision);
-    const r = await answerBatch(items, decision, note.trim());
+    setDid(decision);
+    // Pressed again: only what the service was too busy for the first time; the rest keeps its answer.
+    const now = await answerBatch(rows ? again : items, decision, note.trim());
+    const r = rows ? rows.map((x) => now.find((n) => n.item === x.item) ?? x) : now;
     setBusy(null);
     setRows(r);
-    if (r.some((x) => x.outcome.ok)) onAnswered();
+    if (now.some((x) => x.outcome.ok)) onAnswered();
   };
+  const again = tryAgain(rows);
   const answered = rows?.filter((r) => r.outcome.ok).length ?? 0;
   return (
     <DrillModal
@@ -981,7 +996,11 @@ export function BatchDialog({ items, sample = [], seen = new Set(), onRead, onCl
       count={items.length}
       onClose={onClose}
       foot={
-        !rows && (
+        rows ? again.length > 0 && (
+          <Button size="sm" variant="solid" tone={did === "approve" ? "ok" : "err"} disabled={Boolean(busy)} loading={Boolean(busy)} onClick={() => go(did)}>
+            {did === "approve" ? "Approve" : "Refuse"} {again.length}
+          </Button>
+        ) : (
           <>
             {rejectable && (
               <Button size="sm" variant="solid" tone="err" disabled={(reasonNeeded && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
@@ -1138,6 +1157,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
   const hoursOk = Number.isInteger(forHours) && forHours >= 1 && forHours <= 720;
   const stops = i.decisions.includes("stop");
   const waits = raiseWaiting(i) !== null;
+  const noted = note.trim() !== ""; // the service records a note with each of the three, and refuses an answer without one
   const go = async (decision: "raise" | "keep" | "stop") => {
     setBusy(decision);
     const o = await answerItem(i, decision, decision === "raise" ? { raise_to: raiseTo, for_hours: forHours, note: note.trim() } : { note: note.trim() });
@@ -1157,14 +1177,14 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
         !done && (
           <>
             {stops && (
-              <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "stop"} onClick={() => go("stop")}>
+              <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked || !noted || Boolean(busy)} loading={busy === "stop"} onClick={() => go("stop")}>
                 Stop the run
               </Button>
             )}
-            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
+            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || !noted || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
               Keep the limit
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || waits || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || waits || !noted || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
               Raise
             </Button>
           </>
@@ -1191,7 +1211,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
                 <Input value={hours} onChange={setHours} disabled={Boolean(busy) || blocked} autoComplete="off" />
               </Field>
             </div>}
-            <Field label="Note">
+            <Field label="Note" hint="Required. Kept with your answer.">
               <Textarea value={note} onChange={setNote} rows={2} placeholder="Why" disabled={Boolean(busy) || blocked} />
             </Field>
           </>

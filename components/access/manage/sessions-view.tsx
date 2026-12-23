@@ -14,10 +14,8 @@ import { useDoor } from "../../pending";
 import { useSession } from "@/lib/use-session";
 import { ask, refusalField, type Session, type SessionKind, type SessionList, type SessionsEnded } from "@/lib/api/pending";
 import { readApps, readSessionLimits, readSessionsEnding, sentenceOf, setSessionLimits, type App, type Limit, type SessionLimits } from "@/lib/api/access-ui";
-import { SAROS_APP, appName, sentLine } from "../people-logic";
+import { SAROS_APP, appName, saidApprovers, sentLine } from "../people-logic";
 import { useRead } from "../parts";
-import { useTwoPeople } from "@/lib/use-two-people";
-import { useApprovers } from "../use-approvers";
 import { attachedKey, clientWord, applicationKey, consequence, endWords, isEndable, isLive, kindWord } from "../../sessions-parts";
 import { BODY, CUT, Choose, DangerDialog, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Text, Ticket } from "./parts";
 
@@ -115,9 +113,6 @@ function LimitsSection({ onChanged }: { onChanged: (text: string) => void }) {
 }
 
 function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s: SessionLimits; apps: App[] | null; onClose: () => void; onDone: (text: string) => void }) {
-  // Longer times: only a platform admin approves them while making one takes two admins, any admin who may approve otherwise (as the service rules it).
-  const takes = useTwoPeople("platform_admin") === false ? "any" : "platform_admin";
-  const approvers = useApprovers(null, takes);
   const [app, setApp] = useState(edit?.app ?? "");
   const own = edit ? edit.app !== null : true;
   const start = edit?.now ?? s.overall;
@@ -138,7 +133,7 @@ function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s
     const r = await setSessionLimits(body, ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblems([sentenceOf(r)]);
-    onDone("waiting" in r.data ? `${did} sent. ${sentLine(true, approvers, takes)}` : `${did} saved.`);
+    onDone("waiting" in r.data ? `${did} sent. ${sentLine(true, saidApprovers(r.data), "any")}` : `${did} saved.`);
   };
   const go = () => {
     const p = own && !app ? ["Choose the app."] : bad;

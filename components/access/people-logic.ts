@@ -274,8 +274,19 @@ export function sentLine(pending: boolean, who: Approvers, takes: "platform_admi
   return `Waiting for ${other}: ${who.join(", ")}. Nothing changes until one of them approves.`;
 }
 
-/** What an access change says once it is made: saved, or waiting and for whom. `did` ends in "sent.". */
-export const outcomeLine = (did: string, waits: boolean, who: Approvers): string => (waits ? `${did} ${sentLine(true, who)}` : did.replace(/\bsent\.$/, "saved."));
+/** Whether what a change said is that it still waits (`sentLine`), so a page keeps it in view instead of showing it once. */
+export const stillWaits = (text: string): boolean => /\bWaiting for (another|approval)\b/.test(text);
+
+/** Who may approve the change just sent, as the service's own answer lists them (`approvers: {you, names}`). Null when it did not say. */
+export function saidApprovers(body: unknown): Approvers {
+  const said = (body as { approvers?: { you?: unknown; names?: unknown } } | null)?.approvers;
+  if (!said || typeof said !== "object") return null;
+  if (said.you === true) return "self";
+  return Array.isArray(said.names) ? said.names.filter((n): n is string => typeof n === "string") : null;
+}
+
+/** What an access change says once it is made: saved, or waiting and for whom, as the service answered it. `did` ends in "sent.". */
+export const outcomeLine = (did: string, waits: boolean, body: unknown): string => (waits ? `${did} ${sentLine(true, saidApprovers(body), "any")}` : did.replace(/\bsent\.$/, "saved."));
 
 /** Said on the last step of giving access, from what the service answered about it. */
 export function giveLine(effect: { atOnce?: boolean; onlyAdmin?: boolean } | null, who: Approvers): string {

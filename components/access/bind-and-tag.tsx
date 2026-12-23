@@ -13,8 +13,7 @@ import { REGISTER_PATH, registerOf } from "@/lib/api/onboarding";
 import { useSession } from "@/lib/use-session";
 import { appName } from "./people-logic";
 import { scopeOptions, useScopes } from "./who-picker";
-import { useApprovers } from "./use-approvers";
-import { outcomeLine, sentLine } from "./people-logic";
+import { outcomeLine, saidApprovers, sentLine } from "./people-logic";
 
 /**
  * Two access chores the old Apps and Scopes pages held, on the pages they now belong to:
@@ -74,7 +73,6 @@ export function BindDialog({ app: fixedApp, keyRef, keyName, onClose, onDone }: 
   const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const approvers = useApprovers();
   useEffect(() => {
     if (fixedApp) return;
     let live = true;
@@ -90,7 +88,7 @@ export function BindDialog({ app: fixedApp, keyRef, keyName, onClose, onDone }: 
     const r = await bindClient(appName_, { kind: kind === "service" ? "service" : "api_key", ref }, ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblem(sentenceOf(r));
-    onDone(`${keyName ?? keys.options?.find((o) => o.key === who)?.title ?? "The key"} may ask about ${fixedApp ? appName(fixedApp.name, [fixedApp]) : appName(appName_, apps)}${waitsOf(r.data) ? ` once approved. ${sentLine(true, approvers)}` : "."}`);
+    onDone(`${keyName ?? keys.options?.find((o) => o.key === who)?.title ?? "The key"} may ask about ${fixedApp ? appName(fixedApp.name, [fixedApp]) : appName(appName_, apps)}${waitsOf(r.data) ? ` once approved. ${sentLine(true, saidApprovers(r.data), "any")}` : "."}`);
   };
   return (
     <DrillModal
@@ -233,7 +231,6 @@ export function TagDialog({ kind: fixedKind, id: fixedId, name, onClose, onDone 
   const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const approvers = useApprovers();
   useEffect(() => {
     if (!id) return;
     let live = true;
@@ -248,7 +245,7 @@ export function TagDialog({ kind: fixedKind, id: fixedId, name, onClose, onDone 
     const r = await setResourceScopes(kind, id, chosen ?? [], ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblem(sentenceOf(r));
-    onDone(outcomeLine(`New scopes for ${name ?? records.options?.find((o) => o.key === id)?.title ?? id} sent.`, waitsOf(r.data), approvers));
+    onDone(outcomeLine(`New scopes for ${name ?? records.options?.find((o) => o.key === id)?.title ?? id} sent.`, waitsOf(r.data), r.data));
   };
   return (
     <DrillModal

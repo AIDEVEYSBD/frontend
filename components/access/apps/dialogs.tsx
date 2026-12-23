@@ -7,7 +7,6 @@ import { RadioCard } from "../../kit/formParts";
 import { Callout } from "../../kit/primitives";
 import { BODY, Choose, DangerDialog, EffectBlock, Labelled, TaskDialog, Text, Ticket, mayGo, useEffectOf } from "../manage/parts";
 import { outcomeLine } from "../people-logic";
-import { useApprovers } from "../use-approvers";
 import { APP_NAME_RULE, codeName, sameNamed } from "./logic";
 
 /** The dialogs that change an app. Each says whether its change is made or waits. */
@@ -25,13 +24,12 @@ export const nameRetired = (r: Read<unknown> | null): string | null => {
 export function useSend(onDone: (text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  const approvers = useApprovers();
   const send = async (what: string, go: () => Promise<Read<unknown>>, refused?: (r: Read<unknown>) => boolean) => {
     setBusy(true);
     setProblems([]);
     try {
       const r = await go();
-      if (r.state === "ok") onDone(outcomeLine(what, waitsOf(r.data), approvers));
+      if (r.state === "ok") onDone(outcomeLine(what, waitsOf(r.data), r.data));
       else if (!refused?.(r)) setProblems([sentenceOf(r)]);
     } catch (e) {
       setProblems([(e as Error)?.message || "The change could not be sent. Try again."]);

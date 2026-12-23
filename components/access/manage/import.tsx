@@ -6,7 +6,6 @@ import { KeyValue } from "../../kit/meta";
 import { sendWorkbook, sentenceOf, workbookOf, type WorkbookResult } from "@/lib/api/access-ui";
 import { downloadTemplate } from "../editor/dialogs";
 import { outcomeLine } from "../people-logic";
-import { useApprovers } from "../use-approvers";
 import { BODY, EffectBlock, HINT, Labelled, Problems, TaskDialog, Ticket } from "./parts";
 
 /**
@@ -18,7 +17,6 @@ const COLUMNS = [["made", "New"], ["moved", "Moved"], ["retired", "Retired"], ["
 const T = "minmax(0,1.4fr) repeat(5, minmax(0,.8fr))";
 
 export function ImportWorkbook({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
-  const approvers = useApprovers();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [ticket, setTicket] = useState("");
@@ -26,7 +24,7 @@ export function ImportWorkbook({ onClose, onDone }: { onClose: () => void; onDon
   const [problems, setProblems] = useState<string[]>([]);
   const [seen, setSeen] = useState<WorkbookResult | null>(null);
   const [sent, setSent] = useState<WorkbookResult | null>(null);
-  const saidOf = (r: WorkbookResult) => outcomeLine("The workbook was sent.", r.pending !== null, approvers);
+  const saidOf = (r: WorkbookResult) => outcomeLine("The workbook was sent.", r.pending !== null, r);
   const run = async (dryRun: boolean, chosen: File) => {
     setBusy(true);
     setProblems([]);

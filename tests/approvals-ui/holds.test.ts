@@ -37,7 +37,7 @@ describe("a workload budget hold", () => {
   it("whose decisions include stop shows Stop the run, solid red, and sends decision stop", async () => {
     const item = served("workload_budget_hold", "ar-h1", { decisions: ["raise", "keep", "stop"], detail: HOLD });
     const m = html(createElement(WorkloadHoldDialog, { item, ...noop }));
-    expect(button(m, "Stop the run")?.disabled).toBe(false);
+    expect(button(m, "Stop the run")?.disabled).toBe(true); // until a note is typed: the service refuses an answer without one
     expect(m).toMatch(/class="[^"]*bg-err[^"]*"[^>]*>Stop the run|Stop the run/);
     const stop = /<button[^>]*class="([^"]*)"[^>]*>Stop the run<\/button>/.exec(m);
     expect(stop?.[1]).toMatch(/err/);
@@ -46,8 +46,8 @@ describe("a workload budget hold", () => {
       sent.push([url, JSON.parse(String(init?.body))]);
       return new Response(JSON.stringify({ result: {} }), { status: 200, headers: { "content-type": "application/json" } });
     });
-    await answerItem(item, "stop", { note: "" });
-    expect(sent).toEqual([["/api/inbox/workload_budget_hold/ar-h1/answer", { decision: "stop", note: "" }]]);
+    await answerItem(item, "stop", { note: "over" });
+    expect(sent).toEqual([["/api/inbox/workload_budget_hold/ar-h1/answer", { decision: "stop", note: "over" }]]);
   });
 
   it("without stop among its decisions offers only raise and keep", () => {

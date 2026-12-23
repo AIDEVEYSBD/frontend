@@ -6,7 +6,7 @@
  * function it is handed.
  */
 import type { BundleRead, BundleStep } from "../onboarding/logic";
-import { isOverdue, type InboxItem } from "./model";
+import { isOverdue, viewOf, type InboxItem } from "./model";
 
 export interface Group {
   key: string;
@@ -65,7 +65,7 @@ export function groupItems(items: readonly InboxItem[]): Group[] {
  */
 export function groupsFor(items: readonly InboxItem[], view: "mine" | "others", keep: (i: InboxItem) => boolean): Group[] {
   return groupItems(items).filter((g) => {
-    const mine = g.items.some((i) => i.can_answer !== false);
+    const mine = g.items.some((i) => viewOf(i) === "mine");
     return (view === "mine" ? mine : !mine) && g.items.some(keep);
   });
 }

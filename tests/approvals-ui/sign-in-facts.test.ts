@@ -4,6 +4,9 @@ import { createElement } from "react";
 vi.mock("@/components/drill", () => import("./support"));
 
 import { GovernanceDialog, HoldDialog, WorkloadHoldDialog } from "@/components/inbox/answer-dialog";
+import { counts, viewOf } from "@/components/inbox/model";
+import { groupsFor } from "@/components/inbox/groups";
+import { answerItem, onlyRefusable } from "@/lib/api/approvals-ui";
 import { button, html, noop, served, textOf } from "./support";
 
 /* An approval names each app whose sign-in it changes, old and new; a reached limit says when a raise of it already waits. */
@@ -33,22 +36,50 @@ describe("the sign-ins an access change changes", () => {
     });
   it("what cannot be shown cannot be approved, says why, and can be refused", () => {
     const why = "This request doesn't show whose sign-in it changes, so it can't be approved. Refuse it, and have it sent again.";
-    const m = dialog(held({ call: "workbook", args: [{ changes: [{ op: "oidc" }] }] }, { can_answer: false, can_refuse: true, why_not: why }));
-    expect(button(m, "Approve")?.disabled).toBe(true);
+    const m = dialog(held({ call: "workbook", args: [{ changes: [{ op: "oidc" }] }] }, { can_answer: false, can_refuse: true, only_refuse: true, why_not: why, nobody_can_answer: true, nobody_why: "each is barred" }));
+    expect(button(m, "Approve")).toBeUndefined();
     expect(button(m, "Refuse")?.disabled).toBe(false);
-    expect(textOf(m)).toContain(why);
+    expect(textOf(m)).toContain(`This can only be refused ${why}`);
+    expect(textOf(m)).toContain("Reason, sent with a refusal");
+    expect(textOf(m)).not.toMatch(/nobody can/i);
+  });
+  it("one that can only be refused waits for whoever can refuse it, and for others it waits on others", () => {
+    const yours = held({ call: "workbook" }, { can_answer: false, can_refuse: true, only_refuse: true });
+    const own = held({ call: "workbook" }, { can_answer: false, can_refuse: true }); // one's own request: another admin still answers it
+    expect([viewOf(yours), viewOf(own)]).toEqual(["mine", "others"]);
+    expect(counts([yours, own], 0)).toMatchObject({ mine: 1, others: 1 });
+    expect(groupsFor([yours], "mine", () => true)).toHaveLength(1);
+    expect(groupsFor([yours], "others", () => true)).toHaveLength(0);
+  });
+  it("a workbook found out of date when Approve is pressed leaves only Refuse; a busy service or another 409 does not", async () => {
+    const why = "this workbook no longer applies cleanly (Apps line 5: there is no app 'desk'), so nothing is imported. Refuse this request and import the workbook again";
+    const item = held({ call: "workbook" }, { can_answer: true });
+    const said = async (status: number, body: unknown) => {
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+      const o = await answerItem(item, "approve", { note: "" });
+      vi.unstubAllGlobals();
+      return onlyRefusable(item, o);
+    };
+    expect(await said(503, { error: "busy; try again in 5 s", code: "service_busy" })).toBeNull();
+    expect(await said(409, { error: "answered already", code: "not_waiting" })).toBeNull();
+    const left = await said(409, { error: why, code: "import_stale" });
+    const m = dialog(left!);
+    expect(button(m, "Approve")).toBeUndefined();
+    expect(button(m, "Refuse")?.disabled).toBe(false);
+    expect(textOf(m)).toContain("This can only be refused This workbook no longer applies cleanly");
   });
 });
 
 describe("a raise that already waits", () => {
   const raise_waits = { change: "pc_1", asked_by: "ann@example.test", title: "desk: raise the daily spending limit from $2 to $5 for 30 days" };
-  it("a workload's limit: says who asked for what, Raise is off, Keep and Stop stay on", () => {
+  it("a workload's limit: says who asked for what, Raise is off, Keep and Stop wait only for a note", () => {
     const item = (w: unknown) => served("workload_budget_hold", "ar-h1", { decisions: ["raise", "keep", "stop"], detail: { hold: { limit: 2, used: 2 }, raise_waits: w } });
     const m = html(createElement(WorkloadHoldDialog, { item: item(raise_waits), ...noop }));
     expect(textOf(m)).toContain("A raise already waits in Approvals, asked by ann@example.test");
     expect(textOf(m)).toContain(raise_waits.title);
     expect(textOf(m)).not.toContain("Raise the limit to");
-    expect([button(m, "Raise")?.disabled, button(m, "Keep the limit")?.disabled, button(m, "Stop the run")?.disabled]).toEqual([true, false, false]);
+    expect([button(m, "Raise")?.disabled, button(m, "Keep the limit")?.disabled, button(m, "Stop the run")?.disabled]).toEqual([true, true, true]);
+    expect(textOf(m)).toContain("Required. Kept with your answer.");
     expect(textOf(html(createElement(WorkloadHoldDialog, { item: item(null), ...noop })))).not.toContain("already waits");
   });
   it("a run's limit: Continue is off while one waits, Stop stays on", () => {

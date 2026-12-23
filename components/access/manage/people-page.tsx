@@ -17,7 +17,7 @@ import { addPeople, readApps, readGrants, readMachines, readPendingReviews, read
 import { readUsers as readSignIns } from "@/lib/api/l2";
 import { sentenceOf } from "@/lib/api/access-ui";
 import { day } from "../logic";
-import { ROW_FILTERS, TO_CHECK_LINE, accessText, appliesTo, filterRows, teamsOf, turnedAwayAt, type AccessRow, type RowFilter, type SignedIn } from "../people-logic";
+import { ROW_FILTERS, TO_CHECK_LINE, accessText, appliesTo, filterRows, stillWaits, teamsOf, turnedAwayAt, type AccessRow, type RowFilter, type SignedIn } from "../people-logic";
 import { RoleSourceBlock } from "../role-source-parts";
 import { seedSource } from "../role-source";
 import { EverywhereDialog } from "./everywhere";
@@ -94,7 +94,7 @@ function Body() {
   const [note, setNote] = useState("");
   // A change that waits for approval stays on the page until dismissed (it says who can approve); one that is done is a toast.
   const changed = (text: string) => {
-    if (/Waiting for (a second admin|approval)/.test(text)) setNote(text);
+    if (stillWaits(text)) setNote(text);
     else toast.show(text);
     reload();
   };

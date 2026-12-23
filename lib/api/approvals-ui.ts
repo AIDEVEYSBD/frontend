@@ -210,7 +210,13 @@ export async function readGateReadings(): Promise<Record<string, GateReading>> {
  * What an answer came back with: done, or refused with the service's own sentence and status. `conflict` is a 409:
  * the item moved on (answered, withdrawn, changed) since it was read, so the dialog offers Reload instead of the answer.
  */
-export type Outcome = { ok: true; body: unknown } | { ok: false; status: number; message: string; notServed: boolean; conflict: boolean };
+export type Outcome = { ok: true; body: unknown } | { ok: false; status: number; message: string; notServed: boolean; conflict: boolean; code?: string };
+
+/** The item with the service's answer that its approval no longer fits what Saros holds: refusing it is all that is left. */
+export function onlyRefusable(i: InboxItem, o: Outcome): InboxItem | null {
+  if (o.ok || i.kind !== "grant" || (o.code !== "import_stale" && o.code !== "not_shown")) return null;
+  return { ...i, can_answer: false, can_refuse: true, only_refuse: true, why_not: o.message };
+}
 
 /**
  * An approval that was taken and could not be applied (the setting moved while it waited, a check failed) is a failure
@@ -230,7 +236,7 @@ async function send(path: string, payload?: unknown): Promise<Outcome> {
     return settledOutcome({ ok: true, body: await sendJson<unknown>("POST", path, payload) });
   } catch (e) {
     const err = e as ApiError;
-    return { ok: false, status: err.status ?? 0, message: err.text || (e as Error).message, notServed: Boolean(err.unavailable), conflict: err.status === 409 };
+    return { ok: false, status: err.status ?? 0, message: err.text || (e as Error).message, notServed: Boolean(err.unavailable), conflict: err.status === 409, ...(err.code ? { code: err.code } : {}) };
   }
 }
 
