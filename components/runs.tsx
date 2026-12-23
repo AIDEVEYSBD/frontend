@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
 import { nameOf, useNames } from "@/lib/names";
@@ -672,7 +673,8 @@ function RunHistory() {
             )}
             {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
             {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
-            {(history ?? []).map((r, i) => {
+            {(history ?? []).map((r, i) => (
+<RowOf key={r.id} what="This run" draw={() => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;
                 const shown = expanded.includes(r.id);
@@ -721,7 +723,8 @@ function RunHistory() {
                 {shown && <SubagentLines runId={r.id} />}
                 </div>
                 );
-            })}
+            }} />
+))}
           </div>
           {(list?.next || moreError) && (
             <div className="flex flex-wrap items-center gap-3">
@@ -3115,7 +3118,8 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
             Entry <Mono className="text-[11px] text-fg">{linked}</Mono> is not in this run&rsquo;s journal{live ? " so far" : ""}.
           </p>
         )}
-        {shown.map((e, i) => {
+        {shown.map((e, i) => (
+<RowOf key={e.id || i} what="This step" draw={() => {
           // A tool's result is drawn inside its call's card, so it takes no row (and no gap) of its own.
           if (e.kind === "tool.result") return null;
           const marked = target !== "" && e.id === target;
@@ -3131,7 +3135,8 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
               <JournalRow e={e} entries={entries} outcomes={outcomes} live={live} located={marked} onLineage={setLineage} onProvenance={setProvenance} />
             </div>
           );
-        })}
+        }} />
+))}
         {shown.length === 0 && (
           <p className="text-[12px] text-faint">Nothing of this kind in the journal{live ? " yet" : ""}.</p>
         )}

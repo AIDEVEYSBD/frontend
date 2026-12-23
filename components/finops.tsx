@@ -1,4 +1,5 @@
 "use client";
+import { RowOf } from "@/components/block-boundary";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
 import { getJson, sendJson } from "@/lib/api/shell";
@@ -550,7 +551,8 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
   return (
     <>
       <div className="af-list flex flex-col px-3 py-1">
-        {rows.map((r) => {
+        {rows.map((r) => (
+<RowOf key={r.key} what="This row" draw={() => {
           const max = Math.max(...rows.map((x) => x.f.cost_usd ?? 0));
           const width = max > 0 ? ((r.f.cost_usd ?? 0) / max) * 100 : 0;
           const body = (
@@ -572,7 +574,8 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
               {body}
             </div>
           );
-        })}
+        }} />
+))}
       </div>
       {totals && <AddsUp rows={rows.map((r) => r.f)} totals={totals} />}
     </>
@@ -666,6 +669,7 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
           </thead>
           <tbody>
             {plan.steps.map((p) => (
+<RowOf key={`${p.agent}/${p.node}`} what="This step" table draw={() => (
               <tr key={`${p.agent}/${p.node}`} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium">{p.node}</span></td>
                 <td className="px-3 py-2">
@@ -701,7 +705,8 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
                   )}
                 </td>
               </tr>
-            ))}
+            )} />
+))}
             {!plan.steps.length && <tr><td colSpan={5} className="px-3 py-5 text-center text-faint">No step made a model call in this window.</td></tr>}
           </tbody>
         </table>
@@ -878,6 +883,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
             </thead>
             <tbody>
               {useCaseRows.map((r) => (
+<RowOf key={r.key} what="This row" table draw={() => (
                 <tr
                   key={r.key}
                   tabIndex={0}
@@ -905,7 +911,8 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
                     </Button>
                   </td>
                 </tr>
-              ))}
+              )} />
+))}
             </tbody>
           </table>
           </TableScroll>
@@ -1250,7 +1257,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {rows.map((r) => (
+<RowOf key={r.key} what="This route" table draw={() => {
               const changed = (routes[r.key] ?? "") !== (config.node_routes?.[r.key] ?? "");
               return (
                 <tr key={r.key} className={`border-b border-line align-top last:border-0 ${routes[r.key] ? "bg-ok/5" : ""}`}>
@@ -1271,7 +1279,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
                   <td className="tnum px-3 py-1.5 text-right">{r.f ? groupCost(r.f) : "$0.00"}</td>
                 </tr>
               );
-            })}
+            }} />
+))}
             {!rows.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No agent has a step that calls a model.</td></tr>}
           </tbody>
         </table>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { useEffect, useState } from "react";
 import { Button, Mono, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
@@ -137,7 +138,8 @@ function AccessDetail({ e, teamUnbuilt }: { e: Event; teamUnbuilt: boolean }) {
 export function AccessRows({ events, teamUnbuilt, onOpen, onPerson }: { events: Event[]; teamUnbuilt: boolean; onOpen: (e: Event) => void; onPerson: (sub: string) => void }) {
   return (
     <tbody>
-      {events.map((e, i) => {
+      {events.map((e, i) => (
+<RowOf key={`${e.id}:${i}`} what="This entry" table draw={() => {
         const href = recordHref(e);
         const name = e.label || e.id;
         return (
@@ -211,7 +213,8 @@ export function AccessRows({ events, teamUnbuilt, onOpen, onPerson }: { events: 
             </td>
           </tr>
         );
-      })}
+      }} />
+))}
     </tbody>
   );
 }

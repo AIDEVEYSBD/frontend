@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { FiledBy } from "./run-findings";
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Named } from "./named";
@@ -402,6 +403,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
         </thead>
         <tbody>
           {rows.map((f) => (
+<RowOf key={f.id} what="This finding" table draw={() => (
             <tr key={f.id} onClick={() => onOpen(f.id)} className={`cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/50 ${selected === f.id ? "bg-raise/50" : ""}`}>
               <td className="px-4 py-2">
                 <SeverityTag severity={f.severity} />
@@ -441,7 +443,8 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                 {stamp(f.created_at)}
               </td>
             </tr>
-          ))}
+          )} />
+))}
         </tbody>
       </table>
     </TableScroll>
@@ -796,6 +799,7 @@ export function FindingsDrill({ href }: { href: string }) {
             </thead>
             <tbody>
               {shown.map((f) => (
+<RowOf key={f.id} what="This finding" table draw={() => (
                 <tr key={f.id} onClick={() => openFinding(f)} className="cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/50">
                   <td className="px-4 py-2">
                     <SeverityTag severity={f.severity} />
@@ -833,7 +837,8 @@ export function FindingsDrill({ href }: { href: string }) {
                     {stamp(f.created_at)}
                   </td>
                 </tr>
-              ))}
+              )} />
+))}
             </tbody>
           </table>
         </TableScroll>
