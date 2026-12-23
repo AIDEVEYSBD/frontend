@@ -2,6 +2,7 @@
 import { Failure } from "./pending";
 import { Named } from "./named";
 import { nameOf } from "@/lib/names";
+import { useOwnApp } from "@/lib/own-app";
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Mono, RUN_STATE, Status, Tag, type Tone } from "./ui";
@@ -133,6 +134,7 @@ function NodeRow({ row }: { row: TreeRow }) {
   // row opens to that authority. The root started under nobody's, and a
   // peer's task runs under the peer's own.
   const inherits = n.parent !== null && n.kind !== "peer";
+  const own = useOwnApp();
   const [authority, setAuthority] = useState(false);
   const closeAuthority = useCallback(() => setAuthority(false), []);
   return (
@@ -179,7 +181,7 @@ function NodeRow({ row }: { row: TreeRow }) {
             {peerCancelLine(n.peer)}
           </span>
         )}
-        {inherits && (
+        {inherits && !own && (
           <Button size="sm" variant="solid" tone="neutral" onClick={() => setAuthority(true)}>
             Authority
           </Button>
