@@ -60,6 +60,8 @@ export interface FlowContext extends StepContext {
   modelsUnread?: string;
   /** Who can offer a model: the people who can approve an agent. */
   approvers?: readonly { name: string; email: string }[];
+  /** The reader may offer a model. */
+  offers?: boolean;
   scopes: Scopes | null;
   /** Why the person being given access is not on the list yet, or "". */
   halfAdded: string;
@@ -120,12 +122,11 @@ export const ANSWER_SAYS = { yes: MODE_SAYS.monitor, no: MODE_SAYS.enforce } as 
  * Why no agent can be added for want of a model, and whom to ask; "" when one can be picked. Nothing is said while the models
  * are still being read.
  */
-export function noModelLine(ctx: Pick<FlowContext, "models" | "modelsUnread" | "approvers">, ceiling: DataClass): string {
+export function noModelLine(ctx: Pick<FlowContext, "models" | "modelsUnread" | "approvers" | "offers">, ceiling: DataClass): string {
   if (ctx.modelsUnread) return `The models could not be read. ${ctx.modelsUnread}`;
   if (!ctx.models) return "";
   const open = ctx.models.filter((m) => !m.withdrawn);
-  const ask = `Ask ${anyOf(ctx.approvers ?? []) || "a platform admin"}`;
-  if (!open.length) return `Saros offers no model yet, so an agent can't be added. ${ask} to offer one.`;
+  if (!open.length) return `Saros offers no model yet, so an agent can't be added. ${ctx.offers ? "Offer one in Models and cost first." : `Ask ${anyOf(ctx.approvers ?? []) || "a platform admin"} to offer one.`}`;
   if (!open.some((m) => m.cleared_for.includes(ceiling))) return `No model is cleared for ${ceiling} data. Choose less sensitive data, or ask ${anyOf(ctx.approvers ?? []) || "a platform admin"} to clear one.`;
   return "";
 }
@@ -356,8 +357,9 @@ export function anyOf(people: readonly { name: string; email: string }[]): strin
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** Who can approve, in one sentence. */
-export function approversLine(people: readonly { name: string; email: string }[]): string {
+/** Who can approve, in one sentence. `self`: the reader may, though the list names only the others. */
+export function approversLine(people: readonly { name: string; email: string }[], self = false): string {
+  if (self) return people.length ? `You can approve it yourself, or ${anyOf(people)} can.` : "You can approve it yourself.";
   if (!people.length) return "Nobody can approve it yet. A platform admin has to give someone the right first.";
   return `${anyOf(people)} can approve it.`;
 }

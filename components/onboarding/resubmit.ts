@@ -168,7 +168,7 @@ export const EDIT_FIELDS: Record<Kind, { sent: (keyof Draft)[]; kept: (keyof Dra
 /** The one line the identity step and the review show while editing. */
 export const EDIT_KEPT_LINE = "Owner, scopes, placement and worker identities stay as registered: a resubmit sends the policy.";
 /** The one line the use-case step and the review show while editing, when the use case is not a waiting one of this workload's. */
-export const EDIT_USE_CASE_LINE = "The use case stays as registered; only the data-class ceiling is resubmitted.";
+export const EDIT_USE_CASE_LINE = "The use case stays as registered; only its most sensitive data can change here.";
 /** The one line they show when the workload's own use case waits for approval: it is edited here too (RW-81, V2-02). */
 export const EDIT_USE_CASE_SENT_LINE = "A change here sends the use case for approval again, with the workload.";
 /** The one line the workload's steps show when only its use case was sent back: the approved workload is not edited here. */

@@ -21,7 +21,7 @@ const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/butt
 describe("the approver's screen", () => {
   it("shows an agent's owner, team, models, limits, mode and tools before one Approve", () => {
     const html = view(request({ you: approver }));
-    for (const t of ["Asha Rao", "Sam Lee", "Model One", "$100 a day, filled in by default", "Monitor and alert", "finding.record (write)", "One approval covers the agent, its use case and its team."]) expect(html).toContain(t);
+    for (const t of ["Asha Rao", "Sam Lee", "Model One", "$100 a day, filled in by default", "Monitor and alert", "finding.record (write)", "A person approves every change first", "One approval covers the agent, its use case and its team."]) expect(html).toContain(t);
     expect(buttons(html).filter((b) => b.startsWith("Approve"))).toEqual(["Approve"]);
   });
   it("waits for the mode, and says so", () => {

@@ -75,7 +75,8 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
       what={what}
       name={name}
       edit={request}
-      chatbots={can("configure")}
+      configures={can("configure")}
+      approvesOwn={{ agent: !got.start.two_person && can("configure") && can("approve"), webapp: !got.start.two_person && can("configure") && can("iam") }}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}
