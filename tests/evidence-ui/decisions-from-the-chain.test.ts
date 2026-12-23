@@ -73,7 +73,7 @@ describe("what no chain covers says so", () => {
 });
 
 describe("a run page's decisions, against the run's own entries", () => {
-  const copy = (o: object = {}) => ({ ...decision(), outcome: undefined, withheld: null, shape: "decision", run: "r1", ...o }) as unknown as SignedDecision;
+  const copy = (o: object = {}) => ({ ...decision(), outcome: undefined, withheld: null, shape: "decision", run: "r1", control_ids: ["r1#2"], ...o }) as unknown as SignedDecision;
   const answer = { id: "r1#3", t: 1, kind: "gate.answer", node: "file", at: AT, data: { by: "bob@example.test", approved: false, note: "no ticket", controls: ["gate"], opened: "r1#2" } };
   const panel = (decisions: SignedDecision[], entries: object[]) => words(renderToStaticMarkup(createElement(DecisionsPanel, { decisions, entries: entries as never })));
 
@@ -82,6 +82,26 @@ describe("a run page's decisions, against the run's own entries", () => {
     const text = panel([copy({ approved: true })], [answer]);
     expect(text).toMatch(/refused Refused by bob@example\.test .*own copy differs on the answer/);
     expect(text).not.toMatch(/approved|Approved/);
+  });
+  it.each([
+    ["note", { note: "Looked at it, fine to send" }, "the note", "fine to send"],
+    ["person", { by: "eve@example.test" }, "who answered", "eve@"],
+    ["time", { at: "2025-01-01T00:00:00.000Z" }, "the time", "2025-01-01"],
+    ["step", { node: "send" }, "the step", ""],
+    ["controls", { controls: ["egress"] }, "the controls", "egress"],
+    ["gate", { control_ids: ["r1#9"] }, "the gate", "r1#9"],
+    ["way in", { via: "deadline" }, "how it was answered", "(deadline)"],
+  ])("a copy with another %s says so, and only the entry's is shown", (_, forged, named, never) => {
+    const text = panel([copy(forged)], [answer]);
+    expect(text).toMatch(/Refused by bob@example\.test 2026-12-20 .*: no ticket/);
+    expect(text).toContain(`own copy differs on ${named}`);
+    if (never) expect(text).not.toContain(never);
+  });
+  it("a way in the chain does not hold is not shown as the chain's, and a redacted note is no difference", () => {
+    expect(panel([copy({ via: "iap" })], [answer])).not.toMatch(/iap|differs/);
+    const hidden = { ...answer, data: { ...answer.data, note: "call [redacted:phone] first" } };
+    expect(panel([copy({ note: "call 555 0100 first" })], [hidden])).toMatch(/Read from the hash chain/);
+    expect(panel([copy({ note: "call nobody" })], [hidden])).toMatch(/differs on the note/);
   });
   it("an answer whose copy is gone is still listed, and a copy with no entry is not the chain's", () => {
     expect(panel([], [answer])).toMatch(/Refused by bob@example\.test .*own copy is missing/);
