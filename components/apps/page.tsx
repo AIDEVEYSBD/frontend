@@ -15,7 +15,7 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
@@ -96,7 +96,7 @@ function Body() {
   const requestId = params?.get("request") ?? "";
   const shown = rowsFor(rows ?? [], filter, q, held);
   const note = filterNote(filter, rows, heldError, unread);
-  const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
+  const open = openId && rows ? rowNamed(rows, openId) : null;
   const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, filterCount(f.value, rows, rows ? rowsFor(rows, f.value, "", held).length : 0, held, unread)])), [rows, held, unread]);
   const totals = useMemo(() => (rows ? totalsOf(rows, unread) : null), [rows, unread]);
   const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
@@ -195,7 +195,7 @@ function Body() {
           Apps outside this network cannot reach the model gateway yet: the deployment has no public address for it.
         </p>
       )}
-      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.map((r) => r.register).filter((x): x is NonNullable<typeof x> => Boolean(x))} requests={requests.list} onRequest={(id) => go({ request: id })} />}
+      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.flatMap((r) => [r.entry?.register, r.register]).filter((x): x is NonNullable<typeof x> => Boolean(x))} requests={requests.list} onRequest={(id) => go({ request: id })} />}
       {open && (
         <RecordModal
           row={open}
@@ -255,25 +255,31 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
+  if (notConnected(r) && !out.length) out.push(<Chip key="none">Not connected</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
   return out;
 }
 
-/** The status cell: its chips, or "—" when nothing is held, waiting or approved (a declared workload has nothing to approve). */
-function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
+/** The status cell: its chips, or "—" when nothing is held, waiting or approved. */
+export function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
   const chips = statusChips(r, held);
   return chips.length ? chips : <span className="text-[12.5px] text-faint">—</span>;
 }
 
+/** Its latest run: the agent's own, or one filed under the listed use case it runs. */
+const lastRunOf = (r: AppRow) => [r.register?.last_run, r.entry?.register?.last_run].filter((x) => x != null).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+
 function lastThirty(r: AppRow): string {
   const a = r.application?.activity;
   if (a) return `${a.completions.toLocaleString("en-GB")} call${a.completions === 1 ? "" : "s"} · ${costLine(a.cost, a.unpriced)}`;
-  if (r.register?.last_run) return `Last run ${relativeTime(r.register.last_run.at) || "—"}`;
+  const last = lastRunOf(r);
+  if (last) return `Last run ${relativeTime(last.at) || "—"}`;
   return r.kind === "signin" ? "—" : "No activity";
 }
 
 function lastThirtyTitle(r: AppRow): string | undefined {
   if (r.application?.activity) return undefined;
-  if (r.register?.last_run) return absoluteTime(r.register.last_run.at) || undefined;
+  const last = lastRunOf(r);
+  if (last) return absoluteTime(last.at) || undefined;
   return r.kind === "signin" ? "A sign-in app makes no model calls through Saros." : "Nothing recorded in the last 30 days.";
 }

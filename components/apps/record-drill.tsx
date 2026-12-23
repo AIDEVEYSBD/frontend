@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { landingOf } from "@/lib/agent-link";
-import { KIND_WORDS, type Tab } from "./rows";
+import { KIND_WORDS, rowNamed, type Tab } from "./rows";
 import { RecordTabs } from "./record";
 import { useAppRows } from "./use-rows";
 
@@ -13,7 +13,7 @@ import { useAppRows } from "./use-rows";
 export function RecordDrillBody({ id, at = "overview", attest }: { id: string; at?: Tab; attest?: boolean }) {
   const { rows, error, reload } = useAppRows();
   const [tab, setTab] = useState<Tab>(at);
-  const row = rows?.find((r) => r.id === id) ?? null;
+  const row = rows ? rowNamed(rows, id) : null;
   const landing = landingOf({ answered: Boolean(rows), error, found: Boolean(row) });
   if (landing === "reading") return <p className="m-0 px-[22px] py-4 text-[12.5px] text-faint">Reading its record…</p>;
   if (landing === "failed") return <p className="m-0 px-[22px] py-4 text-[12.5px] text-err">The register could not be read: {error}</p>;

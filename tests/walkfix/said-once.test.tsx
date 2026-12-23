@@ -15,7 +15,7 @@ describe("an approval says each thing once", () => {
     expect(of(ruleLines("agent", { model: "m" }), "Limits")).toEqual(["No daily spending limit"]);
   });
   it("ties what the checks stop to Enforce, the choice beside it", () => {
-    expect(of(ruleLines("agent", { model: "m", injection: "block" }), "If you choose Enforce")).toEqual(["Every check can stop a call"]);
+    expect(of(ruleLines("agent", { model: "m", injection: "block" }, null, false, "enforce"), "Screening")).toEqual(["Every check can stop a call"]);
   });
 });
 

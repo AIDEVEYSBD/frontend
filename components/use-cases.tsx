@@ -144,7 +144,7 @@ export function UseCases({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const drill = useDrill();
-  const { can } = useSession();
+  const { session, can } = useSession();
   const own = useResource<RegisterRow[]>(given ? null : REGISTER_PATH, registerOf);
   const registerRows = given ?? own.data;
   // The section mounts after the page's own reads, so a link to `#use-cases` lands here once the list has answered.
@@ -191,9 +191,11 @@ export function UseCases({
       hue="workloads"
       meta={connected ? `${rows.length.toLocaleString("en-GB")} registered${waiting ? ` · ${waiting.toLocaleString("en-GB")} awaiting approval` : ""}` : undefined}
       action={
-        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
-          Register a use case
-        </Button>
+        can("configure") ? (
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+            Register a use case
+          </Button>
+        ) : undefined
       }
     >
       {notice && (
@@ -214,9 +216,11 @@ export function UseCases({
       {connected && rows.length === 0 && (
         <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-dim">
           <span className="grow">No use case is registered yet.</span>
-          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
-            Register a use case
-          </Button>
+          {can("configure") && (
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+              Register a use case
+            </Button>
+          )}
         </div>
       )}
 

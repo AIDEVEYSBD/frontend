@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterOf, halfLine, joinRows, rowsFor, tabsFor, waitingAcceptance, applicationTarget } from "@/components/apps/rows";
+import { filterOf, halfLine, joinEntries, joinRows, notConnected, rowNamed, rowsFor, tabsFor, waitingAcceptance, waitingApproval, applicationTarget } from "@/components/apps/rows";
 import { withQuery } from "@/components/apps/page";
 import type { RegisterRow } from "@/lib/api/onboarding";
 import type { Application } from "@/lib/api/l4";
@@ -53,6 +53,38 @@ describe("Apps and agents: every onboarded thing once, joined by id", () => {
     expect(filterOf("nonsense")).toBe("all");
     expect(withQuery("/workloads", "tab=agent&open=x", { open: null, rec: "keys" })).toBe("/workloads?tab=agent&rec=keys");
     expect(applicationTarget("a b")).toBe("/workloads?open=a%20b");
+  });
+});
+
+describe("a listed use case and its agent are one row", () => {
+  const rows = (card: Partial<RegisterRow>, agent: Partial<RegisterRow> = {}) =>
+    joinRows({ rows: [reg("other", "agent"), reg("sast", "declared", { name: "SAST/DAST", approval: null, ...card }), reg("sast-agent", "agent", { name: "scanner", ...agent })] }, { rows: [] }, { rows: [att("other"), att("sast-agent")] }, { rows: [] }, null);
+  const waits = { approval: { state: "awaiting" } } as unknown as Partial<RegisterRow>;
+  it("while waiting: joined by the request, in the agent's state, with the agent's tabs", () => {
+    const got = joinEntries(rows({}, waits), [{ entry: "sast", agent: "sast-agent" }]);
+    expect(got.map((r) => [r.id, r.name, r.kind])).toEqual([["other", "other", "agent"], ["sast-agent", "SAST/DAST", "agent"]]);
+    expect(waitingApproval(got[1])).toBe(true);
+    expect(tabsFor(got[1])).toContain("connect");
+    expect(rowNamed(got, "sast")).toBe(got[1]);
+    expect(rowNamed(got, "sast-agent")).toBe(got[1]);
+    expect(got[1].entry?.register?.id).toBe("sast");
+    expect(notConnected(got[1].entry!)).toBe(false);
+  });
+  it("after approval: joined by its runner, found under both kinds and both names", () => {
+    const got = joinEntries(rows({ runner: "sast-agent" }));
+    expect(got).toHaveLength(2);
+    expect(waitingApproval(got[1])).toBe(false);
+    for (const f of ["agent", "declared"] as const) expect(rowsFor(got, f).map((r) => r.id)).toContain("sast-agent");
+    for (const q of ["SAST", "scanner"]) expect(rowsFor(got, "all", q).map((r) => r.id)).toEqual(["sast-agent"]);
+  });
+  it("loses nothing: no agent, an agent out of sight, a use case out of sight", () => {
+    const alone = joinEntries(rows({}));
+    expect(alone.map((r) => r.id)).toEqual(["other", "sast", "sast-agent"]);
+    expect(notConnected(alone[1])).toBe(true);
+    const unseen = joinEntries(rows({ runner: "gone" }));
+    expect(unseen.map((r) => r.id)).toEqual(["other", "sast", "sast-agent"]);
+    expect(notConnected(unseen[1])).toBe(false);
+    expect(joinEntries(joinRows({ rows: [reg("sast-agent", "agent")] }, { rows: [] }, { rows: [] }, { rows: [] }, null), [{ entry: "sast", agent: "sast-agent" }]).map((r) => r.id)).toEqual(["sast-agent"]);
   });
 });
 
