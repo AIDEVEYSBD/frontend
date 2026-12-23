@@ -92,6 +92,12 @@ describe("the Daily limit block", () => {
     expect(text).not.toContain("Set under Run limits");
     expect(text).toContain("Runs started a minute Reached 5 used of 5 0 left One number for every app, set by a person Room again within a minute.");
   });
+  it("a limit on each run says what it allows, not that its use is unknown", () => {
+    const text = view({ limits: [{ ...DAY, key: "g", per: "run", amount: 5, used: null, left: null, lowest: false, closest: false, restartable: false, set_in: "guardian" }, { ...TOKENS, metric: "searches", per: "minute", amount: 9, used: 2, left: 7 }] });
+    expect(text).toContain("Dollars a run At most $5 Counted for each run on its own One number for every run Guardian watches");
+    expect(text).toContain("Knowledge searches a minute 2 used of 9 7 left");
+    expect(text).not.toContain("not known");
+  });
   it("a web app's record keeps the limit the service states, so its policy never says there is none", () => {
     const app = applicationOf({ id: "app-1", name: "Chat", class: "chatbot", source: "application", policy: { models: [], budget: null }, daily_limit: { amount_usd: 100, per: "day", default: true, editable: false, set_in: "run_limits", limit_id: "lim-1" } });
     expect(appPolicyRows("chatbot", app.policy, dailyLimitOf(app.daily_limit))).toContainEqual(["Budget", "$100 a day, filled in by default"]);

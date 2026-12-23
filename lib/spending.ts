@@ -98,7 +98,7 @@ export function amountWords(metric: string, v: number | null): string {
   return v.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
 }
 
-const COUNTED: Record<string, string> = { cost_usd: "Dollars", tokens: "Tokens", requests: "Requests", tool_calls: "Tool calls", tool_cost_usd: "Dollars on tools", run_starts: "Runs started", sub_runs: "Sub-runs started", open_runs: "Runs open at once", open_sub_runs: "Sub-runs open at once in", open_tool_calls: "Tool calls at once in", steps: "Steps", duration_s: "Seconds", retries: "Retries", refusals: "Refusals" };
+const COUNTED: Record<string, string> = { cost_usd: "Dollars", tokens: "Tokens", requests: "Requests", tool_calls: "Tool calls", tool_cost_usd: "Dollars on tools", searches: "Knowledge searches", run_starts: "Runs started", sub_runs: "Sub-runs started", open_runs: "Runs open at once", open_sub_runs: "Sub-runs open at once in", open_tool_calls: "Tool calls at once in", steps: "Steps", duration_s: "Seconds", retries: "Retries", refusals: "Refusals" };
 
 /** "Dollars a day", as Edit policy calls it. */
 export function limitName(l: Pick<OwnLimit, "metric" | "per">): string {

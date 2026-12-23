@@ -96,6 +96,7 @@ export function countingSince(s: Pick<Spending, "counting_since" | "restarted_by
 
 function LimitRow({ l, alone, raisers, onEdit, onChanged }: { l: OwnLimit; alone: boolean; raisers: string[]; onEdit?: () => void; onChanged?: () => void }) {
   const limit = inForce(l);
+  const perRun = l.per === "run" && l.used === null;
   return (
     <div className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-b-0" data-own-limit={l.key} data-reached={l.reached ? "" : undefined}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -105,12 +106,12 @@ function LimitRow({ l, alone, raisers, onEdit, onChanged }: { l: OwnLimit; alone
         {!alone && l.closest && <Chip tone={l.reached ? "neutral" : "warn"}>Closest</Chip>}
         <span className="grow" />
         <span className="tnum text-[13px]">
-          {l.used === null ? "Use not known" : `${amountWords(l.metric, l.used)} used`} of {amountWords(l.metric, limit)}
+          {perRun ? "At most" : l.used === null ? "Use not known of" : `${amountWords(l.metric, l.used)} used of`} {amountWords(l.metric, limit)}
         </span>
       </div>
       {l.used !== null && <Bar value={limit > 0 ? l.used / limit : 1} color={l.reached ? "var(--ar-err)" : undefined} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-dim">
-        <span className="tnum">{leftWords(l)}</span>
+        <span className="tnum">{perRun ? "Counted for each run on its own" : leftWords(l)}</span>
         {l.raised_to !== null && <span>Raised for now from {amountWords(l.metric, l.amount)}</span>}
         {l.uncounted !== false && l.uncounted !== 0 && (
           <span>{l.uncounted === true ? "Some calls have no price and are not counted" : `${l.uncounted.toLocaleString("en-GB")} call${l.uncounted === 1 ? " has" : "s have"} no price and ${l.uncounted === 1 ? "is" : "are"} not counted`}</span>
@@ -134,6 +135,7 @@ function SetIn({ l, onEdit, onChanged }: { l: OwnLimit; onEdit?: () => void; onC
   const [error, setError] = useState("");
   if (l.set_in === "rates") return <span>One number for every app, set by a person</span>;
   if (l.set_in === "deployment") return <span>Set where Saros is deployed</span>;
+  if (l.set_in === "guardian") return <span>One number for every run Guardian watches</span>;
   if (l.set_in === "tool_budgets") return <span>Set as a tool limit</span>;
   if (l.set_in !== "run_limits" && l.set_in !== "default")
     return (

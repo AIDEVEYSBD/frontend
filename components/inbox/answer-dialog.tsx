@@ -452,7 +452,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           </F>
           {h && (
             <Fact k="Limit">
-              {measureLabel(text(h.metric))}: {text(h.used) || "unknown"} used of {text(h.limit)} per {text(h.window) || "window"}
+              {measureLabel(text(h.metric))}: {text(h.used) || "unknown"} used of {text(h.in_force) || text(h.limit)} per {text(h.window) || "window"}
               {h.raised_to !== undefined && h.raised_to !== null ? `, raised to ${text(h.raised_to)}` : ""}
             </Fact>
           )}
@@ -1071,8 +1071,9 @@ export function RequestFormDialog({ item: i, onClose, onAnswered, onReload }: Di
  * the run that hit it. The person who started that run reads the service's reason and cannot answer.
  */
 export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: DialogProps) {
-  const hold = (i.detail.hold && typeof i.detail.hold === "object" ? i.detail.hold : {}) as { limit?: unknown; used?: unknown };
-  const limit = typeof hold.limit === "number" ? hold.limit : null;
+  const hold = (i.detail.hold && typeof i.detail.hold === "object" ? i.detail.hold : {}) as { limit?: unknown; in_force?: unknown; used?: unknown };
+  // A raise already in force refused: a new one goes above it.
+  const limit = typeof hold.in_force === "number" ? hold.in_force : typeof hold.limit === "number" ? hold.limit : null;
   const [to, setTo] = useState("");
   const [hours, setHours] = useState("24");
   const [note, setNote] = useState("");
