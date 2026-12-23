@@ -193,6 +193,75 @@ export function decisionEntry<E extends LineageEntry>(entries: readonly E[], d: 
   return answer ?? entries[at] ?? null;
 }
 
+/** A decision as the run page shows it: `stamp` replaces the line saying where it was read from, when nothing could be compared. */
+export type RunDecision = SignedDecision & { record: string; outcome?: string; stamp?: string };
+
+/** What redaction leaves in a chained text: a value it took out matches whatever the copy holds in that place. */
+const TAKEN_OUT = /\[redacted:[^\]]*\]|••••redacted••••/;
+const sameText = (chain: string, copy: string): boolean =>
+  chain === copy || (TAKEN_OUT.test(chain) && new RegExp(`^${chain.split(TAKEN_OUT).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^]*")}$`).test(copy));
+/** How far the copy's time may stand from its entry's, as the pack compares them (assurance/evidence.py). */
+const SAME_MOMENT = 60_000;
+const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** One answer as its entry has it, every word of it: nothing here is taken from the run's own copy. */
+function answerOf(e: LineageEntry): RunDecision {
+  const said = e.data ?? {};
+  // A form or verdicts entry holds no yes or no of its own.
+  const outcome = said.aborted === true ? "aborted" : said.approved === true ? "approved" : said.approved === false ? "refused" : "answered";
+  const s = (v: unknown): string => (typeof v === "string" ? v : "");
+  const controls = textsOf(said.controls);
+  return {
+    run: "", agent: "", gate: s(said.opened), node: e.node ?? "", by: s(said.by), at: e.at ?? "", note: s(said.note) || (outcome === "aborted" ? s(said.reason) : ""), withheld: null, shape: "",
+    via: said.timed_out === true ? "deadline" : said.via === "link" ? "link" : "", controls: controls.length ? controls : [s(said.control) || "gate"], control_ids: s(said.opened) ? [s(said.opened)] : [],
+    digest: "", chained: true, entry: e.id, disagrees: [], record: "missing", approved: outcome === "approved", aborted: outcome === "aborted", outcome,
+  };
+}
+
+/** Each field on which the run's own copy says otherwise than the entry, as the pack compares them. A field the entry does not hold is not compared. */
+function differences(e: LineageEntry, chain: RunDecision, d: SignedDecision): SignedDecision["disagrees"] {
+  const said = e.data ?? {};
+  const out: SignedDecision["disagrees"] = [];
+  const differ = (field: string, copy: string, own: string, same = copy === own) => {
+    if (!same) out.push({ field, record: copy, chain: own });
+  };
+  differ("by", d.by, chain.by, sameText(chain.by, d.by));
+  if ("note" in said && !d.withheld) differ("note", d.note, String(said.note ?? ""), sameText(String(said.note ?? ""), d.note));
+  const merged = said.merged && typeof said.merged === "object" ? (said.merged as Record<string, unknown>) : {}; // a form's own field may be called `approved`
+  const word = (aborted: boolean, approved: boolean) => (aborted ? "aborted" : approved ? "approved" : "refused");
+  differ("approved", word(d.aborted, d.approved), word(chain.aborted, Boolean(said.approved || merged.approved)));
+  if (e.at) differ("at", d.at, e.at, Math.abs(Date.parse(d.at) - Date.parse(e.at)) <= SAME_MOMENT);
+  if (e.node !== undefined) differ("node", d.node, e.node ?? "");
+  if (Array.isArray(said.controls)) differ("controls", [...d.controls].sort().join(", "), textsOf(said.controls).sort().join(", "));
+  if (chain.gate) differ("gate", d.control_ids.join(", "), chain.gate, d.control_ids.includes(chain.gate));
+  if (chain.via || ["link", "deadline"].includes(d.via)) differ("via", d.via, chain.via);
+  return out;
+}
+
+/**
+ * The answers of a run, from its own `gate.answer` entries, beside the copies its record keeps (`decisions`). The page is
+ * served the copies as they stand on the run's row, which no hash covers, so each is compared here: what is shown is the
+ * entry's, whole; a copy that differs says on what, an answer with no copy is still listed, and a copy with no entry says
+ * so. An entry whose data is withheld from the reader cannot be compared: its copy reads as the record's word, never as the chain's.
+ */
+export function decisionsOnRun(entries: readonly LineageEntry[], decisions: readonly SignedDecision[]): RunDecision[] {
+  // A service that read them from the chain itself (`record`) has compared them, whatever of the entries this reader may see.
+  if (decisions.length && decisions.every((d) => d.record)) return decisions.map((d) => ({ ...d, record: d.record as string }));
+  if (!entries.length) return decisions.map((d) => ({ ...d, chained: false, record: "unread", stamp: "Not compared: the chain entries are not read" }));
+  const answers = entries.filter((e) => e.kind === "gate.answer");
+  const used = new Set<string>();
+  const shown = decisions.map((d): RunDecision => {
+    const entry = answers.find((e) => e.id === d.entry && !used.has(e.id));
+    if (!entry) return { ...d, chained: false, disagrees: [], record: "only" };
+    used.add(entry.id);
+    if (typeof entry.data?.by !== "string") return { ...d, chained: false, record: "unread", stamp: "Not compared: its chain entry is not shown to you" };
+    const chain = answerOf(entry);
+    const disagrees = differences(entry, chain, d);
+    return { ...chain, run: d.run, agent: d.agent, shape: d.shape, digest: d.digest, disagrees, record: disagrees.length ? "differs" : "same" };
+  });
+  return [...shown, ...answers.filter((e) => !used.has(e.id)).map(answerOf)];
+}
+
 /** An entry a person may ask the chain of. */
 export const hasProvenance = (e: Pick<LineageEntry, "kind">): boolean => ["gate.answer", "denied", "contract.breach", "run.end", "model.call", "tool.call"].includes(e.kind);
 

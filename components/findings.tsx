@@ -467,6 +467,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
         <span className="font-mono text-[10.5px] [overflow-wrap:anywhere]">
           {id}
           {shown?.agent ? <> · <AppName id={shown.agent} /></> : null}
+          {shown ? " · not on the chain" : ""}
         </span>
       }
     >

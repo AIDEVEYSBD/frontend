@@ -367,7 +367,7 @@
    },
    {
     "family": "evidence_tamper",
-    "label": "Evidence tampering refused",
+    "label": "Evidence tampering",
     "enabled": true,
     "threshold": 1,
     "window_min": 60,

@@ -5,7 +5,7 @@ import { Named } from "./named";
 import { nameOf } from "@/lib/names";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Mono, TableScroll, Tag } from "./ui";
+import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Banner } from "./overlays";
 import { Field, Input } from "./forms";
 import { Pick } from "./select";
@@ -18,10 +18,10 @@ import { DrillLink, DrillModal } from "./drill";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
-import { downloadEvidence, listFrameworks, type EvidencePack, type FrameworkInfo } from "@/lib/api/assurance";
-import { readShownEvidence } from "@/lib/api/access-ui";
+import { downloadEvidence, listFrameworks, type FrameworkInfo } from "@/lib/api/assurance";
+import { basisLabel, citedChain, gateOutcome, NOT_IN_FORMAT, packMoreOf, packSummary, readPack, type ShownPack } from "@/lib/evidence-pack";
 import { controlPackHref, placeAsked } from "@/lib/evidence";
-import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packChainLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
+import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
 import { WithheldLine } from "./access/withheld";
 import { NONE_YOU_CAN_SEE } from "./shell/states";
@@ -30,7 +30,8 @@ import { NONE_YOU_CAN_SEE } from "./shell/states";
  * Evidence packs: what an assessor asks for. For a control or a framework's
  * controls, over a period, optionally for one agent: the firings, the signed
  * decisions on its gates (each digest checked again, each checked against the
- * chain), the definitions the cited runs ran and each control's enforcement as
+ * chain), the gates an agent or app opened outside a run, every approval and
+ * refusal of an agent's or app's policy, the definitions the cited runs ran and each control's enforcement as
  * read now, the identities that acted, and the chain of every run cited. The
  * pack reads here as JSON and downloads as a zip with a manifest and a SHA-256
  * per file; each cited run's journal is inside as stored, with every field its
@@ -75,14 +76,17 @@ const Run = ({ run, entry }: { run: string; entry?: string }) => (
 );
 
 /** The pack as an assessor reads it. Presentational. */
-export function EvidencePackView({ pack, withheld = false, scoped = false }: { pack: EvidencePack; /** Firings' detail or gate notes were withheld (no replay.read): said once. */ withheld?: boolean; /** The pack was cut to the reader's scopes: an empty list reads "None you can see." */ scoped?: boolean }) {
+export function EvidencePackView({ pack, withheld = false, scoped = false }: { pack: ShownPack; /** Firings' detail or gate notes were withheld (no replay.read): said once. */ withheld?: boolean; /** The pack was cut to the reader's scopes: an empty list reads "None you can see." */ scoped?: boolean }) {
   const p = pack;
-  const chain = packChainLine(p.chain);
+  const chain = citedChain(p);
+  // A pack read by the shared mapper alone says no more than a pack of format 1.
+  const more = p.more ?? packMoreOf({ policy: { versions: p.policy.versions } });
+  const ran = more.ran;
   const notBuilt = Object.entries(p.not_built);
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[11px] text-faint">
-        {packLine(p)} · {periodLine(p.pack)}
+        {p.more ? packSummary(p.counts, p.more) : packLine(p)} · {periodLine(p.pack)}
         {p.pack.agent ? ` · ${nameOf(p.pack.agent)}` : ""} · built by {p.pack.generated_by}
       </p>
       {withheld && <WithheldLine />}
@@ -101,6 +105,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
           </>
         ) : undefined}
       </Banner>
+      {p.more?.empty && <Banner title={`${cap(p.more.empty_says || "no records in this period")}.`}>Approvals and policy changes are listed whatever the control.</Banner>}
       {p.truncated && (
         <Banner tone="warn" title="This pack lists only the first firings">
           Narrow the period or name an agent to list the rest.
@@ -119,7 +124,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                     <span className="text-[12px] font-semibold text-fg">{c.title}</span>
                     {enforced && (
                       <span className="inline-flex">
-                        <Tag tone={enforced.state === "enforced" ? "ok" : enforced.state === "partly" ? "warn" : "err"}>{enforced.state ? cap(enforced.state.replace("_", " ")) : "Enforcement unknown"}</Tag>
+                        <Tag tone={enforced.state === "enforced" ? "ok" : enforced.state === "partly" ? "warn" : !enforced.state || enforced.state === "unknown" ? "neutral" : "err"}>{enforced.state ? cap(enforced.state.replace("_", " ")) : "Enforcement unknown"}</Tag>
                       </span>
                     )}
                   </span>
@@ -135,12 +140,13 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
       <Section title="Firings" hue="control" meta={Object.entries(p.counts.by_key).map(([k, n]) => `${k} ${n}`).join(" · ") || "None"}>
         {p.firings.length ? (
           <Rows head={["When", "Run", "Control", "What", "Detail"]}>
-            {p.firings.map((f) => (
-              <tr key={`${f.entry}:${f.key}`} className="border-b border-line align-top last:border-0">
+            {p.firings.map((f, i) => (
+              <tr key={`${f.entry || `${f.at}:${i}`}:${f.key}`} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(f.at)}</td>
                 <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg"><Named id={f.agent} /></span>
-                  <Run run={f.run} entry={f.entry} />
+                  {f.run ? <Run run={f.run} entry={f.entry} /> : <span className="text-[10.5px] text-faint">outside a run</span>}
+                  {!f.entry && <span className="block text-[10.5px] text-faint">not on the chain</span>}
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap gap-1">{f.control_ids.length ? f.control_ids.map((c) => <ControlRef key={c} control={c} />) : <ControlMark control={f.key} />}</span>
@@ -161,11 +167,11 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Signed decisions" hue="approvals" meta="gates of these controls answered in the period">
+      <Section title="Gate decisions" hue="approvals" meta="gates of these controls answered in the period">
         {p.decisions.length ? (
           <Rows head={["Run", "Decision", "Controls", "Record"]}>
             {p.decisions.map((d) => (
-              <tr key={d.digest || `${d.run}:${d.gate}`} className="border-b border-line align-top last:border-0">
+              <tr key={`${d.run}:${d.entry || d.digest}:${d.record}`} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg"><Named id={d.agent} /></span>
                   <Run run={d.run} entry={d.entry || d.gate} />
@@ -176,11 +182,17 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <Tag tone={d.digest_holds ? "ok" : "err"}>{d.digest_holds ? "Digest holds" : "Digest does not match"}</Tag>
-                    <Tag tone={d.chained ? "ok" : "err"}>{d.chained ? "On the chain" : "Not on the chain"}</Tag>
-                    {d.digest && <DigestChip digest={d.digest} label="Decision digest" />}
+                    <Tag tone={d.chained && d.checked ? "neutral" : "err"}>{!d.chained ? "Not on the chain" : d.checked ? "On the chain" : "Chain broken"}</Tag>
+                    {d.record === "missing" ? (
+                      <Tag tone="err">Copy missing</Tag>
+                    ) : d.disagrees.length > 0 ? (
+                      <Tag tone="err">Copy differs</Tag>
+                    ) : (
+                      d.chained && <Tag tone={d.digest_holds ? "neutral" : "err"}>{d.digest_holds ? "Digest matches" : "Digest does not match"}</Tag>
+                    )}
+                    {d.digest && <DigestChip digest={d.digest} label="Digest of the run's own copy" />}
                   </span>
-                  <span className="mt-0.5 block text-[10.5px] text-ghost">{stampLine(d)}</span>
+                  <span className={`mt-0.5 block text-[10.5px] ${d.chained && d.checked && !d.disagrees.length && d.record !== "missing" ? "text-ghost" : "text-err"}`}>{stampLine(d)}</span>
                 </td>
               </tr>
             ))}
@@ -190,25 +202,97 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Definitions run" hue="guardrail" meta="the definition each cited run ran">
-        {p.policy.versions.length > 0 ? (
-          <Rows head={["Agent", "Version", "Digest", "Saved"]} min={620}>
-            {p.policy.versions.map((v) => (
-              <tr key={`${v.agent}:${v.digest}`} className="border-b border-line align-top last:border-0">
-                <td className="px-3 py-1.5 text-fg"><Named id={v.agent} /></td>
+      {more.requests && more.requests.rows.length > 0 && (
+        <Section title="Gates outside a run" hue="approvals" meta="opened by an agent or app, closed in the period; not on the chain">
+          <Rows head={["Agent or app", "Asked", "Opened by", "Outcome", "When"]}>
+            {more.requests.rows.map((g) => (
+              <tr key={g.id} className="border-b border-line align-top last:border-0">
+                <td data-label="" className="px-3 py-1.5 text-fg">
+                  {g.name}
+                  {g.name !== g.workload && <span className="block font-mono text-[10.5px] text-faint">{g.workload}</span>}
+                </td>
+                <td className="px-3 lg:max-w-[360px] py-1.5 leading-[1.5] break-words text-dim">{g.prompt || "Not shown to you"}</td>
                 <td className="px-3 py-1.5 text-dim">
-                  {v.draft ? "a draft, never saved as a version" : v.version}
-                  {v.deployed && <span className="text-faint"> · deployed now</span>}
+                  {g.opened_by.endsWith(`:${g.workload}`) ? "Itself" : g.opened_by}
+                  {g.requested_for && <span className="block text-[10.5px] text-faint">for {g.requested_for}</span>}
                 </td>
-                <td className="px-3 py-1.5">
-                  <DigestChip digest={v.digest} label="Definition digest" />
+                <td className="px-3 lg:max-w-[320px] py-1.5 leading-[1.5] break-words text-dim">
+                  {gateOutcome(g)}
+                  {g.note && <span className="block text-[10.5px] text-faint">{g.note}</span>}
                 </td>
-                <td className="px-3 py-1.5 text-faint">{v.draft ? "—" : `${whenText(v.saved_at)} by ${v.saved_by}`}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(g.at)}</td>
+              </tr>
+            ))}
+          </Rows>
+          {more.requests.truncated && <p className="text-[11px] text-warn">Only the newest of {more.requests.count} are listed.</p>}
+        </Section>
+      )}
+
+      <Section title="Agent and app approvals" hue="approvals" meta="policies approved or refused in the period; not on the chain">
+        {!more.approvals ? (
+          <p className="text-[12px] text-faint">{NOT_IN_FORMAT}</p>
+        ) : more.approvals.rows.length ? (
+          <Rows head={["Agent or app", "Decision", "Policy", "Proposed by", "Decided by", "When"]} min={820}>
+            {more.approvals.rows.map((a) => (
+              <tr key={a.id} className="border-b border-line align-top last:border-0">
+                <td data-label="" className="px-3 py-1.5">
+                  <span className="block text-fg">{a.name}</span>
+                  <span className="block text-[10.5px] text-faint">{a.kind === "application" ? "App" : cap(a.kind)}</span>
+                </td>
+                <td className="px-3 lg:max-w-[300px] py-1.5 leading-[1.5] text-dim">
+                  {a.refused ? "Refused" : "Approved"} {!a.refused && <Tag tone={a.single_admin ? "warn" : "neutral"}>{basisLabel(a)}</Tag>}
+                  {a.reason && <span className="block text-[10.5px] break-words text-faint">{a.reason}</span>}
+                </td>
+                <td className="px-3 py-1.5 text-dim">
+                  {a.version !== null && `Version ${a.version} `}
+                  <DigestChip digest={a.digest} label="Policy digest" />
+                </td>
+                <td className="px-3 py-1.5 break-words text-dim">{a.proposed_by?.length ? a.proposed_by.join(", ") : "Not recorded"}</td>
+                <td className="px-3 py-1.5 break-words text-dim">{a.by || "Not recorded"}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(a.at)}</td>
               </tr>
             ))}
           </Rows>
         ) : (
-          <p className="text-[12px] text-faint">No run is cited, so no definition is.</p>
+          <p className="text-[12px] text-faint">{scoped ? NONE_YOU_CAN_SEE : "No agent or app policy was approved or refused in the period."}</p>
+        )}
+        {more.approvals?.truncated && <p className="text-[11px] text-warn">Only the newest of {more.approvals.count} are listed.</p>}
+      </Section>
+
+      <Section title="What the runs ran" hue="guardrail" meta="definitions and approved policies; not on the chain">
+        {ran.length ? (
+          <Rows head={["Agent", "Version", "Digest", "Saved or approved"]} min={620}>
+            {ran.map((v, i) => (
+              <tr key={`${v.agent}:${v.digest}:${i}`} className="border-b border-line align-top last:border-0">
+                <td className="px-3 py-1.5 text-fg">
+                  <Named id={v.agent} />
+                  <span className="block text-[10.5px] text-faint">{v.external === null ? "Kind not recorded in this pack format" : v.external ? "External" : "Platform-built"}</span>
+                </td>
+                <td className="px-3 py-1.5 text-dim">
+                  {v.draft ? (v.external === null ? NOT_IN_FORMAT : "a draft, never saved as a version") : v.version !== null ? `${v.external ? "Policy version " : ""}${v.version}` : "Not recorded"}
+                  {v.deployed && <span className="text-faint"> · deployed now</span>}
+                </td>
+                <td className="px-3 py-1.5">
+                  {v.digest ? <DigestChip digest={v.digest} label={v.external ? "Approved policy digest" : "Definition digest"} /> : <span className="text-faint">Not recorded on the run</span>}
+                </td>
+                <td className="px-3 py-1.5 text-faint">
+                  {v.external ? (
+                    <>
+                      {v.approved_at ? `${whenText(v.approved_at)} by ${v.approved_by || "someone not recorded"}` : "Approval not recorded on the run"}{" "}
+                      {v.basis && <Tag tone={v.single_admin ? "warn" : "neutral"}>{basisLabel(v)}</Tag>}
+                      {v.proposed_by.length > 0 && <span className="block text-[10.5px]">proposed by {v.proposed_by.join(", ")}</span>}
+                    </>
+                  ) : v.draft ? (
+                    "—"
+                  ) : (
+                    `${whenText(v.saved_at)} by ${v.saved_by}`
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Rows>
+        ) : (
+          <p className="text-[12px] text-faint">No run is cited, so nothing was run.</p>
         )}
         {notBuilt.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-[11px] leading-[1.5] text-faint">
@@ -221,13 +305,14 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Policy changes" hue="guardrail" meta="changes that moved in the period">
+      <Section title="Policy changes" hue="guardrail" meta="changes that moved in the period; not on the chain">
         {p.policy.changes.length > 0 ? (
           <Rows head={["Change", "Target", "State", "Proposed", "Approved", "Applied or ended"]} min={820}>
             {p.policy.changes.map((c) => (
               <tr key={c.id} className="border-b border-line align-top last:border-0">
                 <td className="px-3 py-1.5">
                   <Mono className="text-[10.5px] text-fg">{c.id}</Mono>
+                  {p.more?.single_admin_changes.includes(c.id) && <span className="ml-1"><Tag tone="warn">Single admin</Tag></span>}
                   {c.emergency && <span className="ml-1 text-[10.5px] text-warn">emergency</span>}
                   {c.rollback_of && <span className="block text-[10.5px] text-faint">rolls back {c.rollback_of}</span>}
                   {c.reason && <span className="block max-w-[40ch] text-[10.5px] text-faint">{c.reason}</span>}
@@ -245,7 +330,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Deployments" hue="guardrail" meta="every deployment and rollback made in the period">
+      <Section title="Deployments" hue="guardrail" meta="every deployment and rollback made in the period; not on the chain">
         {p.policy.deployments.length > 0 ? (
           <Rows head={["Agent", "Version", "Kind", "By", "Gate conditions"]} min={760}>
             {p.policy.deployments.map((d) => (
@@ -276,7 +361,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         {p.policy.truncated && <p className="text-[11px] text-warn">Only the newest are listed.</p>}
       </Section>
 
-      <Section title="Identities" hue="identity" meta="who acted, as what">
+      <Section title="Identities" hue="identity" meta="who acted, as what; only answers in a run are on the chain">
         {p.identities.length ? (
           <ul className="flex flex-col gap-1">
             {p.identities.map((i) => (
@@ -291,7 +376,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Runs cited" hue="ledger">
+      <Section title="Runs cited" hue="ledger" meta="state and start time are not on the chain">
         {p.runs.length ? (
           <Rows head={["Run", "State", "Chain", "Last hash", "Started"]}>
             {p.runs.map((r) => (
@@ -302,8 +387,8 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5 text-dim">{cap(r.state)}</td>
                 <td className="px-3 py-1.5 lg:max-w-[360px]">
-                  <ChainStatus chain={r.chain} />
-                  {r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
+                  <ChainStatus verdict={r.chain === "broken" ? "broken" : (p.more?.verdicts[r.id] ?? "no_break")} />
+                  {r.chain === "broken" && r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
                 </td>
                 <td className="px-3 py-1.5">{r.anchor ? <DigestChip digest={r.anchor} label="Last hash" /> : <span className="text-[11px] text-ghost">—</span>}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap text-faint">{whenText(r.started_at)}</td>
@@ -323,7 +408,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
  * "Go to page" (the page with that form filled in) builds the same pack.
  */
 export function EvidencePackPanel({ form }: { form: PackForm }) {
-  const [shown, setShown] = useState<{ pack: EvidencePack; withheld: boolean; scoped: boolean } | null>(null);
+  const [shown, setShown] = useState<{ pack: ShownPack; withheld: boolean; scoped: boolean } | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -332,7 +417,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
   useEffect(() => {
     let stop = false;
     const cancel = soon(() =>
-      readShownEvidence(JSON.parse(query))
+      readPack(JSON.parse(query))
         .then((p) => !stop && setShown(p))
         .catch((e) => !stop && setError(failureText(e, "GET", "/api/evidence"))),
     );
@@ -440,7 +525,7 @@ function EvidencePage() {
   const [catalogue, setCatalogue] = useState<ControlsCatalogue | null>(null);
   const [frameworkList, setFrameworkList] = useState<FrameworkInfo[] | null>(null);
   const [form, setForm] = useState<PackForm>(() => ({ ...EMPTY_PACK_FORM, control: params.get("control") ?? "", framework: params.get("framework") ?? "", agent: params.get("agent") ?? "" }));
-  const [pack, setPack] = useState<{ pack: EvidencePack; withheld: boolean; scoped: boolean } | null>(null);
+  const [pack, setPack] = useState<{ pack: ShownPack; withheld: boolean; scoped: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
@@ -454,7 +539,7 @@ function EvidencePage() {
   const build = useCallback((f: PackForm) => {
     setBusy(true);
     setError("");
-    readShownEvidence(packQuery(f))
+    readPack(packQuery(f))
       .then(setPack)
       .catch((e) => {
         setPack(null);
@@ -521,7 +606,7 @@ function EvidencePage() {
           <Field label="From" hint="default: 30 days back">
             <Input type="datetime-local" value={form.from} onChange={(v) => edit({ from: v })} />
           </Field>
-          <Field label="To" hint="default: now">
+          <Field label="To" hint="up to, not including; default: now">
             <Input type="datetime-local" value={form.to} onChange={(v) => edit({ to: v })} />
           </Field>
           <AgentPick value={form.agent} onChange={(v) => edit({ agent: v })} all="The whole estate" />

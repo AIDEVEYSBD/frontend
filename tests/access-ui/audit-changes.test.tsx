@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readAuditEvents } from "@/lib/api/access-ui";
-import { AuditRow } from "@/components/audit-changes";
+import { allowedWords, AuditRow } from "@/components/audit-changes";
 import { AREAS, barredPage, mayAnswerAnything, visibleAreas } from "@/components/shell/nav";
 import { loadSession } from "@/lib/use-session";
 
@@ -20,6 +20,16 @@ describe("the audit log for an auditor (audit.read)", () => {
     if (r.state !== "ok") return;
     const html = renderToStaticMarkup(createElement(AuditRow, { e: r.data.events[0], onOpen: () => {} }));
     for (const t of ["Knowledge source added", "a@example.com", "POST /api/knowledge/sources"]) expect(html).toContain(t);
+  });
+  it("evidence found changed reads as something that happened, never as refused or allowed", () => {
+    const found = { id: 9, at: EVENT.at, action: "evidence changed or removed", allowed: true, actor: "platform", subject: "", method: "", path: "", permission: "", requestId: "", detail: {} };
+    expect(allowedWords(found)).toBe("No, but it happened");
+    expect(allowedWords({ action: "evidence tampering refused", allowed: false })).toBe("No");
+    expect(allowedWords({ action: "limits changed", allowed: true })).toBe("Yes");
+    const html = renderToStaticMarkup(createElement(AuditRow, { e: found, onOpen: () => {} }));
+    expect(html).toContain("Evidence changed or removed");
+    expect(html).not.toMatch(/refused/i);
+    expect(html).toBe(renderToStaticMarkup(createElement(AuditRow, { e: { ...found, allowed: false }, onOpen: () => {} })));
   });
   it("a refusal keeps its status, which is what shows the older list instead", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs audit.read", needs: "audit.read" }), { status: 403, headers: { "content-type": "application/json" } })));

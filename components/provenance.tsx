@@ -9,7 +9,7 @@ import { RunChain } from "./chain";
 import type { SignedDecision } from "@/lib/api/l9";
 import { decisionLine, stampLine } from "@/lib/evidence";
 import type { LineageEntry } from "@/lib/lineage";
-import { ROLE_LABEL, decisionEntry, provenanceOf, type Provenance } from "@/lib/provenance";
+import { ROLE_LABEL, decisionEntry, decisionsOnRun, provenanceOf, type Provenance } from "@/lib/provenance";
 
 /**
  * The provenance chain of a decision, prompt to result (phase L9): what it
@@ -84,21 +84,22 @@ export function ProvenanceDrawer({ entries, entryId, onClose }: { entries: Linea
 /** The signed answers on a run, each with its stamped controls and its chain. Renders nothing when the run has none. */
 export function DecisionsPanel({ decisions, entries }: { decisions: SignedDecision[]; entries: LineageEntry[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (!decisions.length) return null;
+  const shown = useMemo(() => decisionsOnRun(entries, decisions), [entries, decisions]);
+  if (!shown.length) return null;
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-line bg-surface px-3 py-2">
       <span className="text-[11px] font-semibold text-dim">Decisions on record</span>
-      {decisions.map((d) => {
+      {shown.map((d) => {
         const entry = decisionEntry(entries, d);
         return (
-          <div key={d.digest || d.gate} className="flex flex-wrap items-center gap-2 text-[11px] text-dim">
-            <Status tone={d.approved ? "ok" : "err"}>{d.approved ? "approved" : d.aborted ? "closed" : "refused"}</Status>
+          <div key={`${d.entry}:${d.digest}:${d.record}`} className="flex flex-wrap items-center gap-2 text-[11px] text-dim">
+            <Status tone={!d.chained || d.checked === false || d.outcome === "answered" ? "neutral" : d.approved ? "ok" : "err"}>{d.checked === false ? "not proven" : d.record === "unread" ? "not compared" : !d.chained ? "not on the chain" : d.outcome === "answered" ? "answered" : d.approved ? "approved" : d.aborted ? "closed" : "refused"}</Status>
             <span className="min-w-0">{decisionLine(d)}</span>
             {d.control_ids.map((c) => (
               <ControlMark key={c} control={c} />
             ))}
             {!d.control_ids.length && d.controls.map((c) => <Mono key={c} className="text-[10.5px] text-mist">{c}</Mono>)}
-            <span className="text-[10.5px] text-ghost">{stampLine(d)}</span>
+            <span className={`text-[10.5px] ${d.checked === false || ["differs", "missing", "only"].includes(d.record) ? "text-err" : "text-ghost"}`}>{d.stamp ?? stampLine(d)}</span>
             {d.digest && <DigestChip digest={d.digest} label="Digest of this decision" />}
             <span className="grow" />
             {entry && (

@@ -84,6 +84,9 @@ export function appName(id: string, named = ""): string {
   return n.titleLabel;
 }
 
+/** The names as they stand, without asking for them: for a part that asks only when it is about to be used (`refreshNames`). */
+export const useHeldNames = (): ReadonlyMap<string, WorkloadName> => useSyncExternalStore(subscribe, snapshot, snapshot);
+
 export function useNames(): ReadonlyMap<string, WorkloadName> {
   const names = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => { refreshNames(); }, []);

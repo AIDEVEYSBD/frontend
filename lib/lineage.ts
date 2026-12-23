@@ -23,6 +23,8 @@ export interface LineageEntry {
   node?: string;
   title?: string;
   detail?: string;
+  /** When it was written, as the journal holds it. */
+  at?: string;
   because?: string[];
   tainted?: boolean;
   data?: Record<string, unknown>;

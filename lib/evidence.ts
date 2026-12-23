@@ -62,28 +62,39 @@ export const packProblem = (f: PackForm): string => (f.control || f.key.trim() |
 export function packLine(p: EvidencePack): string {
   const c = p.counts;
   const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-  return [n(c.firings, "firing"), n(c.decisions, "signed decision"), n(c.runs, "run"), n(c.versions, "policy version"), n(c.changes, "policy change"), n(c.identities, "identity", "identities")].join(" · ");
+  return [n(c.firings, "firing"), n(c.decisions, "gate decision"), n(c.runs, "run"), n(c.versions, "policy version"), n(c.changes, "policy change"), n(c.identities, "identity", "identities")].join(" · ");
 }
 
 export const periodLine = (p: Pick<EvidencePack["pack"], "from" | "to">): string => `${when(p.from)} to ${when(p.to)}`;
 
+const ANSWERED: Record<string, string> = { approved: "Approved", refused: "Refused", aborted: "Closed at the gate", answered: "Answered", "not proven": "Not proven, said to be answered" };
+
 /**
  * A signed decision in a line: the answer, who, through what, and the note. A note the service withheld (no `replay.read`,
  * contracts/16 §8) is left out, never written as "[object Object]"; the screen says once that content needs the permission.
+ * An answer the chain does not hold is what the run's record says, and reads as that.
  */
-export function decisionLine(d: Pick<SignedDecision, "approved" | "aborted" | "by" | "at" | "via"> & { note?: unknown }): string {
-  const said = d.aborted ? "Closed at the gate" : d.approved ? "Approved" : "Refused";
+export function decisionLine(d: Pick<SignedDecision, "approved" | "aborted" | "by" | "at" | "via"> & { note?: unknown; outcome?: string; record?: string }): string {
+  const said = ANSWERED[d.outcome ?? ""] ?? (d.aborted ? "Closed at the gate" : d.approved ? "Approved" : "Refused");
   const note = contentText(d.note);
-  return `${said} by ${d.by || "someone"} ${when(d.at)}${d.via && d.via !== "resume" ? ` (${d.via})` : ""}${note ? `: ${note}` : ""}`;
+  const line = `${said} by ${d.by || "someone"} ${when(d.at)}${d.via && d.via !== "resume" ? ` (${d.via})` : ""}${note ? `: ${note}` : ""}`;
+  return d.record === "only" ? `The run's record alone says: ${line}` : d.record === "unread" ? `The run's record says: ${line}` : line;
 }
 
-/** Where a decision was read from: the hash chain, or a stamp only the record's own copy holds. */
-export const stampLine = (d: Pick<SignedDecision, "chained" | "disagrees">): string =>
-  d.disagrees.length
-    ? `The record's copy disagrees with the chain on ${d.disagrees.map((x) => x.field).join(", ")}: this is the chain's`
-    : d.chained
-      ? "Read from the hash chain"
-      : "Controls stamped on the record, outside the chain";
+/** The part of an answer two copies disagree on, in words. */
+const PART: Record<string, string> = {
+  approved: "the answer", aborted: "the answer", by: "who answered", by_sub: "who answered", roles: "the role", answered_as: "the role",
+  note: "the note", at: "the time", node: "the step", gate: "the gate", controls: "the controls", via: "how it was answered",
+};
+
+/** Where a decision was read from, and how the copy the run's own record keeps compares with it. One short line. */
+export function stampLine(d: Pick<SignedDecision, "chained" | "disagrees"> & { record?: string; checked?: boolean; outcome?: string }): string {
+  if (!d.chained) return "The chain holds no such answer";
+  if (d.checked === false) return d.outcome === "not proven" ? "Its chain entry was changed" : "The run's chain breaks at or before this entry";
+  if (d.record === "missing") return "Read from the chain; the run's own copy is missing";
+  if (d.disagrees.length) return `Read from the chain; the run's own copy differs on ${[...new Set(d.disagrees.map((x) => PART[x.field] ?? x.field))].join(", ")}`;
+  return "Read from the hash chain";
+}
 
 /** Why a pack has no firing: said plainly, since an assessor reads silence as a pass. */
 export const noFiringLine = (p: EvidencePack): string => (p.chain.status === "unavailable" ? "The run records could not be read, so nothing is known about firings in this period." : p.controls.length ? "No firing of this control in the period. Its statement and mappings still stand; a control that never fired is not evidence it works." : "No firing of this key in the period.");

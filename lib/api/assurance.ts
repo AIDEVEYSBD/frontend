@@ -149,10 +149,16 @@ export interface LedgerRow {
   at: string;
   chain: ChainReading;
   broken_at: number | null;
+  /** Whether the record holds all that the run's state says it must; null when the answer does not say. */
+  complete: boolean | null;
 }
 
 export interface AuditVerification {
   valid: boolean;
+  /** The service's own conclusion: broken, incomplete, no_break or nothing; "" when the answer does not say. */
+  verdict: string;
+  /** Why rows must be gone though those left agree with each other; "" when nothing says so. */
+  missing: string;
   rows: number;
   /** The id of the first audit row that does not check out. */
   broken_at: number | null;
@@ -167,6 +173,8 @@ export interface LedgerVerification {
   valid: boolean;
   from: string | null;
   to: string | null;
+  /** The one agent whose runs were checked; null for every agent's. */
+  agent: string | null;
   runs: number;
   counts: { ok: number; broken: number };
   first_break: LedgerBreak | null;
@@ -191,6 +199,7 @@ export function ledgerOf(v: unknown): LedgerVerification {
     valid: o.valid === true,
     from: strOrNull(o.from),
     to: strOrNull(o.to),
+    agent: strOrNull(o.agent),
     runs: num(o.runs),
     counts: { ok: c.ok ?? 0, broken: c.broken ?? 0 },
     first_break: isObj(o.first_break) ? ledgerBreakOf(o.first_break) : null,
@@ -205,10 +214,11 @@ export function ledgerOf(v: unknown): LedgerVerification {
       at: str(r.at),
       chain: chainOf(r.chain),
       broken_at: numOrNull(r.broken_at),
+      complete: typeof r.complete === "boolean" ? r.complete : null,
     })),
     truncated: o.truncated === true,
     audit: isObj(o.audit)
-      ? { valid: a.valid === true, rows: num(a.rows), broken_at: numOrNull(a.broken_at), reason: strOrNull(a.reason), head: strOrNull(a.head), limits: strs(a.limits), scope: str(a.scope) }
+      ? { valid: a.valid === true, verdict: str(a.verdict), missing: str(a.missing), rows: num(a.rows), broken_at: numOrNull(a.broken_at), reason: strOrNull(a.reason), head: strOrNull(a.head), limits: strs(a.limits), scope: str(a.scope) }
       : null,
     rule: str(o.rule),
     limits: strs(o.limits),
@@ -433,6 +443,8 @@ export interface PackDecision {
   /** The `gate.open` entry it answers. */
   gate: string;
   node: string;
+  /** What was answered; "" from a service that does not say (read then from `approved` and `aborted`). */
+  outcome: string;
   approved: boolean;
   aborted: boolean;
   by: string;
@@ -444,9 +456,13 @@ export interface PackDecision {
   digest: string;
   /** The digest was computed again over the record when the pack was built, and matched. */
   digest_holds: boolean;
-  /** The `gate.answer` entry the record names is on the run's chain. */
+  /** Read from a `gate.answer` entry of the run's chain; false: only the run's own record holds this answer. */
   chained: boolean;
+  /** That entry stands before any break of the run's chain. */
+  checked: boolean;
   entry: string;
+  /** The copy the run's record keeps of a chained answer: "same", "differs" (`disagrees`), "missing"; "only" when nothing else holds it. */
+  record: string;
   disagrees: { field: string; record: string; chain: string }[];
 }
 
@@ -474,7 +490,7 @@ export interface PackRun {
 }
 
 /** `no_runs`: the pack cites no run. `ok`: every run cited verifies. `broken`: one does not. */
-export type PackChainStatus = "no_runs" | "ok" | "broken";
+export type PackChainStatus = "no_runs" | "ok" | "incomplete" | "broken";
 
 export interface EvidencePack {
   pack: { control: string | null; framework: string | null; agent: string | null; from: string; to: string; generated_at: string; generated_by: string; keys: string[] };
@@ -538,7 +554,7 @@ export function evidencePackOf(v: unknown): EvidencePack {
   const policy = obj(o.policy);
   const chain = obj(o.chain);
   // A status this client does not know reads as broken, never as holding.
-  const status: PackChainStatus = chain.status === "ok" || chain.status === "no_runs" ? chain.status : "broken";
+  const status: PackChainStatus = chain.status === "ok" || chain.status === "incomplete" || chain.status === "no_runs" ? chain.status : "broken";
   const notBuilt: Record<string, string> = {};
   for (const [k, why] of Object.entries(obj(o.not_built))) if (typeof why === "string") notBuilt[k] = why;
   return {
@@ -563,6 +579,7 @@ export function evidencePackOf(v: unknown): EvidencePack {
       agent: str(d.agent),
       gate: str(d.gate),
       node: str(d.node),
+      outcome: str(d.outcome),
       approved: d.approved === true,
       aborted: d.aborted === true,
       by: str(d.by),
@@ -574,7 +591,9 @@ export function evidencePackOf(v: unknown): EvidencePack {
       digest: str(d.digest),
       digest_holds: d.digest_holds === true,
       chained: d.chained === true,
+      checked: d.checked !== false,
       entry: str(d.entry),
+      record: str(d.record),
       disagrees: objs(d.disagrees).map((x) => ({ field: str(x.field), record: str(x.record), chain: str(x.chain) })),
     })),
     policy: {

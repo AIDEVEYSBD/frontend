@@ -91,12 +91,16 @@ export function AuditChanges({ fallback }: { fallback: ReactNode }) {
 /** The trail's action as a line starts ("knowledge source added" as "Knowledge source added"). */
 export const actionWords = (action: string): string => (action ? action[0].toUpperCase() + action.slice(1) : "Not recorded");
 
+/** A change to the evidence found after it was made (alerts/raised.py `TAMPER_FOUND`): it went through, and nobody allowed it. */
+const HAPPENED = "evidence changed or removed";
+export const allowedWords = (e: Pick<AuditEvent, "action" | "allowed">): string => (e.action === HAPPENED ? "No, but it happened" : e.allowed ? "Yes" : "No");
+
 export function AuditRow({ e, onOpen }: { e: AuditEvent; onOpen: () => void }) {
   const call = `${e.method} ${e.path}`.trim();
   return (
     <button type="button" onClick={onOpen} className="focusable flex w-full cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-[18px] py-2 text-left last:border-0 hover:bg-raise/40" data-audit-event={e.id}>
       <span className="w-[250px] max-w-full shrink-0">
-        <Status tone={e.allowed ? "neutral" : "err"}>{actionWords(e.action)}</Status>
+        <Status tone={e.allowed && e.action !== HAPPENED ? "neutral" : "err"}>{actionWords(e.action)}</Status>
       </span>
       <span className="flex min-w-0 grow basis-[220px] items-baseline gap-x-3 text-[12px]">
         <span className="w-[230px] max-w-[45%] shrink-0 truncate text-fg">{e.actor}</span>
@@ -110,7 +114,8 @@ export function AuditRow({ e, onOpen }: { e: AuditEvent; onOpen: () => void }) {
 function AuditDetail({ e }: { e: AuditEvent }) {
   return (
     <div className="flex flex-col p-4">
-      <Fact k="Allowed">{e.allowed ? "Yes" : "No"}</Fact>
+      <Fact k="Allowed">{allowedWords(e)}</Fact>
+      {typeof e.detail.says === "string" && <Fact k="What happened">{e.detail.says}</Fact>}
       <Fact k="Who">{e.actor}</Fact>
       {e.subject && <Fact k="About">{e.subject}</Fact>}
       {e.permission && <Fact k="Permission">{e.permission}</Fact>}

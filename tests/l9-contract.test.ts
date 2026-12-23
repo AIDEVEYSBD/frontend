@@ -843,7 +843,7 @@ describe("evidence packs", () => {
     expect(p.identities[0].acted_as).toContain("signed a decision");
     expect(p.runs[0]).toMatchObject({ chain: "ok", anchored: true, valid: true });
     expect(p.counts).toMatchObject({ firings: 1, decisions: 1, runs: 1, by_key: { gate: 1 } });
-    expect(packLine(p)).toBe("1 firing · 1 signed decision · 1 run · 1 policy version · 0 policy changes · 1 identity");
+    expect(packLine(p)).toBe("1 firing · 1 gate decision · 1 run · 1 policy version · 0 policy changes · 1 identity");
     expect(decisionLine(p.decisions[0])).toContain("Approved by Asha Rao");
   });
 
@@ -878,7 +878,7 @@ describe("evidence packs", () => {
     const d = p.decisions[0];
     expect(d.by).toBe("Asha Rao");
     expect(d.disagrees).toEqual([{ field: "by", record: "Mallory <mallory@evil.example>", chain: "Asha Rao" }]);
-    expect(stampLine(d)).toBe("The record's copy disagrees with the chain on by: this is the chain's");
+    expect(stampLine(d)).toBe("Read from the chain; the run's own copy differs on who answered");
     expect(p.identities.map((i) => i.identity)).not.toContain("Mallory <mallory@evil.example>");
     serve("run_verify.disputed");
     const v = await l9.verifyRun("x");

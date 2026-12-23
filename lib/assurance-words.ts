@@ -1,60 +1,11 @@
 import type { Tone } from "@/components/ui";
-import type { ChainReading, EvidencePack, EvidenceQuery, FrameworkInfo, LedgerVerification, ObligationStatus, PackChainStatus, RegulatoryView, RunVerification } from "./api/assurance";
+import type { EvidencePack, EvidenceQuery, FrameworkInfo, ObligationStatus, RegulatoryView } from "./api/assurance";
 
 /**
- * The assurance screens in words: the chain (the run page and the Ledger
- * page), evidence packs, and frameworks. The answers are read in
- * lib/api/assurance.ts. Pure.
- *
- * The chain: each run's journal entries are chained from a genesis bound to
- * the run and its definition, and the run's own row holds the last hash and
- * the count. A reading is "holds" or "broken"; the platform's own sentence
- * says what was checked or where it broke.
+ * The assurance screens in words: evidence packs and frameworks. The answers
+ * are read in lib/api/assurance.ts. What a check of the record may claim is
+ * lib/record-check.ts. Pure.
  */
-
-/* ═══════════════════ the chain ═══════════════════ */
-
-export const CHAIN_META: Record<ChainReading, { label: string; tone: Tone; means: string }> = {
-  ok: { label: "Chain holds", tone: "ok", means: "every entry hashes to the next from the run's genesis" },
-  broken: { label: "Chain broken", tone: "err", means: "the record is not what was written" },
-};
-
-export const PACK_CHAIN_META: Record<PackChainStatus, { label: string; tone: Tone; means: string }> = {
-  no_runs: { label: "No run to verify", tone: "neutral", means: "this pack cites no run" },
-  ok: { label: "Every cited run holds", tone: "ok", means: "each cited run verifies against its own chain" },
-  broken: { label: "A cited run is broken", tone: "err", means: "a run cited is not what was written" },
-};
-
-/** A run's reading, beside its status: where it breaks, or what was checked, in the platform's words. */
-export function verifyLine(v: RunVerification): string {
-  const at = v.broken_at === null ? "" : v.broken_at > v.entries ? `Past entry ${v.entries}: ` : `At entry ${v.broken_at}: `;
-  const why = v.reason || CHAIN_META[v.chain].means;
-  return at ? `${at}${why}.` : `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
-}
-
-/** What a pack's chain says, from the platform's own status. A pack that cites no run has its own: `no_runs`, never `ok`. */
-export function packChainLine(c: { status: PackChainStatus; runs: number }): { title: string; tone: Tone; line: string } {
-  const m = PACK_CHAIN_META[c.status];
-  return { title: m.label, tone: m.tone, line: c.status === "no_runs" ? "" : `${c.runs} run${c.runs === 1 ? "" : "s"} cited.` };
-}
-
-/** The walk as a headline: every run's chain and the audit trail's. */
-export function ledgerHeadline(l: LedgerVerification): { title: string; tone: Tone; line: string } {
-  const scope = `${l.runs} run${l.runs === 1 ? "" : "s"}`;
-  const rows = l.audit ? `${l.audit.rows} row${l.audit.rows === 1 ? "" : "s"}` : "";
-  const trail = l.audit ? (l.audit.valid ? `the audit trail's ${rows} ${l.audit.rows === 1 ? "holds" : "hold"}` : `the audit trail breaks at row ${l.audit.broken_at}`) : "the audit trail was not checked";
-  if (!l.valid) {
-    const runs = l.breaks.length ? `${l.breaks.length} of ${scope} do${l.breaks.length === 1 ? "es" : ""} not verify` : `every one of ${scope} holds`;
-    return { title: "The record does not verify", tone: "err", line: `${runs}; ${trail}.` };
-  }
-  if (!l.runs) return { title: "No run in this view", tone: "neutral", line: `No run was created in this view; ${trail}.` };
-  return { title: "The record verifies", tone: "ok", line: `Every one of ${scope} holds, and ${trail}.` };
-}
-
-/** What sits beside the walk. */
-export function ledgerNotes(l: LedgerVerification): string[] {
-  return [l.truncated ? "Stopped at the limit; narrow the period or the agent" : ""].filter(Boolean);
-}
 
 /* ═══════════════════ evidence packs ═══════════════════ */
 
@@ -111,7 +62,7 @@ export const packProblem = (f: PackForm): string => (f.control || f.key.trim() |
 export function packLine(p: EvidencePack): string {
   const c = p.counts;
   const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-  return [n(c.firings, "firing"), n(c.decisions, "signed decision"), n(c.runs, "run"), n(c.versions, "definition", "definitions"), n(c.identities, "identity", "identities")].join(" · ");
+  return [n(c.firings, "firing"), n(c.decisions, "gate decision"), n(c.runs, "run"), n(c.versions, "definition", "definitions"), n(c.identities, "identity", "identities")].join(" · ");
 }
 
 export const periodLine = (p: Pick<EvidencePack["pack"], "from" | "to">): string => `${when(p.from)} to ${when(p.to)}`;

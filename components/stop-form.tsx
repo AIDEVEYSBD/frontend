@@ -509,7 +509,7 @@ export function StopForm({
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[12.5px] font-semibold text-fg">
-                    {STOPS_RUNS.includes(scope) ? "Runs in flight that will be stopped" : scope === "lockdown" ? "Runs in flight, which go on with writes held" : "Runs in flight, which finish"}
+                    {STOPS_RUNS.includes(scope) ? "Runs in flight that will be stopped" : scope === "lockdown" ? "Runs in flight: external agents' calls are refused, platform-built writes wait" : "Runs in flight, which finish"}
                   </span>
                   {runs && <span className="tnum text-[12px] text-faint">{affected.length}</span>}
                   <span className="grow" />
