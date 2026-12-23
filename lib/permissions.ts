@@ -31,11 +31,11 @@ export function isPlatformAdmin(appRoles: readonly string[] | undefined | null):
 
 /**
  * Saros's four seeded roles. Which actions each holds is the service's (authz,
- * seeded by migration 0244), answered on the session and on the IAM page; the
+ * seeded by migrations 0244 and 0291), answered on the session and on the IAM page; the
  * console holds no copy. Only platform_admin is locked.
  *
  *   platform_admin     everything; the bootstrap
- *   governance_admin   iam, identity, configure, approve
+ *   governance_admin   view, iam, identity, configure, approve
  *   operator           run, deploy, view, approve (its own runs' gates by default)
  *   auditor            view, audit.read, replay.read
  */

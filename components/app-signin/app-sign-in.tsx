@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { retireSsoClient, type SsoClient, type SsoWrite } from "@/lib/api/access-ui";
+import { changeWaitsText, readSamlSp, retireSsoClient, type Read, type SamlSp, type SsoClient, type SsoWrite } from "@/lib/api/access-ui";
 import { isAbort } from "@/lib/api/http";
 import { readSetupCheck, readSignInStatus, sayFailed, type SetupItem, type SetupReport } from "@/lib/api/app-signin";
 import { useGate } from "../ui";
@@ -26,6 +26,15 @@ export function AppSignIn({ app }: { app: string }) {
   const [setup, setSetup] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
   const gate = useGate("iam");
+  // SAML is set up on another screen; that a change of it waits is said here too.
+  const [saml, setSaml] = useState("");
+  useEffect(() => {
+    let live = true;
+    readSamlSp(app).then((r) => live && setSaml(samlLine(r)), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [app, read]);
   useEffect(() => {
     let live = true;
     readSignInStatus().then((r) => live && r.state === "ok" && setStatus(r.data), () => undefined);
@@ -53,6 +62,7 @@ export function AppSignIn({ app }: { app: string }) {
           <b>Apps cannot sign in here yet.</b> {missing.sentence} {fixedBy(missing.who_fixes)}
         </Callout>
       )}
+      {saml && <p style={NOTE} role="status">{saml}</p>}
       {read.data.length === 0 ? (
         <Card as="section">
           <CardHead title="Sign-in" />
@@ -84,11 +94,17 @@ export function AppSignIn({ app }: { app: string }) {
   );
 }
 
+/** That a change of the app's SAML sign-in waits, or that this could not be read; "" when there is nothing to say. */
+export function samlLine(r: Read<SamlSp | null>): string {
+  if (r.state === "ok") return changeWaitsText(r.data?.change_waits, "SAML sign-in");
+  return r.state === "error" ? "Whether a change of the SAML sign-in waits could not be read." : "";
+}
+
 type Open = "test" | "change" | "replace" | "retire" | null;
 /** A secret just made; `oldStopsAt` only when it replaced one (null: the old one has stopped). */
 type Made = SsoWrite & { oldStopsAt?: string | null };
 
-function Connection({ app, client: c, main, again, onMade }: { app: string; client: SsoClient; main: boolean; again: () => void; onMade: (w: Made) => void }) {
+export function Connection({ app, client: c, main, again, onMade }: { app: string; client: SsoClient; main: boolean; again: () => void; onMade: (w: Made) => void }) {
   const gate = useGate("iam");
   const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
@@ -146,6 +162,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
         }
       />
       <div style={{ ...PAD, display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 20 }}>
+        {c.change_waits && <p style={NOTE} role="status">{changeWaitsText(c.change_waits)}</p>}
         <section>
           <Kicker as="h3" style={{ marginBottom: 6 }}>
             For the app&apos;s team
@@ -185,7 +202,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
       {open === "test" && <TestSignInDialog app={app} client={c} onClose={() => (setOpen(null), setN((x) => x + 1))} />}
       {open === "change" && <SetupDialog app={app} client={c} onClose={() => setOpen(null)} onDone={(w) => {
             setOpen(null);
-            toast.show(w.waiting ? "Sent to a second administrator. The old addresses work until it is approved." : "Addresses saved");
+            toast.show(w.waiting ? (c.state === "pending" ? "Sent for approval again, with the new addresses" : "Sent to a second administrator. The old addresses work until it is approved.") : "Addresses saved");
             again();
           }} />}
       {open === "replace" && (

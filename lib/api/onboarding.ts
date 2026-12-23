@@ -15,7 +15,8 @@
  * when the service does not serve it, the wizard says so and writes nothing.
  */
 
-import { waitingOf, type Waiting } from "@/lib/waiting";
+import { toolChangesIn, toolsRead } from "@/lib/tool-changes";
+import { refuseWaiting, waitingOf, type Waiting } from "@/lib/waiting";
 import { ruleModeOf, type RuleMode } from "@/lib/rule-mode";
 import type { ScreeningMode } from "./security-ui";
 import { DATA_CLASSES, ask, type Answer as DoorAnswer, type AuthServerList, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
@@ -201,16 +202,6 @@ export const readPresets = (): Promise<Read<Preset[]>> =>
 export const readStores = (): Promise<Read<string[]>> =>
   settle(ask<RetrievalAccess>("retrievalAccess").then(answered).then((d) => list(d.stores).map((s) => str(rec(s).id)).filter(Boolean)));
 
-/** Whether a second person must approve (`second_person` control, default on): true, false, or an error when it cannot be read. */
-export const readSecondPerson = (): Promise<Read<boolean>> =>
-  settle(
-    readDeploymentControls().then((d) => {
-      const row = d.controls.find((c) => c.key === "second_person");
-      if (!row) throw new Error("the service's controls do not name second_person");
-      return row.value !== "off";
-    }),
-  );
-
 /**
  * The deployment's `application_approval` control (RW-34): `enforce` (the default: an application's model and tool calls
  * are refused until it is approved) or `record` (they work before it); null when the service does not list it.
@@ -355,6 +346,7 @@ export function workloadReadOf(w: WorkloadPage): WorkloadRead {
     blocked: Boolean(w.blocked),
     key_prefix: w.key?.prefix || null,
     policy_digest: w.policy_digest || null,
+    tool_changes: toolChangesIn(w),
     approve_path: `${REGISTER_PATH}/${encodeURIComponent(w.id)}/approve`,
     approval: w.approval ? { state: w.approval.state, digest: w.approval.digest || null, by: w.approval.by ? { name: w.approval.by } : null, at: w.approval.at || null, proposed_by: w.approval.proposed_by } : null,
   };
@@ -373,7 +365,7 @@ export async function readStatus(id: string): Promise<Status> {
 }
 
 /** Approve a workload at the digest the approver read, with the approver's choice of how rules apply. */
-export const approveWorkload = (w: WorkloadRead, digest: string, mode: ScreeningMode): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest, screening_mode: mode });
+export const approveWorkload = (w: WorkloadRead, digest: string, mode: ScreeningMode): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest, screening_mode: mode, ...toolsRead(w.tool_changes ?? null) });
 
 /** Approve a use case as it stands (an approval carries no edits). */
 export const approveUseCase = (id: string): Promise<unknown> => ask<unknown>("useCase", { params: { id }, body: { state: "approved" } }).then(answered);
@@ -403,6 +395,7 @@ export function bundleOf(x: unknown): BundleRead {
         state: str(s.state),
         address: str(s.address),
         body: rec(s.body),
+        ...(s.tool_changes ? { tool_changes: toolChangesIn(s) } : {}),
         ...(s.by ? { by: person(s.by) } : {}),
         ...(str(s.at) ? { at: str(s.at) } : {}),
       })),
@@ -798,10 +791,14 @@ export const listToolServers = (): Promise<BoundRegistry> => registryCall("GET",
 
 /**
  * Approve a tool server with the body `boundApprovalBody` built from the view reviewed. A 409 with control `changed`
- * means it moved since that view and nothing was approved; read it again.
+ * means it moved since that view and nothing was approved; read it again. One that lets a live agent do more waits for a
+ * second person: `SentForApproval`, and the server stays as it is.
  */
 export const approveToolServer = (id: string, body: Record<string, unknown> | undefined): Promise<BoundServer> =>
-  registryCall("POST", REGISTRY.approve(id).path, body, (j) => boundServerOf(rec(j).server ?? j));
+  registryCall("POST", REGISTRY.approve(id).path, body, (j) => {
+    refuseWaiting(j);
+    return boundServerOf(rec(j).server ?? j);
+  });
 
 /**
  * Reject a waiting tool server with a reason (`POST /api/mcp/{id}/reject`, configure and the platform_admin role): it is

@@ -216,22 +216,24 @@ export function appliesTo(g: Pick<Grant, "global" | "scopes">): string {
 const APPROVES = ["iam", "approve", "view"];
 
 /**
- * Who may approve an access change now: people and groups whose live Saros roles let them change access (`iam`), approve, and open Saros
- * (`view`: without it the console shuts them out), read from the roles as they are, never a machine; the asker left out, and whoever the access is for (nobody approves their own). Built from the live grants and the live roles, never a fixed list. Null when either is unread.
+ * Who may approve an access change now, never a machine, the asker left out, and whoever the access is for. Making somebody a platform admin
+ * (`platform_admin`, what nearly every access change that waits does) takes a platform admin itself: rights put together from other roles do not
+ * do. Any other (`any`) takes people and groups whose live Saros roles let them change access (`iam`), approve, and open Saros (`view`: without it
+ * the console shuts them out), read from the roles as they are. Null when either list is unread.
  */
-export function approvers(apps: readonly App[] | null, grants: readonly Grant[] | null, me: { userId?: string | null; email?: string | null }, forUser: string | null = null): string[] | null {
+export function approvers(apps: readonly App[] | null, grants: readonly Grant[] | null, me: { userId?: string | null; email?: string | null }, forUser: string | null = null, takes: "platform_admin" | "any" = "platform_admin"): string[] | null {
   if (!apps || !grants) return null;
   const saros = apps.find((a) => a.name === SAROS_APP);
   if (!saros?.roles) return null;
   const may = new Map(saros.roles.map((r) => [r.name, r.actions]));
-  const live = grants.filter((g) => g.app === SAROS_APP && g.principal.kind !== "machine" && g.global && g.state !== "pending" && !g.revokedAt);
+  const live = grants.filter((g) => g.app === SAROS_APP && g.principal.kind !== "machine" && g.state !== "pending" && !g.revokedAt);
   const held = new Map<string, Set<string>>();
-  for (const g of live) {
+  for (const g of live.filter((x) => x.global)) {
     const key = `${g.principal.kind}:${g.principal.id}`;
     held.set(key, new Set([...(held.get(key) ?? []), ...(may.get(g.role) ?? [])]));
   }
   const names = live
-    .filter((g) => APPROVES.every((a) => held.get(`${g.principal.kind}:${g.principal.id}`)?.has(a)))
+    .filter((g) => (takes === "platform_admin" ? g.role === "platform_admin" : APPROVES.every((a) => held.get(`${g.principal.kind}:${g.principal.id}`)?.has(a))))
     .filter((g) => !(g.principal.kind === "user" && me.userId && g.principal.id === me.userId))
     .filter((g) => !(forUser && g.principal.kind === "user" && g.principal.id === forUser))
     .filter((g) => !(me.email && lower(g.principal.label) === lower(me.email)))
@@ -240,8 +242,14 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
 }
 
+/** What a later or an earlier end of an access does. It waits only where it keeps a platform admin, a role of Saros, and not where a platform admin decides alone. */
+export function waitsForAdmins(app: string, two: boolean | null, platformAdmin: boolean): string {
+  if (app !== SAROS_APP || (two === false && platformAdmin)) return "It applies at once.";
+  return `It applies at once, unless it keeps someone a platform admin for longer: that ${two === null ? "may wait" : "waits"} for another platform admin.`;
+}
+
 /** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */
-export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, a second admin approves every access change.";
+export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, making someone a platform admin takes a second platform admin.";
 
 /** The same where second-person approval is off: no second admin follows. */
 export const ONLY_ADMIN_ALONE_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it.";
@@ -252,17 +260,27 @@ export type Approvers = string[] | "self" | null;
 /** Said on the last step, before an access change is sent. */
 export function beforeLine(who: Approvers): string {
   if (who === "self") return "It waits in Approvals. You can approve it yourself, unless it gives you access.";
-  if (who === null) return "A second admin approves it before it applies.";
-  return who.length ? `A second admin approves it before it applies: ${who.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet.";
+  if (who === null) return "Another platform admin approves it before it applies.";
+  return who.length ? `Another platform admin approves it before it applies: ${who.join(", ")}.` : "Another platform admin approves it before it applies, and there is none yet.";
 }
 
 /** What a sent access change says, from what the service answered and who may approve it. */
-export function sentLine(pending: boolean, who: Approvers): string {
+export function sentLine(pending: boolean, who: Approvers, takes: "platform_admin" | "any" = "platform_admin"): string {
+  const other = takes === "any" ? "another admin" : "another platform admin";
   if (!pending) return "Done: the access is in place now.";
   if (who === "self") return "Waiting for approval: open Approvals to approve it yourself. Nothing changes until then.";
-  if (who === null) return "Waiting for a second admin to approve it. Nothing changes until then.";
-  if (!who.length) return "Waiting for a second admin, but nobody else can approve access yet: give a second person the platform admin role first.";
-  return `Waiting for a second admin: ${who.join(", ")}. Nothing changes until one of them approves.`;
+  if (who === null) return `Waiting for ${other} to approve it. Nothing changes until then.`;
+  if (!who.length) return `Waiting for ${other}, but there is none yet: give a second person the platform admin role first.`;
+  return `Waiting for ${other}: ${who.join(", ")}. Nothing changes until one of them approves.`;
+}
+
+/** What an access change says once it is made: saved, or waiting and for whom. `did` ends in "sent.". */
+export const outcomeLine = (did: string, waits: boolean, who: Approvers): string => (waits ? `${did} ${sentLine(true, who)}` : did.replace(/\bsent\.$/, "saved."));
+
+/** Said on the last step of giving access, from what the service answered about it. */
+export function giveLine(effect: { atOnce?: boolean; onlyAdmin?: boolean } | null, who: Approvers): string {
+  if (effect?.onlyAdmin) return who === "self" ? ONLY_ADMIN_ALONE_LINE : ONLY_ADMIN_LINE;
+  return effect?.atOnce ? "It applies at once." : beforeLine(who);
 }
 
 /** Groups can be given access only where Saros knows the asker's groups (signed in with Entra directly). */

@@ -152,7 +152,7 @@ export function UseCases({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const drill = useDrill();
-  const { session, can } = useSession();
+  const { can } = useSession();
   const own = useResource<RegisterRow[]>(given ? null : REGISTER_PATH, registerOf);
   const registerRows = given ?? own.data;
   // The section mounts after the page's own reads, so a link to `#use-cases` lands here once the list has answered.

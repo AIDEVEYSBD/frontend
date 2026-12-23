@@ -10,6 +10,8 @@ import { Field, Input, Radio } from "./forms";
 import { Pick } from "./select";
 import { soon } from "@/lib/soon";
 import { DoorError } from "@/lib/api/l5";
+import { SentForApproval } from "@/lib/waiting";
+import { waits } from "./inbox/waiting";
 import type { VersionView } from "@/lib/api/l2";
 import { CANARY_MODES, canaryRefusalOf, endCanary, getCanary, putCanary, type CanaryCondition, type CanaryMode, type CanaryRefusal, type CanaryView } from "@/lib/api/l8b";
 import {
@@ -375,6 +377,11 @@ export function CanaryPanel({ agent, versions, production, retired, onChanged }:
       setStarting(false);
       onChanged();
     } catch (e) {
+      if (e instanceof SentForApproval) {
+        setStarting(false);
+        waits(e.waiting);
+        return;
+      }
       const r = canaryRefusalOf(e);
       if (r) setRefusal(r);
       else setError(e instanceof DoorError ? canaryErrorText(e) : (e as Error).message);

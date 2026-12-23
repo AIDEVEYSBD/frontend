@@ -1,5 +1,5 @@
 "use client";
-import { sendWord, useWaits } from "@/lib/use-waits";
+import { sendWord, useWaits, waitsWords } from "@/lib/use-waits";
 import { BlockAsk } from "./apps/unblock";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { dailyLimitOf, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
@@ -16,6 +16,7 @@ import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
 import { ApproveDialog } from "./apps/rule-mode";
 import { TryPolicy } from "./try-policy";
+import { toolChangesIn } from "@/lib/tool-changes";
 import { useMayApprove } from "@/lib/may-answer";
 import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
@@ -304,7 +305,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const [screeningDirty, setScreeningDirty] = useState(false);
   const onScreeningDirty = useCallback((d: boolean) => setScreeningDirty(d), []);
   const gate = useGate("configure");
-  const waits = useWaits();
+  const waits = useWaits("policy", "loosen");
   const awaiting = agent.approval?.state !== "approved";
   const stated = dailyLimitOf((agent as AttachedRow & { daily_limit?: unknown }).daily_limit);
   const elsewhere = setElsewhere(stated) ? stated : null;
@@ -384,7 +385,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   return (
     <DrillModal
       title={`Policy for ${agent.name}`}
-      subtitle={awaiting ? `Waiting for approval: saves at once${waits ? ", and whoever saves it cannot approve it" : ""}.` : waits === false ? "Changes apply at once." : waits ? "Changes go to review: a second person approves them." : "Changes may wait for a second person."}
+      subtitle={awaiting ? `Waiting for approval: saves at once${waits ? ", and whoever saves it cannot approve it" : ""}.` : waits === false ? "Changes apply at once." : `A tighter policy applies at once. Any other change ${waitsWords(waits)}.`}
       size="xl"
       onClose={() => {
         if (!saving) onClose();
@@ -645,7 +646,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [approving, setApproving] = useState<AttachedRow | null>(null);
   const approve = async (a: AttachedRow, mode: ScreeningMode) => {
     setError("");
-    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd);
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd, toolChangesIn(a));
     await load();
   };
 
@@ -665,7 +666,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
 
   return (
     <div className="flex flex-col">
-      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
+      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} changes={toolChangesIn(approving)} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
       {/* ── the way in ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
         <Seg value={mode} onChange={setMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />

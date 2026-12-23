@@ -11,6 +11,7 @@ import { OnboardingWizard } from "../onboarding/wizard";
 import { STEP_LABEL, stepsOf } from "../onboarding/logic";
 import { wizardKey } from "../onboarding/wizard-key";
 import { useSession } from "@/lib/use-session";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { readUsers, sentenceOf, setupApp, type AppSetupSent, type Scopes, type Where } from "@/lib/api/access-ui";
 import { OLDER_OPTIONS, SIGNIN_STEPS, addressProblems, bundleKind, emptySignin, keyOf, lines, reviewLine, setupBody, shortName, signinProblems, stepsFor, type AccessPick, type SigninDraft, type What } from "./logic";
 
@@ -57,6 +58,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
   // Someone picked on the access step and not yet put on the list: Next never leaves them behind unsaid.
   const [adding, setAdding] = useState<Adding | null>(NOBODY_YET);
   const { scopes } = useScopes();
+  const waits = useTwoPeople("go_live");
   const set = (patch: Partial<SigninDraft>) => setD((x) => ({ ...x, ...patch }));
   const next = async () => {
     const p = [...signinProblems(at, d), ...(at === 4 && halfAdded(adding) ? [halfAdded(adding)] : [])];
@@ -74,8 +76,8 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
       <Guide
         name={d.label.trim()}
         sent={sent}
-        line={d.access.length ? "Sent for approval: the app, its sign-in and its access, together." : "Sent for approval: the app and its sign-in, together."}
-        onClose={() => onDone(`${d.label.trim()} was sent for approval.`)}
+        line={sent.requestId ? "Sent for approval: the app and its sign-in, together." : "The app and its sign-in are set up."}
+        onClose={() => onDone(`${d.label.trim()} was ${sent.requestId ? "sent for approval" : "added"}.`)}
       />
     );
   return (
@@ -91,7 +93,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
         if (at <= 1) onBack();
         else setAt(at - 1);
       }}
-      primary={{ label: at === STEPS.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}
+      primary={{ label: at === STEPS.length - 1 ? "Add the app" : "Next", onClick: () => void next() }}
     >
       {at === 1 && <NameStep d={d} set={set} me={session?.name || session?.email || ""} />}
       {at === 2 && <AddressStep d={d} set={set} shown={problems} />}
@@ -116,7 +118,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
               <TextField value={reason} onChange={(e) => setReason(e.target.value)} h={34} aria-label="Ticket or reason" />
             </Part>
           )}
-          <p className="text-[12.5px] leading-[1.5] text-dim">{reviewLine(d)}</p>
+          <p className="text-[12.5px] leading-[1.5] text-dim">{reviewLine(d, waits)}</p>
         </>
       )}
     </WizardModal>

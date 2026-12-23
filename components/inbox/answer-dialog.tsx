@@ -15,14 +15,17 @@ import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards,
 import { useResource } from "../shell/resource";
 import type { BudgetHold, BudgetHoldDecision } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
+import { SignInFacts } from "./sign-in-facts";
 import { answerable, answersAsOverride, barred, batchRejectable, credentialsWaiting, DIGEST_BOUND, gateName, itemKey, kindLabel, keepsNote, digestOf, nobodyReason, pageHref, peopleOf, personLabel, personOf, pinnedToolsOf, refusalReason, stageLabel, toolBindingOf, toolPrefill, type InboxItem } from "./model";
 import { riskApprovalBody, type RiskDecision } from "@/lib/mcp-registry";
 import { shownText } from "@/lib/gates";
 import { ToolRisks } from "./tool-risks";
 import { ModeChoice } from "../apps/rule-mode";
 import { approveOff, askedMode } from "@/lib/rule-mode";
-import type { ScreeningMode } from "@/lib/api/security-ui";
-import { ChangeFacts, RuleFacts } from "./request-facts";
+import { sentForApprovalOf, type ScreeningMode } from "@/lib/api/security-ui";
+import { ChangeFacts, ClientFacts, RuleFacts } from "./request-facts";
+import { ToolChangeFacts } from "../tool-changes";
+import { toolChangesOf } from "@/lib/tool-changes";
 
 /**
  * The inbox's answer dialogs, each a modal over the page: one governance item (approve, refuse where its surface
@@ -206,6 +209,7 @@ function WorkloadFacts({ d, mode }: { d: Record<string, unknown>; mode?: Screeni
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
+      <ToolChangeFacts changes={toolChangesOf(d.tool_changes)} />
       <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} mode={mode} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
@@ -270,7 +274,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
       return (
         <>
           <F d={d} k="target_kind" label="Changes">
-            {TARGET_WORD[text(d.target_kind)] ?? text(d.target_kind).replace(/_/g, " ")} {text(d.target_id)}
+            {TARGET_WORD[text(d.target_kind)] ?? text(d.target_kind).replace(/_/g, " ")} {d.target_kind !== "limit_raise" && text(d.target_id)}
           </F>
           <F d={d} k="summary" label="What changes">
             <span className="flex flex-col gap-0.5">{list(d.summary).length ? list(d.summary).map((s) => <span key={s}>{s}</span>) : "the service listed no difference"}</span>
@@ -370,6 +374,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           return (
             <>
               <Fact k="Change">{text(g.what) || i.title}</Fact>
+              <SignInFacts signins={g.signins} />
               <WorkbookFacts changes={book} />
             </>
           );
@@ -377,6 +382,8 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
         return (
           <>
             {text(g.what) && text(g.what) !== i.title && <Fact k="Change">{text(g.what)}</Fact>}
+            {/* A new app's sign-in is in the request as it was sent, below. */}
+            {g.call !== "setup_app" && g.call !== "create_app" && <SignInFacts signins={g.signins} />}
             {sent.length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="As it was sent" />} />}
           </>
         );
@@ -409,7 +416,9 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           <F d={c} k="address" label="Address">
             <Mono className="text-[11px] break-all">{text(c.address)}</Mono>
           </F>
+          <ClientFacts client={text(c.op) === "create" ? c.client : text(c.op) === "put" ? { redirect_uris: fields.acs_urls, slo_url: fields.slo_url, backchannel_logout_uri: fields.slo_backchannel_url } : null} />
           {Object.keys(fields).length > 0 && <EvidenceFacts evidence={fields} label="What changes" />}
+          {c.was !== null && typeof c.was === "object" && <EvidenceFacts evidence={c.was as Record<string, unknown>} label="As it is now" />}
           <F d={c} k="expected_version" label="Client version">
             {`applies only while the client is at version ${text(c.expected_version)}`}
           </F>
@@ -489,6 +498,7 @@ const TARGET_WORD: Record<string, string> = {
   release: "Release of the lockdown or kill switch",
   attached: "Agent policy",
   workload: "Workload policy",
+  limit_raise: "A reached limit",
 };
 
 /** A routing notice's call: metadata only (model, door, sizes, times), never prompt or reply text (contracts/16 section 7). */
@@ -571,6 +581,10 @@ export function afterAnswer(o: Outcome, page: Pick<DialogProps, "onAnswered" | "
 
 /** Whether an answer ended the dialog's answering: it was taken, or the item moved on (409). */
 export const settled = (o: Outcome | null | undefined): boolean => Boolean(o && (o.ok || o.conflict));
+
+/** What an answer to a hold did: a raise that takes two admins is filed for the second (202 with the change), and the limit stands until then. */
+export const holdLine = (o: Outcome, done: string): string =>
+  o.ok && sentForApprovalOf(o.body) ? "Sent to a second admin. The limit stays as it is until they approve it in Approvals" : done;
 
 /** What a successful answer did, from what the service answered: a tool server whose credentials were cleared waits again, for its tool list. */
 function doneLine(i: InboxItem, decision: "approve" | "reject", o: Outcome): string {
@@ -752,6 +766,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const approveNote = keepsNote(i, "approve");
   const reason = refusalReason(i.kind);
   const blocked = barred(i);
+  const mayRefuse = !blocked || i.can_refuse === true;
   const finished = settled(outcome?.o);
   const typed = approveNote || (rejects && (keepsNote(i, "reject") || reason !== "none")) || asking;
   const label = asking ? "What should change" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
@@ -809,7 +824,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
               </Button>
             )}
             {rejects && !asking && (
-              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
+              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={!mayRefuse || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
                 Refuse
               </Button>
             )}
@@ -843,7 +858,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
         {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
         {!finished && !asking && daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={blocked || Boolean(busy)} />}
-        {!finished && typed && !blocked && (
+        {!finished && typed && mayRefuse && (
           <Field label={label}>
             <Textarea value={note} onChange={setNote} rows={2} placeholder={asking ? "What should change" : "Why"} disabled={Boolean(busy)} />
           </Field>
@@ -854,6 +869,18 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
       </div>
     </DrillModal>
   );
+}
+
+/** A raise of this reached limit that already waits in Approvals; a second one is not asked for beside it. */
+const raiseWaiting = (i: InboxItem): { title: string; by: string } | null => {
+  const w = i.detail.raise_waits;
+  if (!w || typeof w !== "object") return null;
+  const r = w as Record<string, unknown>;
+  return { title: text(r.title), by: personLabel(personOf(r.asked_by)) };
+};
+function RaiseWaits({ item }: { item: InboxItem }) {
+  const w = raiseWaiting(item);
+  return w && <Banner tone="warn" title={`A raise already waits in Approvals${w.by ? `, asked by ${w.by}` : ""}`}>{w.title}</Banner>;
 }
 
 /** A budget hold of a run: continue under a higher ceiling, or stop, through the hold's own decide dialog. */
@@ -892,7 +919,7 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
             <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked} onClick={() => setDecision("stop")}>
               Stop the run
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked} onClick={() => setDecision("continue")}>
+            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked || Boolean(raiseWaiting(i))} onClick={() => setDecision("continue")}>
               Continue with a higher ceiling
             </Button>
           </>
@@ -901,12 +928,13 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
     >
       <div className="flex flex-col gap-3 p-4">
         {hold ? <Fact k="Used">{usedLine(hold)}</Fact> : <Banner tone="err" title={why ? "The hold could not be read" : "The hold was not in the list read when it was opened; read the inbox again."}>{why}</Banner>}
+        <RaiseWaits item={i} />
         <NobodyWhy item={i} />
         <div className="flex flex-wrap items-center gap-2">
           <Eligibility item={i} />
           <Needs permission="approve" />
         </div>
-        {outcome && <OutcomeLine outcome={outcome} done="Decided" onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
+        {outcome && <OutcomeLine outcome={outcome} done={holdLine(outcome, "Decided")} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
       </div>
     </DrillModal>
   );
@@ -1108,11 +1136,12 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
   const toOk = to.trim() !== "" && Number.isFinite(raiseTo) && (limit === null || raiseTo > limit);
   const hoursOk = Number.isInteger(forHours) && forHours >= 1 && forHours <= 720;
   const stops = i.decisions.includes("stop");
+  const waits = raiseWaiting(i) !== null;
   const go = async (decision: "raise" | "keep" | "stop") => {
     setBusy(decision);
     const o = await answerItem(i, decision, decision === "raise" ? { raise_to: raiseTo, for_hours: forHours, note: note.trim() } : { note: note.trim() });
     setBusy(null);
-    setOutcome({ o, done: decision === "raise" ? `Raised to ${raiseTo} for ${forHours} h` : decision === "stop" ? "Run stopped" : "Limit kept" });
+    setOutcome({ o, done: holdLine(o, decision === "raise" ? `Raised to ${raiseTo} for ${forHours} h` : decision === "stop" ? "Run stopped" : "Limit kept") });
     afterAnswer(o, { onAnswered, onReload });
   };
   const done = settled(outcome?.o);
@@ -1134,7 +1163,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
             <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
               Keep the limit
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || waits || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
               Raise
             </Button>
           </>
@@ -1152,14 +1181,15 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
               <Eligibility item={i} />
               <Needs permission="approve" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <RaiseWaits item={i} />
+            {!waits && <div className="grid grid-cols-2 gap-3">
               <Field label="Raise the limit to" error={to.trim() && !toOk ? (limit === null ? "Enter a number." : `Above ${limit}.`) : undefined}>
                 <Input value={to} onChange={setTo} disabled={Boolean(busy) || blocked} autoComplete="off" />
               </Field>
               <Field label="For hours" error={hoursOk ? undefined : "1 to 720."}>
                 <Input value={hours} onChange={setHours} disabled={Boolean(busy) || blocked} autoComplete="off" />
               </Field>
-            </div>
+            </div>}
             <Field label="Note">
               <Textarea value={note} onChange={setNote} rows={2} placeholder="Why" disabled={Boolean(busy) || blocked} />
             </Field>

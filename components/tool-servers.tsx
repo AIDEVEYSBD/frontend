@@ -29,6 +29,8 @@ import {
   type ScreenHit,
 } from "@/lib/api/l6";
 import { Field, Input } from "./forms";
+import { SentForApproval } from "@/lib/waiting";
+import { waits } from "./inbox/waiting";
 import { approveToolServer, extrasOf, rejectToolServer, Refused, type BoundServer } from "@/lib/api/onboarding";
 import { RejectBody, RejectedLine } from "./onboarding/reject";
 import { adoptedLine, approvalWaits, approveAccess, rejectAccess, boundApprovalBody, changeLine, credentialsWaiting, extrasLine, formProblem, grantedLine, grantsOfServer, SCOPED_LINE, waitingLine, isolationLine, leftDestructive, pinChange, pinnedTools, refusedWhen, rescanBlocked, riskApprovalBody, riskPrefill, RISKS, riskToolsOf, sendsOutside, STATUS_META, toolHints, toolRisk, DATA_CLASSES, type Me, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
@@ -394,7 +396,7 @@ function PinApproval({ server: s, busy, held, onApprove, onCancel }: { server: R
 }
 
 /**
- * What a second platform admin approves for a server whose headers name the
+ * What a platform admin approves for a server whose headers name the
  * vault: sending those credentials to that address. Nothing has been sent to
  * the server before this. The call carries no body; the list is read with
  * the credentials straight after, screened and pinned, and its tools' risks
@@ -577,6 +579,11 @@ export function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }
       }
       onChanged();
     } catch (e) {
+      if (e instanceof SentForApproval) {
+        setDeciding(false);
+        waits(e.waiting);
+        return;
+      }
       // Each refusal is shown in the registry's own words, with the screener's
       // hits when it names them. The registry moved under the click: a list
       // refused by the screener when it was read on approval (422, stored as
@@ -916,7 +923,7 @@ export function ToolServers({
       {added && credentialsWaiting(added) && (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/40 px-4 py-2">
           <Status tone="warn">{added.label} registered</Status>
-          <span className="min-w-0 grow text-[11px] leading-[1.5] text-faint">Nothing sent yet: a second platform admin approves its credentials.</span>
+          <span className="min-w-0 grow text-[11px] leading-[1.5] text-faint">Nothing sent yet: a platform admin approves its credentials.</span>
           <Button size="sm" variant="solid" tone="neutral" onClick={() => setAdded(null)}>
             Dismiss
           </Button>

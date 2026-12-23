@@ -101,8 +101,8 @@ describe("tool-server fields from GET /api/mcp (W3-onboarding-23)", () => {
     expect(html).toMatch(/data-granted="case-desk\.lookup"[^>]*>· granted to pentest, sast</);
     expect(html).toMatch(/data-granted="case-desk\.close"[^>]*>· none granted</);
     expect(html).toContain("each call carries a Saros-signed assertion · answers up to 65,536 bytes · 120 calls a minute");
-    expect(html).toContain("its address was not shown to be public, so a second platform admin approves reaching it");
-    expect(html).not.toContain("its credentials wait for a second platform admin");
+    expect(html).toContain("its address was not shown to be public, so a platform admin approves reaching it");
+    expect(html).not.toContain("its credentials wait for a platform admin");
     expect(html).toContain(SCOPED_LINE);
     const unscoped = renderToStaticMarkup(createElement(ToolServers, { servers: reg.servers, twoPerson: true, scoped: false, error: "", refresh: () => {} }));
     expect(unscoped).not.toContain(SCOPED_LINE);
@@ -112,7 +112,7 @@ describe("tool-server fields from GET /api/mcp (W3-onboarding-23)", () => {
     expect(waitingLine(inside)).toMatch(/address was not shown to be public/);
     expect(heldReason(inside)).toMatch(/^its address was not shown to be public/);
     const withSecret = { ...inside, credentials: ["desk_token"] };
-    expect(waitingLine(withSecret)).toBe("Nothing sent yet: its credentials wait for a second platform admin.");
+    expect(waitingLine(withSecret)).toBe("Nothing sent yet: its credentials wait for a platform admin.");
     expect(heldReason(withSecret)).toMatch(/^its headers name vault credentials/);
     expect(waitingLine(desk)).toBe("");
   });

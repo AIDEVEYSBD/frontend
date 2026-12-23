@@ -2,6 +2,7 @@
  * Asking to add an app or agent (`/api/add-requests`): one door for people with the right to ask and for admins. While a
  * request waits nothing is on the register; one answer makes everything it asks for. No answer here holds a key or secret.
  */
+import { toolChangesOf, type ToolChanges } from "@/lib/tool-changes";
 import { ApiError, getJson, sendJson } from "./http";
 
 export type AddKind = "agent" | "webapp";
@@ -67,6 +68,8 @@ export interface Shows {
   limits: Obj;
   screening_mode: RuleModeId | null;
   tools: { name: string; risk: string }[];
+  /** What changed in its tools since the last approval, for one that was approved before. */
+  tool_changes?: ToolChanges | null;
   subagents: { name: string; title?: string }[];
   /** The approval rules: from which risk a person approves first. `gate_at`: the same as one word, where there is no list. */
   gates: { at_or_above: string }[];
@@ -159,6 +162,7 @@ function showsOf(v: unknown): Shows {
     limits: obj(o.limits),
     screening_mode: modeOf(o.screening_mode),
     tools: list(o.tools).map((t) => ({ name: str(t.name), risk: str(t.risk) })),
+    ...(o.tool_changes ? { tool_changes: toolChangesOf(o.tool_changes) } : {}),
     subagents: list(o.subagents).map((t) => ({ name: str(t.name), title: str(t.title) })),
     gates: list(o.gates).map((g) => ({ at_or_above: str(g.at_or_above) })),
     gate_at: str(o.gate_at),

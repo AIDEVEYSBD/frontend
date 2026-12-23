@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { changeApp, createApp, sentenceOf, type Read } from "@/lib/api/access-ui";
+import { changeApp, createApp, sentenceOf, waitsOf, type Read } from "@/lib/api/access-ui";
 import { endApp, linkApp, type ListedApp, type Registered } from "@/lib/api/access-apps";
 import { RadioCard } from "../../kit/formParts";
 import { Callout } from "../../kit/primitives";
 import { BODY, Choose, DangerDialog, EffectBlock, Labelled, TaskDialog, Text, Ticket, mayGo, useEffectOf } from "../manage/parts";
-import { sentLine } from "../people-logic";
+import { outcomeLine } from "../people-logic";
 import { useApprovers } from "../use-approvers";
 import { APP_NAME_RULE, codeName, sameNamed } from "./logic";
 
-/** The dialogs that change an app. Each sends its change for a second administrator and says what waits. */
+/** The dialogs that change an app. Each says whether its change is made or waits. */
 
 /** A refusal because something still names it: the service's 409 with what is left. */
 export const stillUsed = (r: Read<unknown> | null): boolean => r?.state === "error" && r.status === 409 && Boolean((r.body as { references?: unknown } | undefined)?.references);
@@ -21,7 +21,7 @@ export const nameRetired = (r: Read<unknown> | null): string | null => {
   return body?.code === "name_retired" ? (typeof body.retired_at === "string" ? body.retired_at : "") : null;
 };
 
-/** Sends one change and hands back the line that says it waits, or shows why it was refused. */
+/** Sends one change and hands back the line that says it is saved or waits, or shows why it was refused. */
 export function useSend(onDone: (text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
@@ -31,7 +31,7 @@ export function useSend(onDone: (text: string) => void) {
     setProblems([]);
     try {
       const r = await go();
-      if (r.state === "ok") onDone(`${what} ${sentLine(true, approvers)}`);
+      if (r.state === "ok") onDone(outcomeLine(what, waitsOf(r.data), approvers));
       else if (!refused?.(r)) setProblems([sentenceOf(r)]);
     } catch (e) {
       setProblems([(e as Error)?.message || "The change could not be sent. Try again."]);
@@ -42,7 +42,7 @@ export function useSend(onDone: (text: string) => void) {
   return { busy, problems, setProblems, send };
 }
 
-const SEND = "Send for approval";
+const SEND = "Save";
 
 type What = "registered" | "other";
 
@@ -87,7 +87,7 @@ export function AddAppDialog({ start, without, onClose, onDone }: { start: Regis
     );
   };
   return (
-    <TaskDialog title="Add an app" sub="You add its roles and people once it is approved." steps={["What it is", "Name"]} at={at} go={at === 0 ? "Next" : SEND} onGo={next} onBack={() => (setProblems([]), setAt(0))} onClose={onClose} busy={busy} problems={problems}>
+    <TaskDialog title="Add an app" sub="You add its roles and people next." steps={["What it is", "Name"]} at={at} go={at === 0 ? "Next" : SEND} onGo={next} onBack={() => (setProblems([]), setAt(0))} onClose={onClose} busy={busy} problems={problems}>
       {at === 0 && (
         <>
           <WhatCards value={what} onPick={(v) => (setWhat(v), setProblems([]))} />
@@ -211,7 +211,7 @@ export function EndAppDialog({ app, onClose, onDone }: { app: ListedApp; onClose
   const { busy, problems, send } = useSend(onDone);
   const effect = useEffectOf({ change: "remove_app", app: app.name, retire: true });
   return (
-    <DangerDialog title={`Retire ${app.label}?`} go={SEND} off={!mayGo(effect)} onGo={() => void send(`Retiring ${app.label} was sent.`, () => endApp(app.name, true, reason))} onClose={onClose} busy={busy} problems={problems}>
+    <DangerDialog title={`Retire ${app.label}?`} go="Retire" off={!mayGo(effect)} onGo={() => void send(`Retiring ${app.label} was sent.`, () => endApp(app.name, true, reason))} onClose={onClose} busy={busy} problems={problems}>
       <ul style={{ ...BODY, margin: 0, paddingLeft: 18, listStyle: "disc", display: "flex", flexDirection: "column", gap: 4 }}>
         <li>Nobody can sign in to it through Saros.</li>
         <li>Nobody new can be given access to it.</li>
@@ -229,7 +229,7 @@ export function DeleteAppDialog({ app, onClose, onDone }: { app: ListedApp; onCl
   const { busy, problems, send } = useSend(onDone);
   const effect = useEffectOf({ change: "remove_app", app: app.name, retire: false });
   return (
-    <DangerDialog title={`Delete ${app.label}?`} go={SEND} off={!mayGo(effect)} onGo={() => void send(`Deleting ${app.label} was sent.`, () => endApp(app.name, false, reason))} onClose={onClose} busy={busy} problems={problems}>
+    <DangerDialog title={`Delete ${app.label}?`} go="Delete" off={!mayGo(effect)} onGo={() => void send(`Deleting ${app.label} was sent.`, () => endApp(app.name, false, reason))} onClose={onClose} busy={busy} problems={problems}>
       {stillUsed(effect.read) ? (
         <Callout>Something still belongs to {app.label}, such as a sign-in set-up or a key. Retire it instead.</Callout>
       ) : (

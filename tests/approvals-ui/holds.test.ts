@@ -3,7 +3,7 @@ import { createElement } from "react";
 
 vi.mock("@/components/drill", () => import("./support"));
 
-import { Facts, WorkloadHoldDialog } from "@/components/inbox/answer-dialog";
+import { Facts, holdLine, WorkloadHoldDialog } from "@/components/inbox/answer-dialog";
 import { answerItem } from "@/lib/api/approvals-ui";
 import { button, html, noop, served, textOf } from "./support";
 
@@ -61,5 +61,18 @@ describe("a workload budget hold", () => {
     const m = html(createElement(WorkloadHoldDialog, { item, ...noop }));
     for (const label of ["Stop the run", "Keep the limit", "Raise"]) expect(button(m, label)?.disabled, label).toBe(true);
     expect(textOf(m)).toContain("You started the run that hit this limit, so another person decides.");
+  });
+});
+
+/* Owner, 23-12: raising a limit that was reached takes two admins. The service answers the raise 202 with the change it filed. */
+describe("what an answer to a hold did", () => {
+  const ok = (body: unknown) => ({ ok: true as const, body });
+  it("says a raise waits for a second admin and the limit stands, never that it was raised", () => {
+    const said = holdLine(ok({ error: "Sent for approval", change: { id: "pc-1", state: "pending", target: { kind: "limit_raise", id: "ar-h1" } }, waiting: ["raise_to"] }), "Raised to 50 for 24 h");
+    expect(said).toBe("Sent to a second admin. The limit stays as it is until they approve it in Approvals");
+  });
+  it("says what was done when one admin decides, and for keep and stop", () => {
+    expect(holdLine(ok({ result: { request: { id: "ar-h1", state: "answered" } } }), "Raised to 50 for 24 h")).toBe("Raised to 50 for 24 h");
+    expect(holdLine(ok({ result: {} }), "Limit kept")).toBe("Limit kept");
   });
 });

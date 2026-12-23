@@ -566,7 +566,7 @@ function Send({ reference, list, base, draft, first, ifSent, onClose, onAgain, o
             Cancel
           </Button>
           <Button h={32} variant={why.trim() ? "primary" : "disabled"} type="submit" disabled={act.busy || !why.trim()}>
-            {act.busy ? "Sending…" : first ? "Save" : "Send"}
+            {act.busy ? "Sending…" : "Save"}
           </Button>
         </DialogFoot>
       </form>

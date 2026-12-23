@@ -1,31 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Tag, TableScroll } from "../ui";
 import { DigestChip } from "../digest-chip";
 import { sizeText, whenFull } from "../dataset-parts";
-import { useSession } from "@/lib/use-session";
-import { approveDatasetVersion, readDraftsWait, unavailableText, type DatasetHistory, type DatasetVersion, type Read } from "@/lib/api/access-ui";
+import { approveDatasetVersion, unavailableText, type DatasetHistory, type DatasetVersion, type Read } from "@/lib/api/access-ui";
 
 /** Who may read the dataset: `*` is any workload (api/knowledge.md §9.8). */
 export function grantsText(grants: string[]): string {
   if (grants.includes("*")) return "Any workload";
   if (grants.length === 0) return "No workload";
   return grants.join(", ");
-}
-
-/** The service's own refusal of an uploader approving their draft (datasets/versions.py `SECOND_PERSON`), said before the click. */
-export const UPLOADER_LINE = "You uploaded this version, so another person must approve it (second_person_admin is on).";
-
-/**
- * Why Approve is off for this person on this version, or null when they may press it. The service refuses the uploader
- * (403 `second_person`) only while drafts wait, decided at approve time, and matches by sign-in subject. So the button is off
- * only when the controls read says drafts wait (`draftsWait` true) and the version's recorded subject is the signed-in one;
- * unread controls, another subject with the same address, or an unrecorded subject leave it on, and the service's 403 speaks.
- */
-export function approveBlock(v: DatasetVersion, meSub: string | null, draftsWait: boolean | null): string | null {
-  if (draftsWait !== true || !meSub || !v.uploadedBy?.sub) return null;
-  return v.uploadedBy.sub === meSub ? UPLOADER_LINE : null;
 }
 
 /** What the dialog says after Approve: done, not available (a 501 or the router's 404, with the status), or the service's refusal. */
@@ -41,20 +26,7 @@ const STATE_TONE: Record<string, "ok" | "warn" | "neutral"> = { approved: "ok", 
  * drafts for holders of `approve`. `history` null means the dataset's answer carried no versions: the service is from before
  * versions were kept, which the section says rather than showing none.
  */
-export function DatasetVersions({ id, history, onApproved, draftsWait: given, onChangeGrants, grantsOff }: { id: string; history: DatasetHistory | null; onApproved: () => void; draftsWait?: boolean | null; onChangeGrants?: () => void; grantsOff?: string }) {
-  const { session } = useSession();
-  const me = session?.sub ?? null;
-  const [read, setRead] = useState<boolean | null>(null);
-  const draftsWait = given === undefined ? read : given;
-  const hasDraft = Boolean(history?.versions.some((v) => v.state === "draft"));
-  useEffect(() => {
-    if (given !== undefined || !hasDraft) return;
-    let live = true;
-    void readDraftsWait().then((r) => live && setRead(r.state === "ok" ? r.data : null));
-    return () => {
-      live = false;
-    };
-  }, [given, hasDraft]);
+export function DatasetVersions({ id, history, onApproved, onChangeGrants, grantsOff }: { id: string; history: DatasetHistory | null; onApproved: () => void; onChangeGrants?: () => void; grantsOff?: string }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [said, setSaid] = useState<{ version: number; text: string; ok: boolean } | null>(null);
 
@@ -112,7 +84,6 @@ export function DatasetVersions({ id, history, onApproved, draftsWait: given, on
             </thead>
             <tbody>
               {history.versions.map((v) => {
-                const blocked = approveBlock(v, me, draftsWait);
                 return (
                   <tr key={v.version} className="border-b border-line align-top last:border-0" data-version={v.version} data-state={v.state}>
                     <td data-label="Version" className="tnum px-4 py-2 text-fg">
@@ -142,7 +113,7 @@ export function DatasetVersions({ id, history, onApproved, draftsWait: given, on
                     </td>
                     <td className="px-3 py-2 text-right">
                       {v.state === "draft" && (
-                        <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={blocked !== null} title={blocked ?? `Approve version ${v.version}`} loading={busy === v.version} onClick={() => approve(v)}>
+                        <Button size="sm" variant="solid" tone="ink" permission="approve" title={`Approve version ${v.version}`} loading={busy === v.version} onClick={() => approve(v)}>
                           Approve
                         </Button>
                       )}

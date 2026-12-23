@@ -29,6 +29,7 @@
  * If `GET /api/inbox` fails, the page shows that one failure and no waiting items: the console never assembles an
  * inbox or a reading of who may answer from the lists.
  */
+import { toolChangesOf, toolsRead } from "@/lib/tool-changes";
 import { gateOf, type Gate } from "@/lib/api/l5";
 import { getJson, isAbort, request, sendJson, type ApiError } from "@/lib/api/http";
 import type { BudgetHold } from "@/lib/api/pending";
@@ -287,7 +288,7 @@ export function serviceBody(i: InboxItem, decision: string, x: Extras): Record<s
   // words travel as `reason` where that path takes one.
   const kept = note !== undefined && keepsNote(i, decision) ? { note } : {};
   const bound = decision === "approve" ? toolBindingOf(i) : null;
-  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(decision === "approve" && isWorkload(i) && mode ? { screening_mode: mode } : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
+  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(decision === "approve" && isWorkload(i) && mode ? { screening_mode: mode } : {}), ...(decision === "approve" && isWorkload(i) ? toolsRead(toolChangesOf(i.detail.tool_changes)) : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
 }
 
 /** Answer one item through the service's inbox (`POST {answer_path}`). `decision` is one of the item's `decisions`. */

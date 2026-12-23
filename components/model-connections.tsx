@@ -37,8 +37,8 @@ import { connectionTermsById, connectionTermsOf, termsLine, type ConnectionTerms
  *
  * The deployment's own connections (its settings) are listed read-only. A
  * platform admin adds a Vertex AI project, an OpenAI-compatible endpoint or
- * Anthropic's API here; it is proposed, and used only once a second platform
- * admin approves it. Removal goes the same way. A key typed here goes to the
+ * Anthropic's API here; it is used at once, and
+ * removed at once. A key typed here goes to the
  * vault and the connection keeps only its name.
  *
  * Two checks, each on a click and never on load: a connection's Check reads
@@ -218,7 +218,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
         );
       })}
 
-      {modal?.kind === "add" && answer && <AddConnection vault={answer.vault} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "proposed" ? `${c.label} proposed; a second platform admin approves it.${"warning" in c && c.warning ? ` ${c.warning}` : ""}` : `${c.label} added.`)} />}
+      {modal?.kind === "add" && answer && <AddConnection vault={answer.vault} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "proposed" ? `${c.label} proposed; a platform admin approves it.${"warning" in c && c.warning ? ` ${c.warning}` : ""}` : `${c.label} added.`)} />}
       {modal?.kind === "add" && !answer && (
         <DrillModal title="Add connection" size="md" onClose={() => setModal(null)}>
           <div className="p-4">
@@ -247,7 +247,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
         />
       )}
       {modal?.kind === "check" && <ConnectionCheckModal c={modal.c} onClose={() => setModal(null)} />}
-      {modal?.kind === "remove" && <RemoveConnection c={modal.c} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "removal_proposed" ? `Removal of ${c.label} proposed; a second platform admin approves it.` : `${c.label} removed.`)} />}
+      {modal?.kind === "remove" && <RemoveConnection c={modal.c} onClose={() => setModal(null)} onDone={(c) => changed(c.state === "removal_proposed" ? `Removal of ${c.label} proposed; a platform admin approves it.` : `${c.label} removed.`)} />}
       {modal?.kind === "reject" && <RejectConnection c={modal.c} onClose={() => setModal(null)} onDone={(c) => changed(`${c.label}: proposal rejected.`)} />}
     </div>
   );
@@ -460,7 +460,7 @@ function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose:
   };
 
   return (
-    <DrillModal title="Add connection" subtitle="Used once a second platform admin approves it." size="md" onClose={() => !busy && onClose()}>
+    <DrillModal title="Add connection" size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
         <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-1.5">
           {(["vertex", "openai", "anthropic"] as ConnectionKind[]).map((k) => (
@@ -531,7 +531,7 @@ function AddConnection({ vault, onClose, onDone }: { vault: VaultState; onClose:
         )}
         <EgressSection draft={egress} onChange={setEgress} error={egressError} disabled={busy} />
         {error && <Failure inline message={error} />}
-        <Foot go="Propose" onGo={submit} onClose={onClose} loading={busy} disabled={Boolean(problem)} title={problem || undefined} />
+        <Foot go="Add" onGo={submit} onClose={onClose} loading={busy} disabled={Boolean(problem)} title={problem || undefined} />
         {problem && <span className="text-right text-[11px] text-faint">{problem}</span>}
       </div>
     </DrillModal>
@@ -546,7 +546,7 @@ function RemoveConnection({ c, onClose, onDone }: { c: Connection; onClose: () =
   return (
     <ConfirmModal
       title={`Remove ${c.label}?`}
-      go="Propose removal"
+      go="Remove"
       permission="configure"
       loading={busy}
       onClose={onClose}
@@ -562,7 +562,7 @@ function RemoveConnection({ c, onClose, onDone }: { c: Connection; onClose: () =
         }
       }}
     >
-      <p className="text-[12px] text-dim">Applied when a second platform admin approves it.</p>
+      <p className="text-[12px] text-dim">Acts at once: calls through it stop, and its key is removed.</p>
       {error && <Failure inline message={error} />}
     </ConfirmModal>
   );

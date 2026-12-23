@@ -543,6 +543,10 @@ export interface Effect {
   complete?: boolean;
   /** The change applies with nobody to approve it: the only admin there has ever been appoints the second. */
   atOnce?: boolean;
+  /** The only admin there is gives it: nobody else could approve it. */
+  onlyAdmin?: boolean;
+  /** Why it takes two admins, in the service's own sentence; "" when it takes one. */
+  why?: string;
 }
 
 /* ═══════════════════ mappers ═══════════════════ */
@@ -682,6 +686,9 @@ export function pendingOf(body: unknown): string | null {
   return null;
 }
 
+/** Whether an access change waits for a second admin; else it is in place already. */
+export const waitsOf = (body: unknown): boolean => obj(body).waiting === true || pendingOf(body) !== null;
+
 /** A grant write's answer: the grant, or `{pending}` when it waits for a second person. */
 export function readGrantWrite(x: unknown): Grant | { pending: string } {
   const p = pendingOf(x);
@@ -784,6 +791,8 @@ export function readEffect(body: unknown): Effect {
     notes: strings(o.notes),
     complete: o.complete !== false,
     atOnce: o.at_once === true,
+    onlyAdmin: o.only_admin === true,
+    why: str(o.why) ?? "",
   };
 }
 
@@ -883,7 +892,7 @@ export const removeAllAccess = (ref: string, reason = "") =>
 export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
   call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
 /** One change, as the preview takes it: its name in `authz/effect.py CHANGES`, and what the change itself would be sent. */
-export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; grant?: string; principal?: string; retire?: boolean; body?: Record<string, unknown> };
+export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; sub?: string; grant?: string; principal?: string; retire?: boolean; body?: Record<string, unknown> };
 /** Who gains and who loses by a change, before it is saved; a change that would be refused fails with the sentence saving it would get. */
 export const previewChange = (c: Change) => call("preview", readEffect, { body: { ...c } });
 
@@ -1572,19 +1581,6 @@ export function datasetHistoryOf(body: unknown): DatasetHistory | null {
     latestApproved: typeof o.latest_approved === "number" ? o.latest_approved : null,
   };
 }
-
-/**
- * Whether a dataset version's uploader is refused as its approver right now: the service decides at approve time with
- * `second_person_admin` on and `second_person` not off (datasets/versions.py `drafts_wait`). Read from
- * `GET /api/controls/settings` (permission view); a control the answer does not carry is off, as the service treats it.
- */
-export const readDraftsWait = () =>
-  readDoor("/api/controls/settings", "/api/controls/settings", (b) => {
-    const rows = (b as { controls?: unknown } | null)?.controls;
-    if (!Array.isArray(rows)) throw new Error("no controls list");
-    const value = (key: string) => (rows.find((r) => (r as Obj)?.key === key) as Obj | undefined)?.value;
-    return value("second_person_admin") === "on" && value("second_person") !== "off";
-  });
 
 /** `PUT /api/datasets/{id}/grants` (permission configure): the workloads that may read it, `["*"]` for any; answers the grants in force. */
 export const putDatasetGrants = (id: string, workloads: string[]) =>
@@ -2305,6 +2301,10 @@ export interface ForTheAppTeam {
   pkce: string;
 }
 
+/** A change of a live sign-in that waits for a second admin: who asked for it, or null when none waits. */
+const askedByOf = (v: unknown): { asked_by: string } | null => (v && typeof v === "object" ? { asked_by: txt((v as Obj).asked_by) } : null);
+export const changeWaitsText = (w: { asked_by: string } | null | undefined, what = "sign-in"): string => (w ? `A change of this ${what} waits for a second admin${w.asked_by ? `, asked by ${w.asked_by}` : ""}.` : "");
+
 /** An OIDC client as the administration answers it: never the secret nor its hash (`secret_set` says whether one exists). */
 export interface SsoClient {
   client_id: string;
@@ -2326,6 +2326,7 @@ export interface SsoClient {
   state: "active" | "pending" | "retired";
   version: number;
   change_id: string | null;
+  change_waits?: { asked_by: string } | null;
   last_sign_in_at: string | null;
   for_the_app_team: ForTheAppTeam | null;
   /** The service's sentence when SSO is not configured (no issuer): the values for the app team cannot be built yet. */
@@ -2357,6 +2358,7 @@ export function ssoClientOf(v: unknown): SsoClient {
     state: o.state === "pending" || o.state === "retired" ? o.state : "active",
     version: num(o.version),
     change_id: strOrNull(o.change_id),
+    change_waits: askedByOf(o.change_waits),
     last_sign_in_at: strOrNull(o.last_sign_in_at),
     for_the_app_team: t
       ? {
@@ -2488,6 +2490,7 @@ export interface SamlSp {
   /** A private back-channel address a second person approved reaching, or one waiting for that approval. */
   private_address_approved: boolean;
   private_address_waiting: boolean;
+  change_waits?: { asked_by: string } | null;
   metadata_url: string | null;
   retired_at: string | null;
 }
@@ -2507,6 +2510,7 @@ export function samlSpOf(v: unknown): SamlSp {
     slo_backchannel_url: strOrNull(o.slo_backchannel_url),
     private_address_approved: o.private_address_approved === true,
     private_address_waiting: o.private_address_waiting === true,
+    change_waits: askedByOf(o.change_waits),
     metadata_url: strOrNull(o.metadata_url),
     retired_at: strOrNull(o.retired_at),
   };

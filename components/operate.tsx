@@ -12,6 +12,7 @@ import { listAgents, type AgentSummary } from "@/lib/api/l2";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
+import { liftWords, useWaits } from "@/lib/use-waits";
 import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /**
@@ -418,6 +419,7 @@ export function LockdownSwitch({
   onLockDown?: () => void;
 }) {
   const [ask, setAsk] = useState<boolean | null>(null);
+  const liftWaits = useWaits("lockdown");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<SentForApproval | null>(null);
   const { session, loaded } = useSession();
@@ -458,7 +460,7 @@ export function LockdownSwitch({
           what={
             ask
               ? LOCKDOWN_HOLDS
-              : `The lockdown was set${state?.by ? ` by ${state.by}` : ""}${state?.reason ? ` because: ${state.reason}` : ""}. Runs start again.`
+              : `The lockdown was set${state?.by ? ` by ${state.by}` : ""}${state?.reason ? ` because: ${state.reason}` : ""}. ${liftWords(liftWaits)}`
           }
           confirm={ask ? "Lock down" : "Lift lockdown"}
           tone={ask ? "err" : "ink"}

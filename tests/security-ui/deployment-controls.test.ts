@@ -75,6 +75,19 @@ const view = () => {
   );
 };
 
+describe("the changes that take two admins", () => {
+  it("have their own panel, and neither they nor a setting they replaced is among the other controls", () => {
+    const two = (key: string, label: string, value: string) => ({ ...choice(key, label, ["two", "one"], value, "code"), second_admin: true });
+    const r = controlsReadOf({ controls: [two("two_go_live", "An agent or app goes live", "two"), two("two_lockdown", "A lockdown is lifted", "one"), { ...choice("second_person", "Second admin approves", ["on", "off"], "on", "code"), replaced: true }, choice("record_masking", "Redact run records", ["on", "off"], "on", "code")] }, "GET");
+    const noop = () => {};
+    const drawn = (rows: "two" | "rest") => textOf(html(createElement(DeploymentControlsView, { rows, answer: r.answer, sources: r.sources, unread: "", draft: {}, setDraft: noop, busy: false, setBusy: noop, error: "", setError: noop, refused: "", setRefused: noop, saved: false, setSaved: noop, sent: null, setSent: noop, setAnswer: noop, setSources: noop })));
+    expect(drawn("two")).toMatch(/An agent or app goes live.*A lockdown is lifted/);
+    expect(drawn("two")).not.toContain("Redact run records");
+    expect(drawn("rest")).toContain("Redact run records");
+    expect(drawn("rest")).not.toMatch(/goes live|lockdown is lifted|Second admin approves/);
+  });
+});
+
 describe("deployment controls", () => {
   it("the six new controls render with their choices", () => {
     const out = view();

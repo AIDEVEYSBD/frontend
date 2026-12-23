@@ -6,9 +6,10 @@ import path from "node:path";
 
 vi.mock("@/lib/use-session", () => ({ useSession: () => ({ loaded: true, session: { permissions: ["identity", "iam"], appRoles: ["platform_admin"] } }) }));
 
-import type { SsoClient } from "@/lib/api/access-ui";
+import { samlSpOf, ssoClientOf, type SsoClient } from "@/lib/api/access-ui";
+import { ToastProvider } from "@/components/kit/Toast";
 import { changeAddresses, itemOf, readSetupCheck, replaceSecret, sayFailed, type AttemptStep, type SetupReport } from "@/lib/api/app-signin";
-import { Checks, Standing } from "@/components/app-signin/app-sign-in";
+import { Checks, Connection, Standing, samlLine } from "@/components/app-signin/app-sign-in";
 import { bodyOf, changeOf, plain } from "@/components/app-signin/setup-dialog";
 import { OVERLAPS, SecretLines } from "@/components/app-signin/secret";
 import { DeniedNotice } from "@/components/app-signin/denied-page";
@@ -49,6 +50,21 @@ describe("nothing unseen reads as good", () => {
     expect(text(createElement(Standing, { client, report: report({ ready: true }), faults: 1 }))).toBe("needs fixing");
     expect(text(createElement(Standing, { client: { ...client, state: "pending" }, report: report({ ready: true }), faults: 0 }))).toBe("waiting for a second administrator");
   });
+});
+
+it("says that a change of a live sign-in waits, and who asked for it", () => {
+  const card = (c: SsoClient) => text(createElement(ToastProvider, null, createElement(Connection, { app: "case-desk", client: c, main: true, again: () => {}, onMade: () => {} })));
+  const line = "A change of this sign-in waits for a second admin, asked by ann@example.test.";
+  expect(card(ssoClientOf({ ...client, change_waits: { asked_by: "ann@example.test" } }))).toContain(line);
+  expect(card(ssoClientOf({ ...client, change_waits: null }))).not.toContain("waits for a second admin");
+});
+
+it("says that a change of the SAML sign-in waits, that it could not be read, or nothing", () => {
+  const sp = (change_waits: unknown) => ({ state: "ok" as const, data: samlSpOf({ entity_id: "https://sp.test", change_waits }) });
+  expect(samlLine(sp({ asked_by: "ann@example.test" }))).toBe("A change of this SAML sign-in waits for a second admin, asked by ann@example.test.");
+  expect(samlLine(sp(null))).toBe("");
+  expect(samlLine({ state: "ok", data: null })).toBe("");
+  expect(samlLine({ state: "error", status: 500, message: "x" })).toContain("could not be read");
 });
 
 describe("a fault says what and who", () => {

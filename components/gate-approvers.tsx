@@ -43,7 +43,7 @@ function asPolicy(choice: Choice): Record<string, unknown> {
  */
 export function GateApprovers({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored: Choice = storedChoice(agent);
-  const waits = useWaits();
+  const waits = useWaits("policy", "loosen");
   const [choice, setChoice] = useState<Choice>(stored);
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState("");

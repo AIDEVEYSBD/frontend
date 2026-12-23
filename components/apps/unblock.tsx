@@ -7,7 +7,7 @@ import { Field, Textarea } from "../forms";
 
 /** Asked before a block is put on (with a reason, if they give one) or lifted (its key works again). */
 export function BlockAsk({ name, blocked, busy, onGo, onClose }: { name: string; /** As it stands: blocked, so this lifts it. */ blocked: boolean; busy: boolean; onGo: (reason: string) => void; onClose: () => void }) {
-  const waits = useWaits();
+  const waits = useWaits("loosen");
   const [reason, setReason] = useState("");
   if (!blocked)
     return (

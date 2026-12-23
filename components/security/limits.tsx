@@ -173,7 +173,7 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
   const [draft, setDraft] = useState({ amount: limit.amount === null ? "" : String(limit.amount), action: limit.action, disabled: limit.disabled });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const loosens = useWaits();
+  const loosens = useWaits("loosen");
   const changed = Object.keys(limitPatch(limit, draft)).length > 0;
   const save = async () => {
     setBusy(true);

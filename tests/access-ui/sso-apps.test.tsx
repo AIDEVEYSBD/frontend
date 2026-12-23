@@ -24,6 +24,7 @@ import {
   patchSsoClient,
   putSamlSp,
   readSamlSp,
+  samlSpOf,
   readSsoClients,
   rotateSsoSecret,
   retireSsoClient,
@@ -279,6 +280,9 @@ describe("W3-access-ui-33: SAML service providers", () => {
     const card = text(render(createElement(SamlCard, { app: "frr", sp, onEdit: () => {}, onRetire: () => {}, onNotice: () => {} })));
     expect(card).toContain("email address");
     expect(card).toContain("must be signed (CN=saml-sp-standin");
+    expect(card).not.toContain("waits for a second admin");
+    const waits = createElement(SamlCard, { app: "frr", sp: samlSpOf({ ...sp, change_waits: { asked_by: "ann@example.test" } }), onEdit: () => {}, onRetire: () => {}, onNotice: () => {} });
+    expect(text(render(waits))).toContain("A change of this sign-in waits for a second admin, asked by ann@example.test.");
   });
 
   it("W3-access-ui-33: a bad certificate's, an http ACS's and a bad NameID's sentences are the service's", async () => {

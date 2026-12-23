@@ -104,7 +104,7 @@ export function SetupDialog({ app, client, onClose, onDone }: { app: string; cli
   const pick = (k: string) => setF((x) => ({ ...x, proof: k as Proof }));
   return (
     <Dialog onClose={() => !busy && onClose()} labelledBy={`${id}-t`} width={560} scroll>
-      <DialogHead id={`${id}-t`} title={client ? "Change the app's addresses" : "Set up sign-in"} sub={client ? "A new address may need approval." : "People will sign in to this app with their Saros account. It needs approval."} />
+      <DialogHead id={`${id}-t`} title={client ? "Change the app's addresses" : "Set up sign-in"} sub={client ? "People can sign in from the new addresses once they are in force." : "People will sign in to this app with their Saros account."} />
       <form
         onSubmit={(e) => {
           e.preventDefault();

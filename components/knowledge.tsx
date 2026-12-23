@@ -2309,10 +2309,10 @@ function ConnectorDialog({ connector, namespace, accepts, onClose, onDone }: { c
     try {
       if (connector) {
         await connectorCall(`/api/knowledge/connectors/${connector.id}`, { method: "PATCH", body: JSON.stringify(body) });
-        onDone(`${body.name}: saved; another person must admit the change.`);
+        onDone(`${body.name}: saved; an admin must admit the change.`);
       } else {
         const d = await connectorCall<{ connector: Connector }>("/api/knowledge/connectors", { method: "POST", body: JSON.stringify(body) });
-        onDone(`${d.connector.name} was registered as ${d.connector.id}; another person must admit its rule.`);
+        onDone(`${d.connector.name} was registered as ${d.connector.id}; an admin must admit its rule.`);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -2324,7 +2324,7 @@ function ConnectorDialog({ connector, namespace, accepts, onClose, onDone }: { c
   return (
     <Frame
       title={connector ? `Change the rule of ${connector.name}` : "Register a connector"}
-      subtitle={connector ? "A changed rule stops ingestion until another person admits it." : "Another person admits the rule before anything is read."}
+      subtitle={connector ? "A changed rule stops ingestion until an admin admits it." : "An admin admits the rule before anything is read."}
       locked={busy}
       onClose={onClose}
       footer={

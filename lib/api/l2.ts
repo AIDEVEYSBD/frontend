@@ -1,3 +1,4 @@
+import { toolsRead, type ToolChanges } from "@/lib/tool-changes";
 import { request } from "./shell";
 import type { ScreeningMode } from "./security-ui";
 import { api, errorText, type RunRow, type Schemas } from "./client";
@@ -168,13 +169,13 @@ export async function setAttachedPolicy(patch: AttachedPatch): Promise<Schemas["
 /**
  * `POST /api/attached/{id}/approve`: a second person approves the attachment exactly as they read it (its
  * `policy_digest`); its key works from then. 403 for the person who attached it or changed its policy; 409 when
- * the policy changed since it was read. `mode` is the approver's choice of how rules apply, `dailyRead` the daily limit they read (409 when another stands now). The address is ahead of lib/api/backend.d.ts, so it is called by hand.
+ * the policy changed since it was read. `mode` is the approver's choice of how rules apply, `dailyRead` the daily limit they read (409 when another stands now), `tools` the changes in its tools they read (the same). The address is ahead of lib/api/backend.d.ts, so it is called by hand.
  */
-export async function approveAttached(id: string, digest: string, mode: ScreeningMode, dailyRead?: number): Promise<Schemas["PolicyChanged"]> {
+export async function approveAttached(id: string, digest: string, mode: ScreeningMode, dailyRead?: number, tools: ToolChanges | null = null): Promise<Schemas["PolicyChanged"]> {
   const path = `/api/attached/${encodeURIComponent(id)}/approve`;
   let response: Response;
   try {
-    response = await request(path, { method: "POST", credentials: "include", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ digest, screening_mode: mode, ...(dailyRead === undefined ? {} : { daily_limit_read: dailyRead }) }) });
+    response = await request(path, { method: "POST", credentials: "include", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ digest, screening_mode: mode, ...(dailyRead === undefined ? {} : { daily_limit_read: dailyRead }), ...toolsRead(tools) }) });
   } catch (e) {
     throw new Error(`POST ${path} could not be reached: ${(e as Error).message || "the request did not reach the server"}`);
   }

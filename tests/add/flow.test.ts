@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameOfKind, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, withTools, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
+import { ANSWER_SAYS, answerOf, anyOf, approversLine, approvesOwn, bodyOf, draftOf, nameBody, nameOfKind, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, withTools, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
 import { catalogueOf, listedCasesOf } from "@/lib/api/onboarding";
 import { MODE_SAYS } from "@/lib/api/security-ui";
 import { emptyDraft } from "@/components/onboarding/logic";
@@ -12,6 +12,14 @@ const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({ models, useCase
 const agent = (over: Partial<AddDraft> = {}): AddDraft => ({ ...withModel(newDraft("agent", start, "Invoice triage"), models), ...over });
 const needs = (d: AddDraft, c = ctx()) => needsOf(partsOf(d, ME.user_id, c), d, c.listed).map((n) => n.error);
 const policy = (d: AddDraft, listed: ListedCase[] = []) => (bodyOf(d, listed).agent as { policy: Record<string, unknown> }).policy;
+
+describe("who adds and approves in one press", () => {
+  it("is nobody while a new app takes two admins, a web app like an agent", () => {
+    expect(approvesOwn(false, () => true)).toEqual({ agent: false, webapp: false });
+    expect(approvesOwn(true, () => true)).toEqual({ agent: true, webapp: true });
+    expect(approvesOwn(true, (p) => p !== "iam")).toEqual({ agent: true, webapp: false });
+  });
+});
 
 describe("what is filled in for an agent", () => {
   it("needs only the security answer once it has a name", () => {

@@ -22,6 +22,12 @@ export const nameOfKind = (d: Pick<AddDraft, "kind" | "inside">): string => (d.k
 /** The same for a request already sent. */
 export const nameOfRequest = (r: Pick<AddRequest, "kind" | "shows">): string => (r.kind === "agent" && r.shows.subagents.length ? "multi-agent system" : KIND_NAME[r.kind]);
 
+/** What somebody may approve alone after asking for it themselves. `alone`: a platform admin, where a new app or agent takes one admin. */
+export const approvesOwn = (alone: boolean, can: (permission: "configure" | "approve" | "iam") => boolean): { agent: boolean; webapp: boolean } => {
+  const agent = alone && can("configure") && can("approve");
+  return { agent, webapp: agent && can("iam") };
+};
+
 /** A use case Saros lists already that has no agent yet: an agent added to it takes its place on the register. */
 export interface ListedCase {
   id: string;

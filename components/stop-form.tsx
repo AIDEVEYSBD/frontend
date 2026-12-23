@@ -18,6 +18,7 @@ import { SentForApprovalLine } from "./security/sent-for-approval";
 import { StopAnswerView, runsWith, stopAnswerOf, type StopAnswer } from "./security/stop-outcomes";
 import { ApiError, sendJson } from "@/lib/api/shell";
 import { fleetStateOf, lockdownOf } from "@/lib/api/l5";
+import { liftWords, useWaits } from "@/lib/use-waits";
 
 /**
  * One form for stopping things.
@@ -149,6 +150,7 @@ export function StopForm({
   const known = useNames();
   const [labels] = useState(() => Object.fromEntries(givenAgents.map((id) => [id, names(id)])));
   const [scope, setScope] = useState<StopScope>(initial);
+  const liftWaits = useWaits("lockdown");
   /** Asked for the lockdown, two choices fit (with or without stopping the open runs): neither is picked beforehand. */
   const [chosen, setChosen] = useState(initial !== "lockdown");
   const [reason, setReason] = useState("");
@@ -346,7 +348,7 @@ export function StopForm({
     { id: "pause", title: "Pause the selected agents", line: FLEET_LINE.pause },
     { id: "drain", title: "Drain the selected agents", line: FLEET_LINE.drain },
     { id: "resume", title: "Resume the selected agents", line: "Lifts a pause or a drain: their runs start again." },
-    { id: "unlock", title: "Lift the lockdown", line: "Runs start again, and workers take up the runs waiting." },
+    { id: "unlock", title: "Lift the lockdown", line: liftWords(liftWaits) },
   ];
   const these = agents.length === 1 ? "this agent" : "these agents";
   const confirmLabel: Record<StopScope, string> = {

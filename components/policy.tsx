@@ -74,7 +74,7 @@ import {
   type ProposalField,
 } from "@/lib/policy";
 import { whenText } from "@/lib/lifecycle";
-import { useTwoPeople } from "@/lib/use-two-people";
+import { kindsOf, useTwoPeople } from "@/lib/use-two-people";
 import { stamp } from "@/lib/when";
 import { everyWhileVisible } from "@/components/security/visible-interval";
 
@@ -149,7 +149,7 @@ export function ChangeDetail({ change, onMoved }: { change: PolicyChange; onMove
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<"reject" | "rollback" | null>(null);
   const moves = movesOf(c, useMayApprove("policy_change", c.state === "pending", c)(c.id));
-  const back = rollbackWords(c.target.kind, useTwoPeople());
+  const back = rollbackWords(useTwoPeople(...kindsOf(c.target.kind)), c.target.kind);
   const moved = async (what: string, run: () => Promise<PolicyChange>) => {
     setBusy(what);
     setError("");

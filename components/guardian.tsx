@@ -290,7 +290,7 @@ export function Guardian() {
   const [refused, setRefused] = useState<{ field: string; error: string } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const dirtyRef = useRef(false);
-  const waits = useWaits();
+  const waits = useWaits("loosen");
 
   const load = useCallback(() => {
     read("/api/guardian", viewOf)
