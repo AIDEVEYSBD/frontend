@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, withTools, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
+import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameOfKind, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, withTools, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
 import { catalogueOf, listedCasesOf } from "@/lib/api/onboarding";
 import { MODE_SAYS } from "@/lib/api/security-ui";
 import { emptyDraft } from "@/components/onboarding/logic";
@@ -178,4 +178,28 @@ it("says you can approve it yourself where that is so", () => {
 it("names at most five people", () => {
   const p = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, email: "" }));
   expect([anyOf(p(0)), anyOf(p(1)), anyOf(p(2)), anyOf(p(7))]).toEqual(["", "P0", "P0 or P1", "P0, P1, P2, P3 or 3 others"]);
+});
+
+describe("a multi-agent system", () => {
+  const inside = [{ name: "lead", title: "Lead", purpose: "Splits the work" }, { name: "checker", parent: "lead" }];
+  const part = (d: AddDraft) => partsOf(d, ME.user_id, ctx()).find((p) => p.id === "inside");
+  it("waits for the agents inside it, and sends them with its policy", () => {
+    expect(part(agent({ inside: [] }))?.need).toBe("Name the agents inside it.");
+    expect(part(agent({ inside }))).toMatchObject({ value: "Lead, checker", need: "" });
+    expect(policy(agent({ inside })).subagents).toEqual(inside);
+    expect(nameOfKind(agent({ inside: [] }))).toBe("multi-agent system");
+  });
+  it("is not asked of one agent, which sends none", () => {
+    expect(part(agent())).toBeUndefined();
+    expect(policy(agent())).not.toHaveProperty("subagents");
+    expect(nameOfKind(agent())).toBe("agent");
+  });
+  it("keeps them when a waiting request is edited", () => {
+    const r = request();
+    const was = r.sent.agent as { policy: object };
+    const back = draftOf({ ...r, sent: { ...r.sent, agent: { ...was, policy: { ...was.policy, subagents: inside } } } } as typeof r, start);
+    expect(back.inside).toEqual(inside);
+    expect(draftOf(r, start).inside).toBeNull();
+  });
+  it("puts a problem with one of them at its part", () => expect(partOf("agent", "agent.policy.subagents[1].name")).toBe("inside"));
 });

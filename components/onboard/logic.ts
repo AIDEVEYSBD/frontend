@@ -5,13 +5,14 @@
 import { whereBody, type AppSetup, type Where } from "@/lib/api/access-ui";
 
 /** What is being onboarded. */
-export type What = "signin" | "chatbot" | "rag" | "agent";
+export type What = "signin" | "chatbot" | "rag" | "agent" | "system";
 
 export const WHAT_OPTIONS: { id: What; name: string; gloss: string }[] = [
   { id: "signin", name: "A web app that signs people in through Saros", gloss: "Sign-in and access only: who may use the app and what they may do in it." },
   { id: "chatbot", name: "A chatbot", gloss: "An app that talks to a model through Saros, screened and within limits." },
   { id: "rag", name: "A chatbot with documents", gloss: "A chatbot that answers from your documents (retrieval), with who may read which." },
   { id: "agent", name: "An agent", gloss: "Software that acts with tools on its own, within the limits you set." },
+  { id: "system", name: "A multi-agent system", gloss: "Several agents that work together under one key and one policy, each named in its own calls." },
 ];
 
 /** The sign-in app path's steps, after "What is it?". */
@@ -24,8 +25,11 @@ export function stepsFor(what: What | "", aiSteps: readonly string[]): string[] 
   return ["What is it?", ...aiSteps];
 }
 
+/** What the older form takes: it has no place to name the agents inside a system. */
+export const OLDER_OPTIONS = WHAT_OPTIONS.filter((o) => o.id !== "system");
+
 /** The onboarding bundle's kind for an AI choice: a chatbot (with or without documents) is an application. */
-export const bundleKind = (what: What): "agent" | "application" => (what === "agent" ? "agent" : "application");
+export const bundleKind = (what: What): "agent" | "application" => (what === "agent" || what === "system" ? "agent" : "application");
 
 /* ═══════════════════ the sign-in app ═══════════════════ */
 
