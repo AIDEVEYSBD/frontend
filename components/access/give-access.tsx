@@ -10,6 +10,7 @@ import { endOfDay } from "./logic";
 import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
 import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
+import { PersonLimit } from "./apps/machine-limit";
 
 /**
  * Give access: who, then the app and role (each role says what it may do), then where it applies (Everywhere, or scope
@@ -106,6 +107,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
               <PickOne label="Role" options={roleOptions} value={d.role} onChange={(k) => set({ role: k })} empty="This app has no roles yet." moreTitle="Choose a role" />
             </Part>
           )}
+          <PersonLimit app={app} role={app?.roles?.find((r) => r.name === d.role)} />
         </>
       )}
       {at === 2 && (
