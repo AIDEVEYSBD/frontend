@@ -35,7 +35,7 @@ export interface DeclaredView {
   /** The list a change starts from: what is in force, or what waits for the app's first approval. */
   stored?: Declared[];
   waiting: WaitingList[];
-  seen: { name: string; calls: number; last_seen: string | null }[];
+  seen: { name: string; model_calls: number; tool_calls: number; refused: number; last_seen: string | null }[];
   seen_days: number;
   last: { id: string; outcome: string; by: string; at: string | null; why: string } | null;
 }
