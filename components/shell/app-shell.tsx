@@ -315,20 +315,25 @@ function CollapseButton({ rail }: { rail: boolean }) {
 /** Who is signed in, as the shell shows them. */
 interface Who { name: string; initials: string; email: string; role: string; sso: boolean; signOut: () => void; /** Opens My access (absent while nobody is read). */ myAccess?: () => void }
 
+/** A small button on the sidebar's own dark fill: the page's button tokens are for a light surface and vanish here. */
+const SIDE_BUTTON = `${SIDE_FOCUS} grow cursor-pointer rounded-md ${SIDE_RAISED} px-2.5 py-1.5 text-center text-[12px] font-medium text-white transition-colors duration-100`;
+
 function Person({ who }: { who: Who }) {
   return (
+    <div className="flex flex-col gap-1.5">
     <div className="flex items-center gap-2.5 px-2.5 py-1.5" title={`${who.name}${who.email ? ` · ${who.email}` : ""} · ${who.role}`}>
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white/15 text-[10px] font-semibold text-white">{who.initials}</span>
       <span className="flex min-w-0 grow flex-col leading-tight">
         <span className="truncate text-[12.5px] font-medium text-white">{who.name}</span>
-        <span className="truncate text-[10.5px] text-white/55">{who.role}</span>
+        <span className="truncate text-[10.5px] text-white/65">{who.role}</span>
       </span>
-      {who.myAccess && (
-        <Button size="sm" tone="neutral" onClick={who.myAccess}>My access</Button>
-      )}
-      {who.sso && (
-        <Button size="sm" tone="neutral" onClick={who.signOut}>Sign out</Button>
-      )}
+    </div>
+    {(who.myAccess || who.sso) && (
+      <div className="flex gap-1.5">
+        {who.myAccess && <button type="button" onClick={who.myAccess} className={SIDE_BUTTON}>My access</button>}
+        {who.sso && <button type="button" onClick={who.signOut} className={SIDE_BUTTON}>Sign out</button>}
+      </div>
+    )}
     </div>
   );
 }
