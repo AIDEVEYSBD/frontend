@@ -37,7 +37,12 @@ export interface AccessRow {
   /** Live and waiting grants. */
   grants: Grant[];
   waiting: number;
+  /** A review of one of their grants is due now. */
   reviewDue: boolean;
+  /** The next review date still ahead, within the time the reviews list looks at. */
+  reviewBy?: string | null;
+  /** Flagged as a person: added beforehand and signed in for the first time since, or moved or left in the directory. */
+  toCheck?: boolean;
   held: boolean;
   /** The earliest end of a live grant, ISO; null when none ends. */
   ends: string | null;
@@ -65,9 +70,16 @@ export function signedInOf(u: Pick<User, "subject" | "googleSub" | "entraOid" | 
 /** Whether a grant ends (expires) before `now`. */
 const live = (g: Grant, now: number) => g.state !== "revoked" && !g.revokedAt && g.state !== "expired" && !(g.expiresAt && Date.parse(g.expiresAt) <= now);
 
+/** What the reviews list says of these grants: due now (its date passed, or it is flagged), or the next date still ahead. */
+export function reviewOf(grants: readonly Grant[], reviews: Reviews | null, now: number): { reviewDue: boolean; reviewBy: string | null } {
+  const flagged = new Set((reviews?.flagged ?? []).map((g) => g.id)), listed = new Set((reviews?.due ?? []).map((g) => g.id));
+  const dated = grants.filter((g) => listed.has(g.id));
+  const ahead = dated.map((g) => g.reviewDueAt).filter((d): d is string => d !== null && Date.parse(d) > now).sort();
+  return { reviewDue: grants.some((g) => flagged.has(g.id)) || dated.length > ahead.length, reviewBy: ahead[0] ?? null };
+}
+
 /** The rows: every Saros user, then every directory group that holds a live or waiting grant. */
 export function accessRows(users: readonly User[], people: readonly SignedIn[], grants: readonly Grant[], reviews: Reviews | null, now: number): AccessRow[] {
-  const due = new Set([...(reviews?.due ?? []), ...(reviews?.flagged ?? [])].map((g) => g.id));
   const held = (g: Grant[]) => g.filter((x) => live(x, now));
   const ends = (g: Grant[]) => g.filter((x) => x.state !== "pending" && x.expiresAt).map((x) => x.expiresAt as string).sort()[0] ?? null;
   const rows: AccessRow[] = users.map((u) => {
@@ -82,7 +94,8 @@ export function accessRows(users: readonly User[], people: readonly SignedIn[], 
       signedIn: s,
       grants: mine,
       waiting: mine.filter((g) => g.state === "pending").length,
-      reviewDue: mine.some((g) => due.has(g.id)) || u.reviewFlag === true,
+      ...reviewOf(mine, reviews, now),
+      toCheck: u.reviewFlag === true,
       // Held out (signed out everywhere, let back in from here); an account disabled in the access data is its own state (Enable).
       held: u.held === true || Boolean(s?.disabled_at),
       ends: ends(mine),
@@ -101,7 +114,7 @@ export function accessRows(users: readonly User[], people: readonly SignedIn[], 
       signedIn: null,
       grants: gs,
       waiting: gs.filter((g) => g.state === "pending").length,
-      reviewDue: gs.some((g) => due.has(g.id)),
+      ...reviewOf(gs, reviews, now),
       held: false,
       ends: ends(gs),
     });
@@ -119,7 +132,7 @@ export type RowFilter = "all" | "waiting" | "review" | "held" | "none";
 export const ROW_FILTERS: { value: RowFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "waiting", label: "Waiting for approval" },
-  { value: "review", label: "Review due" },
+  { value: "review", label: "To review" },
   { value: "held", label: "Held out" },
   { value: "none", label: "No access" },
 ];
@@ -128,7 +141,7 @@ export function filterRows(rows: readonly AccessRow[], f: RowFilter, query: stri
   const q = lower(query);
   return rows.filter((r) => {
     if (f === "waiting" && !r.waiting) return false;
-    if (f === "review" && !r.reviewDue) return false;
+    if (f === "review" && !r.reviewDue && !r.reviewBy && !r.toCheck) return false;
     if (f === "held" && !r.held && r.user?.state !== "disabled") return false; // a disabled account is kept out as well
     if (f === "none" && r.grants.length) return false;
     if (!q) return true;
@@ -384,3 +397,6 @@ export function eventText(e: TrailEvent): string {
   const by = actor === "env-seed" ? "the role map" : actor;
   return typeof by === "string" && by ? `${what}, by ${by}` : what;
 }
+
+/** Why a person is flagged, and what clears it. Saros flags on both, and does not keep which one it was. */
+export const TO_CHECK_LINE = "Someone added beforehand has signed in for the first time, or this person moved or left in the directory. Check it is who you meant and their access fits, then choose Mark as reviewed.";

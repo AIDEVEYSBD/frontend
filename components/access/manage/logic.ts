@@ -5,7 +5,7 @@
 import type { Added, App, Change, Grant, Machine, Reviews, ScopeValue, Scopes, User, Where } from "@/lib/api/access-ui";
 import { whereBody } from "@/lib/api/access-ui";
 import { endOfDay } from "../logic";
-import { accessRows, whereOf, words, type AccessRow, type SignedIn } from "../people-logic";
+import { accessRows, reviewOf, whereOf, words, type AccessRow, type SignedIn } from "../people-logic";
 
 export type HolderKind = "user" | "group" | "machine";
 
@@ -24,13 +24,12 @@ const running = (g: Grant, now: number): boolean => g.state !== "revoked" && !g.
 /** Every holder of one kind. People and groups come joined as before; machines are the identities Saros has seen or that hold access. */
 export function holders(kind: HolderKind, from: { users: readonly User[]; signedIn: readonly SignedIn[]; grants: readonly Grant[]; reviews: Reviews | null; machines: readonly Machine[] }, now: number): Holder[] {
   if (kind !== "machine") return accessRows(from.users, from.signedIn, from.grants, from.reviews, now).filter((r) => r.kind === kind);
-  const due = new Set([...(from.reviews?.due ?? []), ...(from.reviews?.flagged ?? [])].map((g) => g.id));
   return from.machines
     .map((m): Holder => {
       const grants = from.grants.filter((g) => g.principal.kind === "machine" && g.principal.id === m.id && running(g, now));
       return {
         key: `machine:${m.id}`, kind: "machine", id: m.id, name: m.name, email: null, signedIn: null, grants, machine: m,
-        waiting: grants.filter((g) => g.state === "pending").length, reviewDue: grants.some((g) => due.has(g.id)), held: false,
+        waiting: grants.filter((g) => g.state === "pending").length, ...reviewOf(grants, from.reviews, now), held: false,
         ends: grants.filter((g) => g.state !== "pending" && g.expiresAt).map((g) => g.expiresAt as string).sort()[0] ?? null,
       };
     })
