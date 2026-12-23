@@ -158,7 +158,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<{ text: string; changed: boolean } | null>(null);
-  const day = r.kind === "agent" ? r.shows.daily_limit : null;
+  const day = agent ? r.shows.daily_limit : null;
   const amount = typed ?? (day ? String(day.amount_usd) : "");
   const off = r.in_the_way.length ? "It cannot be approved as it stands." : agent && !mode ? "Choose Monitor and alert or Enforce first." : day && amountProblem(amount) ? amountProblem(amount) : "";
   const act = async (what: string, go: () => Promise<AddRequest>) => {

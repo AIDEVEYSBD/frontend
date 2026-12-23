@@ -133,7 +133,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   const rule = ruleModeOf(a);
   const approve = async (mode: ScreeningMode) => {
     setSaid(null);
-    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode);
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd);
     setSaid({ tone: "ok", text: "Approved: its key works from now." });
     await changed();
   };
