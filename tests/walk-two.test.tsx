@@ -61,3 +61,16 @@ describe("the use cases after Add", () => {
     expect(readFileSync("components/apps/page.tsx", "utf8")).toContain("refresh={tick}");
   });
 });
+
+describe("a policy change that could not be read", () => {
+  it("opens with the service's line for it and no answer offered", async () => {
+    const line = "what it changes could not be read";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "pc-1", target: { kind: "guardian", id: "" }, diff: {}, proposed: { a: 1 } }), { headers: { "content-type": "application/json" } })));
+    const { openItem } = await import("@/lib/api/approvals-ui");
+    const item = { kind: "policy_change", id: "pc-1", can_answer: false, why_not: "x", subject: { type: "guardian", id: "", name: "" }, source_path: "/api/policy/changes/pc-1", detail: { summary: [line] } };
+    const got = await openItem(item as unknown as Parameters<typeof openItem>[0]);
+    vi.unstubAllGlobals();
+    expect(got.item.can_answer).toBe(false);
+    expect(got.item.detail?.summary).toEqual([line]);
+  });
+});
