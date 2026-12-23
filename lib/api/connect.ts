@@ -96,6 +96,10 @@ export interface TestResult {
   waiting?: boolean;
   /** The result in one sentence. */
   summary?: string;
+  /** Saros's own side is ready for the app. It says nothing about whether the app connected. */
+  ready?: boolean;
+  /** When the app last used its current key or sign-in secret; null for not yet. */
+  connected?: { what: string; last_at: string | null; said: string }[];
   checks: Check[];
   not_tested: string;
 }

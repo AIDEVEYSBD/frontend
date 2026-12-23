@@ -358,12 +358,7 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
         <div role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: busy || got || error ? 0 : -12 }}>
           {busy && <StepLine state="next">Checking the key, approval, model, limits and screening</StepLine>}
           {error && <Failed>The test did not run. {error}</Failed>}
-          {got && !wrong.length && <p style={{ ...SMALL, color: "var(--ar-ok)" }}>Nothing found wrong. In the last day Saros refused no call it can link to this app.</p>}
-          {got?.waiting && got.summary && (
-            <p style={SMALL} data-test-waiting>
-              <b>{got.summary}</b> {whoText(got.checks.find((c) => c.waits)?.who)}
-            </p>
-          )}
+          {got && <Outcome got={got} />}
           {got && wrong.length > 0 && (
             <div style={{ margin: "0 -18px" }}>
               <Lines label="What the test found">
@@ -381,7 +376,7 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
                       ) : undefined
                     }
                   >
-                    <p style={SMALL}>{localTimes(c.said)}</p>
+                    <p style={c.id === "refused" ? { ...SMALL, color: "var(--ar-err)" } : SMALL}>{localTimes(c.said)}</p>
                     {c.fix && (
                       <p style={HINT}>
                         {c.fix} {whoText(c.who)}
@@ -410,6 +405,21 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
         {!known && <p style={HINT}>No address is set yet. Put the Saros address in place of $SAROS.</p>}
       </div>
     </Card>
+  );
+}
+
+/** What the button may say: Saros's own side, then, apart, whether the app itself came with its current key. Never "connected" from here. */
+export function Outcome({ got }: { got: TestResult }) {
+  const waits = got.checks.find((c) => c.waits);
+  return (
+    <div data-test-outcome="" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <p style={{ ...SMALL, fontWeight: 600, color: got.ready ? "var(--ar-ok)" : "var(--ar-text)" }}>{got.ready ? "Saros is ready for this app." : waits ? "Saros is not ready for this app yet: it waits for approval." : "Saros is not ready for this app yet."}</p>
+      {(got.connected ?? []).map((c) => (
+        <p key={c.what} style={SMALL} data-connected={c.last_at ? "yes" : "no"}>
+          {c.what}: {localTimes(c.said)}
+        </p>
+      ))}
+    </div>
   );
 }
 
