@@ -44,11 +44,14 @@ export interface BlockView {
   file_name: string;
   note: string | null;
   key_at: string | null;
+  /** The script that puts the block in place, as the app's guide writes it. */
+  script?: string | null;
   last_made: { at: string; by: string | null } | null;
 }
 export interface MadeBlock {
   text: string;
   file_name: string;
+  script?: string | null;
   key_id: string;
   once: true;
   complete: boolean;
@@ -67,7 +70,7 @@ const at = (ref: string, rest = "") => `/api/connect/apps/${encodeURIComponent(r
 export const setPlacement = (ref: string, placement: Placement) => sendJson<{ placement: Placement; changed: ChangedLine[] }>("PUT", at(ref, "/placement"), { placement });
 export const makeBlock = (ref: string, stopOld: StopOld) => sendJson<MadeBlock>("POST", at(ref, "/block"), { stop_old: stopOld });
 export const setLine = (ref: string, name: string, value: string) => sendJson<{ block: BlockView }>("PUT", at(ref, "/line"), { name, value });
-export const readCommand = (ref: string) => getJson<OneCommand>(at(ref, "/command"));
+export const readCommand = (ref: string) => getJson<OneCommand>(at(ref, "/command"), { scope: "app" });
 
 /** Save the block from memory. No request is made and nothing is kept: the file's address is dropped at once. */
 export function saveBlock(text: string, fileName: string): void {

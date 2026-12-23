@@ -1,7 +1,7 @@
 "use client";
 
 import { Subagents } from "./subagents";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { downloadEnv, readConnect, said, statusOf, type ConnectPage, type ConnectValue } from "@/lib/api/connect";
 import { TestSignIn } from "../app-signin";
 import { useViewport } from "../kit/hooks";
@@ -15,6 +15,7 @@ import { KeyCard, SecretCard } from "./secrets";
 import { standingWords } from "./state";
 import { AddPeople } from "./team";
 import { TestCard } from "./test-card";
+import { TellApprovers } from "../onboarding/hand-over";
 
 /**
  * Everything an app's team needs to connect it, from the service's one answer. `reference` is a workload's id, or `app:<name>` for
@@ -25,20 +26,43 @@ export function Connect({ reference, signInTest, more, onRead }: { reference: st
   const [got, setGot] = useState<{ ref: string; page: ConnectPage | null; error: string; status: number }>({ ref: "", page: null, error: "", status: 0 });
   const [tick, setTick] = useState(0);
   const again = useCallback(() => setTick((t) => t + 1), []);
+  /** The newest read. An answer to an older one, or for another app, is dropped. */
+  const asked = useRef(0);
+  const read = useCallback(async (): Promise<ConnectPage | null> => {
+    const mine = ++asked.current;
+    try {
+      const page = await readConnect(reference);
+      if (mine !== asked.current) return page;
+      setGot({ ref: reference, page, error: "", status: 200 });
+      onRead?.(page);
+      return page;
+    } catch (e) {
+      if (mine === asked.current) {
+        const status = statusOf(e);
+        // A page that is shown stays while only a later read fails: a block that is open there is seen once. Access that is gone takes it away.
+        setGot((g) => (g.ref === reference && g.page && status !== 403 && status !== 404 ? g : { ref: reference, page: null, error: said(e), status }));
+      }
+      return null;
+    }
+  }, [reference, onRead]);
   useEffect(() => {
-    let live = true;
-    readConnect(reference).then(
-      (page) => {
-        if (!live) return;
-        setGot({ ref: reference, page, error: "", status: 200 });
-        onRead?.(page);
-      },
-      (e: unknown) => live && setGot({ ref: reference, page: null, error: said(e), status: statusOf(e) }),
-    );
+    void read();
     return () => {
-      live = false;
+      asked.current += 1;
     };
-  }, [reference, tick, onRead]);
+  }, [read, tick]);
+  // An approval, a block and a new call happen elsewhere: the page follows while somebody looks at it.
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    const timer = window.setInterval(look, EVERY_MS);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [read]);
   if (got.ref !== reference) return <Loading />;
   if (!got.page)
     return (
@@ -58,8 +82,10 @@ export function Connect({ reference, signInTest, more, onRead }: { reference: st
       {more}
       </>
     );
-  return <ConnectBody page={got.page} onChanged={again} signInTest={signInTest} more={more} />;
+  return <ConnectBody page={got.page} onChanged={again} onRefresh={read} signInTest={signInTest} more={more} />;
 }
+
+const EVERY_MS = 15_000;
 
 /** An action in a full sentence wraps on a phone instead of pushing the page sideways. */
 const WRAPS = { height: "auto", minHeight: 32, padding: "6px 14px", whiteSpace: "normal", flexShrink: 1 } as const;
@@ -70,7 +96,7 @@ export type Where = "cluster" | "outside";
  * Copy, then Test. Everything else is below, under Details. An app that holds no key has no block, so its details stand open.
  * `more` is what the screen around it adds to the details: its team.
  */
-export function ConnectBody({ page, onChanged, signInTest, more }: { page: ConnectPage; onChanged: () => void; signInTest?: ReactNode; more?: ReactNode }) {
+export function ConnectBody({ page, onChanged, onRefresh, signInTest, more }: { page: ConnectPage; onChanged: () => void; onRefresh?: () => Promise<ConnectPage | null>; signInTest?: ReactNode; more?: ReactNode }) {
   const block = page.block ?? null;
   const [open, setOpen] = useState(block === null);
   const waits = page.approval?.state === "awaiting";
@@ -82,7 +108,7 @@ export function ConnectBody({ page, onChanged, signInTest, more }: { page: Conne
       {block && (
         <>
           <CopyCard page={page} block={block} onChanged={onChanged} />
-          <TestCard page={page} primary={keyWorks(page) || !page.may.block} />
+          <TestCard page={page} primary={keyWorks(page) || !page.may.block} onRefresh={onRefresh} />
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 6 }}>
             <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Details</h2>
             <Button variant="ghost" h={28} aria-expanded={open} aria-label={open ? "Hide details" : "Show details"} onClick={() => setOpen(!open)}>
@@ -99,7 +125,7 @@ export function ConnectBody({ page, onChanged, signInTest, more }: { page: Conne
           {where === "cluster" && <OwnSide page={page} />}
           {page.keys && <KeyCard page={page} onChanged={onChanged} />}
           <SecretCard page={page} onChanged={onChanged} />
-          {!block && !page.app.retired && <TestCard page={page} primary={false} />}
+          {!block && !page.app.retired && <TestCard page={page} primary={false} onRefresh={onRefresh} />}
           {signInTest ?? <SignIn page={page} />}
           <May page={page} />
           <Subagents reference={page.app.ref} />
@@ -171,7 +197,7 @@ export function headline(page: ConnectPage): ReactNode {
             <b>It waits for approval</b> since {exact(waits.since)}. Its calls are refused until then, and testing its connection works now.
           </>
         )}{" "}
-        {canApprove(waits.approvers)}
+        {canApprove(waits.approvers)} {waits.approvers && !waits.approvers.role.startsWith("Nobody") && <TellApprovers />}
       </>
     );
   const words = standingWords(page.standing, page.app.sort === "signin");
@@ -276,9 +302,9 @@ function Values({ page, where, onWhere, primary }: { page: ConnectPage; where: W
     <Card as="section">
       <CardHead
         title="Values"
-        sub="The env file has them all, with the secrets left empty."
+        sub={page.block ? "The same as in the block. Its key is only in the block." : "The env file has them all, with the secrets left empty."}
         right={
-          page.may.env && (
+          page.may.env && !page.block && (
             <Button variant={primary ? "primary" : "secondary"} h={32} disabled={busy} onClick={save}>
               {busy ? "Preparing…" : "Download env file"}
             </Button>

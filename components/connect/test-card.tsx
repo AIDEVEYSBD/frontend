@@ -4,25 +4,33 @@ import { useEffect, useState } from "react";
 import { readCommand, type OneCommand } from "@/lib/api/connect-block";
 import { said, testConnection, type Check, type ConnectPage, type TestResult } from "@/lib/api/connect";
 import { Bone, Button, ButtonLink, Card, CardHead, Chip, Icon, MONO, StepLine, Well, type ChipTone } from "../kit/primitives";
+import { keyWorks } from "./copy";
 import { CheckChip, Code, Copy, Failed, HINT, Line, Lines, PAD, SMALL, exact, localTimes, whoText } from "./parts";
 
-/** What an outcome was about: the keys that work and the place. With any of it changed, an earlier green proves nothing and is dropped. */
-export const testedOf = (page: ConnectPage): string => [page.placement ?? "", ...(page.keys ?? []).map((k) => `${k.id} ${k.state}`)].join("|");
+/**
+ * What an outcome was about: the keys that work, the place, the approval and a block. With any of it changed it is dropped. One that was
+ * not green is dropped by a newer call too; a green one says itself when the last call came.
+ */
+export const testedOf = (page: ConnectPage, green = true): string =>
+  [page.placement ?? "", page.approval?.state ?? "", page.blocked ? "blocked" : "", ...(page.keys ?? []).map((k) => `${k.id} ${k.state}`), page.last_connection ? (green ? "came" : page.last_connection.at) : ""].join("|");
 
-/** Test: one button here, one command where the app runs, and the same one answer from both. */
-export function TestCard(props: { page: ConnectPage; primary: boolean }) {
-  return <Tested key={testedOf(props.page)} {...props} />;
-}
-
-function Tested({ page, primary }: { page: ConnectPage; primary: boolean }) {
-  const [state, setState] = useState<{ busy: boolean; got: TestResult | null; error: string }>({ busy: false, got: null, error: "" });
-  const { busy, got, error } = state;
-  const run = () => {
-    setState({ busy: true, got: null, error: "" });
-    testConnection(page.app.ref).then(
-      (r) => setState({ busy: false, got: r, error: "" }),
-      (e: unknown) => setState({ busy: false, got: null, error: said(e) }),
-    );
+/**
+ * Test: one button that says what Saros has seen, and one command that asks from where the app runs now. `onRefresh` reads the page again,
+ * so everything around the outcome says the same as it.
+ */
+export function TestCard({ page, primary, onRefresh }: { page: ConnectPage; primary: boolean; onRefresh?: () => Promise<ConnectPage | null> }) {
+  const [state, setState] = useState<{ busy: boolean; got: TestResult | null; about: string; error: string }>({ busy: false, got: null, about: "", error: "" });
+  const { busy, error } = state;
+  const got = state.got && state.about === testedOf(page, state.got.green) ? state.got : null;
+  const run = async () => {
+    setState({ busy: true, got: null, about: "", error: "" });
+    try {
+      const r = await testConnection(page.app.ref);
+      const now = (await onRefresh?.()) ?? page;
+      setState({ busy: false, got: r, about: testedOf(now, r.green), error: "" });
+    } catch (e) {
+      setState({ busy: false, got: null, about: "", error: said(e) });
+    }
   };
   const last = page.last_connection;
   return (
@@ -32,7 +40,7 @@ function Tested({ page, primary }: { page: ConnectPage; primary: boolean }) {
         sub="Free. No model is called."
         right={
           page.may.test && (
-            <Button variant={primary ? "primary" : "secondary"} h={32} disabled={busy} onClick={run}>
+            <Button variant={primary ? "primary" : "secondary"} h={32} disabled={busy} onClick={() => void run()}>
               {busy ? "Testing…" : got ? "Test again" : "Test"}
             </Button>
           )
@@ -44,25 +52,25 @@ function Tested({ page, primary }: { page: ConnectPage; primary: boolean }) {
           {error && <Failed>The test did not run. {error}</Failed>}
           {got && <Outcome got={got} />}
           {!busy && !got && !error && (
-            <p style={SMALL}>{last ? `The app last ${last.how === "call" ? "called" : "checked its connection"} with its current key ${exact(last.at)}.` : page.keys === null ? "Test it once the app has its values." : "The app hasn't called with its current key yet."}</p>
+            <p style={SMALL}>{last ? `The app last ${last.how === "call" ? "called" : "checked its connection"} with its current key ${exact(last.at)}.` : page.keys === null ? "Test it once the app has its values." : !keyWorks(page) ? "Make the block first." : "The app hasn't called with its current key yet."}</p>
           )}
         </div>
-        <Command reference={page.app.ref} version={page} />
+        <Command reference={page.app.ref} version={JSON.stringify([page.placement, page.block?.lines])} />
       </div>
     </Card>
   );
 }
 
 /** How the one answer is drawn. Green only for green; a half that is still missing is no fault, so it is grey. */
-export function toneOf(got: Pick<TestResult, "green" | "waiting" | "saros" | "app">): { tone: ChipTone; word: string } {
+export function toneOf(got: Pick<TestResult, "green" | "waiting" | "saros" | "app" | "fault">): { tone: ChipTone; word: string } {
   if (got.green) return { tone: "ok", word: "Connected" };
   if (got.waiting) return { tone: "neutral", word: "Waiting" };
-  if (got.saros && !got.app) return { tone: "neutral", word: "Not connected yet" };
+  if (got.saros && !got.app && !got.fault) return { tone: "neutral", word: "Not connected yet" };
   return { tone: "err", word: "Fix this" };
 }
 
-/** A warning is never behind a button, and neither is screening that is off here. */
-const beside = (c: Check): boolean => (c.state === "warn" && !c.waits) || (c.id === "screening" && c.state === "not known");
+/** A warning is never behind a button, and neither are screening that is off here and refusals that are over. */
+const beside = (c: Check): boolean => (c.state === "warn" && !c.waits) || (c.id === "screening" && c.state === "not known") || (c.id === "refused" && c.state === "ok");
 
 export function Outcome({ got }: { got: TestResult }) {
   const [all, setAll] = useState(false);
@@ -95,7 +103,7 @@ export function Outcome({ got }: { got: TestResult }) {
             </div>
           )}
           <p style={HINT} data-halves="">
-            Saros: {got.saros ? "ready" : "not ready"}. The app: {got.app ? "came with its current key" : "hasn't come with its current key"}.
+            Saros: {got.saros ? "ready" : "not ready"}. The app: {got.last_connection ? `last came with its current key ${exact(got.last_connection.at)}` : got.app ? "came with its current key" : "hasn't come with its current key"}.
           </p>
         </>
       )}
@@ -114,7 +122,7 @@ export function Outcome({ got }: { got: TestResult }) {
         <div style={{ margin: "0 -18px" }}>
           <Lines label="Every check">
             {got.checks.map((c, i) => (
-              <Line key={`${c.id}-${i}`} first={i === 0} title={c.label} chip={<CheckChip state={c.state} waits={c.waits} />}>
+              <Line key={`${c.id}-${i}`} first={i === 0} title={c.label} chip={<CheckChip state={c.state} waits={c.waits} word={c.word} />}>
                 <p style={SMALL}>{localTimes(c.said)}</p>
                 {c.fix && (
                   <p style={HINT}>
@@ -130,9 +138,9 @@ export function Outcome({ got }: { got: TestResult }) {
   );
 }
 
-/** `version`: the page as last read. The command is read again with it, since it follows where the app runs. */
-function Command({ reference, version }: { reference: string; version: unknown }) {
-  const [got, setGot] = useState<{ version: unknown; one: OneCommand | null; error: string }>({ version: null, one: null, error: "" });
+/** `version`: the place and the lines of the block, which the command follows. It is read again when they change. */
+function Command({ reference, version }: { reference: string; version: string }) {
+  const [got, setGot] = useState<{ version: string | null; one: OneCommand | null; error: string }>({ version: null, one: null, error: "" });
   useEffect(() => {
     let live = true;
     readCommand(reference).then(
@@ -167,7 +175,7 @@ export function CommandView({ one }: { one: OneCommand }) {
   return (
     <Well style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 12.5, color: "var(--ar-text2)" }}>
-        Or run this command. It gives the same answer
+        Or run this command. It asks from where the app runs now
         <Copy text={one.command} label="The command" />
       </span>
       {one.command.includes("\n") ? (
