@@ -12,7 +12,7 @@ import { useToast } from "../kit/Toast";
 import { canApprove, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
 import { CopyCard, keyWorks } from "./copy";
 import { KeyCard, SecretCard } from "./secrets";
-import { standingWords } from "./state";
+import { pageWords } from "./state";
 import { AddPeople } from "./team";
 import { TestCard } from "./test-card";
 import { TellApprovers } from "../onboarding/hand-over";
@@ -200,12 +200,12 @@ export function headline(page: ConnectPage): ReactNode {
         {canApprove(waits.approvers)} {waits.approvers && !waits.approvers.role.startsWith("Nobody") && <TellApprovers />}
       </>
     );
-  const words = standingWords(page.standing, page.app.sort === "signin");
+  const words = pageWords(page);
   if (!words) return null;
   return (
     <>
       <b>{words.word}.</b> {words.said}
-      {page.standing.state === "ready" && " Copy its values, then press Test."}
+      {page.standing.state === "ready" && !page.last_connection && " Copy its values, then press Test."}
     </>
   );
 }
