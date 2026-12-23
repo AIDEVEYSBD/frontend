@@ -10,7 +10,6 @@ import { changeScope, changeScopeType, readScopeTree, removeScope, removeScopeTy
 import { flatten, scopeForest, scopePath } from "../logic";
 import { outcomeLine } from "../people-logic";
 import { useRead } from "../parts";
-import { useApprovers } from "../use-approvers";
 import { COMBINE_LINE } from "../who-picker";
 import { beneath, placeProblems, placesOf, typeCode, typeName } from "./logic";
 import { BODY, Choose, DangerDialog, EffectBlock, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Text, Ticket, mayGo, useEffectOf } from "./parts";
@@ -109,7 +108,6 @@ function TypeCard({ t, scopes, may, onOpen }: { t: ScopeType; scopes: Scopes; ma
 type DialogProps = { onClose: () => void; onDone: (text: string, waits: boolean) => void };
 
 function useSend(onDone: DialogProps["onDone"]) {
-  const approvers = useApprovers();
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [ticket, setTicket] = useState("");
@@ -119,7 +117,7 @@ function useSend(onDone: DialogProps["onDone"]) {
     const r = await make(ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblems([sentenceOf(r)]);
-    onDone(outcomeLine(did, waitsOf(r.data), approvers), waitsOf(r.data));
+    onDone(outcomeLine(did, waitsOf(r.data), r.data), waitsOf(r.data));
   };
   return { busy, problems, setProblems, send, field: <Ticket value={ticket} onChange={setTicket} /> };
 }

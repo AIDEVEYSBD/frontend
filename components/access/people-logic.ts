@@ -255,16 +255,25 @@ export function beforeLine(who: Approvers): string {
 }
 
 /** What a sent access change says, from what the service answered and who may approve it. */
-export function sentLine(pending: boolean, who: Approvers): string {
+export function sentLine(pending: boolean, who: Approvers, takes: "platform_admin" | "any" = "platform_admin"): string {
+  const other = takes === "any" ? "another admin" : "another platform admin";
   if (!pending) return "Done: the access is in place now.";
   if (who === "self") return "Waiting for approval: open Approvals to approve it yourself. Nothing changes until then.";
-  if (who === null) return "Waiting for another platform admin to approve it. Nothing changes until then.";
-  if (!who.length) return "Waiting for another platform admin, but there is none yet: give a second person the platform admin role first.";
-  return `Waiting for another platform admin: ${who.join(", ")}. Nothing changes until one of them approves.`;
+  if (who === null) return `Waiting for ${other} to approve it. Nothing changes until then.`;
+  if (!who.length) return `Waiting for ${other}, but there is none yet: give a second person the platform admin role first.`;
+  return `Waiting for ${other}: ${who.join(", ")}. Nothing changes until one of them approves.`;
 }
 
-/** What an access change says once it is made: saved, or waiting and for whom. `did` ends in "sent.". */
-export const outcomeLine = (did: string, waits: boolean, who: Approvers): string => (waits ? `${did} ${sentLine(true, who)}` : did.replace(/\bsent\.$/, "saved."));
+/** Who may approve the change just sent, as the service's own answer lists them (`approvers: {you, names}`). Null when it did not say. */
+export function saidApprovers(body: unknown): Approvers {
+  const said = (body as { approvers?: { you?: unknown; names?: unknown } } | null)?.approvers;
+  if (!said || typeof said !== "object") return null;
+  if (said.you === true) return "self";
+  return Array.isArray(said.names) ? said.names.filter((n): n is string => typeof n === "string") : null;
+}
+
+/** What an access change says once it is made: saved, or waiting and for whom, as the service answered it. `did` ends in "sent.". */
+export const outcomeLine = (did: string, waits: boolean, body: unknown): string => (waits ? `${did} ${sentLine(true, saidApprovers(body), "any")}` : did.replace(/\bsent\.$/, "saved."));
 
 /** Said on the last step of giving access, from what the service answered about it. */
 export function giveLine(effect: { atOnce?: boolean; onlyAdmin?: boolean } | null, who: Approvers): string {
