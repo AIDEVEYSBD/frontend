@@ -281,7 +281,6 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           )}
         </dl>
 
-        {entry && <LineageDrawer runId={entry.run} entryId={entry.entry} onClose={() => setEntry(null)} />}
         <Block title="Evidence" meta={evidence.length || undefined}>
           {evidence.length === 0 ? (
             <p className="text-[12px] text-faint">{partial ? "—" : noEvidenceLine(f)}</p>
@@ -304,6 +303,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           )}
         </Block>
 
+        {entry && <LineageDrawer runId={entry.run} entryId={entry.entry} onClose={() => setEntry(null)} />}
         <Block title="Status history" meta={history.length || undefined}>
           {history.length === 0 ? (
             <p className="text-[12px] text-faint">{partial ? "—" : "No status change is recorded."}</p>
