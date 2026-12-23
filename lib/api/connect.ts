@@ -75,7 +75,7 @@ export interface ConnectPage {
   via: "team" | "permission";
   may: { key: boolean; secret: boolean; /** The app's team or its owner: they alone are shown a secret nobody has seen. */ first_secret: boolean; test: boolean; env: boolean; team: boolean; /** Make its block; say where it runs; fill in a line only a person knows. */ block?: boolean; placement?: boolean; line?: boolean };
   /** Who blocked it, when, and why if they said; null when it is not blocked. */
-  blocked?: { by: string; at: string | null; reason: string } | null;
+  blocked?: { by: string; /** Their name, when the block holds it; `by` is the email. */ by_name?: string; at: string | null; reason: string } | null;
   /** A listed use case with no agent: this person may add its agent (an admin, or someone on its team). */
   adds_agent?: boolean;
   /** Everything the app reads, without its key; null for an app that holds none. */
