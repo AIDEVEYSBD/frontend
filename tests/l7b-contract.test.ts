@@ -517,7 +517,7 @@ describe("the estate's breakers", () => {
     const v = await l7b.getBreakers();
     expect(calls).toEqual([{ url: "/api/breakers", method: "GET", body: undefined }]);
     expect(v).toEqual({ open: {}, thresholds: { calls: 3, window_s: 60, failures: 2, cooldown_s: 300 }, openings: [], truncated: false });
-    expect(thresholdsLine(v.thresholds)).toBe("Opens past 3 calls in 1 min, or at 2 failures in a row.");
+    expect(thresholdsLine(v.thresholds)).toBe("Opens at 2 failures in a row.");
   });
 
   it("two open, a sink by its calls and a peer by its failures, each listed once (the backend lists each twice), with the run that tripped it", async () => {

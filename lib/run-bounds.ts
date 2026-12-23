@@ -124,6 +124,7 @@ const THEN: Record<string, string> = {
   close: "then the run is closed",
   cut: "then the call is cut short",
   flag: "flagged only",
+  alert: "alert only",
   warn: "then marked, and it goes on",
 };
 const SET_IN: Record<string, string> = { limits: "Limits", tool_budget: "Tool budget", policy: "Agent's policy", guardian: "Guardian", deployment: "Deployment setting" };

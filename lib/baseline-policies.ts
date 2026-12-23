@@ -274,12 +274,10 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-15",
     area: "Resilience",
     name: "Circuit breakers",
-    requires: "A tool that acts outside the platform that fails too often, or is called too often across the estate, is cut off for a cooling period. Breakers count across the whole estate; there is no breaker for one agent.",
+    requires: "A tool that acts outside the platform that fails too often is cut off for a cooling period. Breakers count across the whole estate; there is no breaker for one agent.",
     kind: "default",
     settings: [
       { name: "Failures in a row that open a breaker", value: "5" },
-      { name: "Calls across the estate that open a breaker", value: "off (0)" },
-      { name: "Window the calls rule counts over", value: "60 seconds" },
       { name: "Cooling period", value: "5 minutes" },
     ],
     changes: "policy change",
@@ -290,11 +288,11 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-16",
     area: "Resilience",
     name: "Rate limits",
-    requires: "Each agent is limited in how many runs and sub-runs it may start each minute, and a whole tree of runs has a limit of its own. A refused start answers 429.",
+    requires: "Past 30 runs or 60 sub-runs a minute an agent raises an alert; it is refused only at a number a person set. A whole tree of runs has a limit of its own. A refused start answers 429.",
     kind: "default",
     settings: [
-      { name: "Run starts per agent", value: "30 a minute" },
-      { name: "Sub-runs per agent", value: "60 a minute" },
+      { name: "Run starts per agent", value: "30 a minute, alert only" },
+      { name: "Sub-runs per agent", value: "60 a minute, alert only" },
       { name: "Starts within one tree of runs", value: "120 a minute" },
     ],
     changes: "policy change",
@@ -417,8 +415,6 @@ export function liveSettings(target: LiveTarget, current: Record<string, unknown
     const cooldown = n(current.cooldown_s);
     return [
       { name: "Failures in a row that open a breaker", value: n(current.failures) === null ? "not answered" : n(current.failures) === 0 ? "off (0)" : String(n(current.failures)) },
-      { name: "Calls across the estate that open a breaker", value: n(current.calls) === null ? "not answered" : n(current.calls) === 0 ? "off (0)" : String(n(current.calls)) },
-      { name: "Window the calls rule counts over", value: seconds(current.window_s) },
       { name: "Cooling period", value: cooldown === 0 ? "0: breakers are off" : seconds(current.cooldown_s) },
     ];
   }
