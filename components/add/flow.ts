@@ -122,6 +122,7 @@ export const ownerRoleOf = (d: AddDraft): string => d.ownerRole ?? fullestRole(d
 export const OWNER_SHUT_OUT = "The owner won't be able to open this app.";
 /** Nobody gives themselves access: an owner's own approval leaves their role to someone else. */
 export const OWNER_APPROVES = "You're the owner and the approver, so this gives you no access to the app. Another admin can give it.";
+export const OWNER_APPROVED = "The owner approved it, so that gave them no access to the app. Another admin can give it.";
 
 /** The empty model choice filled once the catalogue is read; what a person picked stays. */
 export const withModel = (d: AddDraft, models: readonly CatalogueModel[] | null): AddDraft => ({ ...d, ai: withDefaults(d.ai, models) });
