@@ -14,6 +14,7 @@ import { NONE_YOU_CAN_SEE } from "./shell/states";
 import { scopedOf } from "@/lib/api/access-ui";
 import { agoText, whenFull } from "./dataset-parts";
 import { absoluteTime } from "./kit/metaText";
+import { useNoUseCaseLine } from "@/lib/use-no-use-case";
 import { ChangeDialog, type Act, type Change } from "./retrieval-access-dialog";
 import { WorkloadSearches } from "./access/workload-searches";
 import { EVENT_WORD, RightCell, heldOf, inOrder, namesOf, ownerName, revokedOf, useCasesText as casesText } from "./retrieval-access-parts";
@@ -72,6 +73,7 @@ function RetrievalAccessPage() {
   const [agentF, setAgentF] = useState(() => params.get("agent") ?? "");
   const [storeF, setStoreF] = useState(() => params.get("store") ?? "");
   const [revokedOnly, setRevokedOnly] = useState(false);
+  const without = useNoUseCaseLine();
   const [act, setAct] = useState<Act | null>(null);
   /** The agent whose knowledge searches are open (api/knowledge.md §9.6). */
   const [searchesOf, setSearchesOf] = useState<string | null>(null);
@@ -197,7 +199,7 @@ function RetrievalAccessPage() {
                         Use cases
                       </Button>
                       {isOff ? (
-                        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "enable", store: s })}>
+                        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setAct({ what: "enable", store: s })}>
                           Switch back on
                         </Button>
                       ) : (
@@ -235,6 +237,7 @@ function RetrievalAccessPage() {
                             {s.use_cases.map((u) => (
                               <Tag key={u.id}>{u.name || u.id}</Tag>
                             ))}
+                            {without && <span className="text-[11px] text-dim">{without}</span>}
                           </span>
                         ) : (
                           <span className="text-[11.5px] text-dim">Any use case</span>
@@ -309,7 +312,7 @@ function RetrievalAccessPage() {
                         Searches
                       </Button>
                       {revoked > 0 && (
-                        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => setAct({ what: "restore-all", agent: grp.agent })}>
+                        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setAct({ what: "restore-all", agent: grp.agent })}>
                           Restore all access
                         </Button>
                       )}
@@ -447,7 +450,7 @@ function GrantRow({ grant: g, store, storeName, now, onAct }: { grant: Retrieval
   const actions = (
     <>
       {revoked.length > 0 && (
-        <Button size="sm" variant="solid" tone="neutral" permission="run" onClick={() => onAct({ what: "restore", grant: g })}>
+        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onAct({ what: "restore", grant: g })}>
           Restore
         </Button>
       )}

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Checkbox } from "./forms";
 import { NotConnectedNote, useDoor } from "./pending";
+import { useGate } from "./ui";
+import { useNoUseCaseLine } from "@/lib/use-no-use-case";
 import { Affected, ReasonDialog, agentName, heldOf, inOrder, namesOf, revokedOf, rightsPhrase } from "./retrieval-access-parts";
 import {
   RETRIEVAL_RIGHTS,
@@ -20,7 +22,7 @@ import {
 /**
  * The question asked before retrieval access changes: what is about to stop
  * (or come back), for whom, and why. Taking something away is the red
- * action; giving it back is the ordinary one. Every change carries a reason,
+ * action; giving it back is the ordinary one, and takes an admin. Every change carries a reason,
  * because the doors record one (`RetrievalChange`, `RetrieverSwitch`).
  */
 
@@ -82,7 +84,7 @@ export function ChangeDialog({ act, data, busy, onConfirm, onClose }: { act: Act
         title={taking ? `Revoke ${agent}'s access to ${store}?` : `Restore ${agent}'s access to ${store}?`}
         confirm={taking ? "Revoke access" : "Restore access"}
         tone={taking ? "err" : "ink"}
-        permission="run"
+        permission={taking ? "run" : "configure"}
         busy={busy}
         ready={picked.length > 0}
         onBlocked={() => setUnpicked(true)}
@@ -126,7 +128,7 @@ export function ChangeDialog({ act, data, busy, onConfirm, onClose }: { act: Act
         title={taking ? `Revoke all access of ${agent}?` : `Restore all access of ${agent}?`}
         confirm={taking ? "Revoke all access" : "Restore all access"}
         tone={taking ? "err" : "ink"}
-        permission="run"
+        permission={taking ? "run" : "configure"}
         busy={busy}
         placeholder={taking ? "Why this agent's access is taken away." : "Why this agent's access is given back."}
         onClose={onClose}
@@ -187,7 +189,7 @@ export function ChangeDialog({ act, data, busy, onConfirm, onClose }: { act: Act
       title={`Switch retrieval from ${name} back on?`}
       confirm="Switch back on"
       tone="ink"
-      permission="run"
+      permission="configure"
       busy={busy}
       placeholder="Why retrieval from this store is allowed again."
       onClose={onClose}
@@ -200,6 +202,9 @@ export function ChangeDialog({ act, data, busy, onConfirm, onClose }: { act: Act
     </ReasonDialog>
   );
 }
+
+/** Whether the list `after` lets a use case read a store that `before` did not. An empty list allows any use case. */
+export const widens = (before: string[], after: string[]): boolean => before.length > 0 && (after.length === 0 || after.some((id) => !before.includes(id)));
 
 const STATE_WORD: Record<UseCaseState, string> = { draft: "draft", awaiting_approval: "awaiting approval", approved: "" };
 
@@ -227,13 +232,17 @@ function UseCasesDialog({ store, busy, onConfirm, onClose }: { store: RetrievalS
     setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
     setSame(false);
   };
+  // Letting one more use case read opens the store, which takes an admin; taking some off its list does not.
+  const wider = widens(current, picked);
+  const { off: notAdmin } = useGate("configure");
+  const without = useNoUseCaseLine();
   const named = rows.filter((r) => picked.includes(r.id)).map((r) => r.label);
   return (
     <ReasonDialog
       title={`Use cases for ${name}`}
       confirm="Save"
       tone="ink"
-      permission="run"
+      permission={wider ? "configure" : "run"}
       busy={busy}
       ready={answer?.state === "ok" && changed}
       onBlocked={() => setSame(true)}
@@ -244,7 +253,7 @@ function UseCasesDialog({ store, busy, onConfirm, onClose }: { store: RetrievalS
           door: "retrievalUseCases",
           store: store.id,
           body: { use_cases: picked, reason },
-          done: picked.length ? `${name} can be read only for ${named.join(", ")}.` : `${name} can be read for any use case.`,
+          done: picked.length ? `${name} now names ${named.join(", ")}. No other use case can read it.` : `${name} can be read for any use case.`,
         })
       }
     >
@@ -259,7 +268,13 @@ function UseCasesDialog({ store, busy, onConfirm, onClose }: { store: RetrievalS
           ))}
         </span>
       )}
-      <span>{picked.length ? `Only runs of ${picked.length === 1 ? "this use case" : "these use cases"} may read ${name}.` : `Any use case may read ${name}.`}</span>
+      <span>{picked.length ? `No other use case may read ${name}.` : `Any use case may read ${name}.`}</span>
+      {picked.length > 0 && without && <span>{without}</span>}
+      {wider && notAdmin && (
+        <span role="alert" className="text-[11.5px] text-err">
+          Letting more use cases read this store takes an admin. You can only take use cases off the list.
+        </span>
+      )}
       {same && (
         <span role="alert" className="text-[11.5px] text-err">
           {answer?.state === "ok" ? "Nothing has changed." : "The use cases are not read yet."}
