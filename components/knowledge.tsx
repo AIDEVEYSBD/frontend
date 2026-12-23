@@ -1961,7 +1961,7 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
         <Field label="Corpus" hint="Where it can be searched.">
           <Pick<string> size="md" value={into} disabled={off} onChange={(n) => (setInto(n), setOf(NEW_DOCUMENT))} options={corpora.map((n) => ({ value: n, label: n }))} />
         </Field>
-        <Field label="This file is" hint={versions?.failed ? "The corpus's documents could not be read, so it can only be a new one." : "A new version keeps its document's owner and class."}>
+        <Field label="This file is" hint={versions?.failed ? "The corpus's documents could not be read, so it can only be a new one." : "A new version keeps its document's class."}>
           <PickOne label="This file is" moreTitle="Which document is it a new version of?" options={versions?.choices ?? null} value={of} onChange={setOf} />
         </Field>
         {error && (<p role="alert" className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{error}</p>)}

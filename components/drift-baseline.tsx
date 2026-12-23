@@ -45,11 +45,12 @@ export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // A use case that is only declared makes no calls of its own: its agent does, and is listed.
   useEffect(() => {
     let live = true;
     void readRegister().then((r) => {
       if (!live) return;
-      if (r.state === "ok") setWorkloads(r.data.map((w) => ({ key: w.id, title: w.name || w.id })));
+      if (r.state === "ok") setWorkloads(r.data.filter((w) => w.kind !== "declared").map((w) => ({ key: w.id, title: w.name || w.id })));
       else setFailed("The apps and agents could not be read.");
     });
     return () => {
