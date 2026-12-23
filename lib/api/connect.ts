@@ -69,6 +69,8 @@ export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
   via: "team" | "permission";
   may: { key: boolean; secret: boolean; test: boolean; env: boolean; team: boolean };
+  /** A listed use case with no agent: this person may add its agent (an admin, or someone on its team). */
+  adds_agent?: boolean;
   values: ConnectValue[];
   addresses: Record<"cluster" | "outside", { address: string | null; note: string }>;
   env_file: string;
