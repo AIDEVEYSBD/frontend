@@ -15,7 +15,10 @@ import { offersOf } from "@/lib/workloads";
 import { ask, type Answer, type Door, type UseCase, type UseCaseChange, type UseCaseGate, type UseCaseList, type UseCaseState, type WorkloadList } from "@/lib/api/pending";
 import { useResource } from "@/lib/data/resource";
 import { useSession } from "@/lib/use-session";
-import { readSecondPerson, REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboarding";
+import { NOT_LISTED, useMayApprove } from "@/lib/may-answer";
+import type { AddRequest } from "@/lib/api/add-requests";
+import { waitingFor } from "./add/entry";
+import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboarding";
 
 /**
  * Use cases: the register, and a use case for a workload this page lists.
@@ -118,20 +121,12 @@ export function workloadChoicesOf(register: RegisterRow[] | undefined, offers: A
   return offersOf(offers).map((o) => ({ value: o.id, label: o.name || o.id }));
 }
 
-/**
- * Why this person may not approve a use case: they registered it while a second person must approve. "" when they may
- * (the service still decides). Unknown control (not read) counts as on, the service's default.
- */
-export function approveBar(u: UseCase, me: string, secondPerson: boolean | null): string {
-  if (secondPerson === false || !me) return "";
-  const by = (u.registered_by?.email || "").toLowerCase();
-  return by && by === me.toLowerCase() ? "You registered this use case, so someone else approves it" : "";
-}
-
 export function UseCases({
   workloads,
   calm,
   register: given,
+  requests = [],
+  onRequest,
 }: {
   /** The workloads door's answer, for the names of the workloads a use case can use (unused when the register answered). */
   workloads: Answer<WorkloadList> | null;
@@ -139,6 +134,9 @@ export function UseCases({
   calm: boolean;
   /** The register rows the page already read; given, this section does not read the register again. */
   register?: RegisterRow[];
+  /** The requests to add an app this person can see: a use case one of them holds is answered there. */
+  requests?: readonly AddRequest[];
+  onRequest?: (id: string) => void;
 }) {
   const { answer, reload } = useDoor<UseCaseList>("useCases");
   const [registering, setRegistering] = useState(false);
@@ -146,10 +144,9 @@ export function UseCases({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const drill = useDrill();
-  const { session } = useSession();
+  const { can } = useSession();
   const own = useResource<RegisterRow[]>(given ? null : REGISTER_PATH, registerOf);
   const registerRows = given ?? own.data;
-  const [secondPerson, setSecondPerson] = useState<boolean | null>(null);
   // The section mounts after the page's own reads, so a link to `#use-cases` lands here once the list has answered.
   const landed = useRef(false);
   useEffect(() => {
@@ -163,17 +160,8 @@ export function UseCases({
     const list = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? answer.data.use_cases : [];
     return [...list].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
   }, [answer]);
-  // Whether a second person must approve matters only to a use case awaiting approval: read it once there is one
-  // (until then, and when it cannot be read, a person is barred from approving their own).
-  const awaiting = rows.some((u) => u.state === "awaiting_approval");
-  useEffect(() => {
-    if (!awaiting) return;
-    let live = true;
-    void readSecondPerson().then((r) => live && setSecondPerson(r.value));
-    return () => {
-      live = false;
-    };
-  }, [awaiting]);
+  // Whether this person may approve one is the service's answer, asked once one waits.
+  const whyNot = useMayApprove("use_case", can("approve") && rows.some((u) => u.state === "awaiting_approval"), answer);
   const workloadChoices = useMemo(() => workloadChoicesOf(registerRows, workloads), [registerRows, workloads]);
   const workloadName = (id: string) => workloadChoices.find((w) => w.value === id)?.label ?? id;
 
@@ -325,7 +313,9 @@ export function UseCases({
                           Send for approval
                         </Button>
                       )}
-                      {u.state === "awaiting_approval" && <ApproveCell u={u} bar={approveBar(u, session?.email ?? "", secondPerson)} onApprove={() => setMoving({ useCase: u, to: "approved" })} />}
+                      {u.state === "awaiting_approval" && (
+                        <ApproveCell u={u} held={heldBy(requests, u)} may={can("approve")} whyNot={whyNot(u.id)} onRequest={onRequest} onApprove={() => setMoving({ useCase: u, to: "approved" })} />
+                      )}
                     </td>
                   </tr>
                 );
@@ -369,14 +359,22 @@ export function UseCases({
   );
 }
 
-/** A use case's Approve: disabled with the reason for the person who registered it while a second person must approve. */
-export function ApproveCell({ u, bar, onApprove }: { u: UseCase; bar: string; onApprove: () => void }) {
-  return (
-    <span className="flex flex-col items-end gap-0.5">
-      <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={Boolean(bar)} title={bar || `Approve the use case ${u.name}`} onClick={onApprove}>
-        Approve
+/** The waiting request that asks for this use case: its app and it are approved together, there. */
+export const heldBy = (requests: readonly AddRequest[], u: Pick<UseCase, "id" | "workload">): AddRequest | null => waitingFor(requests, u.id) ?? (u.workload ? waitingFor(requests, u.workload) : null);
+
+/** What a waiting use case offers: its request where one holds it, Approve to a person who may, else why not (or nothing). */
+export function ApproveCell({ u, held, may, whyNot, onRequest, onApprove }: { u: UseCase; held: AddRequest | null; /** Holds the right to approve. */ may: boolean; /** The service's reason, "" when this person may approve it. */ whyNot: string; onRequest?: (id: string) => void; onApprove: () => void }) {
+  if (held)
+    return onRequest ? (
+      <Button size="sm" title={`Open the request for ${held.name}`} onClick={() => onRequest(held.id)}>
+        Open the request
       </Button>
-      {bar && <span className="text-[10.5px] whitespace-normal text-faint">{bar}.</span>}
-    </span>
+    ) : null;
+  if (!may || whyNot === NOT_LISTED) return null;
+  if (whyNot) return <span className="text-[10.5px] whitespace-normal text-faint">{whyNot}</span>;
+  return (
+    <Button size="sm" variant="solid" tone="ink" permission="approve" title={`Approve the use case ${u.name}`} onClick={onApprove}>
+      Approve
+    </Button>
   );
 }

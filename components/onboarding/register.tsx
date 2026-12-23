@@ -6,6 +6,7 @@ import { Button, Mono, Status } from "../ui";
 import { useDoor } from "../pending";
 import { UseCases } from "../use-cases";
 import type { RegisterRow } from "@/lib/api/onboarding";
+import type { AddRequest } from "@/lib/api/add-requests";
 import type { WorkloadList } from "@/lib/api/pending";
 import { utc } from "./logic";
 import { workloadHref } from "@/lib/workloads";
@@ -73,9 +74,9 @@ export const recordHref = (id: string): string => `/workloads/${encodeURICompone
  * (passed down, so the register is read once); only when the register could not be read do they fall back to the
  * workloads door.
  */
-export function RegisterUseCases({ rows }: { rows: RegisterRow[] | null }) {
+export function RegisterUseCases({ rows, requests, onRequest }: { rows: RegisterRow[] | null; requests?: readonly AddRequest[]; onRequest?: (id: string) => void }) {
   const { answer } = useDoor<WorkloadList>("workloads", { skip: rows !== null });
-  return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} />;
+  return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} requests={requests} onRequest={onRequest} />;
 }
 
 export function Row({ k, children }: { k: string; children: ReactNode }) {
