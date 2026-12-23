@@ -90,13 +90,14 @@ export function Row({ k, children }: { k: string; children: ReactNode }) {
 
 
 /** What a workload's record says, as rows: the modal and the workload's own page show the same. */
-export function RecordRows({ w }: { w: RegisterRow }) {
+export function RecordRows({ w, changeLine }: { w: RegisterRow; /** The button that changes what it does. */ changeLine?: ReactNode }) {
   return (
     <>
       <Row k="Id">
         <Mono className="text-[11.5px]">{w.id}</Mono>
       </Row>
       <Row k="Kind">{KIND_LABEL[w.kind] ?? w.kind}</Row>
+      <Row k="What it does">{w.line?.trim() || <Empty why="Not written" />} {changeLine}</Row>
       <Row k="Can">{w.capabilities.length ? w.capabilities.join(", ") : <Empty why="Nothing of its own" />}</Row>
       <Row k="State">
         <StateChip state={w.retired ? "retired" : w.state} kind={w.kind} />

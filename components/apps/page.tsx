@@ -15,7 +15,7 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab, whatItDoes } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
@@ -177,6 +177,7 @@ function Body() {
             }} title={`Open ${r.name}`}>
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>
+              {whatItDoes(r) && <span className="truncate text-[11.5px] text-dim" title={whatItDoes(r)}>{whatItDoes(r)}</span>}
               {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
             </span>
             <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>

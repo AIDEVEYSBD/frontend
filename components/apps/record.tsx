@@ -31,6 +31,7 @@ import type { Who } from "@/lib/api/connect";
 import { OwnConsole } from "./own-console";
 import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
+import { ChangeWhatItDoes } from "./what-it-does";
 import { MadeOfActions } from "./made-of";
 import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
@@ -176,7 +177,7 @@ function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Ano
       {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
-          <RecordRows w={row.register} />
+          <RecordRows w={row.register} changeLine={<ChangeWhatItDoes w={row.register} onChanged={onChanged} />} />
         </section>
       )}
       {row.kind === "signin" && row.app && (
