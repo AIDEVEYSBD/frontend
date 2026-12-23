@@ -18,7 +18,9 @@ import { CONTROLS, type Reference } from "@/lib/guardrails";
  * Every sentence was checked against the service (2026-12-23) and says where a
  * platform-built agent, an external agent and an app differ. A rule that does
  * not reach one of them says so here rather than reading as if it did; change
- * the sentence in the same change as the rule.
+ * the sentence in the same change as the rule. The sentences describe Enforce;
+ * a policy that only records in Monitor and alert has a line that says so
+ * (the service's tests/pipeline/test_baseline_claims.py tries both).
  *
  * `changes` is the way the default moves.
  */
@@ -58,6 +60,9 @@ export const BASELINE_AREAS: { area: BaselineArea; purpose: string }[] = [
   { area: "Identity and records", purpose: "Where secrets are, and what is kept." },
 ];
 
+/** The line that says where Monitor and alert, chosen when an external agent or app is approved, makes a rule record instead of act. */
+const MONITOR = "In Monitor and alert";
+
 export const BASELINE: BaselinePolicy[] = [
   /* ── Access ── */
   {
@@ -81,7 +86,7 @@ export const BASELINE: BaselinePolicy[] = [
     requires: "A web request Saros makes for a tool reaches only hosts on the allowlist, over https, at public addresses, and every redirect is checked again. A registered tool server is reached at its own address. What an external agent's own process connects to is outside Saros.",
     kind: "default",
     settings: [
-      { name: "Allowlist", value: "empty until a platform admin or the deployment sets it" },
+      { name: "Allowlist", value: "empty at first; a host is added by two people or by the deployment" },
       { name: "Private and internal addresses", value: "refused; a tool server's own private address needs a second admin" },
       { name: "Redirect to another origin", value: "checked again, credentials stripped" },
       { name: "Proxy", value: "none unless the deployment names one" },
@@ -94,10 +99,11 @@ export const BASELINE: BaselinePolicy[] = [
     area: "Access",
     name: "Delegation never widens authority",
     requires: "Work handed to another agent holds only the tools, scopes and data class its caller holds, and is held to the caller's approval gates as well as its own. Limits on argument values are not handed down.",
-    kind: "fixed",
+    kind: "default",
     settings: [
-      { name: "Delegation depth", value: "3 levels for a platform-built agent; for an external agent, no cap unless the deployment sets one" },
+      { name: "Delegation depth", value: "3 levels for a platform-built agent; for an external agent, a deeper run opens and is marked" },
       { name: "A delegate using a tool or scope its caller does not hold", value: "refused" },
+      { name: MONITOR, value: "a caller's gate holds no call; tools and scopes still apply" },
     ],
     changes: "agent version",
     controls: ["AF-AC-06", "AF-RS-02"],
@@ -109,11 +115,12 @@ export const BASELINE: BaselinePolicy[] = [
     requires: "An agent or app built elsewhere holds no tool grant until its policy gives it one, and the model calls and tool calls it makes through Saros are screened.",
     kind: "default",
     settings: [
-      { name: "Tool grants at registration", value: "none" },
-      { name: "Screening of its calls", value: "enforce: a block refuses" },
+      { name: "Tools granted when it is added", value: "none" },
+      { name: "Screening of its calls", value: "a block refuses in Enforce; in Monitor and alert it is recorded" },
       { name: "Approval for an agent's calls", value: "a destructive tool waits for a platform admin; every write does too when the risk tier is high, until the policy names a gate of its own" },
       { name: "Approval for an app's calls", value: "none until its policy names a level" },
-      { name: "Before its policy is approved", value: "an agent's calls are refused; an app's are answered, unless 'Applications need approval' is set to 'Refuse until approved'" },
+      { name: "Before its policy is approved", value: "its model and tool calls are refused; an app's are answered if 'Applications need approval' is set to 'Record only', or if it was calling before that rule" },
+      { name: MONITOR, value: "no call waits for a person because of its risk" },
     ],
     changes: "policy change",
     controls: ["AF-AC-01", "AF-AU-03"],
@@ -131,6 +138,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Model reply built from untrusted input", value: "marked untrusted" },
       { name: "An external agent's other runs", value: "marked too, for 1 hour" },
       { name: "Apps", value: "tool results are labelled untrusted; no later call is refused for it" },
+      { name: MONITOR, value: "the call goes on and is recorded" },
     ],
     changes: "agent version",
     controls: ["AF-DP-01", "AF-DP-02"],
@@ -139,14 +147,14 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-06",
     area: "Data",
     name: "Prompt and response screening",
-    requires: "Prompts, tool results, model replies and calls that act outside are screened before they go further. A block refuses; in monitor mode it is recorded and the call goes on, except for child safety.",
+    requires: "Prompts, tool results, model replies and calls that act outside are screened before they go further. A block refuses; in Monitor and alert it is recorded and the call goes on, except for child safety.",
     kind: "default",
     settings: [
       { name: "Instruction override and jailbreak phrases", value: "block in a prompt or a tool result; recorded in a reply or a call that acts outside" },
       { name: "Credential or private key", value: "block in a reply or a call that acts outside; recorded in a prompt or a tool result" },
       { name: "Hidden characters", value: "recorded" },
       { name: "With Model Armor", value: "a match of its template blocks; sensitive data coming in is recorded" },
-      { name: "Screener cannot be reached", value: "block, unless the deployment says to record; recorded in monitor mode" },
+      { name: "Screener cannot be reached", value: "block, unless the deployment says to record; recorded in Monitor and alert" },
       { name: "A read tool's arguments", value: "recorded, not refused" },
     ],
     changes: "policy change",
@@ -172,14 +180,15 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-08",
     area: "Data",
     name: "Data class ceiling",
-    requires: "A run keeps its data class, raised by the classed data it reads. A step or an external agent may not call a tool that returns data above its class, nor send a tool data above the class the tool takes. An app's tool calls are not checked against the tool's class.",
+    requires: "A run keeps its data class, raised by the classed data it reads. A step or an external agent may not call a tool that returns data above its class, nor send a tool data above the class the tool takes; an external agent's tool calls keep the class its run opened with. An app's tool calls are not checked against the tool's class.",
     kind: "default",
     settings: [
       { name: "Classes", value: "public, internal, confidential, restricted" },
       { name: "Run with no class stated", value: "internal, unless the deployment sets another or refuses it" },
       { name: "Tool with no class declared", value: "no class limit applies to it" },
       { name: "Task from another agent with no stated class", value: "refused" },
-      { name: "Result above the use case's class", value: "withheld; with no use case, an external agent's run takes on the higher class" },
+      { name: "Result above the use case's class", value: "withheld; with no use case, an external agent's later model calls need a model cleared for the higher class" },
+      { name: MONITOR, value: "what a run reads does not raise its class" },
     ],
     changes: "agent version",
     controls: ["AF-DP-06", "AF-DP-05"],
@@ -198,6 +207,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Who may answer", value: "whoever holds the gate's approver role; a platform admin if none is named" },
       { name: "The person who started the run", value: "may answer, unless the agent's policy asks for someone else" },
       { name: "A gate set to proceed on timeout", value: "refused when it is saved" },
+      { name: MONITOR, value: "a policy's gates hold no call; an approval the agent asks for still waits" },
     ],
     changes: "agent version",
     controls: ["AF-HO-01", "AF-HO-02"],
@@ -210,6 +220,7 @@ export const BASELINE: BaselinePolicy[] = [
     kind: "default",
     settings: [
       { name: "Outside-acting calls before a person is asked", value: "10 per run" },
+      { name: MONITOR, value: "calls past it go on and are recorded" },
     ],
     changes: "agent version",
     controls: ["AF-RS-04"],
@@ -218,13 +229,14 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-11",
     area: "Human oversight",
     name: "Two people to change a policy",
-    requires: "A change to an agent's, an app's or the estate's reviewed policy is proposed by one person and approved by another, and so is a rollback. Allowed hosts, limits and the estate's alert rules are changed by one admin.",
+    requires: "A change to an agent's, an app's or the estate's reviewed policy is proposed by one person and approved by another, and so is a rollback. A limit, allowed host or alert rule takes two people to loosen and one to tighten.",
     kind: "default",
     settings: [
-      { name: "Second admin for use cases, agents, policy changes and model connections", value: "required" },
-      { name: "Second admin for a new app", value: "asked for and recorded; the app is answered meanwhile, unless 'Applications need approval' is set to 'Refuse until approved'" },
+      { name: "Second admin for use cases, agents, apps, policy changes and model connections", value: "required" },
+      { name: "A new app before that approval", value: "refused, unless 'Applications need approval' is set to 'Record only'" },
+      { name: "Enforce or Monitor and alert", value: "one person may turn Enforce on; Monitor and alert takes two" },
       { name: "Approving your own proposal", value: "refused" },
-      { name: "Rollback", value: "needs the approve permission and a second person" },
+      { name: "Rollback", value: "needs the approve permission and a second person, unless it only tightens a limit, host list or alert rule" },
       { name: "With second-admin approval switched off", value: "one person is enough; a rollback is applied at once and raised for 24 hours" },
       { name: "Record of every change", value: "kept in the audit trail" },
     ],
@@ -235,7 +247,7 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-12",
     area: "Human oversight",
     name: "Autonomy tiers",
-    requires: "A use case is registered at a tier from L0 to L5. A platform-built agent is not deployed to production while a control its tier requires is missing. For an external agent or app the tier is recorded with its approval and not checked.",
+    requires: "A use case is registered at a tier from L0 to L5. A platform-built agent is not deployed to production while a control its tier requires is missing. An external agent's or app's policy that newly lacks one is not approved; one already running is only warned.",
     kind: "default",
     settings: [
       { name: "L0 Assist", value: "a person takes every action that matters" },
@@ -245,6 +257,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "L4 High", value: "untrusted content refused at outside-acting tools; data classes declared; limits outside the model; an evaluation suite" },
       { name: "L5 Full", value: "an approved review for every deployment; owner attestation every 30 days" },
       { name: "Owner attestation period for any agent", value: "90 days" },
+      { name: MONITOR, value: "a gate counts for the tier at approval, but holds no call" },
     ],
     changes: "use case",
     controls: ["AF-HO-01"],
@@ -261,6 +274,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Refused calls one run may have", value: "not set" },
       { name: "Past a limit", value: "raise it for a person" },
       { name: "With none of these set", value: "it acts only on per-run limits set under Limits, and on the model check when that is on" },
+      { name: MONITOR, value: "past refused calls, or on the model check, it only raises it for a person" },
     ],
     changes: "policy change",
     controls: ["AF-RS-03"],
@@ -272,15 +286,17 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-14",
     area: "Resilience",
     name: "Execution budget and bounds",
-    requires: "Every run has a ceiling on tool calls. A platform-built run that reaches its cost budget pauses for a person; one that reaches another bound stops. An external agent's calls past a limit are refused.",
+    requires: "A run has a ceiling on tool calls. A platform-built run that reaches its cost budget pauses for a person; one that reaches another bound stops. An external agent's calls past a limit are refused.",
     kind: "default",
     settings: [
       { name: "Tool calls per run", value: "200" },
-      { name: "Tokens, cost and elapsed time", value: "not capped until a budget or limit is set" },
+      { name: "Cost of a new external agent or app", value: "$100 a day, unless its policy or its approver sets another amount" },
+      { name: "Tokens, elapsed time and any other cost", value: "not capped until a budget or limit is set" },
       { name: "Time allowed for one tool call", value: "60 seconds, unless the tool sets another" },
       { name: "Platform-built agents: steps inside one delegating step", value: "12" },
       { name: "Platform-built agents: visits to one step in a cycle", value: "8" },
       { name: "Platform-built agents: items one step works on at once", value: "4" },
+      { name: MONITOR, value: "calls past the 200 are recorded, not refused; limits on spending or set by a person still refuse" },
     ],
     changes: "agent version",
     controls: ["AF-RS-01"],
@@ -296,6 +312,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Calls across the estate that open a breaker", value: "off (0)" },
       { name: "Window the calls rule counts over", value: "60 seconds" },
       { name: "Cooling period", value: "5 minutes" },
+      { name: MONITOR, value: "an open breaker is recorded and the call goes on" },
     ],
     changes: "policy change",
     controls: ["AF-RS-01"],
@@ -311,6 +328,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Run starts per agent", value: "30 a minute" },
       { name: "Sub-runs per agent", value: "60 a minute" },
       { name: "Starts within one tree of runs", value: "120 a minute" },
+      { name: MONITOR, value: "starts past these defaults are recorded; a rate someone set still refuses" },
     ],
     changes: "policy change",
     controls: ["AF-RS-01"],
@@ -344,6 +362,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Tool server with no approved pin", value: "refused" },
       { name: "Tool list changed after approval", value: "detached until approved again" },
       { name: "Tool description that tries to override, conceal or exfiltrate", value: "refused at admission (default; a control can record it instead)" },
+      { name: MONITOR, value: "a changed list is alerted, and the tools approved before still run" },
     ],
     changes: "control",
     controls: ["AF-IN-05", "AF-HO-04"],
@@ -385,13 +404,14 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-21",
     area: "Identity and records",
     name: "Credentials by reference",
-    requires: "An agent definition names a credential and never contains one. The value is read from the vault at the moment of the call and masked in the run's record. An external agent never receives a vault value and may not name one in a call.",
+    requires: "An agent definition names a credential and never contains one. The value is read from the vault at the moment of the call and masked in the run's record. An external agent or app never receives a vault value.",
     kind: "fixed",
     settings: [
       { name: "Credential in an agent definition", value: "a name only" },
       { name: "When the value is read", value: "at the call" },
       { name: "Value in a run record", value: "masked, in its common encodings too" },
       { name: "A vault name in an external agent's or app's arguments", value: "refused" },
+      { name: MONITOR, value: "passed on as plain text; no value is read from the vault" },
     ],
     changes: "cannot be changed",
     controls: ["AF-ID-02"],
@@ -424,6 +444,12 @@ const seconds = (v: unknown) => (n(v) === null ? "not answered" : n(v)! % 60 ===
  * same words as the catalogue's; null when the answer holds no rules for it.
  */
 export function liveSettings(target: LiveTarget, current: Record<string, unknown> | null | undefined): { name: string; value: string }[] | null {
+  const now = rulesNow(target, current);
+  // Whatever the rules now are, Monitor and alert only records them: that line stays.
+  return now && [...now, ...(BASELINE.find((p) => p.live === target)?.settings.filter((s) => s.name === MONITOR) ?? [])];
+}
+
+function rulesNow(target: LiveTarget, current: Record<string, unknown> | null | undefined): { name: string; value: string }[] | null {
   if (!current) return null;
   if (target === "rate_limits") {
     return [
