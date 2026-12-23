@@ -373,7 +373,7 @@ export function FinOps() {
                 />
               </Section>
             </div>
-            <AddsUpLine label="Agents and applications together" rows={[...s.by_agent, ...s.by_application]} totals={s.totals} />
+            <TogetherLine s={s} />
 
             {/* ── by step ── */}
             <Section id="steps" title="Spend by step" caption="Each agent step that made model calls; click for its calls." folded={folds.steps} onToggle={() => toggleFold("steps")}>
@@ -503,6 +503,12 @@ function AddsUpLine({ label, rows, totals }: { label: string; rows: Figures[]; t
       {a.ok ? "" : `; total ${groupCost(totals)} over ${plural(totals.calls - totals.unpriced_calls, "priced call")}, ${totals.unpriced_calls} with no price set`}
     </p>
   );
+}
+
+/** The two lists above, and the calls Saros made for no workload (the assistant's, say): in the totals, in neither list. */
+export function TogetherLine({ s }: { s: Pick<Spend, "by_agent" | "by_application" | "by_workload" | "totals"> }) {
+  const own = (s.by_workload ?? []).filter((w) => !w.kind);
+  return <AddsUpLine label={own.length ? `Agents, applications and Saros's own calls (${groupCost(own[0])}) together` : "Agents and applications together"} rows={[...s.by_agent, ...s.by_application, ...own]} totals={s.totals} />;
 }
 
 /** What a split the service does not answer says: never an empty "none". */
