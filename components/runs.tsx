@@ -43,6 +43,8 @@ import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
 import { StartedBy, startedByOf } from "./started-by";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf, type OwnOnly } from "@/lib/own-only";
 import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
@@ -376,13 +378,15 @@ export interface RunList {
   next: string | null;
   /** What the service counted under the filters; null on a later page. */
   totals: RunTotals | null;
+  /** The reader sees only the runs they started; null for whoever sees them all. */
+  ownOnly: OwnOnly | null;
 }
 
 /** Read `GET /api/runs` (through the shell's client); a list without its rows is an answer the console cannot read. */
 export function runListOf(body: unknown): RunList {
   const b = (body && typeof body === "object" ? body : {}) as { runs?: unknown; scoped?: unknown; next?: unknown };
   if (!Array.isArray(b.runs)) throw new Error("GET /api/runs answered without its runs list");
-  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body) };
+  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body), ownOnly: ownOnlyOf((body as { own_only?: unknown }).own_only) };
 }
 
 /** A row's time and money: how long it took, and what it cost (unknown when the service could not price a call). */
@@ -583,7 +587,7 @@ function RunHistory() {
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? countLine(history.length, totals, Boolean(list?.next)) : "Runs"}</h2>
+            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? `${countLine(history.length, totals, Boolean(list?.next))}${list?.ownOnly ? " of yours" : ""}` : "Runs"}</h2>
             {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
             <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
@@ -662,7 +666,8 @@ function RunHistory() {
             {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
-            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
+            {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
+            {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;

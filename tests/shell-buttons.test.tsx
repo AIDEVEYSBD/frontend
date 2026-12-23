@@ -117,7 +117,7 @@ function openingTags(source: string): { line: number; tag: string }[] {
 const OPAQUE = /\bbg-(ink|err|ok|warn|run|queue|raise|surface|field|canvas|sunken|brand|\[#[0-9a-f]+\]|\[color-mix[^\]]*\])(?![/\w-])/;
 
 function kindOf(tag: string): Kind | null {
-  if (OPAQUE.test(tag) || /\$\{(SIDE_RAISED|base)\}/.test(tag) || /style=\{\{[^}]*background:/.test(tag)) return "solid";
+  if (OPAQUE.test(tag) || /\$\{(SIDE_RAISED|base)\}|\{SIDE_BUTTON\}/.test(tag) || /style=\{\{[^}]*background:/.test(tag)) return "solid";
   if (/role="(radio|tab|checkbox|switch|combobox|option|menuitem)"/.test(tag)) return "control";
   if (/[\s"`]underline[\s"`]/.test(tag)) return "text-link";
   if (/aria-expanded=/.test(tag)) return "disclosure";

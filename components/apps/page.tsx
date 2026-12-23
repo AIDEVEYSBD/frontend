@@ -79,7 +79,7 @@ function Body() {
   }
   const closeWizard = () => {
     setWizard(null);
-    if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null });
+    if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null, name: null });
   };
   /** Onboard a new agent under a name just freed: the wizard opens with it filled in, unless the tab holds an unsent draft. */
   const onboardUnder = (name: string) => {

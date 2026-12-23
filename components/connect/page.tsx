@@ -16,7 +16,8 @@ export function ConnectPageView({ reference }: { reference: string }) {
     <div style={{ maxWidth: 920, margin: "0 auto", padding: "20px clamp(16px, 3vw, 20px) 40px", display: "flex", flexDirection: "column", gap: 16 }}>
       <Title title={`Connect ${name}`} sub="Everything this app's team needs to work with Saros." />
       <Connect key={reference} reference={reference} onRead={setPage} />
-      {can("identity") && <TeamEditor reference={reference} name={name} />}
+      {/* Read again when "Name the app's team" above changed it. */}
+      {can("identity") && <TeamEditor key={page?.owed.find((i) => i.id === "team")?.detail} reference={reference} name={name} />}
     </div>
   );
 }

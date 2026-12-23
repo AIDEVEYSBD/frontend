@@ -60,6 +60,11 @@ export interface Notice {
   queued: string[];
   app?: { ref: string; name: string } | null;
 }
+export interface Standing {
+  state: "working" | "stopped" | "ready" | "unconnected" | "retired";
+  stops: number;
+  last_at: string | null;
+}
 export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
   via: "team" | "permission";
@@ -77,6 +82,8 @@ export interface ConnectPage {
   signin_unread: boolean;
   approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null; /** Its calls are refused until it is approved. */ enforced?: boolean } | null;
   owed: OwedItem[];
+  /** What the items come to. `stops` counts only what keeps it from working; `last_at` is the last call Saros answered it. */
+  standing: Standing;
   notices: Notice[];
   channels: { on: string[]; says: string };
 }

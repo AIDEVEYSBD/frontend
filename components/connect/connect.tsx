@@ -9,8 +9,10 @@ import { KeyValue, RelTime, Tag } from "../kit/meta";
 import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented, StepLine, Well } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
-import { CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
+import { canApprove, CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
 import { KeyCard, SecretCard } from "./secrets";
+import { standingWords } from "./state";
+import { AddPeople } from "./team";
 
 /**
  * Everything an app's team needs to connect it, from the service's one answer. `reference` is a workload's id, or `app:<name>` for
@@ -63,7 +65,7 @@ export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage
   const [where, setWhere] = useState<Where>(page.addresses.cluster.address || !page.addresses.outside.address ? "cluster" : "outside");
   return (
     <div data-connect={page.app.ref} style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
-      <Missing page={page} />
+      <Missing page={page} onChanged={onChanged} />
       <Values page={page} where={where} onWhere={setWhere} />
       {where === "cluster" && <OwnSide page={page} />}
       {page.keys && <KeyCard page={page} onChanged={onChanged} />}
@@ -122,7 +124,7 @@ function SignIn({ page }: { page: ConnectPage }) {
 
 /* ═══════════════════ what is missing ═══════════════════ */
 
-function headline(open: OwedItem[], page: ConnectPage): ReactNode {
+export function headline(page: ConnectPage): ReactNode {
   if (page.app.retired) return "This app is retired. Its key and sign-in no longer work.";
   const waits = page.approval?.state === "awaiting" ? page.approval : null;
   if (waits)
@@ -137,22 +139,28 @@ function headline(open: OwedItem[], page: ConnectPage): ReactNode {
             <b>It waits for approval</b> since {exact(waits.since)}. Its calls are refused until then, and testing its connection works now.
           </>
         )}{" "}
-        Who can approve: {whoText(waits.approvers)}.
+        {canApprove(waits.approvers)}
       </>
     );
-  const missing = open.filter((i) => i.state === "missing" || i.state === "waiting");
-  if (missing.length) return `${missing.length} ${missing.length === 1 ? "thing is" : "things are"} still missing before this app works.`;
-  return "Saros has done its part. Fill in the env file, then run the check where your app runs.";
+  const words = standingWords(page.standing, page.app.sort === "signin");
+  if (!words) return null;
+  return (
+    <>
+      <b>{words.word}.</b> {words.said}
+      {page.standing.state === "ready" && " Fill in the env file, then run the check where your app runs."}
+    </>
+  );
 }
 
-function Missing({ page }: { page: ConnectPage }) {
+function Missing({ page, onChanged }: { page: ConnectPage; onChanged: () => void }) {
+  const [adding, setAdding] = useState(false);
   const open = page.owed.filter((i) => i.state !== "done");
   const done = page.owed.filter((i) => i.state === "done");
   const [all, setAll] = useState(false);
   const shown = all ? [...open, ...done] : open;
   return (
     <>
-      <Callout>{headline(open, page)}</Callout>
+      <Callout>{headline(page)}</Callout>
       {page.owed.length > 0 && (
         <Card as="section">
           <CardHead
@@ -175,6 +183,14 @@ function Missing({ page }: { page: ConnectPage }) {
                 title={i.what}
                 chip={<OwedChip state={i.state} />}
                 right={
+                  i.id === "team" && i.state !== "done" ? (
+                    // The place to add people, here: a link would lead back to this same page.
+                    page.may.team && (
+                      <Button h={32} style={WRAPS} onClick={() => setAdding(true)}>
+                        {i.action}
+                      </Button>
+                    )
+                  ) :
                   i.state !== "done" &&
                   i.action &&
                   i.who.link && (
@@ -187,7 +203,7 @@ function Missing({ page }: { page: ConnectPage }) {
                 <p style={SMALL}>{localTimes(i.detail)}</p>
                 {i.state !== "done" && (
                   <p style={HINT}>
-                    {i.who.link || !i.action ? "" : `${i.action}. `}
+                    {(i.id === "team" ? page.may.team : i.who.link) || !i.action ? "" : `${i.action}. `}
                     {whoText(i.who)}
                   </p>
                 )}
@@ -196,6 +212,7 @@ function Missing({ page }: { page: ConnectPage }) {
           </Lines>
         </Card>
       )}
+      {adding && <AddPeople reference={page.app.ref} on={new Set()} onClose={() => setAdding(false)} onDone={() => (setAdding(false), onChanged())} />}
     </>
   );
 }

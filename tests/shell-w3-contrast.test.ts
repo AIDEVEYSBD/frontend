@@ -41,6 +41,25 @@ describe("contrast from the tokens (W3-shell-32)", () => {
     expect(css).not.toMatch(/prefers-color-scheme:\s*dark/);
   });
 
+  it("My access and Sign out are white on the sidebar's own steps, at rest and on hover, in light and dark", () => {
+    const button = shell.match(/const SIDE_BUTTON = `[^`]*`/)?.[0] ?? "";
+    expect(button).toContain("SIDE_RAISED");
+    expect(button).toContain("text-white ");
+    expect(button).toContain("SIDE_FOCUS");
+    expect(shell.match(/className=\{SIDE_BUTTON\}>(My access|Sign out)</g)).toHaveLength(2);
+    const steps = [...shell.match(/const SIDE_RAISED = "[^"]*"/)![0].matchAll(/white_(\d+)%/g)].map((m) => Number(m[1]) / 100);
+    expect(steps).toHaveLength(2);
+    // The first block that holds the sidebar's own token, for each theme.
+    const sides = [...css.matchAll(/--t-side:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]);
+    expect(sides).toHaveLength(2);
+    const mix = (hex: string, w: number) => "#" + [1, 3, 5].map((i) => Math.round(255 * w + parseInt(hex.slice(i, i + 2), 16) * (1 - w)).toString(16).padStart(2, "0")).join("");
+    for (const side of sides) {
+      for (const w of steps) expect(ratio("#ffffff", mix(side, w)), `${side} ${w}`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(mix(side, 0.7), side), "the focus ring").toBeGreaterThanOrEqual(3);
+      expect(ratio(mix(side, 0.65), side), "the role under the name").toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("the Approvals count is white on a red that clears 4.5:1", () => {
     const badge = shell.match(/className="tnum min-w-5[^"]*"/)?.[0] ?? "";
     expect(badge).toContain("bg-brand-fill");
