@@ -20,6 +20,14 @@ it("the only admin is told so only where nobody else could approve it", () => {
 it("a change says it is saved when it is made, and who it waits for when it waits", () => {
   expect(waitsOf({ waiting: true, pending: [{ request_id: "r-1" }] })).toBe(true);
   expect(waitsOf({ app: "desk", client_id: "sso_1" })).toBe(false);
-  expect(outcomeLine("The new name was sent.", false, ["Ana"])).toBe("The new name was saved.");
-  expect(outcomeLine("The new name was sent.", true, ["Ana"])).toContain("was sent. Waiting for another platform admin: Ana.");
+  expect(outcomeLine("The new name was sent.", false, {})).toBe("The new name was saved.");
+  expect(outcomeLine("The new name was sent.", true, { approvers: { you: false, names: ["Ana"] } })).toBe("The new name was sent. Waiting for another admin: Ana. Nothing changes until one of them approves.");
+});
+
+it("who may approve is what the service answered: other admins too, nobody yet, or you", () => {
+  const said = (approvers: unknown) => outcomeLine("Bringing back desk was sent.", true, { approvers });
+  expect(said({ you: false, names: ["Gov Admin", "Ops group"] })).toContain("Waiting for another admin: Gov Admin, Ops group.");
+  expect(said({ you: false, names: [] })).toContain("there is none yet");
+  expect(said({ you: true, names: [] })).toContain("approve it yourself");
+  expect(said(undefined)).toContain("Waiting for another admin to approve it.");
 });
