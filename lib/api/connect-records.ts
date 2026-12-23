@@ -7,6 +7,7 @@ import type { Finding } from "./pending";
 import { treeOf, type RunTree } from "./l7";
 import { insideRunOf, type InsideRun } from "@/lib/subagent-flow";
 import type { LimitEntry } from "@/components/run-limits";
+import { silenceOf, type Silence } from "@/lib/silent-run";
 
 const e = encodeURIComponent;
 const query = (q: Record<string, string>) => {
@@ -53,6 +54,8 @@ export interface AppRunRecord {
   toolCalls: number;
   startedBy: unknown;
   waitingOn: string;
+  /** The agent has gone quiet while the run stays open; null while it reports. */
+  silent: Silence | null;
   /** Whether this reader may see what the run was given and said. */
   contentShown: boolean;
   result: string;
@@ -110,6 +113,7 @@ export function runRecordOf(body: unknown): AppRunRecord {
     toolCalls: num(b.toolCalls) ?? 0,
     startedBy: b.started_by,
     waitingOn: str(b.waiting_on),
+    silent: silenceOf(b),
     contentShown: b.content_shown === true,
     result: text(b.result),
     error: text(b.error),

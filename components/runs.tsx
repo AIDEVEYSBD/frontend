@@ -59,6 +59,7 @@ import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
 import { fileRefusalText, sizeText } from "@/lib/deliverables";
 import { useDoorOff } from "@/lib/use-doors";
 import { wouldCallOf } from "@/lib/canary";
+import { SILENCE_REREAD_MS, silenceLine, silenceOf, type Silence } from "@/lib/silent-run";
 import { RateLimitNote, useRetryReady } from "./rate-limit";
 import {
   ALREADY_STOPPING,
@@ -443,6 +444,11 @@ function StateBadge({ state, kill = null }: { state: string; kill?: KillInfo | n
   return <Status tone={s?.tone ?? "queue"}>{s?.label ?? (state || "Ready")}</Status>;
 }
 
+/** The agent of a run still open has gone quiet: a long step, or gone. Said in the waiting tone; nothing is wrong yet. */
+export function SilenceLine({ silence }: { silence: Silence }) {
+  return <span className="text-[11px] leading-[1.45] text-queue" data-silent-run="" suppressHydrationWarning>{silenceLine(silence, Date.now())}</span>;
+}
+
 function StoppingBadge({ kill }: { kill: KillInfo }) {
   return (
     <span title={stoppingTitle(kill)} className="inline-flex">
@@ -565,6 +571,26 @@ function RunHistory() {
     );
     return () => ctl.abort();
   }, [first]);
+
+  /* A row that says its agent is quiet is asked about again, so the line goes at the agent's next sign of life. Only rows already shown change. */
+  const quiet = history?.some((r) => silenceOf(r)) ?? false;
+  useEffect(() => {
+    if (!quiet) return;
+    const ctl = new AbortController();
+    const t = setInterval(() => {
+      getJson(first, { signal: ctl.signal, read: runListOf }).then(
+        (l) => {
+          const now = new Map(l.runs.map((r) => [r.id, r]));
+          setList((held) => held && { ...held, runs: held.runs.map((r) => now.get(r.id) ?? r) });
+        },
+        () => {}, // the next turn asks again; the rows stay as they were read
+      );
+    }, SILENCE_REREAD_MS);
+    return () => {
+      clearInterval(t);
+      ctl.abort();
+    };
+  }, [quiet, first]);
 
   const loadMore = () => {
     const ctl = read.current;
@@ -697,6 +723,7 @@ function RunHistory() {
                       <span className="inline-block max-w-full [overflow-wrap:anywhere]" title={r.id}>{r.id}</span> <span className="whitespace-nowrap">· {ago(r.at)} · {runFiguresLine(r)}</span>
                       {r.waiting_on ? ` · waiting on ${r.waiting_on}` : ""}
                     </Mono>
+                    {silenceOf(r) && <SilenceLine silence={silenceOf(r)!} />}
                     {r.stuck && r.stuck_reason && <span className="text-[11px] leading-[1.45] text-warn">{r.stuck_reason}</span>}
                     {took.length > 0 && (
                       <span className="flex min-w-0 flex-wrap items-center gap-1 pt-0.5" title={`Agents that took part: ${took.join(", ")}`}>
@@ -1385,10 +1412,12 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
 
 /* ═══════════════════ Replay theater ═══════════════════ */
 
-/** `live`, `waiting_on`, `stuck` and `stuck_reason` of a run record; ahead of the generated types. */
-function waitingOf(data: unknown): { on: string; live: boolean; stuck: boolean; reason: string } {
+type Waiting = { on: string; live: boolean; stuck: boolean; reason: string; silent: Silence | null };
+
+/** `live`, `waiting_on`, `stuck`, `stuck_reason` and `silent` of a run record; ahead of the generated types. */
+function waitingOf(data: unknown): Waiting {
   const o = (data ?? {}) as { live?: unknown; waiting_on?: unknown; stuck?: unknown; stuck_reason?: unknown };
-  return { on: typeof o.waiting_on === "string" ? o.waiting_on : "", live: o.live === true, stuck: o.stuck === true, reason: typeof o.stuck_reason === "string" ? o.stuck_reason : "" };
+  return { on: typeof o.waiting_on === "string" ? o.waiting_on : "", live: o.live === true, stuck: o.stuck === true, reason: typeof o.stuck_reason === "string" ? o.stuck_reason : "", silent: silenceOf(data) };
 }
 
 /** What a run record says beside its journal, each member empty when the record does not hold it. */
@@ -1441,7 +1470,7 @@ type RecordMeta = {
   /** When the run finished; "" while an SDK agent still holds it open. */
   finishedAt: string;
   /** Whether anyone is working on it, as the record says: `waiting_on` is "a worker" while no worker has taken it, and `stuck` (with why) once none has for too long. */
-  waiting: { on: string; live: boolean; stuck: boolean; reason: string };
+  waiting: Waiting;
   /** Run-level marks (`record.marks`): where untrusted content landed in the run's values; kept for a reader without `replay.read`. */
   marks: RunMark[];
 };
@@ -1507,7 +1536,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
   // The journal as the record holds it; the display folds resumed legs onto one clock.
   const [raw, setRaw] = useState<Entry[] | null>(null);
   const entries = useMemo(() => (raw ? normalise(raw) : null), [raw]);
-  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, ownerSub: "", finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" }, marks: [] });
+  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, ownerSub: "", finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "", silent: null }, marks: [] });
   const [loadError, setLoadError] = useState("");
   /** Content fields the reader may not see (no `replay.read`): said once over the record, never drawn as content. */
   const [withheld, setWithheld] = useState(false);
@@ -1770,7 +1799,7 @@ function FollowTheater({
   /** The record held withheld content when the page opened (no `replay.read`): the one line shows from the start. */
   withheld?: boolean;
   /** Whether anyone was working on the run when the page opened (RunRecord): shown until an entry beyond those already on the record arrives. */
-  waiting?: { on: string; live: boolean; stuck: boolean; reason: string } | null;
+  waiting?: Waiting | null;
   /** When the run started, for the clock between entries; "" when the record does not say. */
   startedAt: string;
   /** A kill already on the record when the page opened, not yet taken by the run. */
@@ -1842,6 +1871,27 @@ function FollowTheater({
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [running]);
+  /** The agent has gone quiet: as the record says, read again on each new entry, and while it is quiet (a poll of the agent writes no entry). */
+  const [silent, setSilent] = useState<Silence | null>(waiting?.silent ?? null);
+  const quiet = silent !== null;
+  useEffect(() => {
+    if (!running || source !== "sdk" || (!quiet && raw.length === initial.length)) return;
+    let gone = false;
+    const ask = () =>
+      void api.GET("/api/runs/{run_id}", { params: { path: { run_id: id } } }).then(
+        ({ data }) => {
+          if (data && !gone) setSilent(silenceOf(data));
+        },
+        () => {}, // the next turn asks again
+      );
+    const soon = setTimeout(ask, 500);
+    const t = quiet ? setInterval(ask, SILENCE_REREAD_MS) : undefined;
+    return () => {
+      gone = true;
+      clearTimeout(soon);
+      clearInterval(t);
+    };
+  }, [id, running, source, quiet, raw.length, initial.length]);
   const since = Date.parse(startedAt);
   const elapsed = Number.isNaN(since) ? journalMs : Math.max(journalMs, now - since);
 
@@ -1986,6 +2036,8 @@ function FollowTheater({
             <KillReceiptView receipt={receipt} onDismiss={() => setReceipt(null)} />
           ) : already ? (
             <KillAlreadyView refusal={already} onDismiss={() => setAlready(null)} />
+          ) : silent && running && !stopping ? (
+            <Banner tone="queue" title={silenceLine(silent, now)} />
           ) : null
         }
         steer={maySteer && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}

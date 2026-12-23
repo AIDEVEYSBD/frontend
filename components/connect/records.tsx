@@ -18,6 +18,7 @@ import { Pagination, pageOf } from "../kit/Pagination";
 import { Bone, Button, Callout, Card, CardHead, MONO, SearchField, Segmented, Sparkbars, TableHead, TableRow } from "../kit/primitives";
 import { RunTreeBody } from "../run-tree";
 import { InsideView } from "../run-subagents";
+import { silenceLine } from "@/lib/silent-run";
 import { Pick } from "../select";
 import { StartedBy, startedByOf } from "../started-by";
 import { RUN_STATE, Status } from "../ui";
@@ -240,6 +241,7 @@ export function RunRecord({ run, onFinding }: { run: AppRunRecord; onFinding: (i
             ...(run.model ? [{ label: "Model", value: run.model }] : []),
             ...(started ? [{ label: "Started by", value: <StartedBy value={started} /> }] : []),
             ...(run.waitingOn ? [{ label: "Waiting on", value: run.waitingOn }] : []),
+            ...(run.silent ? [{ label: "Agent", value: <span suppressHydrationWarning>{silenceLine(run.silent, Date.now())}</span> }] : []),
           ]}
         />
         {!run.contentShown && <Callout>Prompts, replies and error text are hidden. They need a role that can read run content.</Callout>}
