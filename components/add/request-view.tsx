@@ -12,7 +12,7 @@ import { AUTONOMY_WORDS } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
-import { GATE_WORDS, KIND_NAME, OWNER_SHUT_OUT, approversLine } from "./flow";
+import { GATE_WORDS, KIND_NAME, OWNER_APPROVES, OWNER_SHUT_OUT, approversLine } from "./flow";
 
 /**
  * A request to add an app or agent: what it asks for, in words, and one answer that approves all of it. Opened from Apps and
@@ -66,7 +66,7 @@ export function limitsWords(r: AddRequest): string {
 }
 
 /** Everything a person needs to see before they approve, one line each. */
-export function requestRows(r: AddRequest): [string, ReactNode][] {
+export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
   const s = r.shows;
   const head: [string, ReactNode][] = [
     ["What it is", `${KIND_NAME[r.kind][0].toUpperCase()}${KIND_NAME[r.kind].slice(1)}`],
@@ -78,7 +78,7 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
   if (r.kind === "webapp")
     return [
       ...head,
-      ...(s.owner_gets ? [["Owner's access", s.owner_gets.role ? `${s.roles.find((x) => x.name === s.owner_gets?.role)?.label ?? s.owner_gets.role}, ${s.owner_gets.where.toLowerCase() || "everywhere"}` : <span key="o" style={{ color: "var(--ar-warn)" }}>{OWNER_SHUT_OUT}</span>] as [string, ReactNode]] : []),
+      ...(s.owner_gets ? [["Owner's access", own ? OWNER_APPROVES : s.owner_gets.role ? `${s.roles.find((x) => x.name === s.owner_gets?.role)?.label ?? s.owner_gets.role}, ${s.owner_gets.where.toLowerCase() || "everywhere"}` : <span key="o" style={{ color: "var(--ar-warn)" }}>{OWNER_SHUT_OUT}</span>] as [string, ReactNode]] : []),
       ["Who else gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
       ["Roles", s.roles.map((x) => x.label).join(", ") || "None"],
       ["People sign in at", s.sign_in ? <Lines key="s" lines={s.sign_in.redirect_uris} /> : "No sign-in"],
@@ -175,8 +175,11 @@ export function RequestDialog({ id, onClose, onEdit, onChanged }: { id: string; 
   );
 }
 
-/** Said to an app's owner who may approve it themselves: nobody gives themselves access, so their role waits for someone else. */
-export const ownApproval = (r: AddRequest, me: string): string => (r.kind === "webapp" && r.you.can_approve && r.shows.owner_gets?.role && me && r.owner.email.toLowerCase() === me.toLowerCase() ? "You own this app, so approving it yourself gives you no access. Another access admin can give it." : "");
+/** Whether the reader owns this app and is the one approving it, by the service's own answer: their click gives them no role. */
+export const ownApproval = (r: AddRequest, me: { userId?: string | null; email: string } | null): boolean => {
+  const owner = r.shows.owner_gets?.owner;
+  return Boolean(me && owner && r.state === "waiting" && r.you.can_approve && r.shows.owner_gets?.role && (me.userId ? owner.user_id === me.userId : owner.email && owner.email.toLowerCase() === me.email.toLowerCase()));
+};
 
 /** The request as read, drawn; what was answered comes back through `onNow`. */
 export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequest; onClose: () => void; onEdit?: (r: AddRequest) => void; onAgain: () => void; onNow: (r: AddRequest) => void }) {
@@ -184,7 +187,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const agent = r.kind !== "webapp";
   const answers = waiting && r.you.can_approve;
   const { session } = useSession();
-  const own = ownApproval(r, session?.email ?? "");
+  const own = ownApproval(r, session);
   const [picked, setMode] = useState<RuleModeId | "">("");
   // Asked for as a security testing tool: the service starts those in Monitor and alert, so nothing else is offered.
   const testing = r.kind === "agent" && r.shows.screening_mode === "monitor";
@@ -255,7 +258,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
       )}
     >
       <div data-request={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <ReviewRows rows={requestRows(r)} />
+        <ReviewRows rows={requestRows(r, own)} />
         {waiting && r.in_the_way.length > 0 && (
           <div role="alert" style={{ padding: "10px 12px", border: "1px solid var(--ar-warn-line)", background: "var(--ar-warn-bg)", borderRadius: 6, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text)" }}>
             {r.in_the_way.map((t) => (
@@ -276,7 +279,6 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
           </div>
         )}
         {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
-        {answers && !refusing && own && <Line>{own}</Line>}
         {answers && !refusing && testing && <Line>It is a security testing tool, so it starts in Monitor and alert. You can change that on its page later.</Line>}
         {answers && !refusing && agent && !testing && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (

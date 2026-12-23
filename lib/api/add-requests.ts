@@ -80,7 +80,7 @@ export interface Shows {
   roles: { name: string; label: string }[];
   sign_in: { redirect_uris: string[]; post_logout_redirect_uris: string[]; backchannel_logout_uri: string; home_url: string } | null;
   /** What a web app's owner gets when it is approved; an empty role: nothing until someone picks one. */
-  owner_gets: { role: string; where: string } | null;
+  owner_gets: { role: string; where: string; owner: PersonRef } | null;
   access: { name: string; email: string; role: string; where: string[] }[];
 }
 
@@ -166,7 +166,7 @@ function showsOf(v: unknown): Shows {
     use_case: u ? { name: str(u.name), autonomy: str(u.autonomy), gates: list(u.gates).map((g) => ({ name: str(g.name) })) } : null,
     roles: list(o.roles).map((r) => ({ name: str(r.name), label: str(r.label) || str(r.name) })),
     sign_in: s ? { redirect_uris: strs(s.redirect_uris), post_logout_redirect_uris: strs(s.post_logout_redirect_uris), backchannel_logout_uri: str(s.backchannel_logout_uri), home_url: str(s.home_url) } : null,
-    owner_gets: o.owner_gets ? { role: str(obj(o.owner_gets).role), where: whereWords(obj(o.owner_gets).where) } : null,
+    owner_gets: o.owner_gets ? { role: str(obj(o.owner_gets).role), where: whereWords(obj(o.owner_gets).where), owner: person(obj(o.owner_gets).owner) } : null,
     access: list(o.access).map((a) => ({ name: str(a.name) || str(a.email), email: str(a.email), role: str(a.role), where: strs(a.where) })),
   };
 }
