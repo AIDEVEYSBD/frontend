@@ -174,18 +174,23 @@ export function EscalationHistoryList({ gate }: { gate: Pick<Gate, "approvers" |
 
 const scalar = (v: unknown) => v === null || v === undefined || ["string", "number", "boolean"].includes(typeof v);
 
+/** Long or many-lined text: shown whole in a box that scrolls, never cut on one line, so the person who answers can read all of it. */
+const long = (v: unknown) => typeof v === "string" && (v.length > 60 || v.includes("\n"));
+const oneLine = (v: unknown) => scalar(v) && !long(v);
+
 function Value({ v }: { v: unknown }) {
-  if (scalar(v)) return <span className="tnum min-w-0 truncate text-right font-mono text-[11px] text-fg">{String(v ?? "")}</span>;
+  if (oneLine(v)) return <span className="tnum min-w-0 truncate text-right font-mono text-[11px] text-fg">{String(v ?? "")}</span>;
   return (
     <pre className="max-h-40 min-w-0 overflow-auto rounded-sm border border-line bg-canvas px-2 py-1.5 text-left font-mono text-[10px] leading-[1.5] whitespace-pre-wrap text-mist">
-      {JSON.stringify(v, null, 2)}
+      {typeof v === "string" ? v : JSON.stringify(v, null, 2)}
     </pre>
   );
 }
 
 export function EvidencePanel({ evidence, asks }: { evidence: Evidence; asks?: string }) {
   const decided = Object.entries(evidence.decided);
-  const presented = Object.entries(evidence.presented);
+  // What is already listed as signed off is not repeated below it.
+  const presented = Object.entries(evidence.presented).filter(([k, v]) => !(long(v) && evidence.decided[k] === v));
   if (!decided.length && !presented.length && !evidence.tainted_by.length && !evidence.trail.length) return null;
   return (
     <div className="border-b border-line">
@@ -193,7 +198,7 @@ export function EvidencePanel({ evidence, asks }: { evidence: Evidence; asks?: s
         <>
           <span className="block px-4 pt-2.5 pb-1 text-[11px] font-semibold text-dim">What you are signing off</span>
           {decided.map(([k, v]) => (
-            <div key={k} className={`flex gap-3 px-4 py-1.5 ${scalar(v) ? "items-baseline justify-between" : "flex-col"}`}>
+            <div key={k} className={`flex gap-3 px-4 py-1.5 ${oneLine(v) ? "items-baseline justify-between" : "flex-col"}`}>
               <span className="text-[11.5px] text-faint">{k.replace(/_/g, " ")}</span>
               <Value v={v} />
             </div>
@@ -204,7 +209,7 @@ export function EvidencePanel({ evidence, asks }: { evidence: Evidence; asks?: s
         <>
           <span className="block px-4 pt-2.5 pb-1 text-[11px] font-semibold text-dim">What the gate was shown</span>
           {presented.map(([k, v]) => (
-            <div key={k} className={`flex gap-3 px-4 py-1.5 ${scalar(v) ? "items-baseline justify-between" : "flex-col"}`}>
+            <div key={k} className={`flex gap-3 px-4 py-1.5 ${oneLine(v) ? "items-baseline justify-between" : "flex-col"}`}>
               <span className="text-[11.5px] text-faint">{k.replace(/_/g, " ")}</span>
               <Value v={v} />
             </div>
