@@ -52,6 +52,13 @@ describe("the spending answer", () => {
     expect([s.counting_since, s.restarted_by, s.restarted_used_usd]).toEqual(["", "", null]);
     expect(spendingPath("a/b")).toBe("/api/workloads/a%2Fb/spending");
   });
+  it("says the runs are hidden, with the limit in force, never 0 or 'not known'", () => {
+    const hidden = { used: null, left: null, reached: null, room_at: null, uncounted: null, closest: null, runs_hidden: true };
+    const said = view({ runs_hidden: true, limits: [{ ...DAY, ...hidden }], counting_since: "2026-12-23T06:40:00Z", restarted_by: "Ada", restarted_used_usd: null });
+    expect(said).toContain("$300");
+    expect(said).toContain("You can't see its runs");
+    for (const never of ["not known", "$0", "Reached", "used"]) expect(said).not.toContain(never);
+  });
   it("without the list, or with a limit without its figure, is a failed read, never 'no limit'", () => {
     expect(() => spendingOf({})).toThrow("without the list of limits");
     expect(() => spendingOf(body({ limits: [{ ...DAY, amount: null }] }))).toThrow("without its figure");
