@@ -14,6 +14,8 @@ import { stamp as whenText } from "@/lib/when";
 import { type Latency, type PlatformHealth } from "@/lib/api/assurance";
 import { readShownHealth } from "@/lib/api/access-ui";
 import { WithheldLine } from "./access/withheld";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf, runsOf } from "@/lib/own-only";
 
 /**
  * Platform health, counted by the platform from its own records when asked
@@ -46,13 +48,17 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
   const m = h.model_calls;
   const t = h.tool_calls;
   const q = h.queue;
+  const own = ownOnlyOf(h.own_only);
+  /** After a section's words: only what the reader can see was counted. */
+  const seen = h.runs_hidden ? ` · only ${own ? runsOf(own) : "runs you can see"}` : "";
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[11px] text-faint">
         Counted from {whenText(h.window.from)} to {whenText(h.window.to)}.
       </p>
       {withheld && <WithheldLine />}
-      <Section title="Runs" meta="ended in the window, and in flight now">
+      {own && <OwnOnlyLine own={own} />}
+      <Section title="Runs" meta={`ended in the window, and in flight now${seen}`}>
         <Figures
           items={[
             { k: "failed", v: h.runs.failed },
@@ -77,11 +83,15 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
             ))}
           </ul>
         ) : (
-          <p className="text-[12px] text-faint">No run failed in the window.</p>
+          <p className="text-[12px] text-faint">{h.runs_hidden ? "None you can see failed in the window." : "No run failed in the window."}</p>
         )}
       </Section>
       <Section title="Queue and workers" meta="now">
-        <Figures
+        {q === null ? (
+          <p className={h.workers.running === false ? "text-[12px] text-err" : "text-[12px] text-dim"}>
+            {h.workers.running === null ? "Whether a worker is running is not known." : h.workers.running ? "Up: a worker is running." : "Down: no worker is running. Runs and jobs wait until one starts."}
+          </p>
+        ) : <Figures
           items={[
             { k: "waiting to be taken", v: q.due },
             { k: "oldest waiting", v: q.oldest_due_waiting_s === null ? unknown(q.why_no_wait) : `${Math.round(q.oldest_due_waiting_s)} s` },
@@ -90,10 +100,10 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
             { k: "given up in the window", v: q.failed_in_window },
             { k: "live worker processes", v: h.workers.live.length },
           ]}
-        />
+        />}
         {h.workers.problem && <p className="text-[12px] leading-[1.5] text-warn">{h.workers.problem}</p>}
       </Section>
-      <Section title="Model calls" meta="started, answered and failed">
+      <Section title="Model calls" meta={`started, answered and failed${seen}`}>
         <Figures
           items={[
             { k: "started", v: m.started },
@@ -106,7 +116,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
           ]}
         />
       </Section>
-      <Section title="Tool calls" meta="called, and each outcome">
+      <Section title="Tool calls" meta={`called, and each outcome${seen}`}>
         <Figures
           items={[
             { k: "called", v: t.called },
@@ -150,7 +160,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
             )}
           </div>
         </Section>
-        <Section title="Alerts" meta={`${h.alerts.count} waiting for a person`}>
+        <Section title="Alerts" meta={h.runs_hidden ? "waiting for a person, that you can see" : `${h.alerts.count} waiting for a person`}>
           {h.alerts.items.length ? (
             <ul className="af-list flex flex-col text-[11.5px]">
               {h.alerts.items.slice(0, 12).map((a) => (
@@ -162,7 +172,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
               ))}
             </ul>
           ) : (
-            <p className="text-[12px] text-faint">Nothing is waiting for a person.</p>
+            <p className="text-[12px] text-faint">{h.runs_hidden ? "None you can see." : "Nothing is waiting for a person."}</p>
           )}
           <p className="text-[11px] text-faint">
             {h.alerts.not_built.length ? `Not built: ${h.alerts.not_built.join(", ")} · ` : ""}
@@ -180,7 +190,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
           <p className={h.telemetry.logs.configured ? "text-dim" : "text-faint"} title={h.telemetry.logs.configured ? undefined : h.telemetry.logs.reason || undefined}>
             Logs:{" "}
             {h.telemetry.logs.configured
-              ? `audit trail forwarded to ${h.telemetry.logs.destination} · ${h.telemetry.logs.behind ?? "—"} ${h.telemetry.logs.behind === 1 ? "entry" : "entries"} behind${h.telemetry.logs.last_at ? ` · last sent ${whenText(h.telemetry.logs.last_at)}` : ""}`
+              ? h.runs_hidden ? `audit trail forwarded to ${h.telemetry.logs.destination}` : `audit trail forwarded to ${h.telemetry.logs.destination} · ${h.telemetry.logs.behind ?? "—"} ${h.telemetry.logs.behind === 1 ? "entry" : "entries"} behind${h.telemetry.logs.last_at ? ` · last sent ${whenText(h.telemetry.logs.last_at)}` : ""}`
               : "not configured"}
           </p>
           {h.telemetry.logs.last_error && <p className="text-err">The last forwarding failed: {h.telemetry.logs.last_error}</p>}
