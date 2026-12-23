@@ -16,7 +16,7 @@ import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddK
 import { PeopleSearch, TeamStep } from "./people";
 import { nextLine } from "./request-view";
 import { ReviewLine, SecurityQuestion } from "./parts";
-import { STEPS, answerOf, approversLine, bodyOf, draftOf, KIND_NAME, listedOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
+import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
 const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", signin: "webapp" };
 const WHAT_OF: Record<AddKind, What> = { agent: "agent", webapp: "signin" };
@@ -61,10 +61,15 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   const [refused, setRefused] = useState<Problem | null>(null);
   const [sent, setSent] = useState<AddRequest | null>(null);
   useEffect(() => {
-    if (!edit && d.name.trim()) unsent = { me, what, d };
-  }, [edit, me, what, d]);
+    if (!edit && !under && d.name.trim()) unsent = { me, what, d };
+  }, [edit, under, me, what, d]);
   const patch = (p: Partial<AddDraft>) => {
     setD((x) => ({ ...x, ...p }));
+    setTried([]);
+    setRefused(null);
+  };
+  const take = (c: ListedCase | null) => {
+    setD((x) => joinListed(x, c));
     setTried([]);
     setRefused(null);
   };
@@ -91,9 +96,17 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   }, []);
   const listed = useMemo(() => cases?.list ?? [], [cases]);
   const scopes = useMemo(() => scopesOfPlaces(start.places), [start.places]);
+  // Opened from a listed use case's own page: that one is chosen already.
+  const [came, setCame] = useState(!under);
+  if (!came && cases) {
+    setCame(true);
+    const c = namesListed(d, listed);
+    if (c && d.name === under) setD((x) => joinListed(x, c));
+  }
   const half = d.kind === "webapp" ? halfAdded(adding) : "";
   const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent };
   const noModel = d.kind === "agent" && what === "agent" ? noModelLine(ctx, d.ai.ceiling) : "";
+  const same = namesListed(d, listed);
   const parts = partsOf(d, me, ctx);
   const needs = needsOf(parts, d, listed);
   const marked = d.kind === "agent" ? listedOf(d, listed) : null;
@@ -127,7 +140,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything the question is made of
   }, [nameKey, nameReady]);
   const name = nameReady && said?.key === nameKey ? said : null;
-  const nameLine = !d.name.trim() || !nameReady ? null : !name ? { text: "Checking the name…", tone: "var(--ar-text3)" } : name.taken ? { text: name.taken, tone: "var(--ar-err)" } : name.unread ? { text: `The name could not be checked: ${name.unread}`, tone: "var(--ar-warn)" } : { text: "This name is free.", tone: "var(--ar-ok)" };
+  const nameLine = !d.name.trim() || !nameReady || same ? null : !name ? { text: "Checking the name…", tone: "var(--ar-text3)" } : name.taken ? { text: name.taken, tone: "var(--ar-err)" } : name.unread ? { text: `The name could not be checked: ${name.unread}`, tone: "var(--ar-warn)" } : { text: "This name is free.", tone: "var(--ar-ok)" };
 
   /* The whole request, checked by the service while the review is open and nothing is missing. */
   const body = JSON.stringify(bodyOf(d, listed));
@@ -160,6 +173,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
       if (!KIND_OF[what]) return onChatbot(what);
       const wrong = nameProblem(d);
       if (wrong) return setTried([wrong]);
+      if (same) return;
       setBusy(true);
       const s = await askName(nameKey);
       setBusy(false);
@@ -218,6 +232,22 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
           {nameLine.text}
         </span>
       )}
+      {same && (
+        <div role="status" data-listed-offer={same.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 12.5 }}>
+          <span>{same.name} is listed already.</span>
+          <Button h={32} onClick={() => take(same)}>
+            This is the listed {same.name}
+          </Button>
+        </div>
+      )}
+      {marked && d.listed && (
+        <div role="status" data-listed-taken={marked.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 12.5, color: "var(--ar-text2)" }}>
+          <span>It becomes the listed {marked.name}, so no second one is made.</span>
+          <Button variant="ghost" h={28} onClick={() => take(null)}>
+            It is another one
+          </Button>
+        </div>
+      )}
     </Part>
   );
   const team = <TeamStep team={d.team} me={me} owner={d.owner} onChange={(t) => patch({ team: t })} />;
@@ -238,7 +268,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
                   label="Listed use case"
                   options={[{ key: "own", title: "No, it is its own use case" }, ...listed.filter((c) => c.open || c.id === marked?.id).map((c) => ({ key: c.id, title: c.name, sub: c.line || undefined }))]}
                   value={marked ? marked.id : "own"}
-                  onChange={(k) => patch({ listed: k === "own" ? "" : k, ai: { ...d.ai, useCaseName: k === "own" ? "" : (listed.find((c) => c.id === k)?.name ?? "") } })}
+                  onChange={(k) => take(listed.find((c) => c.id === k) ?? null)}
                   moreTitle="Choose the use case"
                 />
               </Part>
@@ -303,7 +333,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   };
   const flip = (id: PartId) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
   const off = needs[0]?.error || problems.find((p) => p !== refused)?.error || "";
-  const primary = at < 2 ? { label: "Next", onClick: () => void next(), disabled: at === 0 && Boolean(name?.taken) } : { label: edit?.state === "waiting" ? "Save changes" : "Send for approval", onClick: () => void send(), disabled: Boolean(off), title: off || undefined };
+  const primary = at < 2 ? { label: "Next", onClick: () => void next(), disabled: at === 0 && (Boolean(name?.taken) || Boolean(same)) } : { label: edit?.state === "waiting" ? "Save changes" : "Send for approval", onClick: () => void send(), disabled: Boolean(off), title: off || undefined };
   return (
     <WizardModal
       title={edit ? `Edit ${edit.name}` : what && KIND_OF[what] ? `Add ${what === "agent" ? "an agent" : "a web app"}` : "Add an app or agent"}

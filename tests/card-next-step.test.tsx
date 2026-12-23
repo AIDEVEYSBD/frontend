@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 let may = true;
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams() }));
-vi.mock("@/lib/use-session", () => ({ useSession: () => ({ loaded: true, can: () => may, session: null }) }));
+vi.mock("@/lib/use-session", () => ({ useSession: () => ({ loaded: true, session: { permissions: may ? ["configure"] : ["view"] } }) }));
 
 import { CardNextStep, addHref } from "@/components/apps/next-step";
 import { ToastProvider } from "@/components/kit/Toast";
