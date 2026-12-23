@@ -11,7 +11,7 @@ import { emptyForm, validateForm, validateVerdicts, type FormState } from "@/lib
 import { DailyLimitField } from "./daily-limit";
 import { dailyLimitOf, dailyLimitProblem, dailyLimitSent } from "@/lib/daily-limit";
 import { DecideDialog, measureLabel, usedLine } from "../budget-holds-parts";
-import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
+import { answerBatch, answerItem, changeLine, isWorkload, onlyRefusable, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
 import { useResource } from "../shell/resource";
 import type { BudgetHold, BudgetHoldDecision } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
@@ -744,7 +744,9 @@ export function SimulationPart({ item: i, disabled, initial = null }: { item: In
 const takesChanges = (i: InboxItem): boolean => i.decisions.includes("request_changes");
 
 /** One governance item: what it is, whether you may answer, and the answers the service lists for it. */
-export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: DialogProps) {
+export function GovernanceDialog({ item, onClose, onAnswered, onReload }: DialogProps) {
+  // An access change that no longer fits, found when Approve was pressed: the dialog stays, with Refuse as the one answer left.
+  const [i, setItem] = useState(item);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [outcome, setOutcome] = useState<{ o: Outcome; done: string } | null>(null);
@@ -790,7 +792,11 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
     const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}), ...dailyLimitSent(daily, dailyTyped) };
     const o = await answerItem(i, decision, extras);
     setBusy("");
-    record(o, doneLine(i, decision, o));
+    const left = decision === "approve" ? onlyRefusable(i, o) : null;
+    if (left) {
+      setItem(left);
+      onReload();
+    } else record(o, doneLine(i, decision, o));
   };
   const ask = async () => {
     setBusy("changes");

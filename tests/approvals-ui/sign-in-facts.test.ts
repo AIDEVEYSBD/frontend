@@ -6,7 +6,7 @@ vi.mock("@/components/drill", () => import("./support"));
 import { GovernanceDialog, HoldDialog, WorkloadHoldDialog } from "@/components/inbox/answer-dialog";
 import { counts, viewOf } from "@/components/inbox/model";
 import { groupsFor } from "@/components/inbox/groups";
-import { openItem } from "@/lib/api/approvals-ui";
+import { answerItem, onlyRefusable } from "@/lib/api/approvals-ui";
 import { button, html, noop, served, textOf } from "./support";
 
 /* An approval names each app whose sign-in it changes, old and new; a reached limit says when a raise of it already waits. */
@@ -51,16 +51,19 @@ describe("the sign-ins an access change changes", () => {
     expect(groupsFor([yours], "mine", () => true)).toHaveLength(1);
     expect(groupsFor([yours], "others", () => true)).toHaveLength(0);
   });
-  it("a workbook that no longer fits says so when it is opened, instead of offering Approve", async () => {
+  it("a workbook found out of date when Approve is pressed leaves only Refuse; a busy service or another 409 does not", async () => {
     const why = "this workbook no longer applies cleanly (Apps line 5: there is no app 'desk'), so nothing is imported. Refuse this request and import the workbook again";
-    const read = vi.fn(async (..._: unknown[]) => new Response(JSON.stringify({ request: { can_answer: false, only_refuse: true, why_not: why } }), { status: 200, headers: { "content-type": "application/json" } }));
-    vi.stubGlobal("fetch", read);
-    const { item } = await openItem(held({ call: "workbook" }, { can_answer: true }));
-    expect(String(read.mock.calls[0][0])).toContain("/api/approvals/requests/ar-w1");
-    await openItem(held({ call: "create_app" }, { can_answer: true }));
-    vi.unstubAllGlobals();
-    expect(read).toHaveBeenCalledTimes(1);
-    const m = dialog(item);
+    const item = held({ call: "workbook" }, { can_answer: true });
+    const said = async (status: number, body: unknown) => {
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+      const o = await answerItem(item, "approve", { note: "" });
+      vi.unstubAllGlobals();
+      return onlyRefusable(item, o);
+    };
+    expect(await said(503, { error: "busy; try again in 5 s", code: "service_busy" })).toBeNull();
+    expect(await said(409, { error: "answered already", code: "not_waiting" })).toBeNull();
+    const left = await said(409, { error: why, code: "import_stale" });
+    const m = dialog(left!);
     expect(button(m, "Approve")).toBeUndefined();
     expect(button(m, "Refuse")?.disabled).toBe(false);
     expect(textOf(m)).toContain("This can only be refused This workbook no longer applies cleanly");
