@@ -6,7 +6,7 @@ import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboardin
 import { readRegister, type Application } from "@/lib/api/l4";
 import { listAttached } from "@/lib/api/l2";
 import { readApps, type App } from "@/lib/api/access-ui";
-import { holds, loadSession } from "@/lib/use-session";
+import { loadSession, readsIdentity } from "@/lib/use-session";
 import { getFleet, type PauseInfo } from "@/lib/api/l5";
 import type { Acceptance } from "@/lib/api/pending";
 import type { AttachedAgent } from "@/lib/attached";
@@ -47,7 +47,7 @@ export function useAppRows(): AppRows {
       settle(getJson<{ workloads?: unknown; scoped?: boolean }>(REGISTER_PATH)),
       settle(readRegister()),
       settle(listAttached()),
-      settle(loadSession().then((s) => (holds(s, "identity") || s?.scopedPermissions?.identity?.length ? readApps() : null))),
+      settle(loadSession().then((s) => (readsIdentity(s) ? readApps() : null))),
       settle(getJson<{ use_cases?: Acceptance[] }>("/api/acceptance")),
       settle(getFleet()),
       settle(readRequests()),

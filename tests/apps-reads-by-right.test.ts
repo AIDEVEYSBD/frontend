@@ -26,7 +26,7 @@ describe("Apps and agents asks for the sign-in apps only for who may read them",
     expect(await opened(null)).toBe(false);
     expect(await opened({ permissions: ["view", "identity"] })).toBe(true);
     calls.length = 0;
-    expect(await opened({ permissions: ["view"], reads: ["identity"] })).toBe(true);
+    expect(await opened({ permissions: ["view"], reads: ["audit.read"] })).toBe(true);
     calls.length = 0;
     expect(await opened({ permissions: ["view"], scopedPermissions: { identity: ["country:in"] } })).toBe(true);
   });

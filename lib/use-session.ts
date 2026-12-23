@@ -285,7 +285,15 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
   return inflight;
 }
 
-/** Whether this person holds an action everywhere. Asked before a read that is refused, and put on record, without it. */
+/**
+ * Whether the service lets this person read what asks for `identity`: the action itself, everywhere or somewhere, or `audit.read`, which
+ * reads the same (`permit` in the service). Asked before a page reads such an address by itself: a refused read goes on the audit trail,
+ * and ten of them raise an alert.
+ */
+export const readsIdentity = (s: SessionInfo | null): boolean =>
+  holds(s, "identity") || holds(s, "audit.read") || Boolean(s?.scopedPermissions?.identity?.length || s?.scopedPermissions?.["audit.read"]?.length);
+
+/** Whether this person holds an action everywhere. */
 export const holds = (s: SessionInfo | null, p: Permission): boolean => Boolean(s && (s.permissions.includes(p) || s.reads?.includes(p)));
 
 const subscribe = (l: () => void) => {
