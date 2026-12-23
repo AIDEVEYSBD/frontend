@@ -179,7 +179,7 @@ export function IngressActivity() {
       )}
 
       <span className="border-y border-line px-4 py-2 text-[10.5px] text-ghost">Schedules</span>
-      {view && !view.workers_alive && <p className="border-b border-line px-4 py-2 text-[11.5px] leading-[1.5] text-warn">No worker process is running; schedules do not fire.</p>}
+      {view && !view.workers_alive && <p className="border-b border-line px-4 py-2 text-[11.5px] leading-[1.5] text-warn">{view.clock}</p>}
       {view && view.schedules.length === 0 && (
         <p className="px-4 py-3 text-[11.5px] text-faint">No deployed agent has a cron trigger.</p>
       )}

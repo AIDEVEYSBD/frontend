@@ -660,7 +660,7 @@ export interface PlatformHealth {
   window: { hours: number; from: string; to: string };
   runs: { failed: number; killed: number; done: number; running_now: number; waiting_now: number; latest_failures: { run: string; agent: string; error: string; at: string }[] };
   queue: { queued: number; due: number; oldest_due_waiting_s: number | null; claimed: number; lease_lapsed: number; failed_in_window: number; why_no_wait: string | null };
-  workers: { live: { id: string; host: string; threads: number; last_seen: string }[]; within_s: number };
+  workers: { live: { id: string; host: string; threads: number; last_seen: string }[]; within_s: number; /** Said while jobs wait and no worker is alive. */ problem: string | null };
   model_calls: { started: number; answered: number; failed: number; unanswered: number; error_rate: number | null; why_no_rate: string | null; latency: Latency };
   tool_calls: { called: number; returned: number; refused: number; failed: number; open: number; error_rate: number | null; why_no_rate: string | null; latency: Latency };
   controls: { breakers_open: { tool: string; until: string }[]; agents_held: { agent: string; mode: string; reason: string; by: string; at: string }[]; lockdown: { reason: string; by: string; at: string } | null };
@@ -703,7 +703,7 @@ export function healthOf(v: unknown): PlatformHealth {
       latest_failures: objs(r.latest_failures).map((x) => ({ run: str(x.run), agent: str(x.agent), error: str(x.error), at: str(x.at) })),
     },
     queue: { queued: num(q.queued), due: num(q.due), oldest_due_waiting_s: numOrNull(q.oldest_due_waiting_s), claimed: num(q.claimed), lease_lapsed: num(q.lease_lapsed), failed_in_window: num(q.failed_in_window), why_no_wait: strOrNull(q.why_no_wait) },
-    workers: { live: objs(obj(o.workers).live).map((x) => ({ id: str(x.id), host: str(x.host), threads: num(x.threads), last_seen: str(x.last_seen) })), within_s: num(obj(o.workers).within_s) },
+    workers: { live: objs(obj(o.workers).live).map((x) => ({ id: str(x.id), host: str(x.host), threads: num(x.threads), last_seen: str(x.last_seen) })), within_s: num(obj(o.workers).within_s), problem: str(obj(o.workers).problem) || null },
     model_calls: { started: num(m.started), answered: num(m.answered), failed: num(m.failed), unanswered: num(m.unanswered), error_rate: numOrNull(m.error_rate), why_no_rate: strOrNull(m.why_no_rate), latency: latencyOf(m.latency) },
     tool_calls: { called: num(t.called), returned: num(t.returned), refused: num(t.refused), failed: num(t.failed), open: num(t.open), error_rate: numOrNull(t.error_rate), why_no_rate: strOrNull(t.why_no_rate), latency: latencyOf(t.latency) },
     controls: {
