@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { request } from "@/lib/api/shell";
 import { forgetPerson } from "@/lib/tab-memory";
 import { tellOtherTabs } from "@/lib/use-session";
+import { Eclipse } from "@/components/eclipse";
 import { BrandLockup } from "@/components/kit/BrandLockup";
 import { KeyValue } from "@/components/kit/meta";
 import { Button, ButtonLink, Card, Icon, MONO, StepLine, type IconName } from "@/components/kit/primitives";
 import { signInCopy, noAccessCopy, QUOTE_THIS, SAROS_IS, SIGNING_IN, TRYING_AGAIN, type DoorCopy, type DoorTone } from "@/lib/sign-in-copy";
-import { nextPage, signInDoor, whereNow, type SignInRef, type SignInState } from "@/lib/sign-in";
+import { nextPage, refTime, signInDoor, whereNow, type SignInRef, type SignInState } from "@/lib/sign-in";
 
 /**
  * The console's front door: the sign-in page in each of its states, the refusal page (/no-access) and what is shown in
@@ -21,8 +22,9 @@ import { nextPage, signInDoor, whereNow, type SignInRef, type SignInState } from
 
 /**
  * The frame every state shares, so nothing moves between them. From 1024px: the console's dark side on the left with the
- * names and the one line saying what Saros does, and the card on the right, always starting at the same height. Below that
- * (and when zoomed in): one column, the names above the card and the line under it.
+ * names, the one line saying what Saros does and a quiet eclipse, and the card in the middle of the right side. What is
+ * centred there is a box of one fixed height, with the card at its top: the card is as tall as its words and its top edge is
+ * at the same place in every state. Below that width (and when zoomed in): one column, the names above the card and the line under it.
  *
  * The panel is dark in both themes, so what stands on it takes the dark theme's tokens (`data-theme` on the inner box; the
  * side's own colour is read outside it, from the page's theme, as the console's sidebar has it).
@@ -30,14 +32,15 @@ import { nextPage, signInDoor, whereNow, type SignInRef, type SignInState } from
 export function FrontDoor({ children }: { children: ReactNode }) {
   return (
     <div data-front-door="" className="flex min-h-dvh" style={{ background: "var(--ar-page)", color: "var(--ar-text)" }}>
-      <div className="hidden w-2/5 max-w-[560px] shrink-0 lg:flex" style={{ background: "var(--t-side)", borderRight: "1px solid var(--t-side-line)" }}>
+      <div className="hidden w-2/5 max-w-[720px] shrink-0 lg:flex" style={{ position: "relative", background: "var(--t-side)", borderRight: "1px solid var(--t-side-line)" }}>
         <div data-theme="dark" data-front-panel="" className="flex w-full min-w-0 flex-col justify-between" style={{ gap: 24, padding: 40, color: "var(--ar-text)" }}>
-          <BrandLockup />
-          <p style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.25, textWrap: "balance", overflowWrap: "anywhere" }}>{SAROS_IS}</p>
+          <Eclipse />
+          <div style={{ position: "relative" }}><BrandLockup /></div>
+          <p style={{ position: "relative", maxWidth: 420, margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.25, textWrap: "balance", overflowWrap: "anywhere" }}>{SAROS_IS}</p>
         </div>
       </div>
-      <main className="flex min-w-0 grow justify-center" style={{ padding: "clamp(24px,28vh,280px) 16px 24px" }}>
-        <div className="flex min-w-0 flex-col" style={{ width: "min(400px,100%)", gap: 20 }}>
+      <main className="flex min-w-0 grow justify-center px-4 pt-[clamp(24px,28vh,280px)] pb-6 lg:items-center lg:p-6">
+        <div className="flex w-full max-w-[400px] min-w-0 flex-col [--door-pad:24px_22px] lg:h-[290px] lg:max-w-[480px] lg:[--door-pad:36px]" style={{ gap: 20 }}>
           <div className="lg:hidden"><BrandLockup /></div>
           {children}
           <p className="lg:hidden" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text3)" }}>{SAROS_IS}</p>
@@ -52,16 +55,24 @@ const TONE: Record<DoorTone, string> = { neutral: "var(--ar-text2)", ok: "var(--
 /** The card itself: what happened, what to do, anything to quote, and the action (`children`). It knows nothing of the frame. */
 export function DoorCard({ copy, reference, children }: { copy: DoorCopy; reference?: SignInRef | null; children: ReactNode }) {
   return (
-    <Card as="section" style={{ padding: "24px 22px", display: "flex", flexDirection: "column", gap: 20 }}>
+    <Card as="section" style={{ padding: "var(--door-pad)", display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-        {copy.icon && <Icon name={copy.icon as IconName} size={22} color={TONE[copy.tone]} style={{ marginBottom: 6 }} />}
+        {copy.icon && <span className={copy.wide ? "hidden lg:block" : "block"} style={{ marginBottom: 6, lineHeight: 0 }}><Icon name={copy.icon as IconName} size={22} color={TONE[copy.tone]} style={{ verticalAlign: "top" }} /></span>}
         <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.2, textWrap: "balance", overflowWrap: "anywhere" }}>{copy.title}</h1>
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: "var(--ar-text2)", textWrap: "pretty" }}>{reference ? QUOTE_THIS : copy.line}</p>
       </div>
-      {reference && <KeyValue items={[{ label: "Reference", value: <span style={{ fontFamily: MONO, color: "var(--ar-text)" }}>{reference.reference}</span> }, { label: "Time", value: reference.time }]} />}
+      {reference && <KeyValue layout="rows" items={[{ label: "Reference", value: <span style={{ fontFamily: MONO, color: "var(--ar-text)" }}>{reference.reference}</span> }, { label: "Time", value: <LocalTime at={reference.at} /> }]} />}
       {children}
     </Card>
   );
+}
+
+const never = () => () => {};
+
+/** When it happened, in the reader's own time zone, named. The server does not know that zone: until the page's script runs, UTC. */
+function LocalTime({ at }: { at: number }) {
+  const zone = useSyncExternalStore(never, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => "UTC");
+  return <time dateTime={new Date(at * 1000).toISOString()}>{refTime(at, zone)}</time>;
 }
 
 const WIDE = { width: "100%" } as const;
@@ -139,10 +150,8 @@ export function NoAccess({ reason, next }: { reason: string; next?: string }) {
     <FrontDoor>
       <div data-no-access-reason={reason}>
         <DoorCard copy={c}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Action label={c.action} quiet={c.quiet} go={(hash) => signInDoor(withHash(nextPage(next), hash))} />
-            {reason === "disabled" && <SignOut />}
-          </div>
+          {/* Access ended: signing in again as the same person changes nothing, so the way on is out. */}
+          {reason === "disabled" ? <SignOut /> : <Action label={c.action} quiet={c.quiet} go={(hash) => signInDoor(withHash(nextPage(next), hash))} />}
         </DoorCard>
       </div>
     </FrontDoor>
@@ -167,10 +176,10 @@ function SignOut() {
     }
   };
   return (
-    <>
-      <Button variant="secondary" style={WIDE} disabled={busy} onClick={() => void out()}>{busy ? "Signing out" : "Sign out"}</Button>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <Button variant="primary" style={WIDE} disabled={busy} onClick={() => void out()}>{busy ? "Signing out" : "Sign out"}</Button>
       {failed && <span role="alert" style={{ fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-err)" }}>You are still signed in: Saros did not answer. Try again.</span>}
-    </>
+    </div>
   );
 }
 

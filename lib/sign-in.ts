@@ -20,15 +20,34 @@ export function signInState(raw: unknown): SignInState | null {
 
 /** Set by the service with a sign-in that failed: the reference it wrote to its log, and when (api/routes/session.py). */
 export const SIGN_IN_REF_COOKIE = "saros_sign_in_ref";
-export interface SignInRef { reference: string; time: string }
+/** `at`: seconds since 1970, the moment the service logged it (its log says it in UTC). */
+export interface SignInRef { reference: string; at: number }
 
-/** The reference and time to quote, or null. The time is in UTC, as the service's log has it. */
+/** The reference to quote and when it was made, or null. */
 export function signInRef(raw: string | undefined): SignInRef | null {
   const m = /^([2-9A-Z]{4}-[2-9A-Z]{4})\.(\d{10})$/.exec(raw ?? "");
-  if (!m) return null;
-  const at = new Date(Number(m[2]) * 1000);
-  const said = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(at);
-  return { reference: m[1]!, time: `${said.replace(" at ", ", ")} UTC` };
+  return m ? { reference: m[1]!, at: Number(m[2]) } : null;
+}
+
+/** Zones with one common short name that browsers often give only an offset for. Named by the zone, never by the offset:
+ * Sri Lanka shares India's offset and is not IST. */
+const COMMON_ZONE: Record<string, string> = { "Asia/Kolkata": "IST", "Asia/Calcutta": "IST", "Asia/Tokyo": "JST", "Asia/Seoul": "KST", "Asia/Hong_Kong": "HKT", "Asia/Singapore": "SGT" };
+
+/** A time zone's short name: the common one above, else what the browser knows (British English has the European ones,
+ * American English the American), else the offset it gives ("GMT+5:30"). */
+function shortZone(when: Date, timeZone: string): string {
+  if (timeZone === "UTC") return "UTC";
+  if (Object.hasOwn(COMMON_ZONE, timeZone)) return COMMON_ZONE[timeZone]!;
+  const names = ["en-GB", "en-US"].map((l) => new Intl.DateTimeFormat(l, { timeZone, timeZoneName: "short" }).formatToParts(when).find((p) => p.type === "timeZoneName")?.value ?? "");
+  return names.find((n) => n && !/^GMT[+-]/.test(n)) ?? names[0]!;
+}
+
+/** A moment in a time zone, with the zone named: "23 December 2026, 05:31 CET". */
+export function refTime(at: number, timeZone: string): string {
+  const when = new Date(at * 1000);
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone }).format(when);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(when);
+  return `${day}, ${time} ${shortZone(when, timeZone)}`;
 }
 
 /** Where a person goes when no page was asked for. */
