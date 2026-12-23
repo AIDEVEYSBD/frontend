@@ -15,7 +15,8 @@ import { Failed, SMALL } from "./parts";
 import { refOf } from "./words";
 
 /* Loaded when it is opened: it links back to these pages. */
-const AddEntry = dynamic(() => import("../add/entry").then((m) => m.AddEntry), { ssr: false });
+const AddStart = dynamic(() => import("../onboarding/add-tool").then((m) => m.AddStart), { ssr: false });
+const AddToolButton = dynamic(() => import("../onboarding/add-tool").then((m) => m.AddToolButton), { ssr: false });
 const AskedFor = dynamic(() => import("../add/asked-for").then((m) => m.AskedFor), { ssr: false });
 
 export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
@@ -45,7 +46,8 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
   const asked = pathname.startsWith("/connect/") ? refOf(pathname.slice("/connect/".length)) : "";
   const apps = mine.apps ?? [];
   const at = asked || (apps.length === 1 ? apps[0].ref : "");
-  const app = apps.find((a) => a.ref === at);
+  // Links use the listed use case's id; the list holds the id of the agent that runs it.
+  const app = apps.find((a) => a.ref === at) ?? apps.find((a) => a.use_case === at);
   return (
     <main style={{ height: "100dvh", overflowY: "auto", background: "var(--ar-page)" }}>
       <div style={{ maxWidth: 920, margin: "0 auto", padding: "0 20px 40px", display: "flex", flexDirection: "column" }}>
@@ -79,8 +81,10 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
             <>
               <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : apps.length ? "Pick an app to connect it, or to see what it did." : "You have no app yet."} />
               {adds && <AddAnother first={!apps.length} onAdded={() => setTick((t) => t + 1)} />}
+              {/* The owner of a listed use case may add its tool without any role in Saros; it draws nothing for anyone else. */}
+              {!adds && <AddToolButton primary={!app} onAdded={() => setTick((t) => t + 1)} />}
               {adds && <AskedFor tick={tick} shown={apps.map((a) => a.ref)} onChanged={() => setTick((t) => t + 1)} />}
-              {apps.length > 1 && <Pick apps={apps} at={at} />}
+              {apps.length > 1 && <Pick apps={apps} at={app?.ref ?? at} />}
               {at && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
             </>
           )}
@@ -105,7 +109,7 @@ function AddAnother({ first, onAdded }: { first: boolean; onAdded: () => void })
         </span>
       )}
       {open && (
-        <AddEntry
+        <AddStart
           onClose={() => setOpen(false)}
           onDone={(text) => {
             setOpen(false);

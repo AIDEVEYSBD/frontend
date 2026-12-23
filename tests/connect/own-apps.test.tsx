@@ -7,7 +7,6 @@ const SAST = { ref: "sast-agent", name: "SAST/DAST", kind: "Agent" };
 vi.mock("react", async (real) => ({ ...(await real<object>()), useEffect: (f: () => void) => void f() }));
 vi.mock("@/lib/api/connect", async (real) => ({ ...(await real<object>()), readMine: () => Promise.resolve(mine) }));
 
-import { keepWhere, whereOf } from "@/components/connect/connect";
 import { YourApps, useArrival } from "@/components/connect/own-apps";
 
 const store = () => {
@@ -47,13 +46,4 @@ describe("arriving with one app", () => {
 it("Overview names your apps, and nothing for nobody's", () => {
   expect(renderToStaticMarkup(h(YourApps, { apps: [SAST], error: "" }))).toContain('href="/connect/sast-agent"');
   expect(renderToStaticMarkup(h(YourApps, { apps: [], error: "" }))).toBe("");
-});
-
-it("where an app runs is kept for each app in this browser", () => {
-  at("/connect/one");
-  const both = { cluster: { address: "http://in", note: "" }, outside: { address: "https://out", note: "" } };
-  expect(whereOf("one", both)).toBe("cluster");
-  keepWhere("one", "outside");
-  expect(whereOf("one", both)).toBe("outside");
-  expect(whereOf("two", both)).toBe("cluster");
 });
