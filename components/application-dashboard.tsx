@@ -1,6 +1,7 @@
 "use client";
 
 import { BlockAsk } from "./apps/unblock";
+import { DailyLimitBlock } from "./apps/daily-limit";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -262,6 +263,7 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
             {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
           </div>
         </section>
+        {!removed && <DailyLimitBlock id={app.id} name={app.name} version={app} onChanged={loadApp} />}
         {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
         <SystemPromptPanel app={app} onApplication={setApp} />
       </div>

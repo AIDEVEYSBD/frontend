@@ -109,8 +109,8 @@ export function LimitsList({ items, policies = [], scoped, onEdit }: { items: Li
                 {l.standing?.unseen && <p className="pt-0.5 text-[11.5px] text-warn">{l.standing.unseen}</p>}
               </td>
               <td className="px-3 py-2 text-dim" data-label="At the limit">
-                {l.action}
-                {l.code && <Mono className="ml-1.5 text-[10.5px] text-faint">{l.code}</Mono>}
+                {l.action === "alert" ? "alert only" : l.action}
+                {l.action !== "alert" && l.code && <Mono className="ml-1.5 text-[10.5px] text-faint">{l.code}</Mono>}
               </td>
               <td className="px-3 py-2 text-right">
                 <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onEdit(l)}>
@@ -202,9 +202,9 @@ export function LimitEditModal({ limit: opened, onClose, onSaved }: { limit: Lim
         <Field label="Limit">
           <Input type="number" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-label="Limit" disabled={busy} />
         </Field>
-        <Field label="At the limit">
+        {limit.action !== "alert" && <Field label="At the limit">
           <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: a }))} aria-label="At the limit" disabled={busy} />
-        </Field>
+        </Field>}
         <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
         <p className="m-0 text-[11.5px] text-faint">{loosens === false ? "Saved changes apply at once." : `Tightening applies at once. Loosening ${waitsWords(loosens)}.`}</p>
         {error && <p className="text-[11.5px] text-err">{error}</p>}

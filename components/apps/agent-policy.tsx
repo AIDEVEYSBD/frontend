@@ -1,6 +1,7 @@
 "use client";
 
 import { BlockAsk } from "./unblock";
+import { DailyLimitBlock } from "./daily-limit";
 import { RunLimitLine } from "./run-limit-line";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Mono, useGate } from "../ui";
@@ -179,6 +180,7 @@ export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: s
           <ReviewRows rows={setElsewhere(daily) ? [...rows, ["Dollars a day", <RunLimitLine key="day" daily={daily} onChanged={() => void changed()} />]] : rows} />
         </section>
       </section>
+      {!retired && <DailyLimitBlock id={a.id} name={name} version={a} onEdit={gate.off ? undefined : () => setEditing(true)} onChanged={() => void changed()} />}
       {!retired && <AgentHold id={a.id} name={name} />}
       <section className="flex flex-col gap-2" data-section="block-retire">
         <h3 className="m-0 text-[13px] font-semibold">Block and retire</h3>

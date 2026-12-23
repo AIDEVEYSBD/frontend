@@ -2,7 +2,7 @@ import type { Tone } from "@/components/ui";
 import type { ChangeState, DiffChange, PolicyChange, PolicyDiff, PolicyTarget, Ruling, SimWindow, SimulationResult, TargetKind } from "./api/l9";
 import { DoorError } from "./api/l5";
 import { dataClassChoices } from "./bom";
-import { valueWords } from "./waiting";
+import { restartField, valueWords } from "./waiting";
 
 /**
  * Policy as reviewed change, as a person meets it (phase L9): the words for a
@@ -37,7 +37,8 @@ export const TARGET_LABEL: Record<string, string> = {
   peer: "Peer data classes",
   limit: "Limit",
   limit_default: "Default limit",
-  budget: "Budget",
+  budget: "Shared budget (since removed)",
+  spend_restart: "Start counting again",
   tool_budget: "Tool budget",
   egress_hosts: "Allowed egress hosts",
   alert_rules: "Alert rules",
@@ -47,7 +48,7 @@ export const TARGET_LABEL: Record<string, string> = {
 };
 
 /** Settings whose loosening is filed as a change from their own page (oversight/loosening.py). Undoing one acts at once when it only tightens. */
-const SETTINGS: ReadonlySet<string> = new Set(["limit", "limit_default", "budget", "tool_budget", "egress_hosts", "alert_rules", "alert_rule", "unblock", "alert_release"]);
+const SETTINGS: ReadonlySet<string> = new Set(["limit", "limit_default", "budget", "spend_restart", "tool_budget", "egress_hosts", "alert_rules", "alert_rule", "unblock", "alert_release"]);
 
 /**
  * What a rollback of a change does, as the service does it. `twoPeople`: the deployment's control `second_person`; null
@@ -88,7 +89,9 @@ const shown = (v: unknown): string => {
 };
 
 /** One field of a diff: what was and what would be, or what a list gains and loses. */
-export function diffCells(d: DiffChange): { from: string; to: string } {
+export function diffCells(d: DiffChange, kind = ""): { from: string; to: string } {
+  const restart = restartField(kind, d.field);
+  if (restart) return { from: restart.words(d.from), to: restart.words(d.to) };
   const list = d.added !== null || d.removed !== null || d.changed !== null;
   if (!list) return { from: shown(d.from), to: shown(d.to) };
   const items = (xs: unknown[] | null) => (xs ?? []).map((x) => (typeof x === "string" ? x : JSON.stringify(x)));

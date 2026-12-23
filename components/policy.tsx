@@ -73,6 +73,7 @@ import {
 } from "@/lib/policy";
 import { limitsReadOf, movedTo } from "@/lib/limits-page";
 import { whenText } from "@/lib/lifecycle";
+import { restartField } from "@/lib/waiting";
 import { useTwoPeople } from "@/lib/use-two-people";
 import { stamp } from "@/lib/when";
 import { everyWhileVisible } from "@/components/security/visible-interval";
@@ -89,7 +90,7 @@ import { everyWhileVisible } from "@/components/security/visible-interval";
  * An applied change can be rolled back: a change back, which a second person
  * approves like any other while the control second_person is on. With it off
  * the rollback applies at once and is raised on the attention queue. A
- * loosened setting (a limit, a budget, a block) is undone at once by one
+ * loosened setting (a limit, a block) is undone at once by one
  * person, since undoing it only tightens. Targets later phases own (an attached agent's grants,
  * peers, retention) are listed as not built. A definition's own `policy`
  * block keeps its path through versions and reviews, and is what the
@@ -120,10 +121,10 @@ function DiffTable({ diff }: { diff: PolicyDiff }) {
         </thead>
         <tbody>
           {diff.changes.map((c) => {
-            const cells = diffCells(c);
+            const cells = diffCells(c, diff.target.kind);
             return (
               <tr key={c.field} className="border-b border-line align-top last:border-0">
-                <td data-label="" className="px-3 py-1.5 text-fg max-sm:font-medium">{c.label}</td>
+                <td data-label="" className="px-3 py-1.5 text-fg max-sm:font-medium">{restartField(diff.target.kind, c.field)?.label ?? c.label}</td>
                 <td data-label="Now" className="max-w-[320px] px-3 py-1.5 font-mono text-[10.5px] break-words text-dim max-sm:max-w-none">{cells.from}</td>
                 <td data-label="Proposed" className="max-w-[320px] px-3 py-1.5 font-mono text-[10.5px] break-words text-fg max-sm:max-w-none">{cells.to}</td>
               </tr>

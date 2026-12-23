@@ -1,6 +1,5 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useUseCases } from "@/components/finops";
 import { controlsCarryFirings } from "@/components/compliance";
 import { useGuardianActions, useKnownAgents } from "@/components/guardian";
 import { agentsWanted } from "@/components/policy";
@@ -68,41 +67,6 @@ beforeEach(() => {
   p = page();
 });
 afterEach(() => p.close());
-
-describe("Costs: the use cases", () => {
-  it("asks nothing until a budget dialog opens, then once, and keeps the answer after it closes", async () => {
-    asked = stubFetch(() => answer(200, { use_cases: [{ name: "SAST", workload: "sast" }] }));
-    let seen: ReturnType<typeof useUseCases> | null = null;
-    let wanted = false;
-    // One component, re-rendered with a new `wanted`, as Budgets is when a dialog opens and closes.
-    const Probe = () => ((seen = useUseCases(wanted)), null);
-    const root = p.mount();
-    p.rerender(root, Probe);
-    await p.wait(0);
-    expect(asked).toHaveLength(0);
-    expect(seen!.useCases).toBeNull();
-    wanted = true;
-    p.rerender(root, Probe);
-    await p.wait(0);
-    expect(asked.map((a) => a.url)).toEqual(["/api/use-cases"]);
-    expect(seen!.useCases).toEqual([{ name: "SAST", workload: "sast" }]);
-    wanted = false;
-    p.rerender(root, Probe);
-    wanted = true;
-    p.rerender(root, Probe);
-    await p.wait(0);
-    expect(asked).toHaveLength(1);
-  });
-
-  it("an answer without the list is a failure with the reason, never an empty list", async () => {
-    stubFetch(() => answer(200, {}));
-    let seen: ReturnType<typeof useUseCases> | null = null;
-    p.mount(() => ((seen = useUseCases(true)), null));
-    await p.wait(0);
-    expect(seen!.useCases).toBeNull();
-    expect(seen!.error).toBe("GET /api/use-cases answered without the list of use cases");
-  });
-});
 
 describe("Compliance: the firing record is the fallback", () => {
   const controls = (firings: number | null) => controlsOf({ controls: CONTROLS.map((c) => ({ id: c.id, family: c.family, title: c.title, journal: c.journal, firings: c.journal === "—" ? null : firings })) });
@@ -242,8 +206,8 @@ describe("each page passes its open state to the read (source)", () => {
     expect(c).not.toMatch(/useLockdown\(|getLockdown\(/);
   });
 
-  it("Costs asks the use cases only when a budget dialog opens", () => {
-    expect(read("components/finops.tsx")).toContain("useUseCases(adding || openKey !== null)");
+  it("Costs neither reads nor writes a shared budget", () => {
+    expect(read("components/finops.tsx")).not.toMatch(/api\/budgets|"POST", "\/api\/finops"/);
   });
 });
 

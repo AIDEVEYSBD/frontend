@@ -480,6 +480,7 @@ const TARGET_WORD: Record<string, string> = {
   release: "Release of the lockdown or kill switch",
   attached: "Agent policy",
   workload: "Workload policy",
+  spend_restart: "Start counting the daily limit again for",
 };
 
 /** A routing notice's call: metadata only (model, door, sizes, times), never prompt or reply text (contracts/16 section 7). */

@@ -982,8 +982,8 @@ A fresh deployment offers no model, and no run starts until a platform admin off
 2. Under **Models**, tick each model teams may pick. Give it its tier (`small`, `medium` or `large`) and its price in
    USD per million tokens, in and out. Choose the default model and a default for each tier. Prices are yours to enter;
    no price is read from Google.
-3. A model with no price shows "no price set", and its calls have no cost. A run that a period budget applies to
-   (section 12) may not call an unpriced model at all, because the budget could not be kept.
+3. A model with no price shows "no price set", and its calls have no cost, so a daily limit in
+   dollars cannot count them.
 
 Every change is checked before it is stored and is written to the audit trail.
 
@@ -1542,7 +1542,7 @@ LOG_FORWARD_TO=otlp
 Google's pages name different roles for writing traces (`roles/cloudtrace.agent` on the collector page,
 `roles/telemetry.tracesWriter` elsewhere). Use the collector page's roles with the collector page's install.
 
-### 12.3 Data class, rate limits, breakers and budgets
+### 12.3 Data class, rate limits, breakers and spending limits
 
 | Setting | Meaning (default) |
 |---|---|
@@ -1554,9 +1554,9 @@ Google's pages name different roles for writing traces (`roles/cloudtrace.agent`
 
 A reviewed policy change, made in the console, overrides each rate limit and breaker.
 
-**Budgets are not settings.** A person with configure sets them on the FinOps page (`/finops`): an amount in USD per
-rolling day, week or month, for the deployment and for each use case. Once a budget is spent, a new run it applies to is
-refused (402). A run that a budget applies to may not call a model with no price set (section 6.2).
+**Spending limits are not settings.** Each app and agent has its own daily limit in USD, changed on its page in the
+console (Policy and prompts). A call over that limit is refused (402). There is no limit on the total of all apps: the
+Costs page shows it as a figure.
 
 Other settings, all in the backend's `.env.example`:
 

@@ -191,7 +191,7 @@ export function OpeningsTable({ openings, now }: { openings: (BreakerOpening & P
               <td
                 data-label="Why"
                 className="px-3 py-2"
-                title={`Judged by: ${o.calls ? `${o.calls} calls in ${spanText(o.window_s)}` : "calls off"}; ${o.failures ? `${o.failures} failures in a row` : "failures off"}; open ${spanText(o.cooldown_s)}`}
+                title={`Judged by: ${o.calls ? `${o.calls} calls in ${spanText(o.window_s)}; ` : ""}${o.failures ? `${o.failures} failures in a row` : "failures off"}; open ${spanText(o.cooldown_s)}`}
               >
                 <span className="flex flex-col gap-0.5">
                   <span className={o.why === "calls" ? "text-warn" : "text-err"}>{whyText(o.why)}</span>
@@ -248,8 +248,6 @@ export function BreakersBody({ view, now, onClosed, onRefresh }: { view: Breaker
         </div>
         <div className="grid grid-cols-2 gap-px bg-line">
           {[
-            { k: "Calls in the window", v: t.calls ? String(t.calls) : "off" },
-            { k: "Window", v: spanText(t.window_s) },
             { k: "Failures in a row", v: t.failures ? String(t.failures) : "off" },
             { k: "Open for", v: spanText(t.cooldown_s) },
           ].map((f) => (
@@ -262,7 +260,7 @@ export function BreakersBody({ view, now, onClosed, onRefresh }: { view: Breaker
         <p className="border-t border-line px-4 py-2.5 text-[11.5px] leading-[1.55] text-dim">{thresholdsLine(t)}</p>
         <p
           className="border-t border-line px-4 py-2.5 text-[11px] leading-[1.55] text-faint"
-          title="The deployment's BREAKER_FAILURES, BREAKER_CALLS, BREAKER_WINDOW_SECONDS and BREAKER_COOLDOWN_SECONDS settings"
+          title="The deployment's BREAKER_FAILURES and BREAKER_COOLDOWN_SECONDS settings"
         >
           Set by your deployment; 0 turns one off.
         </p>
@@ -286,7 +284,7 @@ export function Breakers() {
   return (
     <div className="mx-auto w-full max-w-[1520px] px-5 py-7" data-hue="red">
       <GroupHeader group="resilience" tab="breakers" meta={view && <Status tone={open ? "err" : "ok"}>{open ? `${open} open` : "none open"}</Status>}>
-        Tools cut off after too many failures or calls, across every run.
+        Tools cut off after too many failures, across every run.
       </GroupHeader>
       {error && <Failure className="mt-4" what="The breakers could not be read" message={error} />}
       {notice && <p className="mt-4 text-[12px] text-ok">{notice}</p>}
