@@ -285,6 +285,9 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
   return inflight;
 }
 
+/** Whether this person holds an action everywhere. Asked before a read that is refused, and put on record, without it. */
+export const holds = (s: SessionInfo | null, p: Permission): boolean => Boolean(s && (s.permissions.includes(p) || s.reads?.includes(p)));
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => {
@@ -308,7 +311,7 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     loaded,
     failure,
     left,
-    can: (p) => (session ? session.permissions.includes(p) || Boolean(session.reads?.includes(p)) : false),
+    can: (p) => holds(session, p),
     signOut: async () => {
       const r = await request("/api/auth/logout", { method: "POST" });
       if (!r.ok) {

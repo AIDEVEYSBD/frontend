@@ -6,6 +6,7 @@ import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboardin
 import { readRegister, type Application } from "@/lib/api/l4";
 import { listAttached } from "@/lib/api/l2";
 import { readApps, type App } from "@/lib/api/access-ui";
+import { holds, loadSession } from "@/lib/use-session";
 import { getFleet, type PauseInfo } from "@/lib/api/l5";
 import type { Acceptance } from "@/lib/api/pending";
 import type { AttachedAgent } from "@/lib/attached";
@@ -46,7 +47,7 @@ export function useAppRows(): AppRows {
       settle(getJson<{ workloads?: unknown; scoped?: boolean }>(REGISTER_PATH)),
       settle(readRegister()),
       settle(listAttached()),
-      settle(readApps()),
+      settle(loadSession().then((s) => (holds(s, "identity") || s?.scopedPermissions?.identity?.length ? readApps() : null))),
       settle(getJson<{ use_cases?: Acceptance[] }>("/api/acceptance")),
       settle(getFleet()),
       settle(readRequests()),
@@ -60,8 +61,9 @@ export function useAppRows(): AppRows {
       if (!a.ok) partial.push(`The chatbots' policies could not be read: ${msg(a.e)}`);
       const attached: Half<AttachedAgent> = t.ok ? { rows: (t.v.agents ?? []) as AttachedAgent[] } : { rows: null };
       if (!t.ok) partial.push(`The agents' policies could not be read: ${msg(t.e)}`);
-      // The access service's apps need the identity permission; without it the sign-in apps are not listed (not an error to show).
-      const authz: Half<App> = z.ok && z.v.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
+      // The access service's apps need the identity permission. Without it they are not asked for (each refusal goes on the audit trail
+      // and raises an alert), and the sign-in apps are not listed; not an error to show.
+      const authz: Half<App> = z.ok && z.v?.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
       if (!f.ok) partial.push(`Which agents are paused could not be read: ${msg(f.e)}`);
       const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
       // Requests that could not be read leave a waiting agent beside its use case; the page says so itself.
