@@ -15,7 +15,7 @@ import { isSnippetLanguage, PATHS, SNIPPETS as AGENT_SNIPPETS } from "@/lib/atta
 import { GATEWAY_PATH, SNIPPETS as APP_SNIPPETS } from "@/lib/api/l4";
 import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
 import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readDayLimit, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
-import { defaultDayLimit, IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
+import { IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
 import { FOR_SUBMITTERS, Review } from "./review";
 import { DrillModal } from "../drill";
 import { Summary, WizardModal } from "../pick/wizard";
@@ -444,7 +444,7 @@ export function OnboardingWizard({ start, edit, modal }: { start?: Kind; /** A w
         ) : open && Body ? (
           <Body draft={draft} set={set} choices={stepChoices} tried={tried} readOnly={readOnly || (workloadLocked && step !== "usecase")} editing={Boolean(edit)} />
         ) : (
-          <Summary label={STEP_LABEL[step]} value={summaryOf(step, draft, what, defaultDayLimit(choices))} onChange={() => setOpened((o) => [...o, step])} />
+          <Summary label={STEP_LABEL[step]} value={summaryOf(step, draft, what)} onChange={() => setOpened((o) => [...o, step])} />
         )}
       </WizardModal>
     );

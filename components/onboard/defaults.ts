@@ -39,7 +39,7 @@ export function withDefaults(d: Draft, models: readonly CatalogueModel[] | null)
 const none = (v: string) => (v.trim() ? v.trim() : "");
 
 /** The one-line summary of a step's settings. */
-export function summaryOf(step: StepId, d: Draft, what: What, dayLimit: number | null = null): string {
+export function summaryOf(step: StepId, d: Draft, what: What): string {
   switch (step) {
     case "usecase":
       return `${d.useCase ? "An existing use case" : `New use case "${newCaseName(d) || "named after it"}"`} · ${AUTONOMY_WORDS[d.autonomy] ?? "autonomy level not set"} · most sensitive data: ${d.ceiling}`;
@@ -52,7 +52,7 @@ export function summaryOf(step: StepId, d: Draft, what: What, dayLimit: number |
     case "screening":
       return `${d.preset ? `Screening: ${d.preset}` : "Standard screening"} · ${d.screeningMode === "monitor" ? "flags what it finds, blocks nothing" : "blocks what it finds"}`;
     case "limits": {
-      const parts = [d.rpm && `${d.rpm} requests a minute`, d.tokensPerDay && `${d.tokensPerDay} tokens a day`, d.costPerDay && `$${d.costPerDay} a day`, d.budget && `$${d.budget} a ${d.budgetPeriod}`, dayLimit !== null && !(d.kind === "agent" ? d.costPerDay : d.budget).trim() && `$${dayLimit} a day (default)`].filter(Boolean);
+      const parts = [d.rpm && `${d.rpm} requests a minute`, d.tokensPerDay && `${d.tokensPerDay} tokens a day`, d.costPerDay && `$${d.costPerDay} a day`, d.budget && `$${d.budget} a ${d.budgetPeriod}`].filter(Boolean);
       return parts.length ? parts.join(" · ") : "No limits beyond the platform's own";
     }
     default:

@@ -6,7 +6,7 @@ import { Failure } from "../pending";
 import { tierLabel } from "../use-cases-dialog";
 import { agentId, NEW_USE_CASE, perRunLimits, RUN_ACTIONS, scopesOf, STEP_LABEL, type Draft, type StepId } from "@/components/onboarding/logic";
 import { NotServed, planBundle, type Plan } from "@/lib/api/onboarding";
-import { defaultDayLimit, type Choices } from "./steps";
+import type { Choices } from "./steps";
 import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE } from "./resubmit";
 
 /**
@@ -109,8 +109,6 @@ export const FOR_SUBMITTERS = "The approvals this will need are checked by the s
 export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editing = false }: { draft: Draft; choices: Choices; clientKey: string; onEdit: (s: StepId) => void; canSubmit: boolean; editing?: boolean }) {
   const plan = usePlan(d, choices, clientKey, canSubmit, editing);
   const readOnly = !canSubmit;
-  const dayLimit = defaultDayLimit(choices);
-  const filledIn = dayLimit === null ? "" : `$${dayLimit} a day, filled in by default`;
   const useCase = d.useCase === NEW_USE_CASE ? null : choices.useCases?.value?.find((u) => u.id === d.useCase);
   const preset = choices.presets?.value?.find((p) => p.name === d.preset);
   return (
@@ -185,11 +183,11 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
         {d.kind === "agent" ? (
           <>
             <Row k="Tokens a day">{d.tokensPerDay || "No limit"}</Row>
-            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : filledIn || "No limit"}</Row>
+            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : "No limit"}</Row>
             <Row k="Each run">{runLine(d)}</Row>
           </>
         ) : (
-          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : filledIn || none}</Row>
+          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : none}</Row>
         )}
       </Block>
 

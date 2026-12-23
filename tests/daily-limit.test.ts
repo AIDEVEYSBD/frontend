@@ -7,9 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("@/components/drill", () => import("./approvals-ui/support"));
 
 import { bundleBody, emptyDraft, type Draft } from "@/components/onboarding/logic";
-import { Review } from "@/components/onboarding/review";
 import { LimitsStep, type Choices } from "@/components/onboarding/steps";
-import { summaryOf } from "@/components/onboard/defaults";
 import { GovernanceDialog } from "@/components/inbox/answer-dialog";
 import { appPolicyRows } from "@/components/application-dashboard";
 import { dailyLimitOf, dailyLimitProblem, dailyLimitSent, dailyLimitWords } from "@/lib/daily-limit";
@@ -18,7 +16,6 @@ import { html, noop, served, textOf } from "./approvals-ui/support";
 const CHOICES = { dayLimit: { value: 100, reason: null } } as unknown as Choices;
 const draft = (kind: "agent" | "application", patch: Partial<Draft> = {}): Draft => ({ ...emptyDraft(kind, "owner@example.com"), name: "New one", ...patch });
 const step = (d: Draft, choices: Choices) => renderToStaticMarkup(createElement(LimitsStep, { draft: d, set: () => {}, choices, tried: false }));
-const review = (d: Draft, choices: Choices) => textOf(renderToStaticMarkup(createElement(Review, { draft: d, choices, clientKey: "k", onEdit: () => {}, canSubmit: false })));
 const LINE = "$100 a day is filled in by default";
 
 describe("where it is registered", () => {
@@ -27,11 +24,9 @@ describe("where it is registered", () => {
       const shown = step(draft(kind), CHOICES);
       expect(shown).toMatch(/value="100"/);
       expect(shown).toContain(LINE);
-      expect(review(draft(kind), CHOICES)).toContain("$100 a day, filled in by default");
       const own = draft(kind, kind === "agent" ? { costPerDay: "7" } : { budget: "7" });
       expect(step(own, CHOICES)).toMatch(/value="7"/);
       expect(step(own, CHOICES)).not.toContain(LINE);
-      expect(review(own, CHOICES)).not.toContain("filled in by default");
     });
   }
   it("an untouched default is not sent: the service fills it in", () => {
@@ -40,10 +35,6 @@ describe("where it is registered", () => {
   it("is absent on a record approved before, and on a service with no such setting", () => {
     expect(step(draft("agent"), { ...CHOICES, edit: { useCase: false, workloadWaiting: false } })).not.toContain(LINE);
     expect(step(draft("agent"), {} as Choices)).not.toContain("filled in");
-  });
-  it("the step's summary names it", () => {
-    expect(summaryOf("limits", draft("agent"), "new" as never, 100)).toContain("$100 a day (default)");
-    expect(summaryOf("limits", draft("agent", { costPerDay: "7" }), "new" as never, 100)).not.toContain("default");
   });
 });
 
