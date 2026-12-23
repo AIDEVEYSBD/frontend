@@ -15,7 +15,7 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
@@ -255,12 +255,13 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
+  if (notConnected(r) && !out.length) out.push(<Chip key="none">Not connected</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
   return out;
 }
 
-/** The status cell: its chips, or "—" when nothing is held, waiting or approved (a declared workload has nothing to approve). */
-function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
+/** The status cell: its chips, or "—" when nothing is held, waiting or approved. */
+export function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
   const chips = statusChips(r, held);
   return chips.length ? chips : <span className="text-[12.5px] text-faint">—</span>;
 }
