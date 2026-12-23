@@ -5,7 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
 import { Button, Card, Chip, SearchField, TableHead, TableRow } from "../kit/primitives";
 import { Pick } from "../select";
-import { AddEntry, RequestsView, useRequests, waitingFor } from "../add/entry";
+import { RequestsView, useRequests, waitingFor } from "../add/entry";
+import { AddStart, addsATool, useOffer } from "../onboarding/add-tool";
 import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
 import { RequestDialog } from "../add/request-view";
 import type { AddRequest } from "@/lib/api/add-requests";
@@ -85,7 +86,10 @@ function Body() {
   };
   /** Add a new agent under a name just freed. */
   const onboardUnder = (name: string) => setWizard({ open: true, start: "agent", name });
-  const may = loaded && mayAdd(session);
+  const right = loaded && mayAdd(session);
+  // Someone without that right may still own a listed use case, which is enough to add its tool.
+  const { offer } = useOffer(!loaded || right);
+  const may = right || addsATool(offer);
   const label = addLabel(session);
   const [tick, setTick] = useState(0);
   const requests = useRequests(tick);
@@ -109,7 +113,7 @@ function Body() {
             <Button variant="primary" h={32} onClick={() => setWizard({ open: true })}>
               {label}
             </Button>
-          ) : loaded ? (
+          ) : loaded && offer !== undefined ? (
             <span className="text-[12.5px] text-dim">{NO_RIGHT_LINE}</span>
           ) : undefined
         }
@@ -218,7 +222,7 @@ function Body() {
       )}
       {openId && landingOf({ answered: Boolean(rows), error, found: Boolean(open) }) === "missing" && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}
       {wizard && (
-        <AddEntry
+        <AddStart
           start={wizard.start}
           name={wizard.name}
           edit={wizard.edit}
