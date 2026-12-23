@@ -12,6 +12,8 @@ import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
 import { ApproveDialog } from "./apps/rule-mode";
+import { TryPolicy } from "./try-policy";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { useMayApprove } from "@/lib/may-answer";
 import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
@@ -294,6 +296,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const onScreeningDirty = useCallback((d: boolean) => setScreeningDirty(d), []);
   const gate = useGate("configure");
   const awaiting = agent.approval?.state !== "approved";
+  const twoPeople = useTwoPeople();
 
   useEffect(() => {
     let live = true;
@@ -370,7 +373,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   return (
     <DrillModal
       title={`Policy for ${agent.name}`}
-      subtitle={awaiting ? "Waiting for approval: saves at once, and whoever saves it cannot approve it." : "Changes go to review: a second person approves them."}
+      subtitle={awaiting ? "Waiting for approval: saves at once, and whoever saves it cannot approve it." : twoPeople === false ? "Changes go to review: an administrator approves them." : "Changes go to review: a second person approves them."}
       size="xl"
       onClose={() => {
         if (!saving) onClose();
@@ -425,6 +428,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
           </div>
         </section>
         <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} />
+        {!awaiting && <TryPolicy id={agent.id} proposed={split.reviewed} />}
         {reviewing && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
         <ScreeningProfile agent={agent} awaiting={awaiting} onSaved={onSaved} onDirty={onScreeningDirty} />
         <DiagnoseBlocks agent={agent} awaiting={awaiting} onSaved={onSaved} />

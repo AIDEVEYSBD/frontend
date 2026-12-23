@@ -57,6 +57,7 @@ import {
   byIdLine,
   fieldsOf,
   movesOf,
+  changedFields,
   parseProposal,
   patchOf,
   proposedField,
@@ -719,9 +720,12 @@ export function SimulationView({ result }: { result: SimulationResult }) {
 }
 
 /** Rule the recorded calls again under a proposal. It writes nothing, so a viewer may run it. */
-function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { agents: AgentSummary[] | null; agentsError?: string; preset: string | null; quiet?: boolean }) {
+export function SimulatePanel({ agents, agentsError = "", attached, preset, quiet = false }: { agents: AgentSummary[] | null; agentsError?: string; /** Each approved external agent's rules by id; null while the targets are read. */ attached: Record<string, Record<string, unknown>> | null; preset: string | null; quiet?: boolean }) {
   const simDoor = useDoorOff("POST", "/api/policy/simulate");
-  const subject = "agent" as const;
+  const outside = Object.keys(attached ?? {});
+  // An external agent first: the saved agent's policy is only where the address names one, none is attached, or it is picked.
+  const [asked, setAsked] = useState<"attached" | "agent" | null>(preset ? "agent" : null);
+  const subject = asked ?? (attached !== null && !outside.length ? "agent" : "attached");
   const [id, setId] = useState(preset ?? "");
   const [span, setSpan] = useState("7d");
   const [from, setFrom] = useState("");
@@ -731,11 +735,11 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
   const [policy, setPolicy] = useState<{ key: string; text?: string; error?: string } | null>(null);
   const [edited, setEdited] = useState<{ key: string; text: string } | null>(null);
   const [outcome, setOutcome] = useState<{ key: string; result?: SimulationResult; error?: string; door?: boolean } | null>(null);
-  const options = (agents ?? []).map((a) => ({ value: a.id, label: a.name }));
+  const options = subject === "attached" ? outside.sort().map((a) => ({ value: a, label: a })) : (agents ?? []).map((a) => ({ value: a.id, label: a.name }));
   const picked = options.some((o) => o.value === id) ? id : (options[0]?.value ?? "");
   const key = `${subject}:${picked}`;
   useEffect(() => {
-    if (!picked) return;
+    if (!picked || subject !== "agent") return;
     let stop = false;
     agentDocument(picked)
       .then((doc) => {
@@ -747,9 +751,10 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
     return () => {
       stop = true;
     };
-  }, [picked]);
+  }, [picked, subject]);
   // The proposal starts from the rules as they stand: a person edits what they mean to change.
-  const seed = policy?.key === key ? (policy.text ?? "") : "";
+  const rules = subject === "attached" ? (attached?.[picked] ?? null) : null;
+  const seed = rules ? JSON.stringify(rules, null, 2) : policy?.key === key ? (policy.text ?? "") : "";
   const text = edited?.key === key ? edited.text : seed;
   const run = async () => {
     const parsed = parseProposal(text);
@@ -757,11 +762,17 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
       setOutcome({ key, error: parsed.problem });
       return;
     }
+    // An external agent's proposal is the fields that change, as its policy change sends them.
+    const moved = rules ? changedFields(rules, parsed.proposed) : parsed.proposed;
+    if (rules && !Object.keys(moved).length) {
+      setOutcome({ key, error: "Nothing is changed: edit a rule first." });
+      return;
+    }
     setBusy(true);
     setOutcome(null);
     try {
       const w = simWindowOf(span, from, to);
-      setOutcome({ key, result: await simulatePolicy({ agent: picked, proposed: parsed.proposed, window: w }) });
+      setOutcome({ key, result: await simulatePolicy({ ...(rules ? { target: { kind: "attached", id: picked } } : { agent: picked }), proposed: moved, window: w }) });
     } catch (e) {
       const at = e instanceof DoorError && typeof e.body.path === "string" ? ` (${e.body.path})` : "";
       setOutcome({ key, error: `${(e as Error).message}${at}`, door: true });
@@ -775,10 +786,10 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Field label="What is proposed for">
-          <Pick value={subject} onChange={() => undefined} options={[{ value: "agent", label: "A saved agent's policy" }]} />
+          <Pick value={subject} onChange={setAsked} options={[{ value: "attached", label: "An external agent's policy" }, { value: "agent", label: "A saved agent's policy" }]} />
         </Field>
-        <Field label="Agent" hint={options.length || quiet || agents === null ? undefined : agentsError ? `the agents could not be read: ${agentsError}` : "none on record"}>
-          <Pick value={picked} onChange={setId} options={options} disabled={!options.length} loading={agents === null} />
+        <Field label="Agent" hint={options.length || quiet || (subject === "attached" ? attached : agents) === null ? undefined : subject === "agent" && agentsError ? `the agents could not be read: ${agentsError}` : "none on record"}>
+          <Pick value={picked} onChange={setId} options={options} disabled={!options.length} loading={!quiet && (subject === "attached" ? attached : agents) === null} />
         </Field>
         <Field label="Over" hint="runs that started in it">
           <Pick value={span} onChange={setSpan} options={SIM_WINDOWS} />
@@ -794,7 +805,7 @@ function SimulatePanel({ agents, agentsError = "", preset, quiet = false }: { ag
           </Field>
         </div>
       )}
-      <Field label="Proposed" hint="edit the policy block, or paste a whole definition">
+      <Field label="Proposed" hint={subject === "attached" ? "edit its rules; only what you change is tried, on its tool calls" : "edit the policy block, or paste a whole definition"}>
         <Textarea rows={8} mono value={text} onChange={(v) => setEdited({ key, text: v })} />
       </Field>
       <span className="flex flex-wrap items-center gap-2">
@@ -1119,7 +1130,7 @@ function PolicyPage() {
           </Button>
         }
       >
-        {simOpen ? <SimulatePanel key={preset ?? ""} agents={agents} agentsError={agentsError} preset={preset} quiet={quietDown} /> : <p className="text-[12px] text-faint">Opens on request; it reads the agents and the one you pick.</p>}
+        {simOpen ? <SimulatePanel key={preset ?? ""} agents={agents} agentsError={agentsError} attached={targets ? (targets.targets.find((t) => t.kind === "attached")?.by_id ?? {}) : null} preset={preset} quiet={quietDown} /> : <p className="text-[12px] text-faint">Opens on request; it reads the agents and the one you pick.</p>}
       </Section>
 
       <Section title="The rules now" hue="guardrail">
