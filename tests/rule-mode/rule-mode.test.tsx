@@ -153,6 +153,10 @@ describe("3. nothing says stopped for an app on Monitor and alert", () => {
     expect(text(strip(page))).toMatch(/Flagged, not stopped 1 went through.*1 went through without being screened/);
     expect(text(strip(page))).not.toMatch(stopped);
     expect(strip({ ...page, detections: [] })).toBe("");
+    const fetched = { ...page.detections[0], id: "noted", family: "tool_policy", reasons: ["Fetched a page after reading outside content (via web.search).", "Noted only."] };
+    expect(text(strip({ ...page, detections: [fetched] }))).toMatch(/Flagged, not stopped 1 only noted/);
+    expect(text(strip({ ...page, detections: [fetched] }))).not.toContain("Enforce would have");
+    expect(text(html(createElement(DetectionFacts, { d: fetched })))).toContain("In Enforce it would go through too.");
     expect(text(strip(null, "503"))).toContain("could not be read");
   });
   it("its policy and controls in force say flagged", () => {

@@ -6,7 +6,7 @@ import { Button, Mono, Tag } from "./ui";
 import { Failure } from "./pending";
 import { DetectionModal, readDetectionPage } from "./security/detections";
 import { getJson } from "@/lib/api/http";
-import { PLACE_LABEL, detectionFamily, detectionLook, securityPath, type Detection, type DetectionPage } from "@/lib/api/security-ui";
+import { PLACE_LABEL, detectionFamily, detectionLook, onlyNoted, securityPath, type Detection, type DetectionPage } from "@/lib/api/security-ui";
 import { stamp } from "@/lib/when";
 
 /**
@@ -38,8 +38,9 @@ export function LetThroughStrip({ page, error, open, onToggle, onRefresh }: { pa
   if (!error && !rows.length) return null;
   const unscreened = rows.filter((d) => d.family === "screener_unavailable").length;
   const more = page?.next ? "+" : "";
-  const flagged = rows.length - unscreened;
-  const summary = error ? "could not be read" : [flagged ? `${flagged}${more} went through; Enforce would have stopped, held or masked them` : "", unscreened ? `${unscreened} went through without being screened` : ""].filter(Boolean).join(" · ");
+  const noted = rows.filter(onlyNoted).length;
+  const flagged = rows.length - unscreened - noted;
+  const summary = error ? "could not be read" : [flagged ? `${flagged}${more} went through; Enforce would have stopped, held or masked them` : "", noted ? `${noted}${more} only noted` : "", unscreened ? `${unscreened} went through without being screened` : ""].filter(Boolean).join(" · ");
   return (
     <RunStrip title="Flagged, not stopped" summary={summary} open={open} onToggle={onToggle}>
       <div className="flex flex-col xl:max-h-[30vh] xl:overflow-y-auto" data-let-through>
