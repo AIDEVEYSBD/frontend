@@ -2291,6 +2291,10 @@ export interface ForTheAppTeam {
   pkce: string;
 }
 
+/** A change of a live sign-in that waits for a second admin: who asked for it, or null when none waits. */
+const askedByOf = (v: unknown): { asked_by: string } | null => (v && typeof v === "object" ? { asked_by: txt((v as Obj).asked_by) } : null);
+export const changeWaitsText = (w: { asked_by: string } | null | undefined): string => (w ? `A change of this sign-in waits for a second admin${w.asked_by ? `, asked by ${w.asked_by}` : ""}.` : "");
+
 /** An OIDC client as the administration answers it: never the secret nor its hash (`secret_set` says whether one exists). */
 export interface SsoClient {
   client_id: string;
@@ -2312,6 +2316,7 @@ export interface SsoClient {
   state: "active" | "pending" | "retired";
   version: number;
   change_id: string | null;
+  change_waits?: { asked_by: string } | null;
   last_sign_in_at: string | null;
   for_the_app_team: ForTheAppTeam | null;
   /** The service's sentence when SSO is not configured (no issuer): the values for the app team cannot be built yet. */
@@ -2343,6 +2348,7 @@ export function ssoClientOf(v: unknown): SsoClient {
     state: o.state === "pending" || o.state === "retired" ? o.state : "active",
     version: num(o.version),
     change_id: strOrNull(o.change_id),
+    change_waits: askedByOf(o.change_waits),
     last_sign_in_at: strOrNull(o.last_sign_in_at),
     for_the_app_team: t
       ? {
@@ -2474,6 +2480,7 @@ export interface SamlSp {
   /** A private back-channel address a second person approved reaching, or one waiting for that approval. */
   private_address_approved: boolean;
   private_address_waiting: boolean;
+  change_waits?: { asked_by: string } | null;
   metadata_url: string | null;
   retired_at: string | null;
 }
@@ -2493,6 +2500,7 @@ export function samlSpOf(v: unknown): SamlSp {
     slo_backchannel_url: strOrNull(o.slo_backchannel_url),
     private_address_approved: o.private_address_approved === true,
     private_address_waiting: o.private_address_waiting === true,
+    change_waits: askedByOf(o.change_waits),
     metadata_url: strOrNull(o.metadata_url),
     retired_at: strOrNull(o.retired_at),
   };

@@ -6,7 +6,7 @@ import { Field, Input } from "../../forms";
 import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
 import { CopyButton } from "../../code";
-import { downloadSamlMetadata, putSamlSp, retireSamlSp, unavailableText, type SamlSp, type SamlSpForm } from "@/lib/api/access-ui";
+import { changeWaitsText, downloadSamlMetadata, putSamlSp, retireSamlSp, unavailableText, type SamlSp, type SamlSpForm } from "@/lib/api/access-ui";
 import { whenText } from "@/lib/lifecycle";
 import { Fact, Problem } from "../parts";
 import { ReasonField, useReason } from "../editor/reason";
@@ -29,6 +29,7 @@ export function SamlCard({ app, sp, onEdit, onRetire, onNotice }: { app: string;
   };
   return (
     <div className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5" data-saml-sp={sp.entity_id}>
+      {sp.change_waits && <span className="text-[12px] text-warn">{changeWaitsText(sp.change_waits)}</span>}
       <div>
         <Fact k="Entity ID"><Mono className="text-[11.5px] break-all">{sp.entity_id}</Mono></Fact>
         <Fact k="ACS URLs"><Mono className="text-[11.5px] break-all">{sp.acs_urls.join(", ")}</Mono></Fact>

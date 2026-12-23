@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { retireSsoClient, type SsoClient, type SsoWrite } from "@/lib/api/access-ui";
+import { changeWaitsText, retireSsoClient, type SsoClient, type SsoWrite } from "@/lib/api/access-ui";
 import { isAbort } from "@/lib/api/http";
 import { readSetupCheck, readSignInStatus, sayFailed, type SetupItem, type SetupReport } from "@/lib/api/app-signin";
 import { useGate } from "../ui";
@@ -88,7 +88,7 @@ type Open = "test" | "change" | "replace" | "retire" | null;
 /** A secret just made; `oldStopsAt` only when it replaced one (null: the old one has stopped). */
 type Made = SsoWrite & { oldStopsAt?: string | null };
 
-function Connection({ app, client: c, main, again, onMade }: { app: string; client: SsoClient; main: boolean; again: () => void; onMade: (w: Made) => void }) {
+export function Connection({ app, client: c, main, again, onMade }: { app: string; client: SsoClient; main: boolean; again: () => void; onMade: (w: Made) => void }) {
   const gate = useGate("iam");
   const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
@@ -146,6 +146,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
         }
       />
       <div style={{ ...PAD, display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 20 }}>
+        {c.change_waits && <p style={NOTE} role="status">{changeWaitsText(c.change_waits)}</p>}
         <section>
           <Kicker as="h3" style={{ marginBottom: 6 }}>
             For the app&apos;s team
