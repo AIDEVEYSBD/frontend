@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, type Scopes, type User } from "@/lib/api/access-ui";
+import { changeUser, readEffect, readGrants, readUsers, removeAllAccess, type App, type Grant, type Machine, type Scopes, type User } from "@/lib/api/access-ui";
 import { approvers } from "@/components/access/people-logic";
-import { addedLine, addressesOf, beneath, giveBody, holders, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
+import { addedLine, addressesOf, allRemovedLine, beneath, giveBody, holders, inviteText, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
+import { whyText } from "@/components/access/manage/why";
 import { appsHeldLines, limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
 import { IDLE_HEADER, idleFetch } from "@/lib/idle";
 import type { Session } from "@/lib/api/pending";
@@ -26,15 +27,20 @@ describe("people, groups and machines are never mixed", () => {
 describe("adding people by email", () => {
   it("someone who has not arrived is never matched to another person's sign-in by address", () => {
     const other = { sub: "s-old", email: "ana@x.com", name: "Old Ana", team: "Claims", team_from: "set", disabled_at: "2026-01-01T00:00:00Z", last_seen: null, sessions: 0 };
-    const users = [{ id: "u9", name: "Ana", email: "ana@x.com", state: "active", invite: { email: "ana@x.com", addedBy: "Admin", addedAt: null } } as User];
+    const users = [{ id: "u9", name: "Ana", email: "ana@x.com", state: "active", invite: { email: "ana@x.com", addedBy: "Admin", addedAt: null, expiresAt: null, expired: false } } as User];
     const [row] = holders("user", { users, signedIn: [other], reviews: null, machines: [], grants: [] }, NOW);
     expect([row.signedIn, row.held]).toEqual([null, false]);
   });
   it("reads what people paste", () => {
     expect(addressesOf("Ana Rao <Ana@X.com>\nbo@x.com; bo@x.com, nope")).toEqual({ people: [{ email: "ana@x.com", name: "Ana Rao" }, { email: "bo@x.com" }], bad: ["nope"] });
   });
+  it("says until when an invite runs", () => {
+    const i = { email: "a@x.com", addedBy: "Admin", addedAt: null, expiresAt: "2027-01-06T12:00:00Z", expired: false };
+    expect(inviteText(i)).toMatch(/^Not signed in yet, expires 6 Jan/);
+    expect(inviteText({ ...i, expired: true })).toMatch(/^Not signed in yet, expired 6 Jan/);
+  });
   it("says what became of each", () => {
-    const d = (result: "added" | "exists" | "refused") => ({ email: "a@x.com", result, why: null, userId: null, name: null, lastSignIn: null });
+    const d = (result: "added" | "exists" | "refused") => ({ email: "a@x.com", result, why: null, userId: null, name: null, lastSignIn: null, expired: false });
     expect(addedLine([d("added"), d("added"), d("exists"), d("refused")])).toBe("2 added, 1 was on the list already, 1 not added.");
   });
 });
@@ -73,6 +79,10 @@ describe("who gains and who loses", () => {
   it("is one plain line", () => {
     expect(effectLine({ gains: { people: 3, groups: 1, machines: 0 }, loses: { ...none, machines: 1 } })).toBe("3 people, 1 group gain access; 1 machine loses access.");
     expect(effectLine({ gains: none, loses: none })).toBe("Nobody gains or loses access by this.");
+    expect(effectLine({ gains: none, loses: none, complete: false })).toBe("Somebody may gain or lose access: this could not be checked in full.");
+    expect(effectLine({ gains: { ...none, people: 1 }, loses: none, complete: false })).toBe("1 person gains access. This list is not complete.");
+    expect(readEffect({ counts: {}, rows: [], notes: [], complete: false }).complete).toBe(false);
+    expect(actsText([{ action: "view", means: "View", where: Array.from({ length: 11 }, (_, i) => `P${i}`) }])).toBe("View at P0, P1, P2, P3, P4, P5, P6, P7, P8, P9 and more places");
     expect(actsText([{ action: "run", means: "Run a scan.", where: ["Germany", "France"] }, { action: "view", means: "View", where: ["Everywhere"] }])).toBe("Run a scan at Germany, France; View everywhere");
   });
 });
@@ -174,15 +184,53 @@ describe("long lists are read whole", () => {
 });
 
 describe("who can approve", () => {
-  const saros = [{ name: "saros", roles: [{ name: "platform_admin", actions: ["iam"] }] }] as unknown as App[];
-  const admin = (id: string) => ({ ...grant(id, "user", id), app: "saros", role: "platform_admin" });
+  const saros = [{ name: "saros", roles: [{ name: "platform_admin", actions: ["iam", "approve", "view"] }, { name: "governance_admin", actions: ["iam", "approve"] }, { name: "auditor", actions: ["view"] }] }] as unknown as App[];
+  const admin = (id: string, role = "platform_admin", kind = "user") => ({ ...grant(`${id}-${role}`, kind as "user", id), app: "saros", role });
   it("leaves out the asker and the person the access is for", () => {
     expect(approvers(saros, [admin("ana"), admin("bo"), admin("cy")], { userId: "ana" }, "bo")).toEqual(["cy"]);
+  });
+  it("names nobody who cannot open a request, and no machine", () => {
+    const gov = admin("gov", "governance_admin");
+    expect(approvers(saros, [admin("ana"), gov, admin("key", "platform_admin", "machine")], {})).toEqual(["ana"]);
+    expect(approvers(saros, [gov, admin("gov", "auditor")], {})).toEqual(["gov"]);
   });
   it("a link that waits for a second admin is not called done", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "u1", name: "A", state: "active", pending: [{ op: "link", request_id: "r1" }] }), { status: 200, headers: { "content-type": "application/json" } })));
     const r = await changeUser("u1", { entra_oid: "x" });
     vi.unstubAllGlobals();
     expect(r.state === "ok" && r.data.waiting).toBe(true);
+  });
+});
+
+describe("why someone can or cannot", () => {
+  const apps = [{ name: "sast", label: "Code scanning", roles: [{ name: "viewer", actions: ["view"] }] }] as unknown as App[];
+  const ana = { kind: "user" as const, name: "Ana" };
+  const say = (e: object, action = "view", placed = false) => whyText(ana, "sast", action, { allowed: false, reason: null, grants: [], because: [], holds: [], blocked: null, beside: [], ...e } as never, apps, placed);
+  it("says each case in words", () => {
+    expect(say({ allowed: true, because: [grant("1", "user", "ana")] })).toBe("Yes, because of this access:");
+    expect(say({ allowed: true })).toBe("Yes. Ana was made with this permission.");
+    expect(say({ blocked: "this user is disabled" })).toMatch(/^No\. Ana is disabled/);
+    expect(say({ blocked: "this user is held out by an administrator" })).toMatch(/kept out/);
+    expect(say({ holds: [grant("1", "user", "ana")] })).toMatch(/^Not everywhere/);
+    expect(say({ holds: [grant("1", "user", "ana")] }, "view", true)).toMatch(/other places/);
+    expect(say({ holds: [grant("1", "user", "ana")] }, "close")).toBe("No. They have access to Code scanning, but no role that includes this:");
+    expect(whyText({ kind: "machine", name: "ci" }, "saros", "identity", { allowed: false, reason: "a key is never let in for 'identity', whatever its role holds", holds: [grant("1", "machine", "ci")] } as never, apps)).toBe("No. It is never let in for this, whatever its role includes.");
+    expect(say({})).toBe("No. They have no access to Code scanning.");
+  });
+});
+
+describe("removing everything", () => {
+  it("never says nothing is left while something stays", () => {
+    expect(allRemovedLine("Ana", { removed: 2, stays: [] })).toBe("Ana has no access left.");
+    expect(allRemovedLine("Ana", { removed: 1, stays: ["Auditor stays: it comes from Google Cloud IAM, and is removed there."] })).toBe("1 piece of access removed from Ana. Auditor stays: it comes from Google Cloud IAM, and is removed there.");
+  });
+  it("asks about the person by kind and id, and sends the reason only when there is one", async () => {
+    const asked = vi.fn(async (..._: unknown[]) => new Response(JSON.stringify({ removed: 3, stays: ["x"] }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", asked);
+    const r = await removeAllAccess("user:u1");
+    vi.unstubAllGlobals();
+    expect(r.state === "ok" && r.data).toEqual({ removed: 3, stays: ["x"] });
+    expect(String(asked.mock.calls[0][0])).toContain("/api/authz/principals/user%3Au1/remove-access");
+    expect((asked.mock.calls[0][1] as RequestInit).body).toBe("{}");
   });
 });

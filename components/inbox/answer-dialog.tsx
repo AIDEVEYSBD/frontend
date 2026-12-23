@@ -252,6 +252,15 @@ const SSO_OP: Record<string, string> = {
 /** What is being approved, per kind, from the item's detail. */
 export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked beside Approve, "" before one is; absent where none is picked. */ mode?: ScreeningMode | "" }) {
   const d = i.detail;
+  // Access an access request is about that came to its planned end while the request waited, in the service's words, above the rest.
+  if (i.kind === "grant" && text(d.earlier_access)) {
+    return (
+      <>
+        <Fact k="Note">{text(d.earlier_access)}</Fact>
+        <Facts item={{ ...i, detail: { ...d, earlier_access: "" } }} mode={mode} />
+      </>
+    );
+  }
   const mono = (k: string) => <Mono className="text-[11px] break-all">{text(d[k])}</Mono>;
   switch (i.kind) {
     case "workload":
