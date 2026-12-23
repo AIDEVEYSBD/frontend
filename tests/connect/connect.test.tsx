@@ -71,6 +71,20 @@ describe("what it comes to", () => {
   });
 });
 
+describe("naming the app's team", () => {
+  const team = { id: "team", what: "People on the app's team", state: "missing" as const, detail: "Nobody is named.", who: { role: "Access admin", people: ["Ana Rao"], link: "/workloads?open=one&rec=connect" }, action: "Name the app's team", for_owner: true };
+  it("is a button in place for who may, never a link back to this page", () => {
+    const html = draw(page({ owed: [team], may: { ...page().may, team: true } }));
+    expect(html).toMatch(/<button[^>]*>Name the app&#x27;s team/);
+    expect(html).not.toContain("rec=connect");
+  });
+  it("is said with who does it for everyone else", () => {
+    const html = draw(page({ owed: [team] }));
+    expect(html).not.toMatch(/<button[^>]*>Name the app/);
+    expect(html).toContain("Name the app&#x27;s team. Access admin: Ana Rao");
+  });
+});
+
 describe("the Connect page", () => {
   it("shows the chosen place's address, its source, and what the team does on its side", () => {
     const html = draw(page());

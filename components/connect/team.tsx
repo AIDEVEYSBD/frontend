@@ -111,7 +111,8 @@ export function TeamEditor({ reference, name }: { reference: string; name: strin
   );
 }
 
-function AddPeople({ reference, on, onClose, onDone }: { reference: string; on: Set<string>; onClose: () => void; onDone: () => void }) {
+/** Pick people for an app's team. Also opened from "Name the app's team" on the Connect page. */
+export function AddPeople({ reference, on, onClose, onDone }: { reference: string; on: Set<string>; onClose: () => void; onDone: () => void }) {
   const { session } = useSession();
   const [people, setPeople] = useState<{ id: string; name: string; email: string }[] | null>(null);
   const [failed, setFailed] = useState("");

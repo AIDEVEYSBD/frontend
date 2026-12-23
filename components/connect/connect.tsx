@@ -11,6 +11,7 @@ import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
 import { canApprove, CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
 import { KeyCard, SecretCard } from "./secrets";
+import { AddPeople } from "./team";
 
 /**
  * Everything an app's team needs to connect it, from the service's one answer. `reference` is a workload's id, or `app:<name>` for
@@ -63,7 +64,7 @@ export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage
   const [where, setWhere] = useState<Where>(page.addresses.cluster.address || !page.addresses.outside.address ? "cluster" : "outside");
   return (
     <div data-connect={page.app.ref} style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
-      <Missing page={page} />
+      <Missing page={page} onChanged={onChanged} />
       <Values page={page} where={where} onWhere={setWhere} />
       {where === "cluster" && <OwnSide page={page} />}
       {page.keys && <KeyCard page={page} onChanged={onChanged} />}
@@ -151,7 +152,8 @@ export function headline(page: ConnectPage): ReactNode {
   return "Saros has done its part. Fill in the env file, then run the check where your app runs.";
 }
 
-function Missing({ page }: { page: ConnectPage }) {
+function Missing({ page, onChanged }: { page: ConnectPage; onChanged: () => void }) {
+  const [adding, setAdding] = useState(false);
   const open = page.owed.filter((i) => i.state !== "done");
   const done = page.owed.filter((i) => i.state === "done");
   const [all, setAll] = useState(false);
@@ -181,6 +183,14 @@ function Missing({ page }: { page: ConnectPage }) {
                 title={i.what}
                 chip={<OwedChip state={i.state} />}
                 right={
+                  i.id === "team" && i.state !== "done" ? (
+                    // The place to add people, here: a link would lead back to this same page.
+                    page.may.team && (
+                      <Button h={32} style={WRAPS} onClick={() => setAdding(true)}>
+                        {i.action}
+                      </Button>
+                    )
+                  ) :
                   i.state !== "done" &&
                   i.action &&
                   i.who.link && (
@@ -193,7 +203,7 @@ function Missing({ page }: { page: ConnectPage }) {
                 <p style={SMALL}>{localTimes(i.detail)}</p>
                 {i.state !== "done" && (
                   <p style={HINT}>
-                    {i.who.link || !i.action ? "" : `${i.action}. `}
+                    {(i.id === "team" ? page.may.team : i.who.link) || !i.action ? "" : `${i.action}. `}
                     {whoText(i.who)}
                   </p>
                 )}
@@ -202,6 +212,7 @@ function Missing({ page }: { page: ConnectPage }) {
           </Lines>
         </Card>
       )}
+      {adding && <AddPeople reference={page.app.ref} on={new Set()} onClose={() => setAdding(false)} onDone={() => (setAdding(false), onChanged())} />}
     </>
   );
 }
