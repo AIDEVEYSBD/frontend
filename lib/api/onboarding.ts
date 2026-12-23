@@ -543,7 +543,7 @@ export interface RegisterRow {
   /** Empty: any environment. null when the service does not answer the field. */
   allowed_environments: string[] | null;
   blocked: string;
-  /** Who blocked it and when, where the service says. */
+  /** Who blocked it (their name, else their address) and when, where the service says. */
   blockedBy?: { by: string; at: string };
   retired: string;
   console_url: string;
@@ -586,7 +586,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     risk_tier: typeof w.risk_tier === "string" ? w.risk_tier : null,
     allowed_environments: Array.isArray(w.allowed_environments) ? w.allowed_environments.map(str).filter(Boolean) : null,
     blocked: w.blocked ? str(rec(w.blocked).reason) || "blocked" : "",
-    ...(w.blocked && (str(rec(w.blocked).by) || str(rec(w.blocked).at)) ? { blockedBy: { by: str(rec(w.blocked).by), at: str(rec(w.blocked).at) } } : {}),
+    ...(w.blocked && (str(rec(w.blocked).by) || str(rec(w.blocked).at)) ? { blockedBy: { by: str(rec(w.blocked).by_name) || str(rec(w.blocked).by), at: str(rec(w.blocked).at) } } : {}),
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
     created_at: str(w.created_at),
