@@ -49,6 +49,7 @@ import { StopForm, stopNotice, type StopScope } from "./stop-form";
 import { ALREADY_STOPPING, killFailureText, killRefusalOf, killRun, killTooLateOf, pendingKillOf, stoppingTitle, type KillInfo } from "@/lib/api/l7";
 import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { RunSourceTag } from "./run-source";
+import { RunAgents } from "./run-agents";
 import { JobsList } from "./jobs";
 import { runSourceOf } from "@/lib/api/l6";
 import { AttentionPanel } from "./attention";
@@ -2541,6 +2542,7 @@ function renderDrill(
             {!l.stuck && l.waitingOn && <Fact k="Waiting on" v={<Mono className="text-[10.5px]">{l.waitingOn}</Mono>} />}
             <Fact k="Started" v={ago(l.startedAt)} />
             <Fact k="Run file" v={<Mono className="text-[10px]">{l.id}</Mono>} />
+            {l.source === "sdk" && <RunAgents runId={l.id} live className="border-b border-line px-4 py-2.5" />}
             <div className="flex gap-2 px-4 py-3">
               {/* The run itself, followed live with its kill switch and steering, is behind "Go to page". */}
               <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
@@ -2584,6 +2586,7 @@ function renderDrill(
           <Fact k="Calls" v={`${r.modelCalls} model · ${r.toolCalls} tool`} />
           {r.artifacts > 0 && <Fact k="Artifacts" v={String(r.artifacts)} />}
           {r.denials > 0 && <Fact k="Guardrail denials" v={String(r.denials)} tone="text-err" />}
+          {r.source === "sdk" && <RunAgents runId={r.id} live={data.live.some((x) => x.id === r.id)} className="border-b border-line px-4 py-2.5" />}
           {r.byModel.length > 0 && (
             <div className="border-b border-line px-4 py-2.5">
               <span className="text-[11px] font-semibold text-dim">By model</span>

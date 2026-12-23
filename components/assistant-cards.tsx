@@ -10,6 +10,7 @@ import { idParts } from "@/lib/answer-blocks";
 import { useAssistant } from "@/lib/use-assistant";
 import { followsLive } from "@/lib/steer";
 import { Button } from "./ui";
+import { RunAgents } from "./run-agents";
 import { Pick } from "./select";
 import { Textarea } from "./forms";
 import { FINDING_STATUS_META, NO_RUN, findingRun } from "./finding-marks";
@@ -564,6 +565,7 @@ export function RunBody({ r, open }: { r: RunCard; open: (href: string, label?: 
         <Fact label="Refusals">{r.refusals === null ? <span title={r.refusalsUnread} className="text-dim italic">not read: {r.refusalsUnread || "no count"}</span> : r.refusals.toLocaleString("en-GB")}</Fact>
         {r.useCase && <Fact label="Use case">{r.useCase}</Fact>}
       </Facts>
+      {r.external && <RunAgents runId={r.id} live={!r.finishedAt && (r.state === "running" || r.state === "suspended")} />}
       {r.withheld && <WithheldLine compact />}
       {r.error && (
         <Note label={r.state === "killed" ? "Why it was stopped" : "Error"} t="err">

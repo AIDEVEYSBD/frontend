@@ -3,11 +3,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { fmtUsd } from "@/lib/run-tree";
 import { clock } from "@/lib/run-fold";
-import { TILES_MOST, agentKey, agentLabel, agentsNamed, entryIsOf, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
+import { RunAgents, costWords, count, useInside } from "./run-agents";
+import { NO_SUBAGENTS, TILES_MOST, agentKey, agentLabel, agentsNamed, entryIsOf, flowOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
 import { Button, Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { Skeleton } from "./loaders";
-import { useResource } from "./shell/resource";
 import { useRunTree } from "./run-tree";
 import type { LimitEntry } from "./run-limits";
 
@@ -18,9 +18,6 @@ import type { LimitEntry } from "./run-limits";
  */
 
 const n = (x: number) => x.toLocaleString("en-GB");
-const count = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
-
-export const costWords = (a: Pick<InsideAgent, "costUsd" | "unpricedCalls">) => (a.costUsd === null ? `cost unknown (${count(a.unpricedCalls, "call")} with no price)` : fmtUsd(a.costUsd));
 
 /** Its model calls' screening, each part only when there is one. */
 export function screeningWords(a: InsideAgent): string {
@@ -198,10 +195,6 @@ function SubRuns({ runId, live }: { runId: string; live: boolean }) {
   );
 }
 
-export function useInside(runId: string, live: boolean) {
-  return useResource<InsideRun>(runId ? `/api/runs/${encodeURIComponent(runId)}/subagents` : null, insideRunOf, live ? { pollMs: 10_000 } : {});
-}
-
 /** The run page's Agents view for an external agent's run. */
 export function RunSubagents({ runId, live, entries, onEntry }: { runId: string; live: boolean; entries: LimitEntry[]; onEntry?: (id: string) => void }) {
   const got = useInside(runId, live);
@@ -219,12 +212,12 @@ export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; e
   return (
     <div className="flex min-h-0 grow flex-col gap-4 overflow-auto p-5" data-run-subagents={run.agents.length}>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-[13px] font-semibold text-fg">{named ? count(named, "agent") : "No agent named"} in this run</h2>
+        <h2 className="text-[13px] font-semibold text-fg">{named ? `${count(named, "agent")} in this run` : NO_SUBAGENTS}</h2>
         <span className="text-[11.5px] text-dim">
-          {count(run.totals.modelCalls, "model call")} · {count(run.totals.toolCalls, "tool call")} · {run.totals.costUsd === null ? "cost unknown" : fmtUsd(run.totals.costUsd)}
+          {count(run.totals.modelCalls, "model call")} · {count(run.totals.toolCalls, "tool call")} · {run.totals.costUsd === null ? "cost unknown" : fmtUsd(run.totals.costUsd)} · {count(run.totals.findings, "finding")}
         </span>
         <span className="grow" />
-        {run.agents.length > 0 && (
+        {named > 0 && (
           <span role="radiogroup" aria-label="Agents as" className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px">
             {(["flow", "table"] as const).map((v) => (
               <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setAs(v)} className={`focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] max-sm:min-h-8 ${view === v ? "bg-surface font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}>
@@ -234,9 +227,8 @@ export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; e
           </span>
         )}
       </div>
-      {!named && <p className="text-[12px] text-faint">The app did not say which of its agents made each call.</p>}
       {run.loops.length > 0 && <p className="text-[11.5px] text-warn">Parent loop reported: {run.loops.join(", ")}.</p>}
-      {run.agents.length > 0 && (view === "flow" ? <div className="shrink-0 overflow-x-auto py-1 pl-7"><SubagentFlow run={run} onOpen={setOpen} /></div> : <SubagentTable run={run} onOpen={setOpen} />)}
+      {named > 0 && (view === "flow" ? <div className="shrink-0 overflow-x-auto py-1 pl-7"><SubagentFlow run={run} onOpen={setOpen} /></div> : <SubagentTable run={run} onOpen={setOpen} />)}
       {run.idle.length > 0 && <p className="text-[11.5px] text-faint">Declared, not seen in this run: {run.idle.map((i) => i.title || i.name).join(", ")}.</p>}
       {below}
       {open && <AgentModal a={open} run={run} entries={entries} onClose={() => setOpen(null)} onEntry={onEntry && ((id) => { setOpen(null); onEntry(id); })} />}
@@ -246,24 +238,7 @@ export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; e
 
 /** The agents of one run in a line each, for a row of the runs list. Read when it is opened. */
 export function SubagentLines({ runId }: { runId: string }) {
-  const got = useInside(runId, false);
-  if (got.error) return <p className="px-4 py-2 text-[11.5px] text-err" role="alert">The agents could not be read: {got.error.text}</p>;
-  if (!got.data) return <p className="px-4 py-2 text-[11.5px] text-faint" role="status">Reading its agents…</p>;
-  const run = got.data;
-  return (
-    <ul className="flex flex-col gap-1 px-4 pt-1 pb-3 pl-8" data-subagent-lines={run.agents.length}>
-      {run.agents.map((a) => (
-        <li key={agentKey(a)} className="flex flex-wrap items-baseline gap-x-3 text-[11.5px] text-dim">
-          <span className={`min-w-[140px] font-medium ${a.name === null ? "text-dim italic" : "text-fg"}`}>{agentLabel(a)}</span>
-          <span>{count(a.modelCalls, "model call")} · {count(a.toolCalls, "tool call")} · {costWords(a)}</span>
-          {a.findings > 0 && <span>{count(a.findings, "finding")}</span>}
-          {a.refusals > 0 && <span className="text-err">{n(a.refusals)} refused</span>}
-          <span className="text-faint">{stateWords(a, Boolean(run.ended)).text}</span>
-          {a.name !== null && !a.declared && <Tag>Undeclared</Tag>}
-        </li>
-      ))}
-    </ul>
-  );
+  return <RunAgents runId={runId} live={false} className="px-4 pt-1 pb-3 pl-8" />;
 }
 
 /** The rail beside an external run's transcript: its agents in the order they first worked, each with its state by report. */
@@ -272,7 +247,7 @@ export function SubagentRail({ runId, live, onOpen }: { runId: string; live: boo
   if (got.error && !got.data) return <span className="px-1 text-[11.5px] leading-[1.5] text-err" role="alert">The agents could not be read.</span>;
   if (!got.data) return <span className="px-1 text-[11.5px] text-faint">Reading its agents…</span>;
   const run = got.data;
-  if (!run.agents.some((a) => a.name !== null)) return <span className="px-1 text-[11.5px] leading-[1.5] text-faint">The app did not say which of its agents made each call.</span>;
+  if (!run.agents.some((a) => a.name !== null)) return <span className="px-1 text-[11.5px] leading-[1.5] text-faint">{NO_SUBAGENTS}</span>;
   return (
     <>
       {run.agents.map((a) => (

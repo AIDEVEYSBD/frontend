@@ -106,6 +106,10 @@ export function entryIsOf(a: InsideAgent, run: Pick<InsideRun, "agents">, label:
   if (a.parentBasis !== "reported") return parent === null;
   return parent === a.parent || (parent === null && !run.agents.some((b) => b.name === a.name && b.parentBasis !== "reported"));
 }
+/** What a run whose app named no agent says, wherever its agents would stand. An answer that could not be read says its error instead. */
+export const NO_SUBAGENTS = "No subagents reported by the app";
+/** A run's page, opened on its Agents view. */
+export const runAgentsHref = (run: string) => `/runs?id=${encodeURIComponent(run)}&view=agents`;
 export const agentLabel = (a: Pick<InsideAgent, "name" | "title">) => (a.name === null ? "Not labelled" : a.title || a.name);
 
 /** The state in words, by report only. Without one: what became of its last call, and never "finished". */
@@ -123,7 +127,24 @@ export function parentWords(a: InsideAgent, unknown: readonly string[]): string 
   if (!a.parent) return "Parent not reported";
   const who = a.parent === "." ? "the run" : a.parent;
   const notes = [a.parentBasis === "declared" ? "declared" : "", a.parent !== "." && unknown.includes(a.parent) ? "not seen in this run" : "", a.parentBasis === "reported" && a.declaredParent && a.declaredParent !== a.parent ? `declared under ${a.declaredParent}` : ""].filter(Boolean);
-  return `Under ${who}${notes.length ? ` (${notes.join("; ")})` : ""}`;
+  return `Started by ${who}${notes.length ? ` (${notes.join("; ")})` : ""}`;
+}
+
+/** Each row once, under the agent that started it and one step in; the calls that named none come last. A loop has no top: its agents stand unindented. */
+export function nested(run: Pick<InsideRun, "agents">): { agent: InsideAgent; depth: number }[] {
+  const out: { agent: InsideAgent; depth: number }[] = [];
+  const seen = new Set<InsideAgent>();
+  const names = new Set(run.agents.flatMap((a) => (a.name === null ? [] : [a.name])));
+  const put = (agent: InsideAgent, depth: number) => {
+    if (seen.has(agent)) return;
+    seen.add(agent);
+    out.push({ agent, depth });
+    if (agent.name !== null) for (const child of run.agents) if (child.name !== null && child.parent === agent.name) put(child, depth + 1);
+  };
+  for (const a of run.agents) if (a.name !== null && (!a.parent || !names.has(a.parent))) put(a, 0);
+  for (const a of run.agents) if (a.name !== null) put(a, 0);
+  for (const a of run.agents) put(a, 0);
+  return out;
 }
 
 /* ═══════════════════ the picture ═══════════════════ */

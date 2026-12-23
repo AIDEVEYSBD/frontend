@@ -2414,9 +2414,12 @@ export function Theater({
       setHoldTranscript(true);
     }
   }
-  const view = holdTranscript ? "theatre" : chosenView;
+  // A link to the run's agents opens that view, until the reader picks one; the kept choice is left as it was.
+  const [linkedView, setLinkedView] = useState(useSearchParams().get("view") === "agents");
+  const view = holdTranscript ? "theatre" : linkedView ? "cards" : chosenView;
   const setView = (v: typeof chosenView) => {
     setHoldTranscript(false);
+    setLinkedView(false);
     setChosenView(v);
   };
   /* An external agent's run has no steps Saros carried out: its agents are drawn from what its calls say of them. */

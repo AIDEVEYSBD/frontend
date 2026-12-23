@@ -9,10 +9,10 @@ import { subagentsOf } from "@/lib/api/subagents";
 describe("the agents inside, on the record", () => {
   it("reads declared, parents and purposes, and an older answer without them as before", () => {
     const a = subagentsOf({ agent: { id: "sast", kind: "attached" }, agents: [{ name: "sweep", source: "reported", declared: true, title: "Sweep", purpose: "Reads", parents: [{ name: "discovery", basis: "reported" }, { name: "plan", basis: "declared" }] }, { name: "old", source: "reported" }], totals: {} });
-    expect(parentsWords(a.agents[0])).toBe("Under discovery, plan (declared)");
+    expect(parentsWords(a.agents[0])).toBe("Started by discovery, plan (declared)");
     expect(a.agents[1].declared).toBeUndefined();
     expect(parentsWords(a.agents[1])).toBe("Parent not reported");
-    expect(parentsWords({ parents: [{ name: ".", basis: "reported" }] })).toBe("Under the run");
+    expect(parentsWords({ parents: [{ name: ".", basis: "reported" }] })).toBe("Started by the run");
   });
   it("a finding says which agent filed it, or that nobody said", () => {
     expect(filedByWords({ run: "r", subagent: "sweep", subagent_parent: "discovery" })).toBe("By sweep, under discovery");

@@ -29,6 +29,7 @@ import { getAgentDetail, type AgentLifecycleDetail } from "./api/l8";
 import { listAttached } from "./api/l2";
 import { getApplication, type Application } from "./api/l4";
 import { answerGate, fleet, getFleet, listGates, type AnswerResult, type Gate, type PauseInfo } from "./api/l5";
+import { isSdkRun } from "./api/l6";
 import { killRefusalOf, killRun } from "./api/l7";
 import { dependentsText } from "./run-tree";
 import { PAGES as PAGE_INFO } from "./assistant";
@@ -123,6 +124,8 @@ export interface RunCard {
   withheld: boolean;
   waitingOn: string;
   useCase: string;
+  /** Opened by an attached agent through its SDK: the run may name the agents inside it. */
+  external: boolean;
   /** A kill asked of the run and not yet taken; null when none is on the record. */
   kill: { by: string; at: string; reason: string } | null;
 }
@@ -281,6 +284,7 @@ async function loadRun(id: string): Promise<CardLoad> {
         withheld,
         waitingOn: str(r.waiting_on),
         useCase: str(r.use_case),
+        external: isSdkRun(r),
         kill: isObj(r.kill) ? { by: str(r.kill.by), at: str(r.kill.at), reason: str(r.kill.reason) } : null,
       },
     },

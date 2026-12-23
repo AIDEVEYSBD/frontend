@@ -67,7 +67,7 @@ function FiguresCells({ f }: { f: SubagentFigures }) {
 /** Who starts it, and whose word that is. */
 export function parentsWords(r: Pick<SubagentRow, "parents">): string {
   if (!r.parents.length) return "Parent not reported";
-  return `Under ${r.parents.map((p) => `${p.name === "." ? "the run" : p.name}${p.basis === "declared" ? " (declared)" : ""}`).join(", ")}`;
+  return `Started by ${r.parents.map((p) => `${p.name === "." ? "the run" : p.name}${p.basis === "declared" ? " (declared)" : ""}`).join(", ")}`;
 }
 
 function NameCell({ r }: { r: SubagentRow }) {

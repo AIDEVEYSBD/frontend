@@ -96,7 +96,7 @@ describe("W3-shell-13: the assistant's run card reads the record through recordV
 
   it("the card draws the withheld line once and no marker text", async () => {
     const { RunBody } = await import("@/components/assistant-cards");
-    const r = { id: "run-9", agent: "sast", agentVersion: null, state: "failed", startedAt: null, finishedAt: null, cost: 0.25, unpriced: 0, toolCalls: null, refusals: 0, refusalsUnread: "", error: "", result: null, withheld: true, waitingOn: "", useCase: "", kill: null };
+    const r = { id: "run-9", agent: "sast", agentVersion: null, state: "failed", startedAt: null, finishedAt: null, cost: 0.25, unpriced: 0, toolCalls: null, refusals: 0, refusalsUnread: "", error: "", result: null, withheld: true, waitingOn: "", useCase: "", external: false, kill: null };
     const html = renderToStaticMarkup(createElement(RunBody, { r, open: () => {} }));
     expect(html).toContain("Your access does not include prompts, replies and tool results. An access admin can give it.");
     expect(html).not.toContain("[object Object]");

@@ -249,7 +249,7 @@ export function RunRecord({ run, onFinding }: { run: AppRunRecord; onFinding: (i
           <pre style={{ ...SMALL, padding: "0 18px 14px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: MONO, maxHeight: 320, overflowY: "auto" }}>{run.result}</pre>
         </Part>
       )}
-      {run.inside && run.inside.agents.some((a) => a.name !== null) && (
+      {run.inside && (
         <Part title="Agents inside">
           <InsideView run={run.inside} entries={run.entries} />
         </Part>
