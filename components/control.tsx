@@ -1,5 +1,5 @@
 "use client";
-import { TraceExport } from "@/components/security/trace-export";
+import { TraceExport, traceUnread } from "@/components/security/trace-export";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
@@ -56,6 +56,7 @@ import { VersionHistory } from "./versions";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
 import { escalationPath, servedAccess, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
+import { Allowed } from "./allowed";
 import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
 import { waits } from "@/components/inbox/waiting";
 
@@ -961,10 +962,12 @@ export function Control() {
               <LogExport />
               <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
               {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
-                <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
-                  <span className="size-1.5 rounded-[2px] bg-on-solid" />
-                  Kill all runs
-                </Button>
+                <Allowed permission="run">
+                  <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
+                    <span className="size-1.5 rounded-[2px] bg-on-solid" />
+                    Kill all runs
+                  </Button>
+                </Allowed>
               )}
             </span>
           </div>
@@ -2016,9 +2019,11 @@ function KillButton({
     );
   }
   return (
-    <Button permission="run" size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
-      {label}
-    </Button>
+    <Allowed permission="run">
+      <Button permission="run" size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
+        {label}
+      </Button>
+    </Allowed>
   );
 }
 
@@ -2588,7 +2593,7 @@ function renderDrill(
                 {traceState === "loading"
                   ? "reading the journal…"
                   : traceState === "failed"
-                    ? `the trace could not be read${traceFailure ? `: ${traceFailure}` : ""}`
+                    ? traceUnread(traceFailure)
                     : "click a span"}
               </span>
             </div>

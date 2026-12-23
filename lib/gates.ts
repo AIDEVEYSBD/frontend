@@ -1,4 +1,4 @@
-import { isPlatformAdmin } from "./permissions";
+import { isPlatformAdmin, type Permission } from "./permissions";
 import type { AttentionItem, EscalationStep, FormAnswer, Gate, GateField, VerdictItem, VerdictsAnswer } from "./api/l5";
 
 /**
@@ -531,6 +531,15 @@ export function attentionVerb(item: AttentionItem): string {
   // An alert's door is `POST /api/alerts/{id}/acknowledge` or `/resolve`: the verb is the door's.
   if ((item.kind as string) === "alert" && /\/api\/alerts\/[^/]+\/(acknowledge|resolve)$/.test(item.action.path)) return item.action.path.endsWith("/resolve") ? "Resolve" : "Acknowledge";
   return ACTION_LABEL[item.action.kind];
+}
+
+/** What a row's button asks of the person, as its door does; undefined where it only opens or reads something. */
+export function attentionPermission(item: AttentionItem): Permission | undefined {
+  if ((item.kind as string) === "alert") return "approve";
+  const k = item.action.kind;
+  if (k === "answer") return "approve";
+  if (k === "close" || k === "lift") return "configure";
+  return k === "replay" || k === "kill" || k === "hold" || k === "pause" || k === "redirect" || k === "resume" ? "run" : undefined;
 }
 
 /** One end of a side channel: the agent, the record it ran in, and the in-process sub-run inside that record when the read or write happened there. */
