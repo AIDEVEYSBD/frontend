@@ -42,6 +42,20 @@ describe("somebody who sees only their own runs", () => {
     expect(draw(own_only)).toBe("");
     expect(draw(null)).toContain("This app has not run yet.");
   });
+  it("the Control room's Estate never draws a 0 for runs they can't see", async () => {
+    const { WorkloadRows, WorkloadFiguresBody, roomWorkloadsOf } = await import("@/components/security/room-workloads");
+    const zero = { runs: 0, calls: 0, cost: 0, unpricedCalls: 0, denials: 0, kills: 0, findings: { total: 0, by_family: {} }, gatesAsked: 0 };
+    const of = (more: object, figures = zero) => roomWorkloadsOf({ workloads: [{ id: "bulk", kind: "agent", name: "Bulk", state: "approved", deployed: true, active: 0, pending: 0, askedWaiting: 0, byWindow: { "7d": figures }, ...more }] })!;
+    const draw = (w: ReturnType<typeof of>) => [createElement(WorkloadRows, { workloads: w, win: "7d", onOpen() {} }), createElement(WorkloadFiguresBody, { w: w[0], win: "7d" })].map((x) => text(renderToStaticMarkup(x)));
+    for (const said of draw(of({ runs_hidden: true }))) {
+      expect(said).toContain("You can't see its runs");
+      expect(said).not.toMatch(/\d|\$/);
+    }
+    const [row, modal] = draw(of({ runs_hidden: true }, { ...zero, runs: 2, calls: 3, cost: 0.5 }));
+    expect(row).toContain("2 runs you can see");
+    expect(modal).toContain("Runs you can see 2");
+    expect(draw(of({}))[0]).toContain("0 runs");
+  });
 });
 
 describe("the runs behind a number", () => {

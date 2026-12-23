@@ -256,7 +256,7 @@ export function OutcomesView() {
           </span>
         }
       >
-        Runs and findings of each app over the window. The same finding in several runs counts once, if the app reports it in the same words.
+        Runs and findings of each app over the window. The same finding in several runs counts once, if the app reports it in the same words and details.
       </GroupHeader>
 
       <OutcomesBody win={win} />
