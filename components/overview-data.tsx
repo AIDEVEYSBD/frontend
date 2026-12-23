@@ -237,14 +237,17 @@ export function rankAgents(f: EstateFigures, measure: RunMeasure, link?: (id: st
 
 const KIND_WORD: Record<string, string> = { key: "key", service: "service" };
 
-/** People, keys and services by the runs they started, or by what their calls cost. Runs that name nobody are one row, "no person". */
+/** People, keys and services by the runs they started, or by what their calls cost. Runs that name nobody are one row, "no person". What the apps started themselves is no person's: `byApps` has it. */
 export function rankPeople(f: EstateFigures, measure: RunMeasure): RankRow[] {
-  return f.rank.people.map((p) => ({
+  return f.rank.people.filter((p) => p.kind !== "app").map((p) => ({
     key: p.key || "no-person",
     label: KIND_WORD[p.kind] ? `${p.name ?? "name could not be read"} (${KIND_WORD[p.kind]})` : (p.name ?? "name could not be read"),
     value: measure === "runs" ? p.runs : p.cost_usd ?? 0,
   }));
 }
+
+/** The runs the apps started themselves in the window, for nobody. */
+export const byApps = (f: EstateFigures): number => f.rank.people.reduce((n, p) => n + (p.kind === "app" ? p.runs : 0), 0);
 
 export type ToolMeasure = "calls" | "ms";
 

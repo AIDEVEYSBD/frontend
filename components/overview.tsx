@@ -32,6 +32,7 @@ import {
   plural,
   rankAgents,
   rankPeople,
+  byApps,
   rankTools,
   spendText,
   unpricedWords,
@@ -394,14 +395,14 @@ function Overview() {
             action={<MeasureSwitch label="Rank people by" value={peopleMeasure} onChange={setPeopleMeasure} options={RUN_MEASURES} />}
             footer={
               <>
-                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys, services and apps included` : "Who started the runs and made the calls"}</FootNote>
+                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys and services included` : "Who started the runs and made the calls"}{f && byApps(f) ? `; ${plural(byApps(f), "run")} started by apps` : ""}</FootNote>
                 <Button size="sm" href="/access/users">
                   View all
                 </Button>
               </>
             }
           >
-            {noRows(people.top.length > 0, f?.spend.unpriced_calls ? "No price set." : "No spend recorded in this window.") ?? (
+            {noRows(people.top.length > 0, peopleMeasure === "runs" ? "No run was started by a person." : f?.spend.unpriced_calls ? "No price set." : "No spend recorded in this window.") ?? (
               <RankList rows={people.top} format={peopleMeasure === "runs" ? fmtCount : fmtMoney} measure={peopleMeasure === "runs" ? "runs" : "spent"} drill={f ? personDrill(f, win) : undefined} />
             )}
           </Card>
