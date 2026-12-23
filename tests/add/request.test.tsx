@@ -70,6 +70,7 @@ describe("what the approval covers", () => {
 describe("after a web app is approved", () => {
   const done = request(webWire({ state: "approved", connect_ref: "app:case-desk", you: { ...approver, can_approve: false } }));
   it("the next step is the team's Connect page, where the secret is seen once", () => {
+    expect(nextLine(request())).toBe("Its team can get its key and test the connection now. Calls start when it's approved.");
     expect(nextLine(done)).toBe("Next: its team opens its Connect page and sees its secret there, once.");
     expect(view(done)).toContain("Open its Connect page");
   });

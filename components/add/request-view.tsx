@@ -112,7 +112,7 @@ function Lines({ lines }: { lines: string[] }) {
 
 /** What its team does next, once it has a Connect page. A web app's secret is shown there and nowhere else. */
 export function nextLine(r: AddRequest): string {
-  if (r.state !== "approved") return "Its team can connect and test it now. Its calls work once it is approved.";
+  if (r.state !== "approved") return "Its team can get its key and test the connection now. Calls start when it's approved.";
   return r.kind === "webapp" && obj(obj(r.sent.webapp).client).kind !== "public" ? "Next: its team opens its Connect page and sees its secret there, once." : "Next: its team connects it.";
 }
 
