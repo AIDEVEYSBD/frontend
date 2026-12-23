@@ -384,7 +384,7 @@ function EnableDialog({ row, onClose, onDone }: RowProps) {
   const waits = effect.read?.state === "ok" && effect.read.data.atOnce === false;
   return (
     <TaskDialog title={`Let ${row.name} back in?`} go={waits ? "Send for approval" : "Let back in"} busy={busy} off={(disabled || Boolean(held)) && !mayGo(effect)} problems={problems} onClose={onClose} width={520}
-      onGo={() => void send(async () => {
+      onGo={() => void send<unknown>(async () => {
         if (disabled) {
           const r = await changeUser(row.id, { state: "active" }, reason);
           if (r.state !== "ok" || r.data.waiting) return r;
