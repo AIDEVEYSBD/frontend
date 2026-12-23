@@ -1,4 +1,5 @@
 "use client";
+import { dailyLimitOf } from "@/lib/daily-limit";
 import { errorText, request } from "@/lib/api/client";
 import { Failure } from "./pending";
 
@@ -628,7 +629,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [approving, setApproving] = useState<AttachedRow | null>(null);
   const approve = async (a: AttachedRow, mode: ScreeningMode) => {
     setError("");
-    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode);
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd);
     await load();
   };
 
