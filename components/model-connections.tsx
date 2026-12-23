@@ -27,7 +27,7 @@ import { Text } from "./builder/controls";
 import { ConfirmModal, DrillModal } from "./drill";
 import { Failure } from "./pending";
 import { announceConfig } from "./providers";
-import { EMPTY_EGRESS, egressFrom, egressProblem, egressRefusal, saveModelSettings, writeFailure, type EgressDraft, type SentForApproval } from "@/lib/api/security-ui";
+import { EMPTY_EGRESS, egressFrom, egressProblem, egressRefusal, saveModelSettings, sentForApprovalOf, writeFailure, type EgressDraft, type SentForApproval } from "@/lib/api/security-ui";
 import { sendJson, getJson } from "@/lib/api/shell";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { connectionTermsById, connectionTermsOf, termsLine, type ConnectionTerms } from "@/lib/connections";
@@ -784,22 +784,23 @@ function CheckAccess({ connections, onClose, onConfirmed }: { connections: Conne
 /* ═══════════════════ Add a model by name ═══════════════════ */
 
 /** The add-model modal after a 202: the model is not offered; the request waits for a second person. */
-export function OfferSent({ model, sent, onClose }: { model: string; sent: SentForApproval; onClose: () => void }) {
+export function OfferSent({ model, sent, embedding = false, onClose }: { model: string; sent: SentForApproval; embedding?: boolean; onClose: () => void }) {
   return (
     <DrillModal title="Add a model by name" size="md" onClose={onClose}>
-      <OfferSentBody model={model} sent={sent} onClose={onClose} />
+      <OfferSentBody model={model} sent={sent} embedding={embedding} onClose={onClose} />
     </DrillModal>
   );
 }
 
 /** The modal's body, apart so it renders on its own. */
-export function OfferSentBody({ model, sent, onClose }: { model: string; sent: SentForApproval; onClose: () => void }) {
+export function OfferSentBody({ model, sent, embedding = false, onClose }: { model: string; sent: SentForApproval; embedding?: boolean; onClose: () => void }) {
   return (
     <div className="flex flex-col gap-3 p-4">
       <p className="text-[12px] text-dim">
-        <Mono className="text-[12px] text-fg">{model}</Mono> is not offered yet.
+        <Mono className="text-[12px] text-fg">{model}</Mono> is not {embedding ? "in use" : "offered"} yet.
       </p>
       <SentForApprovalLine sent={sent} what="Offering the model" />
+      {embedding && <p className="text-[12px] text-dim">Once it is approved, add it here again to make it the one Knowledge uses.</p>}
       <span className="flex justify-end">
         <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
           Close
@@ -825,6 +826,29 @@ export async function offerModel(m: { id: string; connection: string; price_in: 
   return saved.sent ? { offered: null, sent: saved.sent } : { offered: { id: m.id, provider: m.connection }, sent: null };
 }
 
+/**
+ * Offer an embedding model and make it the one Knowledge indexes and searches with: two writes to the catalogue
+ * (`POST /api/catalogue/models`, `PUT /api/catalogue/routes` for the `embedding` rule). A model already offered for embedding
+ * is only made the one in use, so asking again finishes what a second person approved in between. Re-indexing what was
+ * admitted with another model is queued by the service.
+ */
+export async function offerEmbedding(m: { id: string; connection: string; price_in: number | null; cleared_for: DataClass[] }): Promise<Awaited<ReturnType<typeof offerModel>>> {
+  const now = await getJson<{ version?: unknown; models?: { id?: string; kind?: string; state?: string }[] } | null>("/api/catalogue");
+  if (!now || typeof now.version !== "number" || !Array.isArray(now.models)) throw new Error("GET /api/catalogue answered without the models.");
+  const held = now.models.find((x) => x.id === m.id);
+  if (held && (held.kind !== "embedding" || held.state !== "offered")) throw new Error(held.kind === "embedding" ? `${m.id} was withdrawn. Restore it first.` : `${m.id} is already offered as a chat model.`);
+  let version = now.version;
+  if (!held) {
+    const added = await sendJson<Record<string, unknown>>("POST", "/api/catalogue/models", { version, model: { id: m.id, label: m.id, kind: "embedding", connection: m.connection, price_in: m.price_in, cleared_for: m.cleared_for } });
+    const sent = sentForApprovalOf(added);
+    if (sent) return { offered: null, sent };
+    if (typeof added?.version !== "number") throw new Error("POST /api/catalogue/models answered without the catalogue's version, so it is not known whether the model is offered.");
+    version = added.version;
+  }
+  const sent = sentForApprovalOf(await sendJson<unknown>("PUT", "/api/catalogue/routes", { version, scope: "embedding", key: "", model: m.id }));
+  return sent ? { offered: null, sent } : { offered: { id: m.id, provider: m.connection }, sent: null };
+}
+
 /** The steps the add-model dialog takes with an offer's outcome, passed in so the branch is tested as the dialog runs it. */
 export interface OfferSteps {
   setSent: (sent: SentForApproval) => void;
@@ -845,6 +869,7 @@ export function applyOfferOutcome(out: Awaited<ReturnType<typeof offerModel>>, t
 function AddModel({ connections, onClose, onOffered }: { connections: Connection[]; onClose: () => void; onOffered: () => void }) {
   const usable = connections.filter((c) => c.state === "active" || c.state === "removal_proposed");
   const [conn, setConn] = useState(usable[0]?.id ?? "");
+  const [kind, setKind] = useState<"chat" | "embedding">("chat");
   const [id, setId] = useState("");
   const [priceIn, setPriceIn] = useState("");
   const [priceOut, setPriceOut] = useState("");
@@ -857,7 +882,8 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
   const [checking, setChecking] = useState(false);
 
   const price = (s: string) => (s.trim() === "" ? null : Number(s));
-  const badPrice = [priceIn, priceOut].some((s) => s.trim() !== "" && (!Number.isFinite(Number(s)) || Number(s) < 0));
+  const embedding = kind === "embedding";
+  const badPrice = [priceIn, embedding ? "" : priceOut].some((s) => s.trim() !== "" && (!Number.isFinite(Number(s)) || Number(s) < 0));
   const problem = !conn ? "No active connection to offer it on." : !id.trim() ? "Give the model id." : /\s/.test(id.trim()) ? "A model id has no spaces." : badPrice ? "A price is a number of dollars, 0 or more." : cleared.length === 0 ? "Clear it for at least one class of data." : "";
 
   const submit = async () => {
@@ -865,7 +891,10 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
     setError("");
     setSent(null);
     try {
-      applyOfferOutcome(await offerModel({ id: id.trim(), connection: conn, price_in: price(priceIn), price_out: price(priceOut), cleared_for: cleared }), { setSent, setOffered, onOffered });
+      const asked = { id: id.trim(), connection: conn, price_in: price(priceIn), cleared_for: cleared };
+      const to = { setSent, setOffered, onOffered };
+      if (embedding) applyOfferOutcome(await offerEmbedding(asked), to);
+      else applyOfferOutcome(await offerModel({ ...asked, price_out: price(priceOut) }), to);
     } catch (e) {
       setError(writeFailure(e));
     } finally {
@@ -887,7 +916,26 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
     }
   };
 
-  if (sent) return <OfferSent model={id.trim()} sent={sent} onClose={onClose} />;
+  if (sent) return <OfferSent model={id.trim()} sent={sent} embedding={embedding} onClose={onClose} />;
+
+  if (offered && embedding)
+    return (
+      <DrillModal title="Add a model by name" size="md" onClose={onClose}>
+        <div className="flex flex-col gap-3 p-4">
+          <p className="text-[12px] text-dim">
+            Knowledge now indexes and searches with <Mono className="text-[12px] text-fg">{offered.id}</Mono>. The Knowledge page says whether it answers.
+          </p>
+          <span className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
+              Close
+            </Button>
+            <Button size="sm" variant="solid" tone="ink" href="/knowledge">
+              Open Knowledge
+            </Button>
+          </span>
+        </div>
+      </DrillModal>
+    );
 
   if (offered)
     return (
@@ -910,7 +958,7 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
     );
 
   return (
-    <DrillModal title="Add a model by name" subtitle="For a model no list names, such as a CVP or private model." size="md" onClose={() => !busy && onClose()}>
+    <DrillModal title="Add a model by name" subtitle="For a model no list names, or the one Knowledge indexes with." size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Connection">
@@ -920,15 +968,20 @@ function AddModel({ connections, onClose, onOffered }: { connections: Connection
               <span className="text-[12px] text-err">No active connection.</span>
             )}
           </Field>
+          <Field label="Used for">
+            <Pick<"chat" | "embedding"> value={kind} onChange={setKind} options={[{ value: "chat", label: "Answers" }, { value: "embedding", label: "Embedding, for Knowledge" }]} aria-label="Used for" />
+          </Field>
           <Field label="Model id" hint="As the provider names it.">
             <Text value={id} onChange={setId} placeholder="publisher/model" mono aria-label="Model id" />
           </Field>
           <Field label="$ per million tokens in">
             <input type="number" min={0} step="0.01" value={priceIn} onChange={(e) => setPriceIn(e.target.value)} placeholder="unpriced" aria-label="Price in" className={`${INPUT} font-mono text-[12px]`} />
           </Field>
-          <Field label="$ per million tokens out">
-            <input type="number" min={0} step="0.01" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} placeholder="unpriced" aria-label="Price out" className={`${INPUT} font-mono text-[12px]`} />
-          </Field>
+          {!embedding && (
+            <Field label="$ per million tokens out">
+              <input type="number" min={0} step="0.01" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} placeholder="unpriced" aria-label="Price out" className={`${INPUT} font-mono text-[12px]`} />
+            </Field>
+          )}
         </div>
         <Field label="Data it is cleared for">
           <span className="flex flex-wrap gap-x-4 gap-y-1.5">

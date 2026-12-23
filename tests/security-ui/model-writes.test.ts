@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { answer, html, stubFetch, textOf } from "./harness";
 import { saveModelSettings } from "@/lib/api/security-ui";
 import { ClearanceView, applyClearanceOutcome, clearanceOutcome, type Model } from "@/components/model-clearance";
-import { OfferSentBody, applyOfferOutcome, offerModel } from "@/components/model-connections";
+import { OfferSentBody, applyOfferOutcome, offerEmbedding, offerModel } from "@/components/model-connections";
 import { applyRoutesOutcome, routesOutcome } from "@/components/finops";
 
 /**
@@ -196,5 +196,35 @@ describe("what each save handler does with the outcome", () => {
       expect(body, f).toContain(call);
       expect(body, f).not.toMatch(/out\.sent|setDraft\(|setOffered\(|onOffered\(\)|onSaved\(\)/);
     }
+  });
+});
+
+describe("an embedding model", () => {
+  const asked = { id: "google/e-1", connection: "vertex", price_in: 0.15, cleared_for: ["public" as const] };
+  const run = async (models: unknown[], added: Response | null) => {
+    const calls: string[] = [];
+    stubFetch((url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${url} ${typeof init?.body === "string" ? init.body : ""}`);
+      if ((init?.method ?? "GET") === "GET") return answer(200, { version: 7, models });
+      if (init?.method === "POST") return added ?? answer(500, {});
+      return answer(200, { version: 9, routes: [] });
+    });
+    return { out: await offerEmbedding(asked), calls };
+  };
+
+  it("is offered, then made the one in use, against the version each write left", async () => {
+    const { out, calls } = await run([], answer(201, { version: 8, model: {} }));
+    expect(out.offered).toEqual({ id: "google/e-1", provider: "vertex" });
+    expect(calls[1]).toContain('"kind":"embedding"');
+    expect(calls[2]).toContain('{"version":8,"scope":"embedding","key":"","model":"google/e-1"}');
+  });
+
+  it("waits for a second person when one must approve, and is only made the one in use when asked again", async () => {
+    const waiting = await run([], answer(202, pending));
+    expect(waiting.out.sent?.id).toBe("pc-41");
+    expect(waiting.calls).toHaveLength(2);
+    const again = await run([{ id: "google/e-1", kind: "embedding", state: "offered" }], null);
+    expect(again.calls.map((c) => c.split(" ")[0])).toEqual(["GET", "PUT"]);
+    expect(again.calls[1]).toContain('"version":7');
   });
 });
