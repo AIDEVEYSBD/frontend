@@ -12,6 +12,9 @@ export interface OwnOnly {
 /** The runs an empty line speaks of: "runs", or only "runs of yours" to somebody who can't see the others. */
 export const runsOf = (own: OwnOnly | null): string => (own ? `runs ${own.whose}` : "runs");
 
+/** Under a count of waiting gates: whose runs it counts. Somebody who may answer reads others' gates in the inbox, which this does not count. */
+export const gatesSub = (own: OwnOnly | null, plain: string): string => (own ? `in runs ${own.whose}` : plain);
+
 /** An empty list: the plain line, or only "None you can see." to somebody who can't see the others' runs. */
 export const noneOf = (own: OwnOnly | null, plain: string): string => (own ? "None you can see." : plain);
 

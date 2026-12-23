@@ -3,7 +3,7 @@ import { RowOf } from "@/components/block-boundary";
 import { TraceExport, traceUnread } from "@/components/security/trace-export";
 import { OwnOnlyLine } from "./own-only";
 import { plural } from "./kit/format";
-import { noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
+import { gatesSub, noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
@@ -1026,7 +1026,7 @@ export function Control() {
         <Kpi off={off} label="Active now" value={t ? String(t.active) : "…"} sub={t?.active ? "streaming live" : held ? `none ${held.whose} in flight` : "nothing in flight"}
           tone={t?.active ? "run" : undefined} active={drill?.kind === "kpi" && drill.which === "active"}
           onOpen={() => open({ kind: "kpi", which: "active" })} />
-        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : held ? "none you can see" : "no gates open"}
+        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={gatesSub(held, t?.pending ? "a person is next" : "no gates open")}
           tone={t?.pending ? "warn" : undefined} active={drill?.kind === "kpi" && drill.which === "pending"}
           onOpen={() => open({ kind: "kpi", which: "pending" })} />
         <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub={held ? `${held.whose}, in the window` : "started in the window"}
@@ -2748,7 +2748,7 @@ function renderDrill(
           <RunList
             runs={runs.filter((r) => r.state === "suspended")}
             onOpen={onOpen}
-            empty={noneOf(ownOnlyOf(data.own_only), "No gates are open.")}
+            empty={ownOnlyOf(data.own_only) ? `No gate is open ${gatesSub(ownOnlyOf(data.own_only), "")}.` : "No gates are open."}
           />
         ),
       };

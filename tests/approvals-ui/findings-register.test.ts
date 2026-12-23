@@ -20,7 +20,8 @@ const RECORD = (use_case: string) => ({ use_case, agent: `${use_case}-agent`, st
 vi.mock("@/components/pending", async (real) => ({
   ...(await real<Record<string, unknown>>()),
   useDoor: (id: string) => ({
-    answer: id === "acceptance" ? { state: "ok", data: { use_cases: ["unlisted", "sbom-scan", "pentest", "sast"].map(RECORD) } } : id === "useCases" ? { state: "ok", data: { use_cases: [] } } : null,
+    answer: id === "acceptance" ? { state: "ok", data: { use_cases: ["unlisted", "sbom-scan", "pentest", "sast"].map(RECORD) } } : id === "useCases" ? { state: "ok", data: { use_cases: [] } }
+      : id === "findingsSummary" ? { state: "ok", data: { window: "7d", workloads: [], totals: { apps: 0, runs: 0, findings: 0, by_severity: {}, by_status: {} } } } : null,
     reload() {},
   }),
 }));
