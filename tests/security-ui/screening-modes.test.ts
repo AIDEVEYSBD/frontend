@@ -25,7 +25,7 @@ describe("screening mode per control family", () => {
     expect(pii).toMatchObject({ mode: "monitor", own: true });
     expect(rows.filter((r) => r.family !== "pii" && !r.fixed).every((r) => r.mode === "enforce" && !r.own)).toBe(true);
     const text = textOf(html(createElement(ScreeningCard, { w: agent })));
-    expect(text).toContain("pii Monitor set for this family");
+    expect(text).toContain("pii Monitor and alert set for this family");
     expect(text).toContain("Prompt injection and jailbreak Enforce follows the workload");
   });
 
