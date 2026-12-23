@@ -11,19 +11,20 @@ const TOTALS = { runs: 512, states: { running: 3, done: 480, failed: 29 }, shado
 
 describe("the run list's address", () => {
   it("asks the first page for its totals and sends every filter to the service", () => {
-    expect(runListPath(NO_FILTERS)).toBe("/api/runs?totals=true");
+    expect(runListPath(NO_FILTERS)).toBe("/api/runs?shadows=without&totals=true");
     const f = { ...NO_FILTERS, q: " a&b ", agent: "sast", state: "failed", scope: "mine" as const, hideShadows: true };
     const asked = new URLSearchParams(runListPath(f).split("?")[1]);
     expect(Object.fromEntries(asked)).toEqual({ scope: "mine", q: "a&b", agent: "sast", state: "failed", shadows: "without", totals: "true" });
   });
   it("a later page carries the same filters and the cursor, and asks for no totals", () => {
     const asked = new URLSearchParams(runListPath({ ...NO_FILTERS, state: "done" }, "CUR").split("?")[1]);
-    expect(Object.fromEntries(asked)).toEqual({ state: "done", cursor: "CUR" });
+    expect(Object.fromEntries(asked)).toEqual({ state: "done", shadows: "without", cursor: "CUR" });
   });
   it("knows when something narrows the list", () => {
     expect(narrowed(NO_FILTERS)).toBe(false);
     expect(narrowed({ ...NO_FILTERS, scope: "all", q: "  " })).toBe(false);
     expect(narrowed({ ...NO_FILTERS, agent: "sast" })).toBe(true);
+    expect(narrowed({ ...NO_FILTERS, hideShadows: false })).toBe(true);
   });
 });
 

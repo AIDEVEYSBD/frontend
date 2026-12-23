@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { titleOf } from "@/lib/names";
+import { useMemo, useState } from "react";
+import { getJson } from "@/lib/api/shell";
+import { appName } from "@/lib/names";
+import { readersZone } from "@/lib/when";
 import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type Gate } from "@/lib/api/l5";
 import { useResource } from "@/components/shell/resource";
-import { listRuns } from "@/lib/api/l2";
+import { NO_FILTERS, runListPath, runTotalsOf } from "@/lib/run-list";
+import { sameCut, type TestApps } from "@/lib/test-apps";
 import type { RunRow } from "@/lib/api/client";
 import type { AgentTarget } from "@/lib/agent-link";
 import { ATTENTION_LABEL, orderAttention } from "@/lib/gates";
-import { soon } from "@/lib/soon";
 import type { Tone } from "./ui";
 import type { Win } from "./window-pick";
 
@@ -72,7 +74,7 @@ export interface EstateFigures {
   runs: { total: number; by_state: Record<string, number> };
   spend: Spend;
   latency: { p50: number; p95: number; p99: number; max: number; runs: number } | null;
-  trend: { unit: "hour" | "day" | "week" | "30 days"; size_s: number; from: string; failed: number[]; cost_usd: number[]; unpriced_calls: number[] };
+  trend: { unit: "hour" | "day" | "week" | "30 days"; size_s: number; from: string; /** When each span begins, on the reader's clock. */ starts?: string[]; failed: number[]; cost_usd: number[]; unpriced_calls: number[] };
   refusals: { total: number; runs: number; by_control: { control: string; count: number }[]; by_agent: { agent: string; count: number }[] };
   firings: { total: number; by_control: { control: string; count: number }[] };
   gates: { opened: number; answered: number };
@@ -85,6 +87,8 @@ export interface EstateFigures {
   now: EstateNow;
   basis: string;
   not_included: { what: string; why: string }[];
+  /** Test apps: left out of every figure but the budget and what waits on a person, unless asked for. */
+  test_apps?: TestApps;
 }
 
 /* ═══════════════════ formatting ═══════════════════ */
@@ -158,9 +162,9 @@ export interface Figures {
  * The estate's figures for one window, read again every `everyMs` while the tab is visible (useResource: no request
  * while the tab is hidden, QJ-P2). A changed window is read at once and never shows the older window's figures.
  */
-export function useFigures(win: Win, everyMs = 15_000): Figures {
+export function useFigures(win: Win, everyMs = 15_000, tests = false): Figures {
   // Each answer is stamped with the moment it was read, so a later failure can say "shown as of" that time.
-  const res = useResource(`/api/estate?window=${win}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
+  const res = useResource(`/api/estate?window=${win}&tz=${encodeURIComponent(readersZone())}${tests ? "&tests=true" : ""}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
   return { data: res.data?.figures ?? null, error: res.error?.text ?? "", at: res.data?.at ?? 0 };
 }
 
@@ -177,36 +181,57 @@ export function useWaiting(everyMs = 15_000, want: { attention?: boolean } = {})
 
 /* ═══════════════════ the run ledger, for a drill-down ═══════════════════ */
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** `GET /api/runs`, read once when a drill-down that lists runs opens: the rows, or the ledger's own words when it could not be read. */
-export function useRunLedger(): { runs: RunRow[] | null; error: string } {
-  const [state, setState] = useState<{ runs: RunRow[] | null; error: string }>({ runs: null, error: "" });
-  useEffect(() => {
-    let stop = false;
-    const cancel = soon(() => {
-      listRuns()
-        .then((runs) => !stop && setState({ runs, error: "" }))
-        .catch((e) => !stop && setState({ runs: null, error: message(e) }));
-    });
-    return () => {
-      stop = true;
-      cancel();
-    };
-  }, []);
-  return state;
+/** Which runs a figure counts: production's (no canary shadow), started in the window, of one app or one state where the figure says so. */
+export interface RunCut {
+  win: Win;
+  tests?: boolean;
+  app?: string;
+  state?: string;
 }
 
-/**
- * The ledger's rows a figure counts: production's runs (no canary shadow) created at or after the window's
- * start (`since`, the estate answer's own; null for every run), in the states asked for (every state when
- * none), newest first. The cut `GET /api/estate` makes, so the list is the runs behind the figure.
- */
-export function runsIn(runs: readonly RunRow[], since: string | null, states?: readonly string[]): RunRow[] {
-  const from = since ? Date.parse(since) : NaN;
-  return runs
-    .filter((r) => !r.shadow && (Number.isNaN(from) || Date.parse(r.at) >= from) && (!states?.length || states.includes(r.state)))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
+/** The Runs page cut as the figure is. */
+export function runsHref(c: RunCut): string {
+  const q = new URLSearchParams();
+  if (c.app) q.set("app", c.app);
+  if (c.state) q.set("state", c.state);
+  q.set("shadows", "without");
+  return sameCut(`/runs?${q}`, c);
+}
+
+const nextOf = (body: unknown): string | null => {
+  const next = (body as { next?: unknown } | null)?.next;
+  return typeof next === "string" && next ? next : null;
+};
+
+/** The runs behind a figure: `GET /api/runs` under the figure's own cut, `limit` at a time, newest first, and how many there are in all. */
+export function useRuns(c: RunCut, limit: number) {
+  const path = `${runListPath({ ...NO_FILTERS, agent: c.app ?? "", state: c.state ?? "", window: c.win, tests: Boolean(c.tests), hideShadows: true })}&limit=${limit}`;
+  const r = useResource(path, (body) => {
+    const runs = (body as { runs?: unknown } | null)?.runs;
+    const totals = runTotalsOf(body);
+    if (!Array.isArray(runs) || !totals) throw new Error("GET /api/runs answered without its runs or how many there are");
+    return { runs: runs as RunRow[], total: totals.runs, next: nextOf(body) };
+  });
+  const first = r.data?.runs ?? null;
+  // Every page read once a second one is loaded, for this cut alone: the first is kept as it was, so a newer run opens no gap between pages.
+  const [held, setHeld] = useState<{ path: string; runs: RunRow[]; next: string | null; busy: boolean; error: string } | null>(null);
+  const more = held?.path === path ? held : null;
+  const next = more ? more.next : (r.data?.next ?? null);
+  const loadMore = async () => {
+    if (!first || !next || more?.busy) return;
+    const at = { path, runs: more?.runs ?? first, next, busy: true, error: "" };
+    setHeld(at);
+    let then: NonNullable<typeof held> = { ...at, busy: false };
+    try {
+      const page = await getJson<{ runs?: unknown }>(`${path}&cursor=${encodeURIComponent(next)}`);
+      if (!Array.isArray(page.runs)) throw new Error("the service answered without them");
+      then = { ...then, runs: [...at.runs, ...(page.runs as RunRow[])], next: nextOf(page) };
+    } catch (e) {
+      then.error = e instanceof Error ? e.message : String(e);
+    }
+    setHeld((h) => (h?.path === path ? then : h));
+  };
+  return { runs: more?.runs ?? first, total: r.data?.total ?? 0, error: r.error?.text ?? "", next, busy: more?.busy ?? false, moreError: more?.error ?? "", loadMore };
 }
 
 /* ═══════════════════ rankings ═══════════════════ */
@@ -231,19 +256,22 @@ export type RunMeasure = "runs" | "spend";
 
 /** Agents by runs, or by what their priced calls cost (a cost of null, every call unpriced, ranks nowhere). */
 export function rankAgents(f: EstateFigures, measure: RunMeasure, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name ?? a.id ?? "name could not be read", value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: a.id ? appName(a.id, a.name) : "name could not be read", value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 const KIND_WORD: Record<string, string> = { key: "key", service: "service" };
 
-/** People, keys and services by the runs they started, or by what their calls cost. Runs that name nobody are one row, "no person". */
+/** People, keys and services by the runs they started, or by what their calls cost. Runs that name nobody are one row, "no person". What the apps started themselves is no person's: `byApps` has it. */
 export function rankPeople(f: EstateFigures, measure: RunMeasure): RankRow[] {
-  return f.rank.people.map((p) => ({
+  return f.rank.people.filter((p) => p.kind !== "app").map((p) => ({
     key: p.key || "no-person",
     label: KIND_WORD[p.kind] ? `${p.name ?? "name could not be read"} (${KIND_WORD[p.kind]})` : (p.name ?? "name could not be read"),
     value: measure === "runs" ? p.runs : p.cost_usd ?? 0,
   }));
 }
+
+/** The runs the apps started themselves in the window, for nobody. */
+export const byApps = (f: EstateFigures): number => f.rank.people.reduce((n, p) => n + (p.kind === "app" ? p.runs : 0), 0);
 
 export type ToolMeasure = "calls" | "ms";
 

@@ -550,6 +550,8 @@ export interface RegisterRow {
   retired: string;
   console_url: string;
   created_at: string;
+  /** A test app: left out of the totals. Absent when the service does not say. */
+  test_app?: boolean;
   /** The name it is known by, when its id differs from it. */
   handle?: string;
   /** For a listed use case: the agent that runs it; absent while none does. */
@@ -593,6 +595,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
     created_at: str(w.created_at),
+    ...(typeof w.test_app === "boolean" ? { test_app: w.test_app } : {}),
     ...(str(w.handle) ? { handle: str(w.handle) } : {}),
     ...(str(w.runner).trim() ? { runner: str(w.runner).trim() } : {}),
     ...(str(w.waiting_agent) ? { waitingAgent: str(w.waiting_agent) } : {}),

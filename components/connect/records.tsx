@@ -1,6 +1,7 @@
 "use client";
 
 import { FILES_HIDDEN, FINDINGS_HIDDEN, NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
+import { bucketName } from "@/lib/when";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { said, statusOf } from "@/lib/api/connect";
 import { COST_WINDOWS, readAppCosts, readAppFiles, readAppFinding, readAppFindings, readAppRun, readAppRuns, saveFile, type AppCosts, type AppFile, type AppRun, type AppRunRecord, type AppRuns, type CostWindow, type Spent } from "@/lib/api/connect-records";
@@ -484,7 +485,7 @@ export function CostBody({ costs }: { costs: AppCosts }) {
         <Card as="section" aria-label="Cost over time">
           <CardHead title="Over time" sub={costs.series.bucket === "hour" ? "Cost per hour" : "Cost per day"} />
           <div style={{ padding: PAD }}>
-            <Sparkbars h={72} bars={points.map((p) => ({ value: p.cost_usd ?? 0, title: `${p.at.slice(0, costs.series.bucket === "hour" ? 16 : 10).replace("T", " ")}: ${money(p.cost_usd)}, ${count(p.calls, "call")}` }))} />
+            <Sparkbars h={72} bars={points.map((p) => ({ value: p.cost_usd ?? 0, title: `${bucketName(p.at, costs.series.bucket === "hour")}: ${money(p.cost_usd)}, ${count(p.calls, "call")}` }))} />
           </div>
         </Card>
       )}

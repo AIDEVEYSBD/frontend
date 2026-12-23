@@ -1,13 +1,15 @@
 "use client";
+import { bucketName, readersZone, stamp } from "@/lib/when";
 import { RowOf } from "@/components/block-boundary";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
 import { getJson } from "@/lib/api/shell";
-import { titleOf, useNames } from "@/lib/names";
+import { appName, useNames } from "@/lib/names";
 import { Failure } from "./pending";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status, TableScroll } from "./ui";
 import { PageHeader } from "./section";
 import { CAT } from "./charts";
@@ -15,7 +17,9 @@ import { usePageFacts } from "./assistant";
 import { DrillLink, DrillModal, DrillTable } from "./drill";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
-import { WindowPick, type Win } from "./window-pick";
+import { WINDOWS, WindowPick, type Win } from "./window-pick";
+import { testAppsOf, useTests } from "@/lib/test-apps";
+import { TestAppsSwitch } from "./test-apps";
 import { emptyLine, fmtUsd, saveModelSettings, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { ToolSpendButton } from "./security/tool-spend";
@@ -60,7 +64,7 @@ interface Run { id: string; system: string; state: string; at: string; ms: numbe
  */
 interface Call { source: "run" | "gateway" | "service"; ref: string; run: string; system: string; application: string; at: string; node: string; model: string; in: number; out: number; ms: number; cost: number | null; unpriced: boolean; purpose?: string }
 /** What a group of calls cost (budgets/spend.py `figures`): `cost_usd` null when it has calls and none was priced. */
-interface Figures { calls: number; tokens_in: number; tokens_out: number; cost_usd: number | null; priced_calls: number; unpriced_calls: number; unpriced_models: string[]; runs: number }
+interface Figures { calls: number; tokens_in: number; tokens_out: number; cost_usd: number | null; priced_calls: number; unpriced_calls: number; unpriced_models: string[]; /** Without the shadow runs, as on every other page. */ runs: number; shadow_runs?: number }
 interface Point { at: string; calls: number; cost_usd: number | null; unpriced_calls: number }
 interface Reconciled { runs: number; agree: number; cost_unknown: number; differ: { run: string; recorded_usd: number | null; calls_usd: number | null; unpriced_calls: number }[] }
 interface NotIncluded { what: string; why: string }
@@ -69,6 +73,8 @@ interface Spend {
   since: string | null;
   until: string;
   totals: Figures;
+  /** What the test apps left out of every figure came to. */
+  test_app_spend?: Figures;
   by_source: (Figures & { source: "run" | "gateway" | "service" })[];
   by_model: (Figures & { model: string; label: string; offered: boolean })[];
   by_agent: (Figures & { agent: string })[];
@@ -127,7 +133,7 @@ const groupCost = (f: Pick<Figures, "cost_usd" | "calls">) => (f.cost_usd === nu
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
 const fmtMs = (ms: number) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${(ms / 60_000).toFixed(1)}m`);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "");
+const when = (iso: string | null) => stamp(iso);
 const ago = (iso: string, now: number) => {
   const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
   if (s < 60) return `${Math.round(s)}s ago`;
@@ -167,7 +173,7 @@ export function SpendBand({ s, callsIn, onDrill }: { s: Spend; callsIn: Call[]; 
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
         <Kpi label="Spend" value={groupCost(s.totals)} sub={`${plural(s.totals.priced_calls, "priced call")}${s.since ? ` since ${when(s.since)}` : ""}`} 
           onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, subtitle: "Every recorded call, newest first.", rows: [...callsIn].reverse() })} />
-        <Kpi label="No price set" value={s.totals.unpriced_calls.toLocaleString("en-GB")} sub={s.totals.unpriced_calls ? `calls on ${s.totals.unpriced_models.join(", ")}` : "every call was priced"} tone={s.totals.unpriced_calls ? "warn" : undefined}
+        <Kpi label="No price set" value={s.totals.unpriced_calls.toLocaleString("en-GB")} sub={s.totals.unpriced_calls ? `${s.totals.unpriced_calls === 1 ? "call" : "calls"} on ${s.totals.unpriced_models.join(", ")}` : "every call was priced"} tone={s.totals.unpriced_calls ? "warn" : undefined}
           onOpen={() => setDrill({ kind: "calls", title: "Calls with no price set", subtitle: "Setting a price later does not price them.", rows: callsIn.filter((c) => c.unpriced).reverse() })} />
         <Kpi label="Model calls" value={s.totals.calls.toLocaleString("en-GB")} sub={`${plural(runCalls, "run call")} · ${plural(gatewayCalls, "gateway call")} · ${plural(serviceCalls, "service call")}`}
           onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, rows: [...callsIn].reverse() })} />
@@ -187,39 +193,50 @@ type Drill = { kind: "calls"; title: string; subtitle?: string; rows: Call[] } |
 type Open = Drill | { kind: "check" };
 
 export function FinOps() {
-  const [win, setWin] = useState<Win>("30d");
-  const [data, setData] = useState<{ win: Win; d: Data } | null>(null);
+  return (
+    <Suspense>
+      <Costs />
+    </Suspense>
+  );
+}
+
+function Costs() {
+  const asked = useSearchParams()?.get("window");
+  const [win, setWin] = useState<Win>(WINDOWS.find((w) => w.id === asked)?.id ?? "30d");
+  const [tests, setTests] = useTests();
+  const [data, setData] = useState<{ win: Win; tests: boolean; d: Data } | null>(null);
   const [error, setError] = useState("");
-  const [plan, setPlan] = useState<{ win: Win; p: Planning } | null>(null);
+  const [plan, setPlan] = useState<{ win: Win; tests: boolean; p: Planning } | null>(null);
   const [planError, setPlanError] = useState("");
   const [drill, setDrill] = useState<Open | null>(null);
   const [folds, setFolds] = useState<Record<string, boolean>>({});
 
   const load = useCallback((w: Win) => {
-    read<Data>(`/api/finops?window=${w}`)
+    const cut = `window=${w}${tests ? "&tests=true" : ""}`;
+    read<Data>(`/api/finops?${cut}&tz=${encodeURIComponent(readersZone())}`)
       .then((d) => {
         if (!d.spend || !d.config) throw new Error("the answer of GET /api/finops carries no spend or model settings");
-        setData({ win: w, d });
+        setData({ win: w, tests, d });
         setError("");
       })
       .catch((e: Error) => setError(e.message));
-    read<unknown>(`/api/finops/planning?window=${w}`)
+    read<unknown>(`/api/finops/planning?${cut}`)
       .then((body) => {
         const p = planningOf(body);
         if (typeof p === "string") throw new Error(p);
-        setPlan({ win: w, p });
+        setPlan({ win: w, tests, p });
         setPlanError("");
       })
       .catch((e: Error) => setPlanError(e.message));
-  }, []);
+  }, [tests]);
   useEffect(() => { load(win); }, [load, win]);
 
   const d = data?.d ?? null;
-  const current = data?.win === win;
+  const current = data?.win === win && data.tests === tests;
   const s = d?.spend ?? null;
   // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
-  const scoped = d ? Boolean(ownOnlyOf(d.own_only)) || scopedOf(d) : null;
   const held = ownOnlyOf(d?.own_only);
+  const scoped = d ? (held ? true : scopedOf(d)) : null;
   const now = d ? new Date(d.now).getTime() : 0;
   const since = s?.since ? new Date(s.since).getTime() : 0;
   /** The records in the window the figures were cut over: for the lists behind a figure. */
@@ -227,7 +244,7 @@ export function FinOps() {
   const runsIn = useMemo(() => (d ? d.runs.filter((r) => new Date(r.at).getTime() >= since) : []), [d, since]);
   const agentsById = useMemo(() => new Map((d?.agents ?? []).map((a) => [a.id, a])), [d]);
   useNames();
-  const name = (agent: string) => titleOf(agent) ?? agentsById.get(agent)?.name ?? agent;
+  const name = (agent: string) => appName(agent, agentsById.get(agent)?.name);
   const toggleFold = (id: string) => setFolds((f) => ({ ...f, [id]: !f[id] }));
 
   usePageFacts(
@@ -264,6 +281,14 @@ export function FinOps() {
         {d && s && (
           <>
             {held && <OwnOnlyLine own={held} />}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <TestAppsSwitch apps={testAppsOf(d)} on={tests} onChange={setTests} />
+              {!tests && Boolean(s.test_app_spend?.calls) && (
+                <span className="text-[11.5px] text-faint" data-test-app-spend>
+                  Left out: {groupCost(s.test_app_spend!)} over {plural(s.test_app_spend!.calls, "model call")}. Their own limits count them.
+                </span>
+              )}
+            </div>
             {/* ── KPI band ── */}
             <SpendBand s={s} callsIn={callsIn} onDrill={setDrill} />
 
@@ -364,7 +389,7 @@ export function FinOps() {
                       <tr key={`${p.agent}/${p.node}`} onClick={() => setDrill({ kind: "calls", title: `${name(p.agent)} › ${p.node}`, rows: callsIn.filter((c) => c.source === "run" && c.system === p.agent && c.node === p.node).reverse() })} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/40">
                         <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium text-fg">{p.node}</span></td>
                         <td className="tnum px-3 py-2 text-right">{p.calls}</td>
-                        <td className="tnum px-3 py-2 text-right text-dim">{p.runs}</td>
+                        <td className="tnum px-3 py-2 text-right text-dim" title={runsWords(p).slice(3)}>{p.runs}{p.shadow_runs ? <span className="text-faint"> + {p.shadow_runs} shadow</span> : null}</td>
                         <td className="tnum px-3 py-2 text-right whitespace-nowrap text-dim">{fmtTokens(p.tokens_in)} / {fmtTokens(p.tokens_out)}</td>
                         <td className={`tnum px-3 py-2 text-right ${p.unpriced_calls ? "text-warn" : "text-ghost"}`}>{p.unpriced_calls}</td>
                         <td className="tnum px-3 py-2 text-right font-medium">{groupCost(p)}</td>
@@ -378,7 +403,7 @@ export function FinOps() {
 
             {/* ── cost planning ── */}
             <Section id="planning" title="Cost planning" caption="Each step's tokens priced on other models; not a measured cost." folded={folds.planning} onToggle={() => toggleFold("planning")}>
-              <PlanningView plan={plan?.win === win ? plan.p : null} error={planError} name={name} />
+              <PlanningView plan={plan?.win === win && plan.tests === tests ? plan.p : null} error={planError} name={name} />
             </Section>
 
             {/* ── runs checked ── */}
@@ -488,7 +513,7 @@ export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { 
       <Section id="workloads" title="Spend by workload" caption="Every call under the agent or application it was made for." folded={folds.workloads} onToggle={() => onToggle("workloads")}>
         {s.by_workload ? (
           <Groups
-            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${titleOf(w.workload ?? "") ?? w.label} · ${w.kind}` : w.label, f: w }))}
+            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${appName(w.workload ?? "", w.label)} · ${w.kind}` : w.label, f: w }))}
             totals={s.totals}
             empty={empty}
           />
@@ -523,7 +548,7 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
               <span className="flex h-3.5 items-center">{width > 0 && <span className="h-full rounded-[2px]" style={{ width: `${width}%`, background: CAT[0] }} />}</span>
               <span className="tnum text-right text-[11px] text-dim sm:whitespace-nowrap">
                 {groupCost(r.f)} · {plural(r.f.calls, "call")}
-                {r.f.runs ? ` · ${plural(r.f.runs, "run")}` : ""}
+                {runsWords(r.f)}
                 {r.f.unpriced_calls && r.f.cost_usd !== null ? <span className="text-warn"> · {r.f.unpriced_calls} no price set</span> : ""}
               </span>
             </>
@@ -544,25 +569,26 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
   );
 }
 
+/** " · 5 runs and 1 shadow run": a shadow run's calls were paid for, and no page counts it as a run. */
+export function runsWords(f: Pick<Figures, "runs" | "shadow_runs">): string {
+  const said = [f.runs ? plural(f.runs, "run") : "", f.shadow_runs ? plural(f.shadow_runs, "shadow run") : ""].filter(Boolean).join(" and ");
+  return said && ` · ${said}`;
+}
+
 function Series({ spend, calls, onDrill }: { spend: Spend; calls: Call[]; onDrill: (d: Drill) => void }) {
   const hourly = spend.series.bucket === "hour";
-  const step = hourly ? 3_600_000 : 86_400_000;
   const points = spend.series.points;
-  // One date format with the rest of the console ("18 Nov", "18 Nov 14:00"), in UTC as the buckets are.
-  const label = (p: Point) => {
-    const t = Date.parse(p.at);
-    if (!Number.isFinite(t)) return hourly ? `${p.at.slice(5, 10)} ${p.at.slice(11, 16)}` : p.at.slice(0, 10);
-    const day = new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-    return hourly ? `${day} ${p.at.slice(11, 16)}` : day;
-  };
+  const label = (p: Point) => bucketName(p.at, hourly);
   const withUnpriced = points.filter((p) => p.unpriced_calls > 0);
   const priced = points.some((p) => (p.cost_usd ?? 0) > 0);
   const max = Math.max(0, ...points.map((p) => p.cost_usd ?? 0));
   const bucketCalls = (at: string) => {
     const t = new Date(at).getTime();
+    const next = points[points.findIndex((p) => p.at === at) + 1];
+    const end = next ? new Date(next.at).getTime() : Infinity; // a day may be 23 or 25 hours long
     return calls.filter((c) => {
       const x = new Date(c.at).getTime();
-      return x >= t && x < t + step;
+      return x >= t && x < end;
     });
   };
   // Three labels under the bars: the first bucket, the middle one and the last.

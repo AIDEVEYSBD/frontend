@@ -1026,7 +1026,7 @@ export function Control() {
         <Kpi off={off} label="Active now" value={t ? String(t.active) : "…"} sub={t?.active ? "streaming live" : held ? `none ${held.whose} in flight` : "nothing in flight"}
           tone={t?.active ? "run" : undefined} active={drill?.kind === "kpi" && drill.which === "active"}
           onOpen={() => open({ kind: "kpi", which: "active" })} />
-        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : held ? `none ${held.whose}` : "no gates open"}
+        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : held ? "none you can see" : "no gates open"}
           tone={t?.pending ? "warn" : undefined} active={drill?.kind === "kpi" && drill.which === "pending"}
           onOpen={() => open({ kind: "kpi", which: "pending" })} />
         <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub={held ? `${held.whose}, in the window` : "started in the window"}
@@ -2753,7 +2753,7 @@ function renderDrill(
         ),
       };
     case "runs":
-      return { title: `Runs · ${data.window}`, body: <><TruncatedNote data={data} /><RunList runs={recent} onOpen={onOpen} empty="No runs in this window." /></> };
+      return { title: `Runs · ${data.window}`, body: <><TruncatedNote data={data} /><RunList runs={recent} onOpen={onOpen} empty={`No ${runsOf(ownOnlyOf(data.own_only))} in this window.`} /></> };
     case "spend": {
       const priciest = [...recent].filter((r) => (r.priced ?? 0) > 0).sort((a, b) => (b.priced ?? 0) - (a.priced ?? 0));
       return {

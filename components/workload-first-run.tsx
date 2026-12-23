@@ -185,7 +185,7 @@ export function FirstRun({ run }: { run: string }) {
           {r.phase === "started" && (
             <Facts
               items={[
-                { k: "Started", v: record?.started_at ? <span className="tnum">{shortWhen(record.started_at)} UTC</span> : <span className="text-faint">The record gives no start time</span> },
+                { k: "Started", v: record?.started_at ? <span className="tnum">{shortWhen(record.started_at)}</span> : <span className="text-faint">The record gives no start time</span> },
                 { k: "Latest step recorded", v: r.last ? `${r.last.title}${r.last.node ? ` (${r.last.node})` : ""}` : <span className="text-faint">Nothing recorded yet</span> },
                 { k: "Journal entries", v: <span className="tnum">{count(r.entries)}</span> },
               ]}
@@ -198,7 +198,7 @@ export function FirstRun({ run }: { run: string }) {
                 { k: "Who must answer", v: r.gate?.approvers.length ? r.gate.approvers.join(", ") : <span className="text-faint">The record names no approver</span> },
                 { k: "What is asked", v: r.gate?.prompt || (withheld ? <WithheldLine compact /> : <span className="text-faint">The gate carries no question</span>) },
                 { k: "Gate", v: r.gate?.node ? <span className="font-mono text-[11px] text-dim">{r.gate.node}</span> : <span className="text-faint">Not named</span> },
-                ...(r.gate?.deadline ? [{ k: "Answer by", v: <span className="tnum">{shortWhen(r.gate.deadline)} UTC</span> }] : []),
+                ...(r.gate?.deadline ? [{ k: "Answer by", v: <span className="tnum">{shortWhen(r.gate.deadline)}</span> }] : []),
               ]}
             />
           )}
@@ -207,7 +207,7 @@ export function FirstRun({ run }: { run: string }) {
             <Facts
               items={[
                 { k: r.person.closed ? "Closed by" : "Refused by", v: r.person.by || <span className="text-faint">Not recorded</span> },
-                ...(r.person.at ? [{ k: "When", v: <span className="tnum">{shortWhen(r.person.at)} UTC</span> }] : []),
+                ...(r.person.at ? [{ k: "When", v: <span className="tnum">{shortWhen(r.person.at)}</span> }] : []),
                 { k: "Note given", v: r.person.note || <span className="text-faint">None recorded</span> },
                 ...(r.person.node ? [{ k: "Gate", v: <span className="font-mono text-[11px] text-dim">{r.person.node}</span> }] : []),
               ]}
@@ -227,7 +227,7 @@ export function FirstRun({ run }: { run: string }) {
               items={[
                 { k: "Stopped by", v: r.kill.by || <span className="text-faint">Not recorded</span> },
                 { k: "Reason given", v: r.kill.reason || <span className="text-faint">None recorded</span> },
-                ...(r.kill.at ? [{ k: "When", v: <span className="tnum">{shortWhen(r.kill.at)} UTC</span> }] : []),
+                ...(r.kill.at ? [{ k: "When", v: <span className="tnum">{shortWhen(r.kill.at)}</span> }] : []),
               ]}
             />
           )}

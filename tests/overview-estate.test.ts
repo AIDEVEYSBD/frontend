@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leaders, rankAgents, spendText, unpricedWords, type EstateFigures } from "@/components/overview-data";
+import { byApps, leaders, rankAgents, rankPeople, spendText, unpricedWords, type EstateFigures } from "@/components/overview-data";
 
 /**
  * W-shell-14: Overview reads the estate answer (GET /api/estate). A recorded answer holding an attached agent's runs
@@ -49,5 +49,12 @@ describe("Overview from the estate answer (W-shell-14)", () => {
     const top = leaders(rankAgents(estate, "spend")).top;
     expect(top.map((r) => r.label)).toEqual(["Triage"]);
     expect(top.some((r) => r.value === 0)).toBe(false);
+  });
+
+  it("Top people counts people, keys and services; what apps started themselves is said apart", () => {
+    const row = (key: string, name: string, kind: string, runs: number) => ({ key, name, email: "", kind, runs, cost_usd: 0, unpriced_calls: 0 });
+    const f = { ...estate, rank: { ...estate.rank, people: [row("app-itself", "Started by the app itself", "app", 37), row("p1", "A Person", "person", 2)] } } as EstateFigures;
+    expect(rankPeople(f, "runs").map((r) => [r.label, r.value])).toEqual([["A Person", 2]]);
+    expect(byApps(f)).toBe(37);
   });
 });

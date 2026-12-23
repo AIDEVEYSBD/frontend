@@ -1,5 +1,6 @@
 "use client";
 import { OwnOnlyLine } from "./own-only";
+import { clockHere, spanFrom } from "@/lib/when";
 import { noneOf, ownOnlyOf, runsOf } from "@/lib/own-only";
 import { Failure } from "./pending";
 import { Named } from "./named";
@@ -10,6 +11,8 @@ import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink } from "./drill";
 import { AttentionLinks, budgetFigures } from "./attention";
 import { stamp as whenStamp } from "@/lib/when";
+import { sameCut, testAppsOf, useTests, withoutTestRuns } from "@/lib/test-apps";
+import { TestAppsSwitch } from "./test-apps";
 import { AgentRef } from "./agent-ref";
 import { useSession } from "@/lib/use-session";
 import { mayAdd } from "@/lib/may-add";
@@ -30,6 +33,7 @@ import {
   plural,
   rankAgents,
   rankPeople,
+  byApps,
   rankTools,
   spendText,
   unpricedWords,
@@ -41,6 +45,7 @@ import {
   type RankRow,
   type RunMeasure,
   type ToolMeasure,
+  runsHref,
 } from "./overview-data";
 import { Card, CardFigure, Facts, FigureBand, FigureTile, FootNote, InboxDrill, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 
@@ -67,8 +72,6 @@ const TOOL_MEASURES: { id: ToolMeasure; label: string }[] = [
 ];
 
 const percent = (part: number, whole: number) => (whole ? `${((part / whole) * 100).toFixed(part && part / whole < 0.1 ? 1 : 0)}%` : "0%");
-const stamp = (t: number, unit: string) =>
-  unit === "hour" ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /** "143 complete · 88 failed": the window's runs by state, the states that have any. */
 function statesLine(f: EstateFigures): string {
@@ -175,11 +178,17 @@ function Overview() {
   /* The window lives in the address (`?window=30d`), so a reload or a shared link opens on the same cut. */
   const asked = useSearchParams().get("window");
   const win: Win = WINDOWS.find((w) => w.id === asked)?.id ?? DEFAULT_WINDOW;
-  const setWin = (w: Win) => window.history.replaceState(null, "", w === DEFAULT_WINDOW ? "/overview" : `/overview?window=${w}`);
+  const [tests, setTests] = useTests();
+  const setWin = (w: Win) => {
+    const q = new URLSearchParams();
+    if (w !== DEFAULT_WINDOW) q.set("window", w);
+    if (tests) q.set("tests", "true");
+    window.history.replaceState(null, "", q.size ? `/overview?${q}` : "/overview");
+  };
 
   const { session } = useSession();
   const own = useOwnApps();
-  const figures = useFigures(win);
+  const figures = useFigures(win, undefined, tests);
   const { gates, gatesError, attention, attentionError } = useWaiting();
   const f = figures.data;
   const [agentMeasure, setAgentMeasure] = useState<RunMeasure>("runs");
@@ -207,7 +216,7 @@ function Overview() {
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
 
   // `now` is the figures' own clock (0 until they are read): a gate's age is unknown until then, never measured from render time.
-  const needs = useMemo(() => needsOf(attention, gates, now), [attention, gates, now]);
+  const needs = useMemo(() => needsOf(withoutTestRuns(attention, testAppsOf(f)) as typeof attention, gates, now), [attention, f, gates, now]);
   const oldest = f?.now.oldest_gate_since ? now - Date.parse(f.now.oldest_gate_since) : null;
   const phase = needsPhase({ attention, attentionError, gates, gatesError }, needs.length);
   const nobodyAnswered = phase === "failed";
@@ -248,6 +257,7 @@ function Overview() {
           <span className="flex flex-col items-end gap-1">
             <span className="text-[10px] text-faint" title="Every panel on the page follows this window">Window</span>
             <WindowPick value={win} onChange={setWin} />
+            <TestAppsSwitch apps={testAppsOf(f)} on={tests} onChange={setTests} />
           </span>
         }
       >
@@ -262,7 +272,7 @@ function Overview() {
         </Banner>
       )}
       {stale && (
-        <Banner tone="err" title={`The figures stopped answering; shown as of ${new Date(figures.at).toLocaleTimeString("en-GB")}`}>
+        <Banner tone="err" title={`The figures stopped answering; shown as of ${clockHere(figures.at)}`}>
           {figures.error}
         </Banner>
       )}
@@ -297,20 +307,20 @@ function Overview() {
           <FigureTile
             label="Runs"
             chip={chip}
-            href="/runs"
+            href={runsHref({ win, tests })}
             value={f ? fmtCount(total) : null}
             off={unread}
             sub={sub(total ? `${fmtCount(state("done"))} complete` : none)}
-            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill since={f.since} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
+            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} names={names} none={`No ${runsOf(held)} in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Running now"
-            href="/runs"
+            href={runsHref({ win: "all", tests, state: "running" })}
             value={f ? fmtCount(f.now.running) : null}
             off={unread}
             tone={f?.now.running ? "run" : undefined}
             sub={sub(f?.now.running ? "in flight" : held ? "none you can see" : "nothing in flight")}
-            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill since={null} states={["running"]} names={names} none={held ? `No ${runsOf(held)} running now.` : "Nothing is running."} /> }}
+            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill win="all" tests={tests} state="running" names={names} none={held ? `No ${runsOf(held)} running now.` : "Nothing is running."} /> }}
           />
           {/* The inbox's total, as /approvals lists it (the estate counts it as GET /api/inbox/counts does): read with the other figures, no request of its own. */}
           <FigureTile
@@ -325,17 +335,17 @@ function Overview() {
           <FigureTile
             label="Failed"
             chip={chip}
-            href="/runs"
+            href={runsHref({ win, tests, state: "failed" })}
             value={f ? fmtCount(state("failed")) : null}
             off={unread}
             tone={state("failed") ? "err" : undefined}
             sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : none)}
-            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
+            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Spend"
             chip={chip}
-            href="/finops"
+            href={sameCut(`/finops?window=${win}`, { tests })}
             value={f ? spendText(f.spend) : null}
             off={unread}
             sub={sub(!f?.spend.calls ? (held ? `no ${runsOf(held)} called a model` : "no model call in this window") : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
@@ -385,14 +395,14 @@ function Overview() {
             action={<MeasureSwitch label="Rank people by" value={peopleMeasure} onChange={setPeopleMeasure} options={RUN_MEASURES} />}
             footer={
               <>
-                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys, services and apps included` : "Who started the runs and made the calls"}</FootNote>
+                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys and services included` : "Who started the runs and made the calls"}{f && byApps(f) ? `; ${plural(byApps(f), "run")} started by apps` : ""}</FootNote>
                 <Button size="sm" href="/access/users">
                   View all
                 </Button>
               </>
             }
           >
-            {noRows(people.top.length > 0, f?.spend.unpriced_calls ? "No price set." : "No spend recorded in this window.") ?? (
+            {noRows(people.top.length > 0, peopleMeasure === "runs" ? "No run was started by a person." : f?.spend.unpriced_calls ? "No price set." : "No spend recorded in this window.") ?? (
               <RankList rows={people.top} format={peopleMeasure === "runs" ? fmtCount : fmtMoney} measure={peopleMeasure === "runs" ? "runs" : "spent"} drill={f ? personDrill(f, win) : undefined} />
             )}
           </Card>
@@ -449,7 +459,7 @@ function Overview() {
                 </div>
                 {state("failed") > 0 ? (
                   <div className="px-4 pb-4">
-                    <TrendBars points={f.trend.failed} from={stamp(Date.parse(f.trend.from), f.trend.unit)} to="now" />
+                    <TrendBars points={f.trend.failed} from={spanFrom(Date.parse(f.trend.from), f.trend.unit)} to="now" />
                   </div>
                 ) : (
                   <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">{total ? `No run failed in ${windowWords(win)}.` : latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}</p>

@@ -34,10 +34,10 @@ export interface Spend30 {
   unpriced_calls: number;
 }
 
-function spendOf(s: Spend30 | null): Figure {
+function spendOf(s: Spend30 | null, testApps: number): Figure {
   if (!s) return { value: "not read", partial: true, note: "not read" };
   const unpriced = s.unpriced_calls ? `${s.unpriced_calls.toLocaleString("en-GB")} call${s.unpriced_calls === 1 ? "" : "s"} with no price set` : "";
-  return { value: s.cost_usd === null ? "no price set" : money(s.cost_usd), partial: unpriced !== "", note: unpriced || `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}` };
+  return { value: s.cost_usd === null ? "no price set" : money(s.cost_usd), partial: unpriced !== "", note: `${unpriced || `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}`}${testApps ? ", test apps left out" : ""}` };
 }
 
 export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, spend: Spend30 | null = null): { blocked: Figure; fired: Figure; spend: Figure } {
@@ -71,7 +71,7 @@ export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, sp
       partial: appsUnknown || hidden > 0,
       note: [notRead, unseen].filter(Boolean).join(", ") || "chatbots: refusals and screening hits",
     },
-    spend: spendOf(spend),
+    spend: spendOf(spend, rows.filter((r) => r.register?.test_app).length),
   };
 }
 

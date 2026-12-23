@@ -50,6 +50,7 @@ describe("Costs: unpriced calls and unknown cost (W-security-ui-13)", () => {
     const text = band({ calls: 12, priced_calls: 9, unpriced_calls: 3, unpriced_models: ["model-x"], cost_usd: 0.0042 });
     expect(text).toContain("No price set 3 calls on model-x");
     expect(text).toContain("Spend $0.0042 9 priced calls");
+    expect(band({ calls: 2, priced_calls: 1, unpriced_calls: 1, unpriced_models: ["model-x"], cost_usd: 0.1 })).toContain("No price set 1 call on model-x");
   });
 
   it("a window whose calls are all unpriced shows no price set for the spend, never $0", () => {
@@ -137,7 +138,7 @@ describe("scoped cost lists (W-security-ui-16)", () => {
 
   it("every empty list on the Costs page goes through the scoped line", () => {
     const src = readFileSync(join(__dirname, "..", "..", "components", "finops.tsx"), "utf8");
-    const page = src.slice(src.indexOf("export function FinOps()"), src.indexOf("\nfunction ", src.indexOf("export function FinOps()")));
+    const page = src.slice(src.indexOf("function Costs()"), src.indexOf("\nfunction ", src.indexOf("function Costs()")));
     expect(page).not.toMatch(/empty="[^"]+"/);
     expect(page.match(/emptyLine\(scoped, /g)?.length).toBe(6);
   });

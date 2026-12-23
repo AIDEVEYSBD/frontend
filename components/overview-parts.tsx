@@ -7,11 +7,11 @@ import { AgentRef } from "./agent-ref";
 import type { RunRow } from "@/lib/api/client";
 import { BarSpark } from "./data";
 import { CAT } from "./charts";
-import { RUN_STATE, Status } from "./ui";
+import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink, DrillTable, useDrill, type DrillSize } from "./drill";
 import { readInbox, type InboxRead } from "@/lib/api/approvals-ui";
 import { askedBy, kindLabel, type InboxItem } from "./inbox/model";
-import { fmtCount, fmtMoney, fmtMs, plural, runsIn, spendText, unpricedWords, useRunLedger, type EstateFigures, type RankRow } from "./overview-data";
+import { fmtCount, fmtMoney, fmtMs, plural, spendText, unpricedWords, useRuns, type EstateFigures, type RankRow, type RunCut } from "./overview-data";
 
 /**
  * The Overview page's pieces: a card with a header, a body and a footer, the
@@ -59,7 +59,7 @@ export function DrillSection({ title, children }: { title: string; children: Rea
 
 const LINK = "focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg";
 const RUN_LINK = `${LINK} font-mono text-[11px]`;
-/** How many runs a list draws before it says the rest are on the Runs page. */
+/** How many runs a list draws at a time. */
 const RUNS_SHOWN = 200;
 /** The console's one date format (lib/when.ts); unknown is "—". */
 const shortWhen = (iso: string | null | undefined) => stamp(iso) || "—";
@@ -78,16 +78,13 @@ function runCost(r: RunRow): string {
 }
 
 /**
- * The runs behind a figure, read from the run ledger (`GET /api/runs`) and cut as the estate answer cuts
- * them: created since the window's start, production's only, in the states asked for. Each run's id opens
- * the run in a modal above.
+ * The runs behind a figure, read from the run ledger (`GET /api/runs`) under the figure's own cut: started in the
+ * window, production's only, of the app and in the state it counts. Each run's id opens the run in a modal above.
  */
-export function RunsDrill({ since, states, names = {}, none }: { since: string | null; states?: string[]; names?: Record<string, string>; /** What the list says when it holds no run. */ none: string }) {
-  const { runs, error } = useRunLedger();
+export function RunsDrill({ names = {}, none, ...cut }: RunCut & { names?: Record<string, string>; /** What the list says when it holds no run. */ none: string }) {
+  const { runs: shown, total, error, next, busy, moreError, loadMore } = useRuns(cut, RUNS_SHOWN);
   if (error) return <ReadError>The run ledger could not be read: {error}</ReadError>;
-  if (!runs) return <Nothing>Reading the run ledger.</Nothing>;
-  const rows = runsIn(runs, since, states);
-  const shown = rows.slice(0, RUNS_SHOWN);
+  if (!shown) return <Nothing>Reading the run ledger.</Nothing>;
   return (
     <>
       <DrillTable<RunRow>
@@ -113,11 +110,15 @@ export function RunsDrill({ since, states, names = {}, none }: { since: string |
         stack
         stickyFirst
       />
-      {rows.length > shown.length && (
-        <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
-          The newest {fmtCount(shown.length)} of {fmtCount(rows.length)}; the Runs page has every one.
-        </p>
-      )}
+      <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-2 text-[11px] text-faint">
+        <span data-runs-shown>{next ? `Showing ${fmtCount(shown.length)} of ${fmtCount(total)}` : plural(shown.length, "run")}</span>
+        {next && (
+          <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={() => void loadMore()}>
+            Load more
+          </Button>
+        )}
+        {moreError && <span className="text-err" role="alert">The next runs could not be read: {moreError}</span>}
+      </div>
     </>
   );
 }

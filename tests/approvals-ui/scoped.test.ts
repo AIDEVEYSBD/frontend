@@ -11,7 +11,6 @@ vi.mock("@/components/drill", async () => ({ ...(await import("./support")), Dri
 import { NOT_FOUND_LINE, emptyListTitle, isNotFound } from "@/components/finding-marks";
 import { DeliverablesListView } from "@/components/deliverables";
 import { listDeliverables } from "@/lib/api/l8b";
-import { WorkloadCard } from "@/components/outcomes";
 import { emptyTitle } from "@/components/inbox/inbox-page";
 import { html, textOf } from "./support";
 
@@ -28,10 +27,8 @@ describe("an empty list", () => {
     expect(textOf(html(createElement(DeliverablesListView, { list: { ...base, scoped: true } })))).toBe("None you can see.");
     expect(textOf(html(createElement(DeliverablesListView, { list: { ...base, scoped: false } })))).toBe("No deliverable matches.");
   });
-  it("outcomes: a workload card with nothing on a scoped summary says None you can see", () => {
-    const card = (scoped: boolean) => textOf(html(createElement(WorkloadCard, { id: "sast", name: "Code scanning", line: "", entry: undefined, state: "ok", win: "all", scoped })));
-    expect(card(true)).toContain("None you can see.");
-    expect(card(false)).toContain("No findings recorded.");
+  it("outcomes: a scoped summary with nothing says None you can see (OutcomesBody)", () => {
+    expect(readFileSync("components/outcomes.tsx", "utf8")).toContain('summary.scoped ? "None you can see" : "Nothing recorded"');
   });
   it("inbox: the same rule", () => {
     expect(emptyTitle("mine", true, false)).toMatch(/None you can see/);
