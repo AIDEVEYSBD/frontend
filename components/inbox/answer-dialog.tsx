@@ -17,6 +17,7 @@ import { answerable, answersAsOverride, barred, batchRejectable, credentialsWait
 import { riskApprovalBody, type RiskDecision } from "@/lib/mcp-registry";
 import { shownText } from "@/lib/gates";
 import { ToolRisks } from "./tool-risks";
+import { ChangeFacts, RuleFacts } from "./request-facts";
 
 /**
  * The inbox's answer dialogs, each a modal over the page: one governance item (approve, refuse where its surface
@@ -195,6 +196,7 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
       </F>
       <F d={d} k="mode" label="Mode" />
       <F d={d} k="grants" label="Tools granted" />
+      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
       </F>
@@ -356,14 +358,14 @@ export function Facts({ item: i }: { item: InboxItem }) {
         return (
           <>
             <Fact k="Change">{text(g.what) || i.title}</Fact>
-            {sent.length > 0 && <EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="Values" />}
+            {sent.length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="As it was sent" />} />}
           </>
         );
       }
       return (
         <>
           <Fact k="Change">{i.title}</Fact>
-          {Object.keys(g).length > 0 && <EvidenceFacts evidence={g} label="What it grants" />}
+          {Object.keys(g).length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={g} label="As it was sent" />} />}
         </>
       );
     }

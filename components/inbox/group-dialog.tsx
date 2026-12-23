@@ -9,6 +9,7 @@ import { BUNDLE_PATH, bundleOf } from "@/lib/api/onboarding";
 import type { BundleRead } from "../onboarding/logic";
 import { approveInTurn, inTurn, turnLine, whoMust, type Group, type PartState } from "./groups";
 import { kindLabel, type InboxItem } from "./model";
+import { Facts } from "./answer-dialog";
 
 /** The workload's latest onboarding bundle (GET /api/onboarding?workload=), or null when it has none or it cannot be read. */
 export async function readBundleOf(workload: string): Promise<BundleRead | null> {
@@ -90,6 +91,11 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
                 <Button variant="ghost" h={28} disabled={busy} onClick={() => onOpenPart(p)}>
                   Open
                 </Button>
+              )}
+              {(p.kind === "workload" || p.kind === "attachment" || p.kind === "grant") && s?.state !== "approved" && (
+                <div className="basis-full border-t border-line pt-1">
+                  <Facts item={p} />
+                </div>
               )}
             </div>
           );
