@@ -297,6 +297,8 @@ export type AttachedRow = AttachedAgent & {
   screening_off?: boolean;
   /** The agents its policy names inside it; a service that keeps none leaves it out. */
   subagents?: { name: string; title?: string; purpose?: string; parent?: string }[] | null;
+  /** What is stored as its limits can't be read: its calls are refused until they are set again. */
+  limits_unread?: boolean;
 };
 
 export function slugOf(name: string): string {

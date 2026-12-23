@@ -2,7 +2,12 @@
 
 import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { BlockAsk } from "./apps/unblock";
+import { DailyLimitBlock } from "./apps/daily-limit";
 import { RunLimitLine } from "./apps/run-limit-line";
+import { EditAppLimit, useAppLimits } from "./limits/app-edit";
+import { WaitingLimits } from "./limits/waiting";
+import { unreadApp, unsetWords, type AppLimits } from "@/lib/limits-page";
+import { useSession } from "@/lib/use-session";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -254,21 +259,22 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
 
   const removed = Boolean(app.removed_at);
   if (inRecord === "policy" && app.unreadable) return <PolicyUnread why={app.unreadable} />;
-  if (inRecord === "policy")
+  if (inRecord === "policy") {
     return (
       <div className="flex flex-col gap-4">
         <section className="flex flex-col gap-3">
           <h3 className="m-0 text-[13px] font-semibold">Its policy</h3>
           <div className="rounded-md border border-line bg-surface px-4 py-3">
-            <ReviewRows rows={appPolicyRows(app.class, app.policy, dailyLimitOf(app.daily_limit))} />
-            {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
+            <PolicyLimits app={app} removed={removed} onChanged={loadApp} />
           </div>
         </section>
+        {!removed && <DailyLimitBlock id={app.id} name={app.name} version={app} onChanged={loadApp} />}
         <AppToolPolicy id={app.id} name={app.name} removed={removed} onChanged={onChanged} />
         {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
         <SystemPromptPanel app={app} onApplication={setApp} />
       </div>
     );
+  }
   const tiles: { id: Extract<Drill, { kind: "kpi" }>["which"]; label: string; value: string; sub: string; tone?: "warn" | "err" | "run" }[] = [
     { id: "volume", label: "Calls", value: metrics ? metrics.completions.toLocaleString("en-GB") : "…", sub: metrics ? `${metrics.answered} answered · ${metrics.conversations} conversations · ${metrics.principals} principals` : "" },
     { id: "cost", label: "Cost", value: metrics ? (metrics.cost === null ? "no price set" : money(metrics.cost)) : "…", sub: metrics ? `${tokens(metrics.tokens.in + metrics.tokens.out)} tokens${metrics.unpriced ? ` · ${metrics.unpriced} with no price set` : ""}` : "", tone: metrics?.unpriced ? "warn" : undefined },
@@ -572,16 +578,52 @@ function ConversationTable({ rows, loaded, hidden = false, failed = "", opening,
   );
 }
 
-/** A chatbot's or RAG app's policy as its record's Policy tab reads it: one row per field, an unset limit said as "No limit". */
-export function appPolicyRows(cls: Application["class"], p: Application["policy"], daily: DailyLimit | null = null): [string, string][] {
+/** A chatbot's or RAG app's policy as its record's Policy tab reads it: one row per field, a limit it does not set said as the default that holds. */
+export function appPolicyRows(cls: Application["class"], p: Application["policy"], daily: DailyLimit | null = null, /** Its limits as they stand, defaults included; null when they are not read. */ now: AppLimits | null = null, /** Its limits that are stored damaged. */ unread: string[] = []): [string, string][] {
+  const damaged = "Can't be read, so its calls are refused. Set it again.";
   const rows: [string, string][] = [
     ["Data class", p.data_class],
     ["Models it may name", p.models.join(", ") || "None"],
-    ["Requests a minute", p.rate_per_minute === null ? "No limit" : p.rate_per_minute.toLocaleString("en-GB")],
-    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : "No budget"],
+    ["Requests a minute", unread.includes("rate_per_minute") ? damaged : p.rate_per_minute === null ? unsetWords(now, "calls_per_minute") : p.rate_per_minute.toLocaleString("en-GB")],
+    ["Budget", unread.includes("budget") ? damaged : p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : unsetWords(now, "usd_per_day")],
   ];
   if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
   return rows;
+}
+
+/** The policy's rows, with the way to change its two limits beside them, for whoever may. */
+function PolicyLimits({ app, removed, onChanged }: { app: Application; removed: boolean; onChanged: () => void }) {
+  const { app: read, reload } = useAppLimits(app.id);
+  const { can } = useSession();
+  // The Limits page can't list an app whose stored limits are damaged; they are set again here all the same.
+  const now = app.unread?.length ? unreadApp(app.id, app.name, "application", can("configure")) : read;
+  const daily = dailyLimitOf(app.daily_limit);
+  const done = () => {
+    reload();
+    onChanged();
+  };
+  const edits: Record<string, string> = removed ? {} : { "Requests a minute": "calls_per_minute", ...(setElsewhere(daily) && !app.unread?.includes("budget") ? {} : { Budget: "usd_per_day" }) };
+  // Its day's dollars held by a limit of its own: that limit's row stands in for Budget, unless a damaged budget has to be said.
+  const elsewhere = setElsewhere(daily) ? daily : null;
+  const rows = appPolicyRows(app.class, app.policy, daily, read, app.unread).filter(([k]) => k !== "Budget" || !elsewhere || app.unread?.includes("budget"));
+  return (
+    <>
+      <ReviewRows
+        rows={[...rows.map(([k, v]): [string, React.ReactNode] => [
+          k,
+          edits[k] ? (
+            <span key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {v}
+              <EditAppLimit app={now} limitKey={edits[k]} onDone={done} />
+            </span>
+          ) : (
+            v
+          ),
+        ]), ...(elsewhere ? [["Dollars a day", <RunLimitLine key="day" daily={elsewhere} onChanged={done} />] as [string, React.ReactNode]] : [])]}
+      />
+      <WaitingLimits app={now} />
+    </>
+  );
 }
 
 /** In place of a policy the service could not read. */

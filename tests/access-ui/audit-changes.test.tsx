@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readAuditEvents } from "@/lib/api/access-ui";
-import { allowedWords, AuditRow } from "@/components/audit-changes";
+import { auditEventOf, readAuditEvents } from "@/lib/api/access-ui";
+import { allowedWords, AuditDetail, AuditRow } from "@/components/audit-changes";
 import { AREAS, barredPage, mayAnswerAnything, visibleAreas } from "@/components/shell/nav";
 import { loadSession } from "@/lib/use-session";
 
@@ -30,6 +30,17 @@ describe("the audit log for an auditor (audit.read)", () => {
     expect(html).toContain("Evidence changed or removed");
     expect(html).not.toMatch(/refused/i);
     expect(html).toBe(renderToStaticMarkup(createElement(AuditRow, { e: { ...found, allowed: false }, onOpen: () => {} })));
+  });
+  it("a limit change shows the old and the new number, and only what moved", () => {
+    const shown = (more: object) => renderToStaticMarkup(createElement(AuditDetail, { e: auditEventOf({ ...EVENT, allowed: true, ...more }) })).split("What was recorded")[0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const one = shown({ action: "limit changed", detail: { limit: "Dollars a day" }, before: { value: 16000, act: "alert" }, after: { value: 9000, act: "alert" } });
+    expect(one).toContain("Limit Dollars a day");
+    expect(one).toContain("Number 16,000 → 9,000");
+    expect(one).not.toContain("At the limit");
+    const own = shown({ before: { limits: { cost_per_day_usd: 40, tokens_per_day: 5 } }, after: { limits: { tokens_per_day: 5 } } });
+    expect(own).toContain("Dollars a day 40 → not set");
+    expect(own).not.toContain("Tokens a day");
+    expect(shown({})).not.toContain("→");
   });
   it("a refusal keeps its status, which is what shows the older list instead", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "needs audit.read", needs: "audit.read" }), { status: 403, headers: { "content-type": "application/json" } })));

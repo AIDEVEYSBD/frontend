@@ -188,9 +188,9 @@ describe("the breakers in words", () => {
     expect(openingLine({ why: "surge", count: 3, calls: 3, window_s: 60, failures: 2 })).toBe("3 (surge)");
   });
 
-  it("the thresholds, with either rule off, or both", () => {
+  it("the thresholds, with the rule on and off", () => {
     expect(thresholdsLine({ calls: 0, window_s: 60, failures: 4, cooldown_s: 90 })).toBe("Opens at 4 failures in a row.");
-    expect(thresholdsLine({ calls: 0, window_s: 60, failures: 0, cooldown_s: 300 })).toBe("Never opens: both rules are off.");
+    expect(thresholdsLine({ calls: 0, window_s: 60, failures: 0, cooldown_s: 300 })).toBe("Never opens: the number of failures is 0.");
   });
 
   it("when it closes on its own, and how an opening ended", () => {

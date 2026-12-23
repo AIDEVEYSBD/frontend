@@ -26,7 +26,7 @@ import { everyWhileVisible } from "@/components/security/visible-interval";
 
 /** What happens to a change to these limits, said before it is made; the button says the same. null: not known yet. */
 export const limitsNote = (waits: boolean | null): string =>
-  waits === false ? "Changes apply at once; empty is off." : waits ? "Changes go to review on Policy changes; empty is off." : "Empty is off.";
+  waits === false ? "Changes apply at once. An empty limit only alerts, at its starting value." : waits ? "Raising a limit waits for a second admin. An empty limit only alerts, at its starting value." : "An empty limit only alerts, at its starting value.";
 export const limitsButton = (n: number, waits: boolean | null): string => (!n ? "No changes" : `${waits === false ? "Save" : "Propose"} ${n} change${n === 1 ? "" : "s"}`);
 
 /**
@@ -54,9 +54,9 @@ const ACTS: { value: Act; label: string }[] = [
   { value: "raise", label: "Only raise it for a person" },
 ];
 const LIMITS = [
-  { name: "tool_calls_per_run", on: "on_tool_calls", label: "Tool calls one run may make", unit: "calls", hint: "a whole number; empty is off" },
-  { name: "cost_per_run_usd", on: "on_cost", label: "What one run may cost, in US dollars", unit: "USD", hint: "above 0; empty is off" },
-  { name: "refusals_per_run", on: "on_refusals", label: "Refused calls one run may have", unit: "refusals", hint: "a whole number; empty is off" },
+  { name: "tool_calls_per_run", on: "on_tool_calls", label: "Tool calls one run may make", unit: "calls", hint: "a whole number; empty only alerts, at its starting value" },
+  { name: "cost_per_run_usd", on: "on_cost", label: "What one run may cost, in US dollars", unit: "USD", hint: "above 0; empty only alerts, at its starting value" },
+  { name: "refusals_per_run", on: "on_refusals", label: "Refused calls one run may have", unit: "refusals", hint: "a whole number; empty only alerts, at its starting value" },
 ] as const;
 type LimitName = (typeof LIMITS)[number]["name"];
 type OnName = (typeof LIMITS)[number]["on"];
@@ -207,7 +207,7 @@ function patchOf(r: Rules, f: Form): { patch: Record<string, unknown>; problems:
     const text = f.limits[l.name].trim();
     const value = text === "" ? null : Number(text);
     if (value !== null && (!Number.isFinite(value) || value <= 0 || (l.name !== "cost_per_run_usd" && !Number.isInteger(value)))) {
-      problems[l.name] = l.name === "cost_per_run_usd" ? "a number above 0, or empty for off" : "a whole number of 1 or more, or empty for off";
+      problems[l.name] = l.name === "cost_per_run_usd" ? "a number above 0, or empty for its starting value" : "a whole number of 1 or more, or empty for its starting value";
       continue;
     }
     if (value !== r[l.name]) patch[l.name] = value;

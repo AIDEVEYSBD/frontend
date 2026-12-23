@@ -299,7 +299,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
       case "tools":
         return <ToolsStep {...step} />;
       case "limits":
-        return <LimitsStep {...step} perRun={false} />;
+        return <LimitsStep {...step} />;
       case "connect":
         return (
           <div className="grid gap-4 md:grid-cols-2">

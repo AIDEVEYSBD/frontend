@@ -94,7 +94,7 @@ describe("a diff in spec vocabulary", () => {
       tools: ["added tool ticket.open · write, server tickets", "removed tool store.put · was write, server store", "changed tool notify.send · risk (now destructive) changed"],
       grants: ["removed grant store.put · from node log", "added grant ticket.open · to node notify", "changed scope of notify.send · on node notify: the arguments it may take changed"],
       gates: ["added gate at write on notify · approvers records-lead; on timeout escalate after 1 d", "changed gate at risky · on timeout escalate → abort; timeout 1 d → 2 h"],
-      budget: ["changed tool calls per run · 200 (the default) → 500", "added cost limit per run · $5.00 (unlimited before)", "added wall clock limit per run · 15 min (unlimited before)"],
+      budget: ["changed tool calls per run · the default → 500", "added cost limit per run · $5.00 (unlimited before)", "added wall clock limit per run · 15 min (unlimited before)"],
       policy: [
         'added injection pattern · "ignore previous instructions"',
         'added prohibited action · "wire money"',
@@ -138,15 +138,15 @@ describe("a diff in spec vocabulary", () => {
 });
 
 describe("budgets, limit by limit", () => {
-  it("no budget on either side is the runtime's default: nothing to say", () => {
+  it("no budget on either side is the default: nothing to say", () => {
     expect(budgetLines(null, null)).toEqual([]);
-    expect(budgetLines(undefined, { tool_calls: 200 })).toEqual([]);
+    expect(budgetLines(undefined, { tool_calls: 200 })).toEqual([{ op: "changed", subject: "tool calls per run", detail: "the default → 200" }]);
   });
 
   it("a limit set, dropped or moved; tool calls against the default", () => {
     expect(budgetLines(null, { tokens: 1000 })).toEqual([{ op: "added", subject: "tokens limit per run", detail: "1,000 (unlimited before)" }]);
     expect(budgetLines({ cost_usd: 1, tool_calls: 50 }, null)).toEqual([
-      { op: "changed", subject: "tool calls per run", detail: "50 → 200 (the default)" },
+      { op: "changed", subject: "tool calls per run", detail: "50 → the default" },
       { op: "removed", subject: "cost limit per run", detail: "was $1.00; unlimited now" },
     ]);
     expect(budgetLines({ wall_clock_s: 90 }, { wall_clock_s: 7200 })).toEqual([{ op: "changed", subject: "wall clock limit per run", detail: "90 s → 2 h" }]);

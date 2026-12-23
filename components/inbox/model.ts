@@ -11,6 +11,7 @@ import type { Resource } from "@/components/shell/resource";
 import type { PinnedTool } from "@/lib/api/l6";
 import { withheldText } from "@/lib/gates";
 import { RUNS_HIDDEN } from "@/lib/runs-hidden";
+import { timesHere } from "@/lib/when";
 import { riskPrefill, toolHints, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
 
 /** Every kind of item the inbox lists, in the service's words. */
@@ -74,6 +75,9 @@ export interface PersonRef {
   email?: string;
   name?: string;
 }
+
+/** A hold's title is what the app was told, with its times in UTC: here in the reader's own time zone, like the times beside it. */
+const heldTitle = (kind: string, title: string, at: string): string => (kind.endsWith("budget_hold") ? timesHere(title, at) : title);
 
 /** One waiting item, in the shape of the service's `InboxItem`. */
 export interface InboxItem {
@@ -234,7 +238,7 @@ export function serviceItems(raw: unknown[]): InboxItem[] {
       id,
       subject: { type: str(subject.type) || (str(workload.id) ? "workload" : kind), id: sid, name: str(subject.name) || str(workload.name) || sid },
       // A run gate whose content is withheld from this reader comes titled with the marker (approvals builds it with `str()`).
-      title: withheldText(r.title) ?? (str(r.title) || str(r.summary) || id),
+      title: withheldText(r.title) ?? (heldTitle(kind, str(r.title), str(r.asked_at) || str(created.at)) || str(r.summary) || id),
       asked_by: personOf(r.asked_by ?? created.by),
       asked_at: str(r.asked_at) || str(created.at) || null,
       deadline: str(r.deadline) || null,
@@ -286,7 +290,7 @@ export function answeredOf(raw: unknown[]): AnsweredItem[] {
       kind: str(r.kind),
       id: str(r.id),
       subject: str(r.workload),
-      title: withheldText(r.title) ?? (str(r.title) || str(r.id)),
+      title: withheldText(r.title) ?? (heldTitle(str(r.kind), str(r.title), str(r.answered_at)) || str(r.id)),
       outcome,
       tone: st === "expired" || approved === false ? ("err" as const) : st === "withdrawn" ? ("warn" as const) : ("ok" as const),
       by: personLabel(by),
@@ -337,9 +341,9 @@ export interface DecidedHold {
   run: string;
   /** The agent's name, else its id. */
   agent: string;
-  /** The budget reached: `run` (its own), `deployment` or `use_case` (a period budget), as the service names it. */
+  /** The budget reached: `run` (its own), `deployment` or `use_case` (shared budgets that no longer exist: only in history). */
   scope: string;
-  /** The use case, for a use-case budget. */
+  /** The use case, for a budget one had before those were removed. */
   key: string;
   limit: number | null;
   used: number | null;
@@ -418,7 +422,7 @@ export function decidedHoldsShown(holds: readonly DecidedHold[], from: number, k
   return holds.filter((h) => (Date.parse(h.at) || 0) >= from && (!t || [h.agent, h.run, h.id, h.by, h.reason, KIND_LABEL.budget_hold].some((x) => x.toLowerCase().includes(t))));
 }
 
-/** Dollars to the millionth the service records, never in scientific notation (as components/paused-at-budget.tsx writes them). */
+/** Dollars to the millionth the service records, never in scientific notation (as components/budget-holds-parts.tsx `budgetDollars` writes them). */
 export function holdDollars(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 1 ? 6 : 2 });
 }
@@ -426,8 +430,8 @@ export function holdDollars(n: number): string {
 /** The budget a hold reached, in words. */
 export function holdBudget(h: Pick<DecidedHold, "scope" | "key">): string {
   if (h.scope === "run") return "Its own budget";
-  if (h.scope === "deployment") return "The deployment's period budget";
-  if (h.scope === "use_case") return `The period budget of use case ${h.key || "not named"}`;
+  if (h.scope === "deployment") return "The whole-Saros budget (since removed)";
+  if (h.scope === "use_case") return `The budget of use case ${h.key || "not named"} (since removed)`;
   return "A budget the service does not name";
 }
 
@@ -625,6 +629,7 @@ export function pageHref(i: Pick<InboxItem, "kind" | "id" | "detail" | "subject"
     case "workload":
       return `/workloads/${id}`;
     case "policy_change":
+      if (i.detail.target_kind === "spend_restart" && i.detail.target_id) return `/workloads/${encodeURIComponent(String(i.detail.target_id))}?tab=policy#daily-limit`;
       return TARGET_PAGE[String(i.detail.target_kind ?? "")] ?? "/policy";
     case "use_case":
     case "use_case_binding":

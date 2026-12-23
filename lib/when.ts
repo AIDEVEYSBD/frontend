@@ -59,5 +59,18 @@ export function stamp(at: At, { zone = true }: { zone?: boolean } = {}): string 
   return Number.isFinite(t) ? BARE_UTC.format(t) : "";
 }
 
+/** A time to wait for, to the minute: the next whole one, so nobody who waits for it comes too early. */
+export const stampUp = (at: At): string => stamp(Math.ceil(ms(at) / 60_000) * 60_000);
+
+/** The service's sentences name a moment as "15:43 on 23 Dec UTC": here in the reader's own time zone. The year is the one nearest to `near`. */
+export function timesHere(text: string, near: At): string {
+  const by = Number.isFinite(ms(near)) ? ms(near) : Date.now();
+  return text.replace(/\b(\d{2}:\d{2}) on (\d{2} [A-Z][a-z]{2}) UTC\b/g, (whole, clock: string, day: string) => {
+    const year = new Date(by).getUTCFullYear();
+    const all = [year - 1, year, year + 1].map((y) => Date.parse(`${day} ${y} ${clock} UTC`)).filter(Number.isFinite);
+    return all.length ? stamp(all.reduce((a, b) => (Math.abs(b - by) < Math.abs(a - by) ? b : a))) : whole;
+  });
+}
+
 /** For a sentence. `zone` only for a test. */
 export const whenHere = (at: At, zone?: string): string => here(at, "long", zone);

@@ -17,7 +17,7 @@ import { postLockdown } from "./operate";
 import type { SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { StopAnswerView, runsWith, stopAnswerOf, type StopAnswer } from "./security/stop-outcomes";
-import { ApiError, sendJson } from "@/lib/api/shell";
+import { ApiError, getJson, sendJson } from "@/lib/api/shell";
 import { fleetStateOf, lockdownOf } from "@/lib/api/l5";
 import { liftWords, useWaits } from "@/lib/use-waits";
 
@@ -95,6 +95,11 @@ export function killSwitchOutcome(status: number, body: unknown, standing: Lockd
 /** The one-line notice a page shows behind the form once the door has answered. */
 export function stopNotice(o: StopOutcome): string {
   const runs = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
+  // Saros goes on after its answer: what is told here is how many runs the stop reaches, never how many it had stopped by then.
+  const reaches = o.answer?.stop;
+  if (reaches && o.scope === "all") return `Stop sent to ${runs(reaches.total)}${auditLine(o.answer?.auditId ?? null)}`;
+  if (reaches && o.scope === "agents" && (o.result.action === "pause" || o.result.action === "kill"))
+    return `${o.result.action === "pause" ? "Paused" : "Stopping the runs of"} ${o.result.agents.length} agent${o.result.agents.length === 1 ? "" : "s"} · stop sent to ${runs(reaches.total)}${auditLine(o.result.audit_id)}`;
   if (o.scope === "all") return `Stop sent: ${runs(o.killed.length)} stopped${o.already.length ? `, ${runs(o.already.length)} already being stopped` : ""}`;
   if (o.scope === "agents") {
     const r = o.result;
@@ -118,6 +123,22 @@ function clock(iso: string): string {
   const t = Date.parse(iso);
   return Number.isNaN(t) ? "" : new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+/** Every run in one state, page after page: the count shown is what the stop reaches. */
+export async function everyRun<T>(state: string, read: (path: string) => Promise<unknown> = getJson): Promise<T[]> {
+  const rows: T[] = [];
+  let cursor = "";
+  do {
+    const page = (await read(`/api/runs?state=${state}&limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)) as { runs?: T[]; next?: string | null } | null;
+    if (!Array.isArray(page?.runs)) throw new Error("the answer could not be read");
+    rows.push(...page.runs);
+    cursor = page.next ?? "";
+  } while (cursor);
+  return rows;
+}
+
+/** Rows the review lists; the count beside the heading is always all of them. */
+const ROWS_SHOWN = 200;
 
 const runHref = (id: string) => `/runs?id=${encodeURIComponent(id)}`;
 
@@ -226,10 +247,17 @@ export function StopForm({
   const readRuns = useCallback(async () => {
     setReading(true);
     try {
-      const { data, error, response } = await api.GET("/api/runs");
-      if (!data) throw new Error(errorText(error, response));
-      setRuns(stoppable(data.runs as Row[]));
-      setOwnOnly(ownOnlyOf((data as { own_only?: unknown }).own_only) !== null);
+      // The rows of one reader's own runs only: an empty list then says nothing of the others.
+      let own = false;
+      const page = async (path: string): Promise<unknown> => {
+        const got = await getJson(path);
+        own ||= ownOnlyOf((got as { own_only?: unknown } | null)?.own_only) !== null;
+        return got;
+      };
+      const rows = [...(await everyRun<Row>("running", page)), ...(await everyRun<Row>("suspended", page))];
+      // A run that moved from one state to the other between the two reads is one run.
+      setRuns([...new Map(stoppable(rows).map((r) => [r.id, r])).values()]);
+      setOwnOnly(own);
       setRunsError("");
       setReadAt(new Date().toISOString());
     } catch (e) {
@@ -348,7 +376,7 @@ export function StopForm({
     },
     { id: "agents", title: "The selected agents' runs", line: agents.length ? `${agentList}. ${FLEET_LINE.kill}` : FLEET_LINE.kill },
     { id: "lockdown", title: "Lock the estate down", line: LOCKDOWN_HOLDS },
-    { id: "killswitch", title: "Kill switch: lock down and stop every run", line: "One request: the lockdown, and every run in flight stopped. Send it again to stop what a partial answer left." },
+    { id: "killswitch", title: "Kill switch: lock down and stop every run", line: "One request: the lockdown, and every run in flight stopped." },
     { id: "pause", title: "Pause the selected agents", line: FLEET_LINE.pause },
     { id: "drain", title: "Drain the selected agents", line: FLEET_LINE.drain },
     { id: "resume", title: "Resume the selected agents", line: "Lifts a pause or a drain: their runs start again." },
@@ -374,9 +402,11 @@ export function StopForm({
   const reached = outcome ? (outcome.scope === "all" ? outcome.killed : outcome.scope === "agents" ? outcome.result.killed : []) : [];
   /** Runs an earlier stop request is already stopping, which this one did not ask again. */
   const alreadyStopping = outcome ? (outcome.scope === "all" ? outcome.already : outcome.scope === "agents" ? outcome.result.already : []) : [];
+  /** The service counts the stop to its end itself (`StopProgressView`), so the lists of its first answer are not shown beside it. */
+  const goes = Boolean(outcome?.answer?.stop);
   // With the service's outcomes, who was not reached is what it says; the list shown at review is only a fallback for an older service.
   const notReached = listed && outcome && outcome.scope !== "lockdown" && !outcome.answer ? listed.filter((id) => !reached.includes(id) && !alreadyStopping.includes(id)) : [];
-  const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.sent ? "Sent for approval" : outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : "Stopped";
+  const doneTitle = !outcome ? "" : outcome.scope === "lockdown" ? (outcome.sent ? "Sent for approval" : outcome.state.on ? "The estate is locked down" : "The lockdown is lifted") : done && done !== "kill" ? fleetVerb(done) : goes && !outcome.answer?.stop?.done ? "Stop sent" : "Stopped";
 
   return (
     // The shell's modal (components/drill.tsx): Escape, the backdrop and its Close shut it, except while a stop is being sent.
@@ -393,6 +423,20 @@ export function StopForm({
               </li>
             ))}
           </ol>
+      }
+      foot={
+        <StopFooter
+          step={step}
+          confirmLabel={confirmLabel[scope]}
+          releases={releases}
+          permission={permission}
+          busy={busy}
+          blocked={!chosen || Boolean(off[scope])}
+          onClose={onClose}
+          onBack={() => setStep("what")}
+          onReview={review}
+          onConfirm={() => void confirm()}
+        />
       }
     >
       <div ref={panel} className="flex flex-col" data-stop-form={scope}>
@@ -449,6 +493,8 @@ export function StopForm({
               </div>
 
               {scope === "lockdown" && <p className="text-[12.5px] leading-[1.55] text-fg">{LOCKDOWN_HOLDS}</p>}
+
+              {(scope === "all" || scope === "agents") && <p className="text-[12.5px] leading-[1.55] text-fg">New runs can start afterwards. Pause or Lockdown keeps them out.</p>}
 
               {action && action !== "kill" && <p className="text-[12.5px] leading-[1.55] text-fg">{FLEET_LINE[action]}</p>}
 
@@ -529,7 +575,8 @@ export function StopForm({
                     {ownOnly ? "None you can see. There may be others." : action ? "None of these agents has a run in flight right now." : "Nothing is in flight right now."}
                   </p>
                 )}
-                {runs && affected.length > 0 && <RunList rows={affected} />}
+                {runs && affected.length > 0 && <RunList rows={affected.slice(0, ROWS_SHOWN)} />}
+                {affected.length > ROWS_SHOWN && <p className="text-[12px] text-dim">And {affected.length - ROWS_SHOWN} more.</p>}
               </div>
               )}
 
@@ -574,7 +621,7 @@ export function StopForm({
                       })}
                     </ul>
                   )}
-                  {(!done || done === "kill" || done === "pause") && (
+                  {!goes && (!done || done === "kill" || done === "pause") && (
                   <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em]">{reached.length}</span>
                     <span className="text-[13px] text-fg">run{reached.length === 1 ? "" : "s"} stopped</span>
@@ -585,7 +632,7 @@ export function StopForm({
                       ? `${outcome.by ? `By ${outcome.by}` : "Sent"}${outcome.at ? ` at ${clock(outcome.at)}` : ""}. Reason: ${outcome.reason}`
                       : `${outcome.result.by ? `By ${outcome.result.by}` : "Sent"}${outcome.result.at ? ` at ${clock(outcome.result.at)}` : ""} for ${outcome.result.agents.map(nameOf).join(", ")}${auditLine(outcome.result.audit_id)}. Reason: ${outcome.result.reason}`}
                   </span>
-                  {reached.length > 0 && (
+                  {!goes && reached.length > 0 && (
                     <ul className="flex flex-col overflow-hidden rounded-md border border-line">
                       {reached.map((id) => (
                         <li key={id} className="flex items-center gap-2 border-b border-line px-3 py-1.5 last:border-b-0">
@@ -597,8 +644,8 @@ export function StopForm({
                       ))}
                     </ul>
                   )}
-                  {reached.length === 0 && (!done || done === "kill" || done === "pause") && <p className="text-[12px] text-dim">No run stopped.</p>}
-                  {alreadyStopping.length > 0 && (
+                  {!goes && reached.length === 0 && (!done || done === "kill" || done === "pause") && <p className="text-[12px] text-dim">No run stopped.</p>}
+                  {!goes && alreadyStopping.length > 0 && (
                     <div className="flex flex-col gap-1">
                       <span className="text-[11.5px] leading-[1.5] text-dim">
                         {alreadyStopping.length} run{alreadyStopping.length === 1 ? "" : "s"} already being stopped:
@@ -631,19 +678,6 @@ export function StopForm({
             </>
           )}
         </div>
-
-        <StopFooter
-          step={step}
-          confirmLabel={confirmLabel[scope]}
-          releases={releases}
-          permission={permission}
-          busy={busy}
-          blocked={!chosen || Boolean(off[scope])}
-          onClose={onClose}
-          onBack={() => setStep("what")}
-          onReview={review}
-          onConfirm={() => void confirm()}
-        />
       </div>
     </DrillModal>
   );
@@ -677,7 +711,7 @@ export function StopFooter({
   onConfirm: () => void;
 }) {
   return (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
+        <>
           {step === "what" && (
             <>
               <Button variant="solid" tone="neutral" size="sm" onClick={onClose}>
@@ -707,7 +741,7 @@ export function StopFooter({
               Close
             </Button>
           )}
-        </div>
+        </>
   );
 }
 

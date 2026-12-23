@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Tag } from "./ui";
 import { Section } from "./section";
+import { inForceWords, settingsOf, type Settings } from "@/lib/limits-page";
+import { useResource } from "@/components/shell/resource";
 import { BASELINE, BASELINE_AREAS, CHANGES_LABEL, KIND_LABEL, KIND_MEANS, controlsOf, liveSettings, referencesOf, type BaselineKind, type BaselinePolicy } from "@/lib/baseline-policies";
 import { enforcementOf, useControls, type ControlsRead, baselineStanding } from "@/lib/controls-status";
 import { AnswerFailure } from "./pending";
@@ -116,7 +118,14 @@ export function Row({ p, status, rules, open, onToggle }: { p: BaselinePolicy; s
   const refs = referencesOf(p);
   // A live row's values are the platform's rules now; the catalogue's stand for its defaults only while that answer is not read.
   const live = p.live && rules ? liveSettings(p.live, rules.find((t) => t.kind === p.live)?.current) : null;
-  const settings = live ?? p.settings;
+  const kept = live ?? p.settings;
+  const limits = useResource<Settings>(open && p.settings.some((s) => s.limit) ? "/api/limits/settings" : null, settingsOf);
+  const settings = kept.flatMap((s) => {
+    const id = "limit" in s ? s.limit : undefined;
+    if (!id) return [s];
+    const now = limits.data && !limits.data.unreadable ? limits.data.limits.find((l) => l.key === id) : undefined;
+    return now ? [{ name: s.name, value: inForceWords(now) }] : [];
+  });
   const stds = [...new Set(refs.map((r) => r.std))];
   const carriers = controlsOf(p);
   const standing = baselineStanding(p.controls, status);

@@ -8,6 +8,7 @@ import { LIMIT_ACTIONS, LIMIT_METRIC_LABEL, limitFigure, limitPatch, limitScope,
 import { recordHref } from "@/lib/agent-link";
 import { ApiError, sendJson } from "@/lib/api/shell";
 import { useResource } from "@/components/shell/resource";
+import { movedTo, nowOf } from "@/lib/limits-page";
 import { DrillModal } from "../drill";
 import { Checkbox, Field, Input } from "../forms";
 import { Pick } from "../select";
@@ -109,8 +110,8 @@ export function LimitsList({ items, policies = [], scoped, onEdit }: { items: Li
                 {l.standing?.unseen && <p className="pt-0.5 text-[11.5px] text-warn">{l.standing.unseen}</p>}
               </td>
               <td className="px-3 py-2 text-dim" data-label="At the limit">
-                {l.action}
-                {l.code && <Mono className="ml-1.5 text-[10.5px] text-faint">{l.code}</Mono>}
+                {l.action === "alert" ? "alert only" : l.action}
+                {l.action !== "alert" && l.code && <Mono className="ml-1.5 text-[10.5px] text-faint">{l.code}</Mono>}
               </td>
               <td className="px-3 py-2 text-right">
                 <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onEdit(l)}>
@@ -160,17 +161,22 @@ export function LimitsList({ items, policies = [], scoped, onEdit }: { items: Li
 
 /**
  * Send a limit's edit; only the fields that changed. A lower limit is saved at once; a looser one waits for a second person,
- * which the notice says. A refusal is the service's sentence with its door.
+ * which the notice says. A new amount goes with the one the person read, so an amount changed meanwhile is refused (409
+ * `changed`), not undone. A refusal is the service's sentence with its door.
  */
 export async function saveLimit(l: LimitView, draft: { amount: string; action: string; disabled: boolean }): Promise<"saved" | "unchanged" | "waiting"> {
   const patch = limitPatch(l, draft);
   if (Object.keys(patch).length === 0) return "unchanged";
-  const answer = await sendJson<unknown>("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, patch);
+  const answer = await sendJson<unknown>("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, "amount" in patch && l.amount !== null ? { ...patch, read: l.amount } : patch);
   return waits(answer) ? "waiting" : "saved";
 }
 
 /** The edit, in the shell's modal. */
-export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; onClose: () => void; onSaved: () => void }) {
+const ACTION_WORDS: Record<string, string> = { refuse: "Refuse", hold: "Hold for a person", stop: "Stop the run" };
+
+export function LimitEditModal({ limit: opened, title, onClose, onSaved }: { limit: LimitView; /** The limit and its app by name, where the caller knows them. */ title?: string; onClose: () => void; onSaved: () => void }) {
+  /** The limit as read; its amount moves when a save was refused because somebody else changed it. */
+  const [limit, setLimit] = useState(opened);
   const [draft, setDraft] = useState({ amount: limit.amount === null ? "" : String(limit.amount), action: limit.action, disabled: limit.disabled });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -183,20 +189,25 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
       await saveLimit(limit, draft);
       onSaved();
     } catch (e) {
-      setError(e instanceof ApiError ? `${e.text} (${e.status || "no answer"} from PATCH /api/limits/${limit.id})` : (e as Error).message);
+      const moved = movedTo(e);
+      const now = moved && nowOf(moved.now).value;
+      if (moved && now !== null) {
+        setLimit((l) => ({ ...l, amount: now }));
+        setError(`Someone changed this limit since you opened it. It is now ${limitFigure(limit.metric, now)}. Yours is kept: save again to replace it.`);
+      } else setError(e instanceof ApiError ? `${e.text} (${e.status || "no answer"} from PATCH /api/limits/${limit.id})` : (e as Error).message);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <DrillModal title="Edit the limit" subtitle={`${LIMIT_METRIC_LABEL[limit.metric] ?? limit.metric}${limit.tool ? ` of ${limit.tool}` : ""} for ${limitScope(limit)}`} size="md" onClose={busy ? () => {} : onClose}>
+    <DrillModal title={title ?? "Edit the limit"} subtitle={title ? undefined : `${LIMIT_METRIC_LABEL[limit.metric] ?? limit.metric}${limit.tool ? ` of ${limit.tool}` : ""} for ${limitScope(limit)}`} size="md" onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3 px-4 py-4">
         <Field label="Limit">
           <Input type="number" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-label="Limit" disabled={busy} />
         </Field>
-        <Field label="At the limit">
-          <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: a }))} aria-label="At the limit" disabled={busy} />
-        </Field>
+        {limit.action !== "alert" && <Field label="At the limit">
+          <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: ACTION_WORDS[a] ?? a }))} aria-label="At the limit" disabled={busy} />
+        </Field>}
         <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
         <p className="m-0 text-[11.5px] text-faint">{loosens === false ? "Saved changes apply at once." : `Tightening applies at once. Loosening ${waitsWords(loosens)}.`}</p>
         {error && <p className="text-[11.5px] text-err">{error}</p>}

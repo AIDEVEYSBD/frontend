@@ -50,7 +50,7 @@ export const AUTONOMIES = Object.keys(AUTONOMY_LABEL) as Autonomy[];
 /** An autonomy tier in words; none declared says so. */
 export const autonomyLabel = (a: Autonomy | null): string => (a ? AUTONOMY_LABEL[a] : "not declared");
 
-/** An application's budget: an amount in US dollars per calendar period in UTC (a week starts on Monday). */
+/** An application's budget: an amount in US dollars a day (the last 24 hours), a week (from Monday) or a month, in UTC. */
 export interface AppBudget {
   amount_usd: number;
   period: BudgetPeriod;
@@ -96,6 +96,8 @@ export interface Application {
   policy: Policy;
   /** The service's sentence when it could not read the stored policy, else "". `policy` then holds nothing of it: say this in its place. */
   unreadable: string;
+  /** Its limits that can't be read (`budget`, `rate_per_minute`): its calls are refused until they are set again. */
+  unread?: string[];
   blocked: boolean;
   block: { reason: string; by: string; at: string } | null;
   created_at: string;
@@ -114,7 +116,7 @@ export interface Application {
 export interface Register {
   rows: Application[];
   notBuilt: Record<string, string>;
-  spend: { calls: number; cost_usd: number | null; unpriced_calls: number } | null;
+  spend: { calls: number; cost_usd: number | null; unpriced_calls: number; tokens_unknown_calls: number } | null;
 }
 
 /** What the register shows beside a registered application, read from its own addresses over 30 days. */
@@ -329,12 +331,14 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     source: a.source === "application" ? "application" : "workflow",
     policy: policyOf(a.policy),
     unreadable: str(a.unreadable) || (a.source === "application" && !(a.policy && typeof a.policy === "object") ? "Its policy could not be read." : ""),
+    unread: Array.isArray(a.unread) ? a.unread.map(str).filter(Boolean) : [],
     blocked: a.blocked === true,
     block: block ? { reason: str(block.reason), by: str(block.by), at: str(block.at) } : null,
     created_at: str(a.created_at),
     created_by: str(by.email) || str(by.name) || str(by.sub),
     removed_at: str(a.removed_at) || null,
     removed_by: str(a.removed_by),
+    ...(a.daily_limit !== undefined ? { daily_limit: a.daily_limit } : {}),
     // The list's last thirty days, carried on each registered application's row (GET /api/applications `activity`).
     activity: a.activity && typeof a.activity === "object"
       ? { last_seen: str(rec(a.activity).last_seen) || null, cost: numOrNull(rec(a.activity).cost), unpriced: num(rec(a.activity).unpriced), completions: num(rec(a.activity).completions), controls_fired: num(rec(a.activity).controls_fired), unknown: false }
@@ -491,7 +495,7 @@ export async function readRegister(): Promise<Register> {
   const spend = d.spend && typeof d.spend === "object" ? rec(d.spend) : null;
   return {
     // What every model call this person may read cost in thirty days: the Costs page's and the Overview's own figure. Null on an older service.
-    spend: spend && typeof spend.calls === "number" ? { calls: spend.calls, cost_usd: typeof spend.cost_usd === "number" ? spend.cost_usd : null, unpriced_calls: Number(spend.unpriced_calls) || 0 } : null,
+    spend: spend && typeof spend.calls === "number" ? { calls: spend.calls, cost_usd: typeof spend.cost_usd === "number" ? spend.cost_usd : null, unpriced_calls: Number(spend.unpriced_calls) || 0, tokens_unknown_calls: Number(spend.tokens_unknown_calls) || 0 } : null,
     rows: (Array.isArray(d.applications) ? d.applications : []).map((a) => applicationOf(rec(a))),
     notBuilt: Object.fromEntries(strs(d.not_built).map((k) => [k, str(says[k]) || k])),
   };

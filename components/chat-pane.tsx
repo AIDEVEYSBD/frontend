@@ -220,8 +220,6 @@ function ExchangeView({ x, name, asker, onSend, busy, last }: { x: Exchange; nam
 
 /* ═══════════════════ the pane ═══════════════════ */
 
-const MESSAGE_CAP = 50_000;
-
 export function ChatPane({ app, me }: { app: Application; /** The person signed in: their email, else their subject, as a kept conversation names its holder. */ me: string }) {
   const [now] = useState(() => Date.now());
   const [convs, setConvs] = useState<ConversationRow[] | null>(null);
@@ -284,7 +282,6 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
   // A conversation the application named is not continued here; nor is one another person holds.
   const named = cid !== null && !held.kept;
   const foreign = cid !== null && held.kept && !mine(held.holder);
-  const tooLong = draft.length > MESSAGE_CAP;
   const cannot = app.blocked
     ? "This chatbot is blocked; the gateway refuses every call."
     : named
@@ -295,7 +292,7 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
 
   const send = async (typed?: string) => {
     const message = (typed ?? draft).trim();
-    if (!message || sending || message.length > MESSAGE_CAP || cannot) return;
+    if (!message || sending || cannot) return;
     const key = `live-${++seq.current}`;
     if (typed === undefined) setDraft("");
     setOpenError("");
@@ -452,12 +449,11 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
               rows={2}
               disabled={Boolean(cannot)}
               aria-label={`Message to ${app.name}`}
-              aria-invalid={tooLong || undefined}
-              className={`w-full resize-y rounded-md border bg-field px-3 py-2 text-[13px] leading-[1.55] text-fg transition-[border-color,box-shadow] duration-100 placeholder:text-ghost focus:outline-none focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg/15 disabled:cursor-not-allowed disabled:bg-raise disabled:text-ghost ${tooLong ? "border-err" : "border-line-strong"}`}
+              className={`w-full resize-y rounded-md border bg-field px-3 py-2 text-[13px] leading-[1.55] text-fg transition-[border-color,box-shadow] duration-100 placeholder:text-ghost focus:outline-none focus-visible:border-fg focus-visible:ring-2 focus-visible:ring-fg/15 disabled:cursor-not-allowed disabled:bg-raise disabled:text-ghost border-line-strong`}
             />
             <div className="flex items-start gap-3">
-              <span className={`min-w-0 grow pt-1 text-[11.5px] leading-[1.5] ${cannot || tooLong ? "text-warn" : "text-faint"}`}>
-                {cannot || (tooLong ? `A message is at most ${MESSAGE_CAP.toLocaleString("en-GB")} characters; this one is ${draft.length.toLocaleString("en-GB")}.` : "Enter sends; Shift and Enter starts a new line.")}
+              <span className={`min-w-0 grow pt-1 text-[11.5px] leading-[1.5] ${cannot ? "text-warn" : "text-faint"}`}>
+                {cannot || "Enter sends; Shift and Enter starts a new line."}
               </span>
               <span className="shrink-0">
                 <Button
@@ -467,8 +463,8 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
                   tone="ink"
                   permission="run"
                   loading={sending}
-                  disabled={!draft.trim() || tooLong || Boolean(cannot)}
-                  title={cannot || (tooLong ? "The message is too long." : !draft.trim() ? "Type a message first." : undefined)}
+                  disabled={!draft.trim() || Boolean(cannot)}
+                  title={cannot || (!draft.trim() ? "Type a message first." : undefined)}
                 >
                   {sending ? "Waiting…" : "Send"}
                 </Button>

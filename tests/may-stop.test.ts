@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 const me = vi.hoisted(() => ({ permissions: ["view", "run"] as string[] }));
 vi.mock("@/lib/use-session", async (real) => ({ ...(await real<object>()), useSession: () => ({ session: { sub: "me", roles: ["operator"], appRoles: [], permissions: me.permissions }, loaded: true, failure: null, can: () => true }) }));
 
-import { KillButton, withLive } from "@/components/control";
+import { KillButton, MoreInFlight, withLive } from "@/components/control";
 import { holdsSomewhere, maySteerRun, mayStopOf, mayStopRun } from "@/lib/may-stop";
 
 const who = (o: object) => ({ sub: "me", roles: ["operator"], permissions: ["view", "run"], ...o }) as Parameters<typeof mayStopRun>[0];
@@ -38,4 +38,12 @@ it("Control draws no Kill the service would refuse, and keeps the service's word
   expect(draw(false, { by: "ada" })).toBe("");
   const over = withLive({ live: [], agents: [], totals: {} } as never, [{ id: "r1", system: "desk", started: "", state: "running", may_stop: false }, { id: "r2", system: "desk", started: "", state: "running", may_stop: true }] as never);
   expect(over.live.map((l) => l.may_stop)).toEqual([false, true]);
+});
+
+it("Control counts every run in flight, not the one page of them it lists", () => {
+  const page = Array.from({ length: 200 }, (_, i) => ({ id: `r${i}`, system: "desk", started: "", state: "running" }));
+  const over = withLive({ live: [], agents: [{ id: "desk", active: 260 }, { id: "other", active: 0 }], totals: { active: 260 } } as never, page as never);
+  expect([over.totals.active, over.agents.map((a) => a.active), over.live.length]).toEqual([260, [260, 0], 200]);
+  const more = (count: number, shown: number) => renderToStaticMarkup(createElement(MoreInFlight, { count, shown })).replace(/<[^>]+>/g, "");
+  expect([more(260, 200), more(200, 200), more(3, 0)]).toEqual(["And 60 more. The Runs page has them all.", "", "3 in flight. The Runs page has them all."]);
 });

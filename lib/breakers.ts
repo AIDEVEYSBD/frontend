@@ -8,15 +8,15 @@ import type { BreakerOpening, BreakerThresholds, BreakersView } from "./api/l7b"
  *
  * The platform (agentfactory/control/breakers.py) counts the outcome of
  * every call of a tool that acts outside, across every run on every worker.
- * A breaker opens on a tool when `failures` calls of it fail in a row, or
- * when more than `calls` calls of it are made within `window_s`; it stays
+ * A breaker opens on a tool when `failures` calls of it fail in a row (how
+ * often it is called never opens one; older openings may say so); it stays
  * open for `cooldown_s`, and every run is refused a call of the tool until
  * then. After a cooldown that ran out on its own, the first call is a
  * probe: a failure opens it again at once (`why: probe`). A refusal (by
  * policy, the host, the allow list or the vault) is never a failure and is
  * not counted. A person with configure may close one by hand. The
  * thresholds are the deployment's settings `BREAKER_FAILURES`,
- * `BREAKER_CALLS`, `BREAKER_WINDOW_SECONDS` and `BREAKER_COOLDOWN_SECONDS`
+ * and `BREAKER_COOLDOWN_SECONDS`
  * (0 turns a rule off; a cooldown of 0 turns breakers off); changing them
  * by policy is not built.
  */
@@ -59,14 +59,12 @@ export function openingLine(o: Pick<BreakerOpening, "why" | "count" | "calls" | 
 }
 
 /**
- * The thresholds in one short line (the owner's no-walls-of-text rule): a rule of 0 is off, a window of 0 turns the
- * calls rule off, a cooldown of 0 turns breakers off. Breakers guard tools only (agentfactory/control/breakers.py), so
+ * The thresholds in one short line (the owner's no-walls-of-text rule): failures of 0 are off, a cooldown of 0 turns breakers off. Breakers guard tools only (agentfactory/control/breakers.py), so
  * the line names no sink or peer; the page shows the cooldown on its own ("Open for").
  */
 export function thresholdsLine(t: BreakerThresholds): string {
   if (!t.cooldown_s) return "Breakers are off: the cooldown is 0.";
-  const rules = [t.calls && t.window_s ? `past ${t.calls} calls in ${spanText(t.window_s)}` : "", t.failures ? `at ${t.failures} failures in a row` : ""].filter(Boolean);
-  return rules.length ? `Opens ${rules.join(", or ")}.` : "Never opens: both rules are off.";
+  return t.failures ? `Opens at ${t.failures} failures in a row.` : "Never opens: the number of failures is 0.";
 }
 
 /** Seconds until `until`, from `now` (epoch ms); 0 once it has passed or when it cannot be read. */

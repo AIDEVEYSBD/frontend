@@ -1,6 +1,7 @@
 "use client";
 
 import { absoluteTime } from "../kit/metaText";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ComeBackActions } from "./come-back";
 import { DrillModal } from "../drill";
@@ -98,6 +99,11 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
         {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
         {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onBlocked={blocked} onConnect={() => onTab("connect")} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
+        {shown === "policy" && reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
+          <Link href={`/limits?app=${encodeURIComponent(row.id)}`} className="focusable w-fit rounded-sm text-[12.5px] text-dim underline" data-all-limits="">
+            All its limits
+          </Link>
+        )}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} onBlocked={blocked} />}
         {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} onBlocked={blocked} />}
         {shown === "connect" && <ConnectWithTeam reference={connectRef(row)} name={row.name} />}

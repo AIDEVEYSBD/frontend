@@ -40,7 +40,8 @@ export type QueueView = Schemas["QueueView"];
 
 /** The refusal a call rejects with: the backend's message with the status and the address, "not built" for a 501, or that the backend did not answer (lib/api/client.ts errorText). */
 export function doorError(error: unknown, response: Response, method?: string): Error {
-  return new Error(errorText(error, response, method));
+  // The status and the body stay on the error: a caller tells "changed since you read it" from any other refusal.
+  return Object.assign(new Error(errorText(error, response, method)), { status: response.status, body: error });
 }
 
 /* ═══════════════════ agents ═══════════════════ */
@@ -152,7 +153,7 @@ export async function attachAgent(body: AttachRequest): Promise<Schemas["Attache
 }
 
 /** What `PATCH /api/attached` takes: the generated `PolicyPatch` and, before approval, routing and limits too (ahead of lib/api/backend.d.ts). */
-export type AttachedPatch = PolicyPatch & { model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, number>; screening?: Record<string, "block" | "flag">; screening_off?: boolean };
+export type AttachedPatch = PolicyPatch & { model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, number>; screening?: Record<string, "block" | "flag">; screening_off?: boolean; /** The limits as the person read them (`limits.<name>`): 409 `changed` when another stands now. */ read?: Record<string, unknown> };
 
 /**
  * `PATCH /api/attached`: an attached agent's block and injection action at any time; before a second person has

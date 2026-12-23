@@ -3,7 +3,7 @@ import type { AgentLimits, AttachedAgent } from "@/lib/attached";
 /**
  * What an attached agent's policy editor and its read view share: the gate's words, the models and tiers on offer as
  * picker options, the routing rule the service checks (attachment register `_policy`: with an allow-list, the default
- * model and every fallback must be on it), and the limits with an explicit "No limit".
+ * model and every fallback must be on it), and the limits with an explicit "Saros's default".
  */
 
 export type Gate = AttachedAgent["gate_at"];
@@ -76,15 +76,16 @@ export const LIMITS: { name: keyof AgentLimits; label: string; whole: boolean }[
 /** Why a typed limit cannot be saved, or "" (the service takes a whole number above 0 for requests and tokens, any above 0 for dollars). */
 export function limitProblem(text: string, whole: boolean): string {
   const t = text.trim();
-  if (!t) return "Enter a number, or choose No limit.";
+  if (!t) return "Enter a number, or choose Saros's default.";
   const n = Number(t);
-  if (!Number.isFinite(n) || n <= 0) return "A number above 0, or No limit.";
-  if (whole && !Number.isInteger(n)) return "A whole number above 0, or No limit.";
+  if (!Number.isFinite(n) || n <= 0) return "A number above 0, or Saros's default.";
+  if (whole && !Number.isInteger(n)) return "A whole number above 0, or Saros's default.";
   return "";
 }
 
-/** A limit in words: "No limit", "60", "200,000", "$5.00". */
+/** A limit in words: "Saros's default", "can't be read" (stored damaged), "60", "200,000", "$5.00". */
 export function limitWords(name: keyof AgentLimits, v: number | undefined): string {
-  if (typeof v !== "number" || !(v > 0)) return "No limit";
+  if (v === undefined || v === null) return "Saros's default";
+  if (typeof v !== "number" || !(v > 0)) return "can't be read";
   return name === "cost_per_day_usd" ? `$${v.toFixed(2)}` : v.toLocaleString("en-GB");
 }

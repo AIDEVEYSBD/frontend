@@ -1,6 +1,6 @@
 "use client";
 import { RUNS_HIDDEN } from "@/lib/runs-hidden";
-import { sendWord, useWaits, waitsWords } from "@/lib/use-waits";
+import { useWaits, waitsWords } from "@/lib/use-waits";
 import { BlockAsk } from "./apps/unblock";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { dailyLimitOf, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
@@ -45,7 +45,8 @@ import { approveAttached, attachableTools, listAttached, setAttachedPolicy, type
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { RetireDialog } from "./apps/retire";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
-import { GATE_OPTIONS, LIMITS, limitProblem, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
+import { limitsRead, movedTo, nowOf } from "@/lib/limits-page";
+import { GATE_OPTIONS, LIMITS, limitProblem, limitWords, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
 import { waits } from "@/components/inbox/waiting";
 import { setBlock } from "@/lib/waiting";
 
@@ -81,7 +82,7 @@ interface PolicyDraft {
   limits: AgentLimits;
 }
 
-/** A limit as typed: null is No limit. */
+/** A limit as typed: null is Saros's default. */
 type LimitText = Record<keyof AgentLimits, string | null>;
 
 const draftOf = (a: AttachedAgent): PolicyDraft => ({
@@ -96,7 +97,7 @@ const draftOf = (a: AttachedAgent): PolicyDraft => ({
 const limitTextOf = (l: AgentLimits = {}): LimitText =>
   Object.fromEntries(LIMITS.map(({ name }) => [name, typeof l[name] === "number" ? String(l[name]) : null])) as LimitText;
 
-/** The limits a typed set means: a valid number for each limit set, nothing for No limit or a number not yet valid. */
+/** The limits a typed set means: a valid number for each limit set, nothing for the default or a number not yet valid. */
 function limitsOf(text: LimitText): AgentLimits {
   const out: AgentLimits = {};
   for (const { name, whole } of LIMITS) {
@@ -113,7 +114,9 @@ const fieldLabel = "text-[11.5px] font-medium text-dim";
  * model fails, and its limits. Every model is picked from the deployment's offer (GET /api/config); a name the
  * deployment no longer offers stays, marked, so a save never drops it unseen.
  */
-function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict, daily, onDaily }: {
+function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict, daily, onDaily, unread }: {
+  /** Its stored limits can't be read: a save sets them again. */
+  unread: boolean;
   /** The daily limit, when it stands under Run limits: shown here, changed there. */
   daily: DailyLimit | null;
   onDaily: () => void;
@@ -232,6 +235,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
         {problem && <span className="text-[11.5px] text-err md:col-span-2">{problem}</span>}
       </div>
       <div className="grid gap-x-5 gap-y-3 border-t border-line px-3 pt-3 pb-3 sm:grid-cols-3">
+        {unread && <span role="alert" className="text-[11.5px] text-err sm:col-span-3">The stored limits can&apos;t be read, so its calls are refused. Saving sets them again.</span>}
         {LIMITS.map(({ name, label, whole }) => {
           const t = limitText[name];
           const bad = t === null ? "" : limitProblem(t, whole);
@@ -246,7 +250,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
                   label={label}
                   value={t === null ? "none" : "set"}
                   options={[
-                    { value: "none", label: "No limit" },
+                    { value: "none", label: "Saros's default" },
                     { value: "set", label: "Limit" },
                   ]}
                   onChange={(v) => onLimitText({ ...limitText, [name]: v === "none" ? null : (t ?? "") })}
@@ -340,17 +344,27 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const restrictEmpty = restrict && !draft.models.length;
   const blocked = draftProblem(withLimits, limitText, restrictEmpty) || effectiveProblem(effective);
 
+  /** Refused because a limit moved since this opened: say which, read the agent again, and keep what was typed. */
+  const refused = async (e: unknown) => {
+    const moved = movedTo(e);
+    if (!moved) return setPolicyError((e as Error).message);
+    const limit = LIMITS.find(({ name }) => moved.field.endsWith(name));
+    const now = nowOf(moved.now).value;
+    setPolicyError(`Someone changed this policy's limits since you opened it.${limit ? ` ${limit.label} is now ${now === null ? "the default" : limitWords(limit.name, now)}.` : ""} Your numbers are kept: save again to replace them.`);
+    await onSaved();
+  };
+
   const savePolicy = async () => {
     setPolicyError("");
     if (awaiting) {
       const { grants, gate_at, model, models, fallbacks, limits } = withLimits;
       setSaving(true);
       try {
-        await setAttachedPolicy({ id: agent.id, grants, gate_at, model, models, fallbacks, limits: limits as Record<string, number> });
+        await setAttachedPolicy({ id: agent.id, grants, gate_at, model, models, fallbacks, limits: limits as Record<string, number>, read: limitsRead(agent.limits as Record<string, unknown> | undefined) });
         await onSaved();
         onClose();
       } catch (e) {
-        setPolicyError((e as Error).message);
+        await refused(e);
       } finally {
         setSaving(false);
       }
@@ -365,7 +379,13 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
         await onSaved();
       }
       if (!reviewing) return onClose();
-      setProposed(await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim() }));
+      const made = await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim(), ...("limits" in proposal ? { read: limitsRead(agent.limits as Record<string, unknown> | undefined) } : {}) });
+      if (made.state === "applied") {
+        // In force already: the record is read again and shows it.
+        await onSaved();
+        return onClose();
+      }
+      setProposed(made);
       // Proposed is not applied: the editor goes back to the rules as they stand, and the proposal waits above it.
       setDraft(draftOf(agent));
       setLimitText(limitTextOf(agent.limits));
@@ -373,8 +393,10 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
       setReason("");
       setEffective("");
       setProposals((n) => n + 1);
+      // The page behind says what waits.
+      void onSaved();
     } catch (e) {
-      setPolicyError((e as Error).message);
+      await refused(e);
     } finally {
       setSaving(false);
     }
@@ -440,7 +462,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             )}
           </div>
         </section>
-        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} daily={awaiting ? null : elsewhere} onDaily={() => void onSaved()} />
+        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} daily={awaiting ? null : elsewhere} onDaily={() => void onSaved()} unread={agent.limits_unread === true} />
         {!awaiting && <TryPolicy id={agent.id} proposed={split.reviewed} />}
         {reviewing && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
         <ScreeningProfile agent={agent} awaiting={awaiting} onSaved={onSaved} onDirty={onScreeningDirty} />
@@ -467,7 +489,8 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={Boolean(blocked)} title={blocked || undefined} onClick={savePolicy}>
-            {reviewing ? sendWord(waits) : "Save"}
+            {/* The service decides whether a change waits (a lower limit never does): the line at the top says the rule. */}
+            Save
           </Button>
         </div>
       </div>

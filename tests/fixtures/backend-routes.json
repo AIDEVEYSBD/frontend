@@ -2084,6 +2084,13 @@
    "not_built": []
   },
   {
+   "path": "/api/fleet/stops/{stop_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/frameworks",
    "methods": [
     "GET"
@@ -2537,6 +2544,21 @@
   },
   {
    "path": "/api/limits",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/limits/apps",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/limits/settings",
    "methods": [
     "GET",
     "POST"
@@ -3850,6 +3872,20 @@
   },
   {
    "path": "/api/workloads/register/{workload_id}/versions/{number}/documents",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/{workload_id}/spending",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/{workload_id}/spending/restart",
    "methods": [
     "POST"
    ],

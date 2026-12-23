@@ -36,7 +36,7 @@ export interface BaselinePolicy {
   requires: string;
   kind: BaselineKind;
   /** The values it ships with: a name and what it is set to. */
-  settings: { name: string; value: string }[];
+  settings: { name: string; value: string; /** A limit of the Limits page: its number is read there, and the line is left out when it can't be. */ limit?: string }[];
   /** How the default changes. */
   changes: "policy change" | "agent version" | "deployment setting" | "platform list" | "use case" | "control" | "cannot be changed";
   /** Catalogue controls that carry it. */
@@ -289,14 +289,14 @@ export const BASELINE: BaselinePolicy[] = [
     requires: "A run has a ceiling on tool calls. A platform-built run that reaches its cost budget pauses for a person; one that reaches another bound stops. An external agent's calls past a limit are refused.",
     kind: "default",
     settings: [
-      { name: "Tool calls per run", value: "200" },
+      { name: "Tool calls per run", value: "", limit: "tool_calls_per_run" },
       { name: "Cost of a new external agent or app", value: "$100 a day, unless its policy or its approver sets another amount" },
       { name: "Tokens, elapsed time and any other cost", value: "not capped until a budget or limit is set" },
       { name: "Time allowed for one tool call", value: "60 seconds, unless the tool sets another" },
       { name: "Platform-built agents: steps inside one delegating step", value: "12" },
       { name: "Platform-built agents: visits to one step in a cycle", value: "8" },
       { name: "Platform-built agents: items one step works on at once", value: "4" },
-      { name: MONITOR, value: "calls past the 200 are recorded, not refused; limits on spending or set by a person still refuse" },
+      { name: MONITOR, value: "calls past that number are recorded, not refused; limits on spending or set by a person still refuse" },
     ],
     changes: "agent version",
     controls: ["AF-RS-01"],
@@ -309,8 +309,6 @@ export const BASELINE: BaselinePolicy[] = [
     kind: "default",
     settings: [
       { name: "Failures in a row that open a breaker", value: "5" },
-      { name: "Calls across the estate that open a breaker", value: "off (0)" },
-      { name: "Window the calls rule counts over", value: "60 seconds" },
       { name: "Cooling period", value: "5 minutes" },
       { name: MONITOR, value: "an open breaker is recorded and the call goes on" },
     ],
@@ -322,11 +320,11 @@ export const BASELINE: BaselinePolicy[] = [
     id: "BP-16",
     area: "Resilience",
     name: "Rate limits",
-    requires: "Each agent is limited in how many runs and sub-runs it may start each minute, and a whole tree of runs has a limit of its own. A refused start answers 429. An app opens no runs; its policy limits its calls.",
+    requires: "Past 30 runs or 60 sub-runs a minute an agent raises an alert; it is refused only at a number a person set. A whole tree of runs has a limit of its own. A refused start answers 429. An app opens no runs; its policy limits its calls.",
     kind: "default",
     settings: [
-      { name: "Run starts per agent", value: "30 a minute" },
-      { name: "Sub-runs per agent", value: "60 a minute" },
+      { name: "Run starts per agent", value: "30 a minute, alert only" },
+      { name: "Sub-runs per agent", value: "60 a minute, alert only" },
       { name: "Starts within one tree of runs", value: "120 a minute" },
       { name: MONITOR, value: "starts past these defaults are recorded; a rate someone set still refuses" },
     ],
@@ -462,8 +460,6 @@ function rulesNow(target: LiveTarget, current: Record<string, unknown> | null | 
     const cooldown = n(current.cooldown_s);
     return [
       { name: "Failures in a row that open a breaker", value: n(current.failures) === null ? "not answered" : n(current.failures) === 0 ? "off (0)" : String(n(current.failures)) },
-      { name: "Calls across the estate that open a breaker", value: n(current.calls) === null ? "not answered" : n(current.calls) === 0 ? "off (0)" : String(n(current.calls)) },
-      { name: "Window the calls rule counts over", value: seconds(current.window_s) },
       { name: "Cooling period", value: cooldown === 0 ? "0: breakers are off" : seconds(current.cooldown_s) },
     ];
   }

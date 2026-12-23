@@ -252,7 +252,7 @@ export const MODE_SAYS: Record<ScreeningMode, string> = {
 };
 
 /** What applies whichever mode is chosen. Child safety depends on the screener: components/screening-state.tsx says it beside this. */
-export const MODE_ALWAYS = "In both: keys, access, limits and Stop always apply.";
+export const MODE_ALWAYS = "In both: keys, access, limits a person set and Stop always apply.";
 
 /**
  * The one line a screening card carries about what is screened outside Saros (W2-8): the provider's own safety filters
@@ -997,6 +997,8 @@ export interface LimitView {
   id: string;
   scope_kind: string;
   scope_ref: string;
+  /** What people call the app it is on; absent where the service names none. */
+  scope_name?: string;
   metric: string;
   /** A tool budget names its tool; "" = every tool (contracts/16 §4). */
   tool: string;
@@ -1048,6 +1050,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; policies: PolicyL
           id: str(l.id),
           scope_kind: str(l.scope_kind),
           scope_ref: str(l.scope_ref),
+          scope_name: str(l.scope_name) || undefined,
           metric: str(l.metric),
           tool: str(l.tool),
           window_type: str(l.window_type),
@@ -1086,7 +1089,8 @@ export function limitFigure(metric: string, v: number | null): string {
 }
 
 /** Which scope a limit covers, in words. */
-export function limitScope(l: Pick<LimitView, "scope_kind" | "scope_ref">): string {
+export function limitScope(l: Pick<LimitView, "scope_kind" | "scope_ref" | "scope_name">): string {
+  if (l.scope_kind === "workload" && l.scope_name) return l.scope_name;
   return l.scope_kind === "deployment" ? "the deployment" : (l.scope_kind.replace(/_/g, " ") + " " + l.scope_ref).trim();
 }
 

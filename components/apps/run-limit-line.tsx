@@ -28,7 +28,7 @@ export function RunLimitLine({ daily, onChanged }: { daily: DailyLimit; onChange
   return (
     <span className="flex flex-wrap items-center gap-2 text-[12.5px]" data-run-limit={daily.limit_id ?? ""}>
       <span>
-        ${daily.amount_usd.toLocaleString("en-GB", { maximumFractionDigits: 6 })} a {daily.per}, set under Run limits
+        ${daily.amount_usd.toLocaleString("en-GB", { maximumFractionDigits: 6 })} a {daily.per}, {daily.default ? "filled in by Saros" : "set under Run limits"}
       </span>
       {daily.limit_id && (
         <Button size="sm" variant="solid" tone="neutral" permission="configure" loading={busy} onClick={() => void open()}>

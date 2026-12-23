@@ -1778,6 +1778,9 @@ export interface AuditEvent {
   permission: string;
   requestId: string;
   detail: Record<string, unknown>;
+  /** What the change replaced and what it left; null when the event records none. */
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
 }
 
 export function auditEventOf(v: unknown): AuditEvent {
@@ -1787,7 +1790,7 @@ export function auditEventOf(v: unknown): AuditEvent {
   const s = obj(o.subject);
   return {
     id: o.id, at: txt(o.at), action: txt(o.action), allowed: o.allowed === true, actor: txt(a.email) || txt(a.sub) || "Not recorded", subject: [txt(s.kind), txt(s.id)].filter(Boolean).join(" "),
-    method: txt(o.method), path: txt(o.path), permission: txt(o.permission), requestId: txt(o.request_id), detail: obj(o.detail),
+    method: txt(o.method), path: txt(o.path), permission: txt(o.permission), requestId: txt(o.request_id), detail: obj(o.detail), before: o.before ? obj(o.before) : null, after: o.after ? obj(o.after) : null,
   };
 }
 

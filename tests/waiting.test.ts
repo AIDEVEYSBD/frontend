@@ -96,11 +96,12 @@ describe("no caller of these addresses takes a 202 for done", () => {
       return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) && !/backend\.d\.ts$/.test(f) ? [p] : [];
     });
   const WRITES = [
-    /"(PATCH|PUT|DELETE)",\s*[`"]\/api\/(limits|alerts\/rules|tools\/egress-hosts|budgets\/use-cases|tool-budgets)/,
-    /"POST",\s*[`"]\/api\/(finops|control|controls\/import)"/,
+    /"(PATCH|PUT|DELETE)",\s*[`"]\/api\/(limits|alerts\/rules|tools\/egress-hosts|tool-budgets)/,
+    /"POST",\s*[`"]\/api\/controls\/import"/,
+    /"POST",\s*[`"]\/api\/workloads\/[^`"]*\/spending\/restart/,
     /"PUT",\s*EGRESS_HOSTS_PATH/,
     /"POST",\s*[`"]\/api\/alerts\/actions/,
-    /sendTo(<unknown>)?\("(alertRulesSave|workloadRulesSave|controlSave)"/,
+    /sendTo(<unknown>)?\("(alertRulesSave|workloadRulesSave)"/,
     /setAttachedPolicy\(\{[^}]*\bblocked\b/,
     /patchApplication\([^)]*\bblocked\b/,
     /setBlock\("/,
@@ -123,7 +124,8 @@ describe("no caller of these addresses takes a 202 for done", () => {
         if (!READS.test(near)) deaf.push(at);
       });
     }
-    expect(callers.length).toBeGreaterThanOrEqual(9);
+    // Fewer since the shared budgets went with their writes; the restart of an app's count is the newest.
+    expect(callers.length).toBeGreaterThanOrEqual(10);
     expect(deaf).toEqual([]);
   });
 });

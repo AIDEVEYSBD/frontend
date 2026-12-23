@@ -17,7 +17,7 @@ export function WaitingBody({ waiting }: { waiting: Waiting }) {
             <div key={r.label} className="contents">
               <dt className="text-faint">{r.label}</dt>
               <dd className="m-0 min-w-0 break-words text-fg">
-                {r.from} → {r.to}
+                {r.from ? `${r.from} → ${r.to}` : r.to}
               </dd>
             </div>
           ))}

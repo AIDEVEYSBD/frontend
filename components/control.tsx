@@ -337,7 +337,8 @@ const runCost = (r: { cost: number | null; priced: number | null; unpricedCalls:
 /** "3 calls with no price", for a figure that leaves such calls out. */
 const unpricedLine = (n: number) => (n ? `${n} call${n === 1 ? "" : "s"} with no price` : "");
 
-/** The backend's view of what is in flight (GET /api/runs, the `live` flag), laid over the estate read. Null leaves the read as it came. */
+/** The backend's view of what is in flight (GET /api/runs, the `live` flag), laid over the estate read. Null leaves the read as it came.
+ *  The ledger answers one page, so how many run is the estate's own count, never the length of that page. */
 export function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
   if (rows === null) return d;
   const live = (rows as RunRowL5[]).map((r) => ({
@@ -361,9 +362,15 @@ export function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData 
   return {
     ...d,
     live,
-    totals: { ...d.totals, active: live.length },
-    agents: d.agents.map((a) => ({ ...a, active: bySystem.get(a.id) ?? 0 })),
+    totals: { ...d.totals, active: Math.max(d.totals.active ?? 0, live.length) },
+    agents: d.agents.map((a) => ({ ...a, active: Math.max(a.active ?? 0, bySystem.get(a.id) ?? 0) })),
   };
+}
+
+/** Said under a list of runs in flight that holds one page of them. */
+export function MoreInFlight({ count, shown }: { count: number; shown: number }) {
+  if (count <= shown) return null;
+  return <p className="px-3 py-2 text-[12px] text-faint">{shown ? `And ${count - shown} more.` : `${count} in flight.`} The <Link href="/runs" className="focusable rounded-sm underline">Runs page</Link> has them all.</p>;
 }
 
 type Drill =
@@ -1463,7 +1470,8 @@ export function Control() {
 ))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
             {off && <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>}
-            {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">{noneOf(held, "Nothing in flight.")}</p>}
+            {data && !off && <MoreInFlight count={data.totals.active} shown={data.live.length} />}
+            {data && !off && data.totals.active === 0 && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">{noneOf(held, "Nothing in flight.")}</p>}
           </section>
           </>)}
 
@@ -2723,7 +2731,7 @@ function renderDrill(
     case "active":
       return {
         title: "Active runs",
-        body: data.live.length ? (
+        body: data.live.length || data.totals.active ? (
           <div className="flex flex-col">
             {data.live.map((l) => (
               <div key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
@@ -2741,6 +2749,7 @@ function renderDrill(
                 <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
               </div>
             ))}
+            <MoreInFlight count={data.totals.active} shown={data.live.length} />
           </div>
         ) : (
           <p className="px-4 py-5 text-[12px] text-faint">{noneOf(ownOnlyOf(data.own_only), "Nothing in flight right now.")}</p>

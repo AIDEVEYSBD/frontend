@@ -275,7 +275,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
       return (
         <>
           <F d={d} k="target_kind" label="Changes">
-            {TARGET_WORD[text(d.target_kind)] ?? text(d.target_kind).replace(/_/g, " ")} {d.target_kind !== "limit_raise" && text(d.target_id)}
+            {TARGET_WORD[text(d.target_kind)] ?? text(d.target_kind).replace(/_/g, " ")} {d.target_kind !== "limit_raise" && (text(d.target_name) || text(d.target_id))}
           </F>
           <F d={d} k="summary" label="What changes">
             <span className="flex flex-col gap-0.5">{list(d.summary).length ? list(d.summary).map((s) => <span key={s}>{s}</span>) : "the service listed no difference"}</span>
@@ -471,7 +471,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           </F>
           {h && (
             <Fact k="Limit">
-              {measureLabel(text(h.metric))}: {d.runs_hidden === true ? RUNS_HIDDEN : `${text(h.used) || "unknown"} used`} of {text(h.limit)} per {text(h.window) || "window"}
+              {measureLabel(text(h.metric))}: {d.runs_hidden === true ? RUNS_HIDDEN : `${text(h.used) || "unknown"} used`} of {text(h.in_force) || text(h.limit)} per {text(h.window) || "window"}
               {h.raised_to !== undefined && h.raised_to !== null ? `, raised to ${text(h.raised_to)}` : ""}
             </Fact>
           )}
@@ -499,6 +499,7 @@ const TARGET_WORD: Record<string, string> = {
   release: "Release of the lockdown or kill switch",
   attached: "Agent policy",
   workload: "Workload policy",
+  spend_restart: "Start counting the daily limit again for",
   limit_raise: "A reached limit",
 };
 
@@ -1143,8 +1144,9 @@ export function RequestFormDialog({ item: i, onClose, onAnswered, onReload }: Di
  * the run that hit it. The person who started that run reads the service's reason and cannot answer.
  */
 export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: DialogProps) {
-  const hold = (i.detail.hold && typeof i.detail.hold === "object" ? i.detail.hold : {}) as { limit?: unknown; used?: unknown };
-  const limit = typeof hold.limit === "number" ? hold.limit : null;
+  const hold = (i.detail.hold && typeof i.detail.hold === "object" ? i.detail.hold : {}) as { limit?: unknown; in_force?: unknown; used?: unknown };
+  // A raise already in force refused: a new one goes above it.
+  const limit = typeof hold.in_force === "number" ? hold.in_force : typeof hold.limit === "number" ? hold.limit : null;
   const [to, setTo] = useState("");
   const [hours, setHours] = useState("24");
   const [note, setNote] = useState("");
