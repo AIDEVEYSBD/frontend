@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readsAsText } from "@/components/deliverables";
-import { AgainstView, windowOf } from "@/components/drift-baseline";
+import { AgainstView, approvedLine, windowOf } from "@/components/drift-baseline";
 import { versionChoices } from "@/lib/knowledge";
 import { ModelMark, modelCallOf } from "@/components/run-model";
 import { starterKind } from "@/components/run-authority";
@@ -63,6 +63,14 @@ describe("an approved baseline", () => {
       ] }} />,
     );
     for (const s of ["An admin", "How calls ended", "Drifted", "Not enough calls"]) expect(html).toContain(s);
+  });
+});
+
+describe("a baseline of few calls", () => {
+  it("says it is too few to compare with", () => {
+    expect(approvedLine(2, 20)).toContain("too few to compare with: it takes 20");
+    expect(approvedLine(25, 20)).toBe("Approved from 25 calls.");
+    expect(approvedLine(2, null)).toBe("Approved from 2 calls.");
   });
 });
 

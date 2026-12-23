@@ -35,6 +35,16 @@ const LABEL: Record<string, string> = { outcome_mix: "How calls ended", latency_
 /** The window a choice names, ending now. */
 export const windowOf = (hours: string, now: number): { from: string; to: string } => ({ from: new Date(now - Number(hours) * 3_600_000).toISOString(), to: new Date(now).toISOString() });
 
+/** The fewest calls a baseline needs to be compared with, as the drift report states it; null when it could not be read. */
+const leastCalls = () => getJson<{ min_runs?: { baseline?: number } } | null>("/api/drift").then((d) => d?.min_runs?.baseline ?? null, () => null);
+
+/** What an approval came to: from how many calls, and whether they are too few to compare with. */
+export function approvedLine(calls: number | undefined, least: number | null): string {
+  if (calls === undefined) return "Approved.";
+  const from = `Approved from ${calls} call${calls === 1 ? "" : "s"}.`;
+  return least !== null && calls < least ? `${from} That is too few to compare with: it takes ${least}. Approve a new one later.` : from;
+}
+
 export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: () => void; onApproved: () => void; initial?: string }) {
   const [workloads, setWorkloads] = useState<PickOption[] | null>(null);
   const [failed, setFailed] = useState("");
@@ -43,7 +53,8 @@ export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: 
   /** The answer for the workload it was read for: `null` when it has no baseline. */
   const [read, setRead] = useState<{ for: string; against: Against | null; error: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  /** What the last approval did, for the choice on screen only: another app or window clears it. */
+  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
 
   // A use case that is only declared makes no calls of its own: its agent does, and is listed.
   useEffect(() => {
@@ -74,13 +85,15 @@ export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: 
 
   const approve = async () => {
     setBusy(true);
-    setError("");
+    setSaid(null);
     try {
-      await sendJson("POST", "/api/observability/drift/baselines", { workload, ...windowOf(hours, Date.now()) });
+      const made = await sendJson<{ figures?: { calls?: number } } | null>("POST", "/api/observability/drift/baselines", { workload, ...windowOf(hours, Date.now()) });
+      setSaid({ text: approvedLine(made?.figures?.calls, await leastCalls()), failed: false });
       await load(workload);
       onApproved();
     } catch (e) {
-      setError((e as Error).message);
+      const none = e instanceof ApiError && e.status === 400 && /made no model call/.test(e.message);
+      setSaid({ text: none ? `It made no calls in ${(WINDOWS.find((w) => w.key === hours)?.title ?? "").toLowerCase()}, so there is nothing to approve.` : (e as Error).message, failed: true });
     } finally {
       setBusy(false);
     }
@@ -92,7 +105,7 @@ export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: 
       <div className="flex flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-fg">App or agent</span>
-          <PickOne label="App or agent" options={workloads} failed={failed || undefined} value={workload} onChange={setWorkload} moreTitle="Choose an app or agent" />
+          <PickOne label="App or agent" options={workloads} failed={failed || undefined} value={workload} onChange={(id) => (setWorkload(id), setSaid(null))} moreTitle="Choose an app or agent" />
         </div>
         {workload && !shown && <p className="m-0 text-[12.5px] text-faint">Reading its baseline…</p>}
         {shown?.error && <p className="m-0 text-[12.5px] text-err">Its baseline could not be read: {shown.error}</p>}
@@ -101,8 +114,8 @@ export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: 
         {workload && shown && !shown.error && (
           <div className="flex flex-col gap-2 border-t border-line pt-3">
             <span className="text-[12px] font-medium text-fg">{shown.against ? "Approve a new baseline from" : "Approve its calls of"}</span>
-            <PickOne label="Window" options={WINDOWS} value={hours} onChange={setHours} />
-            {error && <p role="alert" className="m-0 text-[12.5px] text-err">{error}</p>}
+            <PickOne label="Window" options={WINDOWS} value={hours} onChange={(h) => (setHours(h), setSaid(null))} />
+            {said && <p role={said.failed ? "alert" : "status"} className={`m-0 text-[12.5px] ${said.failed ? "text-err" : "text-dim"}`}>{said.text}</p>}
             <span>
               <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} onClick={() => void approve()}>
                 Approve as baseline
