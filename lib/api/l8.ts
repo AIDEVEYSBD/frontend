@@ -3,6 +3,7 @@ import { errorText } from "./client";
 import { DoorError } from "./l5";
 import { rateLimitOf, type RateLimit } from "./l7";
 import type { Matrix, Metrics } from "../metrics";
+import { refuseWaiting } from "../waiting";
 import { unsupportedOf, type UnsupportedPart } from "../unsupported";
 
 /**
@@ -1090,6 +1091,7 @@ async function call<T>(req: DoorRequest, parse: (v: unknown) => T, signal?: Abor
     const message = errorText(page ? (text.trimStart().startsWith("<") ? null : text) : json, res, req.method, req.path);
     throw new DoorError(message, res.status, obj(json));
   }
+  refuseWaiting(json); // an older, looser version waits for a second admin
   return parse(json);
 }
 

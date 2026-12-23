@@ -41,6 +41,7 @@ export const TARGET_LABEL: Record<string, string> = {
   egress_hosts: "Allowed egress hosts",
   alert_rules: "Alert rules",
   alert_rule: "Alert rules of one workload",
+  agent_version: "Older version of an agent",
   unblock: "Unblock",
   alert_release: "End an alert's throttle or block",
 };
