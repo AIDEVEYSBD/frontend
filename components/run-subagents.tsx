@@ -3,9 +3,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { fmtUsd } from "@/lib/run-tree";
 import { clock } from "@/lib/run-fold";
-import { RunAgents, costWords, count, useInside } from "./run-agents";
+import { RunAgents, Undeclared, costWords, count, useInside } from "./run-agents";
 import { NO_SUBAGENTS, TILES_MOST, agentKey, agentLabel, agentsNamed, entryIsOf, flowOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
-import { Button, Mono, Status, Tag } from "./ui";
+import { Button, Mono, Status } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { Skeleton } from "./loaders";
 import { useRunTree } from "./run-tree";
@@ -42,7 +42,7 @@ function Tile({ a, run, onOpen }: { a: InsideAgent; run: InsideRun; onOpen: () =
       <span className="flex w-full items-center gap-1.5">
         <span className={`min-w-0 truncate text-[12.5px] font-semibold ${a.name === null ? "text-dim italic" : "text-fg"}`} title={a.name ?? undefined}>{agentLabel(a)}</span>
         <span className="grow" />
-        {a.name !== null && !a.declared && <Tag>Undeclared</Tag>}
+        <Undeclared a={a} />
       </span>
       <Status tone={state.tone === "neutral" ? "queue" : state.tone}>{state.text}</Status>
       <span className="text-[11px] text-dim">
@@ -108,7 +108,7 @@ export function SubagentTable({ run, onOpen }: { run: InsideRun; onOpen: (a: Ins
             <tr key={agentKey(a)} className="border-b border-line/70 last:border-b-0">
               <td className={TD} data-label="">
                 <button type="button" onClick={() => onOpen(a)} className="focusable cursor-pointer rounded-sm text-left font-medium text-fg hover:underline">{agentLabel(a)}</button>
-                {a.name !== null && !a.declared && <span className="ml-1.5"><Tag>Undeclared</Tag></span>}
+                <span className="ml-1.5"><Undeclared a={a} /></span>
               </td>
               <td className={TD} data-label="State">{stateWords(a, Boolean(run.ended)).text}</td>
               <td className={TD} data-label="Parent">{parentWords(a, run.unknownParents) || "—"}</td>

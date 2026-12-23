@@ -14,7 +14,7 @@ const ZERO = { name: "triage", source: "reported", declared: true, runs: 0, mode
 
 describe("only your own runs", () => {
   it("is read from the run list, and is null for whoever sees them all", () => {
-    expect(runListOf({ runs: [], own_only: OWN }).ownOnly).toEqual({ said: OWN.said, who: { role: "Access admin", people: ["Ada"], link: null } });
+    expect(runListOf({ runs: [], own_only: OWN }).ownOnly).toEqual({ said: OWN.said, who: { role: "Access admin", people: ["Ada"], link: null }, whose: "of yours" });
     expect(runListOf({ runs: [] }).ownOnly).toBeNull();
     expect(runListOf({ runs: [], own_only: { said: "" } }).ownOnly).toBeNull();
   });

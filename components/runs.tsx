@@ -34,7 +34,7 @@ import { api, errorText, subscribeRunEvents, type RunEnd, type Schemas } from "@
 import { ApiError, getJson, isAbort } from "@/lib/api/http";
 import { PageHeader } from "./section";
 import { UnavailableBlock } from "./shell/states";
-import { WithheldLine, endView, entryView, isWithheld, recordView } from "./access/withheld";
+import { WITHHELD_WHY, WithheldLine, endView, entryView, isWithheld, recordView } from "./access/withheld";
 import { readAgent, readAgentDocument, unavailableText, type Read } from "@/lib/api/access-ui";
 import { fmtUsd } from "@/lib/run-tree";
 import { runMarksOf, taintMarks, type RunMark, type TaintMark } from "@/lib/run-fold";
@@ -46,6 +46,7 @@ import { RunSourceTag } from "./run-source";
 import { StartedBy, startedByOf } from "./started-by";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf, type OwnOnly } from "@/lib/own-only";
+import { entryWords, isWordless } from "@/lib/entry-words";
 import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
@@ -593,7 +594,7 @@ function RunHistory() {
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? `${countLine(history.length, totals, Boolean(list?.next))}${list?.ownOnly ? " of yours" : ""}` : "Runs"}</h2>
+            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? `${countLine(history.length, totals, Boolean(list?.next))}${list?.ownOnly ? ` ${list.ownOnly.whose}` : ""}` : "Runs"}</h2>
             {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
             <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
@@ -668,9 +669,6 @@ function RunHistory() {
               <div role="status" aria-label="Reading the record" className="px-4 py-5">
                 <Skeleton lines={3} />
               </div>
-            )}
-            {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
-              <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
             {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
             {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
@@ -2415,7 +2413,7 @@ export function Theater({
     }
   }
   // A link to the run's agents opens that view, until the reader picks one; the kept choice is left as it was.
-  const [linkedView, setLinkedView] = useState(useSearchParams().get("view") === "agents");
+  const [linkedView, setLinkedView] = useState(useSearchParams()?.get("view") === "agents");
   const view = holdTranscript ? "theatre" : linkedView ? "cards" : chosenView;
   const setView = (v: typeof chosenView) => {
     setHoldTranscript(false);
@@ -3276,6 +3274,20 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
     <Button size="sm" variant="quiet" onClick={() => onProvenance(e.id)}>Provenance</Button>
   ) : null;
 
+  // The reader's access hides what was said: the row says what happened, and why there is no text.
+  if (isWordless(e))
+    return (
+      <div className="flex gap-3" data-wordless={e.kind}>
+        <Mono className="w-9 shrink-0 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
+        <div className="flex min-w-0 grow flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className={`mt-1.5 size-1.5 shrink-0 rounded-[2px] ${(ROW[e.kind] ?? { dot: "bg-faint" }).dot}`} />
+          <span className="text-[12.5px] text-fg">{entryWords(e.kind)}</span>
+          {(e.kind === "model.call" || e.kind.startsWith("tool.")) && <span className="text-[11.5px] text-faint">{WITHHELD_WHY}</span>}
+        </div>
+        {provenanceButton && <span className="ml-auto shrink-0">{provenanceButton}</span>}
+      </div>
+    );
+
   /* Reasoning: the model's own words, as prose — the landing's signature row.
      Never silently cut: long thoughts get a labelled expander. */
   if (e.kind === "model.call") {
@@ -3291,7 +3303,7 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
         <Mono className="w-9 shrink-0 pt-0.5 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[10.5px] font-medium text-run">reasoning</span>
+            <span className="text-[10.5px] font-medium text-run">{typeof e.data?.subagent === "string" ? `${e.data.subagent} asked` : "Asked"}</span>
             <ModelMark m={called} />
             {e.tainted && lineageButton}
             {provenanceButton}

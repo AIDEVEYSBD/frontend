@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { said, statusOf } from "@/lib/api/connect";
 import { COST_WINDOWS, readAppCosts, readAppFiles, readAppFinding, readAppFindings, readAppRun, readAppRuns, saveFile, type AppCosts, type AppFile, type AppRun, type AppRunRecord, type AppRuns, type CostWindow, type Spent } from "@/lib/api/connect-records";
 import { FINDING_STATUSES, SEVERITIES, type Finding } from "@/lib/api/pending";
+import { entryWords } from "@/lib/entry-words";
 import { OwnAppProvider } from "@/lib/own-app";
 import { clock } from "@/lib/run-fold";
 import { LIST_STATES } from "@/lib/run-list";
@@ -286,7 +287,7 @@ export function RunRecord({ run, onFinding }: { run: AppRunRecord; onFinding: (i
           <TableRow key={e.id} template="56px minmax(0,1fr)" style={{ alignItems: "start" }}>
             <span style={{ ...HINT, fontFamily: MONO }}>{clock(e.t)}</span>
             <span style={{ display: "grid", gap: 2, ...wrap }}>
-              <span style={{ fontSize: 12.5, ...wrap }}>{e.title || e.kind}</span>
+              <span style={{ fontSize: 12.5, ...wrap }}>{e.title && e.title !== e.kind ? e.title : entryWords(e.kind)}</span>
               {e.title && e.title !== e.kind && <span style={HINT}>{e.kind}</span>}
               {e.detail && <span style={{ ...SMALL, whiteSpace: "pre-wrap", maxHeight: 160, overflowY: "auto", ...wrap }}>{e.detail}</span>}
             </span>

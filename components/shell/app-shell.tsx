@@ -27,7 +27,7 @@ import { LoadingBlock } from "./states";
 import { NoAccessScreen } from "./no-access";
 import { MyAccessModal } from "./my-access";
 import { TeamHome } from "../connect/home";
-import { readMine } from "@/lib/api/connect";
+import { readMine, type MyApp } from "@/lib/api/connect";
 import { useArrival } from "../connect/own-apps";
 
 /**
@@ -583,19 +583,28 @@ function SessionUnread({ pathname }: { pathname: string }) {
   return <SignInScreen state="check-failed" next={`${pathname}${search ? `?${search}` : ""}`} />;
 }
 
-/** Whether a person with no role has an app that makes runs (a sign-in app makes none). Not asked for anybody else. */
-function useTeamRuns(asked: boolean): boolean {
-  const [has, setHas] = useState(false);
+const NO_APPS: MyApp[] = [];
+
+/** What a person with no role is, by their apps: the owner of one, or on its team. "" with no app. */
+export function appsWords(apps: readonly Pick<MyApp, "name" | "owner">[]): string {
+  const first = apps.find((a) => a.owner) ?? apps[0];
+  if (!first) return "";
+  return `${first.owner ? "Owner of" : "On the team of"} ${first.name}${apps.length > 1 ? ` and ${apps.length - 1} more` : ""}`;
+}
+
+/** The apps of a person with no role. Not asked for anybody else. */
+function useTeamApps(asked: boolean): MyApp[] {
+  const [mine, setMine] = useState<MyApp[]>([]);
   useEffect(() => {
     if (!asked) return;
     let live = true;
     // When it cannot be read, their apps' page is shown, which says so.
-    readMine().then((apps) => live && setHas(apps.some((a) => !a.ref.startsWith("app:"))), () => {});
+    readMine().then((apps) => live && setMine(apps), () => {});
     return () => {
       live = false;
     };
   }, [asked]);
-  return asked && has;
+  return asked ? mine : NO_APPS;
 }
 
 function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
@@ -620,7 +629,9 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   useArrival(loaded && !noRole, can("configure"), pathname, router.replace);
   // The menu is always this person's own: drawn from the permissions the service gave them, never the whole map.
   // Somebody with no role who is on an app's team has two pages: their apps' own, and the runs of those apps.
-  const teamRuns = useTeamRuns(loaded && noRole && !session.disabled) && pathname === "/runs";
+  const teamApps = useTeamApps(loaded && noRole && !session.disabled);
+  // A sign-in app makes no runs.
+  const teamRuns = pathname === "/runs" && teamApps.some((a) => !a.ref.startsWith("app:"));
   const areas = teamRuns ? TEAM_AREAS : noRole ? [] : visibleAreas(can);
   const barred = loaded ? barredPage(pathname, params, hash, can) : null;
   const badge = useInboxBadge(loaded && !noRole && mayAnswerAnything(session.permissions, session.scopedPermissions));
@@ -730,7 +741,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
     };
   }, []);
 
-  const roleLabel = session.appRoles.length ? session.appRoles.map(roleName).join(", ") : session.disabled ? "access ended by an administrator" : "no role";
+  const roleLabel = session.appRoles.length ? session.appRoles.map(roleName).join(", ") : session.disabled ? "access ended by an administrator" : appsWords(teamApps) || "no role";
   // My access opens over any page; `?me=access` (where the retired /access/me lands) opens it too.
   const [myAccess, setMyAccess] = useState(false);
   const askedMe = params.get("me") === "access";

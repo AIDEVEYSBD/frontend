@@ -18,6 +18,12 @@ export function useInside(runId: string, live: boolean) {
   return useResource<InsideRun>(runId ? `/api/runs/${encodeURIComponent(runId)}/subagents` : null, insideRunOf, live ? { pollMs: 10_000 } : {});
 }
 
+/** A mark for an agent the app named and its list of subagents does not hold; what that means is on hover. */
+export function Undeclared({ a }: { a: Pick<InsideAgent, "name" | "declared"> }) {
+  if (a.name === null || a.declared) return null;
+  return <span className="inline-flex" title="The app named this agent in its calls. It is not in the app's list of subagents. Its calls work as usual."><Tag>Undeclared</Tag></span>;
+}
+
 /** Each agent in a line, under the one that started it; the calls that named none keep a line of their own. Presentational. */
 export function AgentRows({ run }: { run: InsideRun }) {
   if (!agentsNamed(run)) return <p className="text-[12px] text-dim">{NO_SUBAGENTS}</p>;
@@ -27,7 +33,7 @@ export function AgentRows({ run }: { run: InsideRun }) {
         <li key={agentKey(a)} className="flex flex-col gap-0.5 border-t border-line/70 py-1.5 first:border-t-0" style={{ paddingLeft: Math.min(depth, 4) * 16 }}>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className={`text-[12px] [overflow-wrap:anywhere] ${a.name === null ? "text-dim italic" : "font-medium text-fg"}`}>{agentLabel(a)}</span>
-            {a.name !== null && !a.declared && <Tag>Undeclared</Tag>}
+            <Undeclared a={a} />
             <span className="text-[11px] text-faint">{[parentWords(a, run.unknownParents), stateWords(a, Boolean(run.ended)).text].filter(Boolean).join(" · ")}</span>
           </span>
           <span className="tnum text-[11.5px] text-dim">
