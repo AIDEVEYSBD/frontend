@@ -9,6 +9,12 @@ import { html, textOf } from "./harness";
 /** Screening modes per workload and per family, the workload's controls card, and the outside-blocks line. */
 
 const me = vi.hoisted(() => ({ permissions: ["view", "configure"] as string[] }));
+/** The service's own check of its screener, answering: what the lines about screening and child safety are read from. */
+vi.mock("@/components/screener-health", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/screener-health")>()),
+  useScreenerHealth: () => ({ status: "ready", data: { ok: true, implementation: "model_armor", fail_closed: true } }),
+}));
+
 vi.mock("@/lib/use-session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/use-session")>()),
   useSession: () => ({ session: { appRoles: me.permissions.includes("configure") ? ["administrator"] : ["auditor"], permissions: me.permissions }, loaded: true, can: (x: string) => me.permissions.includes(x), signOut: async () => {} }),

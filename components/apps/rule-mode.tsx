@@ -7,9 +7,10 @@ import { RadioCards } from "../pick/wizard";
 import { Button, Status } from "../ui";
 import { getJson } from "@/lib/api/http";
 import { proposePolicyChange } from "@/lib/api/l9";
-import { APPROVALS_PAGE, MODE_ALWAYS, MODE_LABEL, MODE_SAYS, familyLabel, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
+import { APPROVALS_PAGE, MODE_LABEL, MODE_SAYS, familyLabel, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
 import { approveOff, modeName, modeOutcome, ruleModeOf, whoApproves, type ModeOutcome, type RuleMode } from "@/lib/rule-mode";
 import { useTwoPeople } from "@/lib/use-two-people";
+import { AlwaysApplies, ScreeningDown } from "../screening-state";
 
 /**
  * "Monitor and alert" or "Enforce" for one agent or application: the choice an approver makes, the line at the top of its
@@ -24,7 +25,8 @@ export function ModeChoice({ value, asked = null, label = "How Saros applies its
       <span className="text-[12.5px] font-medium text-fg">{label}</span>
       {asked && <span className="text-[12px] text-dim">Asked for when it was registered: {MODE_LABEL[asked]}. You decide.</span>}
       <RadioCards<ScreeningMode> label={label} value={value} onPick={onChange} options={(["monitor", "enforce"] as const).map((m) => ({ id: m, name: MODE_LABEL[m], gloss: MODE_SAYS[m] }))} />
-      <span className="text-[12px] text-dim">{MODE_ALWAYS}</span>
+      <span className="text-[12px] text-dim"><AlwaysApplies /></span>
+      <ScreeningDown child={false} />
     </div>
   );
 }
@@ -124,6 +126,7 @@ export function ModeBar({ subject, initial, tick, onChanged }: { subject: ModeSu
   return (
     <div className="flex flex-col gap-1.5">
       <ModeBarView rule={read.rule} approved={read.approved} onChange={() => setAsking(true)} />
+      <ScreeningDown mode={read.rule.mode ?? read.rule.meanwhile} />
       {read.error && <p className="m-0 text-[12px] text-err">It could not be read again: {read.error}</p>}
       {sent && (
         <p className="m-0 text-[12.5px] text-warn" role="status">
