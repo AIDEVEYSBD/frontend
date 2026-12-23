@@ -138,7 +138,7 @@ describe("scoped cost lists (W-security-ui-16)", () => {
 
   it("every empty list on the Costs page goes through the scoped line", () => {
     const src = readFileSync(join(__dirname, "..", "..", "components", "finops.tsx"), "utf8");
-    const page = src.slice(src.indexOf("export function FinOps()"), src.indexOf("\nfunction ", src.indexOf("export function FinOps()")));
+    const page = src.slice(src.indexOf("function Costs()"), src.indexOf("\nfunction ", src.indexOf("function Costs()")));
     expect(page).not.toMatch(/empty="[^"]+"/);
     expect(page.match(/emptyLine\(scoped, /g)?.length).toBe(6);
   });
