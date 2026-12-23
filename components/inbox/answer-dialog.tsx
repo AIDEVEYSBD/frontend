@@ -507,7 +507,7 @@ function CallFacts({ call }: { call: Record<string, unknown> }) {
 export function OutcomeLine(p: OutcomeProps) {
   // The buttons stay under the scrolling body, so what came back is brought into view beside them.
   const at = useRef<HTMLDivElement>(null);
-  useEffect(() => at.current?.scrollIntoView({ block: "nearest" }), [p.outcome]);
+  useEffect(() => { at.current?.scrollIntoView({ block: "nearest" }); }, [p.outcome]);
   return (
     <div ref={at}>
       <OutcomeBanner {...p} />
