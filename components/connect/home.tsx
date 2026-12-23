@@ -1,8 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { readMine, said, type MyApp } from "@/lib/api/connect";
+import { mayAdd } from "@/lib/may-add";
+import { useSession } from "@/lib/use-session";
 import { Button, Card, CardHead, ChoiceRow, Chevron, onChoiceKeys } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { Page, TopBar, UserChipFace } from "../kit/TopBar";
@@ -10,6 +13,9 @@ import { AppPage } from "./app-page";
 import { Loading } from "./connect";
 import { Failed, SMALL } from "./parts";
 import { refOf } from "./words";
+
+/* Loaded when it is opened: it links back to these pages. */
+const AddEntry = dynamic(() => import("../add/entry").then((m) => m.AddEntry), { ssr: false });
 
 export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
 
@@ -69,6 +75,7 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           {mine.apps && (
             <>
               <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : "Pick an app to connect it, or to see what it did."} />
+              <AddAnother onAdded={() => setTick((t) => t + 1)} />
               {apps.length > 1 && <Pick apps={apps} at={at} />}
               {at && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
             </>
@@ -76,6 +83,36 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
         </Page>
       </div>
     </main>
+  );
+}
+
+/** One more app, for whoever may add one or ask to: a quiet button here, as these pages have no list to add from. */
+export function AddAnother({ onAdded }: { onAdded: () => void }) {
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState("");
+  if (!mayAdd(session)) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+      <Button variant="ghost" h={32} onClick={() => setOpen(true)}>
+        Add another app
+      </Button>
+      {done && (
+        <span role="status" style={SMALL}>
+          {done}
+        </span>
+      )}
+      {open && (
+        <AddEntry
+          onClose={() => setOpen(false)}
+          onDone={(text) => {
+            setOpen(false);
+            setDone(text);
+            onAdded();
+          }}
+        />
+      )}
+    </div>
   );
 }
 
