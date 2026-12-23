@@ -63,6 +63,7 @@ describe("the sign-ins an access change changes", () => {
     expect(await said(503, { error: "busy; try again in 5 s", code: "service_busy" })).toBeNull();
     expect(await said(409, { error: "answered already", code: "not_waiting" })).toBeNull();
     const left = await said(409, { error: why, code: "import_stale" });
+    expect((await said(409, { error: "this access was taken away after this was asked for", code: "changed_since" }))?.only_refuse).toBe(true);
     const m = dialog(left!);
     expect(button(m, "Approve")).toBeUndefined();
     expect(button(m, "Refuse")?.disabled).toBe(false);

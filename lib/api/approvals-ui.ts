@@ -214,7 +214,7 @@ export type Outcome = { ok: true; body: unknown } | { ok: false; status: number;
 
 /** The item with the service's answer that its approval no longer fits what Saros holds: refusing it is all that is left. */
 export function onlyRefusable(i: InboxItem, o: Outcome): InboxItem | null {
-  if (o.ok || i.kind !== "grant" || (o.code !== "import_stale" && o.code !== "not_shown")) return null;
+  if (o.ok || i.kind !== "grant" || !["import_stale", "changed_since", "not_shown"].includes(o.code ?? "")) return null;
   return { ...i, can_answer: false, can_refuse: true, only_refuse: true, why_not: o.message };
 }
 
