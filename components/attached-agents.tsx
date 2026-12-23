@@ -1,4 +1,5 @@
 "use client";
+import { dailyLimitOf } from "@/lib/daily-limit";
 import { errorText, request } from "@/lib/api/client";
 import { Failure } from "./pending";
 
@@ -628,7 +629,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [approving, setApproving] = useState<AttachedRow | null>(null);
   const approve = async (a: AttachedRow, mode: ScreeningMode) => {
     setError("");
-    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode);
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd);
     await load();
   };
 
@@ -727,7 +728,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               { k: "Scope", v: "the argument values a granted tool may be called with" },
               { k: "Taint", v: "after untrusted output, no outside-acting tool runs in that run" },
               { k: "Gates", v: "a call at or above the gate risk waits for a person" },
-              { k: "Injection", v: "prompts are screened before they reach the model, unless its policy turns screening off" },
+              { k: "Injection", v: "where the screener answers, prompts are screened before they reach the model, unless its policy turns screening off" },
               { k: "Stop", v: "a stopped run's next call is refused" },
               { k: "Cost", v: "every completion priced; a model with no price shows unpriced" },
             ].map((r) => (

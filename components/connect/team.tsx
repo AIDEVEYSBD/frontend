@@ -37,7 +37,7 @@ export function TeamEditor({ reference, name }: { reference: string; name: strin
     <Card as="section" data-team={reference}>
       <CardHead
         title="Team"
-        sub="They can open this app's Connect page and change its key. Nothing else."
+        sub="They can open this app's Connect page, change its key, and see its runs, findings and cost. The owner can read all of this while they are its owner: change the owner to end that."
         right={
           got.may && (
             <Button h={32} onClick={() => setOpen("add")}>

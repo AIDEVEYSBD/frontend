@@ -669,7 +669,7 @@ function RunHistory() {
             )}
             {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
             {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
-            {list && (list.ownOnly || list.scoped || list.runs.length === 0) && <OwnAppsLine also={Boolean(list.ownOnly)} />}
+            {(failure?.status === 403 || (list && (list.ownOnly || list.scoped || list.runs.length === 0))) && <OwnAppsLine also={Boolean(list?.ownOnly)} />}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;

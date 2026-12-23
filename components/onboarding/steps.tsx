@@ -1,6 +1,6 @@
 "use client";
 
-import { MODE_ALWAYS, MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
+import { MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
@@ -10,6 +10,7 @@ import { TIER_CHOICES, tierLabel } from "../use-cases-dialog";
 import { AUTONOMY_WORDS, gateFor } from "../onboard/defaults";
 import { PickSome } from "../pick/pick";
 import { scopeOptions, useScopes } from "../access/who-picker";
+import { AlwaysApplies, ScreeningDown } from "../screening-state";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
@@ -389,7 +390,7 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
   return (
     <div className="flex flex-col gap-4">
       <Loaded read={choices.useCases} what="the registered use cases">
-        {(cases) => (
+        {(cases) => cases.length > 0 && (
           <Field label="Use case" hint={joinOff && cases.length ? `Joining an existing use case: ${choices.bundle ? offLine(choices.bundle, joinOff) : joinOff}.` : undefined}>
             <Pick
               size="md"
@@ -534,7 +535,7 @@ export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) 
                 <div key={server} className="flex flex-col bg-surface">
                   <span className="flex items-center gap-2 border-b border-line px-3 py-1.5">
                     <span className="min-w-0 truncate text-[11.5px] font-semibold text-fg">{label}</span>
-                    <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>
+                    {server !== label && <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>}
                   </span>
                   {tools
                     .filter((t) => t.server === server)
@@ -607,7 +608,7 @@ export function ScreeningStep({ draft, set, choices, readOnly = false }: StepPro
       {draft.kind === "agent" ? (
         <Loaded read={choices.presets} what="the screening presets">
           {(presets) => (
-            <Field label="Screening preset" hint={draft.preset ? presetHint(Object.keys(presets.find((p) => p.name === draft.preset)?.screening ?? {})) : "Every control blocks what it catches; child safety always blocks."}>
+            <Field label="Screening preset" hint={draft.preset ? presetHint(Object.keys(presets.find((p) => p.name === draft.preset)?.screening ?? {})) : "Every control blocks what it catches."}>
               <Pick size="md" aria-label="Screening preset" disabled={readOnly} value={draft.preset} onChange={(v) => set({ preset: v })} options={[{ value: "", label: "Standard" }, ...presets.map((p) => ({ value: p.name, label: p.label }))]} />
             </Field>
           )}
@@ -622,7 +623,8 @@ export function ScreeningStep({ draft, set, choices, readOnly = false }: StepPro
         onPick={(screeningMode) => set({ screeningMode })}
         cards={(["monitor", "enforce"] as const).map((m) => ({ value: m, title: MODE_LABEL[m], line: MODE_SAYS[m] }))}
       />
-      <p className="text-[12px] text-dim">This is what you ask for; you can leave it open. The person who approves it chooses. {MODE_ALWAYS}</p>
+      <p className="text-[12px] text-dim">This is what you ask for; you can leave it open. The person who approves it chooses. <AlwaysApplies /></p>
+      <ScreeningDown child={false} />
       {draft.kind === "application" && <AppGateAt support={choices.appGateAt} value={draft.gateAt} onChange={(v) => set({ gateAt: v })} readOnly={readOnly} />}
     </div>
   );

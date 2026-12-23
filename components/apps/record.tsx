@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ComeBackActions } from "./come-back";
 import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
@@ -20,7 +20,7 @@ import { ReviewRows } from "../pick/wizard";
 import { readApps, readGrants, readResourceScopes, sentenceOf, type App, type Grant } from "@/lib/api/access-ui";
 import { BoundKeys, TagDialog } from "../access/bind-and-tag";
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
-import { useSession } from "@/lib/use-session";
+import { readsIdentity, useSession } from "@/lib/use-session";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { Connect } from "../connect/connect";
 import { canApprove, exact } from "../connect/parts";
@@ -59,6 +59,8 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
   const reg = row.register;
+  // Whatever changed it (disconnected, blocked, a new key), the list is read again or `tick` moves: never the state from before beside it.
+  const version = useMemo(() => ({ reg, app: row.app, tick }), [reg, row.app, tick]);
   return (
     <div className="flex flex-col">
       {reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
@@ -83,7 +85,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
-        {shown === "overview" && <Overview row={row} onChanged={soft} onConnect={() => onTab("connect")} />}
+        {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onConnect={() => onTab("connect")} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
         {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
@@ -116,7 +118,25 @@ export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange 
   );
 }
 
-function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () => void; onConnect: () => void }) {
+/** The listed use case an agent runs, on the agent's record: the run's next step, and the use case's own record. */
+function ListedEntry({ entry, onChanged }: { entry: AppRow; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("overview");
+  return (
+    <section data-listed-entry={entry.id} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-4 py-3 text-[12.5px]">
+      <span className="min-w-0 grow text-dim">
+        {entry.register?.runner ? "This agent runs the listed use case" : "Once approved, this agent runs the listed use case"} <b className="text-fg">{entry.name}</b>.
+      </span>
+      {entry.register?.runner && <CardNextStep row={entry.register} />}
+      <Button variant="secondary" h={32} onClick={() => setOpen(true)}>
+        The use case&apos;s record
+      </Button>
+      {open && <RecordModal row={entry} tab={tab} onTab={setTab} onClose={() => setOpen(false)} onChanged={onChanged} />}
+    </section>
+  );
+}
+
+function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Another value after each change: its connection is read again. */ version: unknown; onChanged: () => void; onConnect: () => void }) {
   const reference = connectRef(row);
   const connectable = tabsFor(row).includes("connect");
   const line = halfLine(row);
@@ -128,7 +148,7 @@ function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () =>
         <span className="flex flex-wrap items-center gap-2">
           <MadeOfActions row={row} />
         </span>
-        {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
+        {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
         <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
         <OverviewSections row={row} onChanged={onChanged} />
       </>
@@ -151,8 +171,9 @@ function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () =>
           </ButtonLink>
         )}
       </span>
-      {row.kind === "declared" && row.register && !row.register.retired && <CardNextStep row={row.register} />}
-      {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
+      {row.entry && <ListedEntry entry={row.entry} onChanged={onChanged} />}
+      {row.kind === "declared" && row.register && !row.register.retired && (row.register.runner || !row.shownWith) && <CardNextStep row={row.register} />}
+      {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
           <RecordRows w={row.register} />
@@ -184,27 +205,31 @@ function OverviewSections({}: { row: AppRow; onChanged: () => void }) {
 /** The authz app that is this thing, or is bound to it: roles, who holds them, Give access, its sign-in set-up. */
 /** The scopes a record is tagged with, and the button that changes them (the record's kind: a workload, or a sign-in app). */
 function Scopes({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
-  const { can } = useSession();
+  const { can, session } = useSession();
+  const reads = readsIdentity(session);
   const kind = row.kind === "signin" ? "app" : "workload";
   const id = row.kind === "signin" ? (row.app?.name ?? "") : row.id;
   const [refs, setRefs] = useState<{ list: string[] | null; error: string }>({ list: null, error: "" });
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!id) return;
+    if (!id || !reads) return;
     let live = true;
     void readResourceScopes(kind, id).then((r) => live && setRefs(r.state === "ok" ? { list: r.data.map((v) => v.label || v.value), error: "" } : { list: null, error: sentenceOf(r) }));
     return () => {
       live = false;
     };
-  }, [kind, id, tick]);
+  }, [kind, id, tick, reads]);
+  if (!reads) return null;
   return (
     <section className="flex flex-col gap-2">
       <span className="flex flex-wrap items-center gap-2">
         <h3 className="m-0 grow text-[13px] font-semibold">Its scopes</h3>
-        <Button variant={can("iam") ? "secondary" : "disabled"} h={30} disabled={!can("iam")} onClick={() => setOpen(true)}>
-          Change its scopes
-        </Button>
+        {can("iam") && (
+          <Button variant="secondary" h={30} onClick={() => setOpen(true)}>
+            Change its scopes
+          </Button>
+        )}
       </span>
       <p className="m-0 text-[12.5px] text-dim">
         {refs.error ? `They could not be read: ${refs.error}` : !refs.list ? "Reading…" : refs.list.length ? refs.list.join(", ") : "None: only access that applies everywhere sees it."}
@@ -227,7 +252,7 @@ function Scopes({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
 }
 
 function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
-  const { can } = useSession();
+  const { can, session } = useSession();
   const may = can("iam");
   const app = row.app;
   const [grants, setGrants] = useState<{ list: Grant[] | null; error: string }>({ list: null, error: "" });
@@ -250,7 +275,7 @@ function Access({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
     return (
       <>
         <Scopes row={row} onChanged={onChanged} />
-        <p className="m-0 text-[12.5px] text-dim">Its sign-in and roles could not be read: reading them needs the identity permission.</p>
+        <p className="m-0 text-[12.5px] text-dim">{readsIdentity(session) ? "Its sign-in and roles could not be read. Reload the page to try again." : "Only an access admin or an auditor can see its sign-in, roles and scopes."}</p>
       </>
     );
   if (!app)
@@ -385,7 +410,7 @@ function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   const r = row.register;
   const a = r?.approval;
   const waits = waitingApproval(row) && a?.state !== "rejected";
-  const { page } = useConnectPage(waits ? row.id : null);
+  const { page } = useConnectPage(waits ? row.id : null, r);
   return (
     <>
       <section className="flex flex-col gap-2">

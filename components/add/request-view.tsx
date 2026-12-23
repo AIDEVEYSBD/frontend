@@ -5,13 +5,14 @@ import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip, TextField, type ChipTone } from "../kit/primitives";
 import { Bone } from "../kit/primitives";
 import { Part, ReviewRows } from "../pick/wizard";
+import { useSession } from "@/lib/use-session";
 import { ModeChoice } from "../apps/rule-mode";
 import { connectHref } from "../connect/home";
 import { AUTONOMY_WORDS } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
-import { GATE_WORDS, KIND_NAME, approversLine } from "./flow";
+import { GATE_WORDS, KIND_NAME, OWNER_APPROVED, OWNER_APPROVES, OWNER_SHUT_OUT, approversLine } from "./flow";
 
 /**
  * A request to add an app or agent: what it asks for, in words, and one answer that approves all of it. Opened from Apps and
@@ -27,6 +28,29 @@ export const STATE_CHIP: Record<RequestState, { tone: ChipTone; word: string }> 
 
 const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email);
 const sentence = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** The models, the one it uses by default first, and what stands in when that fails. */
+export function modelWords(r: AddRequest): string {
+  const { models, default_model: first, fallbacks } = r.shows;
+  if (!models.length) return "Any model offered";
+  const names = first && models.includes(first) ? [first, ...models.filter((m) => m !== first)] : models;
+  return `${names.join(", ")}${fallbacks.length ? `. If the first fails: ${fallbacks.join(", ")}` : ""}`;
+}
+
+/** What one approval covers. */
+export function coversLine(r: AddRequest): string {
+  if (r.kind === "webapp") return "One approval covers the app, its sign-in, its team and the access below.";
+  const what = KIND_NAME[r.kind];
+  if (r.shows.approves_use_case === "") return `One approval covers the ${what} and its team. Its use case is approved already.`;
+  return `One approval covers the ${what}, its use case and its team.`;
+}
+
+/** From which risk on a person approves first, and the use case's own named steps. */
+export function gateWords(r: AddRequest): string {
+  const held = [r.shows.gate_at, ...r.shows.gates.map((g) => g.at_or_above)].filter(Boolean);
+  const lowest = Object.keys(GATE_WORDS).find((k) => k && held.includes(k)) ?? "";
+  const named = (r.shows.use_case?.gates ?? []).map((g) => g.name).filter(Boolean);
+  return [sentence(GATE_WORDS[lowest]), ...(named.length ? [`Steps: ${named.join(", ")}`] : [])].join(". ");
+}
 const num = (v: unknown): number | null => (typeof v === "number" && v > 0 ? v : null);
 
 /** The limits a request asks for, the daily one first. */
@@ -41,11 +65,18 @@ export function limitsWords(r: AddRequest): string {
   return parts.join(", ");
 }
 
+/** The owner answered it themselves, so the role it names was not given to them. */
+const approvedByOwner = (r: AddRequest): boolean => {
+  const [by, owner] = [r.decided_by?.email.toLowerCase(), r.shows.owner_gets?.owner.email.toLowerCase()];
+  return r.state === "approved" && Boolean(by) && by === owner;
+};
+
 /** Everything a person needs to see before they approve, one line each. */
-export function requestRows(r: AddRequest): [string, ReactNode][] {
+export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
   const s = r.shows;
   const head: [string, ReactNode][] = [
     ["What it is", `${KIND_NAME[r.kind][0].toUpperCase()}${KIND_NAME[r.kind].slice(1)}`],
+    ...(r.listed ? [["For the listed use case", r.listed.name] as [string, ReactNode]] : []),
     ["Owner", who(r.owner)],
     ["Team", r.team.map((p) => p.name || p.email).join(", ") || "Nobody"],
   ];
@@ -53,18 +84,22 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
   if (r.kind === "webapp")
     return [
       ...head,
-      ["Who gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
+      ...(s.owner_gets ? [["Owner's access", own ? OWNER_APPROVES : s.owner_gets.role && approvedByOwner(r) ? OWNER_APPROVED : s.owner_gets.role ? `${s.roles.find((x) => x.name === s.owner_gets?.role)?.label ?? s.owner_gets.role}, ${s.owner_gets.where.toLowerCase() || "everywhere"}` : <span key="o" style={{ color: "var(--ar-warn)" }}>{OWNER_SHUT_OUT}</span>] as [string, ReactNode]] : []),
+      ["Who else gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
       ["Roles", s.roles.map((x) => x.label).join(", ") || "None"],
       ["People sign in at", s.sign_in ? <Lines key="s" lines={s.sign_in.redirect_uris} /> : "No sign-in"],
+      ...(s.sign_in?.post_logout_redirect_uris.length ? [["After signing out", <Lines key="o" lines={s.sign_in.post_logout_redirect_uris} />] as [string, ReactNode]] : []),
+      ...(s.sign_in?.backchannel_logout_uri ? [["Sign-out notices", s.sign_in.backchannel_logout_uri] as [string, ReactNode]] : []),
+      ...(s.sign_in?.home_url ? [["Home page", s.sign_in.home_url] as [string, ReactNode]] : []),
       ...tail,
     ];
   return [
     ...head,
-    ["Models", s.models.length ? s.models.join(", ") : "Any model offered"],
+    ["Models", modelWords(r)],
     ["Limits", limitsWords(r)],
     ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
-    ["Tools", s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"],
-    ["Approval steps", s.gates.length ? s.gates.map((g) => g.name).join(", ") : sentence(GATE_WORDS[s.gate_at] ?? s.gate_at)],
+    ["Tools", <Lines key="t" lines={[s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"]} warn={s.cannot} />],
+    ["Approval steps", gateWords(r)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
     ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
     ["Most sensitive data", s.data_class || "Not said"],
@@ -72,24 +107,23 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
   ];
 }
 
-function Lines({ lines }: { lines: string[] }) {
+function Lines({ lines, warn = "" }: { lines: string[]; warn?: string }) {
   return (
     <span style={{ display: "flex", flexDirection: "column" }}>
       {lines.map((l) => (
         <span key={l}>{l}</span>
       ))}
+      {warn && <span style={{ color: "var(--ar-warn)" }}>{warn}</span>}
     </span>
   );
 }
 
 /** What its team does next, once it has a Connect page. A web app's secret is shown there and nowhere else. */
 export function nextLine(r: AddRequest): string {
-  if (r.state !== "approved" && str(obj(r.sent.agent).id)) return "Its team can connect it once it is approved.";
-  if (r.state !== "approved") return "Its team can connect and test it now. Its calls work once it is approved.";
+  if (r.state !== "approved") return "Its team can get its key and test the connection now. Calls start when it's approved.";
   return r.kind === "webapp" && obj(obj(r.sent.webapp).client).kind !== "public" ? "Next: its team opens its Connect page and sees its secret there, once." : "Next: its team connects it.";
 }
 
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 const amountProblem = (typed: string): string => (Number(typed.trim()) > 0 && Number.isFinite(Number(typed.trim())) ? "" : "The daily limit is a number above 0.");
@@ -147,18 +181,29 @@ export function RequestDialog({ id, onClose, onEdit, onChanged }: { id: string; 
   );
 }
 
+/** Whether the reader owns this app and is the one approving it, by the service's own answer: their click gives them no role. */
+export const ownApproval = (r: AddRequest, me: { userId?: string | null; email: string } | null): boolean => {
+  const owner = r.shows.owner_gets?.owner;
+  return Boolean(me && owner && r.state === "waiting" && r.you.can_approve && r.shows.owner_gets?.role && (me.userId ? owner.user_id === me.userId : owner.email && owner.email.toLowerCase() === me.email.toLowerCase()));
+};
+
 /** The request as read, drawn; what was answered comes back through `onNow`. */
 export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequest; onClose: () => void; onEdit?: (r: AddRequest) => void; onAgain: () => void; onNow: (r: AddRequest) => void }) {
   const waiting = r.state === "waiting";
   const agent = r.kind !== "webapp";
   const answers = waiting && r.you.can_approve;
-  const [mode, setMode] = useState<RuleModeId | "">("");
+  const { session } = useSession();
+  const own = ownApproval(r, session);
+  const [picked, setMode] = useState<RuleModeId | "">("");
+  // Asked for as a security testing tool: the service starts those in Monitor and alert, so nothing else is offered.
+  const testing = r.kind === "agent" && r.shows.screening_mode === "monitor";
+  const mode = testing ? "monitor" : picked;
   const [typed, setTyped] = useState<string | null>(null);
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<{ text: string; changed: boolean } | null>(null);
-  const day = r.kind === "agent" ? r.shows.daily_limit : null;
+  const day = agent ? r.shows.daily_limit : null;
   const amount = typed ?? (day ? String(day.amount_usd) : "");
   const off = r.in_the_way.length ? "It cannot be approved as it stands." : agent && !mode ? "Choose Monitor and alert or Enforce first." : day && amountProblem(amount) ? amountProblem(amount) : "";
   const act = async (what: string, go: () => Promise<AddRequest>) => {
@@ -175,18 +220,18 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const approve = () => act("approve", () => answerRequest(r.id, { decision: "approve", digest: r.digest, ...(agent && mode ? { screening_mode: mode } : {}), ...(day && Number(amount) !== day.amount_usd ? { cost_per_day_usd: Number(amount) } : {}) }));
   const refuse = () => act("refuse", () => answerRequest(r.id, { decision: "reject", digest: r.digest, reason: reason.trim() }));
   const chip = STATE_CHIP[r.state];
-  const makes = agent ? "One approval covers the agent, its use case and its team." : "One approval covers the app, its sign-in, its team and the access below.";
+  const edits = Boolean(onEdit) && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp");
   return (
     <DrillModal
       title={r.name}
-      subtitle={answers ? makes : undefined}
+      subtitle={answers ? coversLine(r) : undefined}
       actions={<Chip tone={chip.tone}>{chip.word}</Chip>}
       size="lg"
       onClose={() => !busy && onClose()}
-      foot={
+      foot={(edits || answers || (waiting && r.you.can_withdraw)) && (
         <>
-          {onEdit && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp") && !refusing && (
-            <Button h={32} disabled={Boolean(busy)} onClick={() => onEdit(r)} style={{ marginRight: "auto" }}>
+          {edits && !refusing && (
+            <Button h={32} disabled={Boolean(busy)} onClick={() => onEdit?.(r)} style={{ marginRight: "auto" }}>
               {waiting ? "Edit" : "Edit and send again"}
             </Button>
           )}
@@ -216,10 +261,10 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
             </>
           )}
         </>
-      }
+      )}
     >
       <div data-request={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <ReviewRows rows={requestRows(r)} />
+        <ReviewRows rows={requestRows(r, own)} />
         {waiting && r.in_the_way.length > 0 && (
           <div role="alert" style={{ padding: "10px 12px", border: "1px solid var(--ar-warn-line)", background: "var(--ar-warn-bg)", borderRadius: 6, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text)" }}>
             {r.in_the_way.map((t) => (
@@ -234,13 +279,14 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
         {r.connect_ref && (waiting || r.state === "approved") && (
           <div data-next="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
             <Line>{nextLine(r)}</Line>
-            <ButtonLink h={32} href={connectHref(r.connect_ref)}>
+            <ButtonLink h={32} variant={waiting ? "secondary" : "primary"} href={connectHref(r.connect_ref)}>
               Open its Connect page
             </ButtonLink>
           </div>
         )}
         {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
-        {answers && !refusing && agent && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
+        {answers && !refusing && testing && <Line>It is a security testing tool, so it starts in Monitor and alert. You can change that on its page later.</Line>}
+        {answers && !refusing && agent && !testing && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (
           <Part label="Daily limit in dollars" hint={`${day.default ? "Filled in by default. " : ""}You can change it. Saros alerts at 80%.`}>
             <TextField value={amount} onChange={(e) => setTyped(e.target.value)} h={34} inputMode="decimal" aria-label="Daily limit in dollars" aria-invalid={Boolean(amountProblem(amount)) || undefined} style={{ maxWidth: 160 }} />

@@ -14,6 +14,7 @@ import { Button } from "./ui";
 import { Failure } from "./pending";
 import { ChangeLink, ProposalNote } from "./policy";
 import { AlertRuleOverrides } from "./security/alert-rule-overrides";
+import { ChildSafetyLine, ScreeningDown } from "./screening-state";
 
 /**
  * An attached agent's screening: its mode and, in enforce mode, which detectors flag instead of block.
@@ -346,10 +347,11 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
           </button>
         </span>
       )}
+      <ScreeningDown mode={mode} child={false} className="px-3" />
       <DetectorList mode={mode} off={off} state={list ? "read" : unread ? "failed" : "reading"} detectors={detectors} flags={flags} onFlags={setFlags} opened={opened} onOpen={(hit, o) => setOpened((x) => ({ ...x, [hit]: o }))} />
       {!off && (
         <span className="px-3 text-[11.5px] text-dim" data-child-safety title={locked.flatMap((d) => d.places.map((p) => p.control)).join("\n") || undefined}>
-          {locked.length ? `${locked.map((d) => d.label).join(", ")}: always blocks, in both modes.` : "Child safety always blocks, in both modes."}
+          <ChildSafetyLine />
         </span>
       )}
       <span className="px-3 text-[11px] text-faint" data-outside-blocks>

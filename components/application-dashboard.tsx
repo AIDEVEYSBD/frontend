@@ -35,6 +35,7 @@ import { dailyLimitOf, dailyLimitWords, type DailyLimit } from "@/lib/daily-limi
 import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications-parts";
 import { ReviewRows } from "./pick/wizard";
 import { Pick } from "./select";
+import { ScreeningDown } from "./screening-state";
 import { waits } from "@/components/inbox/waiting";
 import { setBlock } from "@/lib/waiting";
 
@@ -389,9 +390,10 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
               <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Screened hits by control</span>
               <span className="text-[11px] leading-[1.55] text-faint">screener matches on prompts and replies · click a control</span>
             </div>
-            <div className="p-4">
+            <div className="flex flex-col gap-2 p-4">
+              <ScreeningDown />
               {!metrics && <Skeleton lines={3} />}
-              {metrics && screened.length === 0 && <p className="text-[11.5px] text-faint">The screener matched nothing over {win}.</p>}
+              {metrics && screened.length === 0 && <p className="text-[11.5px] text-faint">No screened hit recorded over {win}.</p>}
               {screened.length > 0 && (
                 <RankBar
                   data={screened.map(([key, value], i) => ({ label: controlLabel(key), value, color: CAT[(i + 6) % CAT.length], meta: String(value) }))}

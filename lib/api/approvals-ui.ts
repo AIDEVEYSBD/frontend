@@ -238,6 +238,8 @@ export interface Extras {
   raise_to?: number;
   /** An agent's or application's approval: the approver's amount for a daily limit that was filled in by default. */
   cost_per_day_usd?: number;
+  /** The daily limit the approver read; the service refuses the approval when another stands now. */
+  daily_limit_read?: number;
   /** A workload budget hold's raise lasts this many hours (1-720; the service's default is 24). */
   for_hours?: number;
   /** A gate's answer in its own shape (form fields, or `{verdicts}`, or `{aborted, reason}`), instead of a yes or no. */

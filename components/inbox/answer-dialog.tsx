@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "../ui";
 import { Banner } from "../overlays";
 import { DrillModal } from "../drill";
@@ -184,7 +184,7 @@ const CONNECTS: Record<string, string> = { sdk: "SDK", a2a: "Gateway and broker"
  * An agent's or application's approval: the digest it binds to and what that policy lets it do (mode, tools, gates),
  * as the attached-agents row showed beside its Approve. Each line only when the item carries it.
  */
-function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
+function WorkloadFacts({ d, mode }: { d: Record<string, unknown>; mode?: ScreeningMode | "" }) {
   const mono = (k: string) => <Mono className="text-[11px] break-all">{text(d[k])}</Mono>;
   // Why the service would refuse its approval now: its use case's acceptance, tier or gates (ceremony.approval_refusal).
   const held = d.release_hold && typeof d.release_hold === "object" ? text((d.release_hold as Record<string, unknown>).error) : "";
@@ -206,7 +206,7 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
-      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} />
+      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} mode={mode} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
       </F>
@@ -250,13 +250,13 @@ const SSO_OP: Record<string, string> = {
 };
 
 /** What is being approved, per kind, from the item's detail. */
-export function Facts({ item: i }: { item: InboxItem }) {
+export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked beside Approve, "" before one is; absent where none is picked. */ mode?: ScreeningMode | "" }) {
   const d = i.detail;
   const mono = (k: string) => <Mono className="text-[11px] break-all">{text(d[k])}</Mono>;
   switch (i.kind) {
     case "workload":
     case "attachment":
-      return <WorkloadFacts d={d} />;
+      return <WorkloadFacts d={d} mode={mode} />;
     case "policy_change":
       return (
         <>
@@ -504,7 +504,26 @@ function CallFacts({ call }: { call: Record<string, unknown> }) {
  * The outcome of an answer: done, or the service's refusal with its status. A 409 means the item moved on since it was
  * read: the answer buttons go, and the line offers Reload (read the inbox again and close) and Close.
  */
-export function OutcomeLine({ outcome, done, onReload, onClose, conflictTitle }: { outcome: Outcome; done: string; onReload?: () => void; onClose?: () => void; conflictTitle?: string }) {
+export function OutcomeLine(p: OutcomeProps) {
+  // The buttons stay under the scrolling body, so what came back is brought into view beside them.
+  const at = useRef<HTMLDivElement>(null);
+  useEffect(() => { at.current?.scrollIntoView({ block: "nearest" }); }, [p.outcome]);
+  return (
+    <div ref={at}>
+      <OutcomeBanner {...p} />
+    </div>
+  );
+}
+
+interface OutcomeProps {
+  outcome: Outcome;
+  done: string;
+  onReload?: () => void;
+  onClose?: () => void;
+  conflictTitle?: string;
+}
+
+function OutcomeBanner({ outcome, done, onReload, onClose, conflictTitle }: OutcomeProps) {
   if (outcome.ok) return <Banner tone="ok" title={done} />;
   if (outcome.conflict)
     return (
@@ -736,7 +755,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   // The daily spending limit: the approver may change one that was filled in by default.
   const daily = i.kind === "workload" || i.kind === "attachment" ? dailyLimitOf(i.detail.daily_limit) : null;
   const [dailyTyped, setDailyTyped] = useState<string | null>(null);
-  const cannotApprove = daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0." :
+  const cannotApprove = daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0, at most 100,000." :
     (i.kind === "attachment" || i.kind === "workload") && !digestOf(i)
       ? "The policy digest was not read; open its page."
       : i.kind === "tool_gateway" && !digestOf(i)
@@ -767,10 +786,39 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   };
 
   return (
-    <DrillModal title={i.title} subtitle={askedLine(i)} href={pageHref(i)} size="md" onClose={onClose}>
+    <DrillModal
+      title={i.title}
+      subtitle={askedLine(i)}
+      href={pageHref(i)}
+      size="md"
+      onClose={onClose}
+      foot={
+        !finished && (
+          <>
+            {takesChanges(i) && (
+              <Button size="sm" variant="solid" tone="neutral" permission={i.permission} disabled={blocked || (asking && !note.trim()) || Boolean(busy)} loading={busy === "changes"} onClick={() => (asking ? ask() : setAsking(true))}>
+                {asking ? "Send change request" : "Request changes"}
+              </Button>
+            )}
+            {rejects && !asking && (
+              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
+                Refuse
+              </Button>
+            )}
+            {!asking && cannotApprove && <span className="text-[11px] text-warn">{cannotApprove}</span>}
+            {!asking && !cannotApprove && !blocked && modeOff && <span className="text-[12px] text-dim">{modeOff}</span>}
+            {!asking && i.decisions.includes("approve") && (
+              <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || Boolean(busy) || Boolean(cannotApprove) || Boolean(modeOff)} title={modeOff || undefined} loading={busy === "approve"} onClick={() => go("approve")}>
+                {unset ? `Approve, ${unset} left destructive` : "Approve"}
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-col">
-          <Facts item={i} />
+          <Facts item={i} mode={needsMode && !finished && !blocked ? mode : undefined} />
           <NobodyWhy item={i} />
           {i.changes_requested[0] && (
             <Fact k="Changes asked">
@@ -795,27 +843,6 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
         {!finished && <SimulationPart item={i} disabled={Boolean(busy)} />}
         {!finished && <ForwardPart item={i} disabled={blocked || Boolean(busy)} />}
         {outcome && <OutcomeLine outcome={outcome.o} done={outcome.done} conflictTitle={DIGEST_BOUND.has(i.kind) ? "Changed since you opened it (409)" : undefined} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
-        {!finished && (
-          <span className="flex flex-wrap items-center justify-end gap-2">
-            {takesChanges(i) && (
-              <Button size="sm" variant="solid" tone="neutral" permission={i.permission} disabled={blocked || (asking && !note.trim()) || Boolean(busy)} loading={busy === "changes"} onClick={() => (asking ? ask() : setAsking(true))}>
-                {asking ? "Send change request" : "Request changes"}
-              </Button>
-            )}
-            {rejects && !asking && (
-              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
-                Refuse
-              </Button>
-            )}
-            {!asking && cannotApprove && <span className="text-[11px] text-warn">{cannotApprove}</span>}
-            {!asking && !cannotApprove && !blocked && modeOff && <span className="text-[12px] text-dim">{modeOff}</span>}
-            {!asking && i.decisions.includes("approve") && (
-              <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || Boolean(busy) || Boolean(cannotApprove) || Boolean(modeOff)} title={modeOff || undefined} loading={busy === "approve"} onClick={() => go("approve")}>
-                {unset ? `Approve, ${unset} left destructive` : "Approve"}
-              </Button>
-            )}
-          </span>
-        )}
       </div>
     </DrillModal>
   );
@@ -845,7 +872,25 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
       />
     );
   return (
-    <DrillModal title={i.title} subtitle={askedLine(i)} href={pageHref(i)} size="md" onClose={onClose}>
+    <DrillModal
+      title={i.title}
+      subtitle={askedLine(i)}
+      href={pageHref(i)}
+      size="md"
+      onClose={onClose}
+      foot={
+        !settled(outcome) && hold && (
+          <>
+            <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked} onClick={() => setDecision("stop")}>
+              Stop the run
+            </Button>
+            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked} onClick={() => setDecision("continue")}>
+              Continue with a higher ceiling
+            </Button>
+          </>
+        )
+      }
+    >
       <div className="flex flex-col gap-3 p-4">
         {hold ? <Fact k="Used">{usedLine(hold)}</Fact> : <Banner tone="err" title={why ? "The hold could not be read" : "The hold was not in the list read when it was opened; read the inbox again."}>{why}</Banner>}
         <NobodyWhy item={i} />
@@ -854,16 +899,6 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
           <Needs permission="approve" />
         </div>
         {outcome && <OutcomeLine outcome={outcome} done="Decided" onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
-        {!settled(outcome) && hold && (
-          <span className="flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked} onClick={() => setDecision("stop")}>
-              Stop the run
-            </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked} onClick={() => setDecision("continue")}>
-              Continue with a higher ceiling
-            </Button>
-          </span>
-        )}
       </div>
     </DrillModal>
   );
@@ -898,7 +933,27 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
   };
   const answered = rows?.filter((r) => r.outcome.ok).length ?? 0;
   return (
-    <DrillModal title={`Answer ${items.length} together`} subtitle="Each item is checked on its own; one refused does not stop the others." size="lg" count={items.length} onClose={onClose}>
+    <DrillModal
+      title={`Answer ${items.length} together`}
+      subtitle="Each item is checked on its own; one refused does not stop the others."
+      size="lg"
+      count={items.length}
+      onClose={onClose}
+      foot={
+        !rows && (
+          <>
+            {rejectable && (
+              <Button size="sm" variant="solid" tone="err" disabled={(reasonNeeded && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
+                Refuse {items.length}
+              </Button>
+            )}
+            <Button size="sm" variant="solid" tone="ok" disabled={Boolean(busy)} loading={busy === "approve"} onClick={() => go("approve")}>
+              Approve {items.length}
+            </Button>
+          </>
+        )
+      }
+    >
       <div className="flex flex-col gap-3 p-4">
         <ul className="flex flex-col">
           {items.map((i) => {
@@ -922,16 +977,6 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
                 <Textarea value={note} onChange={setNote} rows={2} placeholder="Why" disabled={Boolean(busy)} />
               </Field>
             )}
-            <span className="flex flex-wrap justify-end gap-2">
-              {rejectable && (
-                <Button size="sm" variant="solid" tone="err" disabled={(reasonNeeded && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
-                  Refuse {items.length}
-                </Button>
-              )}
-              <Button size="sm" variant="solid" tone="ok" disabled={Boolean(busy)} loading={busy === "approve"} onClick={() => go("approve")}>
-                Approve {items.length}
-              </Button>
-            </span>
           </>
         )}
       </div>
@@ -974,7 +1019,25 @@ export function RequestFormDialog({ item: i, onClose, onAnswered, onReload }: Di
   };
   const done = settled(outcome);
   return (
-    <DrillModal title={i.title} subtitle={askedLine(i)} href={pageHref(i)} size="lg" onClose={onClose}>
+    <DrillModal
+      title={i.title}
+      subtitle={askedLine(i)}
+      href={pageHref(i)}
+      size="lg"
+      onClose={onClose}
+      foot={
+        !done && (
+          <>
+            <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || busy || !note.trim()} onClick={refuse}>
+              Refuse
+            </Button>
+            <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || busy} loading={busy} onClick={send}>
+              {gate.shape === "verdicts" ? "Record verdicts" : "Submit"}
+            </Button>
+          </>
+        )
+      }
+    >
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-col">
           <Facts item={i} />
@@ -998,16 +1061,6 @@ export function RequestFormDialog({ item: i, onClose, onAnswered, onReload }: Di
         )}
         {!done && <ForwardPart item={i} disabled={blocked || busy} />}
         {outcome && <OutcomeLine outcome={outcome} done={refused ? "Refused: the request is aborted" : gate.shape === "verdicts" ? "Verdicts recorded" : "Submitted"} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
-        {!done && (
-          <span className="flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || busy || !note.trim()} onClick={refuse}>
-              Refuse
-            </Button>
-            <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || busy} loading={busy} onClick={send}>
-              {gate.shape === "verdicts" ? "Record verdicts" : "Submit"}
-            </Button>
-          </span>
-        )}
       </div>
     </DrillModal>
   );
@@ -1040,7 +1093,30 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
   };
   const done = settled(outcome?.o);
   return (
-    <DrillModal title={i.title} subtitle={askedLine(i)} href={pageHref(i)} size="md" onClose={onClose}>
+    <DrillModal
+      title={i.title}
+      subtitle={askedLine(i)}
+      href={pageHref(i)}
+      size="md"
+      onClose={onClose}
+      foot={
+        !done && (
+          <>
+            {stops && (
+              <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "stop"} onClick={() => go("stop")}>
+                Stop the run
+              </Button>
+            )}
+            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
+              Keep the limit
+            </Button>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+              Raise
+            </Button>
+          </>
+        )
+      }
+    >
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-col">
           <Facts item={i} />
@@ -1067,21 +1143,6 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
         )}
         {!done && <ForwardPart item={i} disabled={blocked || Boolean(busy)} />}
         {outcome && <OutcomeLine outcome={outcome.o} done={outcome.done} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
-        {!done && (
-          <span className="flex flex-wrap justify-end gap-2">
-            {stops && (
-              <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "stop"} onClick={() => go("stop")}>
-                Stop the run
-              </Button>
-            )}
-            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
-              Keep the limit
-            </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
-              Raise
-            </Button>
-          </span>
-        )}
       </div>
     </DrillModal>
   );

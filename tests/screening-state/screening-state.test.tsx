@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { childSafetyWords, screeningDownWords, screeningStateOf } from "@/lib/screening-state";
+
+const held = vi.hoisted(() => ({ status: "ready", data: null as unknown }));
+vi.mock("@/components/screener-health", async (original) => ({ ...(await original<typeof import("@/components/screener-health")>()), useScreenerHealth: () => held }));
+import { ScreeningCard } from "@/components/security/screening-modes";
+import { WorkloadControlsList } from "@/components/security/workload-controls";
+import { ModeChoice } from "@/components/apps/rule-mode";
+
+const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const say = (status: string, data: unknown) => Object.assign(held, { status, data });
+const UP = { ok: true, implementation: "model_armor", fail_closed: true };
+const DOWN = { ok: false, implementation: "model_armor", fail_closed: true };
+const screens = () => [
+  text(createElement(ScreeningCard, { w: { mode: "monitor", modes: {} } })),
+  text(createElement(WorkloadControlsList, { controls: [{ key: "screening_mode", label: "Screening mode", value: "monitor", source: null }, { key: "screening_modes.child_safety", label: "Screening mode: Child safety", value: "enforce", source: null }] })),
+  text(createElement(ModeChoice, { value: "", onChange: () => {} })),
+];
+
+describe("screening is said as it is in this environment", () => {
+  it("claims nothing before the check answers, or when it cannot be read", () => {
+    for (const status of ["loading", "error", "unavailable"]) {
+      say(status, null);
+      for (const s of screens()) expect(s).not.toMatch(/always blocks|always enforce|Child safety Enforce/);
+    }
+    expect(childSafetyWords(screeningStateOf("error", null))).toContain("Not verified in this environment");
+  });
+
+  it("answering with a child-safety check: today's words", () => {
+    say("ready", UP);
+    const [card, controls, choice] = screens();
+    expect(card).toContain("Child safety Enforce always enforce");
+    expect(controls).toContain("Screening mode: Child safety Enforce");
+    expect(choice).toContain("Child safety always blocks");
+    for (const s of [card, controls, choice]) expect(s).not.toContain("not working");
+  });
+
+  it("not answering: not working, unscreened, child safety not checked", () => {
+    say("ready", DOWN);
+    for (const s of screens()) {
+      expect(s).toContain("Screening: not working in this environment.");
+      expect(s).toMatch(/[Cc]alls go through and aren(&#x27;|')t screened/);
+      expect(s).toMatch(/Child safety: not checked in this environment|Child safety Not checked/);
+      expect(s).not.toMatch(/always blocks|always enforce|Child safety Enforce/);
+    }
+  });
+
+  it("an app on Enforce is refused, not let through, unless the deployment lets an outage pass", () => {
+    const down = screeningStateOf("ready", DOWN);
+    expect(screeningDownWords(down, "enforce")).toContain("are refused");
+    expect(screeningDownWords(down, "enforce")).not.toContain("go through");
+    expect(screeningDownWords(screeningStateOf("ready", { ...DOWN, fail_closed: false }), "enforce")).toContain("go through and aren't screened");
+  });
+
+  it("Saros's own screener has no child-safety check", () => {
+    expect(childSafetyWords(screeningStateOf("ready", { ok: true, implementation: "platform" }))).toBe("Child safety: not checked in this environment.");
+  });
+});

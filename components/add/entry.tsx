@@ -8,6 +8,7 @@ import { OnboardWizard } from "../onboard/wizard";
 import type { What } from "../onboard/logic";
 import { useSession } from "@/lib/use-session";
 import { readRequests, readStart, refusalOf, type AddRequest, type Start } from "@/lib/api/add-requests";
+import { ApiError } from "@/lib/api/http";
 import { KIND_NAME } from "./flow";
 import { AddWizard } from "./wizard";
 import { RequestDialog, STATE_CHIP } from "./request-view";
@@ -75,7 +76,8 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
       what={what}
       name={name}
       edit={request}
-      chatbots={can("configure")}
+      configures={can("configure")}
+      approvesOwn={{ agent: !got.start.two_person && can("configure") && can("approve"), webapp: !got.start.two_person && can("configure") && can("iam") }}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}
@@ -93,7 +95,8 @@ export function useRequests(tick: number): { list: AddRequest[]; error: string }
       .then((s) => (s ? readRequests() : []))
       .then(
         (list) => live && setGot({ list, error: "" }),
-        (e: unknown) => live && setGot({ list: [], error: refusalOf(e).error }),
+        // Neither asks nor approves: there is no request for them to see, which is no error.
+        (e: unknown) => live && setGot({ list: [], error: e instanceof ApiError && e.status === 403 ? "" : refusalOf(e).error }),
       );
     return () => {
       live = false;
@@ -103,13 +106,13 @@ export function useRequests(tick: number): { list: AddRequest[]; error: string }
 }
 
 /** The waiting request a listed app belongs to: opening the app opens its request, where it is answered. */
-export const waitingFor = (list: readonly AddRequest[], id: string): AddRequest | null => list.find((r) => r.state === "waiting" && r.app_id === id && Boolean(r.connect_ref)) ?? null;
+export const waitingFor = (list: readonly AddRequest[], id: string): AddRequest | null => list.find((r) => r.state === "waiting" && [r.connect_ref, r.listed?.id, r.connect_ref && r.app_id].includes(id)) ?? null;
 
 const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr)";
 
 /** The requests with no row of their own in the list below: a web app before it is approved, and what was refused. */
 export function RequestsView({ list, error, shown, onOpen }: { list: readonly AddRequest[]; error: string; /** The ids listed below already. */ shown: ReadonlySet<string>; onOpen: (r: AddRequest) => void }) {
-  const rows = list.filter((r) => r.state === "refused" || (r.state === "waiting" && !(r.connect_ref && shown.has(r.app_id))));
+  const rows = list.filter((r) => r.state === "refused" || (r.state === "waiting" && !(r.connect_ref && (shown.has(r.app_id) || shown.has(r.connect_ref)))));
   if (error) return <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-err)" }}>The requests to add an app could not be read. {error}</p>;
   if (!rows.length) return null;
   return (

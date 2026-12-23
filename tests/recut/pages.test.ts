@@ -8,11 +8,13 @@ import type { App } from "@/lib/api/access-ui";
 
 describe("the no-access screen says what the service answered, never a fixed list", () => {
   it("names the roles that exist and who can give access", () => {
-    const c = noAccessCopy({ name: "New Person", email: "new.person" }, { roles: [{ name: "platform_admin", may: ["Change access", "See everything"] }, { name: "case_reviewer", may: [] }], admins: ["Admin One"] });
+    const c = noAccessCopy({ name: "New Person", email: "new.person" }, { roles: [{ name: "platform_admin", may: ["Change access", "See everything"] }, { name: "case_reviewer", may: [] }], admins: ["Admin One"], second_person: true });
     expect(c.signedInAs).toBe("New Person (new.person)");
     expect(c.roles).toEqual([{ name: "Platform admin", may: "Change access, See everything" }, { name: "Case reviewer", may: "" }]);
     expect(c.ask).toContain("Admin One");
     expect(c.second).toMatch(/second administrator approves/);
+    expect(noAccessCopy({ name: "N", email: "" }, { roles: [], admins: ["Admin One"], second_person: false }).second).toBe("");
+    expect(noAccessCopy({ name: "N", email: "" }, null).second).toBe("");
   });
   it("says a sentence in place of the lists when they are not answered, and when nobody can give access", () => {
     const none = noAccessCopy({ name: "N", email: "" }, null);

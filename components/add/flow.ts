@@ -41,9 +41,13 @@ export interface AddDraft {
   listed: string;
   ai: Draft;
   web: SigninDraft;
+  /** The role the owner of a web app gets when it is approved: null follows the fullest role, "" is none, else the one picked. */
+  ownerRole: string | null;
+  /** A person chose the tools: the starting ones no longer follow the use case and the answer. */
+  toolsPicked: boolean;
 }
 
-export type PartId = "name" | "owner" | "team" | "usecase" | "models" | "tools" | "limits" | "connect" | "addresses" | "client" | "actions" | "access" | "note" | "security";
+export type PartId = "name" | "owner" | "team" | "usecase" | "models" | "tools" | "limits" | "connect" | "addresses" | "client" | "actions" | "ownerAccess" | "access" | "note" | "security";
 
 export interface Part {
   id: PartId;
@@ -51,6 +55,8 @@ export interface Part {
   value: string;
   /** What Send waits for here; "" when nothing. */
   need: string;
+  /** Worth knowing before sending, though Send does not wait for it. */
+  warn?: string;
 }
 
 export interface FlowContext extends StepContext {
@@ -60,7 +66,11 @@ export interface FlowContext extends StepContext {
   modelsUnread?: string;
   /** Who can offer a model: the people who can approve an agent. */
   approvers?: readonly { name: string; email: string }[];
+  /** The reader may offer a model. */
+  offers?: boolean;
   scopes: Scopes | null;
+  /** The reader owns this web app and may approve it: "alone" when nobody else can. */
+  ownApproval?: "" | "alone" | "also";
   /** Why the person being given access is not on the list yet, or "". */
   halfAdded: string;
 }
@@ -88,8 +98,31 @@ export function newDraft(kind: AddKind, start: Start, name = ""): AddDraft {
       grants: strs(policy.grants).filter((g) => offered.has(g)),
     },
     web: emptySignin(""),
+    ownerRole: null,
+    toolsPicked: false,
   };
 }
+
+/** The draft with the tools the service starts such an agent with, until a person chooses: what a listed use case or a testing tool needs. */
+export function withTools(d: AddDraft, listed: readonly ListedCase[], start: Start): AddDraft {
+  if (d.kind !== "agent" || d.toolsPicked) return d;
+  const by = start.default_tools;
+  const c = listedOf(d, listed);
+  const names = c ? (by.by_listed[c.id] ?? by.listed) : answerOf(d, listed) === "yes" ? by.security_testing : strs(rec(start.defaults.agent.policy).grants);
+  const grants = names.filter((n) => start.tools.some((t) => t.name === n));
+  return grants.join() === d.ai.grants.join() ? d : { ...d, ai: { ...d.ai, grants } };
+}
+
+/** The app's role that holds the most actions; the last of equals, as the service fills it in. */
+const fullestRole = (w: SigninDraft): string => w.roles.filter((r) => r.name.trim()).reduce((top, r) => (r.actions.length >= top.most ? { name: r.name.trim(), most: r.actions.length } : top), { name: "", most: -1 }).name;
+
+/** The role the owner gets when the app is approved; "" for none. It follows the roles until a person picks one. */
+export const ownerRoleOf = (d: AddDraft): string => d.ownerRole ?? fullestRole(d.web);
+
+export const OWNER_SHUT_OUT = "The owner won't be able to open this app.";
+/** Nobody gives themselves access: an owner's own approval leaves their role to someone else. */
+export const OWNER_APPROVES = "You're the owner and the approver, so this gives you no access to the app. Another admin can give it.";
+export const OWNER_APPROVED = "The owner approved it, so that gave them no access to the app. Another admin can give it.";
 
 /** The empty model choice filled once the catalogue is read; what a person picked stays. */
 export const withModel = (d: AddDraft, models: readonly CatalogueModel[] | null): AddDraft => ({ ...d, ai: withDefaults(d.ai, models) });
@@ -120,12 +153,11 @@ export const ANSWER_SAYS = { yes: MODE_SAYS.monitor, no: MODE_SAYS.enforce } as 
  * Why no agent can be added for want of a model, and whom to ask; "" when one can be picked. Nothing is said while the models
  * are still being read.
  */
-export function noModelLine(ctx: Pick<FlowContext, "models" | "modelsUnread" | "approvers">, ceiling: DataClass): string {
+export function noModelLine(ctx: Pick<FlowContext, "models" | "modelsUnread" | "approvers" | "offers">, ceiling: DataClass): string {
   if (ctx.modelsUnread) return `The models could not be read. ${ctx.modelsUnread}`;
   if (!ctx.models) return "";
   const open = ctx.models.filter((m) => !m.withdrawn);
-  const ask = `Ask ${anyOf(ctx.approvers ?? []) || "a platform admin"}`;
-  if (!open.length) return `Saros offers no model yet, so an agent can't be added. ${ask} to offer one.`;
+  if (!open.length) return `Saros offers no model yet, so an agent can't be added. ${ctx.offers ? "Offer one in Models and cost first." : `Ask ${anyOf(ctx.approvers ?? []) || "a platform admin"} to offer one.`}`;
   if (!open.some((m) => m.cleared_for.includes(ceiling))) return `No model is cleared for ${ceiling} data. Choose less sensitive data, or ask ${anyOf(ctx.approvers ?? []) || "a platform admin"} to clear one.`;
   return "";
 }
@@ -199,6 +231,7 @@ function webParts(d: AddDraft, ctx: FlowContext): Part[] {
   const w = d.web;
   const role = (id: string) => w.roles.find((r) => r.name.trim() === id)?.label.trim() || id;
   const stray = w.access.find((a) => !w.roles.some((r) => r.name.trim() === a.role));
+  const owners = ownerRoleOf(d);
   return [
     { id: "addresses", label: "Sign-in addresses", value: listing(lines(w.redirects)) || "Not given yet", need: addressProblems(w)[0] ?? "" },
     { id: "client", label: "Its secret", value: w.client === "secret" ? "It has a server, so it keeps a secret" : "Browser or phone only, so it keeps none", need: "" },
@@ -209,8 +242,15 @@ function webParts(d: AddDraft, ctx: FlowContext): Part[] {
       need: signinProblems(3, w)[0] ?? "",
     },
     {
+      id: "ownerAccess",
+      label: "Owner's access",
+      value: !owners ? "None" : ctx.ownApproval === "alone" ? OWNER_APPROVES : `${role(owners)}, everywhere`,
+      need: owners && !w.roles.some((r) => r.name.trim() === owners) ? "Pick one of the app's roles for the owner." : "",
+      warn: !owners ? OWNER_SHUT_OUT : ctx.ownApproval === "also" ? "If you approve it yourself, it gives you no access to the app. Another admin can give it." : "",
+    },
+    {
       id: "access",
-      label: "Who gets access",
+      label: "Who else gets access",
       value: w.access.length ? w.access.map((a) => `${a.label}: ${role(a.role)}, ${placeWords(a.where, ctx.scopes)}`).join(". ") : "Nobody yet",
       need: ctx.halfAdded || (stray ? `${stray.label}: pick one of the app's roles.` : ""),
     },
@@ -229,7 +269,7 @@ export function partOf(kind: AddKind, field: string): PartId | "" {
   const f = field.replace(/\[\d+\]/g, "");
   if (f === "name" || f === "app_id" || f === "agent.id" || f === "webapp.name") return "name";
   if (f === "team" || f === "owner" || f === "note") return f;
-  if (kind === "webapp") return f.startsWith("webapp.client.auth") || f === "webapp.client.kind" ? "client" : f.startsWith("webapp.client") ? "addresses" : /^webapp\.(actions|roles)/.test(f) ? "actions" : f.startsWith("webapp.access") ? "access" : "";
+  if (kind === "webapp") return f.startsWith("webapp.client.auth") || f === "webapp.client.kind" ? "client" : f.startsWith("webapp.client") ? "addresses" : f === "webapp.owner_role" ? "ownerAccess" : /^webapp\.(actions|roles)/.test(f) ? "actions" : f.startsWith("webapp.access") ? "access" : "";
   if (f.endsWith("screening_mode")) return "security";
   if (/^agent\.(use_case|policy\.data_class)/.test(f)) return "usecase";
   if (/^agent\.policy\.(model|models|fallbacks)/.test(f)) return "models";
@@ -275,6 +315,7 @@ function webBody(d: AddDraft): Record<string, unknown> {
     actions,
     roles,
     client,
+    owner_role: ownerRoleOf(d) || null,
     access: d.web.access.map((a) => ({ user_id: a.principal.replace(/^user:/, ""), role: a.role, ...(a.where === "everywhere" ? { everywhere: true } : { scopes: a.where }) })),
   };
 }
@@ -314,6 +355,7 @@ function agentBack(d: AddDraft, a: Rec): AddDraft {
   return {
     ...d,
     listed: str(a.id),
+    toolsPicked: true,
     security: mode === "monitor" ? "yes" : mode === "enforce" ? "no" : "",
     ai: { ...read, id: "", name: "", team: "", screeningMode: "", useCaseName: str(useCase.name), autonomy: str(useCase.autonomy), gates: gatesFromWire(useCase.gates) },
   };
@@ -325,7 +367,7 @@ function webBack(d: AddDraft, w: Rec, r: AddRequest): AddDraft {
     const id = str(a.user_id);
     return { principal: `user:${id}`, label: r.shows.access[i]?.name || nameOf(r.team.find((p) => p.user_id === id)) || "Someone", role: str(a.role), where: a.everywhere === true ? "everywhere" : strs(a.scopes) };
   });
-  return {
+  const back: AddDraft = {
     ...d,
     web: {
       ...d.web,
@@ -339,6 +381,8 @@ function webBack(d: AddDraft, w: Rec, r: AddRequest): AddDraft {
       access,
     },
   };
+  // Sent as Saros filled it in, or never said: it still follows the roles. Anything else is what a person picked.
+  return { ...back, ownerRole: !("owner_role" in w) || w.owner_role === fullestRole(back.web) ? null : str(w.owner_role) };
 }
 
 /** The places a request may name, as the shared place picker reads them. */
@@ -356,8 +400,10 @@ export function anyOf(people: readonly { name: string; email: string }[]): strin
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** Who can approve, in one sentence. */
-export function approversLine(people: readonly { name: string; email: string }[]): string {
-  if (!people.length) return "Nobody can approve it yet. A platform admin has to give someone the right first.";
-  return `${anyOf(people)} can approve it.`;
+/** Who can approve, in one sentence. `self`: the reader may; `me`: their email, for a list that names them too. */
+export function approversLine(people: readonly { name: string; email: string }[], self = false, me = ""): string {
+  const others = people.filter((p) => !me || p.email.toLowerCase() !== me.toLowerCase());
+  if (self || others.length < people.length) return others.length ? `You can approve it, or ${anyOf(others)} can.` : "You can approve it.";
+  if (!others.length) return "Nobody can approve it yet. A platform admin has to give someone the right first.";
+  return `${anyOf(others)} can approve it.`;
 }

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
-import { KIND_WORDS, type Tab } from "./rows";
+import { KIND_WORDS, rowNamed, type Tab } from "./rows";
 import { RecordTabs } from "./record";
 import { useAppRows } from "./use-rows";
 import { withQuery } from "./page";
@@ -31,7 +31,7 @@ function Body({ id }: { id: string }) {
   const path = usePathname() || `/workloads/${encodeURIComponent(id)}`;
   const asked = params?.get("tab") ?? "";
   const tab = (TABS as string[]).includes(asked) ? (asked as Tab) : "overview";
-  const row = rows?.find((r) => r.id === id) ?? null;
+  const row = rows ? rowNamed(rows, id) : null;
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-5 py-7">
       <Link href="/workloads" className="focusable w-fit text-[12px] font-medium text-dim hover:text-fg">

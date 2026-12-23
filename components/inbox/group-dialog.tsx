@@ -106,7 +106,7 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
               )}
               {(p.kind === "workload" || p.kind === "attachment" || p.kind === "grant") && s?.state !== "approved" && (
                 <div className="basis-full border-t border-line pt-1">
-                  <Facts item={p} />
+                  <Facts item={p} mode={own?.id === p.id && own.kind === p.kind ? mode : undefined} />
                 </div>
               )}
             </div>
