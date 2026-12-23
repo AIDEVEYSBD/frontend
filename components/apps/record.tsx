@@ -116,6 +116,24 @@ export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange 
   );
 }
 
+/** The listed use case an agent runs, on the agent's record: the run's next step, and the use case's own record. */
+function ListedEntry({ entry, onChanged }: { entry: AppRow; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("overview");
+  return (
+    <section data-listed-entry={entry.id} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-4 py-3 text-[12.5px]">
+      <span className="min-w-0 grow text-dim">
+        {entry.register?.runner ? "This agent runs the listed use case" : "Once approved, this agent runs the listed use case"} <b className="text-fg">{entry.name}</b>.
+      </span>
+      {entry.register?.runner && <CardNextStep row={entry.register} />}
+      <Button variant="secondary" h={32} onClick={() => setOpen(true)}>
+        The use case&apos;s record
+      </Button>
+      {open && <RecordModal row={entry} tab={tab} onTab={setTab} onClose={() => setOpen(false)} onChanged={onChanged} />}
+    </section>
+  );
+}
+
 function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () => void; onConnect: () => void }) {
   const reference = connectRef(row);
   const connectable = tabsFor(row).includes("connect");
@@ -151,7 +169,8 @@ function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () =>
           </ButtonLink>
         )}
       </span>
-      {row.kind === "declared" && row.register && !row.register.retired && <CardNextStep row={row.register} />}
+      {row.entry && <ListedEntry entry={row.entry} onChanged={onChanged} />}
+      {row.kind === "declared" && row.register && !row.register.retired && (row.register.runner || !row.shownWith) && <CardNextStep row={row.register} />}
       {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
