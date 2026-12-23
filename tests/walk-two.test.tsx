@@ -28,8 +28,8 @@ describe("Run limits lists what the apps' own policies hold", () => {
     expect(list({ used: null })).toContain("unknown");
     expect(list({ amount: null, used: null })).toContain("could not be read");
   });
-  it("and Dashboards says only that the deployment has no budget", () => {
-    expect(readFileSync("components/dashboards.tsx", "utf8")).not.toContain("spend is not capped");
+  it("and Dashboards says nothing of a budget for the whole of Saros", () => {
+    expect(readFileSync("components/dashboards.tsx", "utf8")).not.toMatch(/budget/i);
   });
 });
 

@@ -27,7 +27,7 @@ const STAGES: Stage[] = [
   { by: "05 / Report", title: "Documented outcomes", text: "Retain the assessment report with its review status and history." },
 ];
 
-const LIMITS = "Independent controls: budgets, step limits and emergency stop";
+const LIMITS = "Independent controls: spending limits, step limits and emergency stop";
 const JOURNAL = "A chronological record of execution, tool activity and decisions.";
 
 /** Three steps in a row: the agent's work is a sequence, not one act. */

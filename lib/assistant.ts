@@ -76,7 +76,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/finops": {
     title: "Costs",
     shows:
-      "What model calls cost, from the cost recorded with each call, by model, person, team, agent, application and step, over a selectable window; a call with no price set is counted as unpriced, never as free. Cost planning prices each step's recorded tokens on every other offered, priced model (a price comparison, not a measurement; whether a smaller model could do the step is not built). It also checks each run's recorded calls against the cost the run records, holds the budgets per rolling period, and shows where each step's calls are routed and by which rule.",
+      "What model calls cost, from the cost recorded with each call, by model, person, team, agent, application and step, over a selectable window; a call with no price set is counted as unpriced, never as free. Cost planning prices each step's recorded tokens on every other offered, priced model (a price comparison, not a measurement; whether a smaller model could do the step is not built). It also checks each run's recorded calls against the cost the run records, and shows where each step's calls are routed and by which rule.",
     suggested: ["Which models are offered, and at what price?", "What would this step cost on another offered model?", "Why is a cost shown as unpriced?"],
   },
   "/agents": {
@@ -199,7 +199,7 @@ export const PAGES: Record<string, PageInfo> = {
   },
   "/dashboards": {
     title: "Dashboards",
-    shows: "Three fixed boards drawn from the same records as the pages they link to: security posture (approvals waiting, refusals, kills, lockdown, controls that fired), cost (spend over time, by agent and by model, budget use) and workload results (findings by severity and workload).",
+    shows: "Three fixed boards drawn from the same records as the pages they link to: security posture (approvals waiting, refusals, kills, lockdown, controls that fired), cost (spend over time, by agent and by model) and workload results (findings by severity and workload).",
     suggested: ["Which findings are open?", "What needs a security lead's attention?", "Where is spend concentrated?"],
   },
   "/sessions": {

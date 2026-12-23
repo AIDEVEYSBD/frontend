@@ -63,8 +63,3 @@ export function shadowBesideLine(s: Pick<ShadowSummary, "runs" | "cost">, fmtCos
   return `${s.runs} shadow run${s.runs === 1 ? "" : "s"} (${fmtCost(s.cost)}) left out: a canary's mirrors are not production's work`;
 }
 
-/** The budget's shadow spend, beside it, in a line (the backend's `BudgetState.shadow_spent`); "" for none. */
-export function shadowSpentLine(shadowSpent: number | null | undefined, fmtCost: (n: number) => string): string {
-  if (!shadowSpent || !(shadowSpent > 0)) return "";
-  return `beside it, not in it: ${fmtCost(shadowSpent)} spent by a canary's shadow runs`;
-}

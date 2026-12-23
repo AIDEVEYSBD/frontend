@@ -38,12 +38,11 @@ const spend = (totals: Record<string, unknown>) => ({
   series: { bucket: "day", points: [] },
   runs: { runs: 0, agree: 0, cost_unknown: 0, differ: [] },
 });
-const data = (s: ReturnType<typeof spend>) => ({ now: "2026-12-10T00:00:00Z", config: { models: [], default_model: "", class_defaults: {}, node_routes: {} }, agents: [], agentsBasis: "", runs: [], calls: [], budgetState: null, budgets: [], spend: s, costBasis: "", not_built: [], not_included: [] });
 
 const band = (totals: Record<string, unknown>) => {
   const s = spend(totals);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return textOf(html(createElement(SpendBand, { s: s as any, d: data(s) as any, callsIn: [], onDrill: () => {} })));
+  return textOf(html(createElement(SpendBand, { s: s as any, callsIn: [], onDrill: () => {} })));
 };
 
 describe("Costs: unpriced calls and unknown cost (W-security-ui-13)", () => {

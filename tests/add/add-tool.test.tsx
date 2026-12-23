@@ -171,7 +171,7 @@ describe("added for somebody else", () => {
     const text = handOver(added, LEE);
     expect(text).toContain("Hi Lee Wu, Code scan is added to Saros for you.");
     expect(text).toContain("https://saros.example.com/connect/scan-agent and sign in as lee@example.com.");
-    for (const step of ["Make the block", "Run the connect script", "Press Test"]) expect(text).toContain(step);
+    for (const step of ["Make the connection file", "Run the connect script", "Press Test"]) expect(text).toContain(step);
     expect(text).not.toContain("approved");
     expect(handOver({ ...added, state: "waiting", approvers: [PAT] }, LEE)).toContain("Wait until Pat Admin has approved it");
   });

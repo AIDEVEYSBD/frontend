@@ -81,8 +81,12 @@ export function joinEntries(rows: readonly AppRow[]): AppRow[] {
 /** The row an address names: by its own id, or by the id of the listed use case it stands for. */
 export const rowNamed = (rows: readonly AppRow[], id: string): AppRow | null => rows.find((r) => r.id === id) ?? rows.find((r) => r.entry?.id === id) ?? null;
 
-/** A listed use case that no agent runs yet. */
-export const notConnected = (r: AppRow): boolean => r.kind === "declared" && Boolean(r.register) && !r.register?.retired && !r.register?.runner && !r.shownWith;
+/**
+ * A listed use case that no agent runs yet. `offer`: the Add window's own word on it. One whose agent was retired still names that agent,
+ * and only the service knows that it is gone and not merely out of this reader's sight.
+ */
+export const notConnected = (r: AppRow, offer?: { added: unknown }): boolean =>
+  r.kind === "declared" && Boolean(r.register) && !r.register?.retired && !r.shownWith && (!r.register?.runner || offer?.added === null);
 
 const missing = (h: Half<unknown>, hit: boolean): HalfState => (hit ? "here" : h.rows === null ? "unread" : h.scoped ? "hidden" : "none");
 

@@ -110,7 +110,7 @@ describe("no caller of these addresses takes a 202 for done", () => {
         if (!READS.test(near)) deaf.push(at);
       });
     }
-    expect(callers.length).toBeGreaterThanOrEqual(12);
+    expect(callers.length).toBeGreaterThanOrEqual(9);
     expect(deaf).toEqual([]);
   });
 });

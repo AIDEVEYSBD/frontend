@@ -41,7 +41,7 @@ import { TextDialog } from "./text-dialog";
 import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { rateLimitText } from "@/lib/rate-limit";
 import { useNow } from "./gate-form";
-import { budgetDollars } from "./paused-at-budget";
+import { budgetDollars } from "./budget-holds-parts";
 import { nameOf } from "@/lib/names";
 import { stamp } from "@/lib/when";
 
