@@ -15,11 +15,14 @@ import { useModels } from "@/lib/use-models";
 import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddKind, type AddRequest, type PersonRef, type Problem, type Start } from "@/lib/api/add-requests";
 import { PeopleSearch, TeamStep } from "./people";
 import { ReviewLine, SecurityQuestion } from "./parts";
-import { STEPS, answerOf, approversLine, bodyOf, draftOf, KIND_NAME, listedOf, nameBody, nameProblem, needsOf, newDraft, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
+import { STEPS, answerOf, approversLine, bodyOf, draftOf, KIND_NAME, listedOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
 const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", signin: "webapp" };
 const WHAT_OF: Record<AddKind, What> = { agent: "agent", webapp: "signin" };
 const NONE = { value: [], error: "" as const };
+
+/** The draft closed without sending, kept while this page stays open and only for the person who typed it. */
+let unsent: { me: string; what: What | ""; d: AddDraft } | null = null;
 
 /** What the service said of a name: "" when free; `unread` when it could not be asked. */
 type NameSaid = { key: string; taken: string; unread: string };
@@ -28,9 +31,11 @@ type NameSaid = { key: string; taken: string; unread: string };
  * Add an agent or a web app in three steps: name, team, review. Everything else is filled in and listed on the review,
  * each with Change. `edit`: a request sent earlier, opened at its review.
  */
-export function AddWizard({ start, what: asked, edit, chatbots, listedAllowed, onChatbot, onClose, onDone, onReview }: {
+export function AddWizard({ start, what: asked, name: under = "", edit, chatbots, listedAllowed, onChatbot, onClose, onDone, onReview }: {
   start: Start;
   what?: What;
+  /** The name to start from. */
+  name?: string;
   edit?: AddRequest;
   /** Whether this person may add a chatbot, which has its own form. */
   chatbots: boolean;
@@ -43,8 +48,10 @@ export function AddWizard({ start, what: asked, edit, chatbots, listedAllowed, o
   onReview: (r: AddRequest) => void;
 }) {
   const me = start.you.user_id;
-  const [what, setWhat] = useState<What | "">(edit ? (edit.kind === "webapp" ? "signin" : "agent") : (asked ?? ""));
-  const [d, setD] = useState<AddDraft>(() => (edit ? draftOf(edit, start) : newDraft((asked && KIND_OF[asked]) || "agent", start)));
+  // What this person left unsent on this page earlier, unless they came for something else.
+  const [left] = useState(() => (!edit && !under && unsent?.me === me && (!asked || asked === unsent.what) ? unsent : null));
+  const [what, setWhat] = useState<What | "">(edit ? WHAT_OF[edit.kind === "webapp" ? "webapp" : "agent"] : (left?.what ?? asked ?? ""));
+  const [d, setD] = useState<AddDraft>(() => (edit ? draftOf(edit, start) : (left?.d ?? newDraft((asked && KIND_OF[asked]) || "agent", start, under))));
   const [at, setAt] = useState(edit ? 2 : 0);
   const [open, setOpen] = useState<PartId[]>([]);
   const [adding, setAdding] = useState<Adding | null>(d.web.access.length ? null : NOBODY_YET);
@@ -54,6 +61,9 @@ export function AddWizard({ start, what: asked, edit, chatbots, listedAllowed, o
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<Problem | null>(null);
   const [sent, setSent] = useState<AddRequest | null>(null);
+  useEffect(() => {
+    if (!edit && d.name.trim()) unsent = { me, what, d };
+  }, [edit, me, what, d]);
   const patch = (p: Partial<AddDraft>) => {
     setD((x) => ({ ...x, ...p }));
     setTried([]);
@@ -83,7 +93,8 @@ export function AddWizard({ start, what: asked, edit, chatbots, listedAllowed, o
   const listed = useMemo(() => cases?.list ?? [], [cases]);
   const scopes = useMemo(() => scopesOfPlaces(start.places), [start.places]);
   const half = d.kind === "webapp" ? halfAdded(adding) : "";
-  const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half };
+  const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent };
+  const noModel = d.kind === "agent" && what === "agent" ? noModelLine(ctx, d.ai.ceiling) : "";
   const parts = partsOf(d, me, ctx);
   const needs = needsOf(parts, d, listed);
   const marked = d.kind === "agent" ? listedOf(d, listed) : null;
@@ -169,7 +180,10 @@ export function AddWizard({ start, what: asked, edit, chatbots, listedAllowed, o
         const { kind: _kind, ...rest } = b;
         r = await editRequest(edit.id, edit.version, { note: "", ...rest });
         if (edit.state !== "waiting") r = await sendAgain(r.id, r.version);
-      } else r = await sendRequest(b);
+      } else {
+        r = await sendRequest(b);
+        unsent = null;
+      }
       setSent(r);
     } catch (e) {
       const p = refusalOf(e);
@@ -317,6 +331,11 @@ export function AddWizard({ start, what: asked, edit, chatbots, listedAllowed, o
             />
           </Part>
           {what && !KIND_OF[what] ? <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-text2)" }}>A chatbot has its own short form. It opens next.</p> : nameField}
+          {noModel && (
+            <p role="alert" data-no-model="" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-warn)" }}>
+              {noModel}
+            </p>
+          )}
         </>
       )}
       {at === 1 && team}
@@ -372,11 +391,10 @@ export function Sent({ r, changed, onReview, onDone }: { r: AddRequest; changed:
           {r.name} waits for approval. {approversLine(r.can_approve)}
         </p>
         <p style={{ margin: 0, color: "var(--ar-text2)" }}>
-          {r.connect_ref ? "Its team can make its key and test the connection now. Its calls work once it is approved." : "Its team gets its sign-in values on its Connect page once it is approved."}
+          {r.connect_ref ? "Its team can make its key and test the connection now. Its calls work once it is approved." : "Once it is approved, its team opens its Connect page and sees its secret there, once."}
         </p>
       </div>
     </DrillModal>
   );
 }
 
-export const whatOf = (k: AddKind): What => WHAT_OF[k];

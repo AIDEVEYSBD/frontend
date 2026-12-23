@@ -345,7 +345,7 @@ export function AccessForm({ d, set, adding, setAdding, scopes, failed, labelOf,
         </span>
       )}
       {ticket && d.access.length > 0 && (
-        <Part label="Ticket" hint="The request that asked for this access.">
+        <Part label="Ticket (optional)">
           <TextField value={d.ticket} onChange={(e) => set({ ticket: e.target.value })} h={34} aria-label="Ticket" />
         </Part>
       )}

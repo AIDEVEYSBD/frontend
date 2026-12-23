@@ -116,11 +116,12 @@ describe("Onboard wizard: steps and address checks", () => {
     expect(addressProblems({ redirects: "", logouts: "", backchannel: "", home: "" })).toHaveLength(1);
     expect(addressProblems({ redirects: "https://a.test/cb", logouts: "", backchannel: "http://a.test/bc", home: "https://a.test" })).toEqual([expect.stringMatching(/Sign-out notice address/)]);
   });
-  it("needs a ticket only when access is chosen, and every pick names one of the app's roles", () => {
+  it("never insists on a ticket, and every pick names one of the app's roles", () => {
     const d = { ...emptySignin("owner"), label: "Case Desk", redirects: "https://a.test/cb" };
     expect(signinProblems(4, d)).toEqual([]);
     const withAccess = { ...d, access: [{ principal: "user:u1", label: "U One", role: "viewer", where: "everywhere" as const }] };
-    expect(signinProblems(4, withAccess)).toEqual(["Give the ticket that asked for this access."]);
+    expect(signinProblems(4, withAccess)).toEqual([]);
+    expect(setupBody(withAccess).grants?.[0]).not.toHaveProperty("granted_via");
     expect(signinProblems(4, { ...withAccess, ticket: "T-9", access: [{ ...withAccess.access[0], role: "ghost" }] })[0]).toMatch(/pick one of the app's roles/);
   });
   it("sends one set-up with the app, its sign-in and its access", () => {

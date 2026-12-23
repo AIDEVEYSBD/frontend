@@ -7,46 +7,31 @@ import { RelTime } from "../kit/meta";
 import { OnboardWizard } from "../onboard/wizard";
 import type { What } from "../onboard/logic";
 import { useSession } from "@/lib/use-session";
-import type { SessionInfo } from "@/lib/use-session";
 import { readRequests, readStart, refusalOf, type AddRequest, type Start } from "@/lib/api/add-requests";
 import { KIND_NAME } from "./flow";
 import { AddWizard } from "./wizard";
 import { RequestDialog, STATE_CHIP } from "./request-view";
 
-/** The right to ask, by the name the session lists it under. A service without it never lists it. */
-const ASK = "request";
-
-/** Whether this person may add an app or agent, or ask to: what decides if the button is drawn at all. */
-export function mayAdd(session: SessionInfo | null): boolean {
-  const held: readonly string[] = session?.permissions ?? [];
-  return held.includes("configure") || held.includes("iam") || held.includes(ASK);
-}
-
-/** What the button says: admins onboard; everyone else adds their own team's app. */
-export function addLabel(session: SessionInfo | null): string {
-  const held: readonly string[] = session?.permissions ?? [];
-  return held.includes("configure") || held.includes("iam") ? "Onboard" : "Add your app";
-}
-
-export const NO_RIGHT_LINE = "To add an app or agent, ask a platform admin.";
-
 /**
  * What the button opens. The service is asked what this person may start from; one with no such door gets the forms it does
  * serve. A chatbot, and an edit of something registered the older way, keep their own form.
  */
-export function AddEntry({ start: what, edit, request, onClose, onDone, onReview }: {
+export function AddEntry({ start: what, name, edit, request, onClose, onDone }: {
   start?: What;
+  /** The name to start from. */
+  name?: string;
   edit?: { id: string; kind: "agent" | "application" };
   /** A request sent earlier, to edit. */
   request?: AddRequest;
   onClose: () => void;
   onDone: (text: string) => void;
-  onReview: (r: AddRequest) => void;
 }) {
   const { session, can } = useSession();
   const [got, setGot] = useState<{ start: Start | null; error: string } | null>(null);
   const [chatbot, setChatbot] = useState<What | null>(what === "chatbot" || what === "rag" ? what : null);
   const [tick, setTick] = useState(0);
+  /** The request just sent, opened to approve it. */
+  const [review, setReview] = useState<AddRequest | null>(null);
   const older = Boolean(edit) || chatbot !== null;
   useEffect(() => {
     if (older) return;
@@ -59,6 +44,7 @@ export function AddEntry({ start: what, edit, request, onClose, onDone, onReview
       live = false;
     };
   }, [older, tick]);
+  if (review) return <RequestDialog id={review.id} onClose={() => onDone("")} onChanged={() => {}} />;
   if (older) return <OnboardWizard start={chatbot ?? what} edit={edit} onClose={onClose} onDone={onDone} />;
   if (!got || got.error)
     return (
@@ -87,19 +73,20 @@ export function AddEntry({ start: what, edit, request, onClose, onDone, onReview
       key={request?.id ?? "new"}
       start={got.start}
       what={what}
+      name={name}
       edit={request}
       chatbots={can("configure")}
       listedAllowed={Boolean(session?.permissions.includes("configure"))}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}
-      onReview={onReview}
+      onReview={setReview}
     />
   );
 }
 
-/** The requests this person can see that are not approved yet: their team's own, and every waiting one for an approver. */
-export function RequestsCard({ tick, onOpen }: { tick: number; onOpen: (r: AddRequest) => void }) {
+/** The requests this person can see: their team's own, and every waiting one for an approver. Empty where the service has none. */
+export function useRequests(tick: number): { list: AddRequest[]; error: string } {
   const [got, setGot] = useState<{ list: AddRequest[]; error: string }>({ list: [], error: "" });
   useEffect(() => {
     let live = true;
@@ -113,13 +100,17 @@ export function RequestsCard({ tick, onOpen }: { tick: number; onOpen: (r: AddRe
       live = false;
     };
   }, [tick]);
-  return <RequestsView list={got.list} error={got.error} onOpen={onOpen} />;
+  return got;
 }
+
+/** The waiting request a listed app belongs to: opening the app opens its request, where it is answered. */
+export const waitingFor = (list: readonly AddRequest[], id: string): AddRequest | null => list.find((r) => r.state === "waiting" && r.app_id === id && Boolean(r.connect_ref)) ?? null;
 
 const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr)";
 
-export function RequestsView({ list, error, onOpen }: { list: readonly AddRequest[]; error: string; onOpen: (r: AddRequest) => void }) {
-  const rows = list.filter((r) => r.state !== "approved" && r.state !== "withdrawn");
+/** The requests with no row of their own in the list below: a web app before it is approved, and what was refused. */
+export function RequestsView({ list, error, shown, onOpen }: { list: readonly AddRequest[]; error: string; /** The ids listed below already. */ shown: ReadonlySet<string>; onOpen: (r: AddRequest) => void }) {
+  const rows = list.filter((r) => r.state === "refused" || (r.state === "waiting" && !(r.connect_ref && shown.has(r.app_id))));
   if (error) return <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-err)" }}>The requests to add an app could not be read. {error}</p>;
   if (!rows.length) return null;
   return (
@@ -146,5 +137,3 @@ export function RequestsView({ list, error, onOpen }: { list: readonly AddReques
     </Card>
   );
 }
-
-export { RequestDialog };

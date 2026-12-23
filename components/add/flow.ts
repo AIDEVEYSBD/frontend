@@ -54,6 +54,10 @@ export interface Part {
 export interface FlowContext extends StepContext {
   listed: ListedCase[];
   dayLimit: number | null;
+  /** Why the models could not be read, or "". */
+  modelsUnread?: string;
+  /** Who can offer a model: the people who can approve an agent. */
+  approvers?: readonly { name: string; email: string }[];
   scopes: Scopes | null;
   /** Why the person being given access is not on the list yet, or "". */
   halfAdded: string;
@@ -98,6 +102,20 @@ export const modeOfAnswer = (a: AddDraft["security"]): RuleModeId | null => (a =
 
 /** What each answer means, in one line. */
 export const ANSWER_SAYS = { yes: MODE_SAYS.monitor, no: MODE_SAYS.enforce } as const;
+
+/**
+ * Why no agent can be added for want of a model, and whom to ask; "" when one can be picked. Nothing is said while the models
+ * are still being read.
+ */
+export function noModelLine(ctx: Pick<FlowContext, "models" | "modelsUnread" | "approvers">, ceiling: DataClass): string {
+  if (ctx.modelsUnread) return `The models could not be read. ${ctx.modelsUnread}`;
+  if (!ctx.models) return "";
+  const open = ctx.models.filter((m) => !m.withdrawn);
+  const ask = `Ask ${anyOf(ctx.approvers ?? []) || "a platform admin"}`;
+  if (!open.length) return `Saros offers no model yet, so an agent can't be added. ${ask} to offer one.`;
+  if (!open.some((m) => m.cleared_for.includes(ceiling))) return `No model is cleared for ${ceiling} data. Choose less sensitive data, or ask ${anyOf(ctx.approvers ?? []) || "a platform admin"} to clear one.`;
+  return "";
+}
 
 /* ═══════════════════ the parts of the review ═══════════════════ */
 
@@ -151,7 +169,7 @@ function agentParts(d: AddDraft, ctx: FlowContext): Part[] {
       value: `${listed ? `${listed.name}, listed already` : `Its own, named "${newCaseName(a) || "after it"}"`}. ${AUTONOMY_WORDS[a.autonomy] ?? "How much it may do alone is not set"}. Up to ${a.ceiling} data.`,
       need: first("usecase"),
     },
-    { id: "models", label: "Models", value: a.models.length ? listing(a.models.map(label)) : "None yet", need: first("models") },
+    { id: "models", label: "Models", value: a.models.length ? listing(a.models.map(label)) : "None yet", need: (!a.models.length && noModelLine(ctx, a.ceiling)) || first("models") },
     { id: "tools", label: "Tools", value: `${a.grants.length ? listing(a.grants) : "None"}; ${a.gates.length ? count(a.gates.length, "approval step") : GATE_WORDS[a.gateAt]}`, need: "" },
     { id: "limits", label: "Limits", value: limitWords(a, ctx.dayLimit), need: first("limits") },
     {
@@ -316,9 +334,15 @@ export function scopesOfPlaces(places: readonly Place[]): Scopes {
   };
 }
 
+/** "A, B or C": at most five names, "" for none. */
+export function anyOf(people: readonly { name: string; email: string }[]): string {
+  const names = people.map((p) => p.name || p.email);
+  if (names.length > 5) return `${names.slice(0, 4).join(", ")} or ${names.length - 4} others`;
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
+
 /** Who can approve, in one sentence. */
 export function approversLine(people: readonly { name: string; email: string }[]): string {
-  if (!people.length) return "Nobody else can approve it yet. A platform admin has to give someone the right first.";
-  const names = people.map((p) => p.name || p.email);
-  return `${names.length === 1 ? names[0] : `${names.slice(0, -1).slice(0, 4).join(", ")} or ${names[names.length - 1]}`} can approve it.`;
+  if (!people.length) return "Nobody can approve it yet. A platform admin has to give someone the right first.";
+  return `${anyOf(people)} can approve it.`;
 }

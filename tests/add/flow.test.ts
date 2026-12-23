@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { ANSWER_SAYS, answerOf, anyOf, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
+import { catalogueOf, listedCasesOf } from "@/lib/api/onboarding";
+import { MODE_SAYS } from "@/lib/api/security-ui";
+import { emptyDraft } from "@/components/onboarding/logic";
+import { ME, MODELS, SAM, request, start, webWire } from "./world";
+
+const models = catalogueOf(MODELS);
+const SCAN: ListedCase = { id: "scan", name: "Code scan", line: "", security: true, open: true };
+const HELP: ListedCase = { id: "help", name: "Help desk", line: "", security: false, open: true };
+const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({ models, useCases: null, listed: [], dayLimit: 100, scopes: null, halfAdded: "", approvers: start.can_approve.agent, ...over });
+const agent = (over: Partial<AddDraft> = {}): AddDraft => ({ ...withModel(newDraft("agent", start, "Invoice triage"), models), ...over });
+const needs = (d: AddDraft, c = ctx()) => needsOf(partsOf(d, ME.user_id, c), d, c.listed).map((n) => n.error);
+const policy = (d: AddDraft, listed: ListedCase[] = []) => (bodyOf(d, listed).agent as { policy: Record<string, unknown> }).policy;
+
+describe("what is filled in for an agent", () => {
+  it("needs only the security answer once it has a name", () => {
+    expect(needs(agent())).toEqual([SECURITY_NEED]);
+    expect(needs(agent({ security: "no" }))).toEqual([]);
+  });
+  it("presets no framework, and says so", () => {
+    expect(emptyDraft("agent").framework).toBe("");
+    expect(partsOf(agent(), ME.user_id, ctx()).find((p) => p.id === "connect")?.value).toContain("Framework: not chosen");
+    expect(bodyOf(agent(), []).agent).not.toHaveProperty("framework");
+  });
+  it("shows the default daily limit and does not send it as if someone typed it", () => {
+    expect(partsOf(agent(), ME.user_id, ctx()).find((p) => p.id === "limits")?.value).toBe("$100 a day, filled in for you");
+    expect(policy(agent())).not.toHaveProperty("limits");
+  });
+  it("sends the team as people's ids, the sender on it", () => {
+    expect(bodyOf(agent({ team: [ME, SAM] }), []).team).toEqual(["u-me", "u-sam"]);
+    expect(bodyOf(agent(), []).team).toEqual(["u-me"]);
+  });
+});
+
+describe("Is this a security testing tool?", () => {
+  it("starts unanswered; Yes sends Monitor and alert, No sends Enforce", () => {
+    expect(newDraft("agent", start).security).toBe("");
+    expect(policy(agent())).not.toHaveProperty("screening_mode");
+    expect(policy(agent({ security: "yes" })).screening_mode).toBe("monitor");
+    expect(policy(agent({ security: "no" })).screening_mode).toBe("enforce");
+    expect(ANSWER_SAYS).toEqual({ yes: MODE_SAYS.monitor, no: MODE_SAYS.enforce });
+  });
+  it("is Yes for a listed use case marked as security testing, whatever was picked", () => {
+    const d = agent({ listed: "scan", security: "no" });
+    expect(answerOf(d, [SCAN])).toBe("yes");
+    expect(policy(d, [SCAN]).screening_mode).toBe("monitor");
+    expect((bodyOf(d, [SCAN]).agent as { id: string }).id).toBe("scan");
+  });
+  it("is Yes too when the name typed is the marked use case's own", () => {
+    expect(answerOf(agent({ name: "Scan", security: "no" }), [SCAN])).toBe("yes");
+  });
+  it("waits for an answer when the use case is not marked or the service does not say", () => {
+    expect(answerOf(agent({ listed: "help" }), [HELP])).toBe("");
+    const rows = listedCasesOf({ workloads: [{ kind: "declared", id: "a", name: "A" }, { kind: "declared", id: "b", name: "B", security_testing: true, use_case: "x" }, { kind: "attached", id: "c", name: "C" }] });
+    expect(rows.map((r) => [r.id, r.security, r.open])).toEqual([["a", false, true], ["b", true, false]]);
+  });
+  it("is not asked of a web app", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    expect(needs({ ...d, web: { ...d.web, redirects: "https://desk.example.com/cb" } })).toEqual([]);
+  });
+});
+
+describe("no model to pick", () => {
+  it("says so and whom to ask", () => {
+    expect(noModelLine(ctx({ models: [] }), "internal")).toBe("Saros offers no model yet, so an agent can't be added. Ask Pat Admin to offer one.");
+    expect(noModelLine(ctx({ models: [], approvers: [] }), "internal")).toContain("Ask a platform admin");
+    expect(noModelLine(ctx(), "restricted" as never)).toContain("No model is cleared for restricted data");
+    expect(noModelLine(ctx({ models: null, modelsUnread: "It timed out." }), "internal")).toBe("The models could not be read. It timed out.");
+    expect(noModelLine(ctx({ models: null }), "internal")).toBe("");
+    expect(noModelLine(ctx(), "internal")).toBe("");
+  });
+  it("is what Send waits for", () => {
+    const none = newDraft("agent", start, "Invoice triage");
+    expect(needs(none, ctx({ models: [] }))[0]).toContain("offers no model yet");
+  });
+});
+
+describe("a web app", () => {
+  const web = (): AddDraft => {
+    const d = newDraft("webapp", start, "Case Desk");
+    return { ...d, web: { ...d.web, redirects: "https://desk.example.com/cb", access: [{ principal: "user:u-sam", label: "Sam Lee", role: d.web.roles[0].name, where: ["country:de"] }] } };
+  };
+  it("sends who gets access by person, and asks for no ticket", () => {
+    const b = bodyOf(web(), []);
+    expect((b.webapp as { access: unknown[] }).access).toEqual([{ user_id: "u-sam", role: web().web.roles[0].name, scopes: ["country:de"] }]);
+    expect(JSON.stringify(b)).not.toMatch(/ticket|granted_via/);
+    expect(needs(web())).toEqual([]);
+  });
+  it("waits for its address, and for someone half added", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    expect(needs(d).length).toBe(1);
+    expect(needs(web(), ctx({ halfAdded: "Choose what Sam Lee gets." }))).toEqual(["Choose what Sam Lee gets."]);
+  });
+});
+
+describe("the name", () => {
+  it("is asked with the kind alone, and with the request's own id when editing", () => {
+    expect(nameBody(newDraft("webapp", start, " Case Desk "), [])).toEqual({ kind: "webapp", name: "Case Desk" });
+    expect(nameBody(agent(), [], "r-1")).toMatchObject({ kind: "agent", id: "r-1" });
+  });
+  it("needs a letter, at most 80 characters", () => {
+    expect(nameProblem(agent({ name: "" }))).toBe("Give it a name.");
+    expect(nameProblem(agent({ name: "x".repeat(81) }))).toMatch(/80/);
+    expect(nameProblem(agent())).toBe("");
+  });
+});
+
+describe("a problem the service names", () => {
+  it("lands on its part", () => {
+    const at = (k: "agent" | "webapp", f: string) => partOf(k, f);
+    expect([at("agent", "name"), at("agent", "team"), at("agent", "agent.policy.models[0]"), at("agent", "agent.policy.limits.cost_per_day_usd"), at("agent", "agent.use_case.autonomy"), at("agent", "screening_mode")]).toEqual(["name", "team", "models", "limits", "usecase", "security"]);
+    expect([at("webapp", "webapp.client.redirect_uris"), at("webapp", "webapp.access[1].role"), at("webapp", "webapp.roles[0]")]).toEqual(["addresses", "access", "actions"]);
+    expect(at("agent", "something.new")).toBe("");
+  });
+});
+
+describe("a waiting request back in the form", () => {
+  it("keeps what was sent for an agent", () => {
+    const b = bodyOf(draftOf(request(), start), []) as Record<string, never>;
+    expect(b).toMatchObject({ kind: "agent", name: "Invoice triage", team: ["u-me", "u-sam"], owner: "u-me", agent: { policy: { models: ["m-1"], grants: ["finding.record"], screening_mode: "monitor" }, use_case: { name: "Invoices", autonomy: "L2" } } });
+  });
+  it("keeps what was sent for a web app", () => {
+    const b = bodyOf(draftOf(request(webWire()), start), []);
+    expect(b.webapp).toMatchObject({ roles: [{ name: "viewer" }], client: { redirect_uris: ["https://desk.example.com/cb"] }, access: [{ user_id: "u-sam", role: "viewer", scopes: ["country:de"] }] });
+  });
+});
+
+it("names at most five people", () => {
+  const p = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, email: "" }));
+  expect([anyOf(p(0)), anyOf(p(1)), anyOf(p(2)), anyOf(p(7))]).toEqual(["", "P0", "P0 or P1", "P0, P1, P2, P3 or 3 others"]);
+});

@@ -80,6 +80,14 @@ function Lines({ lines }: { lines: string[] }) {
   );
 }
 
+/** What its team does next, once it has a Connect page. A web app's secret is shown there and nowhere else. */
+export function nextLine(r: AddRequest): string {
+  if (r.state !== "approved") return "Its team can connect and test it now. Its calls work once it is approved.";
+  return r.kind === "webapp" && obj(obj(r.sent.webapp).client).kind !== "public" ? "Next: its team opens its Connect page and sees its secret there, once." : "Next: its team connects it.";
+}
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
 const amountProblem = (typed: string): string => (Number(typed.trim()) > 0 && Number.isFinite(Number(typed.trim())) ? "" : "The daily limit is a number above 0.");
 
 /** Read one request and show it, with the answers this person may give. */
@@ -183,11 +191,6 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
               {busy === "withdraw" ? "Withdrawing…" : "Withdraw"}
             </Button>
           )}
-          {r.connect_ref && !answers && (
-            <ButtonLink h={32} href={connectHref(r.connect_ref)}>
-              {r.state === "approved" ? "Open its Connect page" : "Connect it"}
-            </ButtonLink>
-          )}
           {answers && refusing && (
             <>
               <Button h={32} disabled={Boolean(busy)} onClick={() => setRefusing(false)}>
@@ -224,6 +227,14 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
         )}
         {r.state === "refused" && r.reason && <Line>Refused{r.decided_by ? ` by ${r.decided_by.name || r.decided_by.email}` : ""}: {r.reason}</Line>}
         {r.state === "approved" && r.decided_by && <Line>Approved by {r.decided_by.name || r.decided_by.email}{r.decided_at ? `, ${absoluteTime(r.decided_at)}` : ""}.</Line>}
+        {r.connect_ref && (waiting || r.state === "approved") && (
+          <div data-next="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <Line>{nextLine(r)}</Line>
+            <ButtonLink h={32} href={connectHref(r.connect_ref)}>
+              Open its Connect page
+            </ButtonLink>
+          </div>
+        )}
         {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
         {answers && !refusing && agent && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (
