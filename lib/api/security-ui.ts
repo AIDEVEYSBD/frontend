@@ -1,3 +1,4 @@
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { doorUrl, type Door } from "./pending";
 import { ApiError, getJson, sendJson } from "./shell";
 
@@ -429,6 +430,8 @@ export interface Detection {
   at: string | null;
   source: string | null;
   workload: string;
+  /** `run` is null because the reader can't see the run, not because there was none. */
+  runsHidden?: boolean;
   run: string | null;
   completion: string | null;
   place: string;
@@ -456,6 +459,7 @@ export function detectionOf(v: unknown): Detection | null {
     at: strOrNull(o.at),
     source: strOrNull(o.source),
     workload: str(o.workload_id) || str(o.workload),
+    ...(o.runs_hidden === true ? { runsHidden: true } : {}),
     run: strOrNull(o.run_id),
     completion: strOrNull(o.completion_id),
     place: str(o.place),
@@ -1006,6 +1010,8 @@ export interface LimitView {
   code: string;
   /** Null for a disabled limit (nothing is counted against it), drawn "disabled", never "unknown" or 0. */
   standing: { used: number | null; amount: number | null; window_start: string | null; resets_at: string | null; unseen: string } | null;
+  /** `used` is null because the reader can't see the runs it counts. */
+  runsHidden?: boolean;
 }
 
 const numOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -1019,6 +1025,7 @@ export interface PolicyLimit {
   window: string;
   /** Null: not known, never 0. */
   used: number | null;
+  runsHidden?: boolean;
 }
 
 /** `GET /api/limits`: `{items:[LimitView]}` (and `scoped`, contracts/16 §6); null without a list. */
@@ -1030,7 +1037,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; policies: PolicyL
     policies: (Array.isArray(o.in_policies) ? o.in_policies : [])
       .map(obj)
       .filter((l) => str(l.workload_id))
-      .map((l) => ({ workload: str(l.workload_id), name: str(l.name) || str(l.workload_id), metric: str(l.metric), amount: numOr(l.amount), window: str(l.window), used: numOr(l.used) })),
+      .map((l) => ({ workload: str(l.workload_id), name: str(l.name) || str(l.workload_id), metric: str(l.metric), amount: numOr(l.amount), window: str(l.window), used: numOr(l.used), ...(l.runs_hidden === true ? { runsHidden: true } : {}) })),
     items: o.items
       .map(obj)
       .filter((l) => str(l.id))
@@ -1051,6 +1058,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; policies: PolicyL
           disabled: Boolean(l.disabled_at) || l.disabled === true,
           code: str(l.code),
           standing: st ? { used: numOr(st.used), amount: numOr(st.amount), window_start: strOrNull(st.window_start), resets_at: strOrNull(st.resets_at), unseen: str(st.unseen) } : null,
+          ...(l.runs_hidden === true ? { runsHidden: true } : {}),
         };
       }),
   };
@@ -1489,6 +1497,7 @@ export interface ToolUsage {
   limit: number | null;
   unknown: boolean;
   counted: boolean;
+  runsHidden?: boolean;
 }
 
 /** `GET /api/tool-budgets/usage?workload=`: `{workload, usage}`; null without the list. */
@@ -1497,7 +1506,7 @@ export function toolUsageOf(body: unknown): { workload: string; usage: ToolUsage
   if (!Array.isArray(o.usage)) return null;
   return {
     workload: str(o.workload),
-    usage: o.usage.map(obj).map((u) => ({ budget: toolBudgetOf(u.budget), used: numOrNull(u.used), limit: numOrNull(u.limit), unknown: u.unknown === true, counted: u.counted !== false })),
+    usage: o.usage.map(obj).map((u) => ({ budget: toolBudgetOf(u.budget), used: numOrNull(u.used), limit: numOrNull(u.limit), unknown: u.unknown === true, counted: u.counted !== false, ...(o.runs_hidden === true ? { runsHidden: true } : {}) })),
   };
 }
 
@@ -1506,6 +1515,7 @@ export const toolPriceWords = (usd: number | null): string => (usd === null ? "n
 
 /** What a rule holds now, in words: never 0 for unknown, and says when a rule is not counted. */
 export function toolUsageWords(u: ToolUsage): string {
+  if (u.runsHidden) return RUNS_HIDDEN;
   if (!u.counted) return u.budget.metric === "call_seconds" ? "a cap on each call, not counted" : "counted per run; ask with a run";
   if (u.unknown || u.used === null) return "unknown: calls with no recorded cost";
   return `${u.used.toLocaleString("en-GB")} of ${u.limit === null ? "no limit stated" : u.limit.toLocaleString("en-GB")}`;

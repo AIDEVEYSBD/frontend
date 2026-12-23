@@ -40,6 +40,12 @@ const answers = vi.hoisted(() => {
 });
 const asked = vi.hoisted(() => [] as string[]);
 
+// The findings summary, answered: a use case gets its card once it is known whether its runs are the reader's to see.
+vi.mock("@/components/pending", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/pending")>()),
+  useDoor: () => ({ answer: { state: "ok", data: { window: "30d", workloads: [], totals: { apps: 0, runs: 0, findings: 0, by_severity: {}, by_status: {} } } }, reload() {} }),
+}));
+
 // The shell's module itself (lib/data/resource re-exports it): finding-marks imports it directly since I3.
 vi.mock("@/components/shell/resource", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/shell/resource")>();

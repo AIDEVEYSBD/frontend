@@ -1,5 +1,6 @@
 "use client";
 
+import { ownOnlyOf } from "@/lib/own-only";
 import Link from "next/link";
 import { Named } from "./named";
 import { displayIn, useNames } from "@/lib/names";
@@ -217,6 +218,8 @@ export function StopForm({
   const nameOf = (id: string): string => (displayIn(known, id) !== id ? displayIn(known, id) : (labels[id] ?? id));
   const agentList = agents.map(nameOf).join(", ");
 
+  /** The reader sees only their own runs: an empty list says nothing of the others. */
+  const [ownOnly, setOwnOnly] = useState(false);
   /* The ledger, read now: every run in flight, whoever drives it. */
   const readRuns = useCallback(async () => {
     setReading(true);
@@ -224,6 +227,7 @@ export function StopForm({
       const { data, error, response } = await api.GET("/api/runs");
       if (!data) throw new Error(errorText(error, response));
       setRuns(stoppable(data.runs as Row[]));
+      setOwnOnly(ownOnlyOf((data as { own_only?: unknown }).own_only) !== null);
       setRunsError("");
       setReadAt(new Date().toISOString());
     } catch (e) {
@@ -520,7 +524,7 @@ export function StopForm({
                 {!runs && !runsError && <p className="text-[12px] text-faint">Reading the runs in flight…</p>}
                 {runs && affected.length === 0 && (
                   <p className="rounded-md border border-line bg-surface px-3 py-2 text-[12px] leading-[1.5] text-dim">
-                    {action ? "None of these agents has a run in flight right now." : "Nothing is in flight right now."}
+                    {ownOnly ? "None you can see. There may be others." : action ? "None of these agents has a run in flight right now." : "Nothing is in flight right now."}
                   </p>
                 )}
                 {runs && affected.length > 0 && <RunList rows={affected} />}

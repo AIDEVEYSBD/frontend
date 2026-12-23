@@ -1,4 +1,5 @@
 "use client";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { GrantedTools } from "./granted-tools";
 import { getJson, isAbort, type ApiError } from "@/lib/api/client";
 import { Named } from "./named";
@@ -614,7 +615,7 @@ function ConfigurationTabs() {
             total: attached.length,
             overSdk: attached.filter((a) => a.mode === "sdk").length,
             overA2a: attached.filter((a) => a.mode === "a2a").length,
-            agents: attached.map((a) => ({ name: a.name, id: a.id, mode: a.mode, framework: a.framework, owner: a.owner, runs30d: a.runs30d, cost30d: a.cost30d, denials30d: a.denials30d })),
+            agents: attached.map((a) => ({ name: a.name, id: a.id, mode: a.mode, framework: a.framework, owner: a.owner, ...(a.runs_hidden ? { runs: RUNS_HIDDEN } : { runs30d: a.runs30d, cost30d: a.cost30d, denials30d: a.denials30d }) })),
           },
         }
       : null,

@@ -207,6 +207,7 @@ function Overview() {
   const state = (s: string) => f?.runs.by_state[s] ?? 0;
 
   const held = ownOnlyOf(f?.own_only);
+  const none = held ? `none ${held.whose} in this window` : "none in this window";
 
   const agentLink = useAgentLinks();
   const agents = useMemo(() => (f ? leaders(rankAgents(f, agentMeasure, agentLink)) : { top: [], of: 0 }), [f, agentMeasure, agentLink]);
@@ -310,7 +311,7 @@ function Overview() {
             href={runsHref({ win, tests })}
             value={f ? fmtCount(total) : null}
             off={unread}
-            sub={sub(total ? `${fmtCount(state("done"))} complete` : "none in this window")}
+            sub={sub(total ? `${fmtCount(state("done"))} complete` : none)}
             drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} names={names} none={`No ${runsOf(held)} in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
@@ -339,7 +340,7 @@ function Overview() {
             value={f ? fmtCount(state("failed")) : null}
             off={unread}
             tone={state("failed") ? "err" : undefined}
-            sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : "none in this window")}
+            sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : none)}
             drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
@@ -348,7 +349,7 @@ function Overview() {
             href={sameCut(`/finops?window=${win}`, { tests })}
             value={f ? spendText(f.spend) : null}
             off={unread}
-            sub={sub(!f?.spend.calls ? "no model call in this window" : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
+            sub={sub(!f?.spend.calls ? (held ? `no ${runsOf(held)} called a model` : "no model call in this window") : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
             drill={f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> }}
           />
       </FigureBand>

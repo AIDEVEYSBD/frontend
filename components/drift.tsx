@@ -1,4 +1,5 @@
 "use client";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { Failure } from "./pending";
 import { Named } from "./named";
 import { displayIn, useNames } from "@/lib/names";
@@ -64,6 +65,8 @@ interface AgentDrift {
   drifted: boolean;
   says: string;
   measures: Measure[];
+  /** The reader can't see its runs, so nothing of them is compared here. */
+  hidden?: boolean;
 }
 
 interface Report {
@@ -100,7 +103,7 @@ function reportOf(v: unknown): Report {
   const agents = (Array.isArray(o.agents) ? o.agents : []).map((x): AgentDrift => {
     const a = obj(x);
     return { agent: str(a.agent), outcome_field: str(a.outcome_field) || null, recent: windowOf(a.recent), baseline: windowOf(a.baseline), enough: a.enough === true, drifted: a.drifted === true,
-             says: str(a.says), measures: (Array.isArray(a.measures) ? a.measures : []).map(measureOf) };
+             says: str(a.says), measures: (Array.isArray(a.measures) ? a.measures : []).map(measureOf), hidden: a.runs_hidden === true };
   });
   return { agents, count: num(o.count) ?? agents.length, now: str(o.now), thresholds: obj(o.thresholds), min_runs: obj(o.min_runs), windows: obj(o.windows) };
 }
@@ -180,7 +183,8 @@ function DriftInner() {
     return () => clearTimeout(id);
   }, [load]);
 
-  const agents = report?.agents ?? [];
+  const agents = (report?.agents ?? []).filter((a) => !a.hidden);
+  const hidden = (report?.agents ?? []).filter((a) => a.hidden);
   const shown = onlyDrifted ? agents.filter((a) => a.drifted) : agents;
   const drifted = agents.filter((a) => a.drifted).length;
   const compared = agents.filter((a) => a.enough && !a.drifted).length;
@@ -242,7 +246,12 @@ function DriftInner() {
       )}
 
       {error && <Failure className="mt-4" what="The drift report could not be read" message={error} />}
-      {report && shown.length === 0 && !error && (
+      {hidden.length > 0 && !error && (
+        <p className="mt-4 text-[12.5px] text-dim" data-runs-hidden>
+          {agent ? `${RUNS_HIDDEN}, so its drift is not shown.` : `${hidden.length} agent${hidden.length === 1 ? " is" : "s are"} left out: you can't see ${hidden.length === 1 ? "its" : "their"} runs.`}
+        </p>
+      )}
+      {report && shown.length === 0 && !hidden.length && !error && (
         <p className="mt-6 text-[12.5px] text-faint">{onlyDrifted ? "No agent drifted." : "There are no agents, and no runs in these windows."}</p>
       )}
 
@@ -416,6 +425,7 @@ export function DriftBody({ agent }: { agent: string }) {
   }
   if (!report) return <p className="p-4 text-[12px] text-faint">Reading the drift report…</p>;
   if (!a) return <p className="p-4 text-[12px] text-faint">The drift report holds no runs of <Named id={agent} /> in these windows.</p>;
+  if (a.hidden) return <p className="p-4 text-[12px] text-dim">{RUNS_HIDDEN}, so its drift is not shown.</p>;
   return <AgentDriftBody drift={a} line={windowsLine(a, report.windows)} />;
 }
 

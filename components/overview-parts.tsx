@@ -10,7 +10,7 @@ import { CAT } from "./charts";
 import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink, DrillTable, useDrill, type DrillSize } from "./drill";
 import { readInbox, type InboxRead } from "@/lib/api/approvals-ui";
-import { kindLabel, type InboxItem } from "./inbox/model";
+import { askedBy, kindLabel, type InboxItem } from "./inbox/model";
 import { fmtCount, fmtMoney, fmtMs, plural, spendText, unpricedWords, useRuns, type EstateFigures, type RankRow, type RunCut } from "./overview-data";
 
 /**
@@ -144,7 +144,7 @@ export function InboxDrill({ none }: { /** What the list says when nothing waits
       columns={[
         { label: "Kind", cell: (i) => <span className="whitespace-nowrap text-dim" data-inbox-id={i.id}>{kindLabel(i.kind)}</span> },
         { label: "Waiting on", cell: (i) => <span className="break-words">{i.title}</span>, className: "min-w-[14rem]" },
-        { label: "Asked by", cell: (i) => <span className="text-dim">{i.asked_by?.name || i.asked_by?.email || "—"}</span> },
+        { label: "Asked by", cell: (i) => <span className="text-dim">{askedBy(i)}</span> },
         { label: "Asked", cell: (i) => <span className="whitespace-nowrap text-dim">{shortWhen(i.asked_at)}</span> },
       ]}
       rows={read.items}

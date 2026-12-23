@@ -318,7 +318,7 @@ export function DetectionFacts({ d }: { d: Detection }) {
       )}
       <dl className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2">
         <Cell k="Workload" v={detectionWhom(d.workload)} />
-        <Cell k="Run" v={d.run ? <Mono className="text-[11px]">{d.run}</Mono> : "None: a call outside a run"} />
+        <Cell k="Run" v={d.run ? <Mono className="text-[11px]">{d.run}</Mono> : d.runsHidden ? "A run you can't see" : "None: a call outside a run"} />
         {d.completion && <Cell k="Model call" v={<Mono className="text-[11px]">{d.completion}</Mono>} />}
         <Cell k="Read from" v={<span title={d.source ?? undefined}>{sourceLabel(d.source)}</span>} />
         <Cell k="Detection id" v={<Mono className="text-[11px]">{d.id}</Mono>} />

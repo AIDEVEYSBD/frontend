@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { BlockAsk } from "./apps/unblock";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { ShellPageHeader } from "@/components/shell/header";
@@ -177,7 +178,7 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
   usePageFacts({
     application: app ? { id: app.id, name: app.name, class: app.class, autonomy: app.autonomy, owner: app.owner, blocked: app.blocked, removed: app.removed_at, policy: registered ? app.policy : null } : app === null ? "not found" : "loading",
     window: win,
-    metrics: metrics
+    metrics: metrics?.runsHidden ? RUNS_HIDDEN : metrics
       ? { completions: metrics.completions, answered: metrics.answered, conversations: metrics.conversations, principals: metrics.principals, cost: metrics.cost, unpriced: metrics.unpriced, latency: metrics.latency, refusals: metrics.refusals, screened: metrics.screened }
       : registered ? "loading" : "not a registered application",
     conversations: convs ? convs.length : "loading",
@@ -355,104 +356,109 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
         {unblocking && <BlockAsk name={app.name} blocked={Boolean(app.blocked)} busy={busy} onGo={(reason) => void toggleBlock(reason).then(() => setUnblocking(false))} onClose={() => setUnblocking(false)} />}
         {error && <Failure what="Part of this application could not be read" message={error} />}
 
-        {/* ── the band ── */}
-        <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-3 xl:grid-cols-6">
-          {tiles.map((t) => (
-            <div
-              key={t.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => setDrill({ kind: "kpi", which: t.id })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setDrill({ kind: "kpi", which: t.id });
-                }
-              }}
-              aria-pressed={drill?.kind === "kpi" && drill.which === t.id}
-              className={`focusable -mr-px -mb-px flex cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${drill?.kind === "kpi" && drill.which === t.id ? "bg-raise/80" : "hover:bg-raise/50"}`}
-            >
-              {/* The figure stays plain; a tone is a dot beside the label. */}
-              <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint">
-                {t.tone && t.id !== "cost" && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--color-${t.tone})` }} />}
-                <span className="truncate">{t.label}</span>
-              </span>
-              <span
-                className={`tnum flex h-[22px] items-center leading-none font-semibold tracking-[-0.02em] text-fg ${/^[\d$<…]/.test(t.value) ? "text-[22px]" : "truncate text-[15px]"}`}
-                title={t.value}
-              >
-                {t.value}
-              </span>
-              <span className={`line-clamp-2 text-[10px] leading-[1.35] break-words ${t.id === "cost" && t.tone ? "text-warn" : "text-ghost"}`} title={t.sub}>
-                {t.sub}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-[1.3fr_1fr]">
-          {/* ── screened by control ── */}
-          <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-            <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
-              <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Screened hits by control</span>
-              <span className="text-[11px] leading-[1.55] text-faint">screener matches on prompts and replies · click a control</span>
-            </div>
-            <div className="flex flex-col gap-2 p-4">
-              <ScreeningDown />
-              {!metrics && <Skeleton lines={3} />}
-              {metrics && screened.length === 0 && <p className="text-[11.5px] text-faint">No screened hit recorded over {win}.</p>}
-              {screened.length > 0 && (
-                <RankBar
-                  data={screened.map(([key, value], i) => ({ label: controlLabel(key), value, color: CAT[(i + 6) % CAT.length], meta: String(value) }))}
-                  onPick={(label) => {
-                    const key = screened.find(([k]) => controlLabel(k) === label)?.[0];
-                    if (key) setDrill({ kind: "control", control: key });
+        {metrics?.runsHidden && <p className="text-[12.5px] text-dim" data-runs-hidden>{RUNS_HIDDEN}, so its calls and cost are not shown.</p>}
+        {!metrics?.runsHidden && (
+          <>
+            {/* ── the band ── */}
+            <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-3 xl:grid-cols-6">
+              {tiles.map((t) => (
+                <div
+                  key={t.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDrill({ kind: "kpi", which: t.id })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setDrill({ kind: "kpi", which: t.id });
+                    }
                   }}
-                />
-              )}
+                  aria-pressed={drill?.kind === "kpi" && drill.which === t.id}
+                  className={`focusable -mr-px -mb-px flex cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${drill?.kind === "kpi" && drill.which === t.id ? "bg-raise/80" : "hover:bg-raise/50"}`}
+                >
+                  {/* The figure stays plain; a tone is a dot beside the label. */}
+                  <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint">
+                    {t.tone && t.id !== "cost" && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--color-${t.tone})` }} />}
+                    <span className="truncate">{t.label}</span>
+                  </span>
+                  <span
+                    className={`tnum flex h-[22px] items-center leading-none font-semibold tracking-[-0.02em] text-fg ${/^[\d$<…]/.test(t.value) ? "text-[22px]" : "truncate text-[15px]"}`}
+                    title={t.value}
+                  >
+                    {t.value}
+                  </span>
+                  <span className={`line-clamp-2 text-[10px] leading-[1.35] break-words ${t.id === "cost" && t.tone ? "text-warn" : "text-ghost"}`} title={t.sub}>
+                    {t.sub}
+                  </span>
+                </div>
+              ))}
             </div>
-            {reasons.length > 0 && (
-              <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
-                <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Refusals by reason</span>
-                <RankBar
-                  data={reasons.map(([code, value], i) => ({ label: outcomeWords(code), value, color: CAT[(i + 7) % CAT.length], meta: String(value) }))}
-                  onPick={(label) => {
-                    const code = reasons.find(([c]) => outcomeWords(c) === label)?.[0];
-                    if (code) setDrill({ kind: "reason", reason: code });
-                  }}
-                />
-              </div>
-            )}
-          </section>
 
-          {/* ── model mix ── */}
-          <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
-            <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
-              <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Model mix</span>
-              <span className="text-[11px] leading-[1.55] text-faint">calls by model, with their cost</span>
-            </div>
-            <div className="flex flex-col gap-3 p-4">
-              {!metrics && <Skeleton lines={3} />}
-              {metrics && models.length === 0 && <p className="text-[11.5px] text-faint">No call reached a model over {win}.</p>}
-              {models.length > 0 && (
-                <>
-                  <Donut data={models.map((m, i) => ({ label: m.model, value: m.completions, color: CAT[i % CAT.length] }))} size={120} onPick={(label) => setDrill({ kind: "model", model: label })} />
-                  <div className="flex flex-col border-t border-line pt-2">
-                    {models.map((m, i) => (
-                      <button key={m.model} type="button" onClick={() => setDrill({ kind: "model", model: m.model })} className="focusable flex items-center gap-2 rounded-sm px-1 py-1 text-left hover:bg-raise/60 max-sm:min-h-8">
-                        <span className="size-2 shrink-0 rounded-[2px]" style={{ background: CAT[i % CAT.length] }} />
-                        <span className="min-w-0 grow truncate" title={m.model}><Mono className="text-[11px] text-mist">{m.model}</Mono></span>
-                        <span className="tnum shrink-0 text-right text-[10.5px] text-faint">
-                          {m.completions} · {tokens(m.tokens.in + m.tokens.out)} tokens · {costLine(m.cost, m.unpriced)}
-                        </span>
-                      </button>
-                    ))}
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-[1.3fr_1fr]">
+              {/* ── screened by control ── */}
+              <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
+                <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
+                  <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Screened hits by control</span>
+                  <span className="text-[11px] leading-[1.55] text-faint">screener matches on prompts and replies · click a control</span>
+                </div>
+                <div className="flex flex-col gap-2 p-4">
+                  <ScreeningDown />
+                  {!metrics && <Skeleton lines={3} />}
+                  {metrics && screened.length === 0 && <p className="text-[11.5px] text-faint">No screened hit recorded over {win}.</p>}
+                  {screened.length > 0 && (
+                    <RankBar
+                      data={screened.map(([key, value], i) => ({ label: controlLabel(key), value, color: CAT[(i + 6) % CAT.length], meta: String(value) }))}
+                      onPick={(label) => {
+                        const key = screened.find(([k]) => controlLabel(k) === label)?.[0];
+                        if (key) setDrill({ kind: "control", control: key });
+                      }}
+                    />
+                  )}
+                </div>
+                {reasons.length > 0 && (
+                  <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
+                    <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Refusals by reason</span>
+                    <RankBar
+                      data={reasons.map(([code, value], i) => ({ label: outcomeWords(code), value, color: CAT[(i + 7) % CAT.length], meta: String(value) }))}
+                      onPick={(label) => {
+                        const code = reasons.find(([c]) => outcomeWords(c) === label)?.[0];
+                        if (code) setDrill({ kind: "reason", reason: code });
+                      }}
+                    />
                   </div>
-                </>
-              )}
+                )}
+              </section>
+
+              {/* ── model mix ── */}
+              <section className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
+                <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
+                  <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Model mix</span>
+                  <span className="text-[11px] leading-[1.55] text-faint">calls by model, with their cost</span>
+                </div>
+                <div className="flex flex-col gap-3 p-4">
+                  {!metrics && <Skeleton lines={3} />}
+                  {metrics && models.length === 0 && <p className="text-[11.5px] text-faint">No call reached a model over {win}.</p>}
+                  {models.length > 0 && (
+                    <>
+                      <Donut data={models.map((m, i) => ({ label: m.model, value: m.completions, color: CAT[i % CAT.length] }))} size={120} onPick={(label) => setDrill({ kind: "model", model: label })} />
+                      <div className="flex flex-col border-t border-line pt-2">
+                        {models.map((m, i) => (
+                          <button key={m.model} type="button" onClick={() => setDrill({ kind: "model", model: m.model })} className="focusable flex items-center gap-2 rounded-sm px-1 py-1 text-left hover:bg-raise/60 max-sm:min-h-8">
+                            <span className="size-2 shrink-0 rounded-[2px]" style={{ background: CAT[i % CAT.length] }} />
+                            <span className="min-w-0 grow truncate" title={m.model}><Mono className="text-[11px] text-mist">{m.model}</Mono></span>
+                            <span className="tnum shrink-0 text-right text-[10.5px] text-faint">
+                              {m.completions} · {tokens(m.tokens.in + m.tokens.out)} tokens · {costLine(m.cost, m.unpriced)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </section>
             </div>
-          </section>
-        </div>
+          </>
+        )}
 
         {/* ── the system prompt, version by version (in a record: its Policy and prompts tab) ── */}
         {!inRecord && <SystemPromptPanel app={app} onApplication={setApp} />}
@@ -462,10 +468,10 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
           <div className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line bg-raise/55 px-4 py-2.5">
             <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Conversations</span>
             <span className="text-[11px] leading-[1.55] text-faint">
-              {convs ? `${convs.length} last active within ${win} · open one to replay it, masked` : "reading…"}
+              {!convs ? "reading…" : metrics?.runsHidden && !convs.length ? "none you can see" : `${convs.length} ${metrics?.runsHidden ? "you can see " : ""}last active within ${win} · open one to replay it, masked`}
             </span>
           </div>
-          <ConversationTable rows={convs ?? []} loaded={Boolean(convs)} failed={convError} opening={opening} onOpen={openConversation} />
+          <ConversationTable rows={convs ?? []} loaded={Boolean(convs)} hidden={metrics?.runsHidden} failed={convError} opening={opening} onOpen={openConversation} />
         </section>
       </div>
 
@@ -539,7 +545,7 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
   );
 }
 
-function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { rows: ConversationRow[]; loaded: boolean; failed?: string; opening: string; onOpen: (id: string) => void }) {
+function ConversationTable({ rows, loaded, hidden = false, failed = "", opening, onOpen }: { rows: ConversationRow[]; loaded: boolean; /** Others' conversations may exist: the reader can't see them. */ hidden?: boolean; failed?: string; opening: string; onOpen: (id: string) => void }) {
   return (
     <div className="af-scroll-x">
       <DrillTable
@@ -558,7 +564,7 @@ function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { row
         keyOf={(c) => c.id}
         onRow={(c) => onOpen(c.id)}
         stack="md"
-        empty={failed ? `The conversations could not be read: ${failed}` : loaded ? "No conversation was active in this window." : "Reading…"}
+        empty={failed ? `The conversations could not be read: ${failed}` : loaded && hidden ? "None you can see. There may be others." : loaded ? "No conversation was active in this window." : "Reading…"}
       />
     </div>
   );

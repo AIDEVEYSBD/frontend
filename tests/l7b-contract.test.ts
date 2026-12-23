@@ -614,7 +614,7 @@ describe("the console's shapes and the generated client agree", () => {
     expectTypeOf<Agrees<l7b.BreakerOpening, Schemas["BreakerOpening"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7b.BreakerThresholds, Schemas["BreakerThresholds"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.Reached, Schemas["ReachedRun"]>>().toEqualTypeOf<true>();
-    expectTypeOf<Agrees<AttachedAgent, Schemas["AttachedAgentView"]>>().toEqualTypeOf<true>();
+    expectTypeOf<Agrees<Omit<AttachedAgent, "runs_hidden">, Schemas["AttachedAgentView"]>>().toEqualTypeOf<true>();
     expectTypeOf<l7b.PeerStatus>().toEqualTypeOf<Schemas["Peer"]["status"]>();
     expectTypeOf<l7.ReachedKind>().toEqualTypeOf<Schemas["ReachedRun"]["kind"]>();
     expectTypeOf<JobStatus>().toEqualTypeOf<Schemas["JobView"]["status"]>();

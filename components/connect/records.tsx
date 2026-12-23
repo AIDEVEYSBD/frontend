@@ -1,5 +1,6 @@
 "use client";
 
+import { FILES_HIDDEN, FINDINGS_HIDDEN, NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { bucketName } from "@/lib/when";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { said, statusOf } from "@/lib/api/connect";
@@ -340,17 +341,17 @@ function Findings({ reference, onOpen }: { reference: string; onOpen: (id: strin
         </span>
       </div>
       <Card as="section" aria-label="Findings">
-        <CardHead title="Findings" sub={got.data ? (got.data.total > got.data.findings.length ? `The newest ${n(got.data.findings.length)} of ${n(got.data.total)}, most severe first` : `${n(got.data.total)}, most severe first`) : "Most severe first"} />
-        {got.error ? <Unread what="The findings" error={got.error} again={got.again} /> : !got.data ? <Bones what="the findings" /> : <FindingRows key={`${asked.severity} ${asked.status}`} findings={got.data.findings} narrowed={Boolean(asked.severity || asked.status)} onOpen={onOpen} />}
+        <CardHead title="Findings" sub={got.data?.runs_hidden ? "Of the runs you can see, most severe first" : got.data ? (got.data.total > got.data.findings.length ? `The newest ${n(got.data.findings.length)} of ${n(got.data.total)}, most severe first` : `${n(got.data.total)}, most severe first`) : "Most severe first"} />
+        {got.error ? <Unread what="The findings" error={got.error} again={got.again} /> : !got.data ? <Bones what="the findings" /> : <FindingRows key={`${asked.severity} ${asked.status}`} findings={got.data.findings} hidden={got.data.runs_hidden} narrowed={Boolean(asked.severity || asked.status)} onOpen={onOpen} />}
       </Card>
     </>
   );
 }
 
-export function FindingRows({ findings, narrowed, onOpen }: { findings: Finding[]; narrowed: boolean; onOpen: (id: string) => void }) {
+export function FindingRows({ findings, narrowed, hidden = false, onOpen }: { findings: Finding[]; narrowed: boolean; /** The reader does not see every run of the app. */ hidden?: boolean; onOpen: (id: string) => void }) {
   const { narrow } = useViewport();
   const [page, setPage] = useState(1);
-  if (!findings.length) return <Empty>{narrowed ? "No finding of this app matches." : "This app has filed no finding."}</Empty>;
+  if (!findings.length) return <Empty>{hidden && !narrowed ? FINDINGS_HIDDEN : narrowed ? (hidden ? NONE_SEEN : "No finding of this app matches.") : "This app has filed no finding."}</Empty>;
   const paged = pageOf([...findings].sort(bySeverityThenRecent), page, PER);
   return (
     <>
@@ -408,7 +409,7 @@ function Files({ reference }: { reference: string }) {
   return (
     <Card as="section" aria-label="Files">
       <CardHead title="Files" sub={got.data && got.data.count >= 200 ? "The newest 200 reports and files it delivered" : "Reports and files it delivered"} />
-      {got.error ? <Unread what="The files" error={got.error} again={got.again} /> : !got.data ? <Bones what="the files" rows={2} /> : !paged.total ? <Empty>This app has delivered no file.</Empty> : null}
+      {got.error ? <Unread what="The files" error={got.error} again={got.again} /> : !got.data ? <Bones what="the files" rows={2} /> : !paged.total ? <Empty>{got.data.runs_hidden ? FILES_HIDDEN : "This app has delivered no file."}</Empty> : null}
       {paged.rows.map((f) => (
         <TableRow key={f.id} template="minmax(0,1fr) auto">
           <span style={{ display: "grid", gap: 2, ...wrap }}>
@@ -468,10 +469,11 @@ function Cut({ title, rows }: { title: string; rows: (Spent & { key: string; nam
 
 export function CostBody({ costs }: { costs: AppCosts }) {
   const t = costs.totals;
-  if (!t.calls) return <Card><Empty>No model call in this period.</Empty></Card>;
+  if (!t.calls) return <Card><Empty>{costs.runs_hidden ? `${RUNS_HIDDEN}, so its cost is not shown.` : "No model call in this period."}</Empty></Card>;
   const points = costs.series.points;
   return (
     <>
+      {costs.runs_hidden && <Callout>Only your own runs are counted. You can&apos;t see the others.</Callout>}
       <StatTiles
         label="Cost of this app"
         items={[

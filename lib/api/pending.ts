@@ -368,6 +368,8 @@ export interface Finding {
   citations?: KnowledgeCitation[];
   detail?: SastDetail & PentestDetail & FirewallDetail & ThreatHuntDetail & Record<string, unknown>;
   owner?: Owner;
+  /** The reader can't see the run it came from: `run` is empty and `owner` absent. */
+  runs_hidden?: boolean;
   created_at: string;
   updated_at?: string;
   history?: { at: string; by: string; from: FindingStatus | null; to: FindingStatus; note?: string }[];
@@ -431,6 +433,9 @@ export interface FindingsSummary {
   totals: { apps: number; runs: number | null; runs_hidden?: boolean; findings: number; by_severity: Partial<Record<Severity, number>>; by_status: Partial<Record<FindingStatus, number>> };
   /** True when the figures count only what the person may see (contracts/16 section 6). */
   scoped?: boolean;
+  /** The reader does not see every app: an app not listed and not in `seen_whole` may have runs and findings. */
+  runs_hidden?: boolean;
+  seen_whole?: string[];
   /** Said to whoever sees only some runs (lib/own-only.ts). */
   own_only?: unknown;
 }
@@ -851,7 +856,9 @@ export interface BudgetHold {
   /** Which ceiling it reached. */
   measure: BudgetMeasure;
   limit: number;
-  used: number;
+  /** Null with `runs_hidden`: the reader neither sees the run nor may answer the hold. */
+  used: number | null;
+  runs_hidden?: boolean;
   paused_at: string;
   state: "waiting" | "continued" | "stopped" | "expired";
   /** When the hold ends by itself; the run then stops. */

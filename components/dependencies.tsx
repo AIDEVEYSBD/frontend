@@ -1,4 +1,5 @@
 "use client";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
 
@@ -119,6 +120,8 @@ function DependenciesInner() {
   const node = picked ? byId.get(picked) ?? null : null;
   // A map that could not be read: its failure is shown, never counts that never arrive and a map that reads forever.
   const quiet = Boolean(error) && !map;
+  /** Some app here has runs the reader cannot see: "seen" counts only what they can. */
+  const unseen = map?.nodes.some((n) => n.runsHidden) ?? false;
 
   return (
     <div className="mx-auto w-full max-w-[1520px] px-5 py-7" data-hue="indigo">
@@ -156,11 +159,11 @@ function DependenciesInner() {
         {[
           { k: "Nodes", v: map?.counts.nodes },
           { k: "Edges", v: map?.counts.edges },
-          { k: "Seen in the window", v: map?.counts.seen },
-          { k: "Declared, never seen", v: map?.counts.declared_only },
+          { k: "Seen in the window", v: unseen && !map?.counts.seen ? "Not shown" : map?.counts.seen },
+          { k: unseen ? "Declared, not seen by you" : "Declared, never seen", v: map?.counts.declared_only },
         ].map((x) => (
           <div key={x.k} className="flex flex-col gap-0.5 bg-surface px-3 py-2.5">
-            {quiet ? <span className="flex h-[17px] items-center text-[12px] text-faint">Not read</span> : <span className="tnum text-[17px] leading-none font-semibold">{x.v ?? "…"}</span>}
+            {quiet ? <span className="flex h-[17px] items-center text-[12px] text-faint">Not read</span> : <span className={x.v === "Not shown" ? "flex h-[17px] items-center text-[12px] text-faint" : "tnum text-[17px] leading-none font-semibold"}>{x.v ?? "…"}</span>}
             <span className="text-[10.5px] text-faint">{x.k}</span>
           </div>
         ))}
@@ -339,7 +342,7 @@ function NodePill({ node: n, picked, lit, dim, onPick }: { node: DepNode; picked
       data-node={n.id}
       onClick={onPick}
       aria-pressed={picked}
-      title={`${n.id}\n${h.label}${n.detail ? ` · ${n.detail}` : ""}\n${n.count} ${n.kind === "agent" ? "runs" : "calls"} seen${n.failures ? `, ${n.failures} failed` : ""}${n.declared ? "" : " · not declared by any spec"}`}
+      title={`${n.id}\n${n.runsHidden && n.health === "not_measured" ? RUNS_HIDDEN : h.label}${n.detail ? ` · ${n.detail}` : ""}\n${n.runsHidden && !n.count ? RUNS_HIDDEN : `${n.count} ${n.kind === "agent" ? "runs" : "calls"} seen`}${n.failures ? `, ${n.failures} failed` : ""}${n.declared ? "" : " · not declared by any spec"}`}
       className={`focusable flex w-full min-w-0 cursor-pointer flex-col gap-0.5 rounded-md border bg-surface px-2.5 py-1.5 text-left transition-[opacity,border-color,box-shadow] duration-150 ${
         picked ? "border-ink shadow-[var(--shadow-2)]" : lit ? "border-err-line" : "border-line hover:border-line-strong"
       } ${lit && !picked ? "ring-2 ring-err/30" : ""} ${dim ? "opacity-35" : "opacity-100"}`}
@@ -443,13 +446,13 @@ function NodeDetail({
     <div className="flex flex-col">
       <div data-hue={hueFor(node.kind === "agent" ? "agent" : node.kind)} className="flex flex-col gap-1 border-b border-line bg-raise/55 px-4 py-2.5">
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-          <Status tone={h.tone === "neutral" ? "neutral" : h.tone}>{h.label}</Status>
+          {!(node.runsHidden && node.health === "not_measured") && <Status tone={h.tone === "neutral" ? "neutral" : h.tone}>{h.label}</Status>}
           {node.detail && <span className="text-faint">{node.detail}</span>}
           <span className="tnum text-faint">
-            {node.count} {node.kind === "agent" ? "runs" : "calls"} in {window}
+            {node.runsHidden && !node.count ? RUNS_HIDDEN : `${node.count} ${node.kind === "agent" ? "runs" : "calls"}${node.runsHidden ? " you can see" : ""} in ${window}`}
             {node.failures ? `, ${node.failures} failed` : ""}
           </span>
-          <span className="text-ghost">{node.declared && node.observed ? "declared and seen" : node.declared ? "declared only" : "seen only"}</span>
+          <span className="text-ghost">{node.declared && node.observed ? "declared and seen" : node.declared ? (node.runsHidden ? "declared" : "declared only") : "seen only"}</span>
         </span>
         <span className="tnum font-mono text-[10px] break-all text-ghost">{node.id}</span>
         {agent && (
@@ -618,7 +621,7 @@ export function BlastView({ blast: b, byId, onPick }: { blast: BlastRadius; byId
         </span>
       ))}
       <span className="border-t border-line px-4 pt-2 pb-1 text-[11px] font-semibold text-dim">Runs in flight</span>
-      {b.runs_in_flight.length === 0 && <span className="px-4 pb-2 text-[11px] text-ghost">None in flight.</span>}
+      {b.runs_in_flight.length === 0 && <span className="px-4 pb-2 text-[11px] text-ghost">{b.runsHidden ? "None you can see. There may be others." : "None in flight."}</span>}
       {b.runs_in_flight.map((r) => (
         <span key={r.run} className="flex flex-col gap-0.5 border-t border-line/60 px-4 py-1.5">
           <span className="flex min-w-0 flex-wrap items-center gap-2">

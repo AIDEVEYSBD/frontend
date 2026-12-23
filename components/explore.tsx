@@ -65,6 +65,8 @@ interface ExplorePage {
   basis: string;
   /** The list was cut to what the reader may see (contracts/16 section 6); absent from a service that does not scope it. */
   scoped?: boolean;
+  /** The reader sees only their own runs: others may hold entries this answer does not count. */
+  runs_hidden?: boolean;
 }
 
 /* ═══════════════════ words ═══════════════════ */
@@ -177,8 +179,8 @@ export function exploreTitle(view: ViewId): string {
 }
 
 /** "There are none": the reader's own cut says "None you can see" (contracts/16 section 6), else nothing matched. */
-export function emptyLine(page: Pick<ExplorePage, "scoped">): string {
-  return page.scoped ? "None you can see." : "Nothing recorded matches these filters.";
+export function emptyLine(page: Pick<ExplorePage, "scoped" | "runs_hidden">): string {
+  return page.scoped || page.runs_hidden ? "None you can see." : "Nothing recorded matches these filters.";
 }
 
 /** Wide enough for "Read again" with its spinner (measured in Chromium: 103 px in the console font, 101 px in Arial), so a read never resizes it. */

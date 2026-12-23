@@ -1,5 +1,6 @@
 "use client";
 
+import { NONE_SEEN, seesSome } from "@/lib/runs-hidden";
 import { RowOf } from "@/components/block-boundary";
 import { FiledBy } from "./run-findings";
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
@@ -338,7 +339,7 @@ export function FindingView({ finding, onChanged, onMoreFilings, partial = false
           <dd className="text-[12px] [overflow-wrap:anywhere] text-fg">{f.agent ? <AppName id={f.agent} /> : workloadName(f.workload)}</dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
           <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
-            <RunLink run={findingRun(f)} />
+            <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
           </dd>
           {f.owner?.name && (
             <>
@@ -537,7 +538,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                 <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
                 <RowMarks finding={f} />
                 <div className="mt-0.5 hidden text-[10.5px] lg:max-[1440px]:block">
-                  <RunLink run={findingRun(f)} />
+                  <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
                 </div>
               </td>
               <td className="px-3 py-2 text-dim">
@@ -550,7 +551,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                 </div>
               </td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
-                <RunLink run={findingRun(f)} />
+                <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
               </td>
               <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
                 {stamp(f.created_at)}
@@ -806,7 +807,7 @@ function FindingsPage() {
                 className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col items-start gap-1.5 border-r border-b border-line px-3 py-2.5 text-left hover:bg-raise/50 sm:col-span-1 ${i < 3 ? "col-span-2" : "col-span-3"} ${on ? "bg-raise/80" : ""}`}
               >
                 <SeverityTag severity={s} />
-                <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{counts ? count(counts[s] ?? 0) : "—"}</span>
+                <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{counts ? !counts[s] && seesSome(answer.data) ? <span className="text-[12px] font-normal text-faint">Not shown</span> : count(counts[s] ?? 0) : "—"}</span>
               </button>
             );
           })}
@@ -827,7 +828,7 @@ function FindingsPage() {
             {rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? (
               <EmptyState title="Not built" />
             ) : rows.length === 0 ? (
-              <EmptyState title={emptyListTitle(answer.data?.scoped, set > 0, "finding")} />
+              <EmptyState title={seesSome(answer.data) ? NONE_SEEN : emptyListTitle(answer.data?.scoped, set > 0, "finding")} />
             ) : (
               <EmptyState title="No finding matches" />
             )}
@@ -885,7 +886,7 @@ export function FindingsDrill({ href }: { href: string }) {
         </div>
       )}
       {answer?.state === "ok" && shown.length === 0 && (
-        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && answer.data?.scoped === true ? "None you can see" : "No finding matches"} />}</div>
+        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && (answer.data?.scoped === true || seesSome(answer.data)) ? NONE_SEEN : "No finding matches"} />}</div>
       )}
       {shown.length > 0 && (
         // Below 1024px each finding is a card of "label: value" lines. From 1024px, in the modal's width, the Run column
@@ -926,7 +927,7 @@ export function FindingsDrill({ href }: { href: string }) {
                     <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
                     <RowMarks finding={f} />
                     <div className="mt-0.5 hidden text-[10.5px] lg:block">
-                      <RunLink run={findingRun(f)} />
+                      <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
                     </div>
                   </td>
                   <td className="px-3 py-2 text-dim">
@@ -936,7 +937,7 @@ export function FindingsDrill({ href }: { href: string }) {
                     <FindingStatusMark status={f.status} />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap lg:hidden">
-                    <RunLink run={findingRun(f)} />
+                    <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
                   </td>
                   <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
                     {stamp(f.created_at)}

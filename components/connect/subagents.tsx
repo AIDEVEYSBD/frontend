@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import {
   LONGEST,
@@ -98,7 +99,7 @@ function Frame({ right, children }: { right?: ReactNode; children: ReactNode }) 
 const counted = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 /** Its calls as a run counts them: model and tool calls, and the refused ones apart. */
 export const callsText = (s: DeclaredView["seen"][number]): string =>
-  [s.model_calls || !s.tool_calls ? counted(s.model_calls, "model call") : "", s.tool_calls ? counted(s.tool_calls, "tool call") : "", s.refused ? `${s.refused.toLocaleString("en-US")} refused` : ""].filter(Boolean).join(", ");
+  s.runs_hidden ? RUNS_HIDDEN : [s.model_calls || !s.tool_calls ? counted(s.model_calls, "model call") : "", s.tool_calls ? counted(s.tool_calls, "tool call") : "", s.refused ? `${s.refused.toLocaleString("en-US")} refused` : ""].filter(Boolean).join(", ");
 
 type Open = { what: "edit"; was: string; start: Declared } | { what: "remove"; agent: Declared } | { what: "send" | "all" | "seen" } | { what: "asked"; list: WaitingList };
 

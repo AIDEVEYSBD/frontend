@@ -205,10 +205,10 @@ export function pathText(via: string[], nodes: ReadonlyMap<string, Pick<DepNode,
 }
 
 /** The counts in a sentence: agents (direct and through another agent), runs in flight, applications. */
-export function blastCountsLine(b: Pick<BlastRadius, "counts">): string {
+export function blastCountsLine(b: Pick<BlastRadius, "counts" | "runsHidden">): string {
   const c = b.counts;
   const agents = c.agents ? `${c.agents} agent${c.agents === 1 ? "" : "s"} (${c.direct} direct, ${c.transitive} through another agent)` : "no agent";
-  return `${agents} · ${c.runs_in_flight} run${c.runs_in_flight === 1 ? "" : "s"} in flight · ${c.applications} application${c.applications === 1 ? "" : "s"}`;
+  return `${agents} · ${b.runsHidden && !c.runs_in_flight ? "no run in flight you can see" : `${c.runs_in_flight} run${c.runs_in_flight === 1 ? "" : "s"} in flight${b.runsHidden ? " you can see" : ""}`} · ${c.applications} application${c.applications === 1 ? "" : "s"}`;
 }
 
 export const USES_TEXT: Record<"direct" | "transitive" | "called", string> = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status } from "./ui";
 import { Checkbox, Field, Switch, Textarea } from "./forms";
@@ -343,7 +344,7 @@ export function FleetPanel({
           </div>
           {rows.map((a) => {
             const hold = state?.paused[a.id];
-            const live = state ? (state.live[a.id] ?? 0) : null;
+            const live = state ? (state.live[a.id] ?? (state.runsHidden ? null : 0)) : null;
             return (
               <div key={a.id} className={`grid grid-cols-[28px_minmax(170px,1fr)_150px_96px] items-start gap-3 border-b border-line px-4 py-2.5 last:border-b-0 ${selected.has(a.id) ? "bg-raise/40" : ""}`}>
                 <span className="pt-0.5">
@@ -374,7 +375,7 @@ export function FleetPanel({
                     <span className="text-[11.5px] text-faint">none</span>
                   )}
                 </span>
-                <span className={`tnum text-[12.5px] ${live ? "font-semibold text-run" : "text-faint"}`}>{live === null ? "—" : live}</span>
+                <span className={`tnum text-[12.5px] ${live ? "font-semibold text-run" : "text-faint"}`}>{live !== null ? live : state?.runsHidden ? <span className="text-[11px]">{RUNS_HIDDEN}</span> : "—"}</span>
               </div>
             );
           })}

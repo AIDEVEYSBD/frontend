@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { RowOf } from "@/components/block-boundary";
 import { Suspense, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -18,7 +19,7 @@ import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
 import { FILTER_WORDS, kindWords, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab, whatItDoes } from "./rows";
-import { filterCount, filterNote, totalsOf } from "./list-figures";
+import { runsHidden, filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
 import { useAppRows } from "./use-rows";
@@ -300,17 +301,18 @@ export function statusOf(r: AppRow, held: Record<string, PauseInfo> | null, tool
 /** Its latest run: the agent's own, or one filed under the listed use case it runs. */
 const lastRunOf = (r: AppRow) => [r.register?.last_run, r.entry?.register?.last_run].filter((x) => x != null).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 
+
 function lastThirty(r: AppRow): string {
   const a = r.application?.activity;
   if (a) return `${a.completions.toLocaleString("en-GB")} call${a.completions === 1 ? "" : "s"} · ${costLine(a.cost, a.unpriced)}`;
   const last = lastRunOf(r);
   if (last) return `Last run ${relativeTime(last.at) || "—"}`;
-  return r.kind === "signin" ? "—" : "No activity";
+  return r.kind === "signin" ? "—" : runsHidden(r) ? RUNS_HIDDEN : "No activity";
 }
 
 function lastThirtyTitle(r: AppRow): string | undefined {
   if (r.application?.activity) return undefined;
   const last = lastRunOf(r);
   if (last) return absoluteTime(last.at) || undefined;
-  return r.kind === "signin" ? "A sign-in app makes no model calls through Saros." : "Nothing recorded in the last 30 days.";
+  return r.kind === "signin" ? "A sign-in app makes no model calls through Saros." : runsHidden(r) ? undefined : "Nothing recorded in the last 30 days.";
 }
