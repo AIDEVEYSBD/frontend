@@ -12,7 +12,7 @@ const me = vi.hoisted(() => ({ permissions: ["view", "configure"] as string[] })
 /** The service's own check of its screener, answering: what the lines about screening and child safety are read from. */
 vi.mock("@/components/screener-health", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/screener-health")>()),
-  useScreenerHealth: () => ({ status: "ready", data: { ok: true, implementation: "model_armor", fail_closed: true } }),
+  useScreenerHealth: () => ({ status: "ready", data: { ok: true, implementation: "model_armor", fail_closed: true, detail: { child_safety: true } } }),
 }));
 
 vi.mock("@/lib/use-session", async (importOriginal) => ({

@@ -11,7 +11,7 @@ import { ModeChoice } from "@/components/apps/rule-mode";
 
 const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const say = (status: string, data: unknown) => Object.assign(held, { status, data });
-const UP = { ok: true, implementation: "model_armor", fail_closed: true };
+const UP = { ok: true, implementation: "model_armor", fail_closed: true, detail: { child_safety: true } };
 const DOWN = { ok: false, implementation: "model_armor", fail_closed: true };
 const screens = () => [
   text(createElement(ScreeningCard, { w: { mode: "monitor", modes: {} } })),
@@ -56,5 +56,14 @@ describe("screening is said as it is in this environment", () => {
 
   it("Saros's own screener has no child-safety check", () => {
     expect(childSafetyWords(screeningStateOf("ready", { ok: true, implementation: "platform" }))).toBe("Child safety: not checked in this environment.");
+  });
+
+  it("answering with a template that has no child-safety filter: not checked, on every screen", () => {
+    say("ready", { ...UP, detail: { child_safety: false } });
+    for (const s of screens()) {
+      expect(s).toMatch(/Child safety: not checked in this environment|Child safety Not checked/);
+      expect(s).not.toMatch(/always blocks|always enforce|Child safety Enforce|not working/);
+    }
+    expect(childSafetyWords(screeningStateOf("ready", { ok: true, implementation: "model_armor" }))).toContain("Not verified");
   });
 });

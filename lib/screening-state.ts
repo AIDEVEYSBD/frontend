@@ -11,15 +11,16 @@ export type ScreeningState =
   /** The check could not be read, or says it does not know. */
   | { kind: "unverified" }
   | { kind: "down"; failClosed: boolean }
-  /** `childSafety` false: the screener in use has no child-safety check. */
-  | { kind: "answering"; childSafety: boolean };
+  /** `childSafety`: whether the screener in use checks it; null when the service does not say. */
+  | { kind: "answering"; childSafety: boolean | null };
 
-export function screeningStateOf(status: "loading" | "ready" | string, health: { ok?: unknown; implementation?: unknown; fail_closed?: unknown } | null | undefined): ScreeningState {
+export function screeningStateOf(status: "loading" | "ready" | string, health: { ok?: unknown; implementation?: unknown; fail_closed?: unknown; detail?: Record<string, unknown> } | null | undefined): ScreeningState {
   if (status === "loading") return { kind: "reading" };
   if (status !== "ready" || !health) return { kind: "unverified" };
   if (health.ok === false) return { kind: "down", failClosed: health.fail_closed !== false };
   if (health.ok !== true) return { kind: "unverified" };
-  return { kind: "answering", childSafety: health.implementation !== "platform" };
+  const said = health.detail?.child_safety;
+  return { kind: "answering", childSafety: typeof said === "boolean" ? said : health.implementation === "platform" ? false : null };
 }
 
 export const CHILD_NOT_CHECKED = "Child safety: not checked in this environment.";
@@ -28,7 +29,7 @@ export const CHILD_UNVERIFIED = "Child safety blocks in both modes when the scre
 /** The sentence about child safety: `on` (today's words) only when the screener answers and has the check; "" while reading. */
 export function childSafetyWords(s: ScreeningState, on = "Child safety always blocks, in both modes."): string {
   if (s.kind === "reading") return "";
-  if (s.kind === "unverified") return CHILD_UNVERIFIED;
+  if (s.kind === "unverified" || (s.kind === "answering" && s.childSafety === null)) return CHILD_UNVERIFIED;
   return s.kind === "answering" && s.childSafety ? on : CHILD_NOT_CHECKED;
 }
 
