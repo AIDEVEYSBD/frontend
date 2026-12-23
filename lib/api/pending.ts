@@ -392,6 +392,8 @@ export interface FindingList {
   total: number;
   /** How many match per severity, under every filter but the severity. */
   by_severity?: Partial<Record<Severity, number>>;
+  /** Under the evidence filter: how many findings are left out because their stored evidence can't be read. An older service sends nothing. */
+  evidence_unreadable?: number;
   /** The `cursor` of the page after this one; null on the last. */
   next?: string | null;
   /** True when the service left out what the person may not see (contracts/16 section 6). */

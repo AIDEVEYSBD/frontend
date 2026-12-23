@@ -118,6 +118,20 @@ function LoadMore({ next, busy, error, loadMore }: Pick<ReturnType<typeof useFin
   );
 }
 
+/** Above a list under the evidence filter: how many findings it leaves out because their evidence can't be read, and the way to see them. */
+export function UnreadEvidence({ list, onShow }: { list: FindingList | null | undefined; onShow: () => void }) {
+  const n = list?.evidence_unreadable;
+  if (typeof n !== "number" || !(n > 0)) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-[12px] text-dim" role="status">
+      <span>{n === 1 ? "1 finding isn't shown: its evidence can't be read." : `${count(n)} findings aren't shown: their evidence can't be read.`}</span>
+      <Button size="sm" variant="solid" tone="neutral" onClick={onShow}>
+        Clear the evidence filter
+      </Button>
+    </p>
+  );
+}
+
 /* A person's team is set on the IAM page; the platform answers a person with no team their own findings for "My team". */
 const SCOPES: { id: Scope; label: string; title: string; off?: boolean }[] = [
   { id: "mine", label: "Mine", title: "Findings of runs you started" },
@@ -395,15 +409,20 @@ export function FindingView({ finding, onChanged, onMoreFilings, partial = false
             <ul className="flex flex-col overflow-hidden rounded-md border border-line">
               {evidence.map((e, i) => (
                 <li key={`${e.run}-${e.entry}-${i}`} className="border-b border-line last:border-b-0">
-                  <button type="button" aria-haspopup="dialog" onClick={() => setEntry({ run: e.run, entry: e.entry })} className="focusable flex w-full cursor-pointer flex-col gap-0.5 bg-surface px-3 py-2 text-left hover:bg-raise/50">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 text-[12px] font-medium break-words text-fg underline decoration-line-strong underline-offset-2">{e.label || `Entry ${e.entry}`}</span>
-                      {e.kind && <Tag>{e.kind}</Tag>}
-                    </span>
-                    <span className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">
-                      run {e.run} · entry {e.entry}
-                    </span>
-                  </button>
+                  {!e.entry ? (
+                    // It names no journal entry: nothing to open.
+                    <div className="px-3 py-2 text-[12px] break-words text-fg">{e.label}</div>
+                  ) : (
+                    <button type="button" aria-haspopup="dialog" onClick={() => setEntry({ run: e.run, entry: e.entry })} className="focusable flex w-full cursor-pointer flex-col gap-0.5 bg-surface px-3 py-2 text-left hover:bg-raise/50">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 text-[12px] font-medium break-words text-fg underline decoration-line-strong underline-offset-2">{e.label || `Entry ${e.entry}`}</span>
+                        {e.kind && <Tag>{e.kind}</Tag>}
+                      </span>
+                      <span className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">
+                        run {e.run} · entry {e.entry}
+                      </span>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -816,6 +835,7 @@ function FindingsPage() {
       )}
 
       <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1">
+        {evidence && answer?.state === "ok" && <UnreadEvidence list={answer.data} onShow={() => filter({ evidence: null })} />}
         <FindingsTable rows={shown} selected={selected} onOpen={setSelected} />
         {answer === null && <p className="px-4 py-6 text-[12px] text-faint">Reading the findings…</p>}
         {answer?.state === "pending" && (
@@ -864,8 +884,9 @@ function FindingsPage() {
 export function FindingsDrill({ href }: { href: string }) {
   const workloadName = useWorkloadName();
   const q = new URLSearchParams(href.split("?")[1] ?? "");
-  const { window: win, tests, ...asked } = askedIn(q);
-  const list = useFindingPages({ ...asked, window: win, tests: tests ? "true" : "", limit: LIMIT });
+  const { window: win, tests, evidence: named, ...asked } = askedIn(q);
+  const [evidence, setEvidence] = useState(named);
+  const list = useFindingPages({ ...asked, evidence, window: win, tests: tests ? "true" : "", limit: LIMIT });
   const { answer, reload, rows, total } = list;
   const drill = useDrill();
   const shown = useMemo(() => [...rows].sort(bySeverityThenRecent), [rows]);
@@ -886,6 +907,7 @@ export function FindingsDrill({ href }: { href: string }) {
           </Banner>
         </div>
       )}
+      {evidence && answer?.state === "ok" && <UnreadEvidence list={answer.data} onShow={() => setEvidence("")} />}
       {answer?.state === "ok" && shown.length === 0 && (
         <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && (answer.data?.scoped === true || seesSome(answer.data)) ? NONE_SEEN : "No finding matches"} />}</div>
       )}
