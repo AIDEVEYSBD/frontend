@@ -1,7 +1,9 @@
 import { ApiError, sendJson } from "@/lib/api/shell";
+import { amountWords } from "@/lib/spending";
+import { stamp } from "@/lib/when";
 
 /**
- * A change that loosens a limit, a budget, the egress hosts, an alert rule or a block waits for a second person: its own
+ * A change that loosens a limit, the egress hosts, an alert rule or a block waits for a second person: its own
  * address answers 202 `{said, change, waiting}` and writes nothing. Every save handler of those addresses asks
  * `waitingOf` what the answer was before it says anything is done (tests/waiting.test.ts holds them to it).
  */
@@ -31,16 +33,32 @@ export function valueWords(v: unknown): string {
   return String(v);
 }
 
+/** What the restart of an app's count writes, in words: from when it counts, and what was used then. */
+const RESTART_FIELD: Record<string, { label: string; words: (v: unknown) => string }> = {
+  since: { label: "Dollars counted since", words: (v) => (typeof v === "string" && stamp(v)) || "the start of its window" },
+  used_usd: { label: "Used when asked", words: (v) => (typeof v === "number" ? amountWords("cost_usd", v) : "not recorded") },
+};
+
+/** One field of a restart (`spend_restart`) in words; null for any other kind of change or field. */
+export function restartField(kind: string, field: string): { label: string; words: (v: unknown) => string } | null {
+  return kind === "spend_restart" ? (RESTART_FIELD[field] ?? null) : null;
+}
+
 /** The change an answer says is waiting for a second person; null when the write was applied. */
 export function waitingOf(answer: unknown): Waiting | null {
   const o = obj(answer);
   const change = obj(o.change);
   if (!Array.isArray(o.waiting) || !text(change.id) || text(change.state) !== "pending") return null;
   const changes = obj(change.diff).changes;
+  const kind = text(obj(change.target).kind);
   return {
     id: text(change.id),
     reason: text(change.reason),
-    rows: (Array.isArray(changes) ? changes : []).map(obj).map((c) => ({ label: text(c.label) || text(c.field), from: valueWords(c.from), to: valueWords(c.to) })),
+    rows: (Array.isArray(changes) ? changes : []).map(obj).map((c) => {
+      const restart = restartField(kind, text(c.field));
+      const words = restart?.words ?? valueWords;
+      return { label: restart?.label ?? (text(c.label) || text(c.field)), from: words(c.from), to: words(c.to) };
+    }),
   };
 }
 
