@@ -126,6 +126,13 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                     )}
                   </span>
                   <span className="text-[11.5px] leading-[1.5] text-dim">{c.statement}</span>
+                  {enforced?.childSafety && <span className={`text-[11.5px] leading-[1.5] ${enforced.childSafety.checked ? "text-dim" : "text-warn"}`} data-child-safety>{enforced.childSafety.said}</span>}
+                  {enforced && enforced.state !== "enforced" && enforced.why && (
+                    <details className="text-[11px] leading-[1.5] text-faint">
+                      <summary className="focusable w-fit cursor-pointer rounded-sm">Why</summary>
+                      <span className="break-words">{enforced.why}</span>
+                    </details>
+                  )}
                 </li>
               );
             })}

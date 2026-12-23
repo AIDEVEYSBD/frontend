@@ -14,6 +14,8 @@ import { ScreeningCard } from "@/components/security/screening-modes";
 import { WorkloadControlsList } from "@/components/security/workload-controls";
 import { ModeChoice } from "@/components/apps/rule-mode";
 import { ChildSafetyLine, ChildSafetyMissing } from "@/components/screening-state";
+import { EvidencePackView } from "@/components/evidence";
+import { evidencePackOf } from "@/lib/api/assurance";
 import { CHECKING, stillChecking } from "@/lib/use-again";
 
 const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -144,6 +146,14 @@ describe("screening is said as it is in this environment", () => {
     expect(line()).toContain("Child safety: not checked for this app. Its own Model Armor template has no child-safety filter.");
     say("ready", { ...UP, detail: { child_safety: true, own_template: true } });
     expect(line()).toBe("");
+  });
+
+  it("the evidence pack prints what the service says of child safety, and why a control is not fully enforced", () => {
+    const said = "Child safety: not checked for app-9. The app's own Model Armor template has no child-safety filter.";
+    const pack = evidencePackOf({ controls: [{ id: "AF-DP-04", title: "Content screening", statement: "Screened." }], policy: { platform: [{ control: "AF-DP-04", state: "partly", why: "carried out for some", child_safety: { checked: false, said } }] } });
+    const drawn = renderToStaticMarkup(createElement(EvidencePackView, { pack })).replace(/&#x27;/g, "'");
+    expect(drawn).toContain(said);
+    expect(drawn).toContain("carried out for some");
   });
 
   it("an answer is read again while the check's words stand in it", () => {

@@ -172,6 +172,7 @@ export const FAMILY_LABEL: Record<string, string> = {
   budget: "Budget and limit refusals",
   budget_near: "80% of the spending limit used",
   budget_unseen: "Calls the spending limit cannot count",
+  child_safety_unchecked: "Child safety not checked",
   model_clearance: "Model not cleared",
   routing_drift: "Routing drift",
   evidence_tamper: "Evidence tampering",

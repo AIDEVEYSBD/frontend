@@ -487,7 +487,7 @@ export interface EvidencePack {
    * every deployment and rollback made in the period, with the deploy gate's
    * conditions. `truncated` when the period held more than the pack cites.
    */
-  policy: { versions: PackVersion[]; platform: { control: string; state: string | null; why: string }[]; platform_as_of: string; changes: PackPolicyChange[]; deployments: PackDeployment[]; truncated: boolean };
+  policy: { versions: PackVersion[]; platform: { control: string; state: string | null; why: string; /** Content screening only: whether a child-safety match is refused. */ childSafety?: { checked: boolean | null; said: string } }[]; platform_as_of: string; changes: PackPolicyChange[]; deployments: PackDeployment[]; truncated: boolean };
   identities: { identity: string; acted_as: string[]; count: number }[];
   runs: PackRun[];
   chain: { status: PackChainStatus; runs: number; broken: { run: string; broken_at: number | null; reason: string }[] };
@@ -579,7 +579,7 @@ export function evidencePackOf(v: unknown): EvidencePack {
     })),
     policy: {
       versions: objs(policy.versions).map((r) => ({ agent: str(r.agent), version: numOrNull(r.version), digest: str(r.digest), saved_at: str(r.saved_at), saved_by: str(r.saved_by), deployed: r.deployed === true, draft: r.draft === true })),
-      platform: objs(policy.platform).map((x) => ({ control: str(x.control), state: strOrNull(x.state), why: str(x.why) })),
+      platform: objs(policy.platform).map((x) => ({ control: str(x.control), state: strOrNull(x.state), why: str(x.why), ...(x.child_safety ? { childSafety: { checked: typeof obj(x.child_safety).checked === "boolean" ? (obj(x.child_safety).checked as boolean) : null, said: str(obj(x.child_safety).said) } } : {}) })),
       platform_as_of: str(policy.platform_as_of),
       changes: objs(policy.changes).map((r) => {
         const t = obj(r.target);
