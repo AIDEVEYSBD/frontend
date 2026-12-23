@@ -56,7 +56,7 @@ export interface SessionInfo {
    * For a signed-in person with no role who is not held out: the console roles that exist and who can give access now
    * (names only). Null or absent otherwise, and from an older backend.
    */
-  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[] } | null;
+  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[]; second_person?: boolean } | null;
 }
 
 /**
