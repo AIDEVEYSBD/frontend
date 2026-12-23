@@ -50,7 +50,7 @@ export const AUTONOMIES = Object.keys(AUTONOMY_LABEL) as Autonomy[];
 /** An autonomy tier in words; none declared says so. */
 export const autonomyLabel = (a: Autonomy | null): string => (a ? AUTONOMY_LABEL[a] : "not declared");
 
-/** An application's budget: an amount in US dollars per calendar period in UTC (a week starts on Monday). */
+/** An application's budget: an amount in US dollars a day (the last 24 hours), a week (from Monday) or a month, in UTC. */
 export interface AppBudget {
   amount_usd: number;
   period: BudgetPeriod;

@@ -682,7 +682,7 @@ export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps)
             <Field label="Budget (USD)" htmlFor="ob-budget" hint={daily || undefined}>
               <Input id="ob-budget" value={shown} onChange={(v) => (setTouched(true), set({ budget: v, ...(byDefault && !touched ? { budgetPeriod: "day" as const } : {}) }))} placeholder={filled === null ? "default" : String(filled)} mono disabled={readOnly} />
             </Field>
-            <Field label="Per" hint="UTC calendar periods; a week starts Monday.">
+            <Field label="Per" hint="A day is the last 24 hours. A week starts Monday, a month on the 1st (UTC).">
               <Pick size="md" aria-label="Budget period" disabled={readOnly} value={byDefault && !touched ? "day" : draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v, ...(byDefault && !touched ? { budget: String(filled) } : {}) })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
             </Field>
           </>
