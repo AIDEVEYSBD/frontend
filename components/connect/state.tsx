@@ -14,7 +14,8 @@ export function standingWords(s: Standing, signin: boolean): { tone: ChipTone; w
   if (s.state === "working") return { tone: "ok", word: "Connected and working", said: `${signin ? "Last sign-in" : "Last call answered"} ${exact(s.last_at)}.` };
   const left = s.stops ? `${s.stops} ${s.stops === 1 ? "thing" : "things"} to settle before this app works.` : "";
   // It was connected and something stops it now: that is not "not connected".
-  if (s.last_at) return { tone: s.stops ? "warn" : "neutral", word: s.stops ? "Stopped" : "Not connected", said: left || "None of its keys works and is in use now." };
+  if (s.last_at && s.stops) return { tone: "warn", word: "Stopped", said: left };
+  if (s.last_at) return { tone: "neutral", word: s.key_unused ? "Not connected yet" : "Not connected", said: s.key_unused ? "Its new key hasn't been used." : "None of its keys works now." };
   return { tone: "neutral", word: "Not connected", said: s.state === "ready" ? READY : left || "Saros has answered no call of it yet." };
 }
 

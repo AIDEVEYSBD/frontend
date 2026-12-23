@@ -95,6 +95,11 @@ function Frame({ right, children }: { right?: ReactNode; children: ReactNode }) 
   );
 }
 
+const counted = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+/** Its calls as a run counts them: model and tool calls, and the refused ones apart. */
+export const callsText = (s: DeclaredView["seen"][number]): string =>
+  [s.model_calls || !s.tool_calls ? counted(s.model_calls, "model call") : "", s.tool_calls ? counted(s.tool_calls, "tool call") : "", s.refused ? `${s.refused.toLocaleString("en-US")} refused` : ""].filter(Boolean).join(", ");
+
 type Open = { what: "edit"; was: string; start: Declared } | { what: "remove"; agent: Declared } | { what: "send" | "all" | "seen" } | { what: "asked"; list: WaitingList };
 
 /** The card from the service's answer. */
@@ -146,7 +151,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
       }
     >
       <p style={HINT}>
-        {s.calls.toLocaleString("en-US")} {s.calls === 1 ? "call" : "calls"}
+        {callsText(s)}
         {s.last_seen && (
           <>
             , last <RelTime iso={s.last_seen} />

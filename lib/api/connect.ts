@@ -47,6 +47,8 @@ export interface ConnectClient {
   name: string;
   state: string;
   secret: boolean;
+  /** Who was shown its current secret: nobody yet, whoever set it up, or whoever made it since. */
+  secret_shown: "nobody" | "setup" | "made" | null;
   last_sign_in_at: string | null;
   /** Every secret that works now: the current one, and each replaced one until its own time. */
   secrets: SecretFact[];
@@ -64,11 +66,13 @@ export interface Standing {
   state: "working" | "stopped" | "ready" | "unconnected" | "retired";
   stops: number;
   last_at: string | null;
+  /** A key of it works, and none that works has been used yet. */
+  key_unused: boolean;
 }
 export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
   via: "team" | "permission";
-  may: { key: boolean; secret: boolean; test: boolean; env: boolean; team: boolean };
+  may: { key: boolean; secret: boolean; /** The app's team or its owner: they alone are shown a secret nobody has seen. */ first_secret: boolean; test: boolean; env: boolean; team: boolean };
   /** A listed use case with no agent: this person may add its agent (an admin, or someone on its team). */
   adds_agent?: boolean;
   values: ConnectValue[];
@@ -138,6 +142,8 @@ export const makeKey = (ref: string, overlapHours: number) =>
   sendJson<{ key: string; minted: { id: string }; old_stops_at: string | null; replaced: number }>("POST", at(ref, "/key"), { overlap_hours: overlapHours });
 export const revokeKey = (ref: string, keyId: string, reason: string) => sendJson<unknown>("POST", at(ref, `/key/${encodeURIComponent(keyId)}/revoke`), { reason });
 export const makeSecret = (ref: string, clientId: string, overlapHours: number) => sendJson<{ secret: string; old_stops_at: string | null }>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}`), { overlap_hours: overlapHours });
+/** The secret nobody has seen yet, once: a second call is refused. */
+export const showFirstSecret = (ref: string, clientId: string) => sendJson<{ secret: string }>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}/first`), {});
 /** Stop one replaced secret now, or every one (`old` null). The current one goes on. */
 export const stopOldSecret = (ref: string, clientId: string, old: string | null) => sendJson<unknown>("POST", at(ref, `/secret/${encodeURIComponent(clientId)}/stop-old`), old ? { old } : {});
 export const readTeam = (ref: string) => getJson<{ team: Member[]; may: boolean }>(at(ref, "/team"));
