@@ -5,8 +5,7 @@ import { ownOnlyOf } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { nameOf, titleOf, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
-import { Button, Meter, RUN_STATE } from "./ui";
-import Link from "next/link";
+import { Button, RUN_STATE } from "./ui";
 import { DrillLink, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
 import { AgentRef } from "./agent-ref";
@@ -30,8 +29,7 @@ import type { Answer, FindingsSummary } from "@/lib/api/pending";
  *
  *   Security posture   what waits on a person, what was refused or killed,
  *                      the lockdown, the controls that fired, the runs that failed
- *   Cost               spend over the window, by agent and by model, and
- *                      where it stands against the budget
+ *   Cost               spend over the window, by agent and by model
  *   Workload results   the Results summary: findings by severity and status
  *                      for each workload
  *
@@ -47,7 +45,7 @@ type Board = "security" | "cost" | "results";
 
 const BOARDS: { id: Board; label: string; line: string }[] = [
   { id: "security", label: "Security posture", line: "Run gates waiting, refused calls and failed runs." },
-  { id: "cost", label: "Cost", line: "Model spend by agent and model, against the budget." },
+  { id: "cost", label: "Cost", line: "Model spend by agent and model." },
   { id: "results", label: "Workload results", line: "What each security workload found over the window." },
 ];
 
@@ -60,18 +58,7 @@ const stamp = (t: number, unit: string) =>
 /** A small amount with its cents kept: a cost per run is often under a cent. */
 const fmtSmall = (c: number) => (c > 0 && c < 0.01 ? `$${c.toFixed(4)}` : fmtMoney(c));
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
-/** No budget over the whole deployment: said of that alone, because apps have limits of their own. */
-const NO_BUDGET = (
-  <>
-    No budget is set for the whole deployment. Each app&apos;s own limit, and what it used, is under{" "}
-    <Link href="/guardian" className="focusable rounded-sm text-fg underline">
-      Run limits
-    </Link>
-    ; a budget for the deployment is set on the Costs page.
-  </>
-);
 
-const PERIOD_WORDS = { day: "24 hours", week: "7 days", month: "30 days" } as const;
 
 /** The findings an href to the Findings page names, as the Findings page reads them; loaded when a tile first opens it. */
 const FindingsDrill = lazy(() => import("./findings").then((m) => ({ default: m.FindingsDrill })));
@@ -542,11 +529,6 @@ function CostBoard({ win, setWin }: BoardProps) {
   const peak = series ? Math.max(...series.cost_usd) : 0;
   const span = series ? (series.unit === "30 days" ? "span" : series.unit) : "day";
   const latest = f?.now.last_run_at ?? null;
-  const budget = f?.budget ?? null;
-  const used = budget?.used ?? null;
-  const budgetTone = budget?.exceeded === true ? "err" : budget && (budget.exceeded === null || (used !== null && used > 0.8)) ? "warn" : undefined;
-  /** Unpriced calls leave the budget's standing unknown: the service's reason. */
-  const budgetUnknown = budget !== null && (budget.exceeded === null || budget.used === null || budget.remaining === null || budget.spent === null);
   const priced = spend?.cost_usd ?? null;
 
   usePageFacts(
@@ -559,9 +541,6 @@ function CostBoard({ win, setWin }: BoardProps) {
           model_calls_with_no_price: spend.unpriced_calls,
           runs_in_window: total,
           model_calls_in_window: spend.calls,
-          budget_usd: budget?.budget_usd ?? null,
-          budget_period: budget?.period ?? null,
-          budget_used_share: used,
         }
       : null,
   );
@@ -617,38 +596,6 @@ function CostBoard({ win, setWin }: BoardProps) {
           drill={runsDrill && { ...runsDrill, title: `Cost per run in ${windowWords(win)}` }}
         />
         <FigureTile label="Tokens" chip={chip} href="/finops" value={spend ? fmtTokens(spend.tokens_in + spend.tokens_out) : null} off={off} sub={sub(spend?.calls ? "in and out, every model call" : "none in this window")} drill={spendDrill} />
-        <FigureTile
-          label="Budget used"
-          href="/finops"
-          value={f ? (budget === null ? "Not set" : budget.used === null ? "Unknown" : percent(budget.used, 1)) : null}
-          off={off}
-          tone={budgetTone}
-          sub={sub(budget === null ? "none for the whole deployment" : budget.exceeded === true ? "spent, new runs are refused" : budgetUnknown ? "spend not known" : `${fmtMoney(budget.spent ?? 0)} of ${fmtMoney(budget.budget_usd)} this ${budget.period}`)}
-          drill={
-            f && {
-              title: "Budget",
-              subtitle: budget ? `A cap of ${fmtMoney(budget.budget_usd)} per ${budget.period}` : "None for the whole deployment",
-              size: "md",
-              body: () =>
-                budget === null ? (
-                  <Nothing>{NO_BUDGET}</Nothing>
-                ) : (
-                  <Facts
-                    rows={[
-                      ["Budget", `${fmtMoney(budget.budget_usd)} per ${budget.period}`],
-                      ["Period from", dateTime(budget.since)],
-                      ["Spent", budget.spent === null ? "unknown" : fmtMoney(budget.spent)],
-                      ["Calls with no price set", fmtCount(budget.unpriced)],
-                      ["Left", budget.remaining === null ? "unknown" : fmtMoney(Math.max(0, budget.remaining))],
-                      ["Used", budget.used === null ? "unknown" : percent(budget.used, 1)],
-                      ["New runs", budget.exceeded === true ? "refused: the budget is spent" : budget.exceeded === null ? "not known" : "allowed"],
-                      ...(budget.unknown_why ? ([["Why unknown", budget.unknown_why]] as [string, ReactNode][]) : []),
-                    ]}
-                  />
-                ),
-            }
-          }
-        />
       </FigureBand>
 
       <CardGrid>
@@ -716,40 +663,6 @@ function CostBoard({ win, setWin }: BoardProps) {
           {noRows(models.top.length > 0) ?? <RankList rows={models.top} format={fmtMoney} measure="spent" drill={f ? modelDrill(f, win) : undefined} />}
         </Card>
 
-        <Card
-          title="Budget"
-          meta={budget ? `per ${budget.period}` : undefined}
-          footer={
-            <>
-              <FootNote>{budget ? "Runs are refused once the budget is spent" : "A cap on spend per day, week or month"}</FootNote>
-              {finops}
-            </>
-          }
-        >
-          {reading ? (
-            <Nothing>Reading the figures.</Nothing>
-          ) : off ? (
-            <Nothing>{off}</Nothing>
-          ) : budget === null ? (
-            <Nothing>{NO_BUDGET}</Nothing>
-          ) : (
-            <div className="flex flex-col gap-3 px-4 pt-4 pb-4">
-              <div className="grid grid-cols-2 gap-4">
-                <CardFigure label="Used" value={budget.used === null ? "Unknown" : percent(budget.used, 1)} tone={budget.exceeded === true ? "err" : undefined} />
-                <CardFigure label="Left" value={budget.remaining === null ? "Unknown" : fmtMoney(Math.max(0, budget.remaining))} />
-              </div>
-              {budget.used !== null && <Meter value={budget.used} tone={budgetTone ?? "run"} />}
-              {/* Unpriced calls in the period leave what was spent unknown: the figures above say "Unknown", and only a refusal is said here. */}
-              {(!budgetUnknown || budget.exceeded === true) && (
-                <p className="text-[12px] leading-[1.55] text-faint">
-                  {budgetUnknown
-                    ? "Spent: new runs are refused."
-                    : `${fmtMoney(budget.spent ?? 0)} of ${fmtMoney(budget.budget_usd)} spent in the last ${PERIOD_WORDS[budget.period]}${budget.exceeded ? "; new runs are refused" : ""}.`}
-                </p>
-              )}
-            </div>
-          )}
-        </Card>
       </CardGrid>
     </>
   );

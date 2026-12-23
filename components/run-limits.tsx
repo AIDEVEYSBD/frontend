@@ -32,8 +32,9 @@ import { boundMost, boundScope, boundThen, boundTitle, boundUsed, boundsNotes, n
  * no budget and none of the engine's defaults, so for its runs these are all
  * there is, and "no limit" is said only once they were read.
  *
- * A run that reaches a cost budget (its own, the deployment's period budget
- * or its use case's) pauses until a person decides on the Approvals page.
+ * A run that reaches its own cost budget pauses until a person decides on
+ * the Approvals page. An older run may have paused at a shared budget, which
+ * no longer exists: its journal still reads as it happened.
  * The journal says so ("Paused at its budget", "Budget decision", both with
  * `data.control: "budget"`), and while a hold for the run is waiting the
  * strip says the run waits on a decision on its budget.
@@ -482,7 +483,7 @@ export function budgetPauses(entries: LimitEntry[]): BudgetPause[] {
   return out;
 }
 
-const budgetWords = (p: BudgetPause) => (p.scope === "run" ? "its own budget" : p.scope === "deployment" ? "the deployment's period budget" : p.scope === "use_case" ? `the period budget of the use case ${p.key}` : "a budget");
+const budgetWords = (p: BudgetPause) => (p.scope === "run" ? "its own budget" : p.scope === "deployment" ? "the whole-Saros budget (since removed)" : p.scope === "use_case" ? `the budget of the use case ${p.key} (since removed)` : "a budget");
 
 /**
  * Whether the run's latest pause still waits on a person: the waiting holds

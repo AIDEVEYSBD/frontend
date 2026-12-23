@@ -183,7 +183,7 @@ const AREAS: Area[] = [
     group: "Observability",
     line: "Understand activity and resource use.",
     pages: [
-      { href: "/finops", label: "Costs", what: "Track model expenditure by person, team, agent and step against budgets." },
+      { href: "/finops", label: "Costs", what: "Track model expenditure by person, team, agent and step." },
       { href: "/explore", label: "Explore", what: "Filter and read every recorded tool call, agent action and security event." },
       { href: "/dashboards", label: "Dashboards", what: "Read security posture, cost and workload results on fixed boards." },
     ],

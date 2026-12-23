@@ -25,6 +25,9 @@ function dollars(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 1 ? 4 : 2 });
 }
 
+/** Dollars to the millionth the service records (`$0.000072`), never in scientific notation. */
+export const budgetDollars = (n: number): string => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 1 ? 6 : 2 });
+
 /** Seconds as minutes and seconds: `45s`, `30m`, `30m 12s`, `1h 5m`, `1h 5m 9s`. */
 export function duration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
