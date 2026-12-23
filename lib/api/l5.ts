@@ -105,6 +105,8 @@ export interface Gate {
    * place of `asks` or `items`, contracts/16 §8), else null. A withheld field is never drawn as text.
    */
   withheld: string | null;
+  /** The service's sentence when what the run waits for could not be read, else "": it is listed, and nobody can answer it. */
+  unreadable: string;
   source: string;
   shape: Shape;
   fields: GateField[];
@@ -168,6 +170,8 @@ export interface Inbox {
   pending: Gate[];
   /** The answered gates, newest first, each the decision kept on its run (read with `signedDecisionOf` in lib/api/l9.ts). */
   closed: unknown[];
+  /** The runs whose kept answers could not be read, so `closed` leaves them out. */
+  closed_not_readable: string[];
   /** Fields of a waiting gate the platform names as not built (`pending[].job`, `pending[].deliverables`, ...): their values are empty because nothing fills them. */
   not_built: string[];
 }
@@ -623,6 +627,7 @@ export function gateOf(v: unknown): Gate {
     kind: str(g.kind, "approval"),
     asks: typeof g.asks === "string" ? g.asks : "",
     withheld: withheldOf(g.asks) ?? withheldOf(g.items),
+    unreadable: str(g.unreadable),
     source: str(g.source),
     shape: shapeOf(g.shape ?? answer.shape),
     fields: (Array.isArray(g.fields) ? g.fields : Array.isArray(answer.fields) ? answer.fields : []).map(fieldOf).filter((f): f is GateField => f !== null),
@@ -969,7 +974,7 @@ export function inboxOf(j: unknown): Inbox {
   const pending = (Array.isArray(o.pending) ? o.pending : []).map(gateOf);
   const closed = Array.isArray(o.closed) ? o.closed : [];
   const not_built = Array.isArray(o.not_built) ? o.not_built.filter((x): x is string => typeof x === "string") : [];
-  return { count: typeof o.count === "number" ? o.count : pending.length, pending, closed, not_built };
+  return { count: typeof o.count === "number" ? o.count : pending.length, pending, closed, closed_not_readable: strs(o.closed_not_readable), not_built };
 }
 
 /** `GET /api/approvals`: every gate waiting, laid out for a reviewer. */

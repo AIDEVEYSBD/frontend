@@ -1525,7 +1525,7 @@ export function Control() {
                       which is where a run is *started* — the one place a person
                       with a gate to answer should never be sent. */}
                   <Button permission="approve" size="sm" variant="solid" tone="warn" onClick={() => setAnswering([g])}>
-                    Answer
+                    {g.unreadable ? "Open" : "Answer"}
                   </Button>
                 </div>
               ))}

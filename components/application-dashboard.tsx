@@ -76,10 +76,10 @@ const controlLabel = (key: string) => {
  * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Retire); "policy" is the Policy
  * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
  */
-export function ApplicationDashboard({ id, inRecord, onChanged, onBlocked = onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void; /** It was blocked or unblocked; `onChanged` when not given. */ onBlocked?: () => void }) {
+export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked = onChanged }: { id: string; /** For tests: the application as already read. */ given?: Application; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void; /** It was blocked or unblocked; `onChanged` when not given. */ onBlocked?: () => void }) {
   const agentLink = useAgentLinks()(id);
   const [now] = useState(() => Date.now());
-  const [app, setApp] = useState<Application | null | undefined>(undefined);
+  const [app, setApp] = useState<Application | null | undefined>(given);
   const [error, setError] = useState("");
   const [win, setWin] = useState<Win>("7d");
   // Loaded figures carry the window they were cut over, so a change of window reads as "loading" without a reset inside the effect.
@@ -251,6 +251,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged, onBlocked = onCh
   }
 
   const removed = Boolean(app.removed_at);
+  if (inRecord === "policy" && app.unreadable) return <PolicyUnread why={app.unreadable} />;
   if (inRecord === "policy")
     return (
       <div className="flex flex-col gap-4">
@@ -283,7 +284,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged, onBlocked = onCh
               <span className="flex flex-wrap items-center gap-2">
                 <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
                 <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
-                {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+                {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : app.unreadable ? <Status tone="warn" chip>policy could not be read</Status> : <Status tone="ok" chip>admitted</Status>}
               </span>
             ) : (
               <>
@@ -298,23 +299,24 @@ export function ApplicationDashboard({ id, inRecord, onChanged, onBlocked = onCh
                     <>
                       <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
                       <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
-                      {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+                      {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : app.unreadable ? <Status tone="warn" chip>policy could not be read</Status> : <Status tone="ok" chip>admitted</Status>}
                     </>
                   }
                 />
               </>
             )}
             <p className="max-w-[86ch] text-[12.5px] leading-[1.55] text-dim">
-              Owner {app.owner || "not recorded"} · key {app.key_prefix}… · {policyLine(app.policy)} · models {app.policy.models.join(", ")}
-              {app.class === "chatbot" ? (app.policy.system_prompt ? " · a registered system prompt" : " · no registered system prompt") : ""}
+              Owner {app.owner || "not recorded"} · key {app.key_prefix}… {app.unreadable ? "" : <> · {policyLine(app.policy)} · models {app.policy.models.join(", ")}</>}
+              {app.class === "chatbot" && !app.unreadable ? (app.policy.system_prompt ? " · a registered system prompt" : " · no registered system prompt") : ""}
               {app.created_by ? ` · registered by ${app.created_by}` : ""}
             </p>
-            {app.class === "rag" && (
+            {app.unreadable && <PolicyUnread why={app.unreadable} />}
+            {app.class === "rag" && !app.unreadable && (
               <p className="max-w-[86ch] text-[12px] leading-[1.55] text-faint">
                 Knowledge stores {app.policy.knowledge_stores.join(", ")} · retrieval not built
               </p>
             )}
-            {app.class === "chatbot" && !removed && !inRecord && <AnswerSetting app={app} onChanged={setApp} />}
+            {app.class === "chatbot" && !app.unreadable && !removed && !inRecord && <AnswerSetting app={app} onChanged={setApp} />}
             {removed && (
               <p className="text-[12px] leading-[1.55] text-faint">
                 Removed {when(app.removed_at ?? "")}
@@ -334,7 +336,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged, onBlocked = onCh
           </div>
           {!removed && (
             <span className="flex flex-wrap items-center gap-2">
-              {app.class === "chatbot" && (
+              {app.class === "chatbot" && !app.unreadable && (
                 <Button variant="solid" tone="ink" href={`/chat?app=${encodeURIComponent(app.id)}`}>
                   Try it
                 </Button>
@@ -573,6 +575,13 @@ export function appPolicyRows(cls: Application["class"], p: Application["policy"
   if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
   return rows;
 }
+
+/** In place of a policy the service could not read. */
+export const PolicyUnread = ({ why }: { why: string }) => (
+  <p role="alert" data-unreadable="" className="m-0 max-w-[86ch] text-[12.5px] leading-[1.55] text-err">
+    {why}
+  </p>
+);
 
 /**
  * How a chatbot answers a person in the console's chat (its policy's

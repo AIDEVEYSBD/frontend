@@ -349,6 +349,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
 
+/** A request whose content could not be read gives an empty form with its name and team; the page never offers to edit one. */
 export function draftOf(r: AddRequest, start: Start): AddDraft {
   const base = newDraft(r.kind === "webapp" ? "webapp" : "agent", start, r.name);
   const head = { ...base, team: r.team, owner: r.owner.user_id, ownerPicked: true, note: r.note };

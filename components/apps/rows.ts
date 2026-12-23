@@ -153,6 +153,7 @@ export function halfLine(r: AppRow): string {
   if (reg === "none") return "Not on the register yet: no approval or key is recorded for it.";
   if (reg === "hidden") return "Its registration is not among the workloads you may see.";
   if (reg === "unread") return "Its registration could not be read.";
+  if (r.application?.unreadable) return r.application.unreadable;
   if (pol === "none") return r.kind === "agent" ? "Its agent policy is not recorded yet." : "Its model policy is not recorded yet.";
   if (pol === "unread") return "Its policy could not be read.";
   return "";
