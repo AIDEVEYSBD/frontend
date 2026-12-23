@@ -68,6 +68,8 @@ export interface Added {
   ref: string;
   name: string;
   state: "live" | "waiting";
+  /** The request that waits; "" once it is approved. */
+  request: string;
   approvers: { name: string; email: string }[];
   /** What stood in the way of approving it with the same press; "" when nothing did. */
   why: string;
@@ -132,5 +134,5 @@ export const searchOwners = (q: string): Promise<PersonRef[]> => getJson<unknown
 export async function addTool({ owner, ...sent }: AddSent): Promise<Added> {
   const o = obj(await sendJson<unknown>("POST", TOOLS_ADD, { ...sent, ...(owner ? { owner_email: owner.email, owner_id: owner.user_id } : {}) }));
   if (!str(o.ref)) throw new Error("the answer names no app");
-  return { ref: str(o.ref), name: str(o.name), state: o.state === "live" ? "live" : "waiting", approvers: list(o.approvers).map(named), why: str(o.why) };
+  return { ref: str(o.ref), name: str(o.name), state: o.state === "live" ? "live" : "waiting", request: str(o.request), approvers: list(o.approvers).map(named), why: str(o.why) };
 }

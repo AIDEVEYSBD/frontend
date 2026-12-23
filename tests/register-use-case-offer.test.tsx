@@ -28,8 +28,8 @@ describe("the status of a listed use case", () => {
     const [row] = joinRows({ rows: [rowOf({ id: "sast", kind: "declared", name: "SAST/DAST", ...w })] }, { rows: [] }, { rows: [] }, { rows: [] }, null);
     return renderToStaticMarkup(h("div", null, statusOf(row, null)));
   };
-  it("says Not connected while no agent runs it", () => {
-    expect(status({})).toContain("Not connected");
-    expect(status({ runner: "sast-agent" })).not.toContain("Not connected");
+  it("says Not added yet while no agent runs it", () => {
+    expect(status({})).toContain("Not added yet");
+    expect(status({ runner: "sast-agent" })).not.toContain("Not added yet");
   });
 });

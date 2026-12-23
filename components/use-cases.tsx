@@ -226,8 +226,8 @@ export function UseCases({
 
       {rows.length > 0 && (
         // Below 1024 each use case is a card of label: value lines; wider, the table scrolls inside the section with the names held in view.
-        <div className={`af-sticky-first af-stack-md overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
-          <table className="w-full min-w-[1080px] border-collapse text-[12px]">
+        <div className={`af-sticky-first af-stack-md relative overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
+          <table className="w-full min-w-[960px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 <th className={`${th} pl-4`}>Use case</th>

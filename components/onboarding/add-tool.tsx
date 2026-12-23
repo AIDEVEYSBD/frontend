@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { refusalOf, type PersonRef, type RuleModeId } from "@/lib/api/add-requests";
 import { addTool, readOffer, searchOwners, type Added, type Changes, type Offer, type Placement, type ToolOffer, type ToolSettings } from "@/lib/api/tools-add";
-import { MODE_LABEL } from "@/lib/api/security-ui";
 import { ReviewLine } from "../add/parts";
 import { PeopleSearch } from "../add/people";
 import { DrillModal } from "../drill";
@@ -13,10 +12,12 @@ import { absoluteTime } from "../kit/metaText";
 import { Bone, Button, ButtonLink, TextField } from "../kit/primitives";
 import { PickOne, PickSome } from "../pick/pick";
 import { Part, RadioCards, WizardModal } from "../pick/wizard";
+import { HandOver } from "./hand-over";
 
 /**
  * Add a tool: which one, who it is for, where it runs, and one button. The rest comes from the settings Saros keeps for it,
- * one line each. What is added lands on its Connect page. Anything else goes on to the three-step form (`onOther`).
+ * one line each. What a person adds for themselves lands on its Connect page;
+ * what they add for somebody else ends with a message to send. Anything else goes on to the three-step form (`onOther`).
  */
 
 export const OTHER = "other";
@@ -32,11 +33,17 @@ export const anyOf = (people: readonly { name: string }[], most = 3): string => 
 /** A tool in a few words: its description up to the first comma or full stop. */
 export const toolSays = (description: string): string => description.split(/[,.;:(]/)[0].trim();
 
+/** What the answer to Security testing means for the tool. */
+export const TESTING_SAYS: Record<RuleModeId, string> = {
+  monitor: "Saros flags and alerts. It never stops a call for its content.",
+  enforce: "Saros stops a call that breaks a content rule.",
+};
+
 /** What pressing Add does, said beside the button. */
 export function addSays(o: Pick<Offer, "approves" | "approvers">): string {
   if (o.approves) return "Adding it also approves it, with the settings above. It is live at once.";
   const who = anyOf(o.approvers);
-  return who ? `Then ${who} approves it, with one click.` : "Then a platform admin approves it. Nobody else can right now.";
+  return who ? `Then ${who} approves it, with one click. Saros sends no email: tell them.` : "Then a platform admin approves it. Nobody else can right now.";
 }
 
 const STATE_SAYS = { live: "", waiting: " It waits for approval.", blocked: " It is blocked.", disconnected: " It is disconnected.", named: "" } as const;
@@ -74,7 +81,7 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
   onClose: () => void;
   /** Something that is no listed use case: its own form. */
   onOther: () => void;
-  /** It is added; the person is on the way to its Connect page. */
+  /** It is added; the person is on the way to its Connect page, or done with the message for its owner. */
   onAdded?: () => void;
 }) {
   const router = useRouter();
@@ -92,6 +99,8 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState<Added | null>(null);
+  /** Somebody else goes on with it: who. */
+  const [handed, setHanded] = useState<{ name: string; email: string } | null>(null);
 
   const t = open.find((x) => x.id === tool) ?? null;
   const now = t ? (edits[t.id] ?? t.settings) : null;
@@ -116,7 +125,11 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
     setProblem("");
     try {
       const r = await addTool({ tool: t.id, read: t.read, placement, ...(fresh ? { new_person: { name: fresh.name.trim(), email: fresh.email.trim() } } : owner ? { owner } : {}), ...(changes ? { changes } : {}) });
-      if (r.why) setDone(r);
+      const to = fresh ? { name: fresh.name.trim(), email: fresh.email.trim() } : owner;
+      if (to && to.email.toLowerCase() !== offer.you.email.toLowerCase()) {
+        setHanded(to);
+        setDone(r);
+      } else if (r.why) setDone(r);
       else go(r);
     } catch (e) {
       setProblem(refusalOf(e).error);
@@ -125,6 +138,7 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
     }
   };
 
+  if (done && handed) return <HandOver added={done} to={handed} onClose={onAdded ?? onClose} />;
   if (done)
     return (
       <DrillModal title={`${done.name} is added, not approved yet`} size="md" onClose={() => go(done)} foot={<Button variant="primary" h={32} onClick={() => go(done)}>Open its Connect page</Button>}>
@@ -237,14 +251,14 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
               <ReviewLine {...line("models")} label="Models" value={now.models.map(label).join(", ") || "None"}>
                 <PickSome label="Models" options={offer.models.map((m) => ({ key: m.id, title: m.label }))} value={now.models} onChange={(models) => set({ models })} moreTitle="Choose models" />
               </ReviewLine>
-              <ReviewLine {...line("mode")} label="Security testing" value={now.mode === "monitor" ? `Yes. ${MODE_LABEL.monitor}.` : `No. ${MODE_LABEL.enforce}.`}>
+              <ReviewLine {...line("mode")} label="Security testing" value={now.mode === "monitor" ? `Yes. ${TESTING_SAYS.monitor}` : `No. ${TESTING_SAYS.enforce}`}>
                 <RadioCards<RuleModeId>
                   label="Security testing"
                   value={now.mode ?? ""}
                   onPick={(mode) => set({ mode })}
                   options={[
-                    { id: "monitor", name: "Yes", gloss: "Saros flags and alerts. It never stops a call for its content." },
-                    { id: "enforce", name: "No", gloss: "Saros stops a call that breaks a content rule." },
+                    { id: "monitor", name: "Yes", gloss: TESTING_SAYS.monitor },
+                    { id: "enforce", name: "No", gloss: TESTING_SAYS.enforce },
                   ]}
                 />
               </ReviewLine>
