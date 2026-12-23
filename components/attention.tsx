@@ -21,6 +21,7 @@ import {
   HOLDS_LABEL,
   URGENT_SEVERITY,
   attentionPermission,
+  attentionScoped,
   attentionVerb,
   countdown,
   driftBenchmarkLine,
@@ -641,13 +642,12 @@ export function AttentionPanel({
                 <span className="tnum font-mono text-[10px] text-ghost">S{Math.round(it.severity)}/10</span>
               </span>
               {/* What clears it, in the backend's words, on the one button. */}
-              <Allowed permission={attentionPermission(it)}>
+              <Allowed permission={attentionPermission(it)} somewhere={attentionScoped(it)}>
                 <span className="shrink-0">
                   <Button
                     size="sm"
                     variant="solid"
                     tone={it.action.kind === "answer" || it.action.kind === "hold" || it.action.kind === "pause" || it.action.kind === "redirect" ? "warn" : it.action.kind === "kill" ? "err" : it.action.kind === "replay" || it.action.kind === "close" || it.action.kind === "resume" || it.action.kind === "lift" ? "ink" : "neutral"}
-                    permission={attentionPermission(it)}
                     loading={busy === it.id}
                     onClick={() => act(it)}
                   >

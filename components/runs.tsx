@@ -4,6 +4,7 @@ import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
 import { nameOf, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
+import { mayStopRun } from "@/lib/may-stop";
 import { roleLabel } from "@/lib/permissions";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -413,6 +414,11 @@ const ago = (iso: string) => {
 const ownerOf = (r: unknown): Owner | null => {
   const o = (r as { owner?: unknown } | null)?.owner;
   return o && typeof o === "object" && typeof (o as Owner).name === "string" && (o as Owner).name ? (o as Owner) : null;
+};
+
+const ownerSubOf = (r: unknown): string => {
+  const sub = (r as { owner?: { sub?: unknown } | null } | null)?.owner?.sub;
+  return typeof sub === "string" ? sub : "";
 };
 
 /** The agents that took part in a run beside the one it is listed under, when the row carries them. */
@@ -1427,6 +1433,8 @@ type RecordMeta = {
   startedAt: string;
   /** A kill asked of the run and not yet taken: an SDK agent takes it on its next control poll, which may be a while. */
   kill: Schemas["KillInfo"] | null;
+  /** The `sub` of whoever started it; "" when the record does not say. */
+  ownerSub: string;
   /** When the run finished; "" while an SDK agent still holds it open. */
   finishedAt: string;
   /** Whether anyone is working on it, as the record says: `waiting_on` is "a worker" while no worker has taken it, and `stuck` (with why) once none has for too long. */
@@ -1469,6 +1477,7 @@ export function runRecordView(data: Schemas["RunState"]): {
       source: runSourceOf(record),
       startedAt: typeof record.started_at === "string" ? record.started_at : "",
       kill: record.kill ?? null,
+      ownerSub: ownerSubOf(record),
       finishedAt: typeof record.finished_at === "string" ? record.finished_at : "",
       waiting: waitingOf(record),
       marks: runMarksOf(record.marks),
@@ -1494,7 +1503,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
   // The journal as the record holds it; the display folds resumed legs onto one clock.
   const [raw, setRaw] = useState<Entry[] | null>(null);
   const entries = useMemo(() => (raw ? normalise(raw) : null), [raw]);
-  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" }, marks: [] });
+  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, ownerSub: "", finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" }, marks: [] });
   const [loadError, setLoadError] = useState("");
   /** Content fields the reader may not see (no `replay.read`): said once over the record, never drawn as content. */
   const [withheld, setWithheld] = useState(false);
@@ -1643,6 +1652,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
         startedAt={meta.startedAt}
         pendingKill={meta.kill}
         initial={raw}
+        ownerSub={meta.ownerSub}
         specNodes={specNodes}
         edges={specEdges}
         onReplay={onReread}
@@ -1736,6 +1746,7 @@ function FollowTheater({
   startedAt,
   pendingKill = null,
   initial,
+  ownerSub,
   specNodes,
   edges,
   onReplay,
@@ -1760,6 +1771,8 @@ function FollowTheater({
   pendingKill?: Schemas["KillInfo"] | null;
   /** The journal as the record held it when the page opened, before the legs are folded. */
   initial: Entry[];
+  /** Who started it, as the record says: with the session, whether this person may stop or steer it. */
+  ownerSub: string;
   /** The spec's nodes, when the agent has a spec here; an SDK agent's run draws its nodes as it enters them. */
   specNodes: { id: string; label: string; kind: string }[] | null;
   edges: BoardEdge[];
@@ -1810,7 +1823,7 @@ function FollowTheater({
     state === "running" || suspension ? (killed ?? already?.already.find((a) => a.run === id)?.kill ?? null) : null;
   // A run waiting at a gate is steered too: each lever waits for its next step after the gate.
   const offer = steerOffer({ state, atGate: Boolean(suspension) });
-  const maySteer = useSession().can("run");
+  const mayStop = mayStopRun(useSession().session, ownerSub);
 
   // Wall clock: the journal ticks only when entries land; a 40-second tool
   // call must not look like a hang.
@@ -1965,7 +1978,7 @@ function FollowTheater({
             <KillAlreadyView refusal={already} onDismiss={() => setAlready(null)} />
           ) : null
         }
-        steer={maySteer && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
+        steer={mayStop && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
         setup={
           <>
             {flags ? <RunFlagsBanner flags={flags} agent={system} /> : null}
@@ -1997,13 +2010,13 @@ function FollowTheater({
               {stopping ? (
                 <>
                   <StoppingBadge kill={stopping} />
-                  <KillOff />
+                  {mayStop && <KillOff />}
                 </>
-              ) : (
-                <Button tone="err" variant="solid" size="sm" permission="run" loading={killing} onClick={() => setKillAsk(true)}>
+              ) : mayStop ? (
+                <Button tone="err" variant="solid" size="sm" loading={killing} onClick={() => setKillAsk(true)}>
                   {killing ? "Killing…" : "Kill run"}
                 </Button>
-              )}
+              ) : null}
             </div>
           ) : (
             <div className="flex h-11 shrink-0 items-center gap-3 border-t border-line bg-surface px-4">
@@ -2011,10 +2024,10 @@ function FollowTheater({
               {error && <span className="min-w-0 truncate text-[11.5px] text-err">{error}</span>}
               <span className="grow" />
               <Mono className="tnum text-[11px] text-faint">{clock(journalMs)}</Mono>
-              {suspension && stopping && <KillOff />}
-              {suspension && !stopping && (
+              {suspension && stopping && mayStop && <KillOff />}
+              {suspension && !stopping && mayStop && (
                 // A run waiting at a gate is still in flight: the platform stops it at once.
-                <Button tone="err" variant="solid" size="sm" permission="run" loading={killing} onClick={() => setKillAsk(true)}>
+                <Button tone="err" variant="solid" size="sm" loading={killing} onClick={() => setKillAsk(true)}>
                   {killing ? "Killing…" : "Kill run"}
                 </Button>
               )}

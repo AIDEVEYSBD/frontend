@@ -2026,8 +2026,8 @@ function KillButton({
     );
   }
   return (
-    <Allowed permission="run">
-      <Button permission="run" size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
+    <Allowed permission="run" somewhere>
+      <Button size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
         {label}
       </Button>
     </Allowed>

@@ -542,6 +542,9 @@ export function attentionPermission(item: AttentionItem): Permission | undefined
   return k === "replay" || k === "kill" || k === "hold" || k === "pause" || k === "redirect" || k === "resume" ? "run" : undefined;
 }
 
+/** Whether that door also takes the right held at some scopes only: one run, one gate or one alert. The fleet, lockdown and breaker doors do not. */
+export const attentionScoped = (item: AttentionItem): boolean => (item.kind as string) === "alert" || ["answer", "kill", "hold", "redirect"].includes(item.action.kind);
+
 /** One end of a side channel: the agent, the record it ran in, and the in-process sub-run inside that record when the read or write happened there. */
 export interface ChannelEnd {
   agent: string;

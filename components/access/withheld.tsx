@@ -5,7 +5,7 @@
  */
 
 /** The one line every Runs, Activity and Explore screen shows for a record whose content was withheld. */
-export const WITHHELD_LINE = "Content needs the replay.read permission";
+export const WITHHELD_LINE = "Your access does not include prompts, replies and tool results. An access admin can give it.";
 
 /** A field the service replaced with its withheld marker. */
 export function isWithheld(v: unknown): v is { withheld: string } {
