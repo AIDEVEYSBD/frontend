@@ -3,7 +3,8 @@
 import { RowOf } from "@/components/block-boundary";
 import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
-import { nameOf, useNames } from "@/lib/names";
+import { saidPlainly } from "@/lib/said-plainly";
+import { displayIn, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
 import { maySteerRun, mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { roleLabel } from "@/lib/permissions";
@@ -301,7 +302,9 @@ function RunsInner() {
 
   if (agent || draft) return <LiveTheater agentId={agent} draft={draft} />;
   if (replay) return <ReplayTheater id={replay} />;
-  return <RunHistory />;
+  // `of`: the list narrowed to one agent, attached ones too (`agent` opens a saved workflow to run, which an attached agent has none of).
+  const of = params.get("of") ?? "";
+  return <RunHistory key={of} of={of} />;
 }
 
 /* ═══════════════════ The live stream's own state ═══════════════════ */
@@ -509,12 +512,12 @@ function ScopeFilter({ filters, totals, onAsk }: { filters: RunFilters; totals: 
 }
 
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
-function RunHistory() {
+function RunHistory({ of = "" }: { of?: string }) {
   useNames(); // the agent picker says which one of a name each is
   const [list, setList] = useState<RunList | null>(null);
   const history = list?.runs ?? null;
   /** What the reader asked for. Every filter is sent to the service, so it reads the whole record and not only the rows loaded here. */
-  const [filters, setFilters] = useState<RunFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<RunFilters>({ ...NO_FILTERS, agent: of });
   const ask = (change: Partial<RunFilters>) => setFilters((f) => ({ ...f, ...change }));
   /** The search as typed; sent once the typing rests. */
   const [typed, setTyped] = useState("");
@@ -695,7 +698,7 @@ function RunHistory() {
                     {/* The id is never cut: on a narrow screen it wraps whole, and the time and length follow it. */}
                     <Mono className={`text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
                       <span className="inline-block max-w-full [overflow-wrap:anywhere]" title={r.id}>{r.id}</span> <span className="whitespace-nowrap">· {ago(r.at)} · {runFiguresLine(r)}</span>
-                      {r.waiting_on ? ` · waiting on ${r.waiting_on}` : ""}
+                      {r.waiting_on ? ` · waiting on ${saidPlainly(r.waiting_on)}` : ""}
                     </Mono>
                     {r.stuck && r.stuck_reason && <span className="text-[11px] leading-[1.45] text-warn">{r.stuck_reason}</span>}
                     {took.length > 0 && (
@@ -1503,6 +1506,7 @@ function ReplayTheater({ id }: { id: string }) {
 }
 
 function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
+  const names = useNames();
   const params = useSearchParams();
   // The journal as the record holds it; the display folds resumed legs onto one clock.
   const [raw, setRaw] = useState<Entry[] | null>(null);
@@ -1677,7 +1681,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
     <>
     {withheld ? <WithheldBand /> : null}
     <Theater
-      title={nameOf(meta.system)}
+      title={displayIn(names, meta.system)}
       subtitle={meta.runId}
       runId={meta.runId}
       nodes={nodes}
@@ -2010,7 +2014,7 @@ function FollowTheater({
                     : waiting && !waiting.live && entries.length <= initial.length && waiting.stuck
                       ? `Stuck: ${waiting.reason || "no worker is carrying this run"}`
                       : waiting && !waiting.live && entries.length <= initial.length && waiting.on
-                        ? `Queued: waiting on ${waiting.on}`
+                        ? `Queued: waiting on ${saidPlainly(waiting.on)}`
                         : "Following live"
                 }
               />

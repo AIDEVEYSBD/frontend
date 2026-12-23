@@ -34,7 +34,7 @@ import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
 import { ChangeWhatItDoes } from "./what-it-does";
 import { MadeOfActions } from "./made-of";
-import { KIND_WORDS, TAB_WORDS, halfLine, isBlocked, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
+import { kindWords, TAB_WORDS, halfLine, isBlocked, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
  * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
@@ -132,7 +132,7 @@ export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange 
   return (
     <DrillModal
       title={row.name}
-      subtitle={[KIND_WORDS[row.kind], row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ")}
+      subtitle={[kindWords(row), row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ")}
       href={row.kind === "signin" ? undefined : `/workloads/${encodeURIComponent(row.id)}${tab !== "overview" ? `?tab=${tab}` : ""}`}
       size="xl"
       onClose={onClose}
@@ -182,7 +182,7 @@ function Overview({ row, version, onChanged, onBlocked, onConnect }: { row: AppR
     <>
       {line && <p className="m-0 text-[12.5px] text-warn">{line}</p>}
       <span className="flex flex-wrap items-center gap-2">
-        <Chip>{KIND_WORDS[row.kind]}</Chip>
+        <Chip>{kindWords(row)}</Chip>
         {waitingApproval(row) && <Chip tone="warn">{unapprovedWord(row)}</Chip>}
         {waitingAcceptance(row) && <Chip tone="warn">Waiting for acceptance</Chip>}
         {a?.blocked && !row.register?.disconnected && <Chip tone="err">Blocked</Chip>}
@@ -200,7 +200,7 @@ function Overview({ row, version, onChanged, onBlocked, onConnect }: { row: AppR
       {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
-          <RecordRows w={row.register} changeLine={<ChangeWhatItDoes w={row.register} onChanged={onChanged} />} />
+          <RecordRows w={row.register} kind={kindWords(row)} changeLine={<ChangeWhatItDoes w={row.register} onChanged={onChanged} />} />
         </section>
       )}
       {row.kind === "signin" && row.app && (

@@ -9,6 +9,8 @@ import { Mono } from "../ui";
 import { DrillModal } from "../drill";
 import { GuardrailsWatch } from "../guardrails-watch";
 import { ScreenerHealthLine } from "../screener-health";
+import { useScreeningState } from "../screening-state";
+import { NOT_LOOKED_AT, notLookedAt } from "@/lib/screening-state";
 import { DetectionModal, readDetectionPage } from "./detections";
 import { RefusedCalls } from "./refusals";
 import { LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
@@ -16,7 +18,8 @@ import type { Detection } from "@/lib/api/security-ui";
 
 /**
  * The guardrail watch: the screener's health now, every alert family's detections over the last 24 hours by what was
- * done about them (GET /api/detections/counts; every family is listed, zeros included), and the injection and
+ * done about them (GET /api/detections/counts; every family is listed, zeros included, and "—" for one only a screener could
+ * find where none is set up), and the injection and
  * exfiltration watch from the run journals (GET /api/guardrails). A family opens its latest detections in a modal.
  * All three are read again every 30 seconds while the tab is visible.
  */
@@ -32,6 +35,7 @@ export function Watch() {
   const counts = useDetectionCounts();
   const journal = useResource<{ events?: WatchEvent[] }>(securityPath("guardrails"), undefined, { pollMs: LIST_POLL_MS });
   const [family, setFamily] = useState<FamilyCount | null>(null);
+  const screening = useScreeningState();
   const read = counts.status === "ready" ? (counts.data ?? null) : null;
 
   return (
@@ -63,7 +67,9 @@ export function Watch() {
                 </tr>
               </thead>
               <tbody>
-                {read.families.map((f) => (
+                {read.families.map((f) => {
+                  const blind = notLookedAt(screening, f);
+                  return (
                   <tr key={f.family} onClick={() => setFamily(f)} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/50">
                     <td className="px-4 py-2">
                       <button type="button" aria-haspopup="dialog" onClick={(e) => (e.stopPropagation(), setFamily(f))} className="focusable rounded-sm text-left font-medium text-fg">
@@ -71,15 +77,17 @@ export function Watch() {
                       </button>
                     </td>
                     {ACTIONS.map((a) => (
-                      <td key={a} className={`tnum px-3 py-2 text-right ${f[a] ? "text-fg" : "text-ghost"}`}>{f[a] === null ? "—" : f[a]}</td>
+                      <td key={a} className={`tnum px-3 py-2 text-right ${f[a] ? "text-fg" : "text-ghost"}`}>{blind || f[a] === null ? "—" : f[a]}</td>
                     ))}
-                    <td className={`tnum px-4 py-2 text-right font-medium ${f.total ? "text-fg" : "text-ghost"}`}>{f.total === null ? "—" : f.total}</td>
+                    <td className={`tnum px-4 py-2 text-right font-medium ${f.total ? "text-fg" : "text-ghost"}`}>{blind || f.total === null ? "—" : f.total}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
+        {read?.families.some((f) => notLookedAt(screening, f)) && <p className="m-0 border-t border-line px-4 py-2 text-[11.5px] text-dim">{NOT_LOOKED_AT}</p>}
       </section>
 
       <RefusedCalls />

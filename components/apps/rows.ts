@@ -11,7 +11,7 @@
  */
 import type { App } from "@/lib/api/access-ui";
 import type { Application } from "@/lib/api/l4";
-import type { AttachedAgent } from "@/lib/attached";
+import type { AttachedAgent, AttachedRow } from "@/lib/attached";
 import type { RegisterRow } from "@/lib/api/onboarding";
 import type { Acceptance } from "@/lib/api/pending";
 
@@ -24,6 +24,9 @@ export const KIND_WORDS: Record<Kind, string> = {
   declared: "Workload",
   signin: "Sign-in app",
 };
+
+/** The kind of a row in words: an agent that names agents inside it is a multi-agent system. */
+export const kindWords = (r: Pick<AppRow, "kind" | "attached">): string => (r.kind === "agent" && (r.attached as AttachedRow | null)?.subagents?.length ? "Multi-agent system" : KIND_WORDS[r.kind]);
 
 /** One read of a register: its rows, or why there are none to join (not read), and whether the register may hide some. */
 export interface Half<T> {
@@ -235,7 +238,7 @@ export function rowsFor(rows: readonly AppRow[], f: Filter, query = "", held: Re
     if (f === "paused" && !held?.[r.id]) return false;
     if (f !== "all" && f !== "approval" && f !== "acceptance" && f !== "blocked" && f !== "paused" && r.kind !== f && r.entry?.kind !== f) return false;
     if (!q) return true;
-    return [r.name, r.id, r.owner, KIND_WORDS[r.kind], r.register?.name ?? "", r.entry?.id ?? "", r.entry?.owner ?? ""].some((x) => x.toLowerCase().includes(q));
+    return [r.name, r.id, r.owner, kindWords(r), r.register?.name ?? "", r.entry?.id ?? "", r.entry?.owner ?? ""].some((x) => x.toLowerCase().includes(q));
   });
 }
 

@@ -11,9 +11,16 @@ import { MODE_SAYS } from "@/lib/api/security-ui";
 import type { AddKind, AddRequest, Place, PersonRef, Problem, RequestKind, RuleModeId, Start } from "@/lib/api/add-requests";
 import type { DataClass } from "@/lib/api/pending";
 import type { Scopes, Where } from "@/lib/api/access-ui";
+import type { Declared } from "@/lib/api/connect-subagents";
 
 export const STEPS = ["Name", "Team", "Review"] as const;
 export const KIND_NAME: Record<RequestKind, string> = { agent: "agent", webapp: "web app", chatbot: "chatbot", rag: "chatbot with documents" };
+
+/** What is being added, in words: an agent with agents inside it is a multi-agent system. */
+export const nameOfKind = (d: Pick<AddDraft, "kind" | "inside">): string => (d.kind === "agent" && d.inside ? "multi-agent system" : KIND_NAME[d.kind]);
+
+/** The same for a request already sent. */
+export const nameOfRequest = (r: Pick<AddRequest, "kind" | "shows">): string => (r.kind === "agent" && r.shows.subagents.length ? "multi-agent system" : KIND_NAME[r.kind]);
 
 /** A use case Saros lists already that has no agent yet: an agent added to it takes its place on the register. */
 export interface ListedCase {
@@ -39,6 +46,8 @@ export interface AddDraft {
   note: string;
   /** "Is this a security testing tool?": nothing is picked beforehand. */
   security: "" | "yes" | "no";
+  /** The agents inside a multi-agent system; null when it is one agent. */
+  inside: Declared[] | null;
   /** The listed use case it is added to, by id; "" for one of its own. */
   listed: string;
   ai: Draft;
@@ -49,7 +58,7 @@ export interface AddDraft {
   toolsPicked: boolean;
 }
 
-export type PartId = "name" | "owner" | "team" | "usecase" | "models" | "tools" | "limits" | "connect" | "addresses" | "client" | "actions" | "ownerAccess" | "access" | "note" | "security";
+export type PartId = "name" | "owner" | "team" | "inside" | "usecase" | "models" | "tools" | "limits" | "connect" | "addresses" | "client" | "actions" | "ownerAccess" | "access" | "note" | "security";
 
 export interface Part {
   id: PartId;
@@ -91,6 +100,7 @@ export function newDraft(kind: AddKind, start: Start, name = ""): AddDraft {
     owner: start.you.user_id,
     note: "",
     security: "",
+    inside: null,
     listed: "",
     ai: {
       ...emptyDraft("agent"),
@@ -217,6 +227,7 @@ function agentParts(d: AddDraft, ctx: FlowContext): Part[] {
   const lang = LANGUAGES.find((l) => l.id === a.language)?.label ?? a.language;
   const framework = FRAMEWORKS.find((f) => f.id === a.framework)?.label;
   return [
+    ...(d.inside ? [{ id: "inside" as const, label: "Agents inside", value: d.inside.length ? listing(d.inside.map((x) => x.title || x.name)) : "None yet", need: d.inside.length ? "" : "Name the agents inside it." }] : []),
     {
       id: "usecase",
       label: "Use case",
@@ -280,6 +291,7 @@ export function partOf(kind: AddKind, field: string): PartId | "" {
   if (kind === "webapp") return f.startsWith("webapp.client.auth") || f === "webapp.client.kind" ? "client" : f.startsWith("webapp.client") ? "addresses" : f === "webapp.owner_role" ? "ownerAccess" : /^webapp\.(actions|roles)/.test(f) ? "actions" : f.startsWith("webapp.access") ? "access" : "";
   if (f.endsWith("screening_mode")) return "security";
   if (/^agent\.(use_case|policy\.data_class)/.test(f)) return "usecase";
+  if (/^agent\.policy\.subagents/.test(f)) return "inside";
   if (/^agent\.policy\.(model|models|fallbacks)/.test(f)) return "models";
   if (/^agent\.policy\.(grants|gate_at|gates|scope)/.test(f)) return "tools";
   if (/^agent\.(policy\.)?limits/.test(f)) return "limits";
@@ -310,6 +322,7 @@ function agentBody(d: AddDraft, listed: readonly ListedCase[]): Record<string, u
       ...Object.fromEntries(["model", "models", "fallbacks", "grants", "gate_at", "gates", "data_class"].filter((k) => k in whole).map((k) => [k, whole[k]])),
       ...(Object.keys(limits).length ? { limits } : {}),
       ...(mode ? { screening_mode: mode } : {}),
+      ...(d.inside?.length ? { subagents: d.inside } : {}),
     },
     use_case: { name: newCaseName(a), data_classes: classesUpTo(a.ceiling), autonomy: a.autonomy, gates: gatesBody(a.gates) },
   };
@@ -361,8 +374,10 @@ function agentBack(d: AddDraft, a: Rec): AddDraft {
   const useCase = rec(a.use_case);
   const read = draftFromAgent({ ...policy, id: a.id, framework: a.framework === "custom" ? "" : a.framework, language: a.language, mode: a.mode, card_url: a.card_url }, "");
   const mode = str(policy.screening_mode);
+  const inside = recs(policy.subagents).map((x): Declared => ({ name: str(x.name), ...(str(x.title) ? { title: str(x.title) } : {}), ...(str(x.purpose) ? { purpose: str(x.purpose) } : {}), ...(str(x.parent) ? { parent: str(x.parent) } : {}) }));
   return {
     ...d,
+    inside: inside.length ? inside : null,
     listed: str(a.id),
     toolsPicked: true,
     security: mode === "monitor" ? "yes" : mode === "enforce" ? "no" : "",

@@ -30,8 +30,8 @@ export const isLive = (s: Session): boolean => s.state === "active" || s.state =
  * caller, not on a cookie, so a person or a key not seen lately ("expired")
  * still has something to stop: the person can come back, the key still works.
  * An attached agent's own key (client `sdk`) is not ended here: the platform
- * revokes it by detaching the agent, or refuses it while the agent is blocked,
- * both on its record under Apps and agents. A run's use of a tool server
+ * keeps one session per agent, so ending it could only cut off the whole agent.
+ * Its runs are stopped one by one, and the agent is blocked on its record. A run's use of a tool server
  * (`tool_server`) is not a connection the platform holds: there is nothing
  * to end, and the platform refuses it (409); removing the server from the
  * registry stops calls to it.
@@ -95,10 +95,10 @@ export function targetPhrase(s: Session): string {
 export function consequence(s: Session): string {
   const who = s.principal.name || s.principal.id;
   if (s.kind === "person") return `Ending it holds ${who} out of ${targetPhrase(s)} until an administrator lets them back.`;
-  if (applicationKey(s)) return `Ending it blocks ${who}: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
+  if (applicationKey(s)) return `Blocks ${who} until an admin unblocks it on its record. Its key is not revoked.`;
   if (s.kind === "agent" && s.client.kind === "api_key") return `Ending it revokes the API key ${who} for good.`;
   if (s.kind === "agent" && s.client.kind === "workload") return `Ending it refuses every token issued to ${who} until then.`;
-  if (attachedKey(s)) return `${who} is an attached agent: to stop it, block or retire it on its record under Apps and agents.`;
+  if (attachedKey(s)) return "Saros keeps one session for the whole agent, so it can't be ended on its own. Stop its open runs instead, or block the agent on its record.";
   if (s.kind === "tool_server") return "Nothing is held open; to stop calls to it, remove the server under Tools, Tool servers.";
   return `Ending it stops ${who} from its next request.`;
 }
@@ -107,7 +107,7 @@ export function consequence(s: Session): string {
 export function endedLine(s: Session): string {
   const who = s.principal.name || s.principal.id;
   if (s.kind === "person") return `${who} is held out of ${targetPhrase(s)} until an administrator lets them back.`;
-  if (applicationKey(s)) return `${who} is blocked: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
+  if (applicationKey(s)) return `${who} is blocked: its calls are refused until an admin unblocks it on its record. Its key is not revoked.`;
   if (s.kind === "agent" && s.client.kind === "api_key") return `The API key ${who} is revoked for good.`;
   if (s.kind === "agent" && s.client.kind === "workload") return `Every token issued to ${who} until now is refused.`;
   return `The session of ${who} is ended.`;
@@ -117,11 +117,28 @@ export function endedLine(s: Session): string {
 export function consequences(rows: Session[]): string {
   const out: string[] = [];
   if (rows.some((s) => s.kind === "person")) out.push("holds people out");
-  if (rows.some(applicationKey)) out.push("blocks applications until somebody unblocks them");
   if (rows.some((s) => s.kind === "agent" && s.client.kind === "api_key" && !applicationKey(s))) out.push("revokes API keys for good");
   if (rows.some((s) => s.kind === "agent" && s.client.kind === "workload")) out.push("refuses workload tokens issued until then");
   const line = out.join(", ");
-  return line ? `Ending them ${line}.` : "";
+  const apps = rows.filter(applicationKey).map((s) => s.principal.name || s.principal.id);
+  return [apps.length ? `Blocks ${apps.join(", ")} until an admin unblocks ${apps.length === 1 ? "it" : "them"}.` : "", line ? `Ending ${apps.length ? "the others" : "them"} ${line}.` : ""].filter(Boolean).join(" ");
+}
+
+/**
+ * The button, the question and the outcome of ending these sessions. Ending an
+ * application's session blocks the application, so it is called that, never
+ * "End session"; a mixed selection says both.
+ */
+export function endWords(rows: Session[]): { go: string; title: string; done: string } {
+  const apps = rows.filter(applicationKey).length;
+  const ends = rows.length - apps;
+  const n = (k: number, word: string) => `${k.toLocaleString("en-GB")} ${word}${k === 1 ? "" : "s"}`;
+  const who = rows[0] ? rows[0].principal.name || rows[0].principal.id : "";
+  if (rows.length === 1) return apps ? { go: "Block app", title: `Block ${who}?`, done: endedLine(rows[0]) } : { go: "End session", title: `End the session of ${who}?`, done: endedLine(rows[0]) };
+  if (!apps) return { go: `End ${n(ends, "session")}`, title: `End ${n(ends, "session")}?`, done: `${n(ends, "session")} were ended.` };
+  if (!ends) return { go: `Block ${n(apps, "app")}`, title: `Block ${n(apps, "app")}?`, done: `${n(apps, "app")} are blocked until an admin unblocks them.` };
+  const both = `Block ${n(apps, "app")}, end ${n(ends, "session")}`;
+  return { go: both, title: `${both}?`, done: `Blocked ${n(apps, "app")} and ended ${n(ends, "session")}.` };
 }
 
 /** The mark beside a name: a person's initials on the ink, a letter for an agent or a tool server connection. */

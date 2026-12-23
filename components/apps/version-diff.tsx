@@ -59,6 +59,8 @@ export function VersionDiff({ id, name, tick }: { id: string; name: string; tick
   );
 }
 
+const Value = ({ v }: { v: string }) => (v === "Not set" ? <span className="font-sans text-faint">{v}</span> : v);
+
 function CompareDialog({ name, versions, onClose }: { name: string; versions: Version[]; onClose: () => void }) {
   const first = firstPair(versions);
   const [from, setFrom] = useState(first.from);
@@ -100,9 +102,9 @@ function CompareDialog({ name, versions, onClose }: { name: string; versions: Ve
                 {diff.rows.map((r) => (
                   <tr key={r.path} className="border-b border-line align-top last:border-b-0">
                     <td className="px-2 py-1.5 text-fg" title={r.path}>{fieldWords(r.path)}</td>
-                    <td className="px-2 py-1.5 font-mono text-[11.5px] break-all text-dim">{r.change === "added" ? <span className="text-faint">not set</span> : r.before}</td>
+                    <td className="px-2 py-1.5 font-mono text-[11.5px] break-all text-dim">{r.change === "added" ? <span className="font-sans text-faint">Not set</span> : <Value v={r.before} />}</td>
                     <td className="px-2 py-1.5 font-mono text-[11.5px] break-all text-fg">
-                      {r.change === "removed" ? <span className="text-faint">not set</span> : r.after}
+                      {r.change === "removed" ? <span className="font-sans text-faint">Not set</span> : <Value v={r.after} />}
                       {r.added?.length ? <span className="block font-sans text-[11px] text-dim">Added: {r.added.join(", ")}</span> : null}
                       {r.removed?.length ? <span className="block font-sans text-[11px] text-dim">Removed: {r.removed.join(", ")}</span> : null}
                     </td>

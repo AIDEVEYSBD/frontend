@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { landingOf } from "@/lib/agent-link";
-import { KIND_WORDS, rowNamed, type Tab } from "./rows";
+import { kindWords, rowNamed, type Tab } from "./rows";
 import { RecordTabs } from "./record";
 import { useAppRows } from "./use-rows";
 
@@ -20,7 +20,7 @@ export function RecordDrillBody({ id, at = "overview", attest }: { id: string; a
   if (!row) return <p className="m-0 px-[22px] py-4 text-[12.5px] text-dim">Nothing onboarded has the id {id}.</p>;
   return (
     <>
-      <p className="m-0 px-[22px] pt-3 text-[12px] text-dim">{[KIND_WORDS[row.kind], row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ")}</p>
+      <p className="m-0 px-[22px] pt-3 text-[12px] text-dim">{[kindWords(row), row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ")}</p>
       <RecordTabs row={row} tab={tab} onTab={setTab} onChanged={reload} attest={attest} />
     </>
   );

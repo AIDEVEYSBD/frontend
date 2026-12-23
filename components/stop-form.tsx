@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Named } from "./named";
+import { displayIn, useNames } from "@/lib/names";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Field, Textarea } from "./forms";
@@ -145,6 +146,7 @@ export function StopForm({
 }) {
   // The selection as it stood when the form opened: the page clears its ticks once the door answers.
   const [agents] = useState(() => [...givenAgents]);
+  const known = useNames();
   const [labels] = useState(() => Object.fromEntries(givenAgents.map((id) => [id, names(id)])));
   const [scope, setScope] = useState<StopScope>(initial);
   /** Asked for the lockdown, two choices fit (with or without stopping the open runs): neither is picked beforehand. */
@@ -212,7 +214,8 @@ export function StopForm({
   };
   const action = FLEET_OF[scope] ?? null;
   const locks = scope === "lockdown" || scope === "unlock" || scope === "killswitch";
-  const agentList = agents.map((id) => labels[id] ?? id).join(", ");
+  const nameOf = (id: string): string => (displayIn(known, id) !== id ? displayIn(known, id) : (labels[id] ?? id));
+  const agentList = agents.map(nameOf).join(", ");
 
   /* The ledger, read now: every run in flight, whoever drives it. */
   const readRuns = useCallback(async () => {
@@ -478,7 +481,7 @@ export function StopForm({
                         const p = held[id];
                         return (
                           <li key={id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 last:border-b-0">
-                            <span className="text-[12.5px] font-medium text-fg">{labels[id] ?? id}</span>
+                            <span className="text-[12.5px] font-medium text-fg">{nameOf(id)}</span>
                             {p ? <Status tone="warn">{p.mode === "drain" ? "Draining" : "Paused"}</Status> : <span className="text-[12px] text-faint">not paused or draining</span>}
                             {p && (
                               <span className="min-w-0 text-[12px] leading-[1.5] text-dim">
@@ -557,7 +560,7 @@ export function StopForm({
                         const p = outcome.result.paused[id];
                         return (
                           <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 last:border-b-0">
-                            <span className="text-[12.5px] font-medium text-fg">{labels[id] ?? id}</span>
+                            <span className="text-[12.5px] font-medium text-fg">{nameOf(id)}</span>
                             {p ? <Status tone="warn">{p.mode === "drain" ? "Draining" : "Paused"}</Status> : <Status tone="ok">Accepting work</Status>}
                             <span className="text-[12px] text-dim">{p ? (p.mode === "drain" ? "runs in flight finish, nothing new starts" : "nothing new starts") : "its runs start again"}</span>
                           </li>
@@ -574,7 +577,7 @@ export function StopForm({
                   <span className="text-[12px] leading-[1.5] text-dim">
                     {outcome.scope === "all"
                       ? `${outcome.by ? `By ${outcome.by}` : "Sent"}${outcome.at ? ` at ${clock(outcome.at)}` : ""}. Reason: ${outcome.reason}`
-                      : `${outcome.result.by ? `By ${outcome.result.by}` : "Sent"}${outcome.result.at ? ` at ${clock(outcome.result.at)}` : ""} for ${outcome.result.agents.map((id) => labels[id] ?? id).join(", ")}${auditLine(outcome.result.audit_id)}. Reason: ${outcome.result.reason}`}
+                      : `${outcome.result.by ? `By ${outcome.result.by}` : "Sent"}${outcome.result.at ? ` at ${clock(outcome.result.at)}` : ""} for ${outcome.result.agents.map(nameOf).join(", ")}${auditLine(outcome.result.audit_id)}. Reason: ${outcome.result.reason}`}
                   </span>
                   {reached.length > 0 && (
                     <ul className="flex flex-col overflow-hidden rounded-md border border-line">

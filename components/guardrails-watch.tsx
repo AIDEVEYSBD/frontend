@@ -9,6 +9,8 @@ import { CAT, Donut } from "./charts";
 import { DrillLink, DrillModal } from "./drill";
 import { LineageDrawer } from "./lineage";
 import { Skeleton } from "./loaders";
+import { Named } from "./named";
+import { displayIn, useNames } from "@/lib/names";
 
 /**
  * The injection and exfiltration watch.
@@ -49,6 +51,7 @@ function controlLabel(key: string): string {
 
 export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
   const [now] = useState(() => Date.now());
+  const names = useNames();
   const [kinds, setKinds] = useState<Set<string>>(new Set());
   const [controls, setControls] = useState<Set<string>>(new Set());
   const [subjects, setSubjects] = useState<Set<string>>(new Set());
@@ -164,7 +167,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
             />
             <Chips
               label="Application or agent"
-              items={bySubject.slice(0, 10).map(([k, n]) => ({ value: k, label: k || "(unnamed)", count: n, active: subjects.has(k) }))}
+              items={bySubject.slice(0, 10).map(([k, n]) => ({ value: k, label: k ? displayIn(names, k) : "(unnamed)", count: n, active: subjects.has(k) }))}
               onToggle={(v) => setSubjects((s) => toggleIn(s, v))}
             />
           </FilterBar>
@@ -202,7 +205,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
                   <td data-label="Control" className="px-3 py-2 align-top">{resolveControl(e.control) ? <ControlRef control={e.control} /> : <Mono className="text-[10.5px]">{e.control}</Mono>}</td>
                   <td data-label="Application or agent" className="px-3 py-2 align-top">
                     <span className="flex flex-col">
-                      <span className="text-[12px] font-medium text-fg">{e.subject.id || "(unnamed)"}</span>
+                      <span className="text-[12px] font-medium text-fg">{e.subject.id ? <Named id={e.subject.id} /> : "(unnamed)"}</span>
                       <span className="text-[10.5px] text-faint">{e.subject.kind}{e.node ? ` · ${e.node}` : ""}</span>
                     </span>
                   </td>
@@ -225,7 +228,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
 
       {open && (
         <DrillModal
-          title={`${WATCH_LABEL[open.kind]} · ${open.subject.id || "(unnamed)"}`}
+          title={`${WATCH_LABEL[open.kind]} · ${open.subject.id ? displayIn(names, open.subject.id) : "(unnamed)"}`}
           subtitle={open.detail || open.title}
           href={open.run ? `/runs?id=${encodeURIComponent(open.run)}` : undefined}
           onClose={() => setOpen(null)}
@@ -242,9 +245,9 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
               k={open.subject.kind === "application" ? "Application" : "Agent"}
               v={
                 open.subject.kind === "application" ? (
-                  <DrillLink href={`/applications/${encodeURIComponent(open.subject.id)}`} className="focusable underline">{open.subject.id}</DrillLink>
+                  <DrillLink href={`/applications/${encodeURIComponent(open.subject.id)}`} className="focusable underline"><Named id={open.subject.id} /></DrillLink>
                 ) : (
-                  open.subject.id || "(unnamed)"
+                  open.subject.id ? <Named id={open.subject.id} /> : "(unnamed)"
                 )
               }
             />

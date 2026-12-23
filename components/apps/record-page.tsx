@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
-import { KIND_WORDS, rowNamed, type Tab } from "./rows";
+import { kindWords, rowNamed, type Tab } from "./rows";
 import { RecordTabs } from "./record";
 import { useAppRows } from "./use-rows";
 import { withQuery } from "./page";
@@ -37,7 +37,7 @@ function Body({ id }: { id: string }) {
       <Link href="/workloads" className="focusable w-fit text-[12px] font-medium text-dim hover:text-fg">
         Apps and agents
       </Link>
-      <PageHeader title={row?.name ?? nameOf(id)}>{row ? [KIND_WORDS[row.kind], row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ") : undefined}</PageHeader>
+      <PageHeader title={row?.name ?? nameOf(id)}>{row ? [kindWords(row), row.owner ? `owner ${row.owner}` : ""].filter(Boolean).join(" · ") : undefined}</PageHeader>
       {error && <p className="m-0 text-[12.5px] text-err">The register could not be read: {error}</p>}
       {!rows && !error && <p className="m-0 text-[12.5px] text-faint">Reading its record…</p>}
       {landingOf({ answered: Boolean(rows), error, found: Boolean(row) }) === "missing" && <RetiredRecord id={id} onChanged={reload} missing={<p className="m-0 text-[12.5px] text-dim">Nothing onboarded has the id {id}.</p>} />}

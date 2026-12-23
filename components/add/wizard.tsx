@@ -16,9 +16,10 @@ import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddK
 import { PeopleSearch, TeamStep } from "./people";
 import { nextLine } from "./request-view";
 import { ReviewLine, SecurityQuestion } from "./parts";
-import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, withTeam, withTools, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
+import { InsideList } from "../connect/subagents";
+import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, listedOf, namesListed, nameBody, nameOfKind, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, withTeam, withTools, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
-const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", signin: "webapp" };
+const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", system: "agent", signin: "webapp" };
 const WHAT_OF: Record<AddKind, What> = { agent: "agent", webapp: "signin" };
 /** The pick for "no role": no role of an app can be named so. */
 const NO_ROLE = "-";
@@ -53,8 +54,8 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   const me = start.you.user_id;
   // What this person left unsent on this page earlier, unless they came for something else.
   const [left] = useState(() => (!edit && !under && unsent?.me === me && (!asked || asked === unsent.what) ? unsent : null));
-  const [what, setWhat] = useState<What | "">(edit ? WHAT_OF[edit.kind === "webapp" ? "webapp" : "agent"] : (left?.what ?? asked ?? ""));
-  const [raw, setD] = useState<AddDraft>(() => (edit ? draftOf(edit, start) : (left?.d ?? newDraft((asked && KIND_OF[asked]) || "agent", start, under))));
+  const [raw, setD] = useState<AddDraft>(() => (edit ? draftOf(edit, start) : (left?.d ?? { ...newDraft((asked && KIND_OF[asked]) || "agent", start, under), inside: asked === "system" ? [] : null })));
+  const [what, setWhat] = useState<What | "">(edit ? (raw.inside ? "system" : WHAT_OF[edit.kind === "webapp" ? "webapp" : "agent"]) : (left?.what ?? asked ?? ""));
   const [cases, setCases] = useState<{ list: ListedCase[]; error: string } | null>(null);
   const listed = useMemo(() => cases?.list ?? [], [cases]);
   const d = useMemo(() => withTools(raw, listed, start), [raw, listed, start]);
@@ -112,7 +113,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   const others = start.can_approve.webapp.some((p) => p.email.toLowerCase() !== start.you.email.toLowerCase());
   const ownApproval = d.kind === "webapp" && d.owner === me && approvesOwn.webapp ? (others ? "also" : "alone") : "";
   const ctx: FlowContext = { ownApproval, models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent, offers: configures };
-  const noModel = d.kind === "agent" && what === "agent" ? noModelLine(ctx, d.ai.ceiling) : "";
+  const noModel = d.kind === "agent" && (what === "agent" || what === "system") ? noModelLine(ctx, d.ai.ceiling) : "";
   const typedListed = namesListed(d, listed);
   const parts = partsOf(d, me, ctx);
   const needs = needsOf(parts, d, listed);
@@ -273,6 +274,8 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
         return <PickOne label="Owner" options={d.team.map((p) => ({ key: p.user_id, title: p.name || p.email, sub: p.email, also: p.email }))} value={d.owner} onChange={(k) => patch({ owner: k, ownerPicked: true })} moreTitle="Choose the owner" />;
       case "team":
         return team;
+      case "inside":
+        return <InsideList list={d.inside ?? []} onChange={(inside) => patch({ inside })} />;
       case "usecase":
         return (
           <>
@@ -360,7 +363,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   const primary = at < 2 ? { label: "Next", onClick: () => void next(), disabled: at === 0 && (Boolean(name?.taken) || Boolean(same)) } : { label: edit?.state === "waiting" ? "Save changes" : "Send for approval", onClick: () => void send(), disabled: Boolean(off), title: off || undefined };
   return (
     <WizardModal
-      title={edit ? `Edit ${edit.name}` : what && KIND_OF[what] ? `Add ${what === "agent" ? "an agent" : "a web app"}` : "Add an app or agent"}
+      title={edit ? `Edit ${edit.name}` : what && KIND_OF[what] ? `Add a${what === "agent" ? "n" : ""} ${nameOfKind(d)}` : "Add an app or agent"}
       steps={edit ? ["Review"] : STEPS}
       at={edit ? 0 : at}
       busy={busy}
@@ -380,7 +383,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
               onPick={(w) => {
                 setWhat(w);
                 const k = KIND_OF[w];
-                if (k) patch({ kind: k });
+                if (k) patch({ kind: k, inside: w === "system" ? (d.inside ?? []) : null });
                 else setTried([]);
               }}
             />
@@ -397,7 +400,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
       {at === 2 && (
         <>
           <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text2)" }}>
-            {KIND_NAME[d.kind][0].toUpperCase() + KIND_NAME[d.kind].slice(1)}. {edit ? "" : "Saros filled in the rest. "}Change what isn&apos;t right.
+            {nameOfKind(d)[0].toUpperCase() + nameOfKind(d).slice(1)}. {edit ? "" : "Saros filled in the rest. "}Change what isn&apos;t right.
           </p>
           <div style={{ border: "1px solid var(--ar-line)", borderRadius: 8, overflow: "hidden", marginTop: -2 }} data-review="">
             {parts.map((p) => (

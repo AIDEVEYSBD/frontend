@@ -5,6 +5,9 @@ import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
+import { displayIn, useNames } from "@/lib/names";
+import { saidPlainly } from "@/lib/said-plainly";
+import { stamp } from "@/lib/when";
 import { ask, type Answer } from "@/lib/api/pending";
 
 import { useAgentLinks } from "@/lib/use-agent-links";
@@ -1445,7 +1448,7 @@ export function Control() {
                   </span>
                   <span className={`truncate font-mono text-[10px] ${r.stuck ? "text-warn" : "text-faint"}`}>
                     {r.id} · {ago(r.startedAt)}
-                    {r.state === "suspended" ? " · at a gate, waiting on a person" : r.waitingOn ? ` · waiting on ${r.waitingOn}` : ""}
+                    {r.state === "suspended" ? " · at a gate, waiting on a person" : r.waitingOn ? ` · waiting on ${saidPlainly(r.waitingOn)}` : ""}
                   </span>
                 </button>
                 <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} mayStop={r.may_stop} />
@@ -2207,8 +2210,9 @@ function Drawer({
   const { trace, state: traceState, failure: traceAnswer } = useTrace(runInView);
   // Why the trace was not read, in the platform's words: a failed read is never "no journal".
   const traceFailure = !traceAnswer ? "" : traceAnswer.state === "pending" ? `not built: ${traceAnswer.door.method} ${traceAnswer.door.path}` : traceAnswer.state === "error" ? traceAnswer.message : "";
+  const names = useNames();
   const refusals = useRefusals(drill.kind === "kpi" && drill.which === "denials", data.window);
-  const { title, body } = renderDrill(drill, data, onOpen, onKill, killing, trace, traceState, refusals, onAnswer, traceFailure, colours);
+  const { title, body } = renderDrill(drill, data, onOpen, onKill, killing, trace, traceState, refusals, onAnswer, traceFailure, colours, names);
   return (
     <DrillModal title={title} href={drillHref(drill, data, (id) => agentLink(id).href ?? undefined)} size="md" onClose={() => onCloseFrom(level)}>
       {body}
@@ -2385,6 +2389,7 @@ function renderDrill(
   onAnswer: (runId: string) => void,
   traceFailure = "",
   colours: Map<string, string> = new Map(),
+  names: ReturnType<typeof useNames> = new Map(),
 ): { title: string; body: React.ReactNode } {
   const dot = (model: string) => <span className="size-2 shrink-0 rounded-[2px]" style={{ background: colours.get(model) ?? "var(--t-fg-4)" }} />;
   // The drills stand behind production's figures: a canary's shadow runs are in none of them.
@@ -2401,7 +2406,7 @@ function renderDrill(
     if (!r && isLive) {
       const l = data.live.find((x) => x.id === drill.id)!;
       return {
-        title: `Run · ${l.system}`,
+        title: `Run · ${displayIn(names, l.system)}`,
         body: (
           <div className="flex flex-col">
             <Fact
@@ -2416,11 +2421,11 @@ function renderDrill(
             {l.stuck && (
               <Fact
                 k="Stuck"
-                v={`${l.step || "this step"} has run ${fmtMs(l.stepMs ?? null)}, past its p95 of ${fmtMs(l.stepP95Ms ?? null)}${l.waitingOn ? ` · waiting on ${l.waitingOn}` : ""}`}
+                v={`${l.step || "this step"} has run ${fmtMs(l.stepMs ?? null)}, past its p95 of ${fmtMs(l.stepP95Ms ?? null)}${l.waitingOn ? ` · waiting on ${saidPlainly(l.waitingOn)}` : ""}`}
                 tone="text-warn"
               />
             )}
-            {!l.stuck && l.waitingOn && <Fact k="Waiting on" v={<Mono className="text-[10.5px]">{l.waitingOn}</Mono>} />}
+            {!l.stuck && l.waitingOn && <Fact k="Waiting on" v={saidPlainly(l.waitingOn)} />}
             <Fact k="Started" v={ago(l.startedAt)} />
             <Fact k="Run file" v={<Mono className="text-[10px]">{l.id}</Mono>} />
             {l.source === "sdk" && <RunAgents runId={l.id} live className="border-b border-line px-4 py-2.5" />}
@@ -2435,7 +2440,7 @@ function renderDrill(
     }
     if (!r) return { title: "Run", body: <p className="px-4 py-5 text-[12px] text-faint">This run has no record yet.</p> };
     return {
-      title: `Run · ${r.system}`,
+      title: `Run · ${displayIn(names, r.system)}`,
       body: (
         <div className="flex flex-col">
           <Fact
@@ -2459,7 +2464,7 @@ function renderDrill(
               }
             />
           )}
-          {r.suspendedAt && <Fact k="Waiting at" v={<Mono className="text-[10.5px]">{r.suspendedAt}</Mono>} tone="text-warn" />}
+          {r.suspendedAt && <Fact k="Waiting at" v={stamp(r.suspendedAt) || r.suspendedAt} tone="text-warn" />}
           <Fact k="When" v={ago(r.at)} />
           <Fact k="Duration" v={fmtMs(r.ms)} />
           <Fact k="Cost" v={r.cost !== null ? fmtCost(r.cost) : `${fmtCost(r.priced)} priced · ${unpricedLine(r.unpricedCalls)}`} tone={r.cost === null ? "text-warn" : undefined} />

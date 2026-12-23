@@ -293,6 +293,8 @@ export type AttachedRow = AttachedAgent & {
   policy_digest?: string;
   /** No screener is asked for it at all; each call is recorded as `screening.off`. Absent reads as false. */
   screening_off?: boolean;
+  /** The agents its policy names inside it; a service that keeps none leaves it out. */
+  subagents?: { name: string; title?: string; purpose?: string; parent?: string }[] | null;
 };
 
 export function slugOf(name: string): string {

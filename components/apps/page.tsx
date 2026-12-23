@@ -17,7 +17,7 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab, whatItDoes } from "./rows";
+import { FILTER_WORDS, kindWords, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab, whatItDoes } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
@@ -199,7 +199,7 @@ function Body() {
                 {whatItDoes(r) && <span className="truncate text-[11.5px] text-dim" title={whatItDoes(r)}>{whatItDoes(r)}</span>}
                 {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
               </span>
-              <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
+              <span className="text-[12.5px] text-dim">{kindWords(r)}</span>
               <span className="flex flex-wrap items-center gap-2">
                 {statusOf(r, held, tool)}
                 {adds && (

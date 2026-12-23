@@ -19,7 +19,7 @@ export type ScreeningState =
 /** The service's sentence when no screener is set up here (`detail.not_set_up`), or "" when one is, working or not. */
 export function screeningOffWords(health: { detail?: unknown } | null | undefined): string {
   const d = (health?.detail ?? {}) as { not_set_up?: unknown; detail?: unknown };
-  return d.not_set_up === true ? (typeof d.detail === "string" && d.detail) || "Content screening is off." : "";
+  return d.not_set_up === true ? (typeof d.detail === "string" && d.detail) || "Content screening is not configured in this environment." : "";
 }
 
 export function screeningStateOf(status: "loading" | "ready" | string, health: { ok?: unknown; implementation?: unknown; fail_closed?: unknown; detail?: unknown } | null | undefined): ScreeningState {
@@ -51,3 +51,9 @@ export function screeningDownWords(s: ScreeningState, mode: ScreeningMode | null
   const then = !s.failClosed || mode === "monitor" ? through : mode === "enforce" ? refused : `${MODE_LABEL.monitor}: calls go through and aren't screened. ${MODE_LABEL.enforce}: they are refused.`;
   return `Screening: not working in this environment. ${then}`;
 }
+
+/** The detection families only a screener finds (backend alerts/families.py `REVIEWED`, and its own outages). */
+const BY_SCREENER = new Set(["injection", "sensitive_data", "hidden_text", "malicious_uri", "responsible_ai", "child_safety", "virus", "screener_unavailable"]);
+export const NOT_LOOKED_AT = "— not looked at: content screening is not configured in this environment.";
+/** Whether a family's zero means that nothing looked, not that nothing was found: no screener is set up here. */
+export const notLookedAt = (s: ScreeningState, f: { family: string; total: number | null }): boolean => s.kind === "off" && BY_SCREENER.has(f.family) && !f.total;

@@ -466,6 +466,41 @@ function EditAgent({ was, start, list, onClose, onDone }: { was: string; start: 
   );
 }
 
+/** The agents inside a system that is being added: nothing is sent from here, the list goes with the request. */
+export function InsideList({ list, onChange }: { list: Declared[]; onChange: (list: Declared[]) => void }) {
+  const [open, setOpen] = useState<{ was: string; start: Declared } | null>(null);
+  // An agent renamed or taken out is no longer anybody's starter under its old name.
+  const follow = (rest: Declared[], was: string, now?: string) => rest.map((a) => (a.parent === was ? { ...a, parent: now } : a));
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-inside-list={list.length}>
+      {list.length > 0 && (
+        <div style={{ border: "1px solid var(--ar-line)", borderRadius: 8 }}>
+          {list.map((a, i) => (
+            <AgentLine key={a.name} agent={a} list={list} first={i === 0} menu={{ onEdit: () => setOpen({ was: a.name, start: a }), onRemove: () => onChange(follow(list.filter((x) => x.name !== a.name), a.name)) }} />
+          ))}
+        </div>
+      )}
+      <span>
+        <Button h={32} onClick={() => setOpen({ was: "", start: { name: "" } })}>
+          Add an agent
+        </Button>
+      </span>
+      {open && (
+        <EditAgent
+          was={open.was}
+          start={open.start}
+          list={list}
+          onClose={() => setOpen(null)}
+          onDone={(a) => {
+            onChange(open.was ? follow(list.map((x) => (x.name === open.was ? a : x)), open.was, a.name) : [...list, a]);
+            setOpen(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function RemoveAgent({ agent, under, onClose, onDone }: { agent: Declared; under: Declared[]; onClose: () => void; onDone: () => void }) {
   const id = useId();
   const lost = [agent.title && "title", agent.purpose && "purpose"].filter(Boolean).join(" and ");

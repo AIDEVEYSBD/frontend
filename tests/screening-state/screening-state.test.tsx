@@ -14,7 +14,7 @@ const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " 
 const say = (status: string, data: unknown) => Object.assign(held, { status, data });
 const UP = { ok: true, implementation: "model_armor", fail_closed: true };
 const DOWN = { ok: false, implementation: "model_armor", fail_closed: true };
-const OFF = { ...DOWN, detail: { not_set_up: true, detail: "Content screening is off on this sandbox." } };
+const OFF = { ...DOWN, detail: { not_set_up: true, detail: "Content screening is not configured in this environment." } };
 const screens = () => [
   text(createElement(ScreeningCard, { w: { mode: "monitor", modes: {} } })),
   text(createElement(WorkloadControlsList, { controls: [{ key: "screening_mode", label: "Screening mode", value: "monitor", source: null }, { key: "screening_modes.child_safety", label: "Screening mode: Child safety", value: "enforce", source: null }] })),
@@ -55,15 +55,15 @@ describe("screening is said as it is in this environment", () => {
   it("none set up: the service's one neutral sentence, never 'not working', and child safety never shown as checked", () => {
     say("ready", OFF);
     for (const s of screens()) {
-      expect(s).toContain("Content screening is off on this sandbox.");
+      expect(s).toContain("Content screening is not configured in this environment.");
       expect(s).not.toMatch(/not working|always blocks|always enforce|Child safety Enforce/);
       expect(s).toMatch(/Child safety: not checked in this environment|Child safety Not checked/);
     }
     const off = screeningStateOf("ready", OFF);
-    expect(screeningDownWords(off, "monitor")).toBe("Content screening is off on this sandbox.");
+    expect(screeningDownWords(off, "monitor")).toBe("Content screening is not configured in this environment.");
     expect(screeningDownWords(off, "enforce")).toContain("are refused");
     const line = text(createElement(ScreenerHealthLine));
-    expect(line).toContain("Content screening is off on this sandbox.");
+    expect(line).toContain("Content screening is not configured in this environment.");
     expect(line).not.toMatch(/Not answering|outage/);
     say("ready", DOWN);
     expect(text(createElement(ScreenerHealthLine))).toContain("Not working in this environment");

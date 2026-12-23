@@ -12,7 +12,7 @@ import { STEP_LABEL, stepsOf } from "../onboarding/logic";
 import { wizardKey } from "../onboarding/wizard-key";
 import { useSession } from "@/lib/use-session";
 import { readUsers, sentenceOf, setupApp, type AppSetupSent, type Scopes, type Where } from "@/lib/api/access-ui";
-import { SIGNIN_STEPS, WHAT_OPTIONS, addressProblems, bundleKind, emptySignin, keyOf, lines, reviewLine, setupBody, shortName, signinProblems, stepsFor, type AccessPick, type SigninDraft, type What } from "./logic";
+import { OLDER_OPTIONS, SIGNIN_STEPS, addressProblems, bundleKind, emptySignin, keyOf, lines, reviewLine, setupBody, shortName, signinProblems, stepsFor, type AccessPick, type SigninDraft, type What } from "./logic";
 
 /**
  * Onboard: one wizard for everything Saros takes on. Step 1 asks what it is; only the steps that apply follow. A web app
@@ -36,7 +36,7 @@ export function OnboardWizard({ start, edit, onClose, onDone }: { start?: What; 
       primary={{ label: "Next", onClick: () => what && setGoing(true), disabled: !what, title: what ? undefined : "Choose what it is first." }}
     >
       <Part label="What is it?">
-        <RadioCards<What> label="What is it?" options={WHAT_OPTIONS} value={what} onPick={setWhat} />
+        <RadioCards<What> label="What is it?" options={OLDER_OPTIONS} value={what} onPick={setWhat} />
       </Part>
     </WizardModal>
   );

@@ -29,7 +29,7 @@ describe("which one a record belongs to", () => {
     holdNames([OLD, NEW, APP]);
     expect(nameOf("triage")).toBe("triage (retired 18 Dec)");
     expect(nameOf("triage.2")).toBe("triage");
-    expect(renderToStaticMarkup(createElement(Named, { id: "triage.2" }))).toBe("triage");
+    expect(renderToStaticMarkup(createElement(Named, { id: "triage.2" }))).toBe("Triage");
     expect(workloadName("triage")).toBe("Triage (retired 18 Dec)");
     expect(workloadName("triage.2")).toBe("Triage");
   });
