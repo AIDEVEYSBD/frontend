@@ -18,7 +18,7 @@ import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { DoorError, type Gate } from "@/lib/api/l5";
 import { notBuiltDoorOf } from "@/lib/api/client";
-import { listAgents, type AgentSummary } from "@/lib/api/l2";
+import { readEveryAgent, type AgentChoice } from "@/lib/api/all-agents";
 import {
   DELIVERABLE_STATES,
   downloadDeliverable,
@@ -565,7 +565,7 @@ function DeliverablesPage() {
   const registersOff = Boolean(registersFailed);
   /** The platform answers 501 for the registers: the section reads "not built", not empty and not failed. */
   const registersUnbuilt = Boolean(notBuiltDoorOf(registersFailed));
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [agents, setAgents] = useState<AgentChoice[]>([]);
   /** Why the agents were not read: the agent picker says so, never offering an empty list as the estate's. */
   const [agentsError, setAgentsError] = useState("");
 
@@ -613,10 +613,10 @@ function DeliverablesPage() {
   }, [state, agent, run]);
   useEffect(() => soon(load), [load]);
   useEffect(() => {
-    listAgents()
-      .then((a) => {
+    readEveryAgent()
+      .then(({ agents: a, failed }) => {
         setAgents(a);
-        setAgentsError("");
+        setAgentsError(!failed ? "" : failed.state === "error" ? failed.message : `not available on this service (${failed.status} from ${failed.method} ${failed.path})`);
       })
       .catch((e) => {
         setAgents([]);
@@ -649,7 +649,7 @@ function DeliverablesPage() {
             </div>
             <label className="flex w-full flex-col gap-1 sm:w-56">
               <span className="text-[11px] font-medium text-faint">Agent</span>
-              <Pick value={agent} onChange={(v) => go({ agent: v || null })} aria-label="Agent" options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.id }))]} />
+              <Pick value={agent} onChange={(v) => go({ agent: v || null })} aria-label="Agent" options={[{ value: "", label: "Every agent" }, ...agents.map((a) => ({ value: a.id, label: a.name })), ...(agent && !agents.some((a) => a.id === agent) ? [{ value: agent, label: agent }] : [])]} />
               {agentsError && <span role="alert" className="text-[11px] text-err">The agents could not be read: {agentsError}</span>}
             </label>
             {/* The runs that wrote a deliverable in this list (and the one asked for on the address): picked, never typed. */}
