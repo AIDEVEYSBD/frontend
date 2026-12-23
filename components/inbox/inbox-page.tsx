@@ -26,7 +26,7 @@ import { RequestDialog } from "../add/request-view";
 import { DecidedHolds } from "./decided-holds";
 import { groupsFor, overdueGroups, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
-import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, overdueFigure, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
+import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, overdueFigure, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, viewOf, type InboxItem, type Kind, type View, type Waiting } from "./model";
 
 /**
  * Approvals: one inbox for everything waiting for a person, as the service's `GET /api/inbox` lists it, ordered by
@@ -360,8 +360,8 @@ export function InboxView() {
                               Path
                             </Button>
                           )}
-                          <Button size="sm" variant="solid" tone={i.can_answer === false ? "neutral" : "warn"} className="af-inbox-open" onClick={() => setOpen(i)}>
-                            {i.can_answer === false ? "Open" : "Answer"}
+                          <Button size="sm" variant="solid" tone={viewOf(i) === "others" ? "neutral" : "warn"} className="af-inbox-open" onClick={() => setOpen(i)}>
+                            {viewOf(i) === "others" ? "Open" : "Answer"}
                           </Button>
                         </span>
                       </td>

@@ -19,12 +19,13 @@
  *   GET/POST /api/deliverables/{id}/shares   who a deliverable is shared with, and sharing it
  *
  * The first load opens the stream and reads `GET /api/inbox`, and no other list: each item carries its facts in
- * `detail`. Four reads happen only when a row is opened (`openItem`), for what the item does not carry:
+ * `detail`. Five reads happen only when a row is opened (`openItem`), for what the item does not carry:
  *
  *   GET  /api/approvals                      a run gate's full record, which the gate dialog answers
  *   GET  /api/budget/holds                   a budget hold's record, whose ceiling the decide dialog shows
  *   GET  /api/mcp                            a tool server's registration digest, which its approval binds to
  *   GET  {item.source_path}                  a policy change's target, difference, proposal and effective time
+ *   GET  /api/approvals/requests/{id}        an access workbook: whether it still fits what Saros holds now
  *
  * If `GET /api/inbox` fails, the page shows that one failure and no waiting items: the console never assembles an
  * inbox or a reading of who may answer from the lists.
@@ -148,7 +149,8 @@ export interface Opened {
  * - a tool server: its `registration_digest` from `GET /api/mcp`, laid on the item's detail, which its approval binds to
  *   (the inbox item does not carry it; patch request to approvals). Unread, Approve stays off with the reason;
  * - a policy change: its target, difference and effective time from its own address (`source_path`), which the inbox
- *   item carries only as its title.
+ *   item carries only as its title;
+ * - an access workbook that is yours to approve: whether it still fits, from its own address. One that is out of date can only be refused.
  * Every other kind opens on its inbox item alone.
  */
 export async function openItem(i: InboxItem): Promise<Opened> {
@@ -178,6 +180,11 @@ export async function openItem(i: InboxItem): Promise<Opened> {
     const c = got.body;
     const target = objOf(c.target);
     return { item: { ...i, detail: { ...i.detail, target_kind: target.kind ?? i.subject.type, target_id: target.id ?? i.subject.id, summary: objOf(c.diff).summary ?? i.detail?.summary, effective_at: c.effective_at, emergency: c.emergency, ...(c.proposed && typeof c.proposed === "object" ? { proposed: c.proposed } : {}) } } };
+  }
+  if (i.kind === "grant" && i.can_answer === true && objOf(i.detail.subject).call === "workbook") {
+    const got = await get(`/api/approvals/requests/${encodeURIComponent(i.id)}`);
+    const now = got.state === "ok" ? objOf(got.body.request) : {}; // unread: the service still checks when it is answered
+    if (now.only_refuse === true) return { item: { ...i, can_answer: false, can_refuse: true, only_refuse: true, why_not: typeof now.why_not === "string" ? now.why_not : i.why_not } };
   }
   return { item: i };
 }

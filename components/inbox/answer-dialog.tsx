@@ -57,10 +57,10 @@ export function Eligibility({ item: i }: { item: InboxItem }) {
         {answersAsOverride(i) && <Tag tone="warn">Your answer is recorded as a platform-admin override</Tag>}
       </span>
     );
-  if (a.tone === "err")
+  if (a.tone === "err" || i.only_refuse)
     return (
       <span className="flex flex-col gap-0.5">
-        <span className="text-[11.5px] leading-[1.45] font-medium text-err" title={nobodyReason(i.nobody_why) || undefined}>
+        <span className={`text-[11.5px] leading-[1.45] font-medium ${a.tone === "err" ? "text-err" : "text-warn"}`} title={nobodyReason(i.nobody_why) || undefined}>
           {a.head}
         </span>
         {a.own && (
@@ -80,7 +80,7 @@ export function Eligibility({ item: i }: { item: InboxItem }) {
 /** Why nobody can answer, in every dialog (the row says just that nobody can). */
 export function NobodyWhy({ item: i }: { item: InboxItem }) {
   const why = nobodyReason(i.nobody_why);
-  if (i.nobody_can_answer !== true || !why) return null;
+  if (i.nobody_can_answer !== true || i.only_refuse || !why) return null;
   return (
     <Fact k="Why nobody can">
       <span className="line-clamp-3" title={why}>
@@ -760,7 +760,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const mayRefuse = !blocked || i.can_refuse === true;
   const finished = settled(outcome?.o);
   const typed = approveNote || (rejects && (keepsNote(i, "reject") || reason !== "none")) || asking;
-  const label = asking ? "What should change" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
+  const label = asking ? "What should change" : i.only_refuse ? "Reason, sent with a refusal" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
   // A pinned tool list is approved with each tool's risk set, as on its own page; without the list nothing is offered.
   const tools = pinnedToolsOf(i);
   const pinnedServer = i.kind === "tool_server" && !credentialsWaiting(i);
@@ -821,7 +821,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
             )}
             {!asking && cannotApprove && <span className="text-[11px] text-warn">{cannotApprove}</span>}
             {!asking && !cannotApprove && !blocked && modeOff && <span className="text-[12px] text-dim">{modeOff}</span>}
-            {!asking && i.decisions.includes("approve") && (
+            {!asking && !i.only_refuse && i.decisions.includes("approve") && (
               <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || Boolean(busy) || Boolean(cannotApprove) || Boolean(modeOff)} title={modeOff || undefined} loading={busy === "approve"} onClick={() => go("approve")}>
                 {unset ? `Approve, ${unset} left destructive` : "Approve"}
               </Button>
@@ -1112,6 +1112,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
   const hoursOk = Number.isInteger(forHours) && forHours >= 1 && forHours <= 720;
   const stops = i.decisions.includes("stop");
   const waits = raiseWaiting(i) !== null;
+  const noted = note.trim() !== ""; // the service records a note with each of the three, and refuses an answer without one
   const go = async (decision: "raise" | "keep" | "stop") => {
     setBusy(decision);
     const o = await answerItem(i, decision, decision === "raise" ? { raise_to: raiseTo, for_hours: forHours, note: note.trim() } : { note: note.trim() });
@@ -1131,14 +1132,14 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
         !done && (
           <>
             {stops && (
-              <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "stop"} onClick={() => go("stop")}>
+              <Button size="sm" variant="solid" tone="err" permission="approve" disabled={blocked || !noted || Boolean(busy)} loading={busy === "stop"} onClick={() => go("stop")}>
                 Stop the run
               </Button>
             )}
-            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
+            <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || !noted || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
               Keep the limit
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || waits || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || waits || !noted || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
               Raise
             </Button>
           </>
@@ -1165,7 +1166,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
                 <Input value={hours} onChange={setHours} disabled={Boolean(busy) || blocked} autoComplete="off" />
               </Field>
             </div>}
-            <Field label="Note">
+            <Field label="Note" hint="Required. Kept with your answer.">
               <Textarea value={note} onChange={setNote} rows={2} placeholder="Why" disabled={Boolean(busy) || blocked} />
             </Field>
           </>

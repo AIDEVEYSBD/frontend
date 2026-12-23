@@ -88,6 +88,8 @@ export interface InboxItem {
   can_answer: boolean | null;
   /** The service's reading that they may refuse it even where they may not approve: their own sign-in request. */
   can_refuse?: boolean;
+  /** The service's reading that refusing it is all that is left: it doesn't show what it changes, or is out of date. It waits for you. */
+  only_refuse?: boolean;
   why_not: string | null;
   nobody_can_answer: boolean | null;
   nobody_why: string | null;
@@ -233,6 +235,7 @@ export function serviceItems(raw: unknown[]): InboxItem[] {
       state: str(r.state),
       can_answer: typeof r.can_answer === "boolean" ? r.can_answer : null,
       can_refuse: r.can_refuse === true,
+      only_refuse: r.only_refuse === true,
       why_not: str(r.why_not) || null,
       nobody_can_answer: typeof r.nobody_can_answer === "boolean" ? r.nobody_can_answer : null,
       nobody_why: str(r.nobody_why) || null,
@@ -480,10 +483,10 @@ export type Waiting = "mine" | "others";
 
 /**
  * Which waiting view an item belongs to: yours to answer (including "not known", so nothing you may answer is hidden
- * from you; the service decides when you answer), or waiting on others (you may not, with the reason).
+ * from you; the service decides when you answer) and one you can only refuse, or waiting on others (you may not, with the reason).
  */
-export function viewOf(i: Pick<InboxItem, "can_answer">): Waiting {
-  return i.can_answer === false ? "others" : "mine";
+export function viewOf(i: Pick<InboxItem, "can_answer" | "only_refuse">): Waiting {
+  return i.can_answer === false && i.only_refuse !== true ? "others" : "mine";
 }
 
 /** Whether a waiting item's deadline has passed: a deadline the service did not send, or one that does not parse, is never overdue. */
@@ -724,7 +727,7 @@ export function toolPrefill(i: Pick<InboxItem, "kind" | "state" | "detail">): Ri
 export interface Answerable {
   tone: "ok" | "warn" | "err" | "neutral";
   head: string;
-  /** The person's own reason (`why_not`), shown as a second line when the headline is "Nobody can answer this". */
+  /** The person's own reason (`why_not`), shown as a second line when the headline is "Nobody can answer this" or "This can only be refused". */
   own: string;
 }
 
@@ -732,7 +735,8 @@ export interface Answerable {
  * The service's reading in words. "Nobody can answer this" keeps the person's own `why_not` as a second line (the run's
  * starter still reads that they started it). A reading the service did not send is said so, never taken as yes.
  */
-export function answerable(i: Pick<InboxItem, "can_answer" | "why_not" | "nobody_can_answer">): Answerable {
+export function answerable(i: Pick<InboxItem, "can_answer" | "why_not" | "nobody_can_answer" | "only_refuse">): Answerable {
+  if (i.only_refuse === true) return { tone: "warn", head: "This can only be refused", own: (i.why_not ?? "").replace(/^./, (c) => c.toUpperCase()) };
   if (i.nobody_can_answer === true) return { tone: "err", head: "Nobody can answer this", own: i.why_not ?? "" };
   if (i.can_answer === true) return { tone: "ok", head: "Yours to answer", own: "" };
   if (i.can_answer === false) return { tone: "warn", head: i.why_not || "Not yours to answer.", own: "" };
