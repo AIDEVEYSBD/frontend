@@ -11,7 +11,7 @@ import { AUTONOMY_WORDS } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
-import { GATE_WORDS, KIND_NAME, approversLine } from "./flow";
+import { GATE_WORDS, KIND_NAME, OWNER_SHUT_OUT, approversLine } from "./flow";
 
 /**
  * A request to add an app or agent: what it asks for, in words, and one answer that approves all of it. Opened from Apps and
@@ -77,8 +77,8 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
   if (r.kind === "webapp")
     return [
       ...head,
-      ["Who gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
-      ...(s.owner_gets ? [["The owner gets", s.owner_gets.role ? `${s.roles.find((x) => x.name === s.owner_gets?.role)?.label ?? s.owner_gets.role}${s.owner_gets.where ? `, ${s.owner_gets.where}` : ""}` : "A role once an access admin picks one"] as [string, ReactNode]] : []),
+      ...(s.owner_gets ? [["Owner's access", s.owner_gets.role ? `${s.roles.find((x) => x.name === s.owner_gets?.role)?.label ?? s.owner_gets.role}, ${s.owner_gets.where.toLowerCase() || "everywhere"}` : <span key="o" style={{ color: "var(--ar-warn)" }}>{OWNER_SHUT_OUT}</span>] as [string, ReactNode]] : []),
+      ["Who else gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
       ["Roles", s.roles.map((x) => x.label).join(", ") || "None"],
       ["People sign in at", s.sign_in ? <Lines key="s" lines={s.sign_in.redirect_uris} /> : "No sign-in"],
       ...(s.sign_in?.post_logout_redirect_uris.length ? [["After signing out", <Lines key="o" lines={s.sign_in.post_logout_redirect_uris} />] as [string, ReactNode]] : []),

@@ -88,6 +88,23 @@ describe("a web app", () => {
     expect(JSON.stringify(b)).not.toMatch(/ticket|granted_via/);
     expect(needs(web())).toEqual([]);
   });
+  const owners = (d: AddDraft) => [partsOf(d, ME.user_id, ctx()).find((p) => p.id === "ownerAccess")!, (bodyOf(d, []).webapp as { owner_role: unknown }).owner_role] as const;
+  it("gives its owner the role with the most actions, and follows the roles", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    expect(owners(d)).toMatchObject([{ value: "Editor, everywhere", need: "", warn: "" }, "editor"]);
+    const fuller = { ...d, web: { ...d.web, roles: [...d.web.roles, { name: "lead", label: "Lead", actions: ["view", "edit", "approve"] }] } };
+    expect(owners(fuller)).toMatchObject([{ value: "Lead, everywhere" }, "lead"]);
+    expect(owners({ ...fuller, ownerRole: "viewer" })).toMatchObject([{ value: "Viewer, everywhere" }, "viewer"]);
+  });
+  it("says what None means, and waits when the role picked is gone", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    expect(owners({ ...d, ownerRole: "" })).toMatchObject([{ value: "None", need: "", warn: "The owner won't be able to open this app." }, null]);
+    expect(owners({ ...d, ownerRole: "gone" })[0].need).toBe("Pick one of the app's roles for the owner.");
+  });
+  it("keeps the owner's role of a request being edited", () => {
+    const sent = (more: object) => draftOf(request(webWire({ sent: { webapp: { ...((webWire().sent as { webapp: object }).webapp), ...more } } })), start).ownerRole;
+    expect([sent({}), sent({ owner_role: "viewer" }), sent({ owner_role: null })]).toEqual([null, null, ""]);
+  });
   it("waits for its address, and for someone half added", () => {
     const d = newDraft("webapp", start, "Case Desk");
     expect(needs(d).length).toBe(1);
@@ -128,8 +145,9 @@ describe("a waiting request back in the form", () => {
 });
 
 it("says you can approve it yourself where that is so", () => {
-  expect(approversLine([], true)).toBe("You can approve it yourself.");
-  expect(approversLine([{ name: "Pat Admin", email: "" }], true)).toBe("You can approve it yourself, or Pat Admin can.");
+  expect(approversLine([], true)).toBe("You can approve it.");
+  expect(approversLine([{ name: "Pat Admin", email: "" }], true)).toBe("You can approve it, or Pat Admin can.");
+  expect(approversLine([ME], false, ME.email)).toBe("You can approve it.");
   expect(approversLine([])).toContain("Nobody can approve it yet");
 });
 

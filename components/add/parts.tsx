@@ -7,7 +7,7 @@ import { MODE_LABEL } from "@/lib/api/security-ui";
 import { ANSWER_SAYS, type AddDraft } from "./flow";
 
 /** One line of the review: what it is, what is filled in, and Change, which opens just that part under the line. */
-export function ReviewLine({ id, label, value, need, open, onToggle, children }: { id: string; label: string; value: ReactNode; need: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+export function ReviewLine({ id, label, value, need, warn = "", open, onToggle, children }: { id: string; label: string; value: ReactNode; need: string; /** Worth knowing, though Send does not wait for it. */ warn?: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   const body = useId();
   const keys = (e: KeyboardEvent) => {
     // Escape closes the part, not the whole wizard. A list or a dialog opened from inside it takes its own Escape first.
@@ -23,6 +23,7 @@ export function ReviewLine({ id, label, value, need, open, onToggle, children }:
         <span style={{ minWidth: 0, fontSize: 13, lineHeight: 1.5, padding: "4px 0", color: "var(--ar-text)", overflowWrap: "anywhere" }}>
           {value}
           {need && <span style={{ display: "block", color: "var(--ar-warn)", fontSize: 12.5 }}>{need}</span>}
+          {warn && <span data-warn="" style={{ display: "block", color: "var(--ar-warn)", fontSize: 12.5 }}>{warn}</span>}
         </span>
         <Button h={28} aria-expanded={open} aria-controls={open ? body : undefined} aria-label={open ? `Done with ${label}` : `Change ${label}`} onClick={onToggle}>
           {open ? "Done" : "Change"}

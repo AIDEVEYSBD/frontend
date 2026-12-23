@@ -58,8 +58,8 @@ describe("what the approval covers", () => {
   });
   it("says what a web app's owner gets", () => {
     const with_ = (owner_gets: unknown) => view(request(webWire({ you: approver, shows: { ...(webWire().shows as object), owner_gets } })));
-    expect(with_({ role: "Viewer", where: ["Everywhere"] })).toContain("Viewer, Everywhere");
-    expect(with_({ role: null, where: [] })).toContain("A role once an access admin picks one");
+    expect(with_({ role: "Viewer", where: ["Everywhere"] })).toContain("Viewer, everywhere");
+    expect(with_({ role: null, where: [] })).toContain("The owner won&#x27;t be able to open this app.");
   });
   it("opens the request from the listed use case's row and from its agent's", () => {
     const r = request({ app_id: "scan", connect_ref: "scan-agent", listed: { id: "scan.2", name: "Code scan" } });

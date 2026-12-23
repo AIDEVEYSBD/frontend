@@ -16,10 +16,12 @@ import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddK
 import { PeopleSearch, TeamStep } from "./people";
 import { nextLine } from "./request-view";
 import { ReviewLine, SecurityQuestion } from "./parts";
-import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
+import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
 const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", signin: "webapp" };
 const WHAT_OF: Record<AddKind, What> = { agent: "agent", webapp: "signin" };
+/** The pick for "no role": no role of an app can be named so. */
+const NO_ROLE = "-";
 const NONE = { value: [], error: "" as const };
 
 /** The draft closed without sending, kept while this page stays open and only for the person who typed it. */
@@ -217,7 +219,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     }
   };
 
-  if (sent) return <Sent r={sent} changed={edit?.state === "waiting"} onReview={() => onReview(sent)} onDone={() => onDone(`${sent.name} ${edit?.state === "waiting" ? "was changed and still waits" : "was sent"} for approval.`)} />;
+  if (sent) return <Sent r={sent} me={start.you.email} changed={edit?.state === "waiting"} onReview={() => onReview(sent)} onDone={() => onDone(`${sent.name} ${edit?.state === "waiting" ? "was changed and still waits" : "was sent"} for approval.`)} />;
 
   const choices: Choices = {
     models: offered.error ? { value: null, error: offered.error } : models ? { value: models, error: "" } : null,
@@ -304,6 +306,16 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
         return <ClientStep d={d.web} set={setWeb} />;
       case "actions":
         return <ActionsStep d={d.web} set={setWeb} />;
+      case "ownerAccess":
+        return (
+          <PickOne
+            label="Owner's access"
+            options={[...d.web.roles.filter((r) => r.name.trim()).map((r) => ({ key: r.name.trim(), title: r.label.trim() || r.name, sub: "Everywhere" })), { key: NO_ROLE, title: "None", sub: OWNER_SHUT_OUT }]}
+            value={ownerRoleOf(d) || NO_ROLE}
+            onChange={(k) => patch({ ownerRole: k === NO_ROLE ? "" : k })}
+            moreTitle="Choose the owner's role"
+          />
+        );
       case "access":
         return (
           <>
@@ -386,14 +398,14 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
           </p>
           <div style={{ border: "1px solid var(--ar-line)", borderRadius: 8, overflow: "hidden", marginTop: -2 }} data-review="">
             {parts.map((p) => (
-              <ReviewLine key={p.id} id={p.id} label={p.label} value={p.value} need={p.need || problemAt(p.id)} open={open.includes(p.id)} onToggle={() => flip(p.id)}>
+              <ReviewLine key={p.id} id={p.id} label={p.label} value={p.value} need={p.need || problemAt(p.id)} warn={p.warn} open={open.includes(p.id)} onToggle={() => flip(p.id)}>
                 {bodyOfPart(p.id)}
               </ReviewLine>
             ))}
           </div>
           {d.kind === "agent" && <SecurityQuestion value={answerOf(d, listed)} marked={marked?.security ? marked.name : ""} onPick={(v) => patch({ security: v })} />}
           <p role="status" data-waits="" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: off ? "var(--ar-warn)" : "var(--ar-text2)" }}>
-            {needs.length > 1 ? `${needs.length} things are still needed. First: ${needs[0].error}` : off || (verdict?.unread ? `This could not be checked before sending: ${verdict.unread}` : approversLine(start.can_approve[d.kind], approvesOwn[d.kind]))}
+            {needs.length > 1 ? `${needs.length} things are still needed. First: ${needs[0].error}` : off || (verdict?.unread ? `This could not be checked before sending: ${verdict.unread}` : approversLine(start.can_approve[d.kind], approvesOwn[d.kind], start.you.email))}
           </p>
         </>
       )}
@@ -402,7 +414,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
 }
 
 /** What happened and what is next, once it is sent. */
-export function Sent({ r, changed, onReview, onDone }: { r: AddRequest; changed: boolean; onReview: () => void; onDone: () => void }) {
+export function Sent({ r, me, changed, onReview, onDone }: { r: AddRequest; /** The reader's email. */ me: string; changed: boolean; onReview: () => void; onDone: () => void }) {
   return (
     <DrillModal
       title={changed ? "Changes saved" : "Sent for approval"}
@@ -428,7 +440,7 @@ export function Sent({ r, changed, onReview, onDone }: { r: AddRequest; changed:
     >
       <div data-sent={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 8, fontSize: 13, lineHeight: 1.5 }}>
         <p style={{ margin: 0 }}>
-          {r.name} waits for approval. {approversLine(r.can_approve, r.you.can_approve)}
+          {r.name} waits for approval. {approversLine(r.can_approve, r.you.can_approve, me)}
         </p>
         <p style={{ margin: 0, color: "var(--ar-text2)" }}>
           {r.connect_ref ? nextLine(r) : r.kind === "webapp" ? "Once it is approved, its team opens its Connect page and sees its secret there, once." : ""}
