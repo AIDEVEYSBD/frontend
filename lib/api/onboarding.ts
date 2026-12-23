@@ -604,7 +604,7 @@ export const listedCasesOf = (d: unknown): { id: string; name: string; line: str
   list(rec(d).workloads)
     .map(rec)
     .filter((w) => w.kind === "declared" && !w.retired)
-    .map((w) => ({ id: str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
+    .map((w) => ({ id: str(w.handle) || str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
 
 export const readListedCases = () => read(REGISTER_PATH, listedCasesOf);
 

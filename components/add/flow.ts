@@ -97,6 +97,17 @@ export const withModel = (d: AddDraft, models: readonly CatalogueModel[] | null)
 /** The listed use case the draft is added to. */
 export const listedOf = (d: AddDraft, listed: readonly ListedCase[]): ListedCase | null => listed.find((c) => c.id === (d.listed || agentId({ ...d.ai, name: d.name }))) ?? null;
 
+/** The open listed use case whose name (or short name) was typed without choosing it: adding under it by accident makes a second entry. */
+export function namesListed(d: AddDraft, listed: readonly ListedCase[]): ListedCase | null {
+  const typed = d.name.trim().toLowerCase();
+  if (d.kind !== "agent" || d.listed || !typed) return null;
+  const id = agentId({ ...d.ai, name: d.name });
+  return listed.find((c) => c.open && (c.name.trim().toLowerCase() === typed || c.id.toLowerCase() === typed || c.id === id)) ?? null;
+}
+
+/** The draft added to a listed use case, under its name; `null` makes it a use case of its own again. */
+export const joinListed = (d: AddDraft, c: ListedCase | null): AddDraft => ({ ...d, name: c?.name ?? d.name, listed: c?.id ?? "", ai: { ...d.ai, id: "", useCaseName: c?.name ?? "" } });
+
 /** The answer in force: a use case marked as security testing answers Yes, whatever was picked. */
 export const answerOf = (d: AddDraft, listed: readonly ListedCase[]): AddDraft["security"] => (listedOf(d, listed)?.security ? "yes" : d.security);
 
@@ -148,8 +159,9 @@ export const GATE_WORDS: Record<string, string> = { "": "no action waits for a p
 
 export function partsOf(d: AddDraft, me: string, ctx: FlowContext): Part[] {
   const owner = d.team.find((p) => p.user_id === d.owner);
+  const same = namesListed(d, ctx.listed);
   const head: Part[] = [
-    { id: "name", label: "Name", value: d.name.trim(), need: d.name.trim() ? "" : "Give it a name." },
+    { id: "name", label: "Name", value: d.name.trim(), need: !d.name.trim() ? "Give it a name." : same ? `${same.name} is listed already. Choose it, or use another name.` : "" },
     { id: "owner", label: "Owner", value: nameOf(owner), need: owner ? "" : "The owner is someone on the team." },
     { id: "team", label: "Team", value: teamWords(d.team, me), need: d.team.length ? "" : "Someone has to be on the team." },
   ];
@@ -237,7 +249,7 @@ export function bodyOf(d: AddDraft, listed: readonly ListedCase[]): Record<strin
 function agentBody(d: AddDraft, listed: readonly ListedCase[]): Record<string, unknown> {
   const a: Draft = { ...d.ai, name: d.name };
   const whole = attachBody(a, []);
-  const id = listedOf(d, listed)?.id || a.id.trim();
+  const id = listedOf(d, listed)?.id || d.listed || a.id.trim();
   const mode = modeOfAnswer(answerOf(d, listed));
   const { per_run: _run, ...limits } = whole.limits as Record<string, unknown>;
   return {
@@ -269,7 +281,7 @@ function webBody(d: AddDraft): Record<string, unknown> {
 
 /** The name alone, checked as it is typed: enough for the service to say it is taken. */
 export const nameBody = (d: AddDraft, listed: readonly ListedCase[], editing = ""): Record<string, unknown> => {
-  const id = d.kind === "agent" ? listedOf(d, listed)?.id || d.ai.id.trim() : "";
+  const id = d.kind === "agent" ? listedOf(d, listed)?.id || d.listed || d.ai.id.trim() : "";
   return { kind: d.kind, name: d.name.trim(), ...(id ? { agent: { id } } : {}), ...(editing ? { id: editing } : {}) };
 };
 
@@ -301,8 +313,9 @@ function agentBack(d: AddDraft, a: Rec): AddDraft {
   const mode = str(policy.screening_mode);
   return {
     ...d,
+    listed: str(a.id),
     security: mode === "monitor" ? "yes" : mode === "enforce" ? "no" : "",
-    ai: { ...read, name: "", team: "", screeningMode: "", useCaseName: str(useCase.name), autonomy: str(useCase.autonomy), gates: gatesFromWire(useCase.gates) },
+    ai: { ...read, id: "", name: "", team: "", screeningMode: "", useCaseName: str(useCase.name), autonomy: str(useCase.autonomy), gates: gatesFromWire(useCase.gates) },
   };
 }
 
