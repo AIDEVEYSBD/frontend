@@ -224,6 +224,6 @@ export function setupBody(d: SigninDraft): AppSetup {
 /** The line the review step closes with: one approval, who cannot approve it. */
 export function reviewLine(d: Pick<SigninDraft, "access">): string {
   return d.access.length
-    ? "This goes to a second admin as one request: the app, its sign-in and the access above. The admin who approves cannot be one of the people given access here."
-    : "This goes to a second admin as one request: the app and its sign-in. Give people access once it is approved.";
+    ? "This goes for approval as one request: the app, its sign-in and the access above. The admin who approves cannot be one of the people given access here."
+    : "This goes for approval as one request: the app and its sign-in. Give people access once it is approved.";
 }

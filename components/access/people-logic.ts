@@ -235,9 +235,23 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
 /** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */
 export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, a second admin approves every access change.";
 
+/** The same where second-person approval is off: no second admin follows. */
+export const ONLY_ADMIN_ALONE_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it.";
+
+/** Who may approve an access change: their names, null when it could not be read, or `self`: one person decides here, and the asker may. */
+export type Approvers = string[] | "self" | null;
+
+/** Said on the last step, before an access change is sent. */
+export function beforeLine(who: Approvers): string {
+  if (who === "self") return "It waits in Approvals. You can approve it yourself, unless it gives you access.";
+  if (who === null) return "A second admin approves it before it applies.";
+  return who.length ? `A second admin approves it before it applies: ${who.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet.";
+}
+
 /** What a sent access change says, from what the service answered and who may approve it. */
-export function sentLine(pending: boolean, who: string[] | null): string {
+export function sentLine(pending: boolean, who: Approvers): string {
   if (!pending) return "Done: the access is in place now.";
+  if (who === "self") return "Waiting for approval: open Approvals to approve it yourself. Nothing changes until then.";
   if (who === null) return "Waiting for a second admin to approve it. Nothing changes until then.";
   if (!who.length) return "Waiting for a second admin, but nobody else can approve access yet: give a second person the platform admin role first.";
   return `Waiting for a second admin: ${who.join(", ")}. Nothing changes until one of them approves.`;
