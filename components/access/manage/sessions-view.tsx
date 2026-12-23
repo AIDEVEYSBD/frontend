@@ -114,7 +114,7 @@ function LimitsSection({ onChanged }: { onChanged: (text: string) => void }) {
 }
 
 function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s: SessionLimits; apps: App[] | null; onClose: () => void; onDone: (text: string) => void }) {
-  const approvers = useApprovers();
+  const approvers = useApprovers(null, "any"); // longer times are a safety limit: any admin may approve them
   const [app, setApp] = useState(edit?.app ?? "");
   const own = edit ? edit.app !== null : true;
   const start = edit?.now ?? s.overall;
@@ -135,7 +135,7 @@ function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s
     const r = await setSessionLimits(body, ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblems([sentenceOf(r)]);
-    onDone("waiting" in r.data ? `${did} sent. ${sentLine(true, approvers)}` : `${did} saved.`);
+    onDone("waiting" in r.data ? `${did} sent. ${sentLine(true, approvers, "any")}` : `${did} saved.`);
   };
   const go = () => {
     const p = own && !app ? ["Choose the app."] : bad;

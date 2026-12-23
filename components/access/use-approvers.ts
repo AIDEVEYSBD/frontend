@@ -12,11 +12,11 @@ import { approvers, SAROS_APP, type Approvers } from "./people-logic";
  * `self` where one person decides (second-person approval is off) and the signed-in person is a platform admin asking for somebody else, as
  * the service rules it (controls.py `one_person`; nobody approves their own access either way).
  */
-export function useApprovers(forUser: string | null = null): Approvers {
+export function useApprovers(forUser: string | null = null, takes: "platform_admin" | "any" = "platform_admin"): Approvers {
   const { session } = useSession();
   const [got, setGot] = useState<{ apps: App[]; grants: Grant[] } | null>(null);
   const me = session?.userId ?? null;
-  const alone = useTwoPeople("platform_admin") === false && Boolean(session?.roles.includes("platform_admin")) && !(forUser && forUser === me);
+  const alone = useTwoPeople(takes === "any" ? "loosen" : "platform_admin") === false && Boolean(session?.roles.includes("platform_admin")) && !(forUser && forUser === me);
   const email = session?.email ?? null;
   useEffect(() => {
     let live = true;
@@ -31,5 +31,5 @@ export function useApprovers(forUser: string | null = null): Approvers {
       live = false;
     };
   }, []);
-  return useMemo(() => (alone ? "self" : got ? approvers(got.apps, got.grants, { userId: me, email }, forUser) : null), [alone, got, me, email, forUser]);
+  return useMemo(() => (alone ? "self" : got ? approvers(got.apps, got.grants, { userId: me, email }, forUser, takes) : null), [alone, got, me, email, forUser, takes]);
 }

@@ -191,8 +191,9 @@ describe("who can approve", () => {
   });
   it("names nobody who cannot open a request, and no machine", () => {
     const gov = admin("gov", "governance_admin");
-    expect(approvers(saros, [admin("ana"), gov, admin("key", "platform_admin", "machine")], {})).toEqual(["ana"]);
-    expect(approvers(saros, [gov, admin("gov", "auditor")], {})).toEqual(["gov"]);
+    expect(approvers(saros, [admin("ana"), gov, admin("key", "platform_admin", "machine")], {}, null, "any")).toEqual(["ana"]);
+    expect(approvers(saros, [gov, admin("gov", "auditor")], {}, null, "any")).toEqual(["gov"]);
+    expect(approvers(saros, [admin("ana"), gov, admin("gov", "auditor")], {})).toEqual(["ana"]); // only a platform admin makes another
   });
   it("a link that waits for a second admin is not called done", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "u1", name: "A", state: "active", pending: [{ op: "link", request_id: "r1" }] }), { status: 200, headers: { "content-type": "application/json" } })));
