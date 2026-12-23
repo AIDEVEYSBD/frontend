@@ -14,6 +14,7 @@ import { Skeleton } from "./loaders";
  * The injection and exfiltration watch.
  *
  * Every screened hit (a prompt or a response the screener matched), every
+ * text the screener could not look at (listed apart: it is no match), every
  * taint-to-sink refusal (untrusted content that reached a tool which acts
  * outside the box) and every egress refusal (a host the policy does not
  * allow), from the journals, with the excerpt the control saw. The figures
@@ -22,7 +23,7 @@ import { Skeleton } from "./loaders";
  * to show what the content came from and what it fed.
  */
 
-const KIND_TONE: Record<WatchKind, "err" | "warn"> = { screened: "err", taint_sink: "warn", egress: "err" };
+const KIND_TONE: Record<WatchKind, "err" | "warn"> = { screened: "err", unscreened: "warn", taint_sink: "warn", egress: "err" };
 
 function ago(iso: string, now: number): string {
   if (!iso) return "unknown";
@@ -76,6 +77,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
   const tiles: { id: WatchKind | "flagged" | "subjects"; label: string; value: number; sub: string; tone?: "err" | "warn" }[] = [
     { id: "screened", label: "Screened hits", value: all.filter((e) => e.kind === "screened").length, sub: "prompts and responses the screener matched", tone: "err" },
     { id: "flagged", label: "Of which flagged", value: all.filter((e) => e.kind === "screened" && e.action === "flagged").length, sub: "recorded and let through under a flag policy" },
+    { id: "unscreened", label: "Not screened", value: all.filter((e) => e.kind === "unscreened").length, sub: "the screener could not answer, nothing was looked at", tone: "warn" },
     { id: "taint_sink", label: "Taint to sink", value: all.filter((e) => e.kind === "taint_sink").length, sub: "untrusted content stopped at a tool that acts outside", tone: "warn" },
     { id: "egress", label: "Egress refused", value: all.filter((e) => e.kind === "egress").length, sub: "hosts outside the allowlist", tone: "err" },
     { id: "subjects", label: "Applications and agents", value: bySubject.length, sub: "with at least one event" },
@@ -86,9 +88,9 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
   return (
     <>
       {/* ── the band ── */}
-      <div className="grid grid-cols-6 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-5">
-        {tiles.map((t, i) => {
-          const active = (t.id === "screened" || t.id === "taint_sink" || t.id === "egress") && kinds.has(t.id);
+      <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-6">
+        {tiles.map((t) => {
+          const active = (t.id === "screened" || t.id === "unscreened" || t.id === "taint_sink" || t.id === "egress") && kinds.has(t.id);
           return (
             <div
               key={t.id}
@@ -106,7 +108,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
                 }
               }}
               aria-pressed={active}
-              className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${i < 3 ? "max-sm:col-span-2" : "max-sm:col-span-3"} ${active ? "bg-raise/80" : "hover:bg-raise/50"}`}
+              className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col gap-1 border-r border-b border-line px-3 py-2.5 text-left transition-colors ${active ? "bg-raise/80" : "hover:bg-raise/50"}`}
             >
               {/* The figure stays plain; a tone is a dot beside the label. */}
               <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-faint" title={t.label}>
@@ -152,7 +154,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
           <FilterBar count={filterCount} onClear={clear}>
             <Chips
               label="Kind"
-              items={(["screened", "taint_sink", "egress"] as WatchKind[]).map((k) => ({ value: k, label: WATCH_LABEL[k], count: events ? all.filter((e) => e.kind === k).length : undefined, active: kinds.has(k), tone: KIND_TONE[k] }))}
+              items={(["screened", "unscreened", "taint_sink", "egress"] as WatchKind[]).map((k) => ({ value: k, label: WATCH_LABEL[k], count: events ? all.filter((e) => e.kind === k).length : undefined, active: kinds.has(k), tone: KIND_TONE[k] }))}
               onToggle={(v) => setKinds((s) => toggleIn(s, v))}
             />
             <Chips

@@ -133,3 +133,10 @@ describe("redaction", () => {
     expect(v).toEqual({ a: MASK, n: 3, list: [MASK, "ok"], nested: { password: masked } });
   });
 });
+
+describe("a text the screener could not look at", () => {
+  it("is on the watch as not screened, never as a screened hit", () => {
+    expect(classify({ kind: "note", data: { control: "screener.unavailable", reasons: ["could not answer"] } })).toBe(null);
+    expect(classify({ kind: "denied", data: { control: "screener.unavailable", reasons: ["could not answer"] } })).toBe("unscreened");
+  });
+});

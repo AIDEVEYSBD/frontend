@@ -38,7 +38,8 @@ export function firingOf<T extends { title?: unknown; detail?: unknown }>(e: T):
  * attempt. Pure over the record, so a recorded journal is a complete test.
  */
 
-export type WatchKind = "screened" | "taint_sink" | "egress";
+/** `unscreened`: the screener could not answer, so nothing looked at the text; it is no match. */
+export type WatchKind = "screened" | "unscreened" | "taint_sink" | "egress";
 
 export interface WatchEvent {
   /** `${run}:${entry}` — stable across reads. */
@@ -100,6 +101,7 @@ export function classify(e: WatchEntry): WatchKind | null {
   if (e.kind !== "denied" && e.kind !== "screened" && e.kind !== "contract.breach") return null;
   const control = controlOf(e);
   const d = e.data ?? {};
+  if (control === "screener.unavailable") return "unscreened";
   if (e.kind === "screened" || SCREEN_RX.test(control) || d.screened === true || Array.isArray(d.reasons)) return "screened";
   if (EGRESS_RX.test(control)) return "egress";
   if (control === "taint" || control.startsWith("taint") || d.tainted === true || (Boolean(e.tainted) && Boolean(d.is_sink || d.sink))) return "taint_sink";
@@ -142,6 +144,7 @@ export function watchEventsOf(record: WatchRecord, at: string, live: readonly st
 
 export const WATCH_LABEL: Record<WatchKind, string> = {
   screened: "Screened hit",
+  unscreened: "Not screened",
   taint_sink: "Taint to sink",
   egress: "Egress refused",
 };

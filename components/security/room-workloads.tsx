@@ -23,7 +23,7 @@ export interface WorkloadFigures {
   unpricedCalls: number | null;
   denials: number | null;
   kills: number | null;
-  findings: { total: number | null; by_family: Record<string, number> };
+  findings: { total: number | null; by_family: Record<string, number>; notScreened?: number | null };
   gatesAsked: number | null;
 }
 
@@ -67,7 +67,7 @@ function figuresOf(x: unknown): WorkloadFigures | null {
     unpricedCalls: num(o.unpricedCalls),
     denials: num(o.denials),
     kills: num(o.kills),
-    findings: { total: num(f.total), by_family: Object.fromEntries(Object.entries(byFamily).flatMap(([k, v]) => { const n = num(v); return n === null ? [] : [[k, n]]; })) },
+    findings: { total: num(f.total), by_family: Object.fromEntries(Object.entries(byFamily).flatMap(([k, v]) => { const n = num(v); return n === null ? [] : [[k, n]]; })), notScreened: num(f.not_screened) },
     gatesAsked: num(o.gatesAsked),
   };
 }
@@ -144,6 +144,7 @@ export function WorkloadFiguresBody({ w, win }: { w: RoomWorkload; win: RoomWind
           ["Refusals", figureText(f.denials)],
           ["Runs killed", figureText(f.kills)],
           ["Screening findings", f.findings.total ? `${f.findings.total} (${Object.entries(f.findings.by_family).map(([k, v]) => `${k} ${v}`).join(", ")})` : figureText(f.findings.total)],
+          ...(f.findings.notScreened ? [["Not screened", `${f.findings.notScreened} (the screener could not answer)`]] : []),
           ["Gates asked", figureText(f.gatesAsked)],
         ]
       : [["Figures", `not in the answer for ${win}`]]) as [string, string][]),
