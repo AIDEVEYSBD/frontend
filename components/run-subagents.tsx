@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { fmtUsd } from "@/lib/run-tree";
 import { clock } from "@/lib/run-fold";
-import { TILES_MOST, agentKey, agentLabel, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
+import { TILES_MOST, agentKey, agentLabel, agentsNamed, entryIsOf, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
 import { Button, Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { Skeleton } from "./loaders";
@@ -137,7 +137,7 @@ function AgentModal({ a, run, entries, onEntry, onClose }: { a: InsideAgent; run
     if (e.kind === "node.enter" || e.kind === "run.start" || e.kind === "run.end") return false;
     const label = typeof e.data?.subagent === "string" ? e.data.subagent : null;
     const parent = typeof e.data?.subagent_parent === "string" ? e.data.subagent_parent : null;
-    return label === a.name && (a.name === null || parent === (a.parentBasis === "reported" ? a.parent : null));
+    return entryIsOf(a, run, label, parent);
   });
   const state = stateWords(a, Boolean(run.ended));
   const facts: [string, string][] = [
@@ -215,7 +215,7 @@ export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; e
   const [as, setAs] = useState<"flow" | "table" | null>(null);
   const [open, setOpen] = useState<InsideAgent | null>(null);
   const view = as ?? (run.agents.length > TILES_MOST ? "table" : "flow");
-  const named = run.agents.filter((a) => a.name !== null).length;
+  const named = agentsNamed(run);
   return (
     <div className="flex min-h-0 grow flex-col gap-4 overflow-auto p-5" data-run-subagents={run.agents.length}>
       <div className="flex flex-wrap items-center gap-3">

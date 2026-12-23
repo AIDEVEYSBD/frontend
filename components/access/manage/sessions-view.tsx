@@ -41,12 +41,12 @@ export function minutesText(m: number): string {
 /** What the limits come to: no separate idle time when it is as long as the sign-in itself. */
 export const limitText = (l: Pick<Limit, "idle" | "max">): string => (l.idle >= l.max ? `${minutesText(l.max)}, no separate idle time` : `${minutesText(l.max)} at most, ${minutesText(l.idle)} idle`);
 
-export const IAP_LINE = "Google signs people in to Saros here, on every request, so Saros cannot end that sign-in: its length is set on Google's proxy.";
+export const IAP_LINE = "Google signs people in to Saros here, on every request, so Saros cannot end that sign-in: its length is set on Google's proxy. At the longest time an app checks again, and Google lets the person straight back in.";
 /** Which apps these times hold for, by how the app signs people in: said for each kind, as the service answers it. */
 export function appsHeldLines(held: SessionLimits["appsHeld"]): { text: string; held: boolean }[] {
   const line = (which: string[], how: string) => {
     const longest = which.includes("longest"), idle = which.includes("idle");
-    if (longest && idle) return { held: true, text: `Apps that sign in with ${how} follow both times.` };
+    if (longest && idle) return { held: true, text: `Apps that sign in with ${how} follow both times. Idle counts only for an app that checks with Saros while it is used.` };
     if (longest) return { held: false, text: `Apps that sign in with ${how} follow the longest time. The idle time does not reach them: Saros cannot see when they are in use.` };
     return { held: false, text: `Apps that sign in with ${how} do not follow these times: each keeps its own.` };
   };

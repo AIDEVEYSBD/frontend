@@ -1074,8 +1074,8 @@ describe("GET /api/mcp", () => {
     expect(adoptedLine(by.crm)).toBe("adopted from the registry setting, written before the registry screened anything; approving it screens its pinned tools first");
     expect(heldReason(by.crm)).toBe("adopted from before the registry and never screened; its tools appear once someone approves the pin in Configuration");
     // Two-person compares the approver with `added_by`; an adopted entry names nobody.
-    expect(approveAccess(by.crm, ALICE, true)).toEqual({ ok: true, reason: "", credentials: false });
-    expect(approveAccess(by.crm, { ...ALICE, roles: ["operator"] }, true)).toEqual({ ok: false, reason: "only a platform admin approves a tool server", credentials: false });
+    expect(approveAccess(by.crm, ALICE, "")).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(by.crm, { ...ALICE, roles: ["operator"] }, "")).toEqual({ ok: false, reason: "only a platform admin approves a tool server", credentials: false });
     expect(adoptedLine(by["case-desk"])).toBe("");
   });
 
@@ -1099,7 +1099,7 @@ describe("GET /api/mcp", () => {
     expect(pinChange(ledger)).toEqual({ from: PIN, to: MOVED, added: [], removed: [], rewritten: ["lookup"] });
     expect(changeLine(pinChange(ledger)!)).toBe("lookup rewritten");
     expect(heldReason(ledger)).toBe("its tool list changed since approval (lookup rewritten); detached until someone approves it again in Configuration");
-    expect(approveAccess(ledger, BOB, true)).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(ledger, BOB, "")).toEqual({ ok: true, reason: "", credentials: false });
     for (const id of ["case-desk", "risk", "calculator", "crm"]) expect(pinChange(by[id]), id).toBeNull();
   });
 
@@ -1114,7 +1114,7 @@ describe("GET /api/mcp", () => {
     expect(hitLine(calc.last_scan!.hits[0])).toBe("description of add: Tool text hides a step from the user (poisoning.concealment)");
     expect(refusedWhen(calc)).toBe("at admission");
     expect(heldReason(calc)).toBe("refused at admission: description of add: Tool text hides a step from the user (poisoning.concealment)");
-    expect(approveAccess(calc, BOB, false)).toEqual({ ok: false, reason: "refused at admission; rescan once the server is fixed, or delete it", credentials: false });
+    expect(approveAccess(calc, BOB, "")).toEqual({ ok: false, reason: "refused at admission; rescan once the server is fixed, or delete it", credentials: false });
   });
 
   it("the builder's rail offers the approved server's tools and holds every other with its reason", async () => {
@@ -1203,7 +1203,7 @@ describe("approve, rescan, delete", () => {
     expect(s.approvals).toEqual([{ by: "Second Admin", at: "2026-10-21T07:54:09.169Z", digest: PIN }]);
     expect(s.approvals[0].digest).toBe(s.pin?.digest);
     // Approving an approved pin again is how a platform admin resets its tools' risks (admission.py approve()).
-    expect(approveAccess(s, BOB, false)).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(s, BOB, "")).toEqual({ ok: true, reason: "", credentials: false });
   });
 
   it("two-person: the registrant is refused, before the click and by the door; a second person approves", async () => {
@@ -1213,8 +1213,8 @@ describe("approve, rescan, delete", () => {
     const poc = reg.servers[0];
     expect(poc).toMatchObject({ id: "poc", status: "pending", added_by: "Alice Admin <alice@example.com>" });
     expect(samePerson(poc.added_by, ALICE)).toBe(true);
-    expect(approveAccess(poc, ALICE, true)).toEqual({ ok: false, reason: "a second person must approve", credentials: false });
-    expect(approveAccess(poc, BOB, true)).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(poc, ALICE, "Ada registered it, so somebody else approves it.")).toEqual({ ok: false, reason: "Ada registered it, so somebody else approves it.", credentials: false });
+    expect(approveAccess(poc, BOB, "")).toEqual({ ok: true, reason: "", credentials: false });
 
     const e = await refused(l6.approveServer("poc"));
     expect([e.status, e.control]).toEqual([403, "two_person"]);

@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../kit/HiddenSecret";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Read, SsoClient } from "@/lib/api/access-ui";
 import { isAbort } from "@/lib/api/http";
@@ -36,14 +37,14 @@ export function Copy({ text, label }: { text: string; label: string }) {
 }
 
 /** A labelled value in code type with Copy. It wraps anywhere, so the longest address never widens the page. */
-export function Value({ label, value, hint }: { label: string; value: string; hint?: string }) {
+export function Value({ label, value, hint, secret = false }: { label: string; value: string; hint?: string; /** Hidden until Show is pressed. */ secret?: boolean }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 14px", padding: "10px 0", borderTop: "1px solid var(--ar-raised)" }}>
       <div style={{ flex: "0 1 170px", minWidth: 130 }}>
         <div style={{ fontSize: 12.5, fontWeight: 500 }}>{label}</div>
         {hint && <p style={NOTE}>{hint}</p>}
       </div>
-      <span style={{ flex: "1 1 200px", minWidth: 0, fontFamily: MONO, fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" }}>{value}</span>
+      <span style={{ flex: "1 1 200px", minWidth: 0, fontFamily: MONO, fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" }}>{secret ? <HiddenSecret value={value} label={`the ${label.toLowerCase()}`} /> : value}</span>
       <Copy text={value} label={label} />
     </div>
   );
@@ -107,7 +108,7 @@ export function WithConnection({ app, clientId, title, children }: { app: string
   return (
     <Card as="section">
       <CardHead title={title} />
-      <div style={PAD}>{read.state === "ok" ? <p style={BODY}>This app does not sign people in through Saros yet. Set up its sign-in first.</p> : <Failed again={again}>{sayFailed(read, "Reading the sign-in")}</Failed>}</div>
+      <div style={PAD}>{read.state === "ok" ? <p style={BODY}>No OpenID Connect sign-in is set up for this app.</p> : <Failed again={again}>{sayFailed(read, "Reading the sign-in")}</Failed>}</div>
     </Card>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { modeName } from "@/lib/rule-mode";
 import { type ReactNode } from "react";
 import { Button, Mono, Status } from "../ui";
 import { useDoor } from "../pending";
@@ -20,13 +21,14 @@ import { SAROS_APP } from "../access/people-logic";
 /** The apps that only sign people in through Saros: authorized apps bound to no workload, Saros itself left out. */
 export const signinApps = (apps: readonly App[]): App[] => apps.filter((a) => !a.workloadId && !a.builtIn && a.name !== SAROS_APP);
 
-/** What the Onboard wizard opens on, from the address (`?onboard=1&kind=&edit=`, where the retired /onboarding lands). */
-export function onboardOf(params: URLSearchParams | null): { open: boolean; start?: What; edit?: { id: string; kind: "agent" | "application" } } {
+/** What the Onboard wizard opens on, from the address (`?onboard=1&kind=&edit=&name=`, where the retired /onboarding lands). */
+export function onboardOf(params: URLSearchParams | null): { open: boolean; start?: What; edit?: { id: string; kind: "agent" | "application" }; /** The name to add it under. */ name?: string } {
   if (params?.get("onboard") !== "1") return { open: false };
   const kind = params.get("kind");
   const edit = params.get("edit");
   const start: What | undefined = kind === "agent" ? "agent" : kind === "application" ? "chatbot" : kind === "signin" ? "signin" : undefined;
-  return { open: true, start, ...(edit ? { edit: { id: edit, kind: kind === "application" ? "application" : "agent" } } : {}) };
+  const name = params.get("name")?.trim();
+  return { open: true, start, ...(name ? { name } : {}), ...(edit ? { edit: { id: edit, kind: kind === "application" ? "application" : "agent" } } : {}) };
 }
 
 /** The version cell: `v<n>`, or that none is approved; unknown is said, never a zero. */
@@ -110,7 +112,7 @@ export function RecordRows({ w }: { w: RegisterRow }) {
       </Row>
       <Row k="Scopes">{w.scopes.length ? w.scopes.join(", ") : <span className="text-faint">None: only access that applies everywhere</span>}</Row>
       <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <Empty why="No use case names it" />}</Row>
-      <Row k="Screening mode">{w.screening_mode ?? <Empty why="Not recorded for this kind" />}</Row>
+      <Row k="Content and risk rules">{w.rule_mode ? modeName(w.rule_mode.mode) : <Empty why="Not recorded for this kind" />}</Row>
       <Row k="Version">{w.version !== null ? versionCell(w) : cap(versionCell(w))}</Row>
       <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <Mono className="text-[11px]">{w.last_run.id}</Mono></> : "No run yet"}</Row>
       <Row k="Placement">{cap(placementCell(w))}</Row>

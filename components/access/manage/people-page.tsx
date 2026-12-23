@@ -16,7 +16,7 @@ import { addPeople, readApps, readGrants, readMachines, readPendingReviews, read
 import { readUsers as readSignIns } from "@/lib/api/l2";
 import { sentenceOf } from "@/lib/api/access-ui";
 import { day } from "../logic";
-import { ROW_FILTERS, accessText, appliesTo, filterRows, teamsOf, type AccessRow, type RowFilter, type SignedIn } from "../people-logic";
+import { ROW_FILTERS, TO_CHECK_LINE, accessText, appliesTo, filterRows, teamsOf, turnedAwayAt, type AccessRow, type RowFilter, type SignedIn } from "../people-logic";
 import { RoleSourceBlock } from "../role-source-parts";
 import { seedSource } from "../role-source";
 import { EverywhereDialog } from "./everywhere";
@@ -208,7 +208,9 @@ function States({ r }: { r: Holder }) {
       {r.user?.state === "disabled" ? <Chip tone="err">Disabled</Chip> : r.held ? <Chip tone="err">Kept out</Chip> : null}
       {r.user?.invite && <Chip>Not signed in yet</Chip>}
       {r.waiting > 0 && <Chip tone="warn">{r.waiting === 1 ? "Waiting for approval" : `${r.waiting} waiting for approval`}</Chip>}
-      {r.reviewDue && <Chip tone="warn">Review due</Chip>}
+      {r.reviewDue ? <Chip tone="warn">Review due</Chip> : r.reviewBy ? <Chip>Review by {day(r.reviewBy)}</Chip> : null}
+      {r.toCheck && <Chip tone="warn" title={TO_CHECK_LINE}>Check who this is</Chip>}
+      {turnedAwayAt(r) && <Chip tone="warn" title="They signed in and were turned away: they hold no Saros role.">Turned away {day(turnedAwayAt(r) as string)}</Chip>}
       {!r.grants.length && <Chip>No access</Chip>}
     </>
   );

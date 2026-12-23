@@ -22,7 +22,7 @@ export function SecretOnce({ clientId, secret, waiting, oldStopsAt, onClose }: {
       <DialogHead id="secret-once" title="Copy the secret now" sub="Saros shows it once and keeps no copy. Give it to the app's team through your password manager or secret store, never by mail or chat." />
       <div style={{ padding: "12px 22px 0" }} data-secret-once>
         <Value label="Client ID" value={clientId} />
-        <Value label="Client secret" value={secret} />
+        <Value label="Client secret" value={secret} secret />
         {waiting && <Callout style={{ marginTop: 12 }}>A second Saros administrator must approve this connection. Until then the app cannot sign anyone in.</Callout>}
         {oldStopsAt !== undefined && <Callout style={{ marginTop: 12 }}>{oldStopsAt ? `${worksUntil(oldStopsAt)} Put this one in the app before then.` : "The old secret has stopped. Nobody can sign in to the app until it has this one."}</Callout>}
         {leaving && (

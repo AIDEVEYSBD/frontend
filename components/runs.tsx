@@ -43,6 +43,8 @@ import { runSourceOf, type RunRowL6 } from "@/lib/api/l6";
 import { exitText, sandboxLine, sandboxOfEntry, sandboxRunOf, SANDBOX_TOOL } from "@/lib/sandbox";
 import { RunSourceTag } from "./run-source";
 import { StartedBy, startedByOf } from "./started-by";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf, type OwnOnly } from "@/lib/own-only";
 import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
@@ -88,6 +90,7 @@ const SteerPanel = dynamic(() => import("./steer").then((m) => m.SteerPanel));
 const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog));
 const RunFindings = dynamic(() => import("./run-findings").then((m) => m.RunFindings));
 const RunAuthorityPanel = dynamic(() => import("./run-authority").then((m) => m.RunAuthorityPanel));
+const RunLetThrough = dynamic(() => import("./run-let-through").then((m) => m.RunLetThrough));
 const RunSubagents = dynamic(() => import("./run-subagents").then((m) => m.RunSubagents));
 const SubagentRail = dynamic(() => import("./run-subagents").then((m) => m.SubagentRail));
 const SubagentLines = dynamic(() => import("./run-subagents").then((m) => m.SubagentLines));
@@ -376,13 +379,15 @@ export interface RunList {
   next: string | null;
   /** What the service counted under the filters; null on a later page. */
   totals: RunTotals | null;
+  /** The reader sees only the runs they started; null for whoever sees them all. */
+  ownOnly: OwnOnly | null;
 }
 
 /** Read `GET /api/runs` (through the shell's client); a list without its rows is an answer the console cannot read. */
 export function runListOf(body: unknown): RunList {
   const b = (body && typeof body === "object" ? body : {}) as { runs?: unknown; scoped?: unknown; next?: unknown };
   if (!Array.isArray(b.runs)) throw new Error("GET /api/runs answered without its runs list");
-  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body) };
+  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body), ownOnly: ownOnlyOf((body as { own_only?: unknown }).own_only) };
 }
 
 /** A row's time and money: how long it took, and what it cost (unknown when the service could not price a call). */
@@ -583,7 +588,7 @@ function RunHistory() {
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? countLine(history.length, totals, Boolean(list?.next)) : "Runs"}</h2>
+            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? `${countLine(history.length, totals, Boolean(list?.next))}${list?.ownOnly ? " of yours" : ""}` : "Runs"}</h2>
             {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
             <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
@@ -662,7 +667,8 @@ function RunHistory() {
             {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
-            {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
+            {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
+            {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
             {(failure?.status === 403 || (list && (list.scoped || list.runs.length === 0))) && <OwnAppsLine />}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
@@ -2629,6 +2635,8 @@ export function Theater({
           <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} onOpenEntry={setTraced} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
         </>
       )}
+      {/* What its app's Monitor and alert mode let through: only an agent's or app's run has any. */}
+      {external && <RunLetThrough run={(traceOf ?? runId)!} live={runLive ?? live} />}
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
       {(traceOf ?? runId) && (
         <RunStrip title="Authority" summary="who started it, what they held, its gates" open={strip === "authority"} onToggle={() => setStrip(strip === "authority" ? "" : "authority")}>

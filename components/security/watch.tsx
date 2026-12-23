@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ACTIONS, detectionWhom, detectionCountsOf, emptyLine, readOr, securityPath, type DetectionCounts, type FamilyCount } from "@/lib/api/security-ui";
+import { ACTIONS, MODE_LABEL, detectionLook, detectionWhom, detectionCountsOf, emptyLine, readOr, securityPath, type DetectionCounts, type FamilyCount } from "@/lib/api/security-ui";
 import { useResource, type Resource } from "@/components/shell/resource";
 import { watchEventShown, type WatchEvent } from "@/lib/guardrails-watch";
 import { stamp } from "@/lib/when";
@@ -111,9 +111,9 @@ function FamilyModal({ family, onClose }: { family: FamilyCount; onClose: () => 
               <button type="button" onClick={() => setOpen(d)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-3 bg-surface px-4 py-2 text-left text-[12px] hover:bg-raise/50">
                 <span className="tnum text-faint">{stamp(d.at) || "—"}</span>
                 <Mono className="text-[11px] text-fg">{d.control}</Mono>
-                <span className="text-dim">{d.action}</span>
+                <span className="text-dim">{detectionLook(d).label}</span>
                 <span className="text-faint">{detectionWhom(d.workload)}</span>
-                <span className="text-faint">{d.mode ?? "mode not recorded"}</span>
+                <span className="text-faint">{d.mode ? MODE_LABEL[d.mode] : "mode not recorded"}</span>
               </button>
             </li>
           ))}

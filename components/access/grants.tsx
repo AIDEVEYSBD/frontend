@@ -9,6 +9,7 @@ import { DrillModal } from "../drill";
 import { createGrant, readApps, readMachines, readScopeTree, readUsers, type PrincipalRef, type Read, type Where } from "@/lib/api/access-ui";
 import { DateInput, Problem, Unserved, useRead, writeOutcome } from "./parts";
 import { endOfDay, grantProblems } from "./logic";
+import { SAROS_EVERYWHERE_LINE, whereOf } from "./people-logic";
 
 /**
  * The grant form the access data editor opens (its "Grant" on the grants table). Users and access has its own Give access
@@ -43,7 +44,7 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
   const [groupLabel, setGroupLabel] = useState("");
   const [app, setApp] = useState("");
   const [role, setRole] = useState("");
-  const [where, setWhere] = useState<Where | null>(null);
+  const [picked, setWhere] = useState<Where | null>(null);
   const [expires, setExpires] = useState("");
   const [review, setReview] = useState("");
   const [ticket, setTicket] = useState(prefill);
@@ -51,6 +52,7 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
   const [problem, setProblem] = useState("");
   const [tried, setTried] = useState(false);
 
+  const where = whereOf(app, kind === "machine") ?? picked;
   const appList = apps?.state === "ok" ? apps.data : [];
   const theApp = appList.find((a) => a.name === app);
   const roles = theApp?.roles ?? [];
@@ -139,10 +141,10 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
           </Field>
         </div>
         <Field label="Where it applies">
-          {!scopes ? <span className="text-[12px] text-faint">Reading…</span> : scopes.state === "ok" ? <WhereAccess scopes={scopes.data} failed={null} value={where} onChange={setWhere} /> : <Unserved read={scopes} />}
+          {whereOf(app, kind === "machine") ? <span className="text-[12.5px] text-dim">Everywhere. {SAROS_EVERYWHERE_LINE}</span> : !scopes ? <span className="text-[12px] text-faint">Reading…</span> : scopes.state === "ok" ? <WhereAccess scopes={scopes.data} failed={null} value={where} onChange={setWhere} /> : <Unserved read={scopes} />}
         </Field>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Ticket">
+          <Field label="Ticket (optional)">
             <Input value={ticket} onChange={setTicket} placeholder="RITM0012345" mono />
           </Field>
           <Field label="Expires">

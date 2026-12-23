@@ -5,21 +5,23 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
 import { Button, Card, Chip, SearchField, TableHead, TableRow } from "../kit/primitives";
 import { Pick } from "../select";
-import { OnboardWizard } from "../onboard/wizard";
+import { AddEntry, RequestsView, useRequests, waitingFor } from "../add/entry";
+import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
+import { RequestDialog } from "../add/request-view";
+import type { AddRequest } from "@/lib/api/add-requests";
 import { onboardOf } from "../onboarding/register";
 import { RegisterUseCases } from "../onboarding/register";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
 import { useAppRows } from "./use-rows";
 import { landingOf } from "@/lib/agent-link";
 import { RetiredNames } from "./retired-names";
-import { DRAFT_STORE, emptyDraft } from "../onboarding/logic";
 
 /**
  * Apps and agents: every onboarded thing once (chatbots, chatbots with documents, agents, workloads and sign-in apps),
@@ -53,7 +55,7 @@ function Body() {
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
   const { rows, error, partial, held, heldError, unread, reload } = useAppRows();
-  const { can, loaded, failure } = useSession();
+  const { session, loaded, failure } = useSession();
   const machine = useMachineOrigin();
   // The gateway's address is for the people who wire an app to it (its record and the onboarding guide say it); the
   // list says only when it could not be read or apps outside cannot reach it (the setting's words on hover).
@@ -67,7 +69,7 @@ function Body() {
   const recTab = (TABS as string[]).includes(params?.get("rec") ?? "") ? (params?.get("rec") as Tab) : "overview";
   const go = (patch: Record<string, string | null>) => router.replace(withQuery(path, query, patch), { scroll: false });
   // `?onboard=1` opens Onboard whenever the address comes to say it (a link on this page changes only the query).
-  const [wizard, setWizard] = useState<ReturnType<typeof onboardOf> | null>(() => {
+  const [wizard, setWizard] = useState<Adding | null>(() => {
     const a = onboardOf(params);
     return a.open ? a : null;
   });
@@ -79,14 +81,19 @@ function Body() {
   }
   const closeWizard = () => {
     setWizard(null);
-    if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null });
+    if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null, name: null });
   };
-  /** Onboard a new agent under a name just freed: the wizard opens with it filled in, unless the tab holds an unsent draft. */
-  const onboardUnder = (name: string) => {
-    if (!window.sessionStorage.getItem(DRAFT_STORE)) window.sessionStorage.setItem(DRAFT_STORE, JSON.stringify({ draft: { ...emptyDraft("agent"), id: name, name }, at: 1, clientKey: `wizard-${crypto.randomUUID()}` }));
-    setWizard({ open: true, start: "agent" });
+  /** Add a new agent under a name just freed. */
+  const onboardUnder = (name: string) => setWizard({ open: true, start: "agent", name });
+  const may = loaded && mayAdd(session);
+  const label = addLabel(session);
+  const [tick, setTick] = useState(0);
+  const requests = useRequests(tick);
+  const again = () => {
+    setTick((t) => t + 1);
+    reload();
   };
-  const may = loaded && (can("configure") || can("iam"));
+  const requestId = params?.get("request") ?? "";
   const shown = rowsFor(rows ?? [], filter, q, held);
   const note = filterNote(filter, rows, heldError, unread);
   const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
@@ -98,9 +105,13 @@ function Body() {
       <PageHeader
         title="Apps and agents"
         action={
-          <Button variant={may ? "primary" : "disabled"} h={32} disabled={!may} title={may ? undefined : "Onboarding needs the configure or access admin permission."} onClick={() => setWizard({ open: true })}>
-            Onboard
-          </Button>
+          may ? (
+            <Button variant="primary" h={32} onClick={() => setWizard({ open: true })}>
+              {label}
+            </Button>
+          ) : loaded ? (
+            <span className="text-[12.5px] text-dim">{NO_RIGHT_LINE}</span>
+          ) : undefined
         }
       >
         Everything onboarded to Saros, once each: chatbots, agents, workloads, and apps that sign people in through it.
@@ -141,6 +152,7 @@ function Body() {
           {p}
         </p>
       ))}
+      {filter !== "retired" && <RequestsView list={requests.list} error={requests.error} shown={new Set((rows ?? []).map((r) => r.id))} onOpen={(r) => go({ request: r.id })} />}
       {filter === "retired" ? (
         <RetiredNames query={q} onChanged={reload} onNew={onboardUnder} />
       ) : (
@@ -153,13 +165,16 @@ function Body() {
             <span className="grow">{rows.length ? "Nothing matches the filter or search." : "Nothing is onboarded yet."}</span>
             {!rows.length && may && (
               <Button variant="secondary" h={28} onClick={() => setWizard({ open: true })}>
-                Onboard
+                {label}
               </Button>
             )}
           </div>
         )}
         {shown.map((r) => (
-          <TableRow key={r.id} template={T} onClick={() => go({ open: r.id, rec: null })} title={`Open ${r.name}`}>
+          <TableRow key={r.id} template={T} onClick={() => {
+              const waits = waitingFor(requests.list, r.id);
+              go(waits ? { request: waits.id } : { open: r.id, rec: null });
+            }} title={`Open ${r.name}`}>
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>
               {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
@@ -199,20 +214,36 @@ function Body() {
       )}
       {openId && landingOf({ answered: Boolean(rows), error, found: Boolean(open) }) === "missing" && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}
       {wizard && (
-        <OnboardWizard
+        <AddEntry
           start={wizard.start}
+          name={wizard.name}
           edit={wizard.edit}
+          request={wizard.request}
           onClose={closeWizard}
           onDone={(text) => {
             closeWizard();
             setDone(text);
-            reload();
+            again();
           }}
+        />
+      )}
+      {requestId && !wizard && (
+        <RequestDialog
+          id={requestId}
+          onClose={() => go({ request: null })}
+          onEdit={(request) => {
+            go({ request: null });
+            setWizard({ open: true, request });
+          }}
+          onChanged={again}
         />
       )}
     </div>
   );
 }
+
+/** What the adding form opens on: a kind, a name, an older record to edit, or a request sent earlier. */
+type Adding = ReturnType<typeof onboardOf> & { name?: string; request?: AddRequest };
 
 function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   const out = [];
@@ -221,7 +252,7 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (r.application?.removed_at) out.push(<Chip key="removed">Removed</Chip>);
   else if (r.register?.disconnected) out.push(<Chip key="off" tone="warn" title={r.register.disconnected.reason || undefined}>Disconnected</Chip>);
   else if (isBlocked(r)) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
-  if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">Waiting for approval</Chip>);
+  if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);

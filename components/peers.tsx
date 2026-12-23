@@ -1,5 +1,6 @@
 "use client";
 import { useDoorOff } from "@/lib/use-doors";
+import { useMayApprove } from "@/lib/may-answer";
 import { Named } from "./named";
 import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
@@ -288,7 +289,8 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
   };
   // An unsigned card is pinned and shown, and cannot be approved: nothing the peer sent could be verified.
   const unsigned = Boolean(p.card) && p.signed_by === null;
-  const access = unsigned ? { ok: false, reason: "its card is not signed, so it cannot be approved" } : approvePeerAccess(p, me, twoPerson);
+  const barredFrom = useMayApprove("peer", (p.status === "pending" || p.status === "changed") && Boolean(p.card), p);
+  const access = unsigned ? { ok: false, reason: "its card is not signed, so it cannot be approved" } : approvePeerAccess(p, barredFrom(p.id));
   const skills = skillsOf(p.card);
   const change = cardChange(p);
   const title = cardTitle(p.card);

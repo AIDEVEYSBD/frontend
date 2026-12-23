@@ -10,7 +10,8 @@ import { Failure } from "../pending";
 import { useResource, type Resource } from "@/lib/data/resource";
 import { useSession } from "@/lib/use-session";
 import { isPlatformAdmin } from "@/lib/permissions";
-import { samePerson, type Me } from "@/lib/mcp-registry";
+import { type Me } from "@/lib/mcp-registry";
+import { useMayApprove } from "@/lib/may-answer";
 import { approveGateway, GatewayChanged, gatewaysOf, GATEWAYS_PATH, mtlsBody, Refused, saveGatewayMtls, type GatewayMtls, type ToolGateway } from "@/lib/api/onboarding";
 import { utc } from "./logic";
 
@@ -24,13 +25,12 @@ import { utc } from "./logic";
  * the rest of a gateway's configuration have no screen here.
  */
 
-/** Whether this person may approve the gateway now, and why not in one line. */
-export function gatewayAccess(g: ToolGateway, me: Me | null): { ok: boolean; reason: string } {
+/** Whether this person may approve the gateway now, and why not in one line. `barred`: the service's own answer on who may (lib/may-answer), "" when they may. */
+export function gatewayAccess(g: ToolGateway, me: Me | null, barred: string): { ok: boolean; reason: string } {
   if (g.status === "approved" && g.approval?.digest === g.digest) return { ok: false, reason: "" };
   if (!me) return { ok: false, reason: "who you are is not known yet" };
   if (!isPlatformAdmin(me.roles)) return { ok: false, reason: "only a platform admin approves a tool gateway" };
-  if (samePerson(g.saved_by, me)) return { ok: false, reason: "you saved it as it is now: a second platform admin approves it" };
-  return { ok: true, reason: "" };
+  return { ok: !barred, reason: barred };
 }
 
 /** The approval in one line: at which digest, by whom and when; or that its credentials are not sent yet. */
@@ -50,8 +50,8 @@ export function mtlsLine(g: Pick<ToolGateway, "mtls">): string {
 }
 
 /** One gateway as a row: what it is, its approval, and the Approve that opens the dialog. */
-export function GatewayRow({ g, me, mayConfigure, onApprove, onMtls }: { g: ToolGateway; me: Me | null; mayConfigure: boolean; onApprove: () => void; onMtls: () => void }) {
-  const access = gatewayAccess(g, me);
+export function GatewayRow({ g, me, barred, mayConfigure, onApprove, onMtls }: { g: ToolGateway; me: Me | null; barred: string; mayConfigure: boolean; onApprove: () => void; onMtls: () => void }) {
+  const access = gatewayAccess(g, me, barred);
   return (
     <div className="flex flex-col gap-1.5 border-b border-line px-4 py-2.5 last:border-0" data-gateway={g.id}>
       <div className="flex flex-wrap items-center gap-2">
@@ -179,7 +179,7 @@ export function GatewayMtlsEdit({ form, onForm, names, namesError, problem, erro
 }
 
 /** The list as it renders from the read. */
-export function ToolGatewaysView({ read, me, mayConfigure, onApprove, onMtls = () => {} }: { read: Pick<Resource<ToolGateway[]>, "status" | "data" | "error">; me: Me | null; mayConfigure: boolean; onApprove: (g: ToolGateway) => void; onMtls?: (g: ToolGateway) => void }) {
+export function ToolGatewaysView({ read, me, barredFrom, mayConfigure, onApprove, onMtls = () => {} }: { read: Pick<Resource<ToolGateway[]>, "status" | "data" | "error">; me: Me | null; /** Why this person may not approve a gateway, by its id. */ barredFrom: (id: string) => string; mayConfigure: boolean; onApprove: (g: ToolGateway) => void; onMtls?: (g: ToolGateway) => void }) {
   return (
     <section className="flex flex-col border-b border-line" data-panel="tool-gateways">
       <header className="flex flex-wrap items-center gap-2 bg-raise/55 px-4 py-2">
@@ -190,7 +190,7 @@ export function ToolGatewaysView({ read, me, mayConfigure, onApprove, onMtls = (
       {read.status === "unavailable" && <p className="px-4 py-2 text-[11.5px] text-faint">This service does not list tool gateways (GET {GATEWAYS_PATH}).</p>}
       {read.status === "error" && <Failure inline className="px-4 py-2" what="The tool gateways could not be read" message={read.error?.text ?? ""} />}
       {read.status === "ready" && read.data?.length === 0 && <p className="px-4 py-2 text-[11.5px] text-faint">There are no tool gateways.</p>}
-      {read.status === "ready" && read.data?.map((g) => <GatewayRow key={g.id} g={g} me={me} mayConfigure={mayConfigure} onApprove={() => onApprove(g)} onMtls={() => onMtls(g)} />)}
+      {read.status === "ready" && read.data?.map((g) => <GatewayRow key={g.id} g={g} me={me} barred={barredFrom(g.id)} mayConfigure={mayConfigure} onApprove={() => onApprove(g)} onMtls={() => onMtls(g)} />)}
     </section>
   );
 }
@@ -203,6 +203,7 @@ export const vaultNamesOf = (body: unknown): string[] =>
 /** The panel, mounted in the Tools area (components/tool-servers.tsx). */
 export function ToolGatewaysPanel({ me }: { me: Me | null }) {
   const read = useResource(GATEWAYS_PATH, gatewaysOf);
+  const barredFrom = useMayApprove("tool_gateway", (read.data ?? []).some((g) => !(g.status === "approved" && g.approval?.digest === g.digest)), read.data);
   const { can, loaded } = useSession();
   const mayConfigure = loaded && can("configure");
   /** The gateway as the dialog shows it: the listed view when opened, or the one a 409 `changed` answered. */
@@ -251,6 +252,7 @@ export function ToolGatewaysPanel({ me }: { me: Me | null }) {
       <ToolGatewaysView
         read={read}
         me={me}
+        barredFrom={barredFrom}
         mayConfigure={mayConfigure}
         onApprove={(g) => {
           setError("");
@@ -275,7 +277,7 @@ export function ToolGatewaysPanel({ me }: { me: Me | null }) {
       )}
       {open && (
         <DrillModal title={`Approve the gateway ${open.g.label}`} subtitle={`${open.g.id} · its credentials are sent once approved`} size="md" onClose={() => !busy && setOpen(null)}>
-          <GatewayApproval g={open.g} busy={busy} error={error} moved={open.moved} mayApprove={mayConfigure && gatewayAccess(open.g, me).ok} onApprove={() => void approve()} />
+          <GatewayApproval g={open.g} busy={busy} error={error} moved={open.moved} mayApprove={mayConfigure && gatewayAccess(open.g, me, barredFrom(open.g.id)).ok} onApprove={() => void approve()} />
         </DrillModal>
       )}
     </>

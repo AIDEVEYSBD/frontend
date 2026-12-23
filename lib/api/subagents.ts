@@ -1,6 +1,7 @@
 import { request } from "./shell";
 import { errorText } from "./client";
 import { DoorError } from "./l5";
+import { ownOnlyOf, type OwnOnly } from "../own-only";
 
 /**
  * The agents inside a workload: `GET /api/subagents?workload=<id>` (or
@@ -55,6 +56,8 @@ export interface SubagentsAnswer {
   reason: string | null;
   agents: SubagentRow[];
   totals: SubagentFigures;
+  /** The reader sees only the runs they started, so these figures leave out everybody else's; null for whoever sees them all. */
+  ownOnly: OwnOnly | null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -96,6 +99,7 @@ export function subagentsOf(v: unknown): SubagentsAnswer {
         parents: (Array.isArray(row.parents) ? row.parents : []).map(obj).flatMap((p) => (typeof p.name === "string" && p.name ? [{ name: p.name, basis: p.basis === "declared" ? ("declared" as const) : ("reported" as const) }] : [])) };
     }),
     totals: figuresOf(o.totals),
+    ownOnly: ownOnlyOf(o.own_only),
   };
 }
 

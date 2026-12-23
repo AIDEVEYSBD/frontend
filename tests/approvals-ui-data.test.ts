@@ -222,11 +222,11 @@ describe("answerItem: the body each address gets", () => {
   it("approves a workload at its digest through the inbox", async () => {
     const w = svc("workload", "app-1", { digest: "sha256:abc", workload_kind: "application" });
     let sent = stub(() => json({ result: {} }));
-    await answerItem(w, "approve", { note: "" });
-    expect(sent).toEqual([{ method: "POST", url: "/api/inbox/workload/app-1/answer", body: { decision: "approve", digest: "sha256:abc" } }]);
+    await answerItem(w, "approve", { note: "", mode: "monitor" });
+    expect(sent).toEqual([{ method: "POST", url: "/api/inbox/workload/app-1/answer", body: { decision: "approve", digest: "sha256:abc", screening_mode: "monitor" } }]);
     sent = stub(() => json({ result: {} }));
-    await answerItem(svc("workload", "ticket-router", { digest: "sha256:def" }), "approve", { note: "seen" });
-    expect(sent[0].body).toEqual({ decision: "approve", digest: "sha256:def" });
+    await answerItem(svc("workload", "ticket-router", { digest: "sha256:def" }), "approve", { note: "seen", mode: "enforce" });
+    expect(sent[0].body).toEqual({ decision: "approve", digest: "sha256:def", screening_mode: "enforce" });
   });
 
   it("never posts an approval of an agent or workload without its digest", async () => {

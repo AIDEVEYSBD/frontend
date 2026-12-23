@@ -33,7 +33,7 @@ import { Switch, Textarea } from "../forms";
 import { DrillModal } from "../drill";
 import { DetectionModal } from "./detections";
 import { FailureLine, LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
-import type { Detection } from "@/lib/api/security-ui";
+import { detectionLook, type Detection } from "@/lib/api/security-ui";
 import { waits } from "@/components/inbox/waiting";
 
 /**
@@ -334,7 +334,7 @@ export function AlertBody({ a }: { a: AlertDetail }) {
                     <button type="button" onClick={() => setDetection(d)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-2 rounded-sm bg-surface py-1 text-left text-[12px] hover:bg-raise/50">
                       <span className="tnum text-faint">{stamp(d.at) || "—"}</span>
                       <Mono className="text-[11px] text-fg">{d.control}</Mono>
-                      <span className="text-dim">{d.action}</span>
+                      <span className="text-dim">{detectionLook(d).label}</span>
                       <span className="text-faint">{detectionWhom(d.workload)}</span>
                     </button>
                   </li>

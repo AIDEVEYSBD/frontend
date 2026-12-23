@@ -170,6 +170,8 @@ export const FAMILY_LABEL: Record<string, string> = {
   extraction: "Extraction and probing",
   authorization: "Authorization refusals",
   budget: "Budget and limit refusals",
+  budget_near: "80% of the spending limit used",
+  budget_unseen: "Calls the spending limit cannot count",
   model_clearance: "Model not cleared",
   routing_drift: "Routing drift",
   evidence_tamper: "Evidence tampering",
@@ -198,17 +200,41 @@ export function actionLook(action: string): { label: string; tone: "err" | "warn
     case "flagged":
       return { label: "flagged", tone: "warn" };
     case "monitored":
-      return { label: "monitored", tone: "queue" };
+      return { label: "went through, flagged", tone: "queue" };
     default:
       return { label: action || "not stated", tone: "neutral" };
   }
+}
+
+/** A detection let through because its app is on Monitor and alert: the call went on. */
+export const letThrough = (d: { action: string }): boolean => d.action === "monitored";
+
+/** One detection's action in words: a call let through is never said as stopped, and one nobody screened never as clean. */
+export function detectionLook(d: { action: string; family: string }): ReturnType<typeof actionLook> {
+  if (letThrough(d) && d.family === "screener_unavailable") return { label: "went through, not screened", tone: "warn" };
+  return actionLook(d.action);
+}
+
+/** One detection's family in words; the names that say "refused" say what was seen instead when the call went through. */
+export function detectionFamily(d: { action: string; family: string }): string {
+  if (letThrough(d) && d.family === "write_tools") return "Write tool used";
+  return familyLabel(d.family);
 }
 
 /* ── screening mode ── */
 
 export type ScreeningMode = "enforce" | "monitor";
 export const SCREENING_MODES: readonly ScreeningMode[] = ["enforce", "monitor"];
-export const MODE_LABEL: Record<ScreeningMode, string> = { enforce: "Enforce", monitor: "Monitor" };
+export const MODE_LABEL: Record<ScreeningMode, string> = { enforce: "Enforce", monitor: "Monitor and alert" };
+
+/** What each mode does, in the owner's one line (every screen that names a mode uses these). */
+export const MODE_SAYS: Record<ScreeningMode, string> = {
+  monitor: "Saros records, flags and alerts. It never refuses, holds or changes a call because of its content.",
+  enforce: "Saros refuses, holds or masks calls that break a content or risk rule.",
+};
+
+/** What applies whichever mode is chosen. */
+export const MODE_ALWAYS = "In both: keys, access, limits, Stop and child safety always apply.";
 
 /**
  * The one line a screening card carries about what is screened outside Saros (W2-8): the provider's own safety filters
@@ -219,7 +245,7 @@ export const MODE_LABEL: Record<ScreeningMode, string> = { enforce: "Enforce", m
 export const OUTSIDE_BLOCKS_LINE = "Also screened outside Saros: the model provider's safety filters and the LLM firewall can refuse a call in either mode; Saros records each such refusal as a detection.";
 
 /** The owner's rule, in the one line every screen that sets a mode shows. */
-export const MONITOR_RULE = "Monitor only stops blocking: every verdict is still screened, recorded and alerted on. Child safety always blocks.";
+export const MONITOR_RULE = "Monitor and alert: every call is still screened, recorded and alerted on, and none is stopped for its content. Child safety always blocks.";
 
 export function modeOf(v: unknown): ScreeningMode | null {
   return v === "enforce" || v === "monitor" ? v : null;
@@ -235,6 +261,8 @@ export interface WorkloadMode {
   name: string;
   kind: "agent" | "application";
   mode: ScreeningMode | null;
+  /** Nobody chose a mode (its `enforcement` says so): `mode` is then only what is in effect meanwhile. */
+  unchosen?: boolean;
   /** Approved: a change is a reviewed policy change. Proposed: a change applies at once. Null: not stated. */
   approved: boolean | null;
   blocked: boolean;
@@ -303,6 +331,7 @@ export function workloadModeOf(v: unknown): WorkloadMode | null {
     name: str(o.name) || id,
     kind,
     mode: modeOf(o.screening_mode),
+    ...(obj(o.enforcement).chosen === false ? { unchosen: true } : {}),
     approved: state === "approved" ? true : state === "awaiting" || state === "proposed" ? false : null,
     blocked: Boolean(o.blocked),
     retired: Boolean(o.retired),
@@ -640,7 +669,7 @@ export function alertDetailOf(body: unknown): AlertDetail | null {
   const o = obj(body);
   return {
     ...a,
-    history: arr(o.history).map(obj).map((h) => ({ at: strOrNull(h.at), action: str(h.action), by: str(h.by_email) || str(h.by_sub), note: str(h.note) })),
+    history: arr(o.history).map(obj).map((h) => ({ at: strOrNull(h.at), action: str(h.action), by: str(h.by_email) || str(h.by_sub), note: str(h.note) || str(obj(h.detail).says) })),
     detections: arr(o.detections).map(detectionOf).filter((d): d is Detection => d !== null),
   };
 }
@@ -936,7 +965,7 @@ export const WAVE2_CONTROLS: Record<string, string[]> = {
   gate_admin_override: ["allowed", "refused"],
   guardian_judge: ["off", "on"],
   model_admission_probe: ["off", "hold"],
-  application_approval: ["record", "enforce"],
+  application_approval: ["enforce", "record"],
   second_person_admin: ["off", "on"],
 };
 
@@ -960,7 +989,7 @@ export interface LimitView {
   /** The refusal code a call over this limit gets (`over_budget`, `tool_budget`, `token_limit`, ...); "" when the answer names none. */
   code: string;
   /** Null for a disabled limit (nothing is counted against it), drawn "disabled", never "unknown" or 0. */
-  standing: { used: number | null; amount: number | null; window_start: string | null; resets_at: string | null } | null;
+  standing: { used: number | null; amount: number | null; window_start: string | null; resets_at: string | null; unseen: string } | null;
 }
 
 const numOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -990,7 +1019,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; scoped: boolean }
           source: str(l.source),
           disabled: Boolean(l.disabled_at) || l.disabled === true,
           code: str(l.code),
-          standing: st ? { used: numOr(st.used), amount: numOr(st.amount), window_start: strOrNull(st.window_start), resets_at: strOrNull(st.resets_at) } : null,
+          standing: st ? { used: numOr(st.used), amount: numOr(st.amount), window_start: strOrNull(st.window_start), resets_at: strOrNull(st.resets_at), unseen: str(st.unseen) } : null,
         };
       }),
   };

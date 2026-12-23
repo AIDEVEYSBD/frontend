@@ -120,7 +120,9 @@ async function signIn(page, landing) {
   await page.locator("[data-sidebar]").first().waitFor({ state: "attached", timeout: 90_000 });
 }
 /** Every state in light and dark (the console is pinned to light today; the page must be right in both), at each width. */
-const SIZES = [["light", 1440, 900], ["light", 1280, 800], ["light", 1024, 768], ["light", 390, 844], ["light", 375, 812], ["light", 720, 450], ["dark", 1440, 900], ["dark", 1280, 800], ["dark", 375, 812]];
+const SIZES = [["light", 1440, 900], ["light", 1280, 800], ["light", 1920, 1080], ["light", 1024, 768], ["light", 390, 844], ["light", 375, 812], ["light", 720, 450], ["dark", 1440, 900], ["dark", 1280, 800], ["dark", 1920, 1080], ["dark", 375, 812]];
+/** Pictures kept: every state at 1440 and 375, and three states at the other laptop widths; the rest is checked only. */
+const kept = (name, width) => [1440, 375].includes(width) || ([1280, 1920].includes(width) && ["sign-in", "sign-in-failed", "access-ended"].includes(name));
 const tops = {};
 async function shots(name, prepare, options = {}) {
   for (const [theme, width, height] of SIZES) {
@@ -131,17 +133,17 @@ async function shots(name, prepare, options = {}) {
     await v.page.waitForTimeout(350);
     const zoomed = width === 720; // 1440 wide at 200% zoom: the same layout as a 720px window
     const file = `${name}-${theme === "dark" ? "dark-" : ""}${width}`;
-    if (![1024, 720].includes(width)) await v.page.screenshot({ path: `${OUT}/${file}.png` });
+    if (kept(name, width)) await v.page.screenshot({ path: `${OUT}/${file}.png` });
     else if (process.env.ALL_WIDTHS) await v.page.screenshot({ path: `${OUT}/extra-${file}.png` });
     const fit = await v.page.evaluate(() => {
       const boxes = [...document.querySelectorAll("[data-front-door] :is(h1, p, a, button)")].filter((e) => e.textContent.trim() && e.getClientRects().length).map((e) => ({ e, r: e.getBoundingClientRect() }));
       const overlap = boxes.some((a, i) => boxes.slice(i + 1).some((b) => !a.e.contains(b.e) && !b.e.contains(a.e) && a.r.bottom > b.r.top + 0.5 && b.r.bottom > a.r.top + 0.5 && a.r.right > b.r.left && b.r.right > a.r.left));
       const clipped = boxes.some(({ e }) => e.scrollWidth > e.clientWidth + 1);
-      return { wide: document.documentElement.scrollWidth - innerWidth, overlap, clipped, action: Math.round(document.querySelector("[data-sign-in-action]")?.getBoundingClientRect().bottom ?? 0), top: Math.round(document.querySelector("[data-front-door] .ar-card").getBoundingClientRect().top), panel: document.querySelector("[data-front-panel]").getClientRects().length > 0, h: innerHeight, primaries: document.querySelectorAll('.ar-btn[data-v="primary"]').length };
+      return { wide: document.documentElement.scrollWidth - innerWidth, overlap, clipped, action: Math.round(document.querySelector("[data-sign-in-action]")?.getBoundingClientRect().bottom ?? 0), top: ((r) => (innerWidth >= 1024 ? [r.top, r.left, r.width, r.height, document.querySelector("h1").getBoundingClientRect().top] : [r.top]).map(Math.round).join())(document.querySelector("[data-front-door] .ar-card").getBoundingClientRect()), centred: innerWidth < 1024 || Math.abs(((r) => r.top + r.bottom)(document.querySelector("[data-front-door] .ar-card").getBoundingClientRect()) - innerHeight) <= 1, panel: document.querySelector("[data-front-panel]").getClientRects().length > 0, h: innerHeight, primaries: document.querySelectorAll('.ar-btn[data-v="primary"]').length };
     });
-    check(`${file}: no sideways scroll, nothing overlaps or is cut, at most one primary button, on the first screen`, fit.wide <= 0 && !fit.overlap && !fit.clipped && fit.primaries === (name === "iap-missing" ? 0 : 1) && fit.panel === width >= 1024 && (zoomed || fit.action <= fit.h), fit);
+    check(`${file}: no sideways scroll, nothing overlaps or is cut, at most one primary button, on the first screen`, fit.wide <= 0 && !fit.overlap && !fit.clipped && fit.primaries === (name === "iap-missing" ? 0 : 1) && fit.panel === width >= 1024 && fit.centred && (zoomed || fit.action <= fit.h), fit);
     tops[`${width}`] ??= fit.top;
-    check(`${file}: the card starts where it does in every state`, fit.top === tops[`${width}`], fit.top);
+    check(`${file}: the card and its title are where they are in every state`, fit.top === tops[`${width}`], fit.top);
     const [aa, worst] = await contrast(v.page);
     check(`${file}: every word is AA`, aa, worst);
     check(`${file}: no script error`, v.errors.length === 0, v.errors);
@@ -314,9 +316,11 @@ async function entraLane() {
   await help({ do: "disable", who: "norole@example.com", on: true });
   await v.page.goto(`${ORIGIN}/runs`);
   check("held out: the page that says so", here(v.page) === "/no-access?reason=disabled", here(v.page));
+  const visitedPrimary = v.page.locator('.ar-btn[data-v="primary"]').innerText();
+  await visitedPrimary;
   await v.page.getByRole("button", { name: "Sign out" }).click();
   await v.page.waitForURL((u) => u.pathname.endsWith("/logout"), { timeout: 30_000 });
-  check("held out: can sign out", true);
+  check("held out: can sign out, and that is the main action", (await visitedPrimary) === "Sign out", await visitedPrimary);
   await v.ctx.close();
   await help({ do: "as", who: "admin" });
 
@@ -328,8 +332,18 @@ async function entraLane() {
     const v = await visitor();
     await refused(v);
     const [ref, time] = await v.page.locator("[data-front-door] dd").allInnerTexts();
+    const utc = await v.page.locator("[data-front-door] time").getAttribute("datetime");
+    for (const [zone, named] of [["Asia/Kolkata", "India Standard Time"], ["America/New_York", "Eastern Standard Time"]]) {
+      const w = await visitor({ timezoneId: zone });
+      await refused(w);
+      const said = await w.page.locator("[data-front-door] time").innerText();
+      const at = new Date(await w.page.locator("[data-front-door] time").getAttribute("datetime"));
+      const hm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(at);
+      check(`failed: the time is ${zone}'s, named, with no hydration error`, said.endsWith(named) && said.includes(hm) && Math.abs(at - Date.now()) < 120_000 && w.errors.length === 0, { said, errors: w.errors });
+      await w.ctx.close();
+    }
     const log = fs.readFileSync(`${state.run_dir}/backend.log`, "utf8");
-    check("failed: the reference on the page is in the service's log, with the reason, and not in the address", /^[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(ref) && log.includes(`reference ${ref},`) && log.split(`reference ${ref},`)[1].slice(0, 200).includes("AADSTS65001") && !v.page.url().includes(ref) && !/AADSTS/.test(v.page.url()), { ref, time, at: here(v.page) });
+    check("failed: the reference on the page is in the service's log, with the reason, and not in the address", /^[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(ref) && log.includes(`reference ${ref},`) && log.split(`reference ${ref},`)[1].slice(0, 200).includes("AADSTS65001") && !v.page.url().includes(ref) && !/AADSTS/.test(v.page.url()) && log.split(`reference ${ref},`)[1].includes(`at ${utc.slice(0, 19).replace("T", " ")} UTC`), { ref, time, utc, at: here(v.page) });
     await v.ctx.close();
   }
   await help({ do: "consent", on: true });
@@ -385,6 +399,34 @@ async function entraLane() {
   await v.page.evaluate(() => document.fonts.ready);
   check("a dark system setting does not change it (the console is pinned to light)", (await v.page.screenshot()).toString("base64") === looks.off);
   await v.ctx.close();
+
+  // The eclipse: never behind a word, still, silent, in any window.
+  for (const theme of ["light", "dark"])
+    for (const [width, height] of [[1024, 768], [1280, 800], [1440, 900], [1920, 1080], [1280, 420], [1100, 320], [1024, 1600], [2560, 1300]]) {
+      v = await visitor({ width, height });
+      await v.page.goto(`${ORIGIN}/login`);
+      await v.page.evaluate((t) => void (document.documentElement.dataset.theme = t), theme);
+      const boxes = await v.page.evaluate(() => {
+        const panel = document.querySelector("[data-front-panel]");
+        const words = [...panel.querySelectorAll("*")].filter((e) => !e.closest("svg") && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+        const out = words.map((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, fg: getComputedStyle(e).color, text: e.textContent.trim().slice(0, 30) }; });
+        for (const e of panel.children) if (!e.hasAttribute("data-eclipse")) e.style.visibility = "hidden";
+        return out;
+      });
+      const bare = (await v.page.screenshot()).toString("base64");
+      const worst = await v.page.evaluate(async ([png, list]) => {
+        const img = new Image(); img.src = `data:image/png;base64,${png}`; await img.decode();
+        const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+        const lum = (p) => [p[0], p[1], p[2]].map((n) => ((n /= 255) <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)).reduce((a, n, i) => a + n * [0.2126, 0.7152, 0.0722][i], 0);
+        let low = { ratio: 99 };
+        for (const b of list) { const d = x.getImageData(b.x, b.y, Math.max(1, b.w), Math.max(1, b.h)).data; let hi = 0; for (let i = 0; i < d.length; i += 4) hi = Math.max(hi, lum(d.subarray(i, i + 3)));
+          const ratio = Math.round(((lum(b.fg.match(/[\d.]+/g).map(Number)) + 0.05) / (hi + 0.05)) * 100) / 100; if (ratio < low.ratio) low = { ratio, text: b.text }; }
+        return low;
+      }, [bare, boxes]);
+      const fit = await v.page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, moving: document.getAnimations().length, hidden: document.querySelector("[data-eclipse]").getAttribute("aria-hidden") }));
+      check(`eclipse ${theme} ${width}x${height}: every word over it is AA against its brightest pixel, nothing moves or overflows`, worst.ratio >= 4.5 && fit.wide <= 0 && fit.moving === 0 && fit.hidden === "true", { ...worst, ...fit });
+      await v.ctx.close();
+    }
 
   // 12. The remaining pictures.
   const open = (path) => async ({ page }) => void (await page.goto(`${ORIGIN}${path}`));

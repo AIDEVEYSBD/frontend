@@ -18,6 +18,7 @@ export function WizardModal({
   primary,
   extra,
   busy = false,
+  busyLabel = "Sending…",
   problems = [],
   size = "lg",
   children,
@@ -30,6 +31,7 @@ export function WizardModal({
   primary: { label: string; onClick: () => void; disabled?: boolean; title?: string };
   extra?: { label: string; onClick: () => void };
   busy?: boolean;
+  busyLabel?: string;
   /** What stops the step, in plain words, shown above the footer. */
   problems?: string[];
   size?: DrillSize;
@@ -57,7 +59,7 @@ export function WizardModal({
             </Button>
           )}
           <Button variant={primary.disabled ? "disabled" : "primary"} h={32} disabled={busy || primary.disabled} title={primary.title} onClick={primary.onClick} data-wizard-primary="">
-            {busy ? "Sending…" : primary.label}
+            {busy ? busyLabel : primary.label}
           </Button>
         </>
       }
@@ -115,7 +117,7 @@ export function ReviewRows({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 /** Radio cards: two to four options, each with a sentence (the design system's radio cards). */
-export function RadioCards<T extends string>({ label, options, value, onPick }: { label: string; options: { id: T; name: string; gloss: string }[]; value: T | ""; onPick: (id: T) => void }) {
+export function RadioCards<T extends string>({ label, options, value, onPick }: { label: string; options: { id: T; name: string; gloss: string; /** Why it cannot be picked now. */ off?: string }[]; value: T | ""; onPick: (id: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
       {options.map((o) => {
@@ -127,6 +129,8 @@ export function RadioCards<T extends string>({ label, options, value, onPick }: 
             role="radio"
             aria-checked={on}
             data-card={o.id}
+            disabled={Boolean(o.off)}
+            title={o.off}
             onClick={() => onPick(o.id)}
             style={{
               display: "flex",
@@ -137,6 +141,7 @@ export function RadioCards<T extends string>({ label, options, value, onPick }: 
               borderRadius: 8,
               border: `1px solid ${on ? "var(--ar-selected-line)" : "var(--ar-line)"}`,
               background: on ? "var(--ar-selected)" : "var(--ar-surface)",
+              ...(o.off ? { opacity: 0.55, cursor: "not-allowed" } : {}),
             }}
           >
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>

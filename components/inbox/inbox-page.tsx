@@ -20,6 +20,7 @@ import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
+import { RequestDialog } from "../add/request-view";
 import { DecidedHolds } from "./decided-holds";
 import { groupsFor, overdueGroups, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
@@ -394,7 +395,8 @@ export function InboxView() {
       {open && read && open.kind === "budget_hold" && <HoldDialog item={open} hold={opened?.hold} why={opened?.missing} {...props} />}
       {open && read && open.kind === "workload_budget_hold" && <WorkloadHoldDialog item={open} {...props} />}
       {open && read && open.kind === "approval_request" && open.detail.shape !== "decision" && <RequestFormDialog item={open} {...props} />}
-      {open && read && !["run_gate", "budget_hold", "workload_budget_hold"].includes(open.kind) && !(open.kind === "approval_request" && open.detail.shape !== "decision") && <GovernanceDialog item={open} {...props} />}
+      {open && read && open.kind === "add_request" && <RequestDialog id={open.id} onClose={() => setOpen(null)} onChanged={answeredDone} />}
+      {open && read && !["run_gate", "budget_hold", "workload_budget_hold", "add_request"].includes(open.kind) && !(open.kind === "approval_request" && open.detail.shape !== "decision") && <GovernanceDialog item={open} {...props} />}
       {group && (
         <GroupApproveDialog
           group={group}
