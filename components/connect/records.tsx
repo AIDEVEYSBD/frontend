@@ -7,6 +7,7 @@ import { COST_WINDOWS, readAppCosts, readAppFiles, readAppFinding, readAppFindin
 import { FINDING_STATUSES, SEVERITIES, type Finding } from "@/lib/api/pending";
 import { entryWords } from "@/lib/entry-words";
 import { OwnAppProvider } from "@/lib/own-app";
+import { ownOnlyOf, type OwnOnly } from "@/lib/own-only";
 import { clock } from "@/lib/run-fold";
 import { LIST_STATES } from "@/lib/run-list";
 import { fmtUsd } from "@/lib/run-tree";
@@ -20,6 +21,7 @@ import { Bone, Button, Callout, Card, CardHead, MONO, SearchField, Segmented, Sp
 import { RunTreeBody } from "../run-tree";
 import { InsideView } from "../run-subagents";
 import { Pick } from "../select";
+import { OwnOnlyLine } from "../own-only";
 import { StartedBy, startedByOf } from "../started-by";
 import { RUN_STATE, Status } from "../ui";
 import { Failed, HINT, PAD, SMALL } from "./parts";
@@ -140,6 +142,7 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
   const first = useRead<AppRuns>(key, () => readAppRuns(reference, { ...asked, cursor: "" }));
   const [more, setMore] = useState<{ key: string; runs: AppRun[]; next: string | null; busy: boolean; error: string } | null>(null);
   const later = more?.key === key ? more : null;
+  const own = ownOnlyOf(first.data?.own_only);
   const rows = [...(first.data?.runs ?? []), ...(later?.runs ?? [])];
   const next = later ? later.next : (first.data?.next ?? null);
   const load = async () => {
@@ -163,7 +166,8 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
       </div>
       <Card as="section" aria-label="Runs">
         <CardHead title="Runs" sub={runsHeld(first.data)} />
-        {first.error ? <Unread what="The runs" error={first.error} again={first.again} /> : !first.data ? <Bones what="the runs" /> : <RunRows rows={rows} narrowed={Boolean(asked.q || asked.state)} onOpen={onOpen} />}
+        {own && <OwnOnlyLine own={own} none={!rows.length && !asked.q && !asked.state} className="px-[22px] py-3" />}
+        {first.error ? <Unread what="The runs" error={first.error} again={first.again} /> : !first.data ? <Bones what="the runs" /> : <RunRows rows={rows} narrowed={Boolean(asked.q || asked.state)} own={own} onOpen={onOpen} />}
         {later?.error && <div style={{ padding: PAD }}><Failed>The next runs could not be read. {later.error}</Failed></div>}
         {next && (
           <div style={{ padding: PAD }}>
@@ -177,9 +181,10 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
   );
 }
 
-export function RunRows({ rows, narrowed, onOpen }: { rows: AppRun[]; narrowed: boolean; onOpen: (id: string) => void }) {
+export function RunRows({ rows, narrowed, own = null, onOpen }: { rows: AppRun[]; narrowed: boolean; own?: OwnOnly | null; onOpen: (id: string) => void }) {
   const { narrow } = useViewport();
-  if (!rows.length) return <Empty>{narrowed ? "No run of this app matches." : "This app has not run yet."}</Empty>;
+  if (!rows.length && own && !narrowed) return null; // the line above says it
+  if (!rows.length) return <Empty>{narrowed ? `No run ${own ? "you can see" : "of this app"} matches.` : "This app has not run yet."}</Empty>;
   return (
     <>
       {!narrow && <TableHead template={RUNS_WIDE} cols={[{ label: "Run" }, { label: "State" }, { label: "Started by" }, { label: "Took", align: "right" }, { label: "Cost", align: "right" }]} />}

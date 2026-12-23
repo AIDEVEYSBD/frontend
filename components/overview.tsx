@@ -1,7 +1,7 @@
 "use client";
 import { OwnOnlyLine } from "./own-only";
 import { clockHere, spanFrom } from "@/lib/when";
-import { ownOnlyOf } from "@/lib/own-only";
+import { ownOnlyOf, runsOf } from "@/lib/own-only";
 import { Failure } from "./pending";
 import { Named } from "./named";
 
@@ -243,7 +243,7 @@ function Overview() {
   const noRows = (has: boolean, none: string) => {
     if (loading) return <Nothing>Reading the figures.</Nothing>;
     if (unread) return <Nothing>The figures could not be read.</Nothing>;
-    if (!total && !has) return <Nothing>{latest ? `No runs in ${windowWords(win)}.` : held ? "No runs of yours yet." : "No runs yet."}</Nothing>;
+    if (!total && !has) return <Nothing>{latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}</Nothing>;
     return has ? null : <Nothing>{none}</Nothing>;
   };
   const sub = (said: string) => (loading ? "reading the figures" : unread ? "figures not read" : said);
@@ -282,7 +282,7 @@ function Overview() {
       )}
       {f && !latest && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
-          <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">No agent has run on this deployment yet.</p>
+          <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">{held ? `No ${runsOf(held)} yet.` : "No agent has run on this deployment yet."}</p>
           {mayAdd(session) && own.apps?.length === 0 && (
             <Button size="sm" variant="solid" tone="ink" href="/workloads?onboard=1">
               Add your app
@@ -293,7 +293,7 @@ function Overview() {
       {f && latest && total === 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
           <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">
-            No runs in {windowWords(win)} · latest {fmtAge(now - Date.parse(latest))} ago
+            No {runsOf(held)} in {windowWords(win)} · latest {fmtAge(now - Date.parse(latest))} ago
           </p>
           <Button size="sm" variant="solid" tone="ink" onClick={() => setWin("all")}>
             Show all runs
@@ -310,7 +310,7 @@ function Overview() {
             value={f ? fmtCount(total) : null}
             off={unread}
             sub={sub(total ? `${fmtCount(state("done"))} complete` : "none in this window")}
-            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || "No runs in this window", size: "xl", body: () => <RunsDrill win={win} tests={tests} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
+            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} names={names} none={`No ${runsOf(held)} in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Running now"
@@ -319,7 +319,7 @@ function Overview() {
             off={unread}
             tone={f?.now.running ? "run" : undefined}
             sub={sub(f?.now.running ? "in flight" : "nothing in flight")}
-            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill win="all" tests={tests} state="running" names={names} none="Nothing is running." /> }}
+            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill win="all" tests={tests} state="running" names={names} none={held ? `No ${runsOf(held)} running now.` : "Nothing is running."} /> }}
           />
           {/* The inbox's total, as /approvals lists it (the estate counts it as GET /api/inbox/counts does): read with the other figures, no request of its own. */}
           <FigureTile
@@ -339,7 +339,7 @@ function Overview() {
             off={unread}
             tone={state("failed") ? "err" : undefined}
             sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : "none in this window")}
-            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
+            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Spend"
@@ -429,7 +429,7 @@ function Overview() {
                 </div>
                 {!f?.latency && (
                   <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">
-                    {loading ? "Reading the figures." : total ? "No run has ended in this window." : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}
+                    {loading ? "Reading the figures." : total ? "No run has ended in this window." : latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}
                   </p>
                 )}
               </>
@@ -461,7 +461,7 @@ function Overview() {
                     <TrendBars points={f.trend.failed} from={spanFrom(Date.parse(f.trend.from), f.trend.unit)} to="now" />
                   </div>
                 ) : (
-                  <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">{total ? `No run failed in ${windowWords(win)}.` : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</p>
+                  <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">{total ? `No run failed in ${windowWords(win)}.` : latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}</p>
                 )}
               </>
             )}

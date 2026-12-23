@@ -2,7 +2,7 @@
 import { RowOf } from "@/components/block-boundary";
 import { TraceExport, traceUnread } from "@/components/security/trace-export";
 import { OwnOnlyLine } from "./own-only";
-import { ownOnlyOf } from "@/lib/own-only";
+import { ownOnlyOf, runsOf } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
@@ -2731,7 +2731,7 @@ function renderDrill(
         ),
       };
     case "runs":
-      return { title: `Runs · ${data.window}`, body: <><TruncatedNote data={data} /><RunList runs={recent} onOpen={onOpen} empty="No runs in this window." /></> };
+      return { title: `Runs · ${data.window}`, body: <><TruncatedNote data={data} /><RunList runs={recent} onOpen={onOpen} empty={`No ${runsOf(ownOnlyOf(data.own_only))} in this window.`} /></> };
     case "spend": {
       const priciest = [...recent].filter((r) => (r.priced ?? 0) > 0).sort((a, b) => (b.priced ?? 0) - (a.priced ?? 0));
       return {

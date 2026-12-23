@@ -235,8 +235,8 @@ function Costs() {
   const current = data?.win === win && data.tests === tests;
   const s = d?.spend ?? null;
   // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
-  const scoped = d ? scopedOf(d) : null;
   const held = ownOnlyOf(d?.own_only);
+  const scoped = d ? (held ? true : scopedOf(d)) : null;
   const now = d ? new Date(d.now).getTime() : 0;
   const since = s?.since ? new Date(s.since).getTime() : 0;
   /** The records in the window the figures were cut over: for the lists behind a figure. */

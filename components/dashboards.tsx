@@ -2,7 +2,7 @@
 
 import { OwnOnlyLine } from "./own-only";
 import { clockHere, spanFrom } from "@/lib/when";
-import { ownOnlyOf } from "@/lib/own-only";
+import { ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { appName, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
@@ -242,7 +242,7 @@ interface BoardProps {
 const chipOf = (win: Win) => WINDOWS.find((w) => w.id === win)!.label;
 
 /** What a board says when its window holds no runs but the record does: how old the latest is, and the way to it. */
-function EmptyWindow({ win, setWin, age }: Pick<BoardProps, "win" | "setWin"> & { age: number }) {
+function EmptyWindow({ win, setWin, age, own }: Pick<BoardProps, "win" | "setWin"> & { age: number; own: OwnOnly | null }) {
   return (
     <BoardNote
       action={
@@ -251,7 +251,7 @@ function EmptyWindow({ win, setWin, age }: Pick<BoardProps, "win" | "setWin"> & 
         </Button>
       }
     >
-      No runs in {windowWords(win)} · latest {fmtAge(age)} ago
+      No {runsOf(own)} in {windowWords(win)} · latest {fmtAge(age)} ago
     </BoardNote>
   );
 }
@@ -301,6 +301,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
   const chip = chipOf(win);
   const now = figures.at || 0;
   const held = useNames();
+  const mine = runsOf(ownOnlyOf(f?.own_only));
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? appName(a.id, a.name) : a.name])), [f, held]);
   const agentLink = useAgentLinks();
   const refusers = useMemo(() => (f ? leaders(rankRefusals(f, names, agentLink)) : { top: [], of: 0 }), [f, names, agentLink]);
@@ -335,7 +336,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
   const noRows = (has: boolean, none: string) => {
     if (reading) return <Nothing>Reading the figures.</Nothing>;
     if (off) return <Nothing>{off}</Nothing>;
-    return has ? null : <Nothing>{latest ? none : "No runs yet."}</Nothing>;
+    return has ? null : <Nothing>{latest ? none : `No ${mine} yet.`}</Nothing>;
   };
 
   return (
@@ -343,7 +344,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
       <FiguresBanners figures={figures} unread={unread} stale={stale} />
       <TestAppsSwitch apps={testAppsOf(f)} on={tests} onChange={setTests} />
       {f && !latest && !f.own_only && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
-      {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} />}
+      {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} own={ownOnlyOf(f.own_only)} />}
 
       <FigureBand>
         <FigureTile
@@ -372,7 +373,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           off={off}
           tone={state("killed") ? "err" : undefined}
           sub={sub(state("killed") ? `of ${plural(total, "run")}` : "no run killed")}
-          drill={f && { title: `Runs killed in ${windowWords(win)}`, subtitle: total ? `${fmtCount(state("killed"))} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill win={win} tests={tests} state="killed" names={names} none={`No run was killed in ${windowWords(win)}.`} /> }}
+          drill={f && { title: `Runs killed in ${windowWords(win)}`, subtitle: total ? `${fmtCount(state("killed"))} of ${plural(total, "run")}` : `No ${mine} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="killed" names={names} none={`No run was killed in ${windowWords(win)}.`} /> }}
         />
         <FigureTile
           label="Lockdown"
@@ -407,7 +408,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           off={off}
           tone={state("failed") ? "err" : undefined}
           sub={sub(total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "no runs in this window")}
-          drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
+          drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${mine} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
         />
       </FigureBand>
 
@@ -495,7 +496,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           {off ? (
             <Nothing>{off}</Nothing>
           ) : !f || !total ? (
-            <Nothing>{reading ? "Reading the figures." : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</Nothing>
+            <Nothing>{reading ? "Reading the figures." : latest ? `No ${mine} in ${windowWords(win)}.` : `No ${mine} yet.`}</Nothing>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-4 px-4 pt-4 pb-3">
@@ -567,13 +568,14 @@ function CostBoard({ win, setWin, tests, setTests }: BoardProps) {
   );
   const unpricedNote = spend?.unpriced_calls ? ` · ${unpricedWords(spend)}` : "";
   const held = useNames();
+  const mine = runsOf(ownOnlyOf(f?.own_only));
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? appName(a.id, a.name) : a.name])), [f, held]);
   const spendDrill: DrillSpec | null = f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> };
   const runsDrill: DrillSpec | null = f && {
     title: `Runs in ${windowWords(win)}`,
-    subtitle: statesLine(f) || "No runs in this window",
+    subtitle: statesLine(f) || `No ${mine} in this window`,
     size: "xl",
-    body: () => <RunsDrill win={win} tests={tests} names={names} none={`No runs in ${windowWords(win)}.`} />,
+    body: () => <RunsDrill win={win} tests={tests} names={names} none={`No ${mine} in ${windowWords(win)}.`} />,
   };
 
   return (
@@ -581,7 +583,7 @@ function CostBoard({ win, setWin, tests, setTests }: BoardProps) {
       <FiguresBanners figures={figures} unread={unread} stale={stale} />
       <TestAppsSwitch apps={testAppsOf(f)} on={tests} onChange={setTests} />
       {f && !latest && !f.own_only && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
-      {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} />}
+      {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} own={ownOnlyOf(f.own_only)} />}
 
       <FigureBand>
         <FigureTile

@@ -32,6 +32,8 @@ export interface AppRuns {
   next: string | null;
   /** `runs` holds the `shadows` too. */
   totals?: { runs: number; shadows: number } | null;
+  /** There when the reader sees only the runs they started (`ownOnlyOf`). */
+  own_only?: unknown;
 }
 export interface AppFile {
   id: string;

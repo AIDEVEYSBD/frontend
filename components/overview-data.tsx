@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { getJson } from "@/lib/api/shell";
 import { appName } from "@/lib/names";
 import { readersZone } from "@/lib/when";
 import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type Gate } from "@/lib/api/l5";
@@ -197,16 +198,40 @@ export function runsHref(c: RunCut): string {
   return sameCut(`/runs?${q}`, c);
 }
 
-/** The runs behind a figure: `GET /api/runs` under the figure's own cut, the newest `limit` of them and how many there are in all. */
-export function useRuns(c: RunCut, limit: number): { runs: RunRow[] | null; total: number; error: string } {
+const nextOf = (body: unknown): string | null => {
+  const next = (body as { next?: unknown } | null)?.next;
+  return typeof next === "string" && next ? next : null;
+};
+
+/** The runs behind a figure: `GET /api/runs` under the figure's own cut, `limit` at a time, newest first, and how many there are in all. */
+export function useRuns(c: RunCut, limit: number) {
   const path = `${runListPath({ ...NO_FILTERS, agent: c.app ?? "", state: c.state ?? "", window: c.win, tests: Boolean(c.tests), hideShadows: true })}&limit=${limit}`;
   const r = useResource(path, (body) => {
     const runs = (body as { runs?: unknown } | null)?.runs;
     const totals = runTotalsOf(body);
     if (!Array.isArray(runs) || !totals) throw new Error("GET /api/runs answered without its runs or how many there are");
-    return { runs: runs as RunRow[], total: totals.runs };
+    return { runs: runs as RunRow[], total: totals.runs, next: nextOf(body) };
   });
-  return { runs: r.data?.runs ?? null, total: r.data?.total ?? 0, error: r.error?.text ?? "" };
+  const first = r.data?.runs ?? null;
+  // Every page read once a second one is loaded, for this cut alone: the first is kept as it was, so a newer run opens no gap between pages.
+  const [held, setHeld] = useState<{ path: string; runs: RunRow[]; next: string | null; busy: boolean; error: string } | null>(null);
+  const more = held?.path === path ? held : null;
+  const next = more ? more.next : (r.data?.next ?? null);
+  const loadMore = async () => {
+    if (!first || !next || more?.busy) return;
+    const at = { path, runs: more?.runs ?? first, next, busy: true, error: "" };
+    setHeld(at);
+    let then: NonNullable<typeof held> = { ...at, busy: false };
+    try {
+      const page = await getJson<{ runs?: unknown }>(`${path}&cursor=${encodeURIComponent(next)}`);
+      if (!Array.isArray(page.runs)) throw new Error("the service answered without them");
+      then = { ...then, runs: [...at.runs, ...(page.runs as RunRow[])], next: nextOf(page) };
+    } catch (e) {
+      then.error = e instanceof Error ? e.message : String(e);
+    }
+    setHeld((h) => (h?.path === path ? then : h));
+  };
+  return { runs: more?.runs ?? first, total: r.data?.total ?? 0, error: r.error?.text ?? "", next, busy: more?.busy ?? false, moreError: more?.error ?? "", loadMore };
 }
 
 /* ═══════════════════ rankings ═══════════════════ */

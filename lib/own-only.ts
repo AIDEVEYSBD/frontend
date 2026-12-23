@@ -9,6 +9,9 @@ export interface OwnOnly {
   whose: string;
 }
 
+/** The runs an empty line speaks of: "runs", or only "runs of yours" to somebody who can't see the others. */
+export const runsOf = (own: OwnOnly | null): string => (own ? `runs ${own.whose}` : "runs");
+
 export function ownOnlyOf(v: unknown): OwnOnly | null {
   const o = v && typeof v === "object" ? (v as { said?: unknown; who?: unknown }) : null;
   const w = o?.who && typeof o.who === "object" ? (o.who as Partial<Who>) : null;
