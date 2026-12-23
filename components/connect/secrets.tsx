@@ -184,7 +184,7 @@ function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; repla
                 value: made.key,
                 keyId: made.minted.id,
                 line: !made.replaced ? "" : !made.old_stops_at || hours === 0 ? "The old key has stopped." : `The old key works until ${exact(made.old_stops_at)}.`,
-                name: page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY",
+                name: page.block?.lines.find((l) => l.from === "key")?.name ?? (page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY"),
               });
             })
           }

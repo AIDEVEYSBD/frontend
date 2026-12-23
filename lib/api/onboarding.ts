@@ -543,7 +543,7 @@ export interface RegisterRow {
   /** Empty: any environment. null when the service does not answer the field. */
   allowed_environments: string[] | null;
   blocked: string;
-  /** Who blocked it and when, where the service says. */
+  /** Who blocked it (their name, else their address) and when, where the service says. */
   blockedBy?: { by: string; at: string };
   retired: string;
   console_url: string;

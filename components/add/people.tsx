@@ -24,7 +24,7 @@ function Who({ p, you = false }: { p: PersonRef; you?: boolean }) {
 type Found = { q: string; people: PersonRef[]; error: string };
 
 /** Search for people and pick them, one press each; those picked already say so. */
-export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once = false }: { title: string; picked: readonly string[]; /** Said beside someone picked already ("on the team"). */ pickedWord: string; onPick: (p: PersonRef) => void; onClose: () => void; /** Close after one pick. */ once?: boolean }) {
+export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once = false, search = searchPeople, pickWord = "Add", nobody = "Nobody matches." }: { title: string; picked: readonly string[]; /** Said beside someone picked already ("on the team"). */ pickedWord: string; onPick: (p: PersonRef) => void; onClose: () => void; /** Close after one pick. */ once?: boolean; /** Who is asked for matches. */ search?: (q: string) => Promise<PersonRef[]>; /** The button beside each person. */ pickWord?: string; /** Said when nobody matches. */ nobody?: string }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const asked = q.trim();
@@ -33,7 +33,7 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
     if (short) return;
     let live = true;
     const t = setTimeout(() => {
-      searchPeople(asked).then(
+      search(asked).then(
         (people) => live && setFound({ q: asked, people, error: "" }),
         (e: unknown) => live && setFound({ q: asked, people: [], error: refusalOf(e).error }),
       );
@@ -42,9 +42,9 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
       live = false;
       clearTimeout(t);
     };
-  }, [asked, short]);
+  }, [asked, short, search]);
   const now = !short && found?.q === asked ? found : null;
-  const says = short ? `Type at least ${SEARCH_MIN} letters of a name or email.` : !now ? "Searching…" : now.error ? `People could not be searched. ${now.error}` : now.people.length ? "" : "Nobody matches.";
+  const says = short ? `Type at least ${SEARCH_MIN} letters of a name or email.` : !now ? "Searching…" : now.error ? `People could not be searched. ${now.error}` : now.people.length ? "" : nobody;
   return (
     <DrillModal title={title} size="md" onClose={onClose} foot={<Button h={32} onClick={onClose}>Done</Button>}>
       <div style={{ padding: "14px 22px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -63,13 +63,13 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
                   ) : (
                     <Button
                       h={28}
-                      aria-label={`Add ${p.name || p.email}`}
+                      aria-label={`${pickWord} ${p.name || p.email}`}
                       onClick={() => {
                         onPick(p);
                         if (once) onClose();
                       }}
                     >
-                      Add
+                      {pickWord}
                     </Button>
                   )}
                 </div>
