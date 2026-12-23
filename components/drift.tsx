@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -278,7 +279,7 @@ function ThinList({ agents, windows }: { agents: AgentDrift[]; windows: Report["
               className="focusable flex min-h-9 items-center gap-3 px-4 py-1.5 text-left hover:bg-raise/50"
             >
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-faint" />
-              <span className="min-w-0 grow truncate text-[12px] font-medium text-fg" title={a.agent}>{a.agent}</span>
+              <span className="min-w-0 grow truncate text-[12px] font-medium text-fg" title={a.agent}><Named id={a.agent} /></span>
               <span className="tnum shrink-0 text-right text-[11px] whitespace-nowrap text-faint">
                 {a.recent.runs} in {windows.recent_h ?? 24} h · {a.baseline.runs} in {windows.baseline_d ?? 30} d before
               </span>
@@ -428,7 +429,7 @@ export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; si
         <span className="flex min-w-0 grow basis-[22rem] flex-col gap-1">
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             {single ? (
-              <span className="text-[13px] font-semibold text-fg">{a.agent}</span>
+              <span className="text-[13px] font-semibold text-fg"><Named id={a.agent} /></span>
             ) : (
               <DrillLink
                 href={`/drift?agent=${encodeURIComponent(a.agent)}`}
@@ -438,7 +439,7 @@ export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; si
                 modal={() => <AgentDriftBody drift={a} />}
                 className="focusable rounded-sm text-[13px] font-semibold text-fg hover:underline"
               >
-                {a.agent}
+                <Named id={a.agent} />
               </DrillLink>
             )}
             <Status tone={verdict.tone}>{verdict.label}</Status>

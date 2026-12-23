@@ -16,6 +16,8 @@ import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-det
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
 import { useSession } from "@/lib/use-session";
+import { waits } from "@/components/inbox/waiting";
+import { setBlock } from "@/lib/waiting";
 
 /**
  * One attached agent's policy, on its record's Policy and prompts tab: a short read of what it may do (gate, tools,
@@ -138,8 +140,8 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
     setBusy(true);
     setSaid(null);
     try {
-      await setAttachedPolicy({ id: a.id, blocked: !a.blocked });
-      setSaid({ tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
+      const waiting = waits(await setBlock("agent", a.id, !a.blocked));
+      setSaid(waiting ? { tone: "ok", text: "Unblocking waits for a second person. It stays blocked until then." } : { tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
       setAsking(null);
       await changed();
     } catch (e) {

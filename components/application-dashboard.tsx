@@ -34,6 +34,8 @@ import { SystemPromptPanel } from "./system-prompts";
 import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications-parts";
 import { ReviewRows } from "./pick/wizard";
 import { Pick } from "./select";
+import { waits } from "@/components/inbox/waiting";
+import { setBlock } from "@/lib/waiting";
 
 /**
  * One registered application's dashboard.
@@ -152,7 +154,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
     if (!app) return;
     setBusy(true);
     try {
-      setApp(await patchApplication(app.id, { blocked: !app.blocked }));
+      if (!waits(await setBlock("application", app.id, !app.blocked))) setApp(await getApplication(app.id));
       onChanged?.();
     } catch (e) {
       setError((e as Error).message);

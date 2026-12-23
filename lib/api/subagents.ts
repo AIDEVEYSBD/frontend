@@ -41,10 +41,16 @@ export interface SubagentRow extends SubagentFigures {
   /** null: the calls the agent did not label. */
   name: string | null;
   source: SubagentSource;
+  /** In the list the agent's approved policy declares; undefined where that is not a question (a platform-built agent, an older service). */
+  declared?: boolean;
+  title: string;
+  purpose: string;
+  /** Who started it: an agent's name or "." for the run itself, and whose word that is. */
+  parents: { name: string; basis: "reported" | "declared" }[];
 }
 
 export interface SubagentsAnswer {
-  agent: { id: string; kind: "attached" | "saved" } | null;
+  agent: { id: string; kind: "attached" | "saved" | "application" } | null;
   /** Why the list is empty (no agent is connected to this workload, ...); null otherwise. */
   reason: string | null;
   agents: SubagentRow[];
@@ -80,13 +86,14 @@ function figuresOf(v: unknown): SubagentFigures {
 export function subagentsOf(v: unknown): SubagentsAnswer {
   const o = obj(v);
   const a = obj(o.agent);
-  const agent = typeof a.id === "string" && a.id ? { id: a.id, kind: a.kind === "saved" ? ("saved" as const) : ("attached" as const) } : null;
+  const agent = typeof a.id === "string" && a.id ? { id: a.id, kind: a.kind === "saved" ? ("saved" as const) : a.kind === "application" ? ("application" as const) : ("attached" as const) } : null;
   return {
     agent,
     reason: strOrNull(o.reason),
     agents: (Array.isArray(o.agents) ? o.agents : []).map((r) => {
       const row = obj(r);
-      return { ...figuresOf(row), name: strOrNull(row.name), source: row.source === "reported" ? "reported" : "definition" };
+      return { ...figuresOf(row), name: strOrNull(row.name), source: row.source === "reported" ? "reported" : "definition", ...(typeof row.declared === "boolean" ? { declared: row.declared } : {}), title: strOrNull(row.title) ?? "", purpose: strOrNull(row.purpose) ?? "",
+        parents: (Array.isArray(row.parents) ? row.parents : []).map(obj).flatMap((p) => (typeof p.name === "string" && p.name ? [{ name: p.name, basis: p.basis === "declared" ? ("declared" as const) : ("reported" as const) }] : [])) };
     }),
     totals: figuresOf(o.totals),
   };

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Named } from "./named";
 import { answerDecision, askAbout, changeFindingStatus, gateAnswerAccess, holdAgent, killFromCard, loadCard, resolveHref, type ActionOutcome, type AgentCard, type ApprovalsCard, type CardData, type CardKind, type CardLoad, type GateReadings, type RunCard, type UseCasesCard } from "@/lib/assistant-cards";
 import { FINDING_STATUSES, type Finding, type FindingStatus } from "@/lib/api/pending";
 import type { Application } from "@/lib/api/l4";
@@ -724,7 +725,7 @@ function ApprovalsBody({ g, open, acted }: { g: ApprovalsCard; open: (href: stri
                 {gate.deadline && <Chip t="warn">due {when(gate.deadline)}</Chip>}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-dim">
-                <span>{gate.agent}</span>
+                <span><Named id={gate.agent} /></span>
                 <span>·</span>
                 <Inner onOpen={() => open(`/runs?id=${encodeURIComponent(gate.run)}`, gate.run)}>
                   <Id id={gate.run} />

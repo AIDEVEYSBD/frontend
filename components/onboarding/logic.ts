@@ -44,6 +44,8 @@ export interface GateDraft {
   timeout: string;
   on_timeout: "escalate" | "stop";
   escalate_to: string;
+  /** The risk from which the agent's tool calls wait at this gate; "" = not set. */
+  at_or_above?: GateAt;
 }
 
 export interface Draft {
@@ -270,6 +272,8 @@ export interface UseCaseChoice {
   state: string;
   data_classes: DataClass[];
   autonomy: string;
+  /** Its registered gates as the service lists them. */
+  gates?: unknown;
 }
 
 /** The most sensitive class a use case handles: its ceiling. */
@@ -322,7 +326,6 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
     case "usecase":
       if (d.useCase === NEW_USE_CASE) {
         if (!newCaseName(d)) out.push("Name the use case.");
-        if (!d.autonomy) out.push("Choose an autonomy level.");
         d.gates.forEach((g, i) => out.push(...gateProblems(g, i)));
       } else if (ctx.useCases && !ctx.useCases.some((u) => u.id === d.useCase)) {
         out.push("The use case picked is no longer registered.");
@@ -419,7 +422,7 @@ export function attachBody(d: Draft, presets: { name: string; screening: Record<
     models: d.models,
     ...(d.fallbacks.length ? { fallbacks: d.fallbacks } : {}),
     grants: d.grants,
-    gate_at: d.gateAt,
+    ...gatePolicy(d),
     limits: run ? { ...limits, per_run: run } : limits,
     ...screeningFields(d, presets),
   };
@@ -454,6 +457,7 @@ const POLICY_STEP: Record<string, StepId> = {
   fallbacks: "models",
   grants: "tools",
   gate_at: "tools",
+  gates: "tools",
   system_prompt: "prompt",
   answers: "prompt",
   knowledge_stores: "prompt",
@@ -607,7 +611,31 @@ export function gatesBody(gates: GateDraft[]): UseCaseGateWire[] {
     timeout_minutes: minutes(g.timeout),
     on_timeout: g.on_timeout,
     ...(g.on_timeout === "escalate" ? { escalate_to: g.escalate_to.trim() } : {}),
+    ...(g.at_or_above ? { at_or_above: g.at_or_above } : {}),
   }));
+}
+
+const RISKS: GateAt[] = ["read", "write", "risky", "destructive"];
+
+/**
+ * An agent's gates in its policy: one rule per gate of its use case (the new one, or the one it joins), which the tool broker enforces, so the approval
+ * finds each gate held. A gate with no risk of its own holds from the level "a person approves tool calls at" names, else
+ * from write. The first rule that applies to a call answers it, so the strictest risk comes first; the plain level keeps
+ * holding what no gate of the use case does. With no gate, the plain level alone.
+ */
+export function gatePolicy(d: Pick<Draft, "gates" | "gateAt">): { gate_at: GateAt } | { gates: Record<string, unknown>[] } {
+  const own = d.gates.filter((g) => gateProblems(g, 0).length === 0);
+  if (!own.length) return { gate_at: d.gateAt };
+  const rules = own.map((g) => ({
+    at_or_above: g.at_or_above || d.gateAt || "write",
+    approvers: [g.approver_role.trim()],
+    timeout_s: minutes(g.timeout) * 60,
+    on_timeout: g.on_timeout === "stop" ? "abort" : "escalate",
+    ...(g.on_timeout === "escalate" ? { escalate_to: [g.escalate_to.trim()] } : {}),
+  }));
+  rules.sort((a, b) => RISKS.indexOf(b.at_or_above as GateAt) - RISKS.indexOf(a.at_or_above as GateAt));
+  const lowest = RISKS.indexOf(rules[rules.length - 1].at_or_above as GateAt);
+  return { gates: d.gateAt && RISKS.indexOf(d.gateAt) < lowest ? [...rules, { at_or_above: d.gateAt }] : rules };
 }
 
 export interface UseCaseGateWire {

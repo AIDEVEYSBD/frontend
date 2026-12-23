@@ -1,6 +1,8 @@
 "use client";
 
+import { FiledBy } from "./run-findings";
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Named } from "./named";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, TableScroll, Tag } from "./ui";
@@ -245,7 +247,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           <dt className="text-[11.5px] text-faint">Workload</dt>
           <dd className="text-[12px] text-fg">{workloadName(f.workload)}</dd>
           <dt className="text-[11.5px] text-faint">Agent</dt>
-          <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg">{f.agent}</dd>
+          <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg"><Named id={f.agent} /></dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
           <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
             <RunLink run={findingRun(f)} />
@@ -427,8 +429,9 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
               <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>
               <td className="px-3 py-2">
                 <FindingStatusMark status={f.status} />
+                <FiledBy finding={f} />
               </td>
-              <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden">{f.agent}</td>
+              <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden"><Named id={f.agent} /></td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
                 <RunLink run={findingRun(f)} />
               </td>
@@ -820,7 +823,7 @@ export function FindingsDrill({ href }: { href: string }) {
                   <td className="px-3 py-2">
                     <FindingStatusMark status={f.status} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim lg:hidden">{f.agent}</td>
+                  <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim lg:hidden"><Named id={f.agent} /></td>
                   <td className="px-3 py-2 whitespace-nowrap lg:hidden">
                     <RunLink run={findingRun(f)} />
                   </td>

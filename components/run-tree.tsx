@@ -1,5 +1,7 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
+import { nameOf } from "@/lib/names";
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Mono, RUN_STATE, Status, Tag, type Tone } from "./ui";
@@ -217,7 +219,7 @@ function ReachedRow({ r }: { r: Reached }) {
           {peer}
         </DrillLink>
       ) : (
-        <span className="text-[12px] font-medium text-fg">{r.agent || "—"}</span>
+        <span className="text-[12px] font-medium text-fg">{r.agent ? <Named id={r.agent} /> : "—"}</span>
       )}
       {isRecordReached(r) ? (
         <DrillLink href={`/runs?id=${encodeURIComponent(r.run)}`} className="focusable min-w-0 truncate rounded-sm font-mono text-[10.5px] text-dim hover:underline">
@@ -272,7 +274,7 @@ function PeerBody({ id }: { id: string }) {
       {row("Name", p.label || p.id)}
       {row("Status", <span title={meta?.means} className="inline-flex"><Tag tone={meta?.tone ?? "neutral"} solid={meta?.alarming}>{meta?.label ?? p.status}</Tag></span>)}
       {row("Address", <Mono className="text-[11px]">{p.url || "—"}</Mono>)}
-      {row("Calls in as", <Mono className="text-[11px]">{p.agent || "—"}</Mono>)}
+      {row("Calls in as", <Mono className="text-[11px]">{p.agent ? <Named id={p.agent} /> : "—"}</Mono>)}
       {row("Returns", p.data_class || "undeclared")}
       {row("May be handed", p.max_data_class ? `up to ${p.max_data_class}` : "no limit here")}
       {row("Registered", `${p.added_by || "—"}${p.added_at ? `, ${p.added_at.replace("T", " ").slice(0, 16)}` : ""}`)}
@@ -379,7 +381,7 @@ export function RunTreeBody({ tree, footer }: { tree: RunTree; footer?: React.Re
           <p className="border-b border-line px-4 py-1.5 text-[11px] text-faint">
             Orchestrator:{" "}
             <DrillLink href={`/runs?id=${encodeURIComponent(tree.root)}`} className="focusable rounded-sm font-mono text-[10.5px] text-dim hover:underline">
-              {root?.agent ? `${root.agent} · ${tree.root}` : tree.root}
+              {root?.agent ? `${nameOf(root.agent)} · ${tree.root}` : tree.root}
             </DrillLink>
             {asked ? ` · this run is ${asked.depth} level${asked.depth === 1 ? "" : "s"} below` : ""}
           </p>

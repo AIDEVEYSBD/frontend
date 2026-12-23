@@ -5,8 +5,10 @@ import Link from "next/link";
 import { ShellPageHeader } from "@/components/shell/header";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
-import { CURRENT_USER } from "@/lib/user";
-import { useSession } from "@/lib/use-session";
+import { goToSignIn, recheckSession, useSession, watchSession } from "@/lib/use-session";
+import type { PageSession } from "@/lib/session-check";
+import { claimTab } from "@/lib/tab-memory";
+import { Opening, SignInScreen } from "../sign-in";
 import { isOpenPage } from "@/lib/route-policy";
 import { guardedFetch } from "@/lib/api/client";
 import { getJson, startNavigation } from "@/lib/api/shell";
@@ -24,6 +26,7 @@ import { useResource } from "./resource";
 import { LoadingBlock } from "./states";
 import { NoAccessScreen } from "./no-access";
 import { MyAccessModal } from "./my-access";
+import { TeamHome } from "../connect/home";
 
 /**
  * The application shell: the sidebar of areas with each area's pages beneath it, the header band with the breadcrumb (and
@@ -529,18 +532,53 @@ function useIdle(): boolean {
   return idle;
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+/**
+ * `seed`: the person the service confirmed for this page request (proxy.ts), so the server draws their own frame at once.
+ * `bare`: the sign-in page stands in for the page at this address (the service could not say who is asking): no frame.
+ */
+export function AppShell({ children, seed = null, bare = false }: { children: React.ReactNode; seed?: PageSession | null; bare?: boolean }) {
   const pathname = usePathname() || "/";
   const open = isOpenPage(pathname);
   // A new page aborts what the previous page still had in flight (lib/api/shell.ts). A layout effect: it runs before
   // the new page's own effects start their reads, and only for a render React commits.
   useLayoutEffect(() => startNavigation(pathname), [pathname]);
-  if (open) return <>{children}</>;
-  return <Frame pathname={pathname}>{children}</Frame>;
+  if (open || bare) return <>{children}</>;
+  return <SignedIn pathname={pathname} seed={seed}>{children}</SignedIn>;
 }
 
-function Frame({ pathname, children }: { pathname: string; children: React.ReactNode }) {
-  const { session, loaded, failure, can, signOut } = useSession();
+/**
+ * The frame's own gate, behind the server's: no frame, menu or page is drawn until the service has said who this is, on the
+ * server (`seed`) or in the browser, and none once it says otherwise, cannot say, or the person is leaving.
+ */
+function SignedIn({ pathname, seed, children }: { pathname: string; seed: PageSession | null; children: React.ReactNode }) {
+  const { session: read, loaded, left, signOut } = useSession();
+  // Before anything of the page reads what the tab kept: is it this person's?
+  useState(() => (typeof window !== "undefined" && seed ? claimTab(seed.sub || seed.email) : undefined));
+  // A page brought back whole by the Back button after the person left it is read again from the server.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted && left) window.location.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [left]);
+  // From the first read on, the session is watched: whoever is here leaves when it ends, without a click.
+  const watched = loaded && Boolean(read);
+  useEffect(() => (watched ? watchSession() : undefined), [watched]);
+  const session: PageSession | null = left ? null : (read ?? (loaded ? null : seed));
+  if (session) return <Frame pathname={pathname} session={session} loaded={loaded} signOut={signOut}>{children}</Frame>;
+  return loaded ? <SessionUnread pathname={pathname} /> : <Opening />;
+}
+
+/** The service did not say who this is: the same page the server shows for it, and nothing of the console. */
+function SessionUnread({ pathname }: { pathname: string }) {
+  const search = useSearchParams()?.toString() ?? "";
+  return <SignInScreen state="check-failed" next={`${pathname}${search ? `?${search}` : ""}`} />;
+}
+
+function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
+  // As lib/use-session.ts answers it: a permission held, or one the person may only read by (an auditor's `reads`).
+  const can = useCallback((p: Permission) => session.permissions.includes(p) || Boolean(session.reads?.includes(p)), [session]);
   // Read on the first render, on the server and in the browser alike (the root layout renders every page per request),
   // so the breadcrumb and tabs of a `?tab=` or `?view=` page are right on first paint and hydrate without a mismatch.
   const searchParams = useSearchParams();
@@ -555,11 +593,11 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
   const menuRef = useRef<HTMLButtonElement>(null);
   const idle = useIdle();
 
-  const noRole = loaded && Boolean(session) && !can("view");
-  const decided = loaded && !failure;
-  const areas = noRole ? [] : visibleAreas(decided ? can : null);
-  const barred = decided ? barredPage(pathname, params, hash, can) : null;
-  const badge = useInboxBadge(loaded && Boolean(session) && !noRole && mayAnswerAnything(session?.permissions ?? [], session?.scopedPermissions));
+  const noRole = !can("view");
+  // The menu is always this person's own: drawn from the permissions the service gave them, never the whole map.
+  const areas = noRole ? [] : visibleAreas(can);
+  const barred = loaded ? barredPage(pathname, params, hash, can) : null;
+  const badge = useInboxBadge(loaded && !noRole && mayAnswerAnything(session.permissions, session.scopedPermissions));
 
   // A page that scrolls keeps room at its end for the assistant's launcher, so its last line scrolls clear of it.
   // Written as an attribute (no re-render of the shell), from observers that run after layout.
@@ -639,7 +677,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
     if (drawer) setDrawer(false);
   }
 
-  useAccent(loaded && !noRole, typeof session?.accent === "boolean" ? session.accent : undefined);
+  useAccent(loaded && !noRole, session.accent);
 
   // Role-based access, the last line (lib/api/client.ts `guardedFetch`): a refused write surfaces here as a notice,
   // whichever page made the call; a refused read is drawn by the page that asked. A 401 that asks for a new sign-in
@@ -649,8 +687,8 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
     if (w.__afFetchGuard) return;
     w.__afFetchGuard = true;
     window.fetch = guardedFetch(window.fetch.bind(window), {
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      reauth: () => void (window.location.href = `/api/auth/login?next=${encodeURIComponent(window.location.pathname)}`),
+      reauth: () => goToSignIn(true),
+      check: () => void recheckSession(),
       denied: (sentence) => window.dispatchEvent(new CustomEvent("af:denied", { detail: sentence })),
     });
     let timer = 0;
@@ -666,41 +704,22 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
     };
   }, []);
 
-  const who = session ?? {
-    name: !loaded ? "Reading who you are…" : failure ? "Could not read who you are" : CURRENT_USER.name,
-    initials: CURRENT_USER.initials,
-    appRoles: [] as string[],
-    sso: false,
-    email: "",
-  };
-  const roleLabel = session
-    ? who.sso
-      ? who.appRoles.length
-        ? who.appRoles.map(roleName).join(", ")
-        : session.disabled
-          ? "access ended by an administrator"
-          : "no role"
-      : CURRENT_USER.role
-    : !loaded
-      ? ""
-      : failure
-        ? `${failure.status ? `the platform answered ${failure.status}: ` : ""}${failure.reason}`
-        : CURRENT_USER.role;
+  const roleLabel = session.appRoles.length ? session.appRoles.map(roleName).join(", ") : session.disabled ? "access ended by an administrator" : "no role";
   // My access opens over any page; `?me=access` (where the retired /access/me lands) opens it too.
   const [myAccess, setMyAccess] = useState(false);
   const askedMe = params.get("me") === "access";
   const [askedSeen, setAskedSeen] = useState(false);
-  if (askedMe && !askedSeen && session && !noRole) {
+  if (askedMe && !askedSeen && !noRole) {
     setAskedSeen(true);
     setMyAccess(true);
   }
-  const me: Who = { name: who.name, initials: who.initials, email: who.email, role: roleLabel, sso: who.sso && session?.canSignOut !== false, signOut, ...(session && !noRole ? { myAccess: () => setMyAccess(true) } : {}) };
+  const me: Who = { name: session.name, initials: session.initials, email: session.email, role: roleLabel, sso: session.canSignOut !== false, signOut, ...(!noRole ? { myAccess: () => setMyAccess(true) } : {}) };
   // The pages live in the sidebar; the header repeats them as tabs only while the sidebar is the icon rail, which has no room
   // for them (and below 1024 px the drawer lists them). The tabs show only the pages the person may open.
   const { rail } = usePrefs();
   const shownArea = here.kind === "area" ? areas.find((a) => a.id === here.area.id) : undefined;
 
-  return (
+  const frame = (
     <ShellHere.Provider value={here}>
       <div className="flex h-dvh overflow-hidden bg-canvas">
         <a href="#main" className="focusable fixed top-2 left-2 z-[60] -translate-y-16 rounded-md bg-ink px-3 py-2 text-[13px] font-medium text-on-ink focus:translate-y-0">
@@ -740,9 +759,9 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
             {!loaded ? (
               <LoadingBlock rows={6} label="Reading who you are" />
             ) : noRole ? (
-              <NoAccessScreen name={who.name} email={who.email} help={session?.accessHelp} canSignOut={me.sso} signOut={signOut} />
+              <NoAccessScreen name={session.name} email={session.email} help={session.accessHelp} canSignOut={me.sso} signOut={signOut} />
             ) : barred?.needs ? (
-              <NoPermission page={barred.label} needs={barred.needs} roles={who.appRoles} />
+              <NoPermission page={barred.label} needs={barred.needs} roles={session.appRoles} />
             ) : (
               children
             )}
@@ -780,4 +799,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
       </div>
     </ShellHere.Provider>
   );
+  // Somebody with no role who is on an app's team sees that app's Connect page and nothing of the console; anybody else with no role
+  // sees the no-access screen. A person whose access was ended is on no page at all, whatever team they were on.
+  return loaded && noRole && !session.disabled ? <TeamHome name={me.name} signOut={signOut} canSignOut={me.sso} fallback={frame} /> : frame;
 }

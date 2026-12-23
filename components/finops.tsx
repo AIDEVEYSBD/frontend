@@ -1,5 +1,6 @@
 "use client";
 import { getJson, sendJson } from "@/lib/api/shell";
+import { titleOf, useNames } from "@/lib/names";
 import { Failure } from "./pending";
 
 import Link from "next/link";
@@ -16,6 +17,7 @@ import { WindowPick, type Win } from "./window-pick";
 import { emptyLine, fmtUsd, saveModelSettings, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { ToolSpendButton } from "./security/tool-spend";
+import { waits } from "@/components/inbox/waiting";
 
 /**
  * Costs: what model calls cost, from the cost recorded with every call.
@@ -251,7 +253,8 @@ export function FinOps() {
   const callsIn = useMemo(() => (d ? d.calls.filter((c) => new Date(c.at).getTime() >= since) : []), [d, since]);
   const runsIn = useMemo(() => (d ? d.runs.filter((r) => new Date(r.at).getTime() >= since) : []), [d, since]);
   const agentsById = useMemo(() => new Map((d?.agents ?? []).map((a) => [a.id, a])), [d]);
-  const name = (agent: string) => agentsById.get(agent)?.name ?? agent;
+  useNames();
+  const name = (agent: string) => titleOf(agent) ?? agentsById.get(agent)?.name ?? agent;
   const toggleFold = (id: string) => setFolds((f) => ({ ...f, [id]: !f[id] }));
 
   usePageFacts(
@@ -510,6 +513,7 @@ export const notSplit = (by: string) => `This service does not split spend by ${
  * is checked against the totals. A service that answers neither list says so in the section; it is never read as none.
  */
 export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { s: Spend; scoped: boolean | null; folds?: Record<string, boolean>; onToggle?: (id: string) => void }) {
+  useNames();
   const empty = emptyLine(scoped, "No model call was recorded in this window.");
   const notServed = (by: string) => <p className="px-4 py-6 text-center text-[12px] text-faint">{notSplit(by)}</p>;
   return (
@@ -517,7 +521,7 @@ export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { 
       <Section id="workloads" title="Spend by workload" caption="Every call under the agent or application it was made for." folded={folds.workloads} onToggle={() => onToggle("workloads")}>
         {s.by_workload ? (
           <Groups
-            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${w.label} · ${w.kind}` : w.label, f: w }))}
+            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${titleOf(w.workload ?? "") ?? w.label} · ${w.kind}` : w.label, f: w }))}
             totals={s.totals}
             empty={empty}
           />
@@ -827,7 +831,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
     setBusy(`uc:${r.key}`);
     setSaid(null);
     try {
-      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`);
+      if (waits(await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`))) return;
       saved(`The budget of ${nameOf(r.key) || r.key} is removed.`);
     } catch (e) {
       setSaid({ tone: "err", text: (e as Error).message });
@@ -930,7 +934,7 @@ function DeploymentBudget({ state, onSaved }: { state: BudgetState | null; onSav
     setBusy(true);
     setSaid(null);
     try {
-      await write("POST", "/api/finops", { budget_usd: null, period: null });
+      if (waits(await write("POST", "/api/finops", { budget_usd: null, period: null }))) return;
       setSaid({ tone: "ok", text: "The deployment's budget is removed." });
       onSaved();
     } catch (e) {
@@ -988,7 +992,7 @@ function DeploymentBudgetDialog({ state, onClose, onSaved }: { state: BudgetStat
     setBusy(true);
     setError("");
     try {
-      await write("POST", "/api/finops", { budget_usd: typed(amount), period });
+      if (waits(await write("POST", "/api/finops", { budget_usd: typed(amount), period }))) return onClose();
       onSaved(`The deployment's budget is ${amount.trim()} USD per ${period}.`);
       onClose();
     } catch (e) {
@@ -1045,7 +1049,7 @@ function UseCaseBudgetDialog({ useCases, nameOf, from, onClose, onSaved }: { use
     setBusy(true);
     setError("");
     try {
-      await write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod });
+      if (waits(await write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod }))) return onClose();
       onSaved(`The budget of ${nameOf(uc) || uc} is ${ucAmount.trim()} USD per ${ucPeriod}.`);
       onClose();
     } catch (e) {
@@ -1103,7 +1107,7 @@ function UseCaseBudgetModal({ row, name, useCases, nameOf, onClose, onSaved }: {
     setBusy(true);
     setError("");
     try {
-      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(row.key)}`);
+      if (waits(await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(row.key)}`))) return onClose();
       onSaved(`The budget of ${name || row.key} is removed.`);
       onClose();
     } catch (e) {

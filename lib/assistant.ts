@@ -224,8 +224,13 @@ export const PAGES: Record<string, PageInfo> = {
   },
   "/access/roles": {
     title: "Roles and permissions",
-    shows: "Each app's roles and what each may do, and the scope tree access can be limited to.",
-    suggested: ["What may each role do?", "How do I add a role?", "Which scope values exist?"],
+    shows: "Each app's roles and actions, what each role may do, and how many hold it.",
+    suggested: ["What may each role do?", "How do I add a role?", "Who holds this role?"],
+  },
+  "/access/apps": {
+    title: "Apps",
+    shows: "Each app people are given access to, the agent or application it is, who has access, its roles, its team, and how it connects and signs people in.",
+    suggested: ["Who has access to this app?", "Which agents have no access set up?", "How do I add an app?"],
   },
   "/access/sign-in": {
     title: "Single sign-on",

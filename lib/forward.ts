@@ -85,12 +85,16 @@ export function encodingsOf(header: string | string[] | undefined): string[] {
 
 /**
  * A Location the browser can follow and Next accepts: an absolute address as it came; a relative one resolved
- * against the console's public origin. Null when there is no Location.
+ * against the console's public origin. Null when there is no Location. A relative one stays on the console: `/.//host`
+ * resolves to the path `//host`, which would name another site once Next writes the address relative again, so slashes at
+ * the start of a path are one.
  */
 export function absoluteLocation(location: string | undefined, publicOrigin: string): string | null {
   if (!location) return null;
   try {
-    return new URL(location, `${publicOrigin}/`).href;
+    const to = new URL(location, `${publicOrigin}/`);
+    if (to.origin === new URL(publicOrigin).origin) to.pathname = to.pathname.replace(/^\/{2,}/, "/");
+    return to.href;
   } catch {
     return location;
   }

@@ -207,10 +207,22 @@ export async function readGateReadings(): Promise<Record<string, GateReading>> {
  */
 export type Outcome = { ok: true; body: unknown } | { ok: false; status: number; message: string; notServed: boolean; conflict: boolean };
 
+/**
+ * An approval that was taken and could not be applied (the setting moved while it waited, a check failed) is a failure
+ * with its reason, whatever status it came with: nothing of what was approved is in force.
+ */
+export function settledOutcome(o: Outcome): Outcome {
+  if (!o.ok || !o.body || typeof o.body !== "object") return o;
+  const result = (o.body as { result?: unknown }).result ?? o.body;
+  const change = result && typeof result === "object" ? (result as { state?: unknown; error?: unknown }) : {};
+  if (change.state !== "failed") return o;
+  return { ok: false, status: 409, message: `Not applied: ${typeof change.error === "string" && change.error ? change.error : "the service gave no reason"}`, notServed: false, conflict: true };
+}
+
 /** One write through the shell, with the refusal handed back as an outcome rather than thrown. */
 async function send(path: string, payload?: unknown): Promise<Outcome> {
   try {
-    return { ok: true, body: await sendJson<unknown>("POST", path, payload) };
+    return settledOutcome({ ok: true, body: await sendJson<unknown>("POST", path, payload) });
   } catch (e) {
     const err = e as ApiError;
     return { ok: false, status: err.status ?? 0, message: err.text || (e as Error).message, notServed: Boolean(err.unavailable), conflict: err.status === 409 };
@@ -283,7 +295,7 @@ function rowOutcome(results: unknown[], id: string): Outcome {
   if (!r) return unsent("The service did not list this item in its answer.");
   const status = typeof r.status === "number" ? r.status : 0;
   const ok = r.ok === true || (r.ok === undefined && status >= 200 && status < 300);
-  if (ok) return { ok: true, body: r };
+  if (ok) return settledOutcome({ ok: true, body: r });
   const said = typeof r.error === "string" ? r.error : r.error && typeof r.error === "object" && typeof (r.error as { message?: unknown }).message === "string" ? (r.error as { message: string }).message : "";
   return { ok: false, status, message: said || `Refused${status ? ` (${status})` : ""}.`, notServed: status === 501, conflict: status === 409 };
 }

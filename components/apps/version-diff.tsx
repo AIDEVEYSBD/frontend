@@ -5,6 +5,8 @@ import { DrillModal } from "../drill";
 import { PickOne } from "../pick/pick";
 import { Part } from "../pick/wizard";
 import { Button } from "../ui";
+import { TermsPanel } from "../onboarding/terms";
+import { RollbackButton } from "./rollback";
 import { readVersions, type Version } from "@/lib/api/workload-ceremony";
 import type { Read } from "@/lib/api/access-ui";
 import { NOT_KEPT, firstPair, personText, policyDiff, versionChoices, versionsLine, viewOf, whenText } from "@/lib/workload-ceremony";
@@ -14,9 +16,10 @@ import { NOT_KEPT, firstPair, personText, policyDiff, versionChoices, versionsLi
  * policies field by field. A version approved before the register kept policies is said as such, never as "no change".
  */
 export function VersionDiff({ id, name, tick }: { id: string; name: string; tick: number }) {
+  const [rolled, setRolled] = useState(0);
   const [read, setRead] = useState<{ for: string; read: Read<Version[]> } | null>(null);
   const [open, setOpen] = useState(false);
-  const key = `${id}:${tick}`;
+  const key = `${id}:${tick}:${rolled}`;
   useEffect(() => {
     let live = true;
     void readVersions(id).then((r) => live && setRead({ for: key, read: r }));
@@ -27,6 +30,8 @@ export function VersionDiff({ id, name, tick }: { id: string; name: string; tick
   const view = viewOf(read?.for === key ? read.read : null);
   const kept = view.kind === "ok" ? view.data.filter((v) => v.policy !== null).length : 0;
   return (
+    <>
+    <TermsPanel id={id} name={name} tick={tick + rolled} />
     <section className="flex flex-col gap-2" data-section="versions">
       <span className="flex flex-wrap items-center gap-2">
         <h3 className="m-0 grow text-[13px] font-semibold">Approved versions</h3>
@@ -35,6 +40,7 @@ export function VersionDiff({ id, name, tick }: { id: string; name: string; tick
             Compare two versions
           </Button>
         )}
+        {view.kind === "ok" && view.data.length >= 2 && <RollbackButton id={id} name={name} onDone={() => setRolled((n) => n + 1)} />}
       </span>
       {view.kind === "reading" && <p className="m-0 text-[12.5px] text-faint">Reading its versions…</p>}
       {view.kind === "failed" && <p className="m-0 text-[12.5px] text-err">Its versions could not be read: {view.text}</p>}
@@ -49,6 +55,7 @@ export function VersionDiff({ id, name, tick }: { id: string; name: string; tick
         ))}
       {open && view.kind === "ok" && <CompareDialog name={name} versions={view.data} onClose={() => setOpen(false)} />}
     </section>
+    </>
   );
 }
 

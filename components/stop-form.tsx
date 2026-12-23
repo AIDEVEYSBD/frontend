@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Named } from "./named";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Field, Textarea } from "./forms";
@@ -715,7 +716,7 @@ function RunList({ rows }: { rows: Row[] }) {
             <tr key={r.id} className="border-b border-line align-top last:border-b-0">
               <td className="px-3 py-1.5" data-label="Agent">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-fg">{r.agent || r.system}</span>
+                  <span className="font-medium text-fg"><Named id={r.agent || r.system} /></span>
                   {r.shadow && <Tag>shadow</Tag>}
                   {r.state === "suspended" && <Tag tone="warn">at a gate</Tag>}
                 </span>

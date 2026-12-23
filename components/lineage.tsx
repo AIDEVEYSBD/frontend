@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, errorText } from "@/lib/api/client";
-import { lineageOf, type Hop, type LineageEntry } from "@/lib/lineage";
+import { isSink, lineageOf, type Hop, type LineageEntry } from "@/lib/lineage";
+import { carriedAfter, reachOf, wholeRunMarks } from "@/lib/run-trust";
 import { clock } from "@/lib/run-fold";
 import { DrillModal } from "./drill";
 import { Button, Mono, Tag } from "./ui";
@@ -48,7 +49,10 @@ const KIND_TONE: Record<string, string> = {
   "tool.result": "text-ok",
 };
 
-function Row({ hop, root, onFocus }: { hop: Hop | { entry: LineageEntry; depth: 0; via: "" }; root?: boolean; onFocus: (id: string) => void }) {
+/** A row reached because a mark covers the whole run: no link in the journal says so, and the row says which kind it is. */
+const covered = (entry: LineageEntry) => ({ entry, depth: 0 as const, via: "" as const });
+
+function Row({ hop, root, wholeRun, onFocus }: { hop: Hop | { entry: LineageEntry; depth: 0; via: "" }; root?: boolean; wholeRun?: boolean; onFocus: (id: string) => void }) {
   const e = hop.entry;
   const control = e.data?.control ? String(Array.isArray(e.data.control) ? e.data.control[0] : e.data.control) : "";
   const tool = typeof e.data?.tool === "string" ? e.data.tool : "";
@@ -73,6 +77,7 @@ function Row({ hop, root, onFocus }: { hop: Hop | { entry: LineageEntry; depth: 
           <code className="tnum max-w-full min-w-0 font-mono text-[9.5px] text-ghost [overflow-wrap:anywhere]" title={e.id}>
             {e.id}
           </code>
+          {wholeRun && <span className="text-[9.5px] text-ghost">whole run</span>}
           {hop.depth > 0 && (
             <span className="text-[9.5px] text-ghost">
               {hop.depth === 1 ? "direct" : `${hop.depth} hops`} · via <span className="whitespace-nowrap">{hop.via}</span>
@@ -136,6 +141,16 @@ export function LineageDrawer({
 
   const lineage = useMemo(() => (loaded ? lineageOf(loaded, focus) : null), [loaded, focus]);
   const root = lineage?.root ?? null;
+  /* Beside what the journal links: a mark that covers the whole run reaches every later entry the service marked, and such an entry
+     carries every mark before it. Listed apart, because it is not a trace of a value. */
+  const reach = useMemo(() => {
+    if (!loaded || !lineage?.root) return { marks: [], carried: [] };
+    const linked = new Set([...lineage.upstream, ...lineage.downstream].map((h) => h.entry.id));
+    const apart = (list: LineageEntry[]) => list.filter((e) => !linked.has(e.id));
+    return { marks: apart(wholeRunMarks(loaded, lineage.root)), carried: apart(carriedAfter(loaded, lineage.root)) };
+  }, [loaded, lineage]);
+  const sinks = (lineage?.sinks.length ?? 0) + reach.carried.filter(isSink).length;
+  const hidden = root?.kind === "taint" && reachOf(root) === "withheld";
 
   return (
     <DrillModal
@@ -150,7 +165,7 @@ export function LineageDrawer({
       actions={
         <span className="flex flex-wrap items-center gap-2">
           {lineage?.taintedUpstream && <Tag tone="warn">untrusted content upstream</Tag>}
-          {lineage && lineage.sinks.length > 0 && <Tag tone="err">{lineage.sinks.length} sink{lineage.sinks.length === 1 ? "" : "s"} or refusal{lineage.sinks.length === 1 ? "" : "s"} reached</Tag>}
+          {sinks > 0 && <Tag tone="err">{sinks} sink{sinks === 1 ? "" : "s"} or refusal{sinks === 1 ? "" : "s"} reached</Tag>}
           {focus !== entryId && (
             <Button size="sm" variant="quiet" onClick={() => setFocus(entryId)}>Back to {entryId}</Button>
           )}
@@ -174,10 +189,18 @@ export function LineageDrawer({
           <span className="border-b border-line bg-raise/40 px-4 py-1.5 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">
             Derived from · {lineage.upstream.length}{lineage.missing.length ? ` · ${lineage.missing.length} cited but not on the record` : ""}
           </span>
-          {lineage.upstream.length === 0 && <p className="px-4 py-2 text-[11px] text-faint">Nothing: this entry cites no earlier one.</p>}
+          {lineage.upstream.length === 0 && reach.marks.length === 0 && <p className="px-4 py-2 text-[11px] text-faint">Nothing: this entry cites no earlier one.</p>}
           {[...lineage.upstream].reverse().map((h) => (
             <Row key={h.entry.id} hop={h} onFocus={setFocus} />
           ))}
+          {reach.marks.length > 0 && (
+            <>
+              <p className="border-b border-line px-4 py-1.5 text-[11px] text-warn">Came after {reach.marks.length === 1 ? "a mark that covers" : `${reach.marks.length} marks that cover`} the whole run.</p>
+              {reach.marks.map((e) => (
+                <Row key={e.id} hop={covered(e)} wholeRun onFocus={setFocus} />
+              ))}
+            </>
+          )}
           {lineage.missing.length > 0 && (
             <p className="px-4 py-2 text-[11px] text-warn">
               Cited but not on the record: {lineage.missing.join(", ")}.
@@ -186,10 +209,21 @@ export function LineageDrawer({
           <span className="border-y border-line bg-raise/40 px-4 py-1.5 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">The entry</span>
           <Row hop={{ entry: root, depth: 0, via: "" }} root onFocus={setFocus} />
           <span className="border-y border-line bg-raise/40 px-4 py-1.5 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Fed into · {lineage.downstream.length}</span>
-          {lineage.downstream.length === 0 && <p className="px-4 py-2 text-[11px] text-faint">Nothing cites this entry.</p>}
+          {lineage.downstream.length === 0 && (
+            <p className="px-4 py-2 text-[11px] text-faint">{hidden ? "Where it went is withheld." : reach.carried.length ? "No entry cites it by name." : root.kind === "taint" && reachOf(root) === "run" ? "No later call so far." : "Nothing cites this entry."}</p>
+          )}
           {lineage.downstream.map((h) => (
             <Row key={h.entry.id} hop={h} onFocus={setFocus} />
           ))}
+          {reach.carried.length > 0 && (
+            <>
+              <span className="border-y border-line bg-raise/40 px-4 py-1.5 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Whole run · {reach.carried.length}</span>
+              <p className="border-b border-line px-4 py-1.5 text-[11px] text-faint">Saros cannot see inside the agent, so every later call counts as carrying it.</p>
+              {reach.carried.map((e) => (
+                <Row key={e.id} hop={covered(e)} wholeRun onFocus={setFocus} />
+              ))}
+            </>
+          )}
         </div>
       )}
     </DrillModal>

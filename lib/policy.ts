@@ -2,6 +2,7 @@ import type { Tone } from "@/components/ui";
 import type { ChangeState, DiffChange, PolicyChange, PolicyDiff, PolicyTarget, Ruling, SimWindow, SimulationResult, TargetKind } from "./api/l9";
 import { DoorError } from "./api/l5";
 import { dataClassChoices } from "./bom";
+import { valueWords } from "./waiting";
 
 /**
  * Policy as reviewed change, as a person meets it (phase L9): the words for a
@@ -34,7 +35,29 @@ export const TARGET_LABEL: Record<string, string> = {
   autonomy_tiers: "Autonomy tiers",
   attestation: "Attestation period",
   peer: "Peer data classes",
+  limit: "Limit",
+  budget: "Budget",
+  tool_budget: "Tool budget",
+  egress_hosts: "Allowed egress hosts",
+  alert_rules: "Alert rules",
+  alert_rule: "Alert rules of one workload",
+  unblock: "Unblock",
+  alert_release: "End an alert's throttle or block",
 };
+
+/** Settings whose loosening is filed as a change from their own page (oversight/loosening.py). Undoing one acts at once when it only tightens. */
+const SETTINGS: ReadonlySet<string> = new Set(["limit", "budget", "tool_budget", "egress_hosts", "alert_rules", "alert_rule", "unblock", "alert_release"]);
+
+/**
+ * What a rollback of a change does, as the service does it. `twoPeople`: the deployment's control `second_person`; null
+ * when it could not be read, and then nothing is promised.
+ */
+export function rollbackWords(kind: string, twoPeople: boolean | null): { what: string; confirm: string } {
+  if (twoPeople === false) return { what: "Undoes it at once: one person decides on this deployment", confirm: "Roll back now" };
+  if (twoPeople === null) return { what: "A second person may have to approve it first", confirm: "Roll back" };
+  if (SETTINGS.has(kind)) return { what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" };
+  return { what: "Files the rollback. Nothing changes until a second person approves it", confirm: "Send for approval" };
+}
 
 export const targetLabel = (kind: string): string => TARGET_LABEL[kind] ?? kind.replace(/_/g, " ");
 
@@ -59,6 +82,7 @@ const shown = (v: unknown): string => {
   if (v === null || v === undefined) return "unset";
   if (v === "") return "none";
   if (typeof v === "string") return v;
+  if (typeof v === "object" && "reason" in v && "by_email" in v) return valueWords(v); // a block: why, and who put it
   return JSON.stringify(v);
 };
 
@@ -111,6 +135,12 @@ export function movesOf(c: Pick<PolicyChange, "state" | "proposed_by">, who: Who
   };
 }
 
+/** A signature ("Ada <ada@example.com>") as a person. */
+const whoOf = (signed: string): Who => {
+  const m = /^(.*?)\s*<([^>]*)>$/.exec(signed.trim());
+  return m ? { name: m[1], email: m[2] } : { name: signed, email: signed.includes("@") ? signed : "" };
+};
+
 /** Where a change stands, in a line: who has it and what happens next. */
 export function changeLine(c: PolicyChange): string {
   switch (c.state) {
@@ -119,7 +149,8 @@ export function changeLine(c: PolicyChange): string {
     case "approved":
       return `Approved by ${c.approved_by}; applies ${when(c.effective_at)}.`;
     case "applied":
-      return c.emergency ? `Emergency rollback by ${c.applied_by || c.proposed_by}, raised for review.` : `Applied ${when(c.applied_at)} by ${c.applied_by}, approved by ${c.approved_by}.`;
+      if (c.emergency) return `Emergency rollback by ${c.applied_by || c.proposed_by}, raised for review.`;
+      return `Applied ${when(c.applied_at)} by ${c.applied_by}${c.approved_by ? `, approved by ${c.approved_by}` : ", which only tightens"}${c.approved_by && signedBy(c.approved_by, whoOf(c.proposed_by)) ? " (one person)" : ""}.`;
     case "rejected":
       return `Rejected by ${c.rejected_by}: ${c.reject_reason}`;
     case "rolled_back":

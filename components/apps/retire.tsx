@@ -14,8 +14,8 @@ import { replacementChoices, retiredOutcome, retireReasonProblem, viewOf, type R
 const NONE = " none";
 
 const WHAT: Record<string, string> = {
-  agent: "Its key is revoked and its runs in flight are stopped. Its records stay.",
-  application: "Its key is revoked. Its records stay.",
+  agent: "Its key is revoked and its runs in flight are stopped. Its records stay. For a pause, disconnect it instead.",
+  application: "Its key is revoked. Its records stay. For a pause, disconnect it instead.",
   declared: "It is marked retired. Its records stay.",
 };
 

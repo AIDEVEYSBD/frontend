@@ -18,6 +18,8 @@ import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
 import { useAppRows } from "./use-rows";
 import { landingOf } from "@/lib/agent-link";
+import { RetiredNames } from "./retired-names";
+import { DRAFT_STORE, emptyDraft } from "../onboarding/logic";
 
 /**
  * Apps and agents: every onboarded thing once (chatbots, chatbots with documents, agents, workloads and sign-in apps),
@@ -32,7 +34,7 @@ export function AppsPage() {
   );
 }
 
-const TABS: Tab[] = ["overview", "policy", "access", "keys", "approvals"];
+const TABS: Tab[] = ["overview", "policy", "connect", "access", "keys", "approvals"];
 
 /** The address of the page with these query values changed (empty values removed), the rest kept. */
 export function withQuery(path: string, current: string, patch: Record<string, string | null>): string {
@@ -78,6 +80,11 @@ function Body() {
   const closeWizard = () => {
     setWizard(null);
     if (params?.get("onboard")) go({ onboard: null, kind: null, edit: null });
+  };
+  /** Onboard a new agent under a name just freed: the wizard opens with it filled in, unless the tab holds an unsent draft. */
+  const onboardUnder = (name: string) => {
+    if (!window.sessionStorage.getItem(DRAFT_STORE)) window.sessionStorage.setItem(DRAFT_STORE, JSON.stringify({ draft: { ...emptyDraft("agent"), id: name, name }, at: 1, clientKey: `wizard-${crypto.randomUUID()}` }));
+    setWizard({ open: true, start: "agent" });
   };
   const may = loaded && (can("configure") || can("iam"));
   const shown = rowsFor(rows ?? [], filter, q, held);
@@ -134,6 +141,9 @@ function Body() {
           {p}
         </p>
       ))}
+      {filter === "retired" ? (
+        <RetiredNames query={q} onChanged={reload} onNew={onboardUnder} />
+      ) : (
       <Card>
         <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
         {error && <p className="px-4 py-3 text-[12.5px] text-err">Registrations, approvals and keys could not be read ({error}); below is what the other parts hold.</p>}
@@ -163,6 +173,7 @@ function Body() {
           </TableRow>
         ))}
       </Card>
+      )}
       {gw.tone === "err" && <p className="m-0 text-[12px] text-err">{gw.text}</p>}
       {gw.tone === "warn" && (
         <p className="m-0 text-[12px] text-warn" title={gw.text}>
@@ -208,9 +219,10 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   const hold = held?.[r.id];
   if (hold) out.push(<Chip key="held" tone="warn" title={hold.reason || undefined}>{hold.mode === "drain" ? "Draining" : "Paused"}</Chip>);
   if (r.application?.removed_at) out.push(<Chip key="removed">Removed</Chip>);
+  else if (r.register?.disconnected) out.push(<Chip key="off" tone="warn" title={r.register.disconnected.reason || undefined}>Disconnected</Chip>);
   else if (isBlocked(r)) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">Waiting for approval</Chip>);
-  else if (r.register?.approval?.state === "approved") out.push(<Chip key="ok" tone="ok">Approved</Chip>);
+  else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
   return out;
