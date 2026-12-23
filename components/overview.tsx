@@ -1,5 +1,6 @@
 "use client";
 import { OwnOnlyLine } from "./own-only";
+import { clockHere, spanFrom } from "@/lib/when";
 import { ownOnlyOf } from "@/lib/own-only";
 import { Failure } from "./pending";
 import { Named } from "./named";
@@ -71,8 +72,6 @@ const TOOL_MEASURES: { id: ToolMeasure; label: string }[] = [
 ];
 
 const percent = (part: number, whole: number) => (whole ? `${((part / whole) * 100).toFixed(part && part / whole < 0.1 ? 1 : 0)}%` : "0%");
-const stamp = (t: number, unit: string) =>
-  unit === "hour" ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /** "143 complete · 88 failed": the window's runs by state, the states that have any. */
 function statesLine(f: EstateFigures): string {
@@ -272,7 +271,7 @@ function Overview() {
         </Banner>
       )}
       {stale && (
-        <Banner tone="err" title={`The figures stopped answering; shown as of ${new Date(figures.at).toLocaleTimeString("en-GB")}`}>
+        <Banner tone="err" title={`The figures stopped answering; shown as of ${clockHere(figures.at)}`}>
           {figures.error}
         </Banner>
       )}
@@ -459,7 +458,7 @@ function Overview() {
                 </div>
                 {state("failed") > 0 ? (
                   <div className="px-4 pb-4">
-                    <TrendBars points={f.trend.failed} from={stamp(Date.parse(f.trend.from), f.trend.unit)} to="now" />
+                    <TrendBars points={f.trend.failed} from={spanFrom(Date.parse(f.trend.from), f.trend.unit)} to="now" />
                   </div>
                 ) : (
                   <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">{total ? `No run failed in ${windowWords(win)}.` : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</p>

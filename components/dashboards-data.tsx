@@ -94,6 +94,6 @@ export function resultTotals(s: FindingsSummary | null): ResultTotals | null {
   if (!s) return null;
   const { runs, findings, by_severity: sev, by_status: st } = s.totals;
   // The apps those runs are of: an app with only findings has none.
-  const apps = s.workloads.filter((w) => w.runs === null || w.runs > 0).length;
+  const apps = s.workloads.filter((w) => (w.runs ?? 0) > 0).length;
   return { apps, runs, findings, severe: (sev.critical ?? 0) + (sev.high ?? 0), open: st.open ?? 0, remediated: st.remediated ?? 0 };
 }

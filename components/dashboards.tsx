@@ -1,6 +1,7 @@
 "use client";
 
 import { OwnOnlyLine } from "./own-only";
+import { clockHere, spanFrom } from "@/lib/when";
 import { ownOnlyOf } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { appName, useNames } from "@/lib/names";
@@ -59,8 +60,6 @@ const DEFAULT_BOARD: Board = "security";
 const DEFAULT_WINDOW: Win = "7d";
 
 const percent = (part: number, whole: number) => (whole ? `${((part / whole) * 100).toFixed(part && part / whole < 0.1 ? 1 : 0)}%` : "0%");
-const stamp = (t: number, unit: string) =>
-  unit === "hour" ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 /** A small amount with its cents kept: a cost per run is often under a cent. */
 const fmtSmall = (c: number) => (c > 0 && c < 0.01 ? `$${c.toFixed(4)}` : fmtMoney(c));
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
@@ -299,7 +298,7 @@ function FiguresBanners({ figures, unread, stale }: { figures: { error: string; 
         </Banner>
       )}
       {stale && (
-        <Banner tone="err" title={`The figures stopped answering${figures.at ? `; shown as of ${new Date(figures.at).toLocaleTimeString("en-GB")}` : ""}`}>
+        <Banner tone="err" title={`The figures stopped answering${figures.at ? `; shown as of ${clockHere(figures.at)}` : ""}`}>
           {figures.error}
         </Banner>
       )}
@@ -518,7 +517,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
               </div>
               {state("failed") > 0 ? (
                 <div className="px-4 pb-4">
-                  <TrendBars points={f.trend.failed} from={stamp(Date.parse(f.trend.from), f.trend.unit)} to="now" />
+                  <TrendBars points={f.trend.failed} from={spanFrom(Date.parse(f.trend.from), f.trend.unit)} to="now" />
                 </div>
               ) : (
                 <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">No run failed in {windowWords(win)}.</p>
@@ -687,9 +686,9 @@ function CostBoard({ win, setWin, tests, setTests }: BoardProps) {
                     points={series.cost_usd}
                     titles={series.cost_usd.map(
                       (v, i) =>
-                        `${series.unit === "hour" ? "Hour" : series.unit === "day" ? "Day" : series.unit === "week" ? "Week" : "30 days"} from ${stamp(series.starts ? Date.parse(series.starts[i]) : Date.parse(series.from) + i * series.size_s * 1000, series.unit)}: ${fmtSmall(v)}${series.unpriced_calls[i] ? `, and ${plural(series.unpriced_calls[i], "call")} with no price` : ""}`,
+                        `${series.unit === "hour" ? "Hour" : series.unit === "day" ? "Day" : series.unit === "week" ? "Week" : "30 days"} from ${spanFrom(series.starts ? Date.parse(series.starts[i]) : Date.parse(series.from) + i * series.size_s * 1000, series.unit)}: ${fmtSmall(v)}${series.unpriced_calls[i] ? `, and ${plural(series.unpriced_calls[i], "call")} with no price` : ""}`,
                     )}
-                    from={stamp(Date.parse(series.from), series.unit)}
+                    from={spanFrom(Date.parse(series.from), series.unit)}
                     to="now"
                     describe={`Spend per ${span}`}
                   />
@@ -856,7 +855,7 @@ function ResultFigures({ summary, answer, win, tests }: { summary: FindingsSumma
   const findings = (title: string, to: string): DrillSpec | null => t && { title, subtitle: findingsFilterLine(to), size: "xl", body: findingsBody(to) };
   return (
     <FigureBand>
-      <FigureTile label="Runs" chip={chip} href={runsHref({ win, tests })} value={t ? (t.runs === null ? "—" : fmtCount(t.runs)) : null} off={off} sub={sub(t?.runs === null ? "none you can see" : t?.runs ? `across ${plural(t.apps, "app")}` : "none in this window")} drill={perApp("Runs")} />
+      <FigureTile label="Runs" chip={chip} href={runsHref({ win, tests })} value={t ? (t.runs === null ? "—" : fmtCount(t.runs)) : null} off={off} sub={sub(t?.runs === null ? "none you can see" : t?.runs ? `${summary?.totals.runs_hidden ? "you can see, " : ""}across ${plural(t.apps, "app")}` : "none in this window")} drill={perApp("Runs")} />
       <FigureTile label="Findings" chip={chip} href={href()} value={t ? fmtCount(t.findings) : null} off={off} sub={sub(t?.findings ? "each counted once" : "none in this window")} drill={findings("Findings", href())} />
       <FigureTile label="Critical and high" chip={chip} href={href()} value={t ? fmtCount(t.severe) : null} off={off} tone={t?.severe ? "err" : undefined} sub={sub(t?.findings ? `${percent(t.severe, t.findings)} of findings` : "none in this window")} drill={perApp("Findings by severity")} />
       <FigureTile label="Open" chip={chip} href={href("?status=open")} value={t ? fmtCount(t.open) : null} off={off} tone={t?.open ? "warn" : undefined} sub={sub(t?.open ? "no decision yet" : "none in this window")} drill={findings("Open findings", href("?status=open"))} />

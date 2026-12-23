@@ -174,7 +174,7 @@ describe("a day of spend", () => {
     process.env.TZ = "Asia/Kolkata";
     try {
       expect(bucketName("2026-12-22T18:30:00Z", false)).toBe("23 Dec");
-      expect(bucketName("2026-12-22T18:30:00Z", true)).toBe("23 Dec, 00:00");
+      expect(bucketName("2026-12-22T18:30:00Z", true)).toBe("23 Dec, 00:00 IST");
     } finally {
       process.env.TZ = was;
       if (was === undefined) delete process.env.TZ;
