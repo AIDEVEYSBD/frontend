@@ -130,7 +130,11 @@ describe("Onboard wizard: steps and address checks", () => {
     expect(b.name).toBe("case-desk");
     expect(b.client?.home_url).toBe("https://a.test");
     expect(b.grants).toEqual([{ principal: "user:u1", role: "viewer", scopes: ["country:de"], granted_via: "T-9" }]);
-    expect(reviewLine(d)).toMatch(/cannot be one of the people given access/);
+    expect(reviewLine(d, true)).toMatch(/cannot be one of the people given access/);
+    expect(reviewLine(d, false)).toBe("This sets up the app, its sign-in and the access above at once.");
+    expect(reviewLine({ access: [] }, true)).toMatch(/goes for approval as one request/);
+    expect(reviewLine({ access: [] }, false)).not.toMatch(/approv/);
+    expect(reviewLine({ access: [] }, null)).toMatch(/may wait/);
     expect(shortName("2nd Desk")).toBe("app-2nd-desk");
   });
 });

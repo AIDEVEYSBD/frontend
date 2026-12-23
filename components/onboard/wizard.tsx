@@ -11,6 +11,7 @@ import { OnboardingWizard } from "../onboarding/wizard";
 import { STEP_LABEL, stepsOf } from "../onboarding/logic";
 import { wizardKey } from "../onboarding/wizard-key";
 import { useSession } from "@/lib/use-session";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { readUsers, sentenceOf, setupApp, type AppSetupSent, type Scopes, type Where } from "@/lib/api/access-ui";
 import { SIGNIN_STEPS, WHAT_OPTIONS, addressProblems, bundleKind, emptySignin, keyOf, lines, reviewLine, setupBody, shortName, signinProblems, stepsFor, type AccessPick, type SigninDraft, type What } from "./logic";
 
@@ -57,6 +58,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
   // Someone picked on the access step and not yet put on the list: Next never leaves them behind unsaid.
   const [adding, setAdding] = useState<Adding | null>(NOBODY_YET);
   const { scopes } = useScopes();
+  const waits = useTwoPeople("go_live");
   const set = (patch: Partial<SigninDraft>) => setD((x) => ({ ...x, ...patch }));
   const next = async () => {
     const p = [...signinProblems(at, d), ...(at === 4 && halfAdded(adding) ? [halfAdded(adding)] : [])];
@@ -116,7 +118,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
               <TextField value={reason} onChange={(e) => setReason(e.target.value)} h={34} aria-label="Ticket or reason" />
             </Part>
           )}
-          <p className="text-[12.5px] leading-[1.5] text-dim">{reviewLine(d)}</p>
+          <p className="text-[12.5px] leading-[1.5] text-dim">{reviewLine(d, waits)}</p>
         </>
       )}
     </WizardModal>

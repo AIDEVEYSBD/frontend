@@ -9,7 +9,7 @@ import type { What } from "../onboard/logic";
 import { useSession } from "@/lib/use-session";
 import { readRequests, readStart, refusalOf, type AddRequest, type Start } from "@/lib/api/add-requests";
 import { ApiError } from "@/lib/api/http";
-import { KIND_NAME } from "./flow";
+import { KIND_NAME, approvesOwn } from "./flow";
 import { AddWizard } from "./wizard";
 import { RequestDialog, STATE_CHIP } from "./request-view";
 
@@ -79,7 +79,7 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
       name={name}
       edit={request}
       configures={can("configure")}
-      approvesOwn={{ agent: alone && !got.start.two_person && can("configure") && can("approve"), webapp: alone && can("configure") && can("iam") }}
+      approvesOwn={approvesOwn(alone && !got.start.two_person, can)}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}
