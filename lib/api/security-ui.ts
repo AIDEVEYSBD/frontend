@@ -171,6 +171,7 @@ export const FAMILY_LABEL: Record<string, string> = {
   authorization: "Authorization refusals",
   budget: "Budget and limit refusals",
   budget_near: "80% of the spending limit used",
+  budget_unseen: "Calls the spending limit cannot count",
   model_clearance: "Model not cleared",
   routing_drift: "Routing drift",
   evidence_tamper: "Evidence tampering",
@@ -668,7 +669,7 @@ export function alertDetailOf(body: unknown): AlertDetail | null {
   const o = obj(body);
   return {
     ...a,
-    history: arr(o.history).map(obj).map((h) => ({ at: strOrNull(h.at), action: str(h.action), by: str(h.by_email) || str(h.by_sub), note: str(h.note) })),
+    history: arr(o.history).map(obj).map((h) => ({ at: strOrNull(h.at), action: str(h.action), by: str(h.by_email) || str(h.by_sub), note: str(h.note) || str(obj(h.detail).says) })),
     detections: arr(o.detections).map(detectionOf).filter((d): d is Detection => d !== null),
   };
 }
@@ -988,7 +989,7 @@ export interface LimitView {
   /** The refusal code a call over this limit gets (`over_budget`, `tool_budget`, `token_limit`, ...); "" when the answer names none. */
   code: string;
   /** Null for a disabled limit (nothing is counted against it), drawn "disabled", never "unknown" or 0. */
-  standing: { used: number | null; amount: number | null; window_start: string | null; resets_at: string | null } | null;
+  standing: { used: number | null; amount: number | null; window_start: string | null; resets_at: string | null; unseen: string } | null;
 }
 
 const numOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -1018,7 +1019,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; scoped: boolean }
           source: str(l.source),
           disabled: Boolean(l.disabled_at) || l.disabled === true,
           code: str(l.code),
-          standing: st ? { used: numOr(st.used), amount: numOr(st.amount), window_start: strOrNull(st.window_start), resets_at: strOrNull(st.resets_at) } : null,
+          standing: st ? { used: numOr(st.used), amount: numOr(st.amount), window_start: strOrNull(st.window_start), resets_at: strOrNull(st.resets_at), unseen: str(st.unseen) } : null,
         };
       }),
   };
