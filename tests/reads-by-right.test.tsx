@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let held: { permissions: string[]; reads?: string[] } | null = null;
 vi.mock("next/navigation", () => ({ usePathname: () => "/ledger", useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
-vi.mock("@/lib/use-session", async (real) => ({ ...(await real<object>()), useSession: () => ({ loaded: held !== null, session: held && { roles: [], ...held }, can: (p: string) => Boolean(held?.permissions.includes(p)) }) }));
+vi.mock("@/lib/use-session", async (real) => ({ ...(await real<object>()), useSession: () => ({ loaded: held !== null, session: held && { roles: [], appRoles: [], ...held }, can: (p: string) => Boolean(held?.permissions.includes(p)) }) }));
 
 import { ApiKeys } from "@/components/api-keys";
 import { LedgerView } from "@/components/chain";
