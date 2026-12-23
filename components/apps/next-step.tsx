@@ -95,7 +95,7 @@ export function CardNextStep({ row }: { row: RegisterRow }) {
         <Chip>Not connected</Chip> Next step: add its agent here
       </span>
       <p className="m-0 text-[12.5px] text-dim">
-        {row.name} is already listed. Its agent goes in under the name <b className="text-fg">{name}</b> and becomes this entry, so do not add a second one.
+        {row.name} is already listed. Its agent goes in under the name <b className="text-fg">{name}</b> <Copy text={name} label="The name" /> and becomes this entry, so do not add a second one.
       </p>
       <span className="flex flex-wrap items-center gap-2">
         {!loaded || (!page && !error) ? null : page?.adds_agent && mayAdd(session) ? (
@@ -108,7 +108,6 @@ export function CardNextStep({ row }: { row: RegisterRow }) {
           </span>
         )}
         {page?.may.team && <ItsTeam reference={row.id} />}
-        <Copy text={name} label="The name" />
       </span>
     </section>
   );

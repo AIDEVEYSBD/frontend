@@ -53,24 +53,18 @@ export interface AppRow {
   shownWith?: string;
 }
 
-/** A waiting request that adds an agent to a listed use case: which use case, and the id its agent waits under. */
-export interface Joining {
-  entry: string;
-  agent: string;
-}
-
 /**
  * A listed use case and its agent as one row, in the use case's place: the agent's record and state under the use case's name. They are
- * joined by the use case's runner, and before approval by the waiting request. A use case with no agent, or whose agent this reader may
+ * joined by the use case's runner, and before approval by the agent the service says is waiting to run it. A use case with no agent, or whose agent this reader may
  * not see, stays a row of its own, and so does an agent whose use case they may not see.
  */
-export function joinEntries(rows: readonly AppRow[], waiting: readonly Joining[] = []): AppRow[] {
+export function joinEntries(rows: readonly AppRow[]): AppRow[] {
   const byId = new Map(rows.map((r) => [r.id, r]));
   const agentOf = new Map<string, AppRow>();
   const taken = new Set<string>();
   for (const e of rows) {
     if (e.kind !== "declared") continue;
-    const id = e.register?.runner || waiting.find((w) => w.entry === e.id)?.agent || "";
+    const id = e.register?.runner || e.register?.waitingAgent || "";
     const agent = byId.get(id);
     if (!agent || agent.kind === "declared" || agent.kind === "signin" || taken.has(id)) continue;
     taken.add(id);
