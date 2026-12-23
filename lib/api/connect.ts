@@ -142,6 +142,8 @@ export interface MyApp {
   kind: string;
   /** The listed use case its agent runs or waits for: that id opens the same page. */
   use_case?: string;
+  /** A listed use case that nothing runs yet: there is nothing to connect until its agent is added. */
+  no_agent?: boolean;
 }
 
 const at = (ref: string, rest = "") => `/api/connect/apps/${encodeURIComponent(ref)}${rest}`;

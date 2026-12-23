@@ -40,3 +40,13 @@ it("the bar leads to Runs for an agent's owner or team, and not for somebody wit
   mine = [{ ref: "app:desk", name: "Desk", kind: "Sign-in app" }];
   expect(home()).not.toContain('href="/runs"');
 });
+
+it("a use case nothing runs yet shows its name and what to do, and nothing to connect", () => {
+  path = "/connect";
+  mine = [{ ref: "hunt", name: "Hunting", kind: "Workload", no_agent: true }];
+  const html = home();
+  expect(html).toMatch(/<h1[^>]*>Hunting<\/h1>/);
+  expect(html).toContain("Not added to Saros yet.");
+  expect(html).not.toContain("data-app");
+  expect(html).not.toContain('href="/runs"');
+});

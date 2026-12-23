@@ -58,7 +58,7 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
             <TopBar
               homeHref="/connect"
               // An app people only sign in to runs nothing, so its team has no runs to open.
-              sections={apps.some((a) => !a.ref.startsWith("app:")) ? [{ label: "Your apps", href: "/connect", current: true }, { label: "Runs", href: "/runs", current: false }] : undefined}
+              sections={apps.some((a) => !a.no_agent && !a.ref.startsWith("app:")) ? [{ label: "Your apps", href: "/connect", current: true }, { label: "Runs", href: "/runs", current: false }] : undefined}
               user={<UserChipFace name={name} />}
               action={
                 canSignOut ? (
@@ -81,13 +81,13 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           )}
           {mine.apps && (
             <>
-              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : apps.length ? "Pick an app to connect it, or to see what it did." : "You have no app yet."} />
-              {adds && <AddAnother first={!apps.length} onAdded={() => setTick((t) => t + 1)} />}
+              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app?.no_agent ? "Not added to Saros yet. Add it, then copy its values and test it." : app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : apps.length ? "Pick an app to connect it, or to see what it did." : "You have no app yet."} />
+              {adds && <AddAnother first={!apps.length || app?.no_agent === true} onAdded={() => setTick((t) => t + 1)} />}
               {/* The owner of a listed use case may add its tool without any role in Saros; it draws nothing for anyone else. */}
-              {!adds && <AddToolButton primary={!app} onAdded={() => setTick((t) => t + 1)} />}
+              {!adds && <AddToolButton primary={!app || app.no_agent === true} onAdded={() => setTick((t) => t + 1)} />}
               {adds && <AskedFor tick={tick} shown={apps.map((a) => a.ref)} onChanged={() => setTick((t) => t + 1)} />}
               {apps.length > 1 && <Pick apps={apps} at={app?.ref ?? at} />}
-              {at && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
+              {at && !app?.no_agent && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
             </>
           )}
         </Page>
