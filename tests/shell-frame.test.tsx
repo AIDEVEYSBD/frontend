@@ -146,6 +146,20 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
   });
 });
 
+describe("a person who may only read identity (an auditor)", () => {
+  it("sees Apps in the menu and the page itself, by the session's `reads`; without them, neither", () => {
+    const auditor = (reads?: string[]) => ({ session: person(["view"], { appRoles: ["auditor"], reads }), loaded: true, failure: null });
+    who.now = auditor(["audit.read"]);
+    const html = draw("/access/apps");
+    expect(html).toContain("PAGE BODY");
+    expect(html).toContain('href="/access/apps"');
+    who.now = auditor();
+    const without = draw("/access/apps");
+    expect(without).not.toContain("PAGE BODY");
+    expect(without).not.toContain('href="/access/apps"');
+  });
+});
+
 describe("the breadcrumb on first paint (W-shell-33)", () => {
   it("a ?tab= page is placed by its query in the first render", () => {
     who.now = { session: person(["view", "configure", "approve"]), loaded: true, failure: null };
