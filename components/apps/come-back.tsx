@@ -250,11 +250,16 @@ function Section({ id, children }: { id: string; children: ReactNode }) {
 
 type Choice = "same" | "new";
 
+/**
+ * Whether another one's hold on the name keeps this one away. An empty use-case card steps aside for the one that comes back; the
+ * service refuses, saying who holds it, when that card is in use. Pure.
+ */
+export const nameHeldAgainst = (n: WorkloadName): boolean => n.state === "name_given_away" && n.heldBy !== null && n.heldBy.kind !== "declared";
+
 /** A retired one's two ways on: the same one again, or its name for a new one. */
 export function ComeBackDialog({ n, onClose, onDone, onNew }: { n: WorkloadName; onClose: () => void; onDone: () => void; /** The name is free: set up the new one now. */ onNew?: (name: string) => void }) {
   const app = n.kind === "application";
-  // An empty use-case card steps aside for the one that comes back; the service says so when it is in use.
-  const away = n.state === "name_given_away" && n.heldBy !== null && n.heldBy.kind !== "declared";
+  const away = nameHeldAgainst(n);
   const [choice, setChoice] = useState<Choice>("same");
   const [reason, setReason] = useState("");
   const [cards, setCards] = useState<Cards>("fresh");

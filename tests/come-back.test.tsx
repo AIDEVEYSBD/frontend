@@ -7,7 +7,7 @@ vi.mock("@/lib/use-session", async (importOriginal) => {
   return { ...real, useSession: () => ({ session: null, loaded: true, failure: null, can: () => true, signOut: async () => {} }) };
 });
 
-import { ComeBackActions, ComeBackDialog } from "@/components/apps/come-back";
+import { ComeBackActions, nameHeldAgainst } from "@/components/apps/come-back";
 import { retiredRows } from "@/components/apps/retired-names";
 import { Named } from "@/components/named";
 import { rowsFor, waitingApproval, type AppRow } from "@/components/apps/rows";
@@ -86,9 +86,8 @@ describe("what a record offers", () => {
 });
 
 describe("a name that was given away", () => {
-  const dialog = (kind: string) => renderToStaticMarkup(createElement(ComeBackDialog, { n: row({ ...{ id: "pentest", name: "pentest", title: "Pentest", label: "pentest (retired 22 Dec)", title_label: "Pentest (retired 22 Dec)", state: "name_given_away" }, held_by: { id: "pentest.2", kind, name: "Penetration testing" } }), onClose: () => {}, onDone: () => {} }));
+  const given = (kind: string) => row({ id: "pentest", name: "pentest", title: "Pentest", label: "x", title_label: "x", state: "name_given_away", held_by: { id: "pentest.2", kind, name: "P" } });
   it("an empty card does not stand in the way; another agent does", () => {
-    expect(dialog("agent")).toContain("has this name now. Retire it first");
-    expect(dialog("declared")).not.toContain("Retire it first");
+    expect([nameHeldAgainst(given("agent")), nameHeldAgainst(given("declared")), nameHeldAgainst(HELD)]).toEqual([true, false, false]);
   });
 });
