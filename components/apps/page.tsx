@@ -182,7 +182,8 @@ function Body() {
 <RowOf key={r.id} what="This app" draw={() => {
           const waits = waitingFor(requests.list, r.id);
           const show = () => go(waits ? { request: waits.id } : { open: r.id, rec: null });
-          const adds = !waits && notConnected(r) && Boolean(offer?.tools.some((t) => t.id === r.id && t.may_add));
+          const tool = offer?.tools.find((t) => t.id === r.id);
+          const adds = !waits && notConnected(r, tool) && Boolean(tool?.may_add);
           const name = <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>;
           // A row that offers Add holds two controls, so its name is the button that opens it.
           return (
@@ -199,7 +200,7 @@ function Body() {
               </span>
               <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
               <span className="flex flex-wrap items-center gap-2">
-                {statusOf(r, held)}
+                {statusOf(r, held, tool)}
                 {adds && (
                   <Button variant="secondary" h={28} aria-label={`Add ${r.name}`} onClick={() => setWizard({ open: true, name: r.id })}>
                     Add
@@ -274,7 +275,7 @@ function Body() {
 /** What the adding form opens on: a kind, a name, an older record to edit, or a request sent earlier. */
 type Adding = ReturnType<typeof onboardOf> & { name?: string; request?: AddRequest };
 
-function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
+function statusChips(r: AppRow, held: Record<string, PauseInfo> | null, tool?: { added: unknown }) {
   const out = [];
   const hold = held?.[r.id];
   if (hold) out.push(<Chip key="held" tone="warn" title={hold.reason || undefined}>{hold.mode === "drain" ? "Draining" : "Paused"}</Chip>);
@@ -284,14 +285,14 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
-  if (notConnected(r) && !out.length) out.push(<Chip key="none">Not added yet</Chip>);
+  if (notConnected(r, tool) && !out.length) out.push(<Chip key="none">Not added yet</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
   return out;
 }
 
 /** The status cell: its chips, or "—" when nothing is held, waiting or approved. */
-export function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
-  const chips = statusChips(r, held);
+export function statusOf(r: AppRow, held: Record<string, PauseInfo> | null, tool?: { added: unknown }) {
+  const chips = statusChips(r, held, tool);
   return chips.length ? chips : <span className="text-[12.5px] text-faint">—</span>;
 }
 
