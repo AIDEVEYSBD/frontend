@@ -10,6 +10,7 @@ import { holdAgent, waited } from "./budget-holds-parts";
 import { ReasonDialog } from "./retrieval-access-parts";
 import { ask, type Answer, type BudgetHold, type BudgetHoldDecision, type BudgetHoldList, type Door } from "@/lib/api/pending";
 import { useSession } from "@/lib/use-session";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { stamp } from "@/lib/when";
 
 /**
@@ -103,7 +104,10 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
   const decided = useMemo(() => all.filter((h) => h.state !== "waiting").sort((a, b) => at(b.decided_at || b.paused_at) - at(a.decided_at || a.paused_at)), [all]);
   const connected = answer?.state === "ok";
 
-  /** The second-person rule, said before a click: the person who started a run never decides its hold. */
+  // As the service decides it (budgets/paused.py): a platform admin may stop the run they started; going on spends more than its limit,
+  // so they need somebody else while loosening a limit takes two admins.
+  const admin = Boolean(session?.roles.includes("platform_admin"));
+  const loosenTakesTwo = useTwoPeople("loosen") !== false;
   const starter = (h: Hold) => Boolean(loaded && session && h.owner?.sub && h.owner.sub === session.sub);
 
   const decide = async (body: BudgetHoldDecision) => {
@@ -163,16 +167,17 @@ export function PausedAtBudget({ answer, reload, now }: { answer: Answer<BudgetH
                 <tbody>
                   {waiting.map((h) => {
                     const own = starter(h);
-                    const why = own ? "You started this run, so another person decides its hold." : undefined;
+                    const goOff = own && (!admin || loosenTakesTwo) ? "You started this run, so another person raises its budget." : undefined;
+                    const stopOff = own && !admin ? "You started this run, so another person decides its hold." : undefined;
                     return (
                       <tr key={h.id} className="border-b border-line align-top last:border-b-0">
                         <td data-label="" className="max-w-[280px] min-w-[190px] py-2.5 pr-3 pl-4 max-lg:max-w-none max-lg:min-w-0">
                           <RunCell hold={h} />
                           <span className="mt-2 flex flex-wrap gap-1.5">
-                            <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={own} title={why} onClick={() => setDeciding({ hold: h, decision: "continue" })}>
+                            <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={Boolean(goOff)} title={goOff} onClick={() => setDeciding({ hold: h, decision: "continue" })}>
                               Continue
                             </Button>
-                            <Button size="sm" variant="solid" tone="err" permission="approve" disabled={own} title={why} onClick={() => setDeciding({ hold: h, decision: "stop" })}>
+                            <Button size="sm" variant="solid" tone="err" permission="approve" disabled={Boolean(stopOff)} title={stopOff} onClick={() => setDeciding({ hold: h, decision: "stop" })}>
                               Stop the run
                             </Button>
                           </span>

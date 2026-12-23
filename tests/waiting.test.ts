@@ -57,10 +57,9 @@ describe("an approval that could not be applied", () => {
 
 describe("a rollback says what the service does", () => {
   it("never promises an immediate undo while a second person approves it", () => {
-    expect(rollbackWords("attached", true)).toEqual({ what: "Files the rollback. Nothing changes until a second person approves it", confirm: "Send for approval" });
-    expect(rollbackWords("limit", true).what).toContain("Acts at once if it only tightens");
-    expect(rollbackWords("attached", false).confirm).toBe("Roll back now");
-    expect(rollbackWords("attached", null).what).toBe("A second person may have to approve it first");
+    expect(rollbackWords(true)).toEqual({ what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" });
+    expect(rollbackWords(false).confirm).toBe("Roll back now");
+    expect(rollbackWords(null).what).toBe("A second person may have to approve it first");
   });
 
   it("asks the setting of the change it is, any of several, and an older service's one switch", () => {

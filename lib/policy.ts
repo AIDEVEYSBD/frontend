@@ -45,18 +45,14 @@ export const TARGET_LABEL: Record<string, string> = {
   alert_release: "End an alert's throttle or block",
 };
 
-/** Settings whose loosening is filed as a change from their own page (oversight/loosening.py). Undoing one acts at once when it only tightens. */
-const SETTINGS: ReadonlySet<string> = new Set(["limit", "budget", "tool_budget", "egress_hosts", "alert_rules", "alert_rule", "unblock", "alert_release"]);
-
 /**
- * What a rollback of a change does, as the service does it. `twoPeople`: the deployment's control `second_person`; null
+ * What a rollback of a change does, as the service does it. `twoPeople`: whether this kind takes two admins; null
  * when it could not be read, and then nothing is promised.
  */
-export function rollbackWords(kind: string, twoPeople: boolean | null): { what: string; confirm: string } {
+export function rollbackWords(twoPeople: boolean | null): { what: string; confirm: string } {
   if (twoPeople === false) return { what: "Undoes it at once: one person decides on this deployment", confirm: "Roll back now" };
   if (twoPeople === null) return { what: "A second person may have to approve it first", confirm: "Roll back" };
-  if (SETTINGS.has(kind)) return { what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" };
-  return { what: "Files the rollback. Nothing changes until a second person approves it", confirm: "Send for approval" };
+  return { what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" };
 }
 
 export const targetLabel = (kind: string): string => TARGET_LABEL[kind] ?? kind.replace(/_/g, " ");

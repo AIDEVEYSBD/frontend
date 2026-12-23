@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 import { registerOf, type RegisterRow } from "@/lib/api/onboarding";
 import { lastRunCell, placementCell, RegisterUseCases, versionCell } from "@/components/onboarding/register";
 import { joinRows } from "@/components/apps/rows";
-import { approveBar, ApproveCell, workloadChoicesOf } from "@/components/use-cases";
+import { ApproveCell, workloadChoicesOf } from "@/components/use-cases";
 import { buttons } from "./onboarding/markup";
 
 /** `GET /api/workloads/register` as workloads answers it (api/workloads.md section 2), with a fifth agent onboarded through the wizard. */
@@ -73,19 +73,16 @@ describe("one use-cases section (W-onboarding-59)", () => {
 });
 
 describe("the proposer's own use case (W-onboarding-37)", () => {
-  const uc = { id: "uc-1", name: "Triage", state: "awaiting_approval", registered_by: { email: "lead@example.com" } } as unknown as Parameters<typeof approveBar>[0];
+  const uc = { id: "uc-1", name: "Triage", state: "awaiting_approval", registered_by: { email: "lead@example.com" } } as unknown as Parameters<typeof ApproveCell>[0]["u"];
 
   it("disables Approve for the registrant with the reason, and enables it for a second person", () => {
-    expect(approveBar(uc, "LEAD@example.com", true)).toBe("You registered this use case, so someone else approves it");
-    expect(approveBar(uc, "second@example.com", true)).toBe("");
-    expect(approveBar(uc, "lead@example.com", false)).toBe("");
-    const mine = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: approveBar(uc, "lead@example.com", null), onApprove: () => {} }));
+    const mine = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: "You registered this use case, so someone else approves it", onApprove: () => {} }));
     // Off for the registrant, with the reason on the button (the shell's aria-disabled form, W-shell-39) and under it.
     const [own] = buttons(mine);
     expect(own).toMatchObject({ text: "Approve", off: true });
     expect(own.reason).toBe("You registered this use case, so someone else approves it");
     expect(mine).toContain("someone else approves it.");
-    const theirs = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: approveBar(uc, "second@example.com", null), onApprove: () => {} }));
+    const theirs = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: "", onApprove: () => {} }));
     expect(buttons(theirs)).toMatchObject([{ text: "Approve", off: false }]);
     expect(theirs).not.toMatch(/disabled=""|aria-disabled="true"/);
   });

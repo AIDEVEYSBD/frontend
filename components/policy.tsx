@@ -147,7 +147,7 @@ export function ChangeDetail({ change, onMoved }: { change: PolicyChange; onMove
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<"reject" | "rollback" | null>(null);
   const moves = movesOf(c, useMayApprove("policy_change", c.state === "pending", c)(c.id));
-  const back = rollbackWords(c.target.kind, useTwoPeople(...kindsOf(c.target.kind)));
+  const back = rollbackWords(useTwoPeople(...kindsOf(c.target.kind)));
   const moved = async (what: string, run: () => Promise<PolicyChange>) => {
     setBusy(what);
     setError("");
