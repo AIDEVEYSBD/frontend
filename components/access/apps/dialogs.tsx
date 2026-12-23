@@ -15,18 +15,24 @@ import { APP_NAME_RULE, codeName, sameNamed } from "./logic";
 /** A refusal because something still names it: the service's 409 with what is left. */
 export const stillUsed = (r: Read<unknown> | null): boolean => r?.state === "error" && r.status === 409 && Boolean((r.body as { references?: unknown } | undefined)?.references);
 
+/** The name belongs to a retired app: when it was retired ("" when only its agent was), or null for any other answer. */
+export const nameRetired = (r: Read<unknown> | null): string | null => {
+  const body = r?.state === "error" && r.status === 409 ? (r.body as { code?: unknown; retired_at?: unknown } | undefined) : undefined;
+  return body?.code === "name_retired" ? (typeof body.retired_at === "string" ? body.retired_at : "") : null;
+};
+
 /** Sends one change and hands back the line that says it waits, or shows why it was refused. */
 export function useSend(onDone: (text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const approvers = useApprovers();
-  const send = async (what: string, go: () => Promise<Read<unknown>>) => {
+  const send = async (what: string, go: () => Promise<Read<unknown>>, refused?: (r: Read<unknown>) => boolean) => {
     setBusy(true);
     setProblems([]);
     try {
       const r = await go();
       if (r.state === "ok") onDone(`${what} ${sentLine(true, approvers)}`);
-      else setProblems([sentenceOf(r)]);
+      else if (!refused?.(r)) setProblems([sentenceOf(r)]);
     } catch (e) {
       setProblems([(e as Error)?.message || "The change could not be sent. Try again."]);
     } finally {
@@ -48,8 +54,12 @@ export function AddAppDialog({ start, without, onClose, onDone }: { start: Regis
   const [typed, setTyped] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const { busy, problems, setProblems, send } = useSend(onDone);
+  // The name a retired app still has, and what was chosen for it.
+  const [taken, setTaken] = useState<{ name: string; at: string } | null>(null);
+  const [again, setAgain] = useState<"same" | "new" | null>(null);
   const agent = what === "registered" ? (without.find((w) => w.id === picked) ?? null) : null;
   const name = typed ?? (agent && APP_NAME_RULE.test(agent.id) ? agent.id : codeName(label));
+  const held = taken?.name === name ? taken : null;
   const twin = what === "other" ? sameNamed([label, name], without) : null;
   const next = () => {
     if (at === 0) {
@@ -60,8 +70,21 @@ export function AddAppDialog({ start, without, onClose, onDone }: { start: Regis
       return setAt(1);
     }
     const p = [...(label.trim() ? [] : ["Give the app a name."]), ...(APP_NAME_RULE.test(name) ? [] : ["The name in code is 2 to 63 small letters, digits or dashes, and starts with a letter."])];
+    if (held && !again) p.push("Say which app gets the name.");
     setProblems(p);
-    if (!p.length) void send(`${label.trim()} was sent.`, () => createApp({ name, label: label.trim(), ...(agent ? { workload_id: agent.id } : {}) }, reason));
+    if (p.length) return;
+    if (held && again === "same") return void send(`Bringing back ${name} was sent.`, () => changeApp(name, { retired: false }, reason));
+    void send(
+      `${label.trim()} was sent.`,
+      () => createApp({ name, label: label.trim(), ...(agent ? { workload_id: agent.id } : {}), ...(held ? { take_name: true } : {}) }, reason),
+      (r) => {
+        const at = nameRetired(r);
+        if (at === null) return false;
+        setTaken({ name, at });
+        setAgain(at ? null : "new");
+        return true;
+      },
+    );
   };
   return (
     <TaskDialog title="Add an app" sub="You add its roles and people once it is approved." steps={["What it is", "Name"]} at={at} go={at === 0 ? "Next" : SEND} onGo={next} onBack={() => (setProblems([]), setAt(0))} onClose={onClose} busy={busy} problems={problems}>
@@ -81,10 +104,37 @@ export function AddAppDialog({ start, without, onClose, onDone }: { start: Regis
           <Text label="Name" hint="What people see." value={label} onChange={setLabel} autoFocus />
           <Text label="Name in code" hint="The app's own code uses this name. It cannot be changed later." value={name} onChange={setTyped} mono />
           {twin && <Callout>{twin.name} is already registered. If this is the same app, go back and choose it, so it stays one app.</Callout>}
+          {held && <NameAgain name={name} back={Boolean(held.at)} value={again} onPick={(v) => (setAgain(v), setProblems([]))} />}
           <Ticket value={reason} onChange={setReason} />
         </>
       )}
     </TaskDialog>
+  );
+}
+
+/** A retired app has the name: which one gets it. `back`: the retired one can come back. */
+export function NameAgain({ name, back, value, onPick }: { name: string; back: boolean; value: "same" | "new" | null; onPick: (v: "same" | "new") => void }) {
+  const cards: { id: "same" | "new"; label: string; gloss: string }[] = [
+    ...(back ? [{ id: "same" as const, label: "Bring the retired one back", gloss: "Its people, roles and history return. It needs a new sign-in secret." }] : []),
+    { id: "new", label: "Give the name to this new one", gloss: "It starts empty. The retired one keeps its records under a name that says it is retired." },
+  ];
+  const keys = (e: React.KeyboardEvent<HTMLElement>) => {
+    const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const to = (all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length;
+    all[to].focus();
+    onPick(cards[to].id);
+  };
+  return (
+    <Labelled label={`A retired app is named ${name}`}>
+      <div role="radiogroup" aria-label={`Which app is named ${name}`} onKeyDown={keys} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {cards.map((c) => (
+          <RadioCard key={c.id} on={value === c.id} label={c.label} gloss={c.gloss} onPick={() => onPick(c.id)} />
+        ))}
+      </div>
+    </Labelled>
   );
 }
 
@@ -198,7 +248,7 @@ export function BringBackDialog({ app, onClose, onDone }: { app: ListedApp; onCl
   const { busy, problems, send } = useSend(onDone);
   const effect = useEffectOf({ change: "change_app", app: app.name, body: { retired: false } });
   return (
-    <TaskDialog title={`Bring back ${app.label}`} sub="People who still have access can sign in to it again." go={SEND} off={!mayGo(effect)} onGo={() => void send(`Bringing back ${app.label} was sent.`, () => changeApp(app.name, { retired: false }, reason))} onClose={onClose} busy={busy} problems={problems} width={520}>
+    <TaskDialog title={`Bring back ${app.label}`} sub="People who still have access can sign in once it has a new secret. The old one never works again." go={SEND} off={!mayGo(effect)} onGo={() => void send(`Bringing back ${app.label} was sent.`, () => changeApp(app.name, { retired: false }, reason))} onClose={onClose} busy={busy} problems={problems} width={520}>
       <EffectBlock of={effect} />
       <Ticket value={reason} onChange={setReason} />
     </TaskDialog>

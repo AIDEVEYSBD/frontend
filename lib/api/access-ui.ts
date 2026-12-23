@@ -935,7 +935,7 @@ export const createUser = (body: { entra_oid: string; entra_tid?: string; email?
 export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => 
   /** `waiting`: part of it (linking a sign-in to someone with access) waits for a second admin. */
   call("userChange", (b): User & { waiting?: true } => ({ ...readUser(b), ...(Array.isArray(obj(b).pending) && (obj(b).pending as unknown[]).length ? { waiting: true as const } : {}) }), { params: { id }, body: withReason(patch, reason) });
-export const createApp = (body: { name: string; label?: string; workload_id?: string }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
+export const createApp = (body: { name: string; label?: string; workload_id?: string; /** Take the name of a retired app. */ take_name?: boolean }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
 /** The Add an app wizard's one request (authz/held.py `propose_setup`): the app, its actions and roles and its sign-in client. */
 export interface AppSetup {
   name: string;

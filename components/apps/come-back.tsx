@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { FIELD, HINT, LABEL, RadioCard } from "../kit/formParts";
 import { KeyValue, absoluteTime, relativeTime } from "../kit/meta";
@@ -183,39 +183,68 @@ export function ComeBackActions({ row, onChanged }: { row: RegisterRow | null; o
   const may = can("configure");
   if (d)
     return (
-      <Callout>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-          <span style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>
-            <span style={{ fontWeight: 600 }}>Disconnected</span> <span title={absoluteTime(d.at) || undefined}>{relativeTime(d.at)}</span>
-            {d.by ? ` by ${d.by}` : ""}: {d.reason}
-          </span>
-          <ReconnectButton id={row.id} name={row.name} onDone={onChanged} />
-        </div>
-      </Callout>
+      <Section id={row.id}>
+        <Callout>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+            <span style={{ flex: "1 1 220px", minWidth: 0, overflowWrap: "anywhere" }}>
+              <span style={{ fontWeight: 600 }}>Disconnected</span> <span title={absoluteTime(d.at) || undefined}>{relativeTime(d.at)}</span>
+              {d.by ? ` by ${d.by}` : ""}: {d.reason}
+            </span>
+            <ReconnectButton
+              id={row.id}
+              name={row.name}
+              onDone={() => {
+                focusOn = row.id;
+                onChanged();
+              }}
+            />
+          </div>
+        </Callout>
+      </Section>
     );
   return (
-    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-      <Button variant={may ? "secondary" : "disabled"} h={32} disabled={!may} title={may ? undefined : "Your role cannot disconnect it."} onClick={() => setAsking(true)}>
-        Disconnect
-      </Button>
-      {said && (
-        <span role="status" style={HINT}>
-          {said}
-        </span>
-      )}
-      {asking && (
-        <DisconnectDialog
-          id={row.id}
-          name={row.name}
-          onClose={() => setAsking(false)}
-          onDone={(text) => {
-            setAsking(false);
-            setSaid(text);
-            onChanged();
-          }}
-        />
-      )}
-    </span>
+    <Section id={row.id}>
+      <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <Button variant={may ? "secondary" : "disabled"} h={32} disabled={!may} title={may ? undefined : "Your role cannot disconnect it."} onClick={() => setAsking(true)}>
+          Disconnect
+        </Button>
+        {said && (
+          <span role="status" style={HINT}>
+            {said}
+          </span>
+        )}
+        {asking && (
+          <DisconnectDialog
+            id={row.id}
+            name={row.name}
+            onClose={() => setAsking(false)}
+            onDone={(text) => {
+              setAsking(false);
+              setSaid(text);
+              focusOn = row.id;
+              onChanged();
+            }}
+          />
+        )}
+      </span>
+    </Section>
+  );
+}
+
+/** The record whose action just closed its dialog: the button that had the focus is gone, so its section takes it. */
+let focusOn: string | null = null;
+
+/** Takes the focus after an action here, so it never falls to the page behind the record. */
+function Section({ id, children }: { id: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusOn !== id || !box.current || box.current.contains(document.activeElement)) return;
+    box.current.focus({ preventScroll: true });
+  });
+  return (
+    <div ref={box} tabIndex={-1} style={{ outline: "none" }} onBlur={(e) => { if (e.relatedTarget) focusOn = null; /* moved on; a removed button names no next one */ }}>
+      {children}
+    </div>
   );
 }
 
@@ -224,7 +253,8 @@ type Choice = "same" | "new";
 /** A retired one's two ways on: the same one again, or its name for a new one. */
 export function ComeBackDialog({ n, onClose, onDone, onNew }: { n: WorkloadName; onClose: () => void; onDone: () => void; /** The name is free: set up the new one now. */ onNew?: (name: string) => void }) {
   const app = n.kind === "application";
-  const away = n.state === "name_given_away" && n.heldBy !== null;
+  // An empty use-case card steps aside for the one that comes back; the service says so when it is in use.
+  const away = n.state === "name_given_away" && n.heldBy !== null && n.heldBy.kind !== "declared";
   const [choice, setChoice] = useState<Choice>("same");
   const [reason, setReason] = useState("");
   const [cards, setCards] = useState<Cards>("fresh");
