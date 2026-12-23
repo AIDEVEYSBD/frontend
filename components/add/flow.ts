@@ -1,0 +1,322 @@
+/**
+ * Adding an agent or a web app, as data: three steps (name, team, review), the parts the review lists with what is filled
+ * in for each, what Send still waits for, and the one request it becomes. Pure.
+ */
+import { AUTONOMY_WORDS, gateFor, withDefaults } from "../onboard/defaults";
+import { addressProblems, emptySignin, lines, setupBody, shortName, signinProblems, type AccessPick, type SigninDraft } from "../onboard/logic";
+import { agentId, attachBody, classesUpTo, emptyDraft, gatesBody, newCaseName, stepProblems, type CatalogueModel, type Draft, type StepContext } from "../onboarding/logic";
+import { draftFromAgent, gatesFromWire } from "../onboarding/resubmit";
+import { FRAMEWORKS, LANGUAGES } from "@/lib/attached";
+import { MODE_SAYS } from "@/lib/api/security-ui";
+import type { AddKind, AddRequest, Place, PersonRef, Problem, RuleModeId, Start } from "@/lib/api/add-requests";
+import type { DataClass } from "@/lib/api/pending";
+import type { Scopes, Where } from "@/lib/api/access-ui";
+
+export const STEPS = ["Name", "Team", "Review"] as const;
+export const KIND_NAME: Record<AddKind, string> = { agent: "agent", webapp: "web app" };
+
+/** A use case Saros lists already that has no agent yet: an agent added to it takes its place on the register. */
+export interface ListedCase {
+  id: string;
+  name: string;
+  line: string;
+  /** Marked as security testing on its own record. */
+  security: boolean;
+}
+
+export interface AddDraft {
+  kind: AddKind;
+  name: string;
+  team: PersonRef[];
+  /** A user id; always someone on the team. */
+  owner: string;
+  note: string;
+  /** "Is this a security testing tool?": nothing is picked beforehand. */
+  security: "" | "yes" | "no";
+  /** The listed use case it is added to, by id; "" for one of its own. */
+  listed: string;
+  ai: Draft;
+  web: SigninDraft;
+}
+
+export type PartId = "name" | "owner" | "team" | "usecase" | "models" | "tools" | "limits" | "connect" | "addresses" | "client" | "actions" | "access" | "note" | "security";
+
+export interface Part {
+  id: PartId;
+  label: string;
+  value: string;
+  /** What Send waits for here; "" when nothing. */
+  need: string;
+}
+
+export interface FlowContext extends StepContext {
+  listed: ListedCase[];
+  dayLimit: number | null;
+  scopes: Scopes | null;
+  /** Why the person being given access is not on the list yet, or "". */
+  halfAdded: string;
+}
+
+/* ═══════════════════ the draft ═══════════════════ */
+
+export function newDraft(kind: AddKind, start: Start, name = ""): AddDraft {
+  const policy = rec(start.defaults.agent.policy);
+  const useCase = rec(start.defaults.agent.use_case);
+  const autonomy = str(useCase.autonomy);
+  const offered = new Set(start.tools.map((t) => t.name));
+  return {
+    kind,
+    name,
+    team: [start.you],
+    owner: start.you.user_id,
+    note: "",
+    security: "",
+    listed: "",
+    ai: {
+      ...emptyDraft("agent"),
+      ceiling: (str(policy.data_class) || "internal") as DataClass,
+      autonomy,
+      gateAt: gateFor(autonomy),
+      grants: strs(policy.grants).filter((g) => offered.has(g)),
+    },
+    web: emptySignin(""),
+  };
+}
+
+/** The empty model choice filled once the catalogue is read; what a person picked stays. */
+export const withModel = (d: AddDraft, models: readonly CatalogueModel[] | null): AddDraft => ({ ...d, ai: withDefaults(d.ai, models) });
+
+/** The listed use case the draft is added to. */
+export const listedOf = (d: AddDraft, listed: readonly ListedCase[]): ListedCase | null => listed.find((c) => c.id === (d.listed || agentId({ ...d.ai, name: d.name }))) ?? null;
+
+/** The answer in force: a use case marked as security testing answers Yes, whatever was picked. */
+export const answerOf = (d: AddDraft, listed: readonly ListedCase[]): AddDraft["security"] => (listedOf(d, listed)?.security ? "yes" : d.security);
+
+export const modeOfAnswer = (a: AddDraft["security"]): RuleModeId | null => (a === "yes" ? "monitor" : a === "no" ? "enforce" : null);
+
+/** What each answer means, in one line. */
+export const ANSWER_SAYS = { yes: MODE_SAYS.monitor, no: MODE_SAYS.enforce } as const;
+
+/* ═══════════════════ the parts of the review ═══════════════════ */
+
+const nameOf = (p: PersonRef | undefined): string => (p ? p.name || p.email : "");
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const listing = (names: string[], most = 4): string => (names.length > most ? `${names.slice(0, most).join(", ")} and ${names.length - most} more` : names.join(", "));
+
+export function teamWords(team: readonly PersonRef[], me: string): string {
+  return listing(team.map((p) => (p.user_id === me ? `${nameOf(p)} (you)` : nameOf(p))));
+}
+
+/** Where a person's access applies, from the places the service named. */
+export function placeWords(where: Where, scopes: Scopes | null): string {
+  if (where === "everywhere") return "everywhere";
+  return listing(where.map((ref) => scopes?.values.find((v) => v.ref === ref)?.label || ref));
+}
+
+function limitWords(a: Draft, dayLimit: number | null): string {
+  const parts = [
+    a.costPerDay.trim() ? `$${a.costPerDay.trim()} a day` : dayLimit !== null ? `$${dayLimit} a day, filled in for you` : "",
+    a.rpm.trim() && `${a.rpm.trim()} requests a minute`,
+    a.tokensPerDay.trim() && `${a.tokensPerDay.trim()} tokens a day`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : "No daily limit";
+}
+
+const GATE_WORDS: Record<string, string> = { "": "no action waits for a person", read: "a person approves every action first", write: "a person approves every change first", risky: "a person approves risky actions first", destructive: "a person approves destructive actions first" };
+
+export function partsOf(d: AddDraft, me: string, ctx: FlowContext): Part[] {
+  const owner = d.team.find((p) => p.user_id === d.owner);
+  const head: Part[] = [
+    { id: "name", label: "Name", value: d.name.trim(), need: d.name.trim() ? "" : "Give it a name." },
+    { id: "owner", label: "Owner", value: nameOf(owner), need: owner ? "" : "The owner is someone on the team." },
+    { id: "team", label: "Team", value: teamWords(d.team, me), need: d.team.length ? "" : "Someone has to be on the team." },
+  ];
+  const note: Part = { id: "note", label: "Note to the approver", value: d.note.trim() || "None", need: d.note.trim().length > 500 ? "The note is 500 characters at most." : "" };
+  return [...head, ...(d.kind === "agent" ? agentParts(d, ctx) : webParts(d, ctx)), note];
+}
+
+function agentParts(d: AddDraft, ctx: FlowContext): Part[] {
+  const a: Draft = { ...d.ai, name: d.name };
+  const listed = listedOf(d, ctx.listed);
+  const first = (step: Parameters<typeof stepProblems>[0]) => stepProblems(step, a, ctx)[0] ?? "";
+  const label = (id: string) => ctx.models?.find((m) => m.id === id)?.label ?? id;
+  const lang = LANGUAGES.find((l) => l.id === a.language)?.label ?? a.language;
+  const framework = FRAMEWORKS.find((f) => f.id === a.framework)?.label;
+  return [
+    {
+      id: "usecase",
+      label: "Use case",
+      value: `${listed ? `${listed.name}, listed already` : `Its own, named "${newCaseName(a) || "after it"}"`}. ${AUTONOMY_WORDS[a.autonomy] ?? "How much it may do alone is not set"}. Up to ${a.ceiling} data.`,
+      need: first("usecase"),
+    },
+    { id: "models", label: "Models", value: a.models.length ? listing(a.models.map(label)) : "None yet", need: first("models") },
+    { id: "tools", label: "Tools", value: `${a.grants.length ? listing(a.grants) : "None"}; ${a.gates.length ? count(a.gates.length, "approval step") : GATE_WORDS[a.gateAt]}`, need: "" },
+    { id: "limits", label: "Limits", value: limitWords(a, ctx.dayLimit), need: first("limits") },
+    {
+      id: "connect",
+      label: "How it connects",
+      value: `${a.connect === "sdk" ? `With the Saros SDK for ${lang}` : "Through the gateway"}. Framework: ${framework ?? "not chosen"}.`,
+      need: a.connect === "a2a" && a.cardUrl.trim() && !/^https?:\/\//.test(a.cardUrl.trim()) ? "The agent card address starts with https://." : "",
+    },
+  ];
+}
+
+function webParts(d: AddDraft, ctx: FlowContext): Part[] {
+  const w = d.web;
+  const role = (id: string) => w.roles.find((r) => r.name.trim() === id)?.label.trim() || id;
+  const stray = w.access.find((a) => !w.roles.some((r) => r.name.trim() === a.role));
+  return [
+    { id: "addresses", label: "Sign-in addresses", value: listing(lines(w.redirects)) || "Not given yet", need: addressProblems(w)[0] ?? "" },
+    { id: "client", label: "Its secret", value: w.client === "secret" ? "It has a server, so it keeps a secret" : "Browser or phone only, so it keeps none", need: "" },
+    {
+      id: "actions",
+      label: "Roles",
+      value: w.roles.filter((r) => r.name.trim()).map((r) => `${r.label.trim() || r.name}: ${r.actions.map((x) => w.actions.find((a) => a.name.trim() === x)?.means.trim() || x).join(", ").toLowerCase() || "nothing yet"}`).join(". "),
+      need: signinProblems(3, w)[0] ?? "",
+    },
+    {
+      id: "access",
+      label: "Who gets access",
+      value: w.access.length ? w.access.map((a) => `${a.label}: ${role(a.role)}, ${placeWords(a.where, ctx.scopes)}`).join(". ") : "Nobody yet",
+      need: ctx.halfAdded || (stray ? `${stray.label}: pick one of the app's roles.` : ""),
+    },
+  ];
+}
+
+export const SECURITY_NEED = "Say whether this is a security testing tool.";
+
+/** Everything Send waits for, in the order of the review. */
+export function needsOf(parts: readonly Part[], d: AddDraft, listed: readonly ListedCase[]): Problem[] {
+  return [...parts.filter((p) => p.need).map((p) => ({ field: p.id, error: p.need })), ...(d.kind === "agent" && !answerOf(d, listed) ? [{ field: "security", error: SECURITY_NEED }] : [])];
+}
+
+/** The part a field the service names belongs to; "" for none of them. */
+export function partOf(kind: AddKind, field: string): PartId | "" {
+  const f = field.replace(/\[\d+\]/g, "");
+  if (f === "name" || f === "app_id" || f === "agent.id" || f === "webapp.name") return "name";
+  if (f === "team" || f === "owner" || f === "note") return f;
+  if (kind === "webapp") return f.startsWith("webapp.client.auth") || f === "webapp.client.kind" ? "client" : f.startsWith("webapp.client") ? "addresses" : /^webapp\.(actions|roles)/.test(f) ? "actions" : f.startsWith("webapp.access") ? "access" : "";
+  if (f.endsWith("screening_mode")) return "security";
+  if (/^agent\.(use_case|policy\.data_class)/.test(f)) return "usecase";
+  if (/^agent\.policy\.(model|models|fallbacks)/.test(f)) return "models";
+  if (/^agent\.policy\.(grants|gate_at|gates|scope)/.test(f)) return "tools";
+  if (/^agent\.(policy\.)?limits/.test(f)) return "limits";
+  return /^agent\.(framework|language|mode|card_url)/.test(f) ? "connect" : "";
+}
+
+/* ═══════════════════ the request ═══════════════════ */
+
+/** The whole request as `POST /api/add-requests` takes it. */
+export function bodyOf(d: AddDraft, listed: readonly ListedCase[]): Record<string, unknown> {
+  const head = { kind: d.kind, name: d.name.trim(), team: d.team.map((p) => p.user_id), owner: d.owner, ...(d.note.trim() ? { note: d.note.trim() } : {}) };
+  return d.kind === "agent" ? { ...head, agent: agentBody(d, listed) } : { ...head, webapp: webBody(d) };
+}
+
+function agentBody(d: AddDraft, listed: readonly ListedCase[]): Record<string, unknown> {
+  const a: Draft = { ...d.ai, name: d.name };
+  const whole = attachBody(a, []);
+  const id = listedOf(d, listed)?.id || a.id.trim();
+  const mode = modeOfAnswer(answerOf(d, listed));
+  const { per_run: _run, ...limits } = whole.limits as Record<string, unknown>;
+  return {
+    ...(id ? { id } : {}),
+    ...(a.framework ? { framework: a.framework } : {}),
+    mode: a.connect,
+    ...(a.connect === "sdk" ? { language: a.language } : {}),
+    ...(a.connect === "a2a" && a.cardUrl.trim() ? { card_url: a.cardUrl.trim() } : {}),
+    policy: {
+      ...Object.fromEntries(["model", "models", "fallbacks", "grants", "gate_at", "gates", "data_class"].filter((k) => k in whole).map((k) => [k, whole[k]])),
+      ...(Object.keys(limits).length ? { limits } : {}),
+      ...(mode ? { screening_mode: mode } : {}),
+    },
+    use_case: { name: newCaseName(a), data_classes: classesUpTo(a.ceiling), autonomy: a.autonomy, gates: gatesBody(a.gates) },
+  };
+}
+
+function webBody(d: AddDraft): Record<string, unknown> {
+  const owner = d.team.find((p) => p.user_id === d.owner);
+  const { actions, roles, client } = setupBody({ ...d.web, label: d.name, owner: nameOf(owner), access: [] });
+  return {
+    name: shortName(d.name),
+    actions,
+    roles,
+    client,
+    access: d.web.access.map((a) => ({ user_id: a.principal.replace(/^user:/, ""), role: a.role, ...(a.where === "everywhere" ? { everywhere: true } : { scopes: a.where }) })),
+  };
+}
+
+/** The name alone, checked as it is typed: enough for the service to say it is taken. */
+export const nameBody = (d: AddDraft, listed: readonly ListedCase[], editing = ""): Record<string, unknown> => {
+  const id = d.kind === "agent" ? listedOf(d, listed)?.id || d.ai.id.trim() : "";
+  return { kind: d.kind, name: d.name.trim(), ...(id ? { agent: { id } } : {}), ...(editing ? { id: editing } : {}) };
+};
+
+/** What is wrong with the name before the service is asked. */
+export function nameProblem(d: AddDraft): string {
+  if (!d.name.trim()) return "Give it a name.";
+  if (d.name.trim().length > 80) return "The name is 80 characters at most.";
+  return shortName(d.name) ? "" : "The name needs at least one letter.";
+}
+
+/* ═══════════════════ a waiting request, back in the form ═══════════════════ */
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
+
+export function draftOf(r: AddRequest, start: Start): AddDraft {
+  const base = newDraft(r.kind, start, r.name);
+  const head = { ...base, team: r.team, owner: r.owner.user_id, note: r.note };
+  return r.kind === "agent" ? agentBack(head, rec(r.sent.agent)) : webBack(head, rec(r.sent.webapp), r);
+}
+
+function agentBack(d: AddDraft, a: Rec): AddDraft {
+  const policy = rec(a.policy);
+  const useCase = rec(a.use_case);
+  const read = draftFromAgent({ ...policy, id: a.id, framework: a.framework === "custom" ? "" : a.framework, language: a.language, mode: a.mode, card_url: a.card_url }, "");
+  const mode = str(policy.screening_mode);
+  return {
+    ...d,
+    security: mode === "monitor" ? "yes" : mode === "enforce" ? "no" : "",
+    ai: { ...read, name: "", team: "", screeningMode: "", useCaseName: str(useCase.name), autonomy: str(useCase.autonomy), gates: gatesFromWire(useCase.gates) },
+  };
+}
+
+function webBack(d: AddDraft, w: Rec, r: AddRequest): AddDraft {
+  const client = rec(w.client);
+  const access = recs(w.access).map((a, i): AccessPick => {
+    const id = str(a.user_id);
+    return { principal: `user:${id}`, label: r.shows.access[i]?.name || nameOf(r.team.find((p) => p.user_id === id)) || "Someone", role: str(a.role), where: a.everywhere === true ? "everywhere" : strs(a.scopes) };
+  });
+  return {
+    ...d,
+    web: {
+      ...d.web,
+      client: client.kind === "public" ? "public" : "secret",
+      redirects: strs(client.redirect_uris).join("\n"),
+      logouts: strs(client.post_logout_redirect_uris).join("\n"),
+      backchannel: str(client.backchannel_logout_uri),
+      home: str(client.home_url),
+      actions: recs(w.actions).map((a) => ({ name: str(a.name), means: str(a.means) })),
+      roles: recs(w.roles).map((x) => ({ name: str(x.name), label: str(x.label), actions: strs(x.actions) })),
+      access,
+    },
+  };
+}
+
+/** The places a request may name, as the shared place picker reads them. */
+export function scopesOfPlaces(places: readonly Place[]): Scopes {
+  return {
+    types: [...new Set(places.map((p) => p.type))].map((name) => ({ name, label: name ? name[0].toUpperCase() + name.slice(1).replace(/_/g, " ") : name })),
+    values: places.map((p) => ({ id: p.ref, type: p.type, value: p.ref.split(":").slice(1).join(":"), label: p.label, parentId: null, ref: p.ref })),
+  };
+}
+
+/** Who can approve, in one sentence. */
+export function approversLine(people: readonly { name: string; email: string }[]): string {
+  if (!people.length) return "Nobody else can approve it yet. A platform admin has to give someone the right first.";
+  const names = people.map((p) => p.name || p.email);
+  return `${names.length === 1 ? names[0] : `${names.slice(0, -1).slice(0, 4).join(", ")} or ${names[names.length - 1]}`} can approve it.`;
+}

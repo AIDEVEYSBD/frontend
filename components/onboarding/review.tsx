@@ -131,7 +131,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
         <Row k="Risk tier">{d.riskTier === "unset" ? <span className="text-faint">Not set</span> : d.riskTier}</Row>
         <Row k="Environments">{d.environments.length ? d.environments.join(", ") : <span className="text-faint">Any environment</span>}</Row>
         <Row k="Worker identities">{d.issuers.length ? d.issuers.map((x) => `${x.label ? `${x.label} (${x.subject})` : x.subject} from ${x.issuer || "no issuer"}, ${x.environment || "any environment"}`).join("; ") : none}</Row>
-        {d.kind === "agent" && <Row k="Connects through">{d.connect === "sdk" ? `SDK (${d.language})` : "Gateway and broker"} · {d.framework}</Row>}
+        {d.kind === "agent" && <Row k="Connects through">{d.connect === "sdk" ? `SDK (${d.language})` : "Gateway and broker"} · {d.framework || "framework not chosen"}</Row>}
           </>
         )}
       </Block>

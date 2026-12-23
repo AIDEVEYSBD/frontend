@@ -186,8 +186,38 @@ function ScopesField({ value, onChange, disabled }: { value: string; onChange: (
   );
 }
 
-export function IdentityStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
+/** How an agent connects: the way in, its framework (only if someone chose one) and its language or card. */
+export function ConnectFields({ draft, set, off = false }: { draft: Draft; set: StepProps["set"]; off?: boolean }) {
   const frameworks = draft.connect === "sdk" ? FRAMEWORKS.filter((f) => !f.a2aOnly) : FRAMEWORKS;
+  return (
+    <>
+      <Field label="Connects through" hint={MODE_META[draft.connect].blurb}>
+        <Pick<AttachMode>
+          size="md"
+          aria-label="Connects through"
+          value={draft.connect}
+          disabled={off}
+          onChange={(v) => set({ connect: v, framework: v === "sdk" && FRAMEWORKS.find((f) => f.id === draft.framework)?.a2aOnly ? "" : draft.framework })}
+          options={(["sdk", "a2a"] as AttachMode[]).map((m) => ({ value: m, label: MODE_META[m].label }))}
+        />
+      </Field>
+      <Field label="Framework">
+        <Pick size="md" aria-label="Framework" value={draft.framework} onChange={(v) => set({ framework: v })} options={[{ value: "", label: "Not chosen" }, ...frameworks.map((f) => ({ value: f.id, label: f.label }))]} disabled={off} />
+      </Field>
+      {draft.connect === "sdk" ? (
+        <Field label="SDK language">
+          <Pick size="md" aria-label="SDK language" value={draft.language} onChange={(v) => set({ language: v })} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} disabled={off} />
+        </Field>
+      ) : (
+        <Field label="Agent card URL (optional)" htmlFor="ob-card">
+          <Input id="ob-card" value={draft.cardUrl} onChange={(v) => set({ cardUrl: v })} placeholder="https://…/.well-known/agent-card.json" mono disabled={off} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+export function IdentityStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
   const off = readOnly;
   const setIssuer = (uid: string | undefined, patch: Partial<Draft["issuers"][number]>) => set({ issuers: draft.issuers.map((x) => (x.uid === uid ? { ...x, ...patch } : x)) });
   const issuers = choices.issuers?.value ?? [];
@@ -220,28 +250,7 @@ export function IdentityStep({ draft, set, choices, readOnly = false, editing = 
       </div>
       {draft.kind === "agent" && (
         <>
-          <Field label="Connects through" hint={MODE_META[draft.connect].blurb}>
-            <Pick<AttachMode>
-              size="md"
-              aria-label="Connects through"
-              value={draft.connect}
-              disabled={off}
-              onChange={(v) => set({ connect: v, framework: v === "sdk" && FRAMEWORKS.find((f) => f.id === draft.framework)?.a2aOnly ? "langgraph" : draft.framework })}
-              options={(["sdk", "a2a"] as AttachMode[]).map((m) => ({ value: m, label: MODE_META[m].label }))}
-            />
-          </Field>
-          <Field label="Framework">
-            <Pick size="md" aria-label="Framework" value={draft.framework} onChange={(v) => set({ framework: v })} options={frameworks.map((f) => ({ value: f.id, label: f.label }))} disabled={off} />
-          </Field>
-          {draft.connect === "sdk" ? (
-            <Field label="SDK language">
-              <Pick size="md" aria-label="SDK language" value={draft.language} onChange={(v) => set({ language: v })} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} disabled={off} />
-            </Field>
-          ) : (
-            <Field label="Agent card URL (optional)" htmlFor="ob-card">
-              <Input id="ob-card" value={draft.cardUrl} onChange={(v) => set({ cardUrl: v })} placeholder="https://…/.well-known/agent-card.json" mono disabled={off} />
-            </Field>
-          )}
+          <ConnectFields draft={draft} set={set} off={off} />
         </>
       )}
       <div className="flex flex-col gap-3 border-t border-line pt-4 md:col-span-2" data-part="placement">
@@ -449,7 +458,7 @@ export function ModelsStep({ draft, set, choices, readOnly = false }: StepProps)
     <Loaded read={choices.models} what="the model catalogue">
       {(models) =>
         models.length === 0 ? (
-          <p className="text-[12px] text-warn">The catalogue offers no model yet: offer one under Configuration, Models.</p>
+          <p className="text-[12px] text-warn">The catalogue offers no model yet: offer one under Models and cost.</p>
         ) : (
           <div className="flex flex-col gap-2">
             <span className="text-[11.5px] text-faint">
@@ -639,7 +648,7 @@ function AppGateAt({ support, value, onChange, readOnly }: { support: Choices["a
 /** The daily limit the service will fill in for this record; null when it has no default or the record is approved already. */
 export const defaultDayLimit = (c: Choices): number | null => (c.edit && !c.edit.workloadWaiting ? null : (c.dayLimit?.value ?? null));
 
-export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps) {
+export function LimitsStep({ draft, set, choices, readOnly = false, perRun = true }: StepProps & { /** Off where the request takes no caps for one run. */ perRun?: boolean }) {
   const free = unpriced(draft, choices.models?.value ?? null);
   const spending = draft.kind === "agent" ? draft.costPerDay.trim() !== "" : draft.budget.trim() !== "";
   // What the service fills in when nothing is typed: shown in the box, and sent only once the person changes it.
@@ -676,7 +685,7 @@ export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps)
         )}
       </div>
       {spending && free.length > 0 && <p className="text-[12px] text-warn">With a spending limit, calls on models with no price set are refused: {free.join(", ")}.</p>}
-      {draft.kind === "agent" && (
+      {perRun && draft.kind === "agent" && (
         <div className="grid gap-4 sm:grid-cols-4" data-per-run>
           <Field label="Steps a run" htmlFor="ob-run-steps">
             <Input id="ob-run-steps" value={draft.runSteps} onChange={(v) => set({ runSteps: v })} placeholder="no cap" mono disabled={readOnly} />

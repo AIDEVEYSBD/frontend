@@ -1,0 +1,208 @@
+/**
+ * Asking to add an app or agent (`/api/add-requests`): one door for people with the right to ask and for admins. While a
+ * request waits nothing is on the register; one answer makes everything it asks for. No answer here holds a key or secret.
+ */
+import { ApiError, getJson, sendJson } from "./http";
+
+export type AddKind = "agent" | "webapp";
+export type RequestState = "waiting" | "approved" | "refused" | "withdrawn";
+export type RuleModeId = "monitor" | "enforce";
+type Obj = Record<string, unknown>;
+
+export interface PersonRef {
+  user_id: string;
+  name: string;
+  email: string;
+}
+
+export interface Problem {
+  field: string;
+  error: string;
+}
+
+export interface Place {
+  ref: string;
+  type: string;
+  label: string;
+}
+
+export interface ToolOffer {
+  name: string;
+  label: string;
+  description: string;
+  risk: string;
+}
+
+export interface Start {
+  you: PersonRef;
+  kinds: AddKind[];
+  defaults: { agent: Obj; webapp: Obj };
+  daily_limit_usd: number | null;
+  models: { id: string; label: string }[];
+  tools: ToolOffer[];
+  places: Place[];
+  can_approve: Record<AddKind, { name: string; email: string }[]>;
+  two_person: boolean;
+}
+
+export interface Shows {
+  models: string[];
+  daily_limit: { amount_usd: number; default: boolean } | null;
+  limits: Obj;
+  screening_mode: RuleModeId | null;
+  tools: { name: string; risk: string }[];
+  subagents: { name: string; title?: string }[];
+  data_class: string;
+  use_case: { name: string; autonomy: string; gates: { name: string }[] } | null;
+  roles: { name: string; label: string }[];
+  sign_in: { redirect_uris: string[] } | null;
+  access: { name: string; email: string; role: string; where: string[] }[];
+}
+
+export interface AddRequest {
+  id: string;
+  kind: AddKind;
+  state: RequestState;
+  name: string;
+  app_id: string;
+  digest: string;
+  version: number;
+  owner: PersonRef;
+  team: PersonRef[];
+  note: string;
+  asked_by: { name: string; email: string };
+  asked_at: string;
+  sent: Obj;
+  shows: Shows;
+  in_the_way: string[];
+  can_approve: { name: string; email: string }[];
+  you: { can_edit: boolean; can_send: boolean; can_withdraw: boolean; can_approve: boolean; why_not: string };
+  decided_by: { name: string; email: string } | null;
+  decided_at: string;
+  reason: string;
+  connect_ref: string;
+}
+
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const person = (v: unknown): PersonRef => {
+  const o = obj(v);
+  return { user_id: str(o.user_id), name: str(o.name) || str(o.email), email: str(o.email) };
+};
+const named = (v: unknown) => {
+  const { name, email } = person(v);
+  return { name, email };
+};
+const modeOf = (v: unknown): RuleModeId | null => (v === "monitor" || v === "enforce" ? v : null);
+
+export function startOf(b: unknown): Start {
+  const o = obj(b);
+  const by = obj(o.can_approve);
+  const d = obj(o.defaults);
+  return {
+    you: person(o.you),
+    kinds: strs(o.kinds).filter((k): k is AddKind => k === "agent" || k === "webapp"),
+    defaults: { agent: obj(d.agent), webapp: obj(d.webapp) },
+    daily_limit_usd: typeof o.daily_limit_usd === "number" && o.daily_limit_usd > 0 ? o.daily_limit_usd : null,
+    models: list(o.models).map((m) => ({ id: str(m.id), label: str(m.label) || str(m.id) })),
+    tools: list(o.tools).map((t) => ({ name: str(t.name), label: str(t.label) || str(t.name), description: str(t.description), risk: str(t.risk) })),
+    places: list(o.places).map((p) => ({ ref: str(p.ref), type: str(p.type), label: str(p.label) || str(p.ref) })),
+    can_approve: { agent: list(by.agent).map(named), webapp: list(by.webapp).map(named) },
+    two_person: o.two_person !== false,
+  };
+}
+
+function showsOf(v: unknown): Shows {
+  const o = obj(v);
+  const d = obj(o.daily_limit);
+  const u = o.use_case ? obj(o.use_case) : null;
+  const s = o.sign_in ? obj(o.sign_in) : null;
+  return {
+    models: strs(o.models),
+    daily_limit: typeof d.amount_usd === "number" ? { amount_usd: d.amount_usd, default: d.default === true } : null,
+    limits: obj(o.limits),
+    screening_mode: modeOf(o.screening_mode),
+    tools: list(o.tools).map((t) => ({ name: str(t.name), risk: str(t.risk) })),
+    subagents: list(o.subagents).map((t) => ({ name: str(t.name), title: str(t.title) })),
+    data_class: str(o.data_class),
+    use_case: u ? { name: str(u.name), autonomy: str(u.autonomy), gates: list(u.gates).map((g) => ({ name: str(g.name) })) } : null,
+    roles: list(o.roles).map((r) => ({ name: str(r.name), label: str(r.label) || str(r.name) })),
+    sign_in: s ? { redirect_uris: strs(s.redirect_uris) } : null,
+    access: list(o.access).map((a) => ({ name: str(a.name) || str(a.email), email: str(a.email), role: str(a.role), where: strs(a.where) })),
+  };
+}
+
+export function requestOf(b: unknown): AddRequest {
+  const o = obj(b);
+  const you = obj(o.you);
+  if (!str(o.id) || !str(o.digest)) throw new Error("the answer names no request");
+  return {
+    id: str(o.id),
+    kind: o.kind === "webapp" ? "webapp" : "agent",
+    state: (["waiting", "approved", "refused", "withdrawn"] as const).find((s) => s === o.state) ?? "waiting",
+    name: str(o.name),
+    app_id: str(o.app_id),
+    digest: str(o.digest),
+    version: typeof o.version === "number" ? o.version : 1,
+    owner: person(o.owner),
+    team: list(o.team).map(person),
+    note: str(o.note),
+    asked_by: named(o.asked_by),
+    asked_at: str(o.asked_at),
+    sent: obj(o.sent),
+    shows: showsOf(o.shows),
+    in_the_way: strs(o.in_the_way),
+    can_approve: list(o.can_approve).map(named),
+    you: { can_edit: you.can_edit === true, can_send: you.can_send === true, can_withdraw: you.can_withdraw === true, can_approve: you.can_approve === true, why_not: str(you.why_not) },
+    decided_by: o.decided_by ? named(o.decided_by) : null,
+    decided_at: str(o.decided_at),
+    reason: str(o.reason),
+    connect_ref: str(o.connect_ref),
+  };
+}
+
+export const ADD_REQUESTS = "/api/add-requests";
+/** The fewest letters the people search takes. */
+export const SEARCH_MIN = 3;
+
+const one = (id: string, rest = "") => `${ADD_REQUESTS}/${encodeURIComponent(id)}${rest}`;
+const answered = (b: unknown): AddRequest => requestOf(obj(b).request);
+
+/** Null: this service has no such door, so asking cannot be offered. Any other failure is thrown. */
+export async function readStart(): Promise<Start | null> {
+  try {
+    return startOf(await getJson<unknown>(`${ADD_REQUESTS}/start`));
+  } catch (e) {
+    if (e instanceof ApiError && (e.unavailable || e.status === 404)) return null;
+    throw e;
+  }
+}
+
+export const searchPeople = (q: string): Promise<PersonRef[]> => getJson<unknown>(`${ADD_REQUESTS}/people?q=${encodeURIComponent(q)}`).then((b) => list(obj(b).people).map(person));
+
+/** Everything wrong with a request as it stands, nothing written; [] when it would be taken. */
+export const checkRequest = (body: Obj): Promise<Problem[]> =>
+  sendJson<unknown>("POST", ADD_REQUESTS, { ...body, dry_run: true }).then((b) => {
+    const found = obj(b).problems;
+    if (!Array.isArray(found)) throw new Error("the check was not answered");
+    return list(found).map((p) => ({ field: str(p.field), error: str(p.error) }));
+  });
+
+export const sendRequest = (body: Obj): Promise<AddRequest> => sendJson<unknown>("POST", ADD_REQUESTS, body).then(answered);
+export const editRequest = (id: string, version: number, body: Obj): Promise<AddRequest> => sendJson<unknown>("PATCH", one(id), { ...body, version }).then(answered);
+export const sendAgain = (id: string, version: number): Promise<AddRequest> => sendJson<unknown>("POST", one(id, "/send"), { version }).then(answered);
+export const withdrawRequest = (id: string): Promise<AddRequest> => sendJson<unknown>("POST", one(id, "/withdraw"), {}).then(answered);
+export const readRequest = (id: string): Promise<AddRequest> => getJson<unknown>(one(id)).then(answered);
+export const readRequests = (): Promise<AddRequest[]> => getJson<unknown>(ADD_REQUESTS).then((b) => list(obj(b).requests).map(requestOf));
+
+export type AnswerBody = { decision: "approve"; digest: string; screening_mode?: RuleModeId; cost_per_day_usd?: number } | { decision: "reject"; digest: string; reason: string };
+export const answerRequest = (id: string, body: AnswerBody): Promise<AddRequest> =>
+  sendJson<unknown>("POST", one(id, "/answer"), body).then((b) => answered(obj(b).result ? obj(b).result : b));
+
+/** A failure as the service said it, with the field it names. */
+export function refusalOf(e: unknown): Problem {
+  if (e instanceof ApiError) return { field: str(obj(e.body).field), error: e.text };
+  return { field: "", error: e instanceof Error ? e.message : "It failed." };
+}
