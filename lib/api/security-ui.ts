@@ -965,7 +965,7 @@ export const WAVE2_CONTROLS: Record<string, string[]> = {
   gate_admin_override: ["allowed", "refused"],
   guardian_judge: ["off", "on"],
   model_admission_probe: ["off", "hold"],
-  application_approval: ["record", "enforce"],
+  application_approval: ["enforce", "record"],
   second_person_admin: ["off", "on"],
 };
 

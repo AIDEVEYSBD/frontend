@@ -9,7 +9,7 @@ afterAll(() => Object.entries(saved).forEach(([k, v]) => (v === undefined ? dele
 
 describe("a broken page address", () => {
   it("is sent on once, on the console's own origin", async () => {
-    for (const [asked, to] of [["/connect/%E0%A4%A", "/connect/E0A4A"], ["/workloads/%zz?tab=connect", "/workloads/zz?tab=connect"], ["//evil.example.com/%", "//evil.example.com/"]]) {
+    for (const [asked, to] of [["/connect/%E0%A4%A", "/connect/E0A4A"], ["/workloads/%zz?tab=connect", "/workloads/zz?tab=connect"], ["/connect/%00", "/connect/00"], ["//evil.example.com/%", "//evil.example.com/"]]) {
       const r = await proxy(new NextRequest(`https://inside.example${asked}`));
       expect(r.status, asked).toBe(307);
       expect(r.headers.get("location"), asked).toBe(`https://saros.example.com${to}`);

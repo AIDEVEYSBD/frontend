@@ -28,7 +28,7 @@ import { OwnConsole } from "./own-console";
 import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
 import { MadeOfActions } from "./made-of";
-import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
+import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
  * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
@@ -129,7 +129,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
       {line && <p className="m-0 text-[12.5px] text-warn">{line}</p>}
       <span className="flex flex-wrap items-center gap-2">
         <Chip>{KIND_WORDS[row.kind]}</Chip>
-        {waitingApproval(row) && <Chip tone="warn">Waiting for approval</Chip>}
+        {waitingApproval(row) && <Chip tone="warn">{unapprovedWord(row)}</Chip>}
         {waitingAcceptance(row) && <Chip tone="warn">Waiting for acceptance</Chip>}
         {a?.blocked && !row.register?.disconnected && <Chip tone="err">Blocked</Chip>}
         {row.kind === "declared" && (
@@ -371,7 +371,7 @@ function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[13px] font-semibold">Approval</h3>
         <p className="m-0 text-[12.5px] text-dim">
-          {!a ? "No approval is asked of it." : a.state === "approved" ? `Approved${a.by ? ` by ${a.by}` : ""}.` : `Waiting for approval${a.proposed_by.length ? `; proposed by ${a.proposed_by.join(", ")}` : ""}.`}
+          {!a ? "No approval is asked of it." : a.state === "approved" ? `Approved${a.by ? ` by ${a.by}` : ""}.` : `${unapprovedWord(row)}${a.proposed_by.length ? `; proposed by ${a.proposed_by.join(", ")}` : ""}. ${a.works ? "Its calls go on meanwhile." : "Its calls are refused until then."} A platform admin approves it.`}
           {r?.use_case ? ` Its use case "${r.use_case.name}" is ${r.use_case.state.replace(/_/g, " ")}.` : ""}
         </p>
         <span className="flex flex-wrap gap-2">

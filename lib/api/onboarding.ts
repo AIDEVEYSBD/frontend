@@ -212,8 +212,8 @@ export const readSecondPerson = (): Promise<Read<boolean>> =>
   );
 
 /**
- * The deployment's `application_approval` control (RW-34): `record` (an application's key works at once; its approval is
- * recorded and shown) or `enforce` (its key is refused until approved); null when the service does not list it.
+ * The deployment's `application_approval` control (RW-34): `enforce` (the default: an application's model and tool calls
+ * are refused until it is approved) or `record` (they work before it); null when the service does not list it.
  */
 export const readApplicationApproval = (): Promise<Read<"record" | "enforce" | null>> =>
   settle(
@@ -524,7 +524,8 @@ export interface RegisterRow {
   team: string;
   /** Resource scopes, `type:value`; empty means global grants only. */
   scopes: string[];
-  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[] } | null;
+  /** `works`: not approved, and its model and tool calls are answered all the same (it was calling before approval was enforced). */
+  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[]; works?: boolean } | null;
   /** `live`: how many keys work now; null when the service does not say. */
   key: { prefix: string; live: number | null } | null;
   /** `workload`: the workload the use case belongs to, which keys its acceptance record ("" when the service does not say). */
@@ -565,7 +566,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     owner: person(w.owner),
     team: str(w.team),
     scopes: list(w.scopes).map(str).filter(Boolean),
-    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str) } : null,
+    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str), works: a.works === true } : null,
     key: k ? { prefix: str(k.prefix), live: typeof k.live === "number" ? k.live : null } : null,
     use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state), workload: str(u.workload) } : null,
     screening_mode: typeof w.screening_mode === "string" ? w.screening_mode : null,

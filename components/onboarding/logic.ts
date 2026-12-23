@@ -650,6 +650,8 @@ export interface UseCaseGateWire {
 
 /* ═══════════════════ what a new key may do ═══════════════════ */
 
+const REFUSED_UNTIL = "Its calls are refused until a platform admin approves it. You can test its connection now.";
+
 /**
  * The one line the result screen and the status page say about a new key. An agent's key works once its attachment is
  * approved. An application's follows the deployment's `application_approval` control (RW-34): `record`, it works now and
@@ -658,9 +660,9 @@ export interface UseCaseGateWire {
  */
 export function keyLine(kind: Kind, approvedNow: boolean, appApproval: "record" | "enforce" | null): string {
   if (approvedNow) return "It works now.";
-  if (kind === "agent") return "It works once the attachment is approved.";
+  if (kind === "agent") return REFUSED_UNTIL;
   if (appApproval === "record") return "It works now; its approval is recorded and shown until someone gives it.";
-  if (appApproval === "enforce") return "It is refused until the application is approved.";
+  if (appApproval === "enforce") return REFUSED_UNTIL;
   return "Whether it works before approval is the deployment's application_approval control, which this service does not list.";
 }
 
