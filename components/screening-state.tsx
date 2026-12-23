@@ -1,7 +1,7 @@
 "use client";
 
 import { MODE_ALWAYS, type ScreeningMode } from "@/lib/api/security-ui";
-import { childSafetyWords, screeningDownWords, screeningStateOf, type ScreeningState } from "@/lib/screening-state";
+import { CHILD_FOR_EVERY, childSafetyWords, screeningDownWords, screeningStateOf, type ScreeningState } from "@/lib/screening-state";
 import { clockOf } from "./kit/format";
 import { useScreenerHealth } from "./screener-health";
 
@@ -11,9 +11,9 @@ export function useScreeningState(): ScreeningState {
   return screeningStateOf(health.status, health.data);
 }
 
-/** The line about child safety, true for this environment. */
-export function ChildSafetyLine() {
-  return <>{childSafetyWords(useScreeningState())}</>;
+/** The line about child safety, true for this environment. `every`: on a screen about all apps, where one may have its own template. */
+export function ChildSafetyLine({ every = false }: { every?: boolean }) {
+  return <>{childSafetyWords(useScreeningState(), every ? CHILD_FOR_EVERY : undefined)}</>;
 }
 
 /** What applies in both modes, with child safety as it stands in this environment. */

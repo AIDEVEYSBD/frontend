@@ -37,6 +37,7 @@ export function screeningStateOf(status: "loading" | "ready" | string, health: {
 
 export const CHILD_NOT_CHECKED = "Child safety: not checked in this environment.";
 export const CHILD_NOT_IN_OWN = "Child safety: not checked for this app. Its own Model Armor template has no child-safety filter.";
+export const CHILD_FOR_EVERY = "Child safety blocks in both modes. For an app with its own Model Armor template, see that app.";
 export const CHILD_UNVERIFIED = "Child safety blocks in both modes when the screener answers. Not verified in this environment.";
 
 /** Whether nobody can say if child safety is checked: the check could not be read, or does not say. */

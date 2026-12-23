@@ -9,7 +9,7 @@ import { ScreenerHealthLine } from "@/components/screener-health";
 import { ScreeningCard } from "@/components/security/screening-modes";
 import { WorkloadControlsList } from "@/components/security/workload-controls";
 import { ModeChoice } from "@/components/apps/rule-mode";
-import { ChildSafetyMissing } from "@/components/screening-state";
+import { ChildSafetyLine, ChildSafetyMissing } from "@/components/screening-state";
 import { CHECKING, stillChecking } from "@/lib/use-again";
 
 const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -89,6 +89,16 @@ describe("screening is said as it is in this environment", () => {
       expect(s).not.toMatch(/always blocks|always enforce|Child safety Enforce|not working/);
     }
     expect(childSafetyWords(screeningStateOf("ready", { ok: true, implementation: "model_armor" }))).toContain("Not verified");
+  });
+
+  it("a screen about every app does not speak for an app with its own template, and the health line says when the filter is missing", () => {
+    say("ready", UP);
+    expect(text(createElement(ChildSafetyLine, { every: true }))).toContain("For an app with its own Model Armor template, see that app.");
+    expect(text(createElement(ScreenerHealthLine))).not.toContain("not checked");
+    say("ready", { ...UP, detail: { child_safety: false, child_safety_detail: "The Model Armor template has no child-safety filter, so child safety is not checked." } });
+    expect(text(createElement(ScreenerHealthLine))).toContain("child safety is not checked");
+    say("ready", { ...UP, detail: { child_safety: false, own_template: true } });
+    expect(text(createElement(ScreeningCard, { w: { mode: "monitor", modes: {} } }))).toContain("Not checked for this app");
   });
 
   it("a service that does not say whether child safety is checked: not verified, never not checked", () => {
