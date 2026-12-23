@@ -44,7 +44,7 @@ export function ReplyScreening({ agent, awaiting, onSaved }: { agent: AttachedRo
   const [proposed, setProposed] = useState<PolicyChange | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => setChoice(stored), [stored]);
+  useEffect(() => { setChoice(stored); }, [stored]);
   const dirty = choice !== stored;
 
   const save = async () => {

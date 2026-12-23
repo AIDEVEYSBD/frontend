@@ -240,7 +240,7 @@ export function FinOps() {
       })
       .catch((e: Error) => setPlanError(e.message));
   }, []);
-  useEffect(() => load(win), [load, win]);
+  useEffect(() => { load(win); }, [load, win]);
 
   const d = data?.d ?? null;
   const current = data?.win === win;

@@ -547,7 +547,7 @@ export function AppShell({ children, seed = null, bare = false }: { children: Re
   const open = isOpenPage(pathname);
   // A new page aborts what the previous page still had in flight (lib/api/shell.ts). A layout effect: it runs before
   // the new page's own effects start their reads, and only for a render React commits.
-  useLayoutEffect(() => startNavigation(pathname), [pathname]);
+  useLayoutEffect(() => { startNavigation(pathname); }, [pathname]);
   if (open || bare) return <>{children}</>;
   return <SignedIn pathname={pathname} seed={seed}>{children}</SignedIn>;
 }
