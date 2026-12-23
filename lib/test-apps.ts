@@ -22,6 +22,13 @@ export function testAppsOf(body: unknown): TestApps | null {
   return { shown: t.shown, count: t.count, ids: Array.isArray(t.ids) ? t.ids.filter((i): i is string => typeof i === "string") : [] };
 }
 
+/** What needs a person, without the runs that ended badly of test apps left out of the figures beside it. What waits on a person and what security raised stay. */
+export function withoutTestRuns<T extends { kind: string; agent: string }>(items: readonly T[] | null, apps: TestApps | null): readonly T[] | null {
+  if (!items || !apps || apps.shown) return items;
+  const hidden = new Set(apps.ids);
+  return items.filter((i) => i.kind !== "run" || !hidden.has(i.agent));
+}
+
 /** `href` with the page's cut added, so what a figure opens is cut as the figure is: the window (left out when it is "all") and the test apps. */
 export function sameCut(href: string, cut: { win?: string; tests?: boolean }): string {
   const [path, query = ""] = href.split("?");

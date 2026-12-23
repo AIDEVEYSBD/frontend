@@ -10,7 +10,7 @@ import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink } from "./drill";
 import { AttentionLinks, budgetFigures } from "./attention";
 import { stamp as whenStamp } from "@/lib/when";
-import { sameCut, testAppsOf, useTests } from "@/lib/test-apps";
+import { sameCut, testAppsOf, useTests, withoutTestRuns } from "@/lib/test-apps";
 import { TestAppsSwitch } from "./test-apps";
 import { AgentRef } from "./agent-ref";
 import { useSession } from "@/lib/use-session";
@@ -216,7 +216,7 @@ function Overview() {
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, a.name])), [f]);
 
   // `now` is the figures' own clock (0 until they are read): a gate's age is unknown until then, never measured from render time.
-  const needs = useMemo(() => needsOf(attention, gates, now), [attention, gates, now]);
+  const needs = useMemo(() => needsOf(withoutTestRuns(attention, testAppsOf(f)) as typeof attention, gates, now), [attention, f, gates, now]);
   const oldest = f?.now.oldest_gate_since ? now - Date.parse(f.now.oldest_gate_since) : null;
   const phase = needsPhase({ attention, attentionError, gates, gatesError }, needs.length);
   const nobodyAnswered = phase === "failed";

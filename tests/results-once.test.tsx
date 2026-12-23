@@ -125,3 +125,19 @@ describe("the test app line", () => {
     expect(readFileSync("components/apps/test-app.tsx", "utf8")).toContain("Its screening, limits and access stay as they are");
   });
 });
+
+describe("what needs a person, beside figures without the test apps", () => {
+  const items = [
+    { kind: "run", agent: "try-out" },
+    { kind: "gate", agent: "try-out" },
+    { kind: "alert", agent: "try-out" },
+    { kind: "run", agent: "real" },
+  ];
+  it("leaves out only the hidden apps' failed runs", async () => {
+    const { withoutTestRuns } = await import("@/lib/test-apps");
+    expect(withoutTestRuns(items, { shown: false, count: 1, ids: ["try-out"] })).toEqual(items.slice(1));
+    expect(withoutTestRuns(items, { shown: true, count: 1, ids: ["try-out"] })).toEqual(items);
+    expect(withoutTestRuns(items, null)).toEqual(items);
+    expect(withoutTestRuns(null, { shown: false, count: 1, ids: ["try-out"] })).toBeNull();
+  });
+});
