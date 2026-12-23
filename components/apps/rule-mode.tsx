@@ -72,12 +72,16 @@ export function ApproveDialog({ name, asked, line, onApprove, onClose }: { name:
 
 /** Where its mode stands, as drawn: the name, the service's sentence, and Change once it is approved. */
 export function ModeBarView({ rule, approved, onChange }: { rule: RuleMode; approved: boolean; onChange: () => void }) {
+  // The mode's name stands beside it, so a sentence that opens with "Not chosen yet:" does not say it twice.
+  const said = rule.line.replace(/^not chosen yet[:.]?\s*/i, "");
+  const meanwhile = approved && !rule.mode && rule.meanwhile ? ` Until someone chooses, ${MODE_LABEL[rule.meanwhile]} applies.` : "";
+  const standing = said ? `${said[0].toUpperCase()}${said.slice(1)}${meanwhile}` : rule.mode ? MODE_SAYS[rule.mode] : meanwhile.trim();
   const tone = rule.mode === null ? "warn" : rule.mode === "monitor" ? "queue" : "ok";
   return (
     <section className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-line bg-surface px-4 py-2.5" data-rule-mode={rule.mode ?? "none"} aria-label="How its rules apply">
       <Status tone={tone}>{!approved && rule.mode ? `Asked for: ${modeName(rule.mode)}` : modeName(rule.mode)}</Status>
       <span className="flex min-w-0 grow basis-[260px] flex-col text-[12.5px] text-dim">
-        <span>{!approved && rule.mode ? "The person who approves it chooses." : rule.line || (rule.mode ? MODE_SAYS[rule.mode] : "")}</span>
+        <span>{!approved && rule.mode ? "The person who approves it chooses." : standing}</span>
         {rule.exceptions.length > 0 && <span className="text-warn">Still stopped: {rule.exceptions.map((f) => familyLabel(f)).join(", ")}.</span>}
       </span>
       {approved && (

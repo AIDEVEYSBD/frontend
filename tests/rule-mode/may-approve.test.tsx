@@ -57,6 +57,8 @@ describe("may this person approve it, as the service says", () => {
     const none = whyNotApprove(read([{ ...item("workload", "x", true), nobody_can_answer: true, nobody_why: "nobody can answer this item: 1 person holds a role today, and none of them may answer it" }]), "workload", "x");
     expect(none).toMatch(/Nobody can approve it now: 1 person holds a role today/);
     expect(none).not.toMatch(/Another platform admin can/);
+    const once = whyNotApprove(read([{ ...item("workload", "x", true), nobody_can_answer: true, nobody_why: `nobody can answer this item: 1 person holds a role today, and none of them may answer it: ${SAID}` }]), "workload", "x");
+    expect(once).toBe("You attached 'triage' or changed its policy, so a second person approves it. Nobody can approve it now: 1 person holds a role today, and none of them may answer it.");
   });
 
   it("is off, with the reason, while it is read, when it cannot be read and when it is not listed", () => {

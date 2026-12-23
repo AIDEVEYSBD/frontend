@@ -47,6 +47,8 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
   const flagged =
     mode === "monitor" ? (
       "Every detector"
+    ) : rule && !rule.mode && a.approval?.state !== "approved" ? (
+      "Depends on what the approver chooses"
     ) : !mode && a.screening_off ? (
       "None: no screener is asked"
     ) : controlsError ? (

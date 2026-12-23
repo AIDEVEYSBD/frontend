@@ -9,6 +9,8 @@ import { MODE_LABEL, modeOf, type ScreeningMode } from "@/lib/api/security-ui";
 export interface RuleMode {
   /** null: nobody chose. */
   mode: ScreeningMode | null;
+  /** What applies until somebody chooses (the row's `screening_mode`); null once chosen, or when the row does not say. */
+  meanwhile: ScreeningMode | null;
   /** The service's own sentence for where it stands. */
   line: string;
   /** Families that still block although the mode is monitor (older policies). */
@@ -22,8 +24,10 @@ export function ruleModeOf(row: unknown): RuleMode | null {
   const e = obj(row).enforcement;
   if (!e || typeof e !== "object") return null;
   const o = obj(e);
+  const mode = o.chosen === false ? null : modeOf(o.mode);
   return {
-    mode: o.chosen === false ? null : modeOf(o.mode),
+    mode,
+    meanwhile: mode ? null : modeOf(obj(row).screening_mode),
     line: typeof o.line === "string" ? o.line : "",
     exceptions: Array.isArray(o.exceptions) ? o.exceptions.filter((x): x is string => typeof x === "string") : [],
   };
