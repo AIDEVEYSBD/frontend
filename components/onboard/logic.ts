@@ -192,7 +192,6 @@ export function signinProblems(step: number, d: SigninDraft): string[] {
     const roles = new Set(d.roles.map((r) => r.name.trim()).filter(Boolean));
     const stray = d.access.find((a) => !roles.has(a.role));
     if (stray) out.push(`${stray.label}: pick one of the app's roles.`);
-    if (d.access.length && !d.ticket.trim()) out.push("Give the ticket that asked for this access.");
   }
   return out;
 }
@@ -218,7 +217,7 @@ export function setupBody(d: SigninDraft): AppSetup {
       ...(d.owner.trim() ? { request_access: `Ask ${d.owner.trim()} for access.`.slice(0, 200) } : {}),
     },
   };
-  if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, ...whereBody(a.where), granted_via: d.ticket.trim() }));
+  if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, ...whereBody(a.where), ...(d.ticket.trim() ? { granted_via: d.ticket.trim() } : {}) }));
   return body;
 }
 

@@ -171,8 +171,7 @@ export function grantProblems(f: GrantForm, now: number): string[] {
   const rev = parse(f.reviewDueAt);
   if (exp !== null && (Number.isNaN(exp) || exp <= now)) out.push("The expiry must be a date in the future.");
   if (rev !== null && (Number.isNaN(rev) || rev <= now)) out.push("The review date must be in the future.");
-  if (!f.ticket.trim()) out.push("Give the ticket that asked for this grant.");
-  else if (f.ticket.length > 120) out.push("The ticket reference is too long.");
+  if (f.ticket.length > 120) out.push("The ticket reference is too long.");
   return out;
 }
 
