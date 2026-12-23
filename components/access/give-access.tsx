@@ -7,7 +7,7 @@ import type { PickOption } from "../pick/logic";
 import { Part, ReviewRows, WizardModal } from "../pick/wizard";
 import { createGrant, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
 import { endOfDay } from "./logic";
-import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
+import { SAROS_APP, SAROS_EVERYWHERE_LINE, appName, mayText, sentLine, words } from "./people-logic";
 import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 import { PersonLimit } from "./apps/machine-limit";
@@ -35,6 +35,7 @@ export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "
 export function giveProblems(step: number, d: GiveDraft, now: number): string[] {
   if (step === 0 && !d.who) return ["Choose who gets access."];
   if (step === 1) return [...(!d.app ? ["Choose the app."] : []), ...(!d.role ? ["Choose the role."] : [])];
+  if (step === 2 && d.app === SAROS_APP && d.where !== "everywhere") return ["Choose Everywhere: a Saros role has no places."];
   if (step === 2 && d.where === null) return ["Choose Everywhere, or pick where it applies."];
   if (step === 3) {
     const out: string[] = [];
@@ -112,7 +113,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
       )}
       {at === 2 && (
         <Part label="Where it applies">
-          <WhereAccess scopes={scopes} failed={failed} value={d.where} onChange={(v) => set({ where: v })} />
+          <WhereAccess scopes={scopes} failed={failed} value={d.where} onChange={(v) => set({ where: v })} noPlaces={d.app === SAROS_APP ? SAROS_EVERYWHERE_LINE : undefined} />
         </Part>
       )}
       {at === 3 && (

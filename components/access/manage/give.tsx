@@ -7,7 +7,7 @@ import { RadioCards } from "../../pick/wizard";
 import { createGrant, readGrants, readMachines, readUsers, sentenceOf, type App, type Scopes, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { useSession } from "@/lib/use-session";
-import { SAROS_APP, appName, groupsOffered, mayText, sentLine, words } from "../people-logic";
+import { SAROS_APP, SAROS_EVERYWHERE_LINE, appName, groupsOffered, mayText, sentLine, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
 import { MachineLimit, PersonLimit } from "../apps/machine-limit";
@@ -53,7 +53,7 @@ export function useHolderOptions(kind: HolderKind): Read {
 }
 
 /** Everywhere (picked, never assumed), or the places it applies; how several places combine is said under them. */
-export function WherePick({ scopes, failed, value, onChange, everywhere = true }: { scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (w: Where | null) => void; everywhere?: boolean }) {
+export function WherePick({ scopes, failed, value, onChange, everywhere = true, noPlaces }: { /** Why only Everywhere can be chosen. */ noPlaces?: string; scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (w: Where | null) => void; everywhere?: boolean }) {
   const [mode, setMode] = useState<"" | "all" | "some">(!everywhere ? "some" : value === null ? "" : value === "everywhere" ? "all" : "some");
   const options = useMemo(() => scopeOptions(scopes), [scopes]);
   const picked = value === null || value === "everywhere" ? [] : value;
@@ -61,9 +61,10 @@ export function WherePick({ scopes, failed, value, onChange, everywhere = true }
     <>
       {everywhere && (
         <RadioCards<"all" | "some"> label="Where it applies" value={mode} onPick={(m) => (setMode(m), onChange(m === "all" ? "everywhere" : null))}
-          options={[{ id: "all", name: "Everywhere", gloss: "No limit: every place, now and later." }, { id: "some", name: "Only in some places", gloss: "There, and everything beneath." }]} />
+          options={[{ id: "all", name: "Everywhere", gloss: "No limit: every place, now and later." }, { id: "some", name: "Only in some places", gloss: "There, and everything beneath." }].filter((o): o is { id: "all" | "some"; name: string; gloss: string } => !noPlaces || o.id === "all")} />
       )}
-      {mode === "some" && (
+      {noPlaces && <p style={HINT}>{noPlaces}</p>}
+      {mode === "some" && !noPlaces && (
         <Labelled label="Places" hint={COMBINE_LINE}>
           <Choose label="Places" noun="places" many options={options} failed={failed} picked={picked} onPick={(k) => onChange(k.length ? k : null)} empty="No places yet: add them under Scopes." />
           {picked.length > 0 && <p style={{ ...HINT, color: "var(--ar-text)" }} data-where="">Applies to {whereText(picked, scopes)}</p>}
@@ -139,7 +140,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
         </>
       )}
-      {at === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} />}
+      {at === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} noPlaces={d.app === SAROS_APP && d.kind !== "machine" ? SAROS_EVERYWHERE_LINE : undefined} />}
       {at === 3 && (
         <>
           <Text label="Ends (optional)" hint="Blank means it lasts until someone removes it." type="date" value={d.ends} onChange={(v) => set({ ends: v })} />

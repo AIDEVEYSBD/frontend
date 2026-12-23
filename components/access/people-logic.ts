@@ -7,6 +7,9 @@ import type { App, Grant, Reviews, ScopeValue, User } from "@/lib/api/access-ui"
 /** The app that is Saros itself (authz catalog `SAROS`): its roles are the console's roles. */
 export const SAROS_APP = "saros";
 
+/** Why a role of Saros itself is given everywhere (authz/admin.py `_saros_everywhere`); a machine never signs in, so it may have places. */
+export const SAROS_EVERYWHERE_LINE = "Saros roles apply everywhere: someone limited to some places could not sign in. To limit by place, give a role of one of the apps.";
+
 /** A person as `GET /api/iam/users` answers them: the sign-in register (team, hold, last seen, live sessions). */
 export interface SignedIn {
   sub: string;
