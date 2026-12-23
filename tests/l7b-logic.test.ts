@@ -104,18 +104,15 @@ describe("a peer's status, card and access", () => {
     expect(cardChangeLine({ from: "a", to: "b", fields: [], added: [], removed: [], rewritten: [] })).toBe("");
   });
 
-  it("who may approve: never twice, never without a card, never the registrant when two people must", () => {
+  it("who may approve: never twice, never without a card, and as the service says", () => {
     const pending = peer({ card: card("sha256:x"), added_by: "Asha Rao" });
     const me = { name: "Asha Rao", email: "", sub: "" };
-    expect(approvePeerAccess(pending, me, false)).toEqual({ ok: true, reason: "" });
-    // Local mode signs with the bare name, and the name decides.
-    expect(approvePeerAccess(pending, me, true)).toEqual({ ok: false, reason: "a second person must approve" });
-    expect(approvePeerAccess(pending, { name: "Bo", email: "bo@example.com" }, true)).toEqual({ ok: true, reason: "" });
-    // An entry adopted from the runtime's file names nobody: anyone may.
-    expect(approvePeerAccess({ ...pending, added_by: "" }, me, true)).toEqual({ ok: true, reason: "" });
-    expect(approvePeerAccess({ ...pending, status: "approved" }, me, false).reason).toBe("the card is already approved");
-    expect(approvePeerAccess({ ...pending, card: null }, me, false).reason).toBe("no agent card is pinned yet: rescan once the peer answers");
-    expect(approvePeerAccess({ ...pending, status: "changed" }, me, false).ok).toBe(true);
+    expect(approvePeerAccess(pending, "")).toEqual({ ok: true, reason: "" });
+    expect(approvePeerAccess(pending, "Ada registered it, so somebody else approves it.")).toEqual({ ok: false, reason: "Ada registered it, so somebody else approves it." });
+    expect(approvePeerAccess(pending, "")).toEqual({ ok: true, reason: "" });
+    expect(approvePeerAccess({ ...pending, status: "approved" }, "").reason).toBe("the card is already approved");
+    expect(approvePeerAccess({ ...pending, card: null }, "").reason).toBe("no agent card is pinned yet: rescan once the peer answers");
+    expect(approvePeerAccess({ ...pending, status: "changed" }, "").ok).toBe(true);
   });
 
   it("the last fetch in words, with what to do next", () => {
