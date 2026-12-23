@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { controlLabel } from "@/lib/guardrails";
 import { WATCH_LABEL, type WatchEvent, type WatchKind } from "@/lib/guardrails-watch";
 import { Chips, FilterBar } from "./filters";
 import { Button, Mono, Status, Tag } from "./ui";
-import { ControlRef, resolveControl } from "./control-ref";
+import { ControlMark, ControlRef, resolveControl } from "./control-ref";
 import { CAT, Donut } from "./charts";
 import { DrillLink, DrillModal } from "./drill";
 import { LineageDrawer } from "./lineage";
@@ -44,9 +45,10 @@ function toggleIn(s: Set<string>, v: string): Set<string> {
   return n;
 }
 
-function controlLabel(key: string): string {
+/** A register control by its number and title; any other key in the words every page uses for it. */
+function labelOf(key: string): string {
   const c = resolveControl(key);
-  return c ? `${c.id} ${c.title}` : key;
+  return c ? `${c.id} ${c.title}` : controlLabel(key);
 }
 
 export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
@@ -86,7 +88,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
     { id: "subjects", label: "Applications and agents", value: bySubject.length, sub: "with at least one event" },
   ];
 
-  const donut = byControl.slice(0, 8).map(([label, value], i) => ({ label: controlLabel(label), value, color: CAT[i % CAT.length], key: label }));
+  const donut = byControl.slice(0, 8).map(([label, value], i) => ({ label: labelOf(label), value, color: CAT[i % CAT.length], key: label }));
 
   return (
     <>
@@ -162,7 +164,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
             />
             <Chips
               label="Control"
-              items={byControl.slice(0, 10).map(([k, n]) => ({ value: k, label: resolveControl(k)?.id ?? k, count: n, active: controls.has(k) }))}
+              items={byControl.slice(0, 10).map(([k, n]) => ({ value: k, label: resolveControl(k)?.id ?? controlLabel(k), count: n, active: controls.has(k) }))}
               onToggle={(v) => setControls((s) => toggleIn(s, v))}
             />
             <Chips
@@ -202,7 +204,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
                     <Status tone={e.action === "flagged" ? "warn" : KIND_TONE[e.kind]}>{WATCH_LABEL[e.kind]}</Status>
                     <span className="block text-[10px] text-ghost">{e.action}{e.tool ? ` · ${e.tool}` : ""}</span>
                   </td>
-                  <td data-label="Control" className="px-3 py-2 align-top">{resolveControl(e.control) ? <ControlRef control={e.control} /> : <Mono className="text-[10.5px]">{e.control}</Mono>}</td>
+                  <td data-label="Control" className="px-3 py-2 align-top"><ControlMark control={e.control} /></td>
                   <td data-label="Application or agent" className="px-3 py-2 align-top">
                     <span className="flex flex-col">
                       <span className="text-[12px] font-medium text-fg">{e.subject.id ? <Named id={e.subject.id} /> : "(unnamed)"}</span>
@@ -240,7 +242,7 @@ export function GuardrailsWatch({ events }: { events: WatchEvent[] | null }) {
           }
         >
           <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
-            <Fact k="Control" v={resolveControl(open.control) ? <ControlRef control={open.control} size="md" /> : <Mono className="text-[11px]">{open.control}</Mono>} />
+            <Fact k="Control" v={resolveControl(open.control) ? <ControlRef control={open.control} size="md" /> : <ControlMark control={open.control} />} />
             <Fact
               k={open.subject.kind === "application" ? "Application" : "Agent"}
               v={

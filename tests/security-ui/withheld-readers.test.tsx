@@ -39,6 +39,13 @@ describe("withheld content in this team's guardrail readers (W3-security-ui-24)"
     expect(text).not.toContain("[object Object]");
   });
 
+  it("the watch names a control outside the register in words, on its chip and in its row, never by the raw key", () => {
+    const event = { id: "run-1:e1", run: "run-1", entry: "e1", kind: "screened", control: "person.out", action: "refused", subject: { kind: "agent", id: "sast" }, principal: "", node: "", tool: "", title: "t", detail: "", excerpt: "", t: 0, at: "2026-12-11T09:00:00Z" } as unknown as WatchEvent;
+    const text = textOf(html(createElement(GuardrailsWatch, { events: [event] })));
+    expect(text.split("Person no longer allowed").length).toBeGreaterThan(2);
+    expect(text).not.toContain("person.out");
+  });
+
   it("a recorded firing (GET /api/guardrails recent[]) with withheld title and detail is drawable text", () => {
     const f = firingOf({ control: "injection", run: "run-1", agent: "sast", node: "scan", title: W, detail: W, at: "2026-12-11T09:00:00Z" });
     expect([f.title, f.detail]).toEqual(["withheld (needs replay.read)", "withheld (needs replay.read)"]);
