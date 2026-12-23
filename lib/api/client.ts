@@ -145,6 +145,8 @@ export function errorText(error: unknown, response?: Answered, method?: string, 
     const e = (error as { error?: unknown }).error;
     if (typeof e === "string" && e) said = e;
   }
+  // Its sentence is whole: who asked, for what, and where to answer it.
+  if (said && (error as { code?: unknown }).code === "raise_waits") return said;
   if (said) return response ? `${said} (${response.status}${where ? ` from ${where}` : ""})` : said;
   if (response) return answeredWithout(error, response, where);
   // No answer at all: a plain message a caller passed in.

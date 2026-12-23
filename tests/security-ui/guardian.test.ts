@@ -72,15 +72,15 @@ describe("the guardian header over screening's corrected view() (W3-screening-06
 
 describe("what happens to a change to the per-run limits", () => {
   it("applies at once where one admin is enough, and the button saves", () => {
-    expect(limitsNote(false)).toBe("Changes apply at once; empty is off.");
+    expect(limitsNote(false)).toBe("Changes apply at once. An empty limit only alerts, at its starting value.");
     expect(limitsButton(1, false)).toBe("Save 1 change");
   });
   it("goes to review where a second person is asked for", () => {
-    expect(limitsNote(true)).toContain("go to review");
+    expect(limitsNote(true)).toContain("waits for a second admin");
     expect(limitsButton(2, true)).toBe("Propose 2 changes");
   });
   it("claims neither while it is not known", () => {
-    expect(limitsNote(null)).toBe("Empty is off.");
+    expect(limitsNote(null)).toBe("An empty limit only alerts, at its starting value.");
     expect(limitsButton(0, null)).toBe("No changes");
   });
 });

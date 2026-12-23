@@ -158,7 +158,7 @@ function Defaults({ resource, query, only, group }: { resource: Resource<Setting
     <>
       {groups.length === 0 && (
         <Card>
-          <Empty title="No limit matches">{only && !query ? "Every limit stands at its starting value." : "Try another word, or clear the filters."}</Empty>
+          <Empty title={data.groups.length ? "No limit matches" : "Saros sent no limits"}>{!data.groups.length ? "They could not be read. Reload the page, or look at Health." : only && !query ? "Every limit stands at its starting value." : "Try another word, or clear the filters."}</Empty>
         </Card>
       )}
       {groups.map((g) => (

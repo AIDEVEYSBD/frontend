@@ -1,5 +1,5 @@
 "use client";
-import { sendWord, useWaits, waitsWords } from "@/lib/use-waits";
+import { useWaits, waitsWords } from "@/lib/use-waits";
 import { BlockAsk } from "./apps/unblock";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { dailyLimitOf, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
@@ -486,7 +486,8 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={Boolean(blocked)} title={blocked || undefined} onClick={savePolicy}>
-            {reviewing ? sendWord(waits) : "Save"}
+            {/* The service decides whether a change waits (a lower limit never does): the line at the top says the rule. */}
+            Save
           </Button>
         </div>
       </div>
