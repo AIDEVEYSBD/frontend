@@ -10,7 +10,7 @@ import { proposePolicyChange } from "@/lib/api/l9";
 import { APPROVALS_PAGE, MODE_LABEL, MODE_SAYS, familyLabel, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
 import { approveOff, modeName, modeOutcome, ruleModeOf, whoApproves, type ModeOutcome, type RuleMode } from "@/lib/rule-mode";
 import { useTwoPeople } from "@/lib/use-two-people";
-import { AlwaysApplies, ScreeningDown } from "../screening-state";
+import { AlwaysApplies, ChildSafetyMissing, ScreeningDown } from "../screening-state";
 
 /**
  * "Monitor and alert" or "Enforce" for one agent or application: the choice an approver makes, the line at the top of its
@@ -127,6 +127,7 @@ export function ModeBar({ subject, initial, tick, onChanged }: { subject: ModeSu
     <div className="flex flex-col gap-1.5">
       <ModeBarView rule={read.rule} approved={read.approved} onChange={() => setAsking(true)} />
       <ScreeningDown mode={read.rule.mode ?? read.rule.meanwhile} />
+      <ChildSafetyMissing />
       {read.error && <p className="m-0 text-[12px] text-err">It could not be read again: {read.error}</p>}
       {sent && (
         <p className="m-0 text-[12.5px] text-warn" role="status">
