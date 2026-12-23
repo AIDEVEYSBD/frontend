@@ -1,5 +1,6 @@
 "use client";
 
+import { bucketName } from "@/lib/when";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { said, statusOf } from "@/lib/api/connect";
 import { COST_WINDOWS, readAppCosts, readAppFiles, readAppFinding, readAppFindings, readAppRun, readAppRuns, saveFile, type AppCosts, type AppFile, type AppRun, type AppRunRecord, type AppRuns, type CostWindow, type Spent } from "@/lib/api/connect-records";
@@ -90,6 +91,14 @@ function Bones({ rows = 4, what }: { rows?: number; what: string }) {
 
 const Empty = ({ children }: { children: ReactNode }) => <p style={{ ...SMALL, padding: PAD }}>{children}</p>;
 
+/** "5 runs and 1 shadow run, newest first": every run of the app, the shadow runs apart as on every other page. */
+export function runsHeld(answer: Pick<AppRuns, "totals"> | null | undefined): string {
+  const t = answer?.totals;
+  if (typeof t?.runs !== "number") return "Newest first";
+  const shadows = t.shadows ?? 0;
+  return `${[t.runs - shadows || !shadows ? count(t.runs - shadows, "run") : "", shadows ? count(shadows, "shadow run") : ""].filter(Boolean).join(" and ")}, newest first`;
+}
+
 export type RecordsView = "runs" | "findings" | "cost";
 
 /** One of the three parts, with the run and the finding each opening over the page. */
@@ -153,7 +162,7 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
         </span>
       </div>
       <Card as="section" aria-label="Runs">
-        <CardHead title="Runs" sub={typeof first.data?.totals?.total === "number" ? `${n(first.data.totals.total)} in all, newest first` : "Newest first"} />
+        <CardHead title="Runs" sub={runsHeld(first.data)} />
         {first.error ? <Unread what="The runs" error={first.error} again={first.again} /> : !first.data ? <Bones what="the runs" /> : <RunRows rows={rows} narrowed={Boolean(asked.q || asked.state)} onOpen={onOpen} />}
         {later?.error && <div style={{ padding: PAD }}><Failed>The next runs could not be read. {later.error}</Failed></div>}
         {next && (
@@ -469,7 +478,7 @@ export function CostBody({ costs }: { costs: AppCosts }) {
         <Card as="section" aria-label="Cost over time">
           <CardHead title="Over time" sub={costs.series.bucket === "hour" ? "Cost per hour" : "Cost per day"} />
           <div style={{ padding: PAD }}>
-            <Sparkbars h={72} bars={points.map((p) => ({ value: p.cost_usd ?? 0, title: `${p.at.slice(0, costs.series.bucket === "hour" ? 16 : 10).replace("T", " ")}: ${money(p.cost_usd)}, ${count(p.calls, "call")}` }))} />
+            <Sparkbars h={72} bars={points.map((p) => ({ value: p.cost_usd ?? 0, title: `${bucketName(p.at, costs.series.bucket === "hour")}: ${money(p.cost_usd)}, ${count(p.calls, "call")}` }))} />
           </div>
         </Card>
       )}

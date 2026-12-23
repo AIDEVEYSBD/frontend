@@ -5,6 +5,7 @@
 import { getBlob, getJson } from "./http";
 import type { Finding } from "./pending";
 import { treeOf, type RunTree } from "./l7";
+import { readersZone } from "@/lib/when";
 import { insideRunOf, type InsideRun } from "@/lib/subagent-flow";
 import type { LimitEntry } from "@/components/run-limits";
 
@@ -29,7 +30,8 @@ export interface AppRun {
 export interface AppRuns {
   runs: AppRun[];
   next: string | null;
-  totals?: { total: number } | null;
+  /** `runs` holds the `shadows` too. */
+  totals?: { runs: number; shadows: number } | null;
 }
 export interface AppFile {
   id: string;
@@ -128,7 +130,7 @@ export const readAppRun = (ref: string, id: string) => getJson(`/api/connect/app
 export const readAppFindings = (ref: string, q: { severity: string; status: string }) => getJson<{ findings: Finding[]; total: number }>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "500" })}`);
 export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}`);
 export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
-export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}`);
+export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}&tz=${encodeURIComponent(readersZone())}`);
 
 /** Save one file as the browser saves any download. */
 export async function saveFile(path: string): Promise<void> {

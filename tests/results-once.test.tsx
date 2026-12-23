@@ -141,3 +141,40 @@ describe("what needs a person, beside figures without the test apps", () => {
     expect(withoutTestRuns(null, { shown: false, count: 1, ids: ["try-out"] })).toBeNull();
   });
 });
+
+describe("runs are counted alike, shadow runs apart", () => {
+  it("on Costs and on the app's page", async () => {
+    const { runsWords } = await import("@/components/finops");
+    const { runsHeld } = await import("@/components/connect/records");
+    expect(runsWords({ runs: 5, shadow_runs: 1 })).toBe(" · 5 runs and 1 shadow run");
+    expect(runsWords({ runs: 1 })).toBe(" · 1 run");
+    expect(runsWords({ runs: 0, shadow_runs: 0 })).toBe("");
+    expect(runsHeld({ totals: { runs: 6, shadows: 1 } })).toBe("5 runs and 1 shadow run, newest first");
+    expect(runsHeld({ totals: { runs: 0, shadows: 0 } })).toBe("0 runs, newest first");
+    expect(runsHeld(null)).toBe("Newest first");
+  });
+  it("Dashboards names only the apps that ran", async () => {
+    const { resultTotals } = await import("@/components/dashboards-data");
+    const { summaryAnswer } = await import("./support/summary");
+    const s = summaryAnswer([
+      { ...scanner, runs: 3 },
+      { ...scanner, workload: "only-findings", runs: 0 },
+    ]);
+    expect(resultTotals(s as never)?.apps).toBe(1);
+  });
+});
+
+describe("a day of spend", () => {
+  it("is named on the reader's clock", async () => {
+    const { bucketName } = await import("@/lib/when");
+    const was = process.env.TZ;
+    process.env.TZ = "Asia/Kolkata";
+    try {
+      expect(bucketName("2026-12-22T18:30:00Z", false)).toBe("23 Dec");
+      expect(bucketName("2026-12-22T18:30:00Z", true)).toBe("23 Dec, 00:00");
+    } finally {
+      process.env.TZ = was;
+      if (was === undefined) delete process.env.TZ;
+    }
+  });
+});

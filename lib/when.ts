@@ -30,6 +30,16 @@ function here(at: At, month: "short" | "long", zone?: string): string {
   return `${f.format(t).replace(" at ", ", ")} ${zoneName(t, f.resolvedOptions().timeZone)}`;
 }
 
+/** The reader's own time zone, for a service that cuts days in it (`tz=`). */
+export const readersZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** A day, or an hour of one, in the reader's zone: "18 Nov", "18 Nov, 14:00". */
+export function bucketName(at: string, hourly: boolean): string {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return at;
+  return new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", ...(hourly ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" as const } : {}) });
+}
+
 /** For a list or a table. */
 export function stamp(at: At, { zone = true }: { zone?: boolean } = {}): string {
   if (zone) return here(at, "short");

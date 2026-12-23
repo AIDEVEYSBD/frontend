@@ -1,4 +1,5 @@
 "use client";
+import { bucketName, readersZone } from "@/lib/when";
 import { RowOf } from "@/components/block-boundary";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
@@ -67,7 +68,7 @@ interface Run { id: string; system: string; state: string; at: string; ms: numbe
  */
 interface Call { source: "run" | "gateway" | "service"; ref: string; run: string; system: string; application: string; at: string; node: string; model: string; in: number; out: number; ms: number; cost: number | null; unpriced: boolean; purpose?: string }
 /** What a group of calls cost (budgets/spend.py `figures`): `cost_usd` null when it has calls and none was priced. */
-interface Figures { calls: number; tokens_in: number; tokens_out: number; cost_usd: number | null; priced_calls: number; unpriced_calls: number; unpriced_models: string[]; runs: number }
+interface Figures { calls: number; tokens_in: number; tokens_out: number; cost_usd: number | null; priced_calls: number; unpriced_calls: number; unpriced_models: string[]; /** Without the shadow runs, as on every other page. */ runs: number; shadow_runs?: number }
 interface Point { at: string; calls: number; cost_usd: number | null; unpriced_calls: number }
 interface Reconciled { runs: number; agree: number; cost_unknown: number; differ: { run: string; recorded_usd: number | null; calls_usd: number | null; unpriced_calls: number }[] }
 interface NotIncluded { what: string; why: string }
@@ -243,7 +244,7 @@ function Costs() {
 
   const load = useCallback((w: Win) => {
     const cut = `window=${w}${tests ? "&tests=true" : ""}`;
-    read<Data>(`/api/finops?${cut}`)
+    read<Data>(`/api/finops?${cut}&tz=${encodeURIComponent(readersZone())}`)
       .then((d) => {
         if (!d.spend || !d.config) throw new Error("the answer of GET /api/finops carries no spend or model settings");
         setData({ win: w, tests, d });
@@ -420,7 +421,7 @@ function Costs() {
                       <tr key={`${p.agent}/${p.node}`} onClick={() => setDrill({ kind: "calls", title: `${name(p.agent)} › ${p.node}`, rows: callsIn.filter((c) => c.source === "run" && c.system === p.agent && c.node === p.node).reverse() })} className="cursor-pointer border-b border-line last:border-0 hover:bg-raise/40">
                         <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium text-fg">{p.node}</span></td>
                         <td className="tnum px-3 py-2 text-right">{p.calls}</td>
-                        <td className="tnum px-3 py-2 text-right text-dim">{p.runs}</td>
+                        <td className="tnum px-3 py-2 text-right text-dim" title={runsWords(p).slice(3)}>{p.runs}{p.shadow_runs ? <span className="text-faint"> + {p.shadow_runs} shadow</span> : null}</td>
                         <td className="tnum px-3 py-2 text-right whitespace-nowrap text-dim">{fmtTokens(p.tokens_in)} / {fmtTokens(p.tokens_out)}</td>
                         <td className={`tnum px-3 py-2 text-right ${p.unpriced_calls ? "text-warn" : "text-ghost"}`}>{p.unpriced_calls}</td>
                         <td className="tnum px-3 py-2 text-right font-medium">{groupCost(p)}</td>
@@ -585,7 +586,7 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
               <span className="flex h-3.5 items-center">{width > 0 && <span className="h-full rounded-[2px]" style={{ width: `${width}%`, background: CAT[0] }} />}</span>
               <span className="tnum text-right text-[11px] text-dim sm:whitespace-nowrap">
                 {groupCost(r.f)} · {plural(r.f.calls, "call")}
-                {r.f.runs ? ` · ${plural(r.f.runs, "run")}` : ""}
+                {runsWords(r.f)}
                 {r.f.unpriced_calls && r.f.cost_usd !== null ? <span className="text-warn"> · {r.f.unpriced_calls} no price set</span> : ""}
               </span>
             </>
@@ -606,25 +607,26 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
   );
 }
 
+/** " · 5 runs and 1 shadow run": a shadow run's calls were paid for, and no page counts it as a run. */
+export function runsWords(f: Pick<Figures, "runs" | "shadow_runs">): string {
+  const said = [f.runs ? plural(f.runs, "run") : "", f.shadow_runs ? plural(f.shadow_runs, "shadow run") : ""].filter(Boolean).join(" and ");
+  return said && ` · ${said}`;
+}
+
 function Series({ spend, calls, onDrill }: { spend: Spend; calls: Call[]; onDrill: (d: Drill) => void }) {
   const hourly = spend.series.bucket === "hour";
-  const step = hourly ? 3_600_000 : 86_400_000;
   const points = spend.series.points;
-  // One date format with the rest of the console ("18 Nov", "18 Nov 14:00"), in UTC as the buckets are.
-  const label = (p: Point) => {
-    const t = Date.parse(p.at);
-    if (!Number.isFinite(t)) return hourly ? `${p.at.slice(5, 10)} ${p.at.slice(11, 16)}` : p.at.slice(0, 10);
-    const day = new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-    return hourly ? `${day} ${p.at.slice(11, 16)}` : day;
-  };
+  const label = (p: Point) => bucketName(p.at, hourly);
   const withUnpriced = points.filter((p) => p.unpriced_calls > 0);
   const priced = points.some((p) => (p.cost_usd ?? 0) > 0);
   const max = Math.max(0, ...points.map((p) => p.cost_usd ?? 0));
   const bucketCalls = (at: string) => {
     const t = new Date(at).getTime();
+    const next = points[points.findIndex((p) => p.at === at) + 1];
+    const end = next ? new Date(next.at).getTime() : Infinity; // a day may be 23 or 25 hours long
     return calls.filter((c) => {
       const x = new Date(c.at).getTime();
-      return x >= t && x < t + step;
+      return x >= t && x < end;
     });
   };
   // Three labels under the bars: the first bucket, the middle one and the last.
