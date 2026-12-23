@@ -57,7 +57,7 @@ afterEach(teardown);
 
 const done = vi.fn();
 const open = async (over: Partial<Parameters<typeof AddWizard>[0]> = {}) => {
-  s.mount(createElement(AddWizard, { start, what: "agent", chatbots: false, onChatbot: () => {}, onClose: () => {}, onDone: done, onReview: () => {}, ...over }));
+  s.mount(createElement(AddWizard, { start, what: "agent", configures: false, approvesOwn: { agent: false, webapp: false }, onChatbot: () => {}, onClose: () => {}, onDone: done, onReview: () => {}, ...over }));
   await s.wait(10);
 };
 const w = () => drawn.wizard!;

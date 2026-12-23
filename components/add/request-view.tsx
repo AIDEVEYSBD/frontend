@@ -27,6 +27,13 @@ export const STATE_CHIP: Record<RequestState, { tone: ChipTone; word: string }> 
 
 const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email);
 const sentence = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** From which risk on a person approves first, and the use case's own named steps. */
+export function gateWords(r: AddRequest): string {
+  const held = [r.shows.gate_at, ...r.shows.gates.map((g) => g.at_or_above)].filter(Boolean);
+  const lowest = Object.keys(GATE_WORDS).find((k) => k && held.includes(k)) ?? "";
+  const named = (r.shows.use_case?.gates ?? []).map((g) => g.name).filter(Boolean);
+  return [sentence(GATE_WORDS[lowest]), ...(named.length ? [`Steps: ${named.join(", ")}`] : [])].join(". ");
+}
 const num = (v: unknown): number | null => (typeof v === "number" && v > 0 ? v : null);
 
 /** The limits a request asks for, the daily one first. */
@@ -64,7 +71,7 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
     ["Limits", limitsWords(r)],
     ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
     ["Tools", s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"],
-    ["Approval steps", s.gates.length ? s.gates.map((g) => g.name).join(", ") : sentence(GATE_WORDS[s.gate_at] ?? s.gate_at)],
+    ["Approval steps", gateWords(r)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
     ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
     ["Most sensitive data", s.data_class || "Not said"],
@@ -84,12 +91,10 @@ function Lines({ lines }: { lines: string[] }) {
 
 /** What its team does next, once it has a Connect page. A web app's secret is shown there and nowhere else. */
 export function nextLine(r: AddRequest): string {
-  if (r.state !== "approved" && str(obj(r.sent.agent).id)) return "Its team can connect it once it is approved.";
   if (r.state !== "approved") return "Its team can connect and test it now. Its calls work once it is approved.";
   return r.kind === "webapp" && obj(obj(r.sent.webapp).client).kind !== "public" ? "Next: its team opens its Connect page and sees its secret there, once." : "Next: its team connects it.";
 }
 
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 const amountProblem = (typed: string): string => (Number(typed.trim()) > 0 && Number.isFinite(Number(typed.trim())) ? "" : "The daily limit is a number above 0.");
@@ -176,6 +181,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const refuse = () => act("refuse", () => answerRequest(r.id, { decision: "reject", digest: r.digest, reason: reason.trim() }));
   const chip = STATE_CHIP[r.state];
   const makes = agent ? "One approval covers the agent, its use case and its team." : "One approval covers the app, its sign-in, its team and the access below.";
+  const edits = Boolean(onEdit) && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp");
   return (
     <DrillModal
       title={r.name}
@@ -183,10 +189,10 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
       actions={<Chip tone={chip.tone}>{chip.word}</Chip>}
       size="lg"
       onClose={() => !busy && onClose()}
-      foot={
+      foot={(edits || answers || (waiting && r.you.can_withdraw)) && (
         <>
-          {onEdit && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp") && !refusing && (
-            <Button h={32} disabled={Boolean(busy)} onClick={() => onEdit(r)} style={{ marginRight: "auto" }}>
+          {edits && !refusing && (
+            <Button h={32} disabled={Boolean(busy)} onClick={() => onEdit?.(r)} style={{ marginRight: "auto" }}>
               {waiting ? "Edit" : "Edit and send again"}
             </Button>
           )}
@@ -216,7 +222,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
             </>
           )}
         </>
-      }
+      )}
     >
       <div data-request={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
         <ReviewRows rows={requestRows(r)} />
@@ -234,7 +240,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
         {r.connect_ref && (waiting || r.state === "approved") && (
           <div data-next="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
             <Line>{nextLine(r)}</Line>
-            <ButtonLink h={32} href={connectHref(r.connect_ref)}>
+            <ButtonLink h={32} variant={waiting ? "secondary" : "primary"} href={connectHref(r.connect_ref)}>
               Open its Connect page
             </ButtonLink>
           </div>

@@ -30,6 +30,7 @@ export interface Place {
 
 export interface ToolOffer {
   name: string;
+  /** The server that serves it, as people read it. */
   label: string;
   description: string;
   risk: string;
@@ -54,8 +55,8 @@ export interface Shows {
   screening_mode: RuleModeId | null;
   tools: { name: string; risk: string }[];
   subagents: { name: string; title?: string }[];
-  /** Named approval steps, or the riskiest action that goes ahead alone. */
-  gates: { name: string }[];
+  /** The approval rules: from which risk a person approves first. `gate_at`: the same as one word, where there is no list. */
+  gates: { at_or_above: string }[];
   gate_at: string;
   data_class: string;
   use_case: { name: string; autonomy: string; gates: { name: string }[] } | null;
@@ -131,7 +132,7 @@ function showsOf(v: unknown): Shows {
     screening_mode: modeOf(o.screening_mode),
     tools: list(o.tools).map((t) => ({ name: str(t.name), risk: str(t.risk) })),
     subagents: list(o.subagents).map((t) => ({ name: str(t.name), title: str(t.title) })),
-    gates: list(o.gates).map((g) => ({ name: str(g.name) })),
+    gates: list(o.gates).map((g) => ({ at_or_above: str(g.at_or_above) })),
     gate_at: str(o.gate_at),
     data_class: str(o.data_class),
     use_case: u ? { name: str(u.name), autonomy: str(u.autonomy), gates: list(u.gates).map((g) => ({ name: str(g.name) })) } : null,

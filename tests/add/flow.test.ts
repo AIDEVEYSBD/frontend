@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_SAYS, answerOf, anyOf, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
+import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
 import { catalogueOf, listedCasesOf } from "@/lib/api/onboarding";
 import { MODE_SAYS } from "@/lib/api/security-ui";
 import { emptyDraft } from "@/components/onboarding/logic";
@@ -64,6 +64,7 @@ describe("Is this a security testing tool?", () => {
 describe("no model to pick", () => {
   it("says so and whom to ask", () => {
     expect(noModelLine(ctx({ models: [] }), "internal")).toBe("Saros offers no model yet, so an agent can't be added. Ask Pat Admin to offer one.");
+    expect(noModelLine(ctx({ models: [], offers: true }), "internal")).toContain("Offer one in Models and cost first.");
     expect(noModelLine(ctx({ models: [], approvers: [] }), "internal")).toContain("Ask a platform admin");
     expect(noModelLine(ctx(), "restricted" as never)).toContain("No model is cleared for restricted data");
     expect(noModelLine(ctx({ models: null, modelsUnread: "It timed out." }), "internal")).toBe("The models could not be read. It timed out.");
@@ -124,6 +125,12 @@ describe("a waiting request back in the form", () => {
     const b = bodyOf(draftOf(request(webWire()), start), []);
     expect(b.webapp).toMatchObject({ roles: [{ name: "viewer" }], client: { redirect_uris: ["https://desk.example.com/cb"] }, access: [{ user_id: "u-sam", role: "viewer", scopes: ["country:de"] }] });
   });
+});
+
+it("says you can approve it yourself where that is so", () => {
+  expect(approversLine([], true)).toBe("You can approve it yourself.");
+  expect(approversLine([{ name: "Pat Admin", email: "" }], true)).toBe("You can approve it yourself, or Pat Admin can.");
+  expect(approversLine([])).toContain("Nobody can approve it yet");
 });
 
 it("names at most five people", () => {

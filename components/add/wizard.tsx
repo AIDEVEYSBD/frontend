@@ -32,14 +32,16 @@ type NameSaid = { key: string; taken: string; unread: string };
  * Add an agent or a web app in three steps: name, team, review. Everything else is filled in and listed on the review,
  * each with Change. `edit`: a request sent earlier, opened at its review.
  */
-export function AddWizard({ start, what: asked, name: under = "", edit, chatbots, onChatbot, onClose, onDone, onReview }: {
+export function AddWizard({ start, what: asked, name: under = "", edit, configures, approvesOwn, onChatbot, onClose, onDone, onReview }: {
   start: Start;
   what?: What;
   /** The name to start from. */
   name?: string;
   edit?: AddRequest;
-  /** Whether this person may add a chatbot, which has its own form. */
-  chatbots: boolean;
+  /** Whether this person may offer models and add a chatbot, which has its own form. */
+  configures: boolean;
+  /** Whether they could approve their own request, for each kind: nobody else has to, and they hold the right. */
+  approvesOwn: Record<AddKind, boolean>;
   onChatbot: (w: What) => void;
   onClose: () => void;
   onDone: (text: string) => void;
@@ -104,7 +106,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
     if (c && d.name === under) setD((x) => joinListed(x, c));
   }
   const half = d.kind === "webapp" ? halfAdded(adding) : "";
-  const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent };
+  const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent, offers: configures };
   const noModel = d.kind === "agent" && what === "agent" ? noModelLine(ctx, d.ai.ceiling) : "";
   const same = namesListed(d, listed);
   const parts = partsOf(d, me, ctx);
@@ -213,7 +215,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   const choices: Choices = {
     models: offered.error ? { value: null, error: offered.error } : models ? { value: models, error: "" } : null,
     useCases: NONE,
-    tools: { value: start.tools.map((t) => ({ name: t.name, server: t.name.split(".")[0], label: t.name.split(".")[0], tool: t.label || t.name, description: t.description, risk: t.risk })), error: "" },
+    tools: { value: start.tools.map((t) => ({ name: t.name, server: t.label, label: t.label, tool: t.name, description: t.description, risk: t.risk })), error: "" },
     presets: NONE,
     stores: NONE,
     appApproval: null,
@@ -223,7 +225,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   };
   const step = { draft: { ...d.ai, name: d.name }, set: setAi, choices, tried: true };
   const people: PersonRef[] = [...d.team, ...found.filter((p) => !d.team.some((t) => t.user_id === p.user_id))];
-  const kinds = WHAT_OPTIONS.filter((o) => (KIND_OF[o.id] ? start.kinds.includes(KIND_OF[o.id] as AddKind) : chatbots));
+  const kinds = WHAT_OPTIONS.filter((o) => (KIND_OF[o.id] ? start.kinds.includes(KIND_OF[o.id] as AddKind) : configures));
   const nameField = (
     <Part label="Name" hint={d.kind === "agent" ? "For example Invoice fraud triage." : "What people see, for example Case Desk."}>
       <TextField value={d.name} onChange={(e) => patch({ name: e.target.value })} h={34} aria-label="Name" autoFocus={at === 0 && Boolean(what)} aria-invalid={Boolean(name?.taken) || undefined} />
@@ -274,7 +276,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
               </Part>
             )}
             {cases?.error && <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-err)" }}>The listed use cases could not be read. {cases.error}</p>}
-            <UseCaseStep {...step} />
+            <UseCaseStep {...step} editing={Boolean(marked?.kept)} />
           </>
         );
       case "models":
@@ -384,7 +386,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
           </div>
           {d.kind === "agent" && <SecurityQuestion value={answerOf(d, listed)} marked={marked?.security ? marked.name : ""} onPick={(v) => patch({ security: v })} />}
           <p role="status" data-waits="" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: off ? "var(--ar-warn)" : "var(--ar-text2)" }}>
-            {needs.length > 1 ? `${needs.length} things are still needed. First: ${needs[0].error}` : off || (verdict?.unread ? `This could not be checked before sending: ${verdict.unread}` : approversLine(start.can_approve[d.kind]))}
+            {needs.length > 1 ? `${needs.length} things are still needed. First: ${needs[0].error}` : off || (verdict?.unread ? `This could not be checked before sending: ${verdict.unread}` : approversLine(start.can_approve[d.kind], approvesOwn[d.kind]))}
           </p>
         </>
       )}
@@ -419,7 +421,7 @@ export function Sent({ r, changed, onReview, onDone }: { r: AddRequest; changed:
     >
       <div data-sent={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 8, fontSize: 13, lineHeight: 1.5 }}>
         <p style={{ margin: 0 }}>
-          {r.name} waits for approval. {approversLine(r.can_approve)}
+          {r.name} waits for approval. {approversLine(r.can_approve, r.you.can_approve)}
         </p>
         <p style={{ margin: 0, color: "var(--ar-text2)" }}>
           {r.connect_ref ? nextLine(r) : r.kind === "webapp" ? "Once it is approved, its team opens its Connect page and sees its secret there, once." : ""}
