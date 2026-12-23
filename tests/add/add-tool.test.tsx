@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (h: string) => wen
 vi.mock("@/components/pick/wizard", async (real) => ({ ...(await real<object>()), WizardModal: (p: Shown) => ((drawn.wizard = p), null) }));
 vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: (p: Record<string, unknown>) => ((drawn.drill = p), null) }));
 
-import { AddTool, addSays, addedSays, addsATool, changesOf } from "@/components/onboarding/add-tool";
+import { AddTool, addSays, addedSays, addsATool, changesOf, ownerSays } from "@/components/onboarding/add-tool";
 import { PeopleSearch } from "@/components/add/people";
 import { ReviewLine } from "@/components/add/parts";
 import { PickOne } from "@/components/pick/pick";
@@ -20,7 +20,7 @@ import { ME, SAM, elements, json } from "./world";
 
 const PAT = { name: "Pat Admin", email: "pat@example.com" };
 const settings = { models: ["m-1"], default_model: "m-1", mode: "monitor", tools: ["finding.record"], day_limit_usd: 250 };
-const entry = (over: Record<string, unknown> = {}) => ({ id: "scan", short_name: "scan", name: "Code scan", line: "Finds bugs", settings, read: "d-1", owner: SAM, added: null, may_add: true, why_not: null, problem: null, ...over });
+const entry = (over: Record<string, unknown> = {}) => ({ id: "scan", short_name: "scan", name: "Code scan", line: "Finds bugs", settings, read: "d-1", owner: SAM, owned_by: SAM.name, added: null, may_add: true, why_not: null, problem: null, ...over });
 const wire = (over: Record<string, unknown> = {}) => ({
   tools: [entry(), entry({ id: "hunt", short_name: "hunt", name: "Hunting", may_add: false, why_not: "x", added: { ref: "hunt-agent", name: "Hunting", state: "waiting", by: PAT, at: "2026-12-22T10:00:00Z" } })],
   something_else: true, you: ME, admins: [PAT], adds_people: true, approves: true, approvers: [PAT], two_person: false,
@@ -82,6 +82,13 @@ describe("one screen, one button", () => {
     await press();
     expect(sent[0]).toMatchObject({ new_person: { name: "Lee Wu", email: "lee@example.com" }, placement: "cluster" });
     expect(sent[0]).not.toHaveProperty("owner_email");
+  });
+  it("says who becomes the owner, and in whose place, before the press", () => {
+    const t = offerOf(wire()).tools[0];
+    expect(ownerSays({ adds_people: true }, t, ME)).toBe(`${ME.name} becomes the owner of Code scan, in place of ${SAM.name}.`);
+    expect(ownerSays({ adds_people: true }, { ...t, owner: null, owned_by: "" }, { name: "Lee Wu" })).toBe("Lee Wu becomes the owner of Code scan.");
+    expect(ownerSays({ adds_people: true }, { ...t, owner: null }, ME)).toContain(`in place of ${SAM.name}`);
+    expect([ownerSays({ adds_people: true }, t, SAM), ownerSays({ adds_people: false }, t, ME), ownerSays({ adds_people: true }, t, null)]).toEqual(["", "", ""]);
   });
   it("goes on to the longer form for something else", async () => {
     open();
