@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { titleOf } from "@/lib/names";
 import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type Gate } from "@/lib/api/l5";
 import { useResource } from "@/components/shell/resource";
-import { listRuns } from "@/lib/api/l2";
+import { NO_FILTERS, runListPath, runTotalsOf } from "@/lib/run-list";
+import { sameCut, type TestApps } from "@/lib/test-apps";
 import type { RunRow } from "@/lib/api/client";
 import type { AgentTarget } from "@/lib/agent-link";
 import { ATTENTION_LABEL, orderAttention } from "@/lib/gates";
-import { soon } from "@/lib/soon";
 import type { Tone } from "./ui";
 import type { Win } from "./window-pick";
 
@@ -87,6 +87,8 @@ export interface EstateFigures {
   budget: { budget_usd: number; period: "day" | "week" | "month"; since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null } | null;
   basis: string;
   not_included: { what: string; why: string }[];
+  /** Test apps: left out of every figure but the budget and what waits on a person, unless asked for. */
+  test_apps?: TestApps;
 }
 
 /* ═══════════════════ formatting ═══════════════════ */
@@ -160,9 +162,9 @@ export interface Figures {
  * The estate's figures for one window, read again every `everyMs` while the tab is visible (useResource: no request
  * while the tab is hidden, QJ-P2). A changed window is read at once and never shows the older window's figures.
  */
-export function useFigures(win: Win, everyMs = 15_000): Figures {
+export function useFigures(win: Win, everyMs = 15_000, tests = false): Figures {
   // Each answer is stamped with the moment it was read, so a later failure can say "shown as of" that time.
-  const res = useResource(`/api/estate?window=${win}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
+  const res = useResource(`/api/estate?window=${win}${tests ? "&tests=true" : ""}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
   return { data: res.data?.figures ?? null, error: res.error?.text ?? "", at: res.data?.at ?? 0 };
 }
 
@@ -179,36 +181,33 @@ export function useWaiting(everyMs = 15_000, want: { attention?: boolean } = {})
 
 /* ═══════════════════ the run ledger, for a drill-down ═══════════════════ */
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** `GET /api/runs`, read once when a drill-down that lists runs opens: the rows, or the ledger's own words when it could not be read. */
-export function useRunLedger(): { runs: RunRow[] | null; error: string } {
-  const [state, setState] = useState<{ runs: RunRow[] | null; error: string }>({ runs: null, error: "" });
-  useEffect(() => {
-    let stop = false;
-    const cancel = soon(() => {
-      listRuns()
-        .then((runs) => !stop && setState({ runs, error: "" }))
-        .catch((e) => !stop && setState({ runs: null, error: message(e) }));
-    });
-    return () => {
-      stop = true;
-      cancel();
-    };
-  }, []);
-  return state;
+/** Which runs a figure counts: production's (no canary shadow), started in the window, of one app or one state where the figure says so. */
+export interface RunCut {
+  win: Win;
+  tests?: boolean;
+  app?: string;
+  state?: string;
 }
 
-/**
- * The ledger's rows a figure counts: production's runs (no canary shadow) created at or after the window's
- * start (`since`, the estate answer's own; null for every run), in the states asked for (every state when
- * none), newest first. The cut `GET /api/estate` makes, so the list is the runs behind the figure.
- */
-export function runsIn(runs: readonly RunRow[], since: string | null, states?: readonly string[]): RunRow[] {
-  const from = since ? Date.parse(since) : NaN;
-  return runs
-    .filter((r) => !r.shadow && (Number.isNaN(from) || Date.parse(r.at) >= from) && (!states?.length || states.includes(r.state)))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
+/** The Runs page cut as the figure is. */
+export function runsHref(c: RunCut): string {
+  const q = new URLSearchParams();
+  if (c.app) q.set("app", c.app);
+  if (c.state) q.set("state", c.state);
+  q.set("shadows", "without");
+  return sameCut(`/runs?${q}`, c);
+}
+
+/** The runs behind a figure: `GET /api/runs` under the figure's own cut, the newest `limit` of them and how many there are in all. */
+export function useRuns(c: RunCut, limit: number): { runs: RunRow[] | null; total: number; error: string } {
+  const path = `${runListPath({ ...NO_FILTERS, agent: c.app ?? "", state: c.state ?? "", window: c.win, tests: Boolean(c.tests), hideShadows: true })}&limit=${limit}`;
+  const r = useResource(path, (body) => {
+    const runs = (body as { runs?: unknown } | null)?.runs;
+    const totals = runTotalsOf(body);
+    if (!Array.isArray(runs) || !totals) throw new Error("GET /api/runs answered without its runs or how many there are");
+    return { runs: runs as RunRow[], total: totals.runs };
+  });
+  return { runs: r.data?.runs ?? null, total: r.data?.total ?? 0, error: r.error?.text ?? "" };
 }
 
 /* ═══════════════════ rankings ═══════════════════ */

@@ -1,3 +1,4 @@
+import { appEntry, summaryAnswer } from "./support/summary";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -203,17 +204,14 @@ describe("W3-shell-19: a finding filed without a run shows so in the card, with 
   });
 });
 
-describe("W3-shell-20: dashboards name workloads from the register", () => {
-  it("a workload's row and links carry the register's name; before the register is read, the id", async () => {
+describe("W3-shell-20: dashboards name apps as the answer does", () => {
+  it("an app's row carries the name the service gives it, whatever the register read says", async () => {
     const { WorkloadsDrill } = await import("@/components/dashboards");
-    const summary = { window: "7d", workloads: [{ workload: "dast_scanner", runs: 4, by_severity: { high: 2 }, by_status: { open: 2 } }] };
-    offers.data = [{ id: "dast_scanner", name: "Dynamic scanner (EU)" }];
-    const named = renderToStaticMarkup(createElement(WorkloadsDrill, { summary }));
-    expect(named).toContain("Dynamic scanner (EU)");
+    const summary = summaryAnswer([appEntry("dast_scanner", { name: "Dynamic scanner (EU)", runs: 4, findings: 2, by_severity: { high: 2 }, by_status: { open: 2 } })]);
     offers.data = undefined;
-    const unread = renderToStaticMarkup(createElement(WorkloadsDrill, { summary }));
-    expect(unread).not.toContain("Dynamic scanner (EU)");
-    expect(unread).toContain("dast_scanner");
+    const named = renderToStaticMarkup(createElement(WorkloadsDrill, { summary, win: "7d" }));
+    expect(named).toContain("Dynamic scanner (EU)");
+    expect(named).toContain("agent=dast_scanner");
   });
   it("no shell file imports the seeded workloadName any more", async () => {
     const { readFileSync } = await import("node:fs");

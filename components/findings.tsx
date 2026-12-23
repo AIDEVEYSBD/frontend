@@ -35,6 +35,7 @@ import {
   SEVERITIES,
   SEVERITY_META,
   SeverityTag,
+  SeenIn,
   bySeverityThenRecent,
   count,
   countBySeverity,
@@ -47,6 +48,10 @@ import { useWorkloadOffers } from "@/lib/workloads";
 import { listAgents } from "@/lib/api/l2";
 import { ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
+import { nameOf, useNames } from "@/lib/names";
+import { testAppsOf, useTests } from "@/lib/test-apps";
+import { TestAppsSwitch } from "./test-apps";
+import { WINDOWS, WindowPick, type Win } from "./window-pick";
 import { useOwnApp } from "@/lib/own-app";
 import { exportFindings, exportLine, type FindingsFilters } from "@/lib/api/approvals-ui";
 
@@ -78,7 +83,42 @@ const SCOPES: { id: Scope; label: string; title: string; off?: boolean }[] = [
   { id: "all", label: "All", title: "Every finding you may see" },
 ];
 
-const HEAD = ["Severity", "Finding", "Workload", "Status", "Agent", "Run", "Reported"];
+const HEAD = ["Severity", "Finding", "App", "Status", "Run", "Last seen"];
+
+/** The filters an address of this page names, as the findings door takes them: the page and the list in a modal read the same ones. */
+function askedIn(q: { get(name: string): string | null }) {
+  const at = (k: string) => q.get(k) ?? "";
+  const scope = at("scope");
+  const win = at("window");
+  return {
+    run: at("run"),
+    workload: at("workload"),
+    severity: at("severity"),
+    status: at("status"),
+    agent: at("agent"),
+    /** The app's own verdict; "-" is none. */
+    verdict: at("verdict"),
+    /** `none`: only findings that cite no evidence. */
+    evidence: at("evidence") === "none" ? "none" : "",
+    // `mine`, `team` (the platform answers a person with no team their own) or every finding.
+    scope: (scope === "mine" || scope === "team" ? scope : "all") as Scope,
+    window: (WINDOWS.find((w) => w.id === win)?.id ?? "all") as Win,
+    tests: at("tests") === "true",
+  };
+}
+
+/** The app that reported a finding, and the use case it ran for where that has another name. */
+function AppOf({ finding }: { finding: Finding }) {
+  const workloadName = useWorkloadName();
+  const f = finding;
+  if (!f.agent) return <>{workloadName(f.workload)}</>;
+  return (
+    <span className="flex flex-col gap-0.5">
+      <Named id={f.agent} />
+      {f.workload && f.workload !== f.agent && <span className="text-[10.5px] text-faint">for {workloadName(f.workload)}</span>}
+    </span>
+  );
+}
 
 /** A left click with no modifier: the one a modal takes over. Any other click opens the link as a link. */
 const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
@@ -101,9 +141,10 @@ export function triageRefusal(a: { state: string; status?: number; message?: str
 
 /** The marks a row carries under its title: verification state and no evidence cited. */
 export function RowMarks({ finding }: { finding: Finding }) {
-  if (!finding.verification && finding.evidence_cited !== false) return null;
+  if (!finding.seen && !finding.verification && finding.evidence_cited !== false) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-1.5">
+    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      <SeenIn finding={finding} />
       <VerificationMark finding={finding} />
       <EvidenceMark finding={finding} />
     </div>
@@ -215,6 +256,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
         <div className="flex flex-wrap items-center gap-2">
           <SeverityTag severity={f.severity} />
           <FindingStatusMark status={f.status} />
+          <SeenIn finding={f} />
           <VerificationMark finding={f} />
           <EvidenceMark finding={f} />
           <CitationMark finding={f} />
@@ -247,9 +289,9 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
 
       <div className="flex min-w-0 flex-col gap-4">
         <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-md border border-line px-3 py-2.5">
-          <dt className="text-[11.5px] text-faint">Workload</dt>
+          <dt className="text-[11.5px] text-faint">Use case</dt>
           <dd className="text-[12px] text-fg">{workloadName(f.workload)}</dd>
-          <dt className="text-[11.5px] text-faint">Agent</dt>
+          <dt className="text-[11.5px] text-faint">App</dt>
           <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg"><Named id={f.agent} /></dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
           <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
@@ -277,6 +319,21 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
             </>
           )}
         </dl>
+
+        {f.seen && f.seen.filings > 1 && Array.isArray(f.filings) && (
+          <Block title="Seen in" meta={f.seen.runs ? `${count(f.seen.runs)} run${f.seen.runs === 1 ? "" : "s"}` : undefined}>
+            <ul className="af-list flex max-h-60 flex-col overflow-y-auto rounded-md border border-line" data-filings>
+              {f.filings.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line px-3 py-1.5 last:border-b-0">
+                  <SeverityTag severity={x.severity} />
+                  <span className="tnum text-[11px] text-faint">{stamp(x.at)}</span>
+                  <RunLink run={x.run} />
+                </li>
+              ))}
+            </ul>
+            {f.seen.filings > f.filings.length && <p className="text-[11px] text-faint">The newest {count(f.filings.length)} of {count(f.seen.filings)} reports.</p>}
+          </Block>
+        )}
 
         <Block title="Evidence" meta={evidence.length || undefined}>
           {evidence.length === 0 ? (
@@ -385,17 +442,16 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
 /* ═══════════════════ the list ═══════════════════ */
 
 function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: string | null; onOpen: (id: string) => void }) {
-  const workloadName = useWorkloadName();
   return (
     // Below 1024px each row is a card: the title on top, then a line per column. The list then scrolls with the page.
-    // From 1024px to 1440px, beside the sidebar, the Agent and Run columns step out (the agent mostly repeats the
-    // workload) and the run sits under the finding's title, so every column is on screen with no sideways scroll.
+    // From 1024px to 1440px, beside the sidebar, the Run column steps out and the run sits under the finding's title,
+    // so every column is on screen with no sideways scroll.
     <TableScroll stack="md" className="af-list af-list-tall max-lg:max-h-none!">
       <table className="w-full border-collapse text-[11.5px]">
         <thead>
           <tr className="border-b border-line bg-raise/55 text-left text-[10.5px] text-faint">
             {HEAD.map((h, i) => (
-              <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"} ${h === "Agent" || h === "Run" ? "max-[1440px]:hidden" : ""}`}>
+              <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"} ${h === "Run" ? "max-[1440px]:hidden" : ""}`}>
                 {h}
               </th>
             ))}
@@ -430,12 +486,13 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                   <RunLink run={findingRun(f)} />
                 </div>
               </td>
-              <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>
+              <td className="px-3 py-2 text-dim">
+                <AppOf finding={f} />
+              </td>
               <td className="px-3 py-2">
                 <FindingStatusMark status={f.status} />
                 <FiledBy finding={f} />
               </td>
-              <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden"><Named id={f.agent} /></td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
                 <RunLink run={findingRun(f)} />
               </td>
@@ -514,16 +571,9 @@ function FindingsPage() {
   const workloadName = useNameFrom(offered.data);
   const params = useSearchParams();
   const router = useRouter();
-  const run = params.get("run") ?? "";
-  const workload = params.get("workload") ?? "";
-  const severity = params.get("severity") ?? "";
-  const status = params.get("status") ?? "";
-  const agent = params.get("agent") ?? "";
-  /** `none`: only findings that cite no evidence (served by the service as `?evidence=none`). */
-  const evidence = params.get("evidence") === "none" ? "none" : "";
-  const scopeParam = params.get("scope");
-  // `mine`, `team` (the platform answers a person with no team their own) or every finding.
-  const scope: Scope = scopeParam === "mine" || scopeParam === "team" ? scopeParam : "all";
+  const { run, workload, severity, status, agent, verdict, evidence, scope, window: win, tests } = askedIn(params);
+  const [, setTests] = useTests();
+  useNames();
   /** `?id=` opens a finding on arrival (a link from elsewhere); a click on a row opens one without touching the address. */
   const urlId = params.get("id");
   const [selected, setSelected] = useState<string | null>(urlId);
@@ -540,13 +590,13 @@ function FindingsPage() {
 
   const hrefWith = useCallback(
     (next: Record<string, string | null>) => {
-      const merged: Record<string, string | null> = { run, workload, severity, status, agent, evidence, scope: scope === "all" ? null : scope, ...next };
+      const merged: Record<string, string | null> = { run, workload, severity, status, agent, verdict, evidence, scope: scope === "all" ? null : scope, window: win === "all" ? null : win, tests: tests ? "true" : null, ...next };
       const query = new URLSearchParams();
       for (const [k, v] of Object.entries(merged)) if (v) query.set(k, v);
       const s = query.toString();
       return `/findings${s ? `?${s}` : ""}`;
     },
-    [run, workload, severity, status, agent, evidence, scope],
+    [run, workload, severity, status, agent, verdict, evidence, scope, win, tests],
   );
   /** Filters replace the address and keep the scroll. */
   const filter = useCallback((next: Record<string, string | null>) => router.replace(hrefWith(next), { scroll: false }), [router, hrefWith]);
@@ -556,7 +606,8 @@ function FindingsPage() {
     if (urlId) router.replace(hrefWith({}), { scroll: false });
   }, [urlId, router, hrefWith]);
 
-  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, evidence, scope, limit: LIMIT } });
+  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, severity, status, verdict, evidence, scope, window: win, tests: tests ? "true" : "", limit: LIMIT } });
+  const testApps = testAppsOf(answer?.state === "ok" ? answer.data : null);
 
   useEffect(() => {
     let live = true;
@@ -583,19 +634,20 @@ function FindingsPage() {
     if (!needle) return rows;
     return rows.filter((f) => [f.title, f.id, findingRun(f) ?? "", f.agent, f.summary ?? "", workloadName(f.workload)].some((x) => x.toLowerCase().includes(needle)));
   }, [rows, q, workloadName]);
-  const counts = useMemo(() => countBySeverity(searched), [searched]);
-  const shown = useMemo(() => searched.filter((f) => !severity || f.severity === severity).sort(bySeverityThenRecent), [searched, severity]);
+  // The service's counts, over every match and not only the rows read here; a search narrows the rows on the page, and its counts are theirs.
+  const counts: Partial<Record<string, number>> | null = q.trim() ? countBySeverity(searched) : (answer?.state === "ok" && answer.data?.by_severity) || null;
+  const shown = useMemo(() => [...searched].sort(bySeverityThenRecent), [searched]);
 
   // Agents to filter by: the registry's, and any the findings name that it does not.
   const agentOptions = useMemo(() => [...new Set([...agents, ...rows.map((f) => f.agent), agent].filter(Boolean))].sort(), [agents, rows, agent]);
-  const set = [workload, severity, status, agent, run, evidence].filter(Boolean).length + (scope === "all" ? 0 : 1) + (q.trim() ? 1 : 0);
+  const set = [workload, severity, status, agent, run, verdict, evidence].filter(Boolean).length + (win === "all" ? 0 : 1) + (scope === "all" ? 0 : 1) + (q.trim() ? 1 : 0);
   const selectedRow = selected ? (rows.find((f) => f.id === selected) ?? null) : null;
 
   return (
     <WorkloadOffersProvider value={offered}>
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="red">
-      <GroupHeader group="results" tab="findings" actions={<ExportFindings filters={{ run, agent, workload, severity, status, evidence }} whose={scope} searched={Boolean(q.trim())} />}>
-        Each finding with its severity, status, agent and run.
+      <GroupHeader group="results" tab="findings" actions={<ExportFindings filters={{ run, agent, workload, severity, status, verdict, evidence, window: win === "all" ? "" : win, tests: tests ? "true" : "" }} whose={scope} searched={Boolean(q.trim())} />}>
+        Each finding once, however many runs reported it.
       </GroupHeader>
 
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3 elev-1">
@@ -622,8 +674,8 @@ function FindingsPage() {
               ))}
             </span>
           </span>
-          <Filter label="Workload" width="sm:w-44">
-            <Pick value={workload} onChange={(v) => filter({ workload: v || null })} aria-label="Workload" options={[{ value: "", label: "Every workload" }, ...workloadOptions(offers)]} />
+          <Filter label="Use case" width="sm:w-44">
+            <Pick value={workload} onChange={(v) => filter({ workload: v || null })} aria-label="Use case" options={[{ value: "", label: "Every use case" }, ...workloadOptions(offers)]} />
           </Filter>
           <Filter label="Severity" width="sm:w-36">
             <Pick value={severity} onChange={(v) => filter({ severity: v || null })} aria-label="Severity" options={[{ value: "", label: "Every severity" }, ...SEVERITIES.map((s) => ({ value: s as string, label: SEVERITY_META[s].label }))]} />
@@ -636,9 +688,9 @@ function FindingsPage() {
               options={[{ value: "", label: "Every status" }, ...FINDING_STATUSES.map((s) => ({ value: s as string, label: FINDING_STATUS_META[s].label })), ...(status && !FINDING_STATUSES.includes(status as FindingStatus) ? [{ value: status, label: findingStatusMeta(status).label }] : [])]}
             />
           </Filter>
-          <Filter label="Agent" width="sm:w-44">
-            <Pick value={agent} onChange={(v) => filter({ agent: v || null })} aria-label="Agent" options={[{ value: "", label: "Every agent" }, ...agentOptions.map((a) => ({ value: a, label: a }))]} />
-            {agentsError && <span className="text-[10.5px] leading-[1.4] text-err" title={agentsError}>The agents could not be read.</span>}
+          <Filter label="App" width="sm:w-44">
+            <Pick value={agent} onChange={(v) => filter({ agent: v || null })} aria-label="App" options={[{ value: "", label: "Every app" }, ...agentOptions.map((a) => ({ value: a, label: nameOf(a) }))]} />
+            {agentsError && <span className="text-[10.5px] leading-[1.4] text-err" title={agentsError}>The apps could not be read.</span>}
           </Filter>
           {(evidence || servesEvidenceFilter(rows)) && (
             <Filter label="Evidence" width="sm:w-40">
@@ -647,20 +699,29 @@ function FindingsPage() {
           )}
           <Filter label="Search" width="sm:w-52" wide>
             <span className="flex h-9 items-center sm:h-8">
-              <SearchBox value={q} onChange={setQ} placeholder="Title, id, run or agent" width="w-full" />
+              <SearchBox value={q} onChange={setQ} placeholder="Title, id, run or app" width="w-full" />
+            </span>
+          </Filter>
+          <Filter label="Window" width="sm:w-auto" wide>
+            <span className="flex h-9 items-center sm:h-8">
+              <WindowPick value={win} onChange={(w) => filter({ window: w === "all" ? null : w })} />
             </span>
           </Filter>
         </div>
+        <TestAppsSwitch apps={testApps} on={tests} onChange={setTests} />
         {set > 0 && (
           <div className="flex flex-wrap items-center gap-3">
-            <ActiveFilters items={run ? [{ key: "run", label: `Run ${run}` }] : []} onClear={() => filter({ run: null })} />
+            <ActiveFilters
+              items={[...(run ? [{ key: "run", label: `Run ${run}` }] : []), ...(verdict ? [{ key: "verdict", label: verdict === "-" ? "No verdict from the app" : `The app said ${verdict}` }] : [])]}
+              onClear={(key) => filter({ [key]: null })}
+            />
             <Button
               size="sm"
               variant="solid"
               tone="neutral"
               onClick={() => {
                 setQ("");
-                router.replace("/findings", { scroll: false });
+                router.replace(tests ? "/findings?tests=true" : "/findings", { scroll: false });
               }}
             >
               Clear {set} filter{set === 1 ? "" : "s"}
@@ -690,7 +751,7 @@ function FindingsPage() {
                 className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col items-start gap-1.5 border-r border-b border-line px-3 py-2.5 text-left hover:bg-raise/50 sm:col-span-1 ${i < 3 ? "col-span-2" : "col-span-3"} ${on ? "bg-raise/80" : ""}`}
               >
                 <SeverityTag severity={s} />
-                <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{count(counts[s])}</span>
+                <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{counts ? count(counts[s] ?? 0) : "—"}</span>
               </button>
             );
           })}
@@ -720,12 +781,12 @@ function FindingsPage() {
         {answer?.state === "ok" && rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-[11px] text-faint">
             <span className="tnum">
-              {shown.length === rows.length ? `${count(rows.length)} finding${rows.length === 1 ? "" : "s"}` : `${count(shown.length)} of ${count(rows.length)} findings shown`}
+              {shown.length === total ? `${count(total)} finding${total === 1 ? "" : "s"}` : `${count(shown.length)} of ${count(total)} findings shown`}
             </span>
             <span>Sorted by severity, then most recent.</span>
             {total > rows.length && (
               <span className="text-warn">
-                {count(total)} match on record, {count(rows.length)} read here; narrow the filters for the rest.
+                The newest {count(rows.length)} are listed; narrow the filters for the rest.
               </span>
             )}
           </div>
@@ -749,19 +810,12 @@ function FindingsPage() {
 export function FindingsDrill({ href }: { href: string }) {
   const workloadName = useWorkloadName();
   const q = new URLSearchParams(href.split("?")[1] ?? "");
-  const run = q.get("run") ?? "";
-  const workload = q.get("workload") ?? "";
-  const severity = q.get("severity") ?? "";
-  const status = q.get("status") ?? "";
-  const agent = q.get("agent") ?? "";
-  const evidence = q.get("evidence") === "none" ? "none" : "";
-  const scopeParam = q.get("scope");
-  const scope: Scope = scopeParam === "mine" || scopeParam === "team" ? scopeParam : "all";
-  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, status, evidence, scope, limit: LIMIT } });
+  const { window: win, tests, ...asked } = askedIn(q);
+  const { answer, reload } = useDoor<FindingList>("findings", { query: { ...asked, window: win, tests: tests ? "true" : "", limit: LIMIT } });
   const drill = useDrill();
   const rows = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : []), [answer]);
   const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
-  const shown = useMemo(() => rows.filter((f) => !severity || f.severity === severity).sort(bySeverityThenRecent), [rows, severity]);
+  const shown = useMemo(() => [...rows].sort(bySeverityThenRecent), [rows]);
   const openFinding = (f: Finding) => drill.open((close) => <FindingPanel id={f.id} row={f} href={findingHref(f.id)} onClose={close} onChanged={reload} />);
 
   return (
@@ -783,15 +837,14 @@ export function FindingsDrill({ href }: { href: string }) {
         <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && answer.data?.scoped === true ? "None you can see" : "No finding matches"} />}</div>
       )}
       {shown.length > 0 && (
-        // Below 1024px each finding is a card of "label: value" lines. From 1024px, in the modal's width, the Agent and
-        // Run columns step out (the agent mostly repeats the workload) and the run sits under the finding's title, so
-        // every column is in the modal with no sideways scroll.
+        // Below 1024px each finding is a card of "label: value" lines. From 1024px, in the modal's width, the Run column
+        // steps out and the run sits under the finding's title, so every column is in the modal with no sideways scroll.
         <TableScroll stack="md">
           <table className="w-full border-collapse text-[11.5px]">
             <thead className="sticky top-0 z-10 bg-surface">
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                {["Severity", "Finding", ...(workload ? [] : ["Workload"]), "Status", "Agent", "Run", "Reported"].map((h, i) => (
-                  <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"} ${h === "Agent" || h === "Run" ? "lg:hidden" : ""}`}>
+                {HEAD.map((h, i) => (
+                  <th key={h} className={`py-2 font-medium whitespace-nowrap ${i === 0 ? "px-4" : "px-3"} ${h === "Run" ? "lg:hidden" : ""}`}>
                     {h}
                   </th>
                 ))}
@@ -825,11 +878,12 @@ export function FindingsDrill({ href }: { href: string }) {
                       <RunLink run={findingRun(f)} />
                     </div>
                   </td>
-                  {!workload && <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>}
+                  <td className="px-3 py-2 text-dim">
+                    <AppOf finding={f} />
+                  </td>
                   <td className="px-3 py-2">
                     <FindingStatusMark status={f.status} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim lg:hidden"><Named id={f.agent} /></td>
                   <td className="px-3 py-2 whitespace-nowrap lg:hidden">
                     <RunLink run={findingRun(f)} />
                   </td>
@@ -845,11 +899,11 @@ export function FindingsDrill({ href }: { href: string }) {
       )}
       {answer?.state === "ok" && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-[11px] text-faint">
-          <span className="tnum">{`${count(shown.length)} finding${shown.length === 1 ? "" : "s"}`}</span>
+          <span className="tnum">{`${count(total)} finding${total === 1 ? "" : "s"}`}</span>
           <span>Sorted by severity, then most recent.</span>
           {total > rows.length && (
             <span className="text-warn">
-              {count(total)} match on record, {count(rows.length)} read here.
+              The newest {count(rows.length)} are listed here.
             </span>
           )}
         </div>

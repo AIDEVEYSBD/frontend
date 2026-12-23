@@ -320,7 +320,18 @@ export interface ThreatHuntDetail {
   coverage?: string;
 }
 
-/** GET /api/findings?run=&agent=&workload=&severity=&status=&scope=&limit= → { findings, total } */
+/** Where a finding was seen: every filing of it the reader may see, whenever it was made. */
+export interface FindingSeen {
+  /** The runs that reported it; 0 when it was only ever filed outside a run. */
+  runs: number;
+  filings: number;
+  first: string;
+  last: string;
+  /** It was filed again after being marked fixed, so it is open again. */
+  again: boolean;
+}
+
+/** GET /api/findings?run=&agent=&workload=&severity=&status=&scope=&window=&tests=&verdict=&limit= → { findings, total }: each finding once, as its newest filing */
 export interface Finding {
   id: string;
   /**
@@ -356,6 +367,9 @@ export interface Finding {
   created_at: string;
   updated_at?: string;
   history?: { at: string; by: string; from: FindingStatus | null; to: FindingStatus; note?: string }[];
+  seen?: FindingSeen;
+  /** Every filing of it, newest first (GET /api/findings/{id} only). */
+  filings?: { id: string; run: string | null; severity: Severity; at: string }[];
 }
 /** One knowledge citation with its verdict; `cited` instead of store/source/version when the citation was not well formed. */
 export interface KnowledgeCitation {
@@ -370,6 +384,8 @@ export interface KnowledgeCitation {
 export interface FindingList {
   findings: Finding[];
   total: number;
+  /** How many match per severity, under every filter but the severity. */
+  by_severity?: Partial<Record<Severity, number>>;
   /** True when the service left out what the person may not see (contracts/16 section 6). */
   scoped?: boolean;
 }
@@ -380,16 +396,27 @@ export interface FindingTriage {
   note: string;
 }
 
-/** GET /api/findings/summary?window=7d */
+/** GET /api/findings/summary?window=7d&tests=: per app that ran, each run under one app and each finding once */
 export interface FindingsSummary {
   window: string;
   workloads: {
+    /** The app's id. */
     workload: Workload | string;
+    name: string;
+    test_app: boolean;
+    /** The use cases it ran for, where that is another name than its own. */
+    use_cases: { id: string; name: string }[];
     runs: number;
+    /** Whether the app has ever reported a finding. False is not "found none". */
+    reported: boolean;
+    findings: number;
+    /** What the app itself said of its findings, in its own words; "" counts those it said nothing of. */
+    verdicts: Record<string, number>;
     last_run?: { id: string; at: string; state: string };
     by_severity: Partial<Record<Severity, number>>;
     by_status: Partial<Record<FindingStatus, number>>;
   }[];
+  totals: { apps: number; runs: number; findings: number; by_severity: Partial<Record<Severity, number>>; by_status: Partial<Record<FindingStatus, number>> };
   /** True when the figures count only what the person may see (contracts/16 section 6). */
   scoped?: boolean;
 }

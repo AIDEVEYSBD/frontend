@@ -52,7 +52,10 @@ import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
-import { LIST_STATES, NO_FILTERS, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
+import { testAppsOf, type TestApps } from "@/lib/test-apps";
+import { TestAppsSwitch } from "./test-apps";
+import { WindowPick } from "./window-pick";
+import { LIST_STATES, NO_FILTERS, filtersIn, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
 import { deliverableFileUrl, downloadDeliverable } from "@/lib/api/l8b";
@@ -301,7 +304,8 @@ function RunsInner() {
 
   if (agent || draft) return <LiveTheater agentId={agent} draft={draft} />;
   if (replay) return <ReplayTheater id={replay} />;
-  return <RunHistory />;
+  // A link that asks for a cut of the list opens on it, also from the page itself.
+  return <RunHistory key={params.toString()} asked={filtersIn(params)} />;
 }
 
 /* ═══════════════════ The live stream's own state ═══════════════════ */
@@ -383,13 +387,14 @@ export interface RunList {
   totals: RunTotals | null;
   /** The reader sees only the runs they started and their own apps' runs; null for whoever sees them all. */
   ownOnly: OwnOnly | null;
+  testApps?: TestApps | null;
 }
 
 /** Read `GET /api/runs` (through the shell's client); a list without its rows is an answer the console cannot read. */
 export function runListOf(body: unknown): RunList {
   const b = (body && typeof body === "object" ? body : {}) as { runs?: unknown; scoped?: unknown; next?: unknown };
   if (!Array.isArray(b.runs)) throw new Error("GET /api/runs answered without its runs list");
-  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body), ownOnly: ownOnlyOf((body as { own_only?: unknown }).own_only) };
+  return { runs: b.runs as RunSummary[], scoped: b.scoped === true, notBuilt: notBuiltOf(body), next: typeof b.next === "string" && b.next ? b.next : null, totals: runTotalsOf(body), ownOnly: ownOnlyOf((body as { own_only?: unknown }).own_only), testApps: testAppsOf(body) };
 }
 
 /** A row's time and money: how long it took, and what it cost (unknown when the service could not price a call). */
@@ -509,12 +514,12 @@ function ScopeFilter({ filters, totals, onAsk }: { filters: RunFilters; totals: 
 }
 
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
-function RunHistory() {
+function RunHistory({ asked = NO_FILTERS }: { /** What the address asks for. */ asked?: RunFilters }) {
   useNames(); // the agent picker says which one of a name each is
   const [list, setList] = useState<RunList | null>(null);
   const history = list?.runs ?? null;
   /** What the reader asked for. Every filter is sent to the service, so it reads the whole record and not only the rows loaded here. */
-  const [filters, setFilters] = useState<RunFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<RunFilters>(asked);
   const ask = (change: Partial<RunFilters>) => setFilters((f) => ({ ...f, ...change }));
   /** The search as typed; sent once the typing rests. */
   const [typed, setTyped] = useState("");
@@ -584,7 +589,7 @@ function RunHistory() {
   };
   const clear = () => {
     setTyped("");
-    setFilters(NO_FILTERS);
+    setFilters((f) => ({ ...NO_FILTERS, tests: f.tests }));
   };
 
   return (
@@ -604,6 +609,7 @@ function RunHistory() {
             <span className="w-[220px] max-w-full">
               <Pick value={filters.agent} onChange={(agent) => ask({ agent })} options={agentOptions(totals, filters.agent)} loading={!list && !failure} aria-label="Agent" />
             </span>
+            <WindowPick value={filters.window} onChange={(window) => ask({ window })} />
             {/* Whose runs: only once the ledger says whose each is. */}
             {(owned || scope) && (
               <div role="radiogroup" aria-label="Whose runs" className="inline-flex items-center gap-px rounded-md border border-line bg-raise p-px">
@@ -662,6 +668,7 @@ function RunHistory() {
               </Button>
             )}
           </div>
+          <TestAppsSwitch apps={list?.testApps ?? null} on={filters.tests} onChange={(tests) => ask({ tests })} />
           <ScopeFilter filters={filters} totals={totals} onAsk={ask} />
           <div className="af-list af-list-tall flex flex-col rounded-lg border border-line bg-surface elev-1">
             {failure?.unavailable && <UnavailableBlock error={failure} what="Runs" />}

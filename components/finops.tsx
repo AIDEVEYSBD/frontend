@@ -7,7 +7,8 @@ import { titleOf, useNames } from "@/lib/names";
 import { Failure } from "./pending";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status, TableScroll } from "./ui";
 import { PageHeader } from "./section";
 import { CAT } from "./charts";
@@ -16,7 +17,9 @@ import { DrillLink, DrillModal, DrillTable } from "./drill";
 import { Field } from "./forms";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
-import { WindowPick, type Win } from "./window-pick";
+import { WINDOWS, WindowPick, type Win } from "./window-pick";
+import { testAppsOf, useTests } from "@/lib/test-apps";
+import { TestAppsSwitch } from "./test-apps";
 import { emptyLine, fmtUsd, saveModelSettings, writeFailure, type ModelSettingsSaved, type SentForApproval } from "@/lib/api/security-ui";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 import { ToolSpendButton } from "./security/tool-spend";
@@ -73,6 +76,8 @@ interface Spend {
   since: string | null;
   until: string;
   totals: Figures;
+  /** What the test apps left out of every figure came to. */
+  test_app_spend?: Figures;
   by_source: (Figures & { source: "run" | "gateway" | "service" })[];
   by_model: (Figures & { model: string; label: string; offered: boolean })[];
   by_agent: (Figures & { agent: string })[];
@@ -218,35 +223,46 @@ type Drill = { kind: "calls"; title: string; subtitle?: string; rows: Call[] } |
 type Open = Drill | { kind: "check" } | { kind: "budget" };
 
 export function FinOps() {
-  const [win, setWin] = useState<Win>("30d");
-  const [data, setData] = useState<{ win: Win; d: Data } | null>(null);
+  return (
+    <Suspense>
+      <Costs />
+    </Suspense>
+  );
+}
+
+function Costs() {
+  const asked = useSearchParams()?.get("window");
+  const [win, setWin] = useState<Win>(WINDOWS.find((w) => w.id === asked)?.id ?? "30d");
+  const [tests, setTests] = useTests();
+  const [data, setData] = useState<{ win: Win; tests: boolean; d: Data } | null>(null);
   const [error, setError] = useState("");
-  const [plan, setPlan] = useState<{ win: Win; p: Planning } | null>(null);
+  const [plan, setPlan] = useState<{ win: Win; tests: boolean; p: Planning } | null>(null);
   const [planError, setPlanError] = useState("");
   const [drill, setDrill] = useState<Open | null>(null);
   const [folds, setFolds] = useState<Record<string, boolean>>({});
 
   const load = useCallback((w: Win) => {
-    read<Data>(`/api/finops?window=${w}`)
+    const cut = `window=${w}${tests ? "&tests=true" : ""}`;
+    read<Data>(`/api/finops?${cut}`)
       .then((d) => {
         if (!d.spend || !d.config) throw new Error("the answer of GET /api/finops carries no spend or model settings");
-        setData({ win: w, d });
+        setData({ win: w, tests, d });
         setError("");
       })
       .catch((e: Error) => setError(e.message));
-    read<unknown>(`/api/finops/planning?window=${w}`)
+    read<unknown>(`/api/finops/planning?${cut}`)
       .then((body) => {
         const p = planningOf(body);
         if (typeof p === "string") throw new Error(p);
-        setPlan({ win: w, p });
+        setPlan({ win: w, tests, p });
         setPlanError("");
       })
       .catch((e: Error) => setPlanError(e.message));
-  }, []);
+  }, [tests]);
   useEffect(() => { load(win); }, [load, win]);
 
   const d = data?.d ?? null;
-  const current = data?.win === win;
+  const current = data?.win === win && data.tests === tests;
   const s = d?.spend ?? null;
   // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
   const scoped = d ? scopedOf(d) : null;
@@ -296,6 +312,14 @@ export function FinOps() {
         {d && s && (
           <>
             {held && <OwnOnlyLine own={held} />}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <TestAppsSwitch apps={testAppsOf(d)} on={tests} onChange={setTests} />
+              {!tests && Boolean(s.test_app_spend?.calls) && (
+                <span className="text-[11.5px] text-faint" data-test-app-spend>
+                  Left out: {groupCost(s.test_app_spend!)} over {plural(s.test_app_spend!.calls, "model call")}. Budgets count them.
+                </span>
+              )}
+            </div>
             {/* ── KPI band ── */}
             <SpendBand s={s} d={d} callsIn={callsIn} onDrill={setDrill} />
 
@@ -410,7 +434,7 @@ export function FinOps() {
 
             {/* ── cost planning ── */}
             <Section id="planning" title="Cost planning" caption="Each step's tokens priced on other models; not a measured cost." folded={folds.planning} onToggle={() => toggleFold("planning")}>
-              <PlanningView plan={plan?.win === win ? plan.p : null} error={planError} name={name} />
+              <PlanningView plan={plan?.win === win && plan.tests === tests ? plan.p : null} error={planError} name={name} />
             </Section>
 
             {/* ── runs checked ── */}

@@ -7,6 +7,7 @@
  */
 
 import { nameOf } from "@/lib/names";
+import type { Win } from "@/components/window-pick";
 
 export interface RunFilters {
   /** Text the run's id, agent, workload, owner or the person it was opened for holds. */
@@ -22,18 +23,22 @@ export interface RunFilters {
   scopes: string[];
   /** One result of the scope check. */
   scopeCheck: string;
+  /** Runs started in this window; "all" is every run. */
+  window: Win;
+  /** Test apps' runs too. */
+  tests: boolean;
 }
 
 /** The longest text the service searches for; it refuses a longer one rather than search for a part of it. */
 export const SEARCH_MOST = 200;
 
-export const NO_FILTERS: RunFilters = { q: "", agent: "", state: "", scope: "", hideShadows: false, scopes: [], scopeCheck: "" };
+export const NO_FILTERS: RunFilters = { q: "", agent: "", state: "", scope: "", hideShadows: false, scopes: [], scopeCheck: "", window: "all", tests: false };
 
 /** Every state the list can be filtered by, in the order a run passes through them. */
 export const LIST_STATES = ["running", "suspended", "done", "failed", "killed", "closed"] as const;
 
 /** Whether anything narrows the list, whose runs it shows included. */
-export const narrowed = (f: RunFilters): boolean => Boolean(f.q.trim() || f.agent || f.state || f.scope === "mine" || f.hideShadows || f.scopes.length || f.scopeCheck);
+export const narrowed = (f: RunFilters): boolean => Boolean(f.q.trim() || f.agent || f.state || f.scope === "mine" || f.hideShadows || f.scopes.length || f.scopeCheck || f.window !== "all");
 
 function asked(f: RunFilters): URLSearchParams {
   const p = new URLSearchParams();
@@ -44,7 +49,25 @@ function asked(f: RunFilters): URLSearchParams {
   if (f.hideShadows) p.set("shadows", "without");
   for (const s of f.scopes) p.append("scope_value", s);
   if (f.scopeCheck) p.set("scope_check", f.scopeCheck);
+  if (f.window !== "all") p.set("window", f.window);
+  if (f.tests) p.set("tests", "true");
   return p;
+}
+
+const WINS: readonly string[] = ["24h", "7d", "30d", "90d", "all"];
+
+/** What a link to the Runs page asks for (`?app=&state=&window=&shadows=without&tests=true`); anything else is every run. */
+export function filtersIn(q: { get(name: string): string | null }): RunFilters {
+  const win = q.get("window") ?? "";
+  const state = q.get("state") ?? "";
+  return {
+    ...NO_FILTERS,
+    agent: q.get("app") ?? "",
+    state: (LIST_STATES as readonly string[]).includes(state) ? state : "",
+    hideShadows: q.get("shadows") === "without",
+    window: WINS.includes(win) ? (win as Win) : "all",
+    tests: q.get("tests") === "true",
+  };
 }
 
 /** The address of one page: the first asks for the totals, a later one only for its rows. */

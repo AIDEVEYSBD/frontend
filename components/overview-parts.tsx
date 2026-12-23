@@ -11,7 +11,7 @@ import { RUN_STATE, Status } from "./ui";
 import { DrillLink, DrillTable, useDrill, type DrillSize } from "./drill";
 import { readInbox, type InboxRead } from "@/lib/api/approvals-ui";
 import { kindLabel, type InboxItem } from "./inbox/model";
-import { fmtCount, fmtMoney, fmtMs, plural, runsIn, spendText, unpricedWords, useRunLedger, type EstateFigures, type RankRow } from "./overview-data";
+import { fmtCount, fmtMoney, fmtMs, plural, spendText, unpricedWords, useRuns, type EstateFigures, type RankRow, type RunCut } from "./overview-data";
 
 /**
  * The Overview page's pieces: a card with a header, a body and a footer, the
@@ -78,16 +78,13 @@ function runCost(r: RunRow): string {
 }
 
 /**
- * The runs behind a figure, read from the run ledger (`GET /api/runs`) and cut as the estate answer cuts
- * them: created since the window's start, production's only, in the states asked for. Each run's id opens
- * the run in a modal above.
+ * The runs behind a figure, read from the run ledger (`GET /api/runs`) under the figure's own cut: started in the
+ * window, production's only, of the app and in the state it counts. Each run's id opens the run in a modal above.
  */
-export function RunsDrill({ since, states, names = {}, none }: { since: string | null; states?: string[]; names?: Record<string, string>; /** What the list says when it holds no run. */ none: string }) {
-  const { runs, error } = useRunLedger();
+export function RunsDrill({ names = {}, none, ...cut }: RunCut & { names?: Record<string, string>; /** What the list says when it holds no run. */ none: string }) {
+  const { runs: shown, total, error } = useRuns(cut, RUNS_SHOWN);
   if (error) return <ReadError>The run ledger could not be read: {error}</ReadError>;
-  if (!runs) return <Nothing>Reading the run ledger.</Nothing>;
-  const rows = runsIn(runs, since, states);
-  const shown = rows.slice(0, RUNS_SHOWN);
+  if (!shown) return <Nothing>Reading the run ledger.</Nothing>;
   return (
     <>
       <DrillTable<RunRow>
@@ -113,11 +110,7 @@ export function RunsDrill({ since, states, names = {}, none }: { since: string |
         stack
         stickyFirst
       />
-      {rows.length > shown.length && (
-        <p className="border-t border-line px-4 py-2 text-[11px] text-faint">
-          The newest {fmtCount(shown.length)} of {fmtCount(rows.length)}; the Runs page has every one.
-        </p>
-      )}
+      <p className="border-t border-line px-4 py-2 text-[11px] text-faint">{total > shown.length ? `The newest ${fmtCount(shown.length)} of ${fmtCount(total)}; the Runs page has every one.` : plural(total, "run")}</p>
     </>
   );
 }

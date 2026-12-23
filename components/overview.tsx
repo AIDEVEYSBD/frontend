@@ -10,6 +10,8 @@ import { Button, RUN_STATE, Status } from "./ui";
 import { DrillLink } from "./drill";
 import { AttentionLinks, budgetFigures } from "./attention";
 import { stamp as whenStamp } from "@/lib/when";
+import { sameCut, testAppsOf, useTests } from "@/lib/test-apps";
+import { TestAppsSwitch } from "./test-apps";
 import { AgentRef } from "./agent-ref";
 import { useSession } from "@/lib/use-session";
 import { mayAdd } from "@/lib/may-add";
@@ -41,6 +43,7 @@ import {
   type RankRow,
   type RunMeasure,
   type ToolMeasure,
+  runsHref,
 } from "./overview-data";
 import { Card, CardFigure, Facts, FigureBand, FigureTile, FootNote, InboxDrill, MeasureSwitch, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 
@@ -175,11 +178,17 @@ function Overview() {
   /* The window lives in the address (`?window=30d`), so a reload or a shared link opens on the same cut. */
   const asked = useSearchParams().get("window");
   const win: Win = WINDOWS.find((w) => w.id === asked)?.id ?? DEFAULT_WINDOW;
-  const setWin = (w: Win) => window.history.replaceState(null, "", w === DEFAULT_WINDOW ? "/overview" : `/overview?window=${w}`);
+  const [tests, setTests] = useTests();
+  const setWin = (w: Win) => {
+    const q = new URLSearchParams();
+    if (w !== DEFAULT_WINDOW) q.set("window", w);
+    if (tests) q.set("tests", "true");
+    window.history.replaceState(null, "", q.size ? `/overview?${q}` : "/overview");
+  };
 
   const { session } = useSession();
   const own = useOwnApps();
-  const figures = useFigures(win);
+  const figures = useFigures(win, undefined, tests);
   const { gates, gatesError, attention, attentionError } = useWaiting();
   const f = figures.data;
   const [agentMeasure, setAgentMeasure] = useState<RunMeasure>("runs");
@@ -247,6 +256,7 @@ function Overview() {
           <span className="flex flex-col items-end gap-1">
             <span className="text-[10px] text-faint" title="Every panel on the page follows this window">Window</span>
             <WindowPick value={win} onChange={setWin} />
+            <TestAppsSwitch apps={testAppsOf(f)} on={tests} onChange={setTests} />
           </span>
         }
       >
@@ -296,20 +306,20 @@ function Overview() {
           <FigureTile
             label="Runs"
             chip={chip}
-            href="/runs"
+            href={runsHref({ win, tests })}
             value={f ? fmtCount(total) : null}
             off={unread}
             sub={sub(total ? `${fmtCount(state("done"))} complete` : "none in this window")}
-            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
+            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || "No runs in this window", size: "xl", body: () => <RunsDrill win={win} tests={tests} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Running now"
-            href="/runs"
+            href={runsHref({ win: "all", tests, state: "running" })}
             value={f ? fmtCount(f.now.running) : null}
             off={unread}
             tone={f?.now.running ? "run" : undefined}
             sub={sub(f?.now.running ? "in flight" : "nothing in flight")}
-            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill since={null} states={["running"]} names={names} none="Nothing is running." /> }}
+            drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill win="all" tests={tests} state="running" names={names} none="Nothing is running." /> }}
           />
           {/* The inbox's total, as /approvals lists it (the estate counts it as GET /api/inbox/counts does): read with the other figures, no request of its own. */}
           <FigureTile
@@ -324,17 +334,17 @@ function Overview() {
           <FigureTile
             label="Failed"
             chip={chip}
-            href="/runs"
+            href={runsHref({ win, tests, state: "failed" })}
             value={f ? fmtCount(state("failed")) : null}
             off={unread}
             tone={state("failed") ? "err" : undefined}
             sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : "none in this window")}
-            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
+            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Spend"
             chip={chip}
-            href="/finops"
+            href={sameCut(`/finops?window=${win}`, { tests })}
             value={f ? spendText(f.spend) : null}
             off={unread}
             sub={sub(!f?.spend.calls ? "no model call in this window" : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}

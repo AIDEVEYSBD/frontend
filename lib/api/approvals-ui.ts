@@ -425,11 +425,16 @@ export interface FindingsFilters {
   severity?: string;
   status?: string;
   evidence?: string;
+  /** The app's own verdict; "-" is none. */
+  verdict?: string;
+  window?: string;
+  /** "true" includes test apps. */
+  tests?: string;
 }
 
 export function findingsExportPath(format: "csv" | "json", f: FindingsFilters): string {
   const q = new URLSearchParams({ format });
-  for (const k of ["run", "agent", "workload", "severity", "status", "evidence"] as const) if (f[k]) q.set(k, f[k] as string);
+  for (const k of ["run", "agent", "workload", "severity", "status", "evidence", "verdict", "window", "tests"] as const) if (f[k]) q.set(k, f[k] as string);
   return `/api/findings/export?${q.toString()}`;
 }
 

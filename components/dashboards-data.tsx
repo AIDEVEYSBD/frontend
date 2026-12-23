@@ -1,6 +1,6 @@
 "use client";
 
-import { SEVERITIES, type Answer, type FindingsSummary } from "@/lib/api/pending";
+import type { FindingsSummary } from "@/lib/api/pending";
 import { titleOf } from "@/lib/names";
 import type { AgentTarget } from "@/lib/agent-link";
 import { CONTROLS, controlLabel, explainControl } from "@/lib/guardrails";
@@ -84,25 +84,13 @@ export interface ResultTotals {
   severe: number;
   open: number;
   remediated: number;
-  /** Workloads the summary has runs or findings for. */
-  workloads: number;
+  /** Apps with a run or a finding in the window. */
+  apps: number;
 }
 
-const whole = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
-
-/** The summary's figures added across its workloads; null until the door answers with them. */
-export function resultTotals(answer: Answer<FindingsSummary> | null): ResultTotals | null {
-  if (answer?.state !== "ok" || !Array.isArray(answer.data?.workloads)) return null;
-  const t: ResultTotals = { runs: 0, findings: 0, severe: 0, open: 0, remediated: 0, workloads: 0 };
-  for (const w of answer.data.workloads) {
-    if (!w) continue;
-    const found = SEVERITIES.reduce((a, s) => a + whole(w.by_severity?.[s]), 0);
-    t.runs += whole(w.runs);
-    t.findings += found;
-    t.severe += whole(w.by_severity?.critical) + whole(w.by_severity?.high);
-    t.open += whole(w.by_status?.open);
-    t.remediated += whole(w.by_status?.remediated);
-    if (whole(w.runs) || found) t.workloads += 1;
-  }
-  return t;
+/** The summary's own totals; null while there is no answer to read them from. A severity or a status the answer leaves out has none. */
+export function resultTotals(s: FindingsSummary | null): ResultTotals | null {
+  if (!s) return null;
+  const { apps, runs, findings, by_severity: sev, by_status: st } = s.totals;
+  return { apps, runs, findings, severe: (sev.critical ?? 0) + (sev.high ?? 0), open: st.open ?? 0, remediated: st.remediated ?? 0 };
 }
