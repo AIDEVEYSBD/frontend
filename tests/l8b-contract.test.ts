@@ -38,7 +38,7 @@ import { pastOf, pausedLine, runFlagsOf, spineHeadline, spineOf } from "@/lib/li
 import { productionRuns, shadowSpentLine, spendSplit } from "@/lib/production";
 import { mergeSetRows, type SetRow } from "@/lib/evals";
 import { CanaryPanel, CanaryRefusalView, CanaryReport } from "@/components/canary";
-import { DeliverableDetailView, DeliverablesListView, RegisterItemsView, RegistersView, ReportGateDeliverables } from "@/components/deliverables";
+import { DeliverableDetailView, DeliverablesListView, ReportGateDeliverables } from "@/components/deliverables";
 import { LineageView, TemplateDetailView, TemplatesListView } from "@/components/templates";
 import { JobsList, JobsListView } from "@/components/jobs";
 import { RunFlagsBanner, RunMarkers } from "@/components/run-flags";
@@ -505,8 +505,6 @@ describe("shadow in process, and the report gate holding production's deliverabl
     expect(registerItemLine(items.items[0])).toBe(`register · draft · last written by ${d.run} · ${items.items[0].digest.slice(0, 19)} · a run here`);
     const listed = render(createElement(DeliverablesListView, { list }));
     for (const s of ["Review of C-1", "draft", "report", "quarterly"]) expect(listed.text, s).toContain(s);
-    expect(render(createElement(RegistersView, { list: regs })).text).toContain("finding");
-    expect(render(createElement(RegisterItemsView, { items })).text).toContain("F-C-1");
   });
 
   it("approved at the gate: the answer is the review; the pair agrees; the deliverable reviewed (signed) then published, and its file served", async () => {

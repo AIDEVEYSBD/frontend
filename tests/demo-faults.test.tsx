@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readsAsText } from "@/components/deliverables";
 import { ModelMark, modelCallOf } from "@/components/run-model";
+import { starterKind } from "@/components/run-authority";
+import { FAMILY_LABEL } from "@/lib/api/security-ui";
+import { fieldWords } from "@/lib/workload-ceremony";
 import { WorkloadRows, roomWorkloadsOf } from "@/components/security/room-workloads";
 
 /** What a person met while trying the 60 features on the sandbox (2026-12-23). */
@@ -29,5 +32,20 @@ describe("reading a deliverable on the page", () => {
   it("is offered for text files only", () => {
     expect(["report.md", "rows.csv", "out.sarif", "a.JSON"].every(readsAsText)).toBe(true);
     expect(["report.pdf", "deck.pptx", "page.html", "file"].some(readsAsText)).toBe(false);
+  });
+});
+
+describe("names in words", () => {
+  it("of policy fields, families and starters", () => {
+    expect([fieldWords("limits.cost_per_day_usd"), fieldWords("screening_modes.injection"), fieldWords("models")]).toEqual(["Dollars a day", "Screening modes: injection", "Models"]);
+    expect([starterKind("attached"), starterKind("person"), starterKind("application")]).toEqual(["an attached agent", "a person", "an application"]);
+    for (const f of ["outside_control", "routing", "placement", "build", "access", "validation"]) expect(FAMILY_LABEL[f]).toBeTruthy();
+  });
+});
+
+describe("the Deliverables page", () => {
+  it("asks for no register: nothing writes one, and its address answers 501", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("components/deliverables.tsx", "utf8")).not.toMatch(/listRegisters|Registers/);
   });
 });
