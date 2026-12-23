@@ -113,7 +113,7 @@ function ChatBody() {
                       <span className="flex shrink-0 pt-px">{a.blocked ? <Status tone="err">Blocked</Status> : <Status tone="ok">Admitted</Status>}</span>
                     </span>
                     <span className="text-[11px] break-words text-faint">
-                      {[model, a.policy.data_class && `${a.policy.data_class} data`, a.owner].filter(Boolean).join(" · ") || "—"}
+                      {a.unreadable || [model, a.policy.data_class && `${a.policy.data_class} data`, a.owner].filter(Boolean).join(" · ") || "—"}
                     </span>
                   </button>
                 );

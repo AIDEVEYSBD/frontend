@@ -94,6 +94,8 @@ export interface Application {
   source: "application" | "workflow";
   /** An agent's row carries no policy: `policy` is then empty and is never shown. */
   policy: Policy;
+  /** The service's sentence when it could not read the stored policy, else "". `policy` then holds nothing of it: say this in its place. */
+  unreadable: string;
   blocked: boolean;
   block: { reason: string; by: string; at: string } | null;
   created_at: string;
@@ -322,6 +324,7 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     key_prefix: str(a.key_prefix),
     source: a.source === "application" ? "application" : "workflow",
     policy: policyOf(a.policy),
+    unreadable: str(a.unreadable) || (a.source === "application" && !(a.policy && typeof a.policy === "object") ? "Its policy could not be read." : ""),
     blocked: a.blocked === true,
     block: block ? { reason: str(block.reason), by: str(block.by), at: str(block.at) } : null,
     created_at: str(a.created_at),

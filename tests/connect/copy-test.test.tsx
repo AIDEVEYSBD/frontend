@@ -136,6 +136,9 @@ describe("the block's text", () => {
     expect(html).toContain("X_ENDPOINT=http://in.svc");
     for (const b of ["Copy", "Download", "Show the key"]) expect(button(html, b), b).not.toBe("");
     expect(html).toContain("The old key works until");
+    // The script takes the file, so Download is the button to press.
+    const look = (b: string) => /data-v="([a-z-]+)"/.exec(button(html, b))?.[1];
+    expect([look("Copy"), look("Download")]).toEqual(["secondary", "primary"]);
   });
   it("names the tool's own script, and says so when the old key has stopped", () => {
     const html = el(h(BlockOnce, { made: { ...made, script: "./example.sh", old_stops_at: null }, keyNames: ["X_KEY"], onClose: () => {} }));
@@ -213,6 +216,14 @@ describe("Test", () => {
     const before = page(block(), { keys: [WORKS] });
     expect(pageWords(before)?.word).toBe("Not connected");
     expect(pageWords({ ...before, last_connection: { at: "2026-12-23T01:00:00Z", how: "check" } })).toMatchObject({ tone: "ok", word: "Connected" });
+  });
+  it("a moved app is not connected until it comes from its new place", () => {
+    const came = { at: "2026-12-23T01:00:00Z", how: "check" as const };
+    const p = page(block(), { keys: [WORKS], last_connection: came });
+    const moved = "2026-12-23T02:00:00Z";
+    expect(pageWords({ ...p, standing: { ...p.standing, moved } })).toMatchObject({ tone: "neutral", word: "Not connected yet" });
+    expect(pageWords({ ...p, standing: { ...p.standing, state: "working", last_at: came.at, moved } })).toMatchObject({ tone: "neutral", word: "Not connected yet" });
+    expect(pageWords({ ...p, standing: { ...p.standing, state: "working", last_at: came.at } })?.word).toBe("Connected and working");
   });
   it("a missing half is grey and named; a fault is not grey", () => {
     expect(toneOf(result())).toEqual({ tone: "neutral", word: "Not connected yet" });

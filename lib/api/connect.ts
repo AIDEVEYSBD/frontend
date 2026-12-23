@@ -69,6 +69,8 @@ export interface Standing {
   last_at: string | null;
   /** A key of it works, and none that works has been used yet. */
   key_unused: boolean;
+  /** When it was moved to another place, while it has not come with its current key since. */
+  moved?: string | null;
 }
 export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };

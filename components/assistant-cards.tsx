@@ -656,8 +656,9 @@ function ApplicationBody({ a }: { a: Application }) {
       <Facts>
         <Fact label="Owner">{a.owner || null}</Fact>
         <Fact label="Kind">{a.source === "workflow" ? "Deployed agent" : "Registered application"}</Fact>
-        {a.source !== "workflow" && <Fact label="Models">{models.length ? models.join(", ") : null}</Fact>}
-        {a.source !== "workflow" && <Fact label="Data class">{a.policy?.data_class || null}</Fact>}
+        {a.unreadable && <Fact label="Policy">{a.unreadable}</Fact>}
+        {a.source !== "workflow" && !a.unreadable && <Fact label="Models">{models.length ? models.join(", ") : null}</Fact>}
+        {a.source !== "workflow" && !a.unreadable && <Fact label="Data class">{a.policy?.data_class || null}</Fact>}
         <Fact label="Registered">{when(a.created_at)}</Fact>
       </Facts>
       {a.block && (
