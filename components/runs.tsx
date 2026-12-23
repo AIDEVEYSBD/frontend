@@ -4,7 +4,7 @@ import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
 import { nameOf, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
-import { mayStopRun } from "@/lib/may-stop";
+import { maySteerRun, mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { roleLabel } from "@/lib/permissions";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1435,6 +1435,8 @@ type RecordMeta = {
   kill: Schemas["KillInfo"] | null;
   /** The `sub` of whoever started it; "" when the record does not say. */
   ownerSub: string;
+  /** `may_stop` as the record says it. */
+  mayStop?: boolean;
   /** When the run finished; "" while an SDK agent still holds it open. */
   finishedAt: string;
   /** Whether anyone is working on it, as the record says: `waiting_on` is "a worker" while no worker has taken it, and `stuck` (with why) once none has for too long. */
@@ -1478,6 +1480,7 @@ export function runRecordView(data: Schemas["RunState"]): {
       startedAt: typeof record.started_at === "string" ? record.started_at : "",
       kill: record.kill ?? null,
       ownerSub: ownerSubOf(record),
+      mayStop: mayStopOf(record),
       finishedAt: typeof record.finished_at === "string" ? record.finished_at : "",
       waiting: waitingOf(record),
       marks: runMarksOf(record.marks),
@@ -1653,6 +1656,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
         pendingKill={meta.kill}
         initial={raw}
         ownerSub={meta.ownerSub}
+        stoppable={meta.mayStop}
         specNodes={specNodes}
         edges={specEdges}
         onReplay={onReread}
@@ -1747,6 +1751,7 @@ function FollowTheater({
   pendingKill = null,
   initial,
   ownerSub,
+  stoppable,
   specNodes,
   edges,
   onReplay,
@@ -1771,8 +1776,10 @@ function FollowTheater({
   pendingKill?: Schemas["KillInfo"] | null;
   /** The journal as the record held it when the page opened, before the legs are folded. */
   initial: Entry[];
-  /** Who started it, as the record says: with the session, whether this person may stop or steer it. */
+  /** Who started it, as the record says: with the session, whether this person may steer it. */
   ownerSub: string;
+  /** The service's word on whether this person may stop it. */
+  stoppable: boolean | undefined;
   /** The spec's nodes, when the agent has a spec here; an SDK agent's run draws its nodes as it enters them. */
   specNodes: { id: string; label: string; kind: string }[] | null;
   edges: BoardEdge[];
@@ -1823,7 +1830,9 @@ function FollowTheater({
     state === "running" || suspension ? (killed ?? already?.already.find((a) => a.run === id)?.kill ?? null) : null;
   // A run waiting at a gate is steered too: each lever waits for its next step after the gate.
   const offer = steerOffer({ state, atGate: Boolean(suspension) });
-  const mayStop = mayStopRun(useSession().session, ownerSub);
+  const { session } = useSession();
+  const mayStop = mayStopRun(session, stoppable);
+  const maySteer = maySteerRun(session, ownerSub);
 
   // Wall clock: the journal ticks only when entries land; a 40-second tool
   // call must not look like a hang.
@@ -1978,7 +1987,7 @@ function FollowTheater({
             <KillAlreadyView refusal={already} onDismiss={() => setAlready(null)} />
           ) : null
         }
-        steer={mayStop && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
+        steer={maySteer && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
         setup={
           <>
             {flags ? <RunFlagsBanner flags={flags} agent={system} /> : null}

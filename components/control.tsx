@@ -59,6 +59,7 @@ import { Deadline, ShapeTag, useNow } from "./gate-form";
 import { escalationPath, servedAccess, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
 import { Allowed } from "./allowed";
+import { mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
 import { waits } from "@/components/inbox/waiting";
 
@@ -266,7 +267,7 @@ interface ControlData {
   windows: Record<Win, WindowFigures>;
   agents: AgentRow[];
   /** In flight. `step`, `stuck` and `waitingOn` come from the run ledger (GET /api/runs), laid over by `withLive`. */
-  live: { id: string; system: string; startedAt: string; stuck?: boolean; waitingOn?: string | null; step?: string; stepMs?: number; stepP95Ms?: number | null; source?: string; state?: string; kill?: KillInfo | null }[];
+  live: { id: string; system: string; startedAt: string; stuck?: boolean; waitingOn?: string | null; step?: string; stepMs?: number; stepP95Ms?: number | null; source?: string; state?: string; kill?: KillInfo | null; /** Whether the kill address takes it from this person, as the service says. */ may_stop?: boolean }[];
   days: DayRow[];
   models: ModelRow[];
   latency: WindowFigures["latency"];
@@ -337,7 +338,7 @@ const runCost = (r: { cost: number | null; priced: number | null; unpricedCalls:
 const unpricedLine = (n: number) => (n ? `${n} call${n === 1 ? "" : "s"} with no price` : "");
 
 /** The backend's view of what is in flight (GET /api/runs, the `live` flag), laid over the estate read. Null leaves the read as it came. */
-function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
+export function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
   if (rows === null) return d;
   const live = (rows as RunRowL5[]).map((r) => ({
     id: r.id,
@@ -353,6 +354,7 @@ function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
     state: r.state,
     // A stop asked and not yet carried out: the run reads "Stopping" and its Kill button is off.
     kill: pendingKillOf(r),
+    may_stop: mayStopOf(r),
   }));
   const bySystem = new Map<string, number>();
   for (const l of live) bySystem.set(l.system, (bySystem.get(l.system) ?? 0) + 1);
@@ -1440,7 +1442,7 @@ export function Control() {
                     {r.state === "suspended" ? " · at a gate, waiting on a person" : r.waitingOn ? ` · waiting on ${r.waitingOn}` : ""}
                   </span>
                 </button>
-                <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} />
+                <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} mayStop={r.may_stop} />
               </div>
             ))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
@@ -2002,12 +2004,13 @@ function LogExport() {
 
 /** A kill switch that names its consequence before it fires: the click opens
     the kill dialog, which asks for the reason the journal will carry. */
-function KillButton({
+export function KillButton({
   id,
   label = "Kill",
   busy,
   onKill,
   stopping = null,
+  mayStop,
 }: {
   id: string;
   label?: string;
@@ -2015,22 +2018,24 @@ function KillButton({
   onKill: (id: string) => void;
   /** A stop asked for the run and not yet carried out: the button is off, saying why on hover (a disabled button takes no hover itself). */
   stopping?: KillInfo | null;
+  /** The service's word on whether this person may stop this run. */
+  mayStop?: boolean;
 }) {
+  const { session, loaded } = useSession();
+  if (loaded && !mayStopRun(session, mayStop)) return null;
   if (stopping) {
     return (
       <span title={ALREADY_STOPPING} className="inline-flex">
-        <Button permission="run" size="sm" variant="solid" tone="err" disabled title={ALREADY_STOPPING}>
+        <Button size="sm" variant="solid" tone="err" disabled title={ALREADY_STOPPING}>
           {label}
         </Button>
       </span>
     );
   }
   return (
-    <Allowed permission="run" somewhere>
-      <Button size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
-        {label}
-      </Button>
-    </Allowed>
+    <Button size="sm" variant="solid" tone="err" loading={busy} disabled={!loaded} onClick={() => onKill(id)}>
+      {label}
+    </Button>
   );
 }
 
@@ -2538,7 +2543,7 @@ function renderDrill(
             <Fact k="Run file" v={<Mono className="text-[10px]">{l.id}</Mono>} />
             <div className="flex gap-2 px-4 py-3">
               {/* The run itself, followed live with its kill switch and steering, is behind "Go to page". */}
-              <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
+              <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
             </div>
             <p className="px-4 pb-4 text-[11px] leading-[1.5] text-faint">Still running; the full record lands when it settles.</p>
           </div>
@@ -2829,7 +2834,7 @@ function renderDrill(
                     {l.state === "suspended" ? " · at a gate" : ""}
                   </span>
                 </button>
-                <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
+                <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
               </div>
             ))}
           </div>
