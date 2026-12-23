@@ -29,9 +29,12 @@ export const anyOf = (people: readonly { name: string }[], most = 3): string => 
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : (names[0] ?? "");
 };
 
+/** A tool in a few words: its description up to the first comma or full stop. */
+export const toolSays = (description: string): string => description.split(/[,.;:(]/)[0].trim();
+
 /** What pressing Add does, said beside the button. */
 export function addSays(o: Pick<Offer, "approves" | "approvers">): string {
-  if (o.approves) return "Adding it also approves it. It is live at once.";
+  if (o.approves) return "Adding it also approves it, with the settings above. It is live at once.";
   const who = anyOf(o.approvers);
   return who ? `Then ${who} approves it, with one click.` : "Then a platform admin approves it. Nobody else can right now.";
 }
@@ -135,7 +138,7 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
       at={0}
       busy={busy}
       busyLabel="Adding…"
-      problems={problem ? [problem] : []}
+      note={problem ? <span role="alert" style={{ color: "var(--ar-err)" }}>{problem}</span> : t ? <span role="status" data-says="">{addSays(offer)}</span> : undefined}
       onClose={onClose}
       primary={{ label: tool === OTHER ? "Next" : "Add", onClick: () => void press(), disabled: Boolean(needs), title: needs || undefined }}
     >
@@ -234,7 +237,7 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
                   ]}
                 />
               </ReviewLine>
-              <ReviewLine {...line("tools")} label="Tools" value={now.tools.map((x) => offer.grantable.find((g) => g.name === x)?.description || x).join(" ") || "None"}>
+              <ReviewLine {...line("tools")} label="Tools" value={now.tools.map((x) => toolSays(offer.grantable.find((g) => g.name === x)?.description ?? "") || x).join(". ") || "None"}>
                 <PickSome label="Tools" options={offer.grantable.map((g) => ({ key: g.name, title: g.description || g.name, sub: g.risk ? `Risk: ${g.risk}` : undefined, also: g.name }))} value={now.tools} onChange={(tools) => set({ tools })} moreTitle="Choose tools" />
               </ReviewLine>
               <ReviewLine {...line("limit")} label="Daily limit" value={now.day_limit_usd === null ? "The usual one for a new agent" : `$${now.day_limit_usd.toLocaleString("en-US")} a day`}>
@@ -247,9 +250,6 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
               {t.problem}
             </p>
           )}
-          <p role="status" data-says="" style={{ ...TEXT, fontSize: 12.5, color: "var(--ar-text2)" }}>
-            {addSays(offer)}
-          </p>
         </>
       )}
       {searching && (
@@ -322,7 +322,7 @@ export function AddStart(p: EntryProps) {
   const named = offer?.tools.find((t) => name && [t.id, t.short_name, t.name].some((x) => x.toLowerCase() === name));
   const asksFor = name ? Boolean(named) : addsATool(offer) || Boolean(offer?.adds_people && offer.tools.length);
   if (!offer || !asksFor) return <AddEntry {...p} />;
-  return <AddTool offer={offer} tool={named?.id} onClose={p.onClose} onOther={() => setOther(true)} onAdded={p.onClose} />;
+  return <AddTool offer={offer} tool={named?.id} onClose={p.onClose} onOther={() => setOther(true)} onAdded={() => p.onDone("")} />;
 }
 
 /** A button for whoever may add a use case's tool, drawn only for them: a person with no Saros role who owns one gets it here. */
@@ -332,7 +332,7 @@ export function AddToolButton({ label = TITLE, primary = true, onAdded }: { labe
   if (!offer || !addsATool(offer)) return null;
   return (
     <>
-      <Button variant={primary ? "primary" : "secondary"} h={32} onClick={() => setOpen(true)}>
+      <Button variant={primary ? "primary" : "secondary"} h={32} style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
         {label}
       </Button>
       {open && (
