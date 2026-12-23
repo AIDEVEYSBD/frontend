@@ -395,7 +395,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
       {at === 2 && (
         <>
           <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text2)" }}>
-            {KIND_NAME[d.kind][0].toUpperCase() + KIND_NAME[d.kind].slice(1)}. Saros filled in the rest. Change what isn&apos;t right.
+            {KIND_NAME[d.kind][0].toUpperCase() + KIND_NAME[d.kind].slice(1)}. {edit ? "" : "Saros filled in the rest. "}Change what isn&apos;t right.
           </p>
           <div style={{ border: "1px solid var(--ar-line)", borderRadius: 8, overflow: "hidden", marginTop: -2 }} data-review="">
             {parts.map((p) => (

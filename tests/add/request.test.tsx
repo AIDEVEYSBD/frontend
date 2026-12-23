@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: (p: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; foot?: ReactNode; actions?: ReactNode }) => <div>{p.title}{p.subtitle}{p.actions}{p.children}<footer>{p.foot}</footer></div> }));
 
-import { RequestView, coversLine, modelWords, limitsWords, nextLine } from "@/components/add/request-view";
+import { RequestView, coversLine, ownApproval, modelWords, limitsWords, nextLine } from "@/components/add/request-view";
 import { RequestsView, waitingFor } from "@/components/add/entry";
 import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
 import { batchCheck, kindLabel, serviceItems } from "@/components/inbox/model";
@@ -71,6 +71,12 @@ describe("what the approval covers", () => {
     const with_ = (owner_gets: unknown) => view(request(webWire({ you: approver, shows: { ...(webWire().shows as object), owner_gets } })));
     expect(with_({ role: "Viewer", where: ["Everywhere"] })).toContain("Viewer, everywhere");
     expect(with_({ role: null, where: [] })).toContain("The owner won&#x27;t be able to open this app.");
+  });
+  it("tells an owner that approving it themselves gives them no access", () => {
+    const r = (over: object = {}) => request(webWire({ you: approver, shows: { ...(webWire().shows as object), owner_gets: { role: "Viewer", where: ["Everywhere"] } }, ...over }));
+    expect(ownApproval(r(), "ASHA@example.com")).toContain("approving it yourself gives you no access");
+    expect(ownApproval(r(), "pat@example.com")).toBe("");
+    expect(ownApproval(r({ you: { ...approver, can_approve: false } }), "asha@example.com")).toBe("");
   });
   it("opens the request from the listed use case's row and from its agent's", () => {
     const r = request({ app_id: "scan", connect_ref: "scan-agent", listed: { id: "scan.2", name: "Code scan" } });
