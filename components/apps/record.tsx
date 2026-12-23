@@ -23,7 +23,7 @@ import { BoundKeys, TagDialog } from "../access/bind-and-tag";
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { readsIdentity, useSession } from "@/lib/use-session";
 import { useAgentLinks } from "@/lib/use-agent-links";
-import { Connect } from "../connect/connect";
+import { ConnectWithTeam } from "../connect/with-team";
 import { canApprove, exact } from "../connect/parts";
 import { ConnectState } from "../connect/state";
 import { useConnectPage } from "../connect/use-page";
@@ -91,7 +91,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
         {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
-        {shown === "connect" && <Connect reference={connectRef(row)} />}
+        {shown === "connect" && <ConnectWithTeam reference={connectRef(row)} name={row.name} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
