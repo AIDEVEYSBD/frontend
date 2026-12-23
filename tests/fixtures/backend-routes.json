@@ -1065,7 +1065,21 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/people/{user_id}/extend",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/preview",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/principals/{ref}/remove-access",
    "methods": [
     "POST"
    ],
