@@ -71,6 +71,7 @@ import {
   type Draft,
   type ProposalField,
 } from "@/lib/policy";
+import { limitsReadOf, movedTo } from "@/lib/limits-page";
 import { whenText } from "@/lib/lifecycle";
 import { useTwoPeople } from "@/lib/use-two-people";
 import { stamp } from "@/lib/when";
@@ -529,7 +530,7 @@ async function currentOf(target: TargetKind, id: string): Promise<{ rules: Recor
 }
 
 /** The proposal form for one target: its fields read from the door, with what it refused marked on them. */
-function ProposalFields({ target, id, current, inherits, onProposed }: { target: TargetKind; id: string; current: Record<string, unknown> | null; inherits: Record<string, unknown> | null; onProposed: (c: PolicyChange) => void }) {
+function ProposalFields({ target, id, current, inherits, onProposed, onMoved }: { target: TargetKind; id: string; current: Record<string, unknown> | null; inherits: Record<string, unknown> | null; onProposed: (c: PolicyChange) => void; /** Somebody else changed it since it was read: read it again. */ onMoved: () => void }) {
   const { can, loaded } = useSession();
   const editable = !loaded || can("configure");
   const fields = useMemo(() => fieldsFor(target, current, inherits), [target, current, inherits]);
@@ -549,14 +550,17 @@ function ProposalFields({ target, id, current, inherits, onProposed }: { target:
     setError("");
     setRefused(null);
     try {
-      const c = await proposePolicyChange({ target: { kind: target.kind, id }, proposed: patch, effective_at: effectiveAt(effective), reason: reason.trim() });
+      const c = await proposePolicyChange({ target: { kind: target.kind, id }, proposed: patch, effective_at: effectiveAt(effective), reason: reason.trim(), read: limitsReadOf(target.kind, patch, current) });
       setReason("");
       setEffective("");
       setSim(null);
       onProposed(c);
     } catch (e) {
       const field = proposedField(e);
-      if (field) setRefused({ field, error: (e as Error).message });
+      if (movedTo(e)) {
+        setError("Someone changed this since you opened it. Your numbers are kept: save again to replace what stands now.");
+        onMoved();
+      } else if (field) setRefused({ field, error: (e as Error).message });
       else setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -599,6 +603,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
   const [id, setId] = useState(initialId);
   const [current, setCurrent] = useState<{ key: string; rules: Record<string, unknown> | null; inherits: Record<string, unknown> | null } | null>(null);
   const [error, setError] = useState("");
+  const [again, setAgain] = useState(0);
   // A target is the estate's, the estate's or one saved agent's, or one approved attached agent's (listed in the target's by_id).
   const needs = target?.ids ?? "estate";
   const options =
@@ -626,7 +631,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
     return () => {
       stop = true;
     };
-  }, [target, picked, key]);
+  }, [target, picked, key, again]);
   if (!target) return null;
   return (
     <div className="flex flex-col gap-3">
@@ -641,7 +646,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
         )}
       </div>
       {error && (<p className="text-[11.5px] text-err">{error}</p>)}
-      {current?.key === key && <ProposalFields key={key} target={target} id={picked} current={current.rules} inherits={current.inherits} onProposed={onProposed} />}
+      {current?.key === key && <ProposalFields key={key} target={target} id={picked} current={current.rules} inherits={current.inherits} onProposed={onProposed} onMoved={() => setAgain((n) => n + 1)} />}
     </div>
   );
 }

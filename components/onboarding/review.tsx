@@ -7,7 +7,7 @@ import { Failure } from "../pending";
 import { tierLabel } from "../use-cases-dialog";
 import { agentId, NEW_USE_CASE, perRunLimits, RUN_ACTIONS, scopesOf, STEP_LABEL, type Draft, type StepId } from "@/components/onboarding/logic";
 import { NotServed, planBundle, type Plan } from "@/lib/api/onboarding";
-import type { Choices } from "./steps";
+import { defaultDayLimit, type Choices } from "./steps";
 import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE } from "./resubmit";
 
 /**
@@ -112,6 +112,9 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
   const readOnly = !canSubmit;
   const useCase = d.useCase === NEW_USE_CASE ? null : choices.useCases?.value?.find((u) => u.id === d.useCase);
   const preset = choices.presets?.value?.find((p) => p.name === d.preset);
+  // Nothing typed: the number the service fills in is the one in force, so it is the one said here.
+  const filled = defaultDayLimit(choices);
+  const filledIn = filled === null ? null : `$${filled} a day, filled in by default`;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-[12px] text-dim" data-access>{ACCESS_LINE}</p>
@@ -184,11 +187,11 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
         {d.kind === "agent" ? (
           <>
             <Row k="Tokens a day">{d.tokensPerDay || "No limit"}</Row>
-            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : "No limit"}</Row>
+            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : (filledIn ?? "No limit")}</Row>
             <Row k="Each run">{runLine(d)}</Row>
           </>
         ) : (
-          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : none}</Row>
+          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : (filledIn ?? none)}</Row>
         )}
       </Block>
 

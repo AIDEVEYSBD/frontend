@@ -42,7 +42,8 @@ import { approveAttached, attachableTools, listAttached, setAttachedPolicy, type
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { RetireDialog } from "./apps/retire";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
-import { GATE_OPTIONS, LIMITS, limitProblem, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
+import { limitsRead, movedTo, nowOf } from "@/lib/limits-page";
+import { GATE_OPTIONS, LIMITS, limitProblem, limitWords, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
 import { waits } from "@/components/inbox/waiting";
 import { setBlock } from "@/lib/waiting";
 
@@ -337,17 +338,27 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const restrictEmpty = restrict && !draft.models.length;
   const blocked = draftProblem(withLimits, limitText, restrictEmpty) || effectiveProblem(effective);
 
+  /** Refused because a limit moved since this opened: say which, read the agent again, and keep what was typed. */
+  const refused = async (e: unknown) => {
+    const moved = movedTo(e);
+    if (!moved) return setPolicyError((e as Error).message);
+    const limit = LIMITS.find(({ name }) => moved.field.endsWith(name));
+    const now = nowOf(moved.now).value;
+    setPolicyError(`Someone changed this policy's limits since you opened it.${limit ? ` ${limit.label} is now ${now === null ? "not limited" : limitWords(limit.name, now)}.` : ""} Your numbers are kept: save again to replace them.`);
+    await onSaved();
+  };
+
   const savePolicy = async () => {
     setPolicyError("");
     if (awaiting) {
       const { grants, gate_at, model, models, fallbacks, limits } = withLimits;
       setSaving(true);
       try {
-        await setAttachedPolicy({ id: agent.id, grants, gate_at, model, models, fallbacks, limits: limits as Record<string, number> });
+        await setAttachedPolicy({ id: agent.id, grants, gate_at, model, models, fallbacks, limits: limits as Record<string, number>, read: limitsRead(agent.limits as Record<string, unknown> | undefined) });
         await onSaved();
         onClose();
       } catch (e) {
-        setPolicyError((e as Error).message);
+        await refused(e);
       } finally {
         setSaving(false);
       }
@@ -362,7 +373,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
         await onSaved();
       }
       if (!reviewing) return onClose();
-      setProposed(await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim() }));
+      setProposed(await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim(), ...("limits" in proposal ? { read: limitsRead(agent.limits as Record<string, unknown> | undefined) } : {}) }));
       // Proposed is not applied: the editor goes back to the rules as they stand, and the proposal waits above it.
       setDraft(draftOf(agent));
       setLimitText(limitTextOf(agent.limits));
@@ -371,7 +382,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
       setEffective("");
       setProposals((n) => n + 1);
     } catch (e) {
-      setPolicyError((e as Error).message);
+      await refused(e);
     } finally {
       setSaving(false);
     }

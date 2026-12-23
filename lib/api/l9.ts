@@ -190,6 +190,8 @@ export interface ProposeRequest {
   /** ISO 8601; left out, applied at once on approval. */
   effective_at?: string | null;
   reason: string;
+  /** What the person saw of the fields proposed (an agent's limits dotted: `limits.cost_per_day_usd`): 409 `changed` when another value stands now. */
+  read?: Record<string, unknown>;
 }
 
 const targetOf = (v: unknown): PolicyTarget => ({ kind: str(obj(v).kind), id: str(obj(v).id) });
@@ -1356,7 +1358,7 @@ export async function getPolicyChange(id: string): Promise<PolicyChange> {
 
 /** `POST /api/policy/changes` (configure, a person): 201 pending with its diff. 400 names `field`: `target.kind`, `target.id`, `proposed`, `proposed.<field>`, `effective_at`, `reason`. 404 for an attached agent that is not. */
 export async function proposePolicyChange(body: ProposeRequest): Promise<PolicyChange> {
-  return read(await api.POST("/api/policy/changes", { body: { target: { kind: body.target.kind, id: body.target.id ?? "" }, proposed: body.proposed, effective_at: body.effective_at ?? null, reason: body.reason } }), policyChangeOf);
+  return read(await api.POST("/api/policy/changes", { body: { target: { kind: body.target.kind, id: body.target.id ?? "" }, proposed: body.proposed, effective_at: body.effective_at ?? null, reason: body.reason, ...(body.read ? { read: body.read } : {}) } }), policyChangeOf);
 }
 
 /** `POST /api/policy/changes/{id}/approve` (configure, not its proposer): `applied`, or `approved` until its effective time. 403 `control: separation_of_duties`; 409 with its `state`. */

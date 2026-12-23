@@ -36,6 +36,7 @@ export const TARGET_LABEL: Record<string, string> = {
   attestation: "Attestation period",
   peer: "Peer data classes",
   limit: "Limit",
+  limit_default: "Default limit",
   budget: "Budget",
   tool_budget: "Tool budget",
   egress_hosts: "Allowed egress hosts",
@@ -46,7 +47,7 @@ export const TARGET_LABEL: Record<string, string> = {
 };
 
 /** Settings whose loosening is filed as a change from their own page (oversight/loosening.py). Undoing one acts at once when it only tightens. */
-const SETTINGS: ReadonlySet<string> = new Set(["limit", "budget", "tool_budget", "egress_hosts", "alert_rules", "alert_rule", "unblock", "alert_release"]);
+const SETTINGS: ReadonlySet<string> = new Set(["limit", "limit_default", "budget", "tool_budget", "egress_hosts", "alert_rules", "alert_rule", "unblock", "alert_release"]);
 
 /**
  * What a rollback of a change does, as the service does it. `twoPeople`: the deployment's control `second_person`; null

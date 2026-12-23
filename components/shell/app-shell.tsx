@@ -628,10 +628,10 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   const router = useRouter();
   useArrival(loaded && !noRole, can("configure"), pathname, router.replace);
   // The menu is always this person's own: drawn from the permissions the service gave them, never the whole map.
-  // Somebody with no role who is on an app's team has two pages: their apps' own, and the runs of those apps.
+  // Somebody with no role who is on an app's team has three pages: their apps' own, and the runs and the limits of those apps.
   const teamApps = useTeamApps(loaded && noRole && !session.disabled);
   // A sign-in app makes no runs.
-  const teamRuns = pathname === "/runs" && teamApps.some((a) => !a.ref.startsWith("app:"));
+  const teamRuns = (pathname === "/runs" || pathname === "/limits") && teamApps.some((a) => !a.ref.startsWith("app:"));
   const areas = teamRuns ? TEAM_AREAS : noRole ? [] : visibleAreas(can);
   const barred = loaded ? barredPage(pathname, params, hash, can) : null;
   const badge = useInboxBadge(loaded && !noRole && mayAnswerAnything(session.permissions, session.scopedPermissions));

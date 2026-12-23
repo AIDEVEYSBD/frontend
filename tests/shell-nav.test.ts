@@ -130,9 +130,9 @@ describe("approvals badge eligibility", () => {
 });
 
 describe("the Security area after the merge (W3-shell-09)", () => {
-  it("lists Alerts, Detections, Guardrail watch, Screening modes, Controls, In force, Policy, in that order, and lands on Alerts", async () => {
+  it("lists Alerts, Detections, Guardrail watch, Screening modes, Controls, Limits, In force, Policy, in that order, and lands on Alerts", async () => {
     const security = AREAS.find((a) => a.id === "security")!;
-    expect(security.pages.map((p) => p.id)).toEqual(["alerts", "detections", "watch", "screening", "controls", "inforce", "policy"]);
+    expect(security.pages.map((p) => p.id)).toEqual(["alerts", "detections", "watch", "screening", "controls", "all-limits", "inforce", "policy"]);
     const { areaHref } = await import("@/components/shell/nav");
     expect(areaHref(security)).toBe("/guardrails/alerts");
   });
@@ -144,8 +144,8 @@ describe("the Security area after the merge (W3-shell-09)", () => {
     const ours = pages.filter((p) => p.id in SECURITY_PAGES);
     expect(ours.map((p) => p.id)).toEqual(theirs.map(([id]) => id));
     for (const p of ours) expect(p.href, p.id).toBe(SECURITY_PAGES[p.id as keyof typeof SECURITY_PAGES].href);
-    // The two lines that are not security-ui tabs are named, so a third cannot slip in unnoticed.
-    expect(pages.filter((p) => !(p.id in SECURITY_PAGES)).map((p) => p.id)).toEqual(["controls", "policy"]);
+    // The three lines that are not security-ui tabs are named, so a fourth cannot slip in unnoticed.
+    expect(pages.filter((p) => !(p.id in SECURITY_PAGES)).map((p) => p.id)).toEqual(["controls", "all-limits", "policy"]);
   });
 
   it("sends the Controls group's In force tab to /guardrails/in-force, not the per-agent /observability/controls", async () => {

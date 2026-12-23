@@ -57,6 +57,16 @@ describe("per-run caps (W3-onboarding-A-01)", () => {
     expect(review).toContain("Each run $2; at a cap: refuse the next call");
   });
 
+  it("Review says the daily limit the service fills in, as the limits step does, until another is typed", () => {
+    const choices = { dayLimit: { value: 100, error: "" } } as Choices;
+    const review = (draft: Draft, c = choices) => text(renderToStaticMarkup(createElement(Review, { draft, choices: c, clientKey: "k", onEdit: () => {}, canSubmit: false })));
+    const bot = emptyDraft("application", "owner@example.com");
+    expect(review(bot)).toContain("Budget $100 a day, filled in by default");
+    expect(review(agent())).toContain("Dollars a day $100 a day, filled in by default");
+    expect(review({ ...bot, budget: "40", budgetPeriod: "week" })).toContain("Budget $40 a week");
+    expect(review(agent({ costPerDay: "7" }))).toContain("Dollars a day $7 ");
+  });
+
   it("the status page shows the first-call check from last_run, and nothing when the record was not read", () => {
     const view: View = { name: "Ticket Triage", rows: [], waiting: [], keyPrefix: "sk_ab", approved: true, machine: null, lastRun: { id: "run-1", at: "2026-12-11T09:30:00Z", state: "completed" } };
     const draw = (v: View) => text(renderToStaticMarkup(createElement(StatusScreen, { kind: "agent", id: "ticket-triage", view: v, error: "", notFound: "", readings: {}, inboxError: "", appApproval: "record", reload: () => {} })));

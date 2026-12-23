@@ -43,7 +43,7 @@ describe("run limits", () => {
     const asked = stubFetch(() => answer(200, { ...RECORDED.items[0], amount: 80 }));
     const l = limitsOf(RECORDED)!.items[0];
     await expect(saveLimit(l, { amount: "80", action: "hold", disabled: false })).resolves.toBe("saved");
-    expect(asked).toEqual([{ url: "/api/limits/lim-1", method: "PATCH", body: { amount: 80 } }]);
+    expect(asked).toEqual([{ url: "/api/limits/lim-1", method: "PATCH", body: { amount: 80, read: 50 } }]);
     await expect(saveLimit(l, { amount: "50", action: "hold", disabled: false })).resolves.toBe("unchanged");
     expect(asked).toHaveLength(1);
   });

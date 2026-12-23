@@ -7,6 +7,7 @@ import { LIMIT_ACTIONS, LIMIT_METRIC_LABEL, limitFigure, limitPatch, limitScope,
 import { recordHref } from "@/lib/agent-link";
 import { ApiError, sendJson } from "@/lib/api/shell";
 import { useResource } from "@/components/shell/resource";
+import { movedTo, nowOf } from "@/lib/limits-page";
 import { DrillModal } from "../drill";
 import { Checkbox, Field, Input } from "../forms";
 import { Pick } from "../select";
@@ -159,17 +160,20 @@ export function LimitsList({ items, policies = [], scoped, onEdit }: { items: Li
 
 /**
  * Send a limit's edit; only the fields that changed. A lower limit is saved at once; a looser one waits for a second person,
- * which the notice says. A refusal is the service's sentence with its door.
+ * which the notice says. A new amount goes with the one the person read, so an amount changed meanwhile is refused (409
+ * `changed`), not undone. A refusal is the service's sentence with its door.
  */
 export async function saveLimit(l: LimitView, draft: { amount: string; action: string; disabled: boolean }): Promise<"saved" | "unchanged" | "waiting"> {
   const patch = limitPatch(l, draft);
   if (Object.keys(patch).length === 0) return "unchanged";
-  const answer = await sendJson<unknown>("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, patch);
+  const answer = await sendJson<unknown>("PATCH", `/api/limits/${encodeURIComponent(l.id)}`, "amount" in patch && l.amount !== null ? { ...patch, read: l.amount } : patch);
   return waits(answer) ? "waiting" : "saved";
 }
 
 /** The edit, in the shell's modal. */
-export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; onClose: () => void; onSaved: () => void }) {
+export function LimitEditModal({ limit: opened, onClose, onSaved }: { limit: LimitView; onClose: () => void; onSaved: () => void }) {
+  /** The limit as read; its amount moves when a save was refused because somebody else changed it. */
+  const [limit, setLimit] = useState(opened);
   const [draft, setDraft] = useState({ amount: limit.amount === null ? "" : String(limit.amount), action: limit.action, disabled: limit.disabled });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -182,7 +186,12 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
       await saveLimit(limit, draft);
       onSaved();
     } catch (e) {
-      setError(e instanceof ApiError ? `${e.text} (${e.status || "no answer"} from PATCH /api/limits/${limit.id})` : (e as Error).message);
+      const moved = movedTo(e);
+      const now = moved && nowOf(moved.now).value;
+      if (moved && now !== null) {
+        setLimit((l) => ({ ...l, amount: now }));
+        setError(`Someone changed this limit since you opened it. It is now ${limitFigure(limit.metric, now)}. Yours is kept: save again to replace it.`);
+      } else setError(e instanceof ApiError ? `${e.text} (${e.status || "no answer"} from PATCH /api/limits/${limit.id})` : (e as Error).message);
     } finally {
       setBusy(false);
     }
