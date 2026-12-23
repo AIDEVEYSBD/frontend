@@ -87,7 +87,8 @@ export interface Draft {
   stores: string[];
   /* screening */
   preset: string;
-  screeningMode: ScreeningMode;
+  /** What it asks for; empty: nothing asked. The person who approves it chooses either way. */
+  screeningMode: ScreeningMode | "";
   /* limits */
   rpm: string;
   tokensPerDay: string;
@@ -144,7 +145,7 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     answers: "text",
     stores: [],
     preset: "",
-    screeningMode: "enforce",
+    screeningMode: "",
     rpm: "",
     tokensPerDay: "",
     costPerDay: "",
@@ -375,12 +376,12 @@ export function unpriced(d: Draft, models: CatalogueModel[] | null): string[] {
 
 /* ═══════════════════ request bodies ═══════════════════ */
 
-/** The screening fields of a policy: the preset's softened controls and, only when monitor is chosen, the mode (stored only when set). */
+/** The screening fields of a policy: the preset's softened controls and the mode it asks for, only when one is picked (stored only when set). */
 export function screeningFields(d: Draft, presets: { name: string; screening: Record<string, "flag" | "block"> }[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const preset = presets.find((p) => p.name === d.preset);
   if (preset) out.screening = preset.screening;
-  if (d.screeningMode === "monitor") out.screening_mode = "monitor";
+  if (d.screeningMode) out.screening_mode = d.screeningMode;
   return out;
 }
 
@@ -437,9 +438,9 @@ export function applicationBody(d: Draft): Record<string, unknown> {
     data_class: d.ceiling,
     rate_per_minute: positive(d.rpm),
     budget: budget ? { amount_usd: budget, period: d.budgetPeriod } : null,
-    // Presets soften an agent's controls; an application's policy takes none. The mode is sent only when monitor is
-    // chosen, so the service, not the console, says whether it takes one.
-    ...(d.screeningMode === "monitor" ? { screening_mode: "monitor" } : {}),
+    // Presets soften an agent's controls; an application's policy takes none. The mode is sent only when one
+    // is picked, so the service, not the console, says whether it takes one.
+    ...(d.screeningMode ? { screening_mode: d.screeningMode } : {}),
   };
   if (rag) policy.knowledge_stores = d.stores;
   else {

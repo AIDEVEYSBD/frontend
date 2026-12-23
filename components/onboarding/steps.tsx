@@ -1,5 +1,6 @@
 "use client";
 
+import { MODE_ALWAYS, MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
@@ -106,7 +107,7 @@ function RadioCards<T extends string>({ label, value, onPick, cards, readOnly = 
             type="button"
             role="radio"
             aria-checked={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={on || (i === 0 && !cards.some((x) => x.value === value)) ? 0 : -1}
             disabled={readOnly || c.disabled}
             title={c.why}
             onClick={() => onPick(c.value)}
@@ -590,7 +591,6 @@ export function PromptStep({ draft, set, choices, readOnly = false, editing = fa
  * refusal of `policy.screening_mode` is shown here in its words), not a separate check per change.
  */
 export function ScreeningStep({ draft, set, choices, readOnly = false }: StepProps) {
-  const pick = (screeningMode: ScreeningMode) => set({ screeningMode });
   return (
     <div className="flex flex-col gap-4">
       {draft.kind === "agent" ? (
@@ -604,17 +604,14 @@ export function ScreeningStep({ draft, set, choices, readOnly = false }: StepPro
       ) : (
         <p className="text-[12px] text-dim">Presets soften an agent&apos;s controls; an application is screened by the deployment&apos;s controls.</p>
       )}
-      <RadioCards<ScreeningMode>
+      <RadioCards<ScreeningMode | "">
         readOnly={readOnly}
-        label="Screening mode"
+        label="How Saros applies its content and risk rules"
         value={draft.screeningMode}
-        onPick={pick}
-        cards={[
-          { value: "enforce", title: "Enforce", line: "A verdict that blocks stops the call." },
-          { value: "monitor", title: "Monitor", line: "Blocks become flags; the call goes on." },
-        ]}
+        onPick={(screeningMode) => set({ screeningMode })}
+        cards={(["monitor", "enforce"] as const).map((m) => ({ value: m, title: MODE_LABEL[m], line: MODE_SAYS[m] }))}
       />
-      <p className="text-[12px] text-dim">Monitor never stops detection: every verdict is still screened, logged and alerted, and child safety still blocks.</p>
+      <p className="text-[12px] text-dim">This is what you ask for; you can leave it open. The person who approves it chooses. {MODE_ALWAYS}</p>
       {draft.kind === "application" && <AppGateAt support={choices.appGateAt} value={draft.gateAt} onChange={(v) => set({ gateAt: v })} readOnly={readOnly} />}
     </div>
   );

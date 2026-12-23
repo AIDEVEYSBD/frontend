@@ -1,5 +1,6 @@
 "use client";
 
+import { MODE_LABEL } from "@/lib/api/security-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Mono, Status } from "../ui";
 import { Failure } from "../pending";
@@ -175,7 +176,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
       )}
       <Block step="screening" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Preset">{preset ? preset.label : "Standard"}</Row>
-        <Row k="Mode">{d.screeningMode === "monitor" ? "Monitor (detection, logging and alerts stay on)" : "Enforce"}</Row>
+        <Row k="Content and risk rules">{d.screeningMode ? `Asks for ${MODE_LABEL[d.screeningMode]}; the approver chooses` : "The approver chooses"}</Row>
         {d.kind === "application" && <Row k="A person approves at">{d.gateAt || none}</Row>}
       </Block>
       <Block step="limits" onEdit={onEdit} readOnly={readOnly}>

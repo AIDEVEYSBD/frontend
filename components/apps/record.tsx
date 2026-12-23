@@ -8,6 +8,7 @@ import { Embedded } from "../shell/views";
 import { ApplicationDashboard } from "../application-dashboard";
 import { AgentPolicy } from "./agent-policy";
 import { Governance } from "./governance";
+import { ModeBar } from "./rule-mode";
 import { RecordBody, RotateDialog } from "../onboarding/record";
 import { RecordRows } from "../onboarding/register";
 import { AcceptanceRecord } from "../acceptance";
@@ -45,11 +46,22 @@ import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApp
  * record was opened to attest it.
  */
 export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void; onSoftChange?: () => void; attest?: boolean }) {
-  const soft = onSoftChange ?? (() => {});
+  // A change made in a tab (an approval) moves the mode shown above the tabs, which is then read again.
+  const [tick, setTick] = useState(0);
+  const soft = () => {
+    setTick((n) => n + 1);
+    onSoftChange?.();
+  };
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
+  const reg = row.register;
   return (
     <div className="flex flex-col">
+      {reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
+        <div className="px-[22px] pt-4 pb-2 empty:hidden">
+          <ModeBar subject={{ id: row.id, name: row.name, kind: reg.kind, approved: !waitingApproval(row) }} initial={reg.rule_mode ?? null} tick={tick} onChanged={onChanged} />
+        </div>
+      )}
       <div role="tablist" aria-label={`${row.name} record`} className="flex flex-wrap gap-x-1 border-b border-line px-[22px]">
         {tabs.map((t) => (
           <button

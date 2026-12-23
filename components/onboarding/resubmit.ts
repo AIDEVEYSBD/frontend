@@ -7,6 +7,8 @@
  * The workload's own use case, when it waits for approval too, is edited in the same pass and sent through its own
  * PATCH (`PATCH /api/use-cases/{id}`): RW-81 says "the waiting records".
  */
+import { modeOf } from "@/lib/api/security-ui";
+import { ruleModeOf } from "@/lib/rule-mode";
 import { getJson, sendJson } from "@/lib/api/client";
 import { waitingOf } from "@/lib/waiting";
 import type { Preset } from "@/lib/api/onboarding";
@@ -94,7 +96,7 @@ export function draftFromAgent(v: unknown, owner: string): Draft {
     fallbacks: strs(a.fallbacks),
     grants: strs(a.grants),
     gateAt: (str(a.gate_at) || "") as Draft["gateAt"],
-    screeningMode: str(a.screening_mode) === "monitor" ? "monitor" : "enforce",
+    screeningMode: askedOf(a, a.screening_mode),
     rpm: num(limits.requests_per_minute),
     tokensPerDay: num(limits.tokens_per_day),
     costPerDay: num(limits.cost_per_day_usd),
@@ -103,6 +105,12 @@ export function draftFromAgent(v: unknown, owner: string): Draft {
     runCost: num(run.cost_usd),
     runAction: RUN_ACTIONS.includes(action) ? action : "refuse",
   } as Draft;
+}
+
+/** The mode a waiting record asks for: its `enforcement` says when nobody picked one; without it, the stated value. */
+function askedOf(row: Record<string, unknown>, stated: unknown): Draft["screeningMode"] {
+  const rule = ruleModeOf(row);
+  return (rule ? rule.mode : modeOf(stated)) ?? "";
 }
 
 /** A registered application (`ApplicationView`) as the wizard's draft. */
@@ -122,7 +130,7 @@ export function draftFromApplication(v: unknown, owner: string): Draft {
     systemPrompt: str(p.system_prompt),
     answers: str(p.answers) === "blocks" ? "blocks" : "text",
     stores: strs(p.knowledge_stores),
-    screeningMode: str(p.screening_mode) === "monitor" ? "monitor" : "enforce",
+    screeningMode: askedOf(a, p.screening_mode),
     gateAt: (str(p.gate_at) || "") as Draft["gateAt"],
     rpm: num(p.rate_per_minute),
     budget: num(budget.amount_usd),
@@ -304,7 +312,7 @@ function screeningOf(d: Draft, presets: Preset[]): Record<string, "flag" | "bloc
  *   - an application's autonomy is sent when it differs (it is edited with its waiting use case, and the two stay equal).
  */
 export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = [], base?: Draft): Record<string, unknown> {
-  const mode = base && base.screeningMode === d.screeningMode ? {} : { screening_mode: d.screeningMode };
+  const mode = (base && base.screeningMode === d.screeningMode) || !d.screeningMode ? {} : { screening_mode: d.screeningMode };
   if (d.kind === "agent") {
     const a = attachBody(d, presets);
     const keepModels = kept.includes("models");
