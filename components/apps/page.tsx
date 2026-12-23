@@ -157,6 +157,8 @@ function Body() {
         <RetiredNames query={q} onChanged={reload} onNew={onboardUnder} />
       ) : (
       <Card>
+        <div className="overflow-x-auto">
+        <div className="min-w-[760px]">
         <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
         {error && <p className="px-4 py-3 text-[12.5px] text-err">Registrations, approvals and keys could not be read ({error}); below is what the other parts hold.</p>}
         {!rows && !error && <p className="px-4 py-3 text-[12.5px] text-faint">Reading what is onboarded…</p>}
@@ -187,6 +189,8 @@ function Body() {
             </span>
           </TableRow>
         ))}
+        </div>
+        </div>
       </Card>
       )}
       {gw.tone === "err" && <p className="m-0 text-[12px] text-err">{gw.text}</p>}
