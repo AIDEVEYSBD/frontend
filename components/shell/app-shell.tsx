@@ -13,7 +13,7 @@ import { isOpenPage } from "@/lib/route-policy";
 import { guardedFetch } from "@/lib/api/client";
 import { getJson, startNavigation } from "@/lib/api/shell";
 import { roleLabel as roleName, type Permission } from "@/lib/permissions";
-import { areaHref, barredPage, mayAnswerAnything, resolve, visibleAreas, type Area, type Here, type NavPage } from "@/components/shell/nav";
+import { areaHref, barredPage, mayAnswerAnything, resolve, TEAM_AREAS, visibleAreas, type Area, type Here, type NavPage } from "@/components/shell/nav";
 import { Button } from "../ui";
 import { Material } from "../material";
 import { BrandLockup, ABBWordmark } from "../brand";
@@ -27,6 +27,7 @@ import { LoadingBlock } from "./states";
 import { NoAccessScreen } from "./no-access";
 import { MyAccessModal } from "./my-access";
 import { TeamHome } from "../connect/home";
+import { readMine } from "@/lib/api/connect";
 import { useArrival } from "../connect/own-apps";
 
 /**
@@ -582,6 +583,21 @@ function SessionUnread({ pathname }: { pathname: string }) {
   return <SignInScreen state="check-failed" next={`${pathname}${search ? `?${search}` : ""}`} />;
 }
 
+/** Whether a person with no role has an app that makes runs (a sign-in app makes none). Not asked for anybody else. */
+function useTeamRuns(asked: boolean): boolean {
+  const [has, setHas] = useState(false);
+  useEffect(() => {
+    if (!asked) return;
+    let live = true;
+    // When it cannot be read, their apps' page is shown, which says so.
+    readMine().then((apps) => live && setHas(apps.some((a) => !a.ref.startsWith("app:"))), () => {});
+    return () => {
+      live = false;
+    };
+  }, [asked]);
+  return asked && has;
+}
+
 function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
   // As lib/use-session.ts answers it: a permission held, or one the person may only read by (an auditor's `reads`).
   const can = useCallback((p: Permission) => session.permissions.includes(p) || Boolean(session.reads?.includes(p)), [session]);
@@ -603,7 +619,9 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   const router = useRouter();
   useArrival(loaded && !noRole, can("configure"), pathname, router.replace);
   // The menu is always this person's own: drawn from the permissions the service gave them, never the whole map.
-  const areas = noRole ? [] : visibleAreas(can);
+  // Somebody with no role who is on an app's team has two pages: their apps' own, and the runs of those apps.
+  const teamRuns = useTeamRuns(loaded && noRole && !session.disabled) && pathname === "/runs";
+  const areas = teamRuns ? TEAM_AREAS : noRole ? [] : visibleAreas(can);
   const barred = loaded ? barredPage(pathname, params, hash, can) : null;
   const badge = useInboxBadge(loaded && !noRole && mayAnswerAnything(session.permissions, session.scopedPermissions));
 
@@ -766,7 +784,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
           <main id="main" ref={mainRef} tabIndex={-1} className="min-h-0 grow overflow-y-auto overscroll-contain outline-none data-[roomy]:pb-24 sm:data-[roomy]:pb-20">
             {!loaded ? (
               <LoadingBlock rows={6} label="Reading who you are" />
-            ) : noRole ? (
+            ) : noRole && !teamRuns ? (
               <NoAccessScreen name={session.name} email={session.email} help={session.accessHelp} canSignOut={me.sso} signOut={signOut} />
             ) : barred?.needs ? (
               <NoPermission page={barred.label} needs={barred.needs} roles={session.appRoles} />
@@ -807,7 +825,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
       </div>
     </ShellHere.Provider>
   );
-  // Somebody with no role who is on an app's team sees that app's Connect page and nothing of the console; anybody else with no role
+  // Somebody with no role who is on an app's team sees that app's Connect page, its runs, and nothing else of the console; anybody else with no role
   // sees the no-access screen. A person whose access was ended is on no page at all, whatever team they were on.
-  return loaded && noRole && !session.disabled ? <TeamHome name={me.name} signOut={signOut} canSignOut={me.sso} fallback={frame} /> : frame;
+  return loaded && noRole && !session.disabled && !teamRuns ? <TeamHome name={me.name} signOut={signOut} canSignOut={me.sso} fallback={frame} /> : frame;
 }

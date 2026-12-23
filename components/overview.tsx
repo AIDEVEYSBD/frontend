@@ -1,4 +1,6 @@
 "use client";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { Failure } from "./pending";
 import { Named } from "./named";
 
@@ -194,6 +196,8 @@ function Overview() {
   const total = f?.runs.total ?? 0;
   const state = (s: string) => f?.runs.by_state[s] ?? 0;
 
+  const held = ownOnlyOf(f?.own_only);
+
   const agentLink = useAgentLinks();
   const agents = useMemo(() => (f ? leaders(rankAgents(f, agentMeasure, agentLink)) : { top: [], of: 0 }), [f, agentMeasure, agentLink]);
   const people = useMemo(() => (f ? leaders(rankPeople(f, peopleMeasure)) : { top: [], of: 0 }), [f, peopleMeasure]);
@@ -230,7 +234,7 @@ function Overview() {
   const noRows = (has: boolean, none: string) => {
     if (loading) return <Nothing>Reading the figures.</Nothing>;
     if (unread) return <Nothing>The figures could not be read.</Nothing>;
-    if (!total && !has) return <Nothing>{latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</Nothing>;
+    if (!total && !has) return <Nothing>{latest ? `No runs in ${windowWords(win)}.` : held ? "No runs of yours yet." : "No runs yet."}</Nothing>;
     return has ? null : <Nothing>{none}</Nothing>;
   };
   const sub = (said: string) => (loading ? "reading the figures" : unread ? "figures not read" : said);
@@ -249,6 +253,7 @@ function Overview() {
         What the estate is doing and what is waiting on a person.
       </PageHeader>
 
+      {held && <OwnOnlyLine own={held} none={!latest} />}
       <YourApps {...own} />
       {unread && (
         <Banner tone="err" title="The figures could not be read">

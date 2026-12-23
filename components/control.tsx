@@ -1,4 +1,6 @@
 "use client";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
@@ -231,6 +233,8 @@ interface ControlData {
   workloads?: { id: string }[];
   /** The registry's peers. Null when the answer carries no list; `not_built.peers` then says why, in the platform's words. */
   peers: PartnerPeer[] | null;
+  /** There when the reader is held to their own runs and apps (lib/own-only.ts reads it). */
+  own_only?: unknown;
   finops: {
     /** Null: reading a cloud bill is not built (`not_built.billing` says so). */
     billing: null;
@@ -928,6 +932,8 @@ export function Control() {
   const batchServed = useBatchReadings(picked);
   const { gates: pickedGates, check: batchCheck, override: batchOverride } = batchFrom(gates ?? [], picked, batchServed);
 
+  const held = ownOnlyOf(data?.own_only);
+
   return (
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
       {/* ── Header: the shell's one page header ── */}
@@ -970,6 +976,7 @@ export function Control() {
         }
       />
 
+      {held && <OwnOnlyLine own={held} className="mt-4" />}
       {estateAnswer && estateAnswer.state === "pending" && (
         <div className="mt-4">
           <AnswerFailure answer={estateAnswer} compact={false} />
@@ -1857,7 +1864,7 @@ function FinOpsPanel({
       {state && per && finops?.budget != null && (
         <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[10.5px] ${state.exceeded ? "text-err" : "text-faint"}`}>
           <span className="font-medium">{state.exceeded === true ? "Budget exhausted · new runs are refused" : state.exceeded === null ? `This ${PERIOD_LABEL[per]} so far: whether it is spent is unknown` : `This ${PERIOD_LABEL[per]} so far`}</span>
-          <span className="tnum">{state.spent === null ? "spent: unknown" : `${state.exceeded === null ? "at least " : ""}${fmtCost(state.spent)}`} of ${finops.budget.toFixed(2)}{usedPct !== null ? ` · ${usedPct}%` : ""}</span>
+          <span className="tnum" title={state.unknown_why ?? undefined}>{state.spent === null ? "spent: unknown" : `${state.exceeded === null ? "at least " : ""}${fmtCost(state.spent)}`} of ${finops.budget.toFixed(2)}{usedPct !== null ? ` · ${usedPct}%` : ""}</span>
           {state.remaining !== null && state.exceeded === false && <span className="tnum">{fmtCost(Math.max(0, state.remaining))} left</span>}
           {state.unpriced > 0 && <span className={state.unknown_why ? "text-warn" : undefined}>{unpricedLine(state.unpriced)}</span>}
         </div>
