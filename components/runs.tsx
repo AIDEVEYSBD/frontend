@@ -663,7 +663,7 @@ function RunHistory() {
               <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
             )}
             {list && list.runs.length === 0 && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
-            {list && (list.scoped || list.runs.length === 0) && <OwnAppsLine />}
+            {(failure?.status === 403 || (list && (list.scoped || list.runs.length === 0))) && <OwnAppsLine />}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;
