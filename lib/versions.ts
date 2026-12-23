@@ -75,9 +75,6 @@ interface Budget {
   wall_clock_s?: number;
 }
 
-/** The runtime's default when a spec sets no budget (agentfactory/spec.py Budget). */
-export const DEFAULT_TOOL_CALLS = 200;
-
 const LIMITS: { key: keyof Budget; name: string; read: (v: number) => string }[] = [
   { key: "tool_calls", name: "tool calls", read: (v) => v.toLocaleString("en-GB") },
   { key: "tokens", name: "tokens", read: (v) => v.toLocaleString("en-GB") },
@@ -95,7 +92,8 @@ function budgetOf(v: unknown): Budget {
 /**
  * A budget change, limit by limit. The backend reports the budget as one
  * changed field (`policy.budget`), from and to; absent on either side means
- * the runtime's default (200 tool calls, nothing else limited). A limit
+ * the default: tool calls have one, set on the Limits page and named here without
+ * its number, which may have moved since; nothing else is limited. A limit
  * appearing is added, one going is removed, one moving is changed.
  */
 export function budgetLines(from: unknown, to: unknown): DiffLine[] {
@@ -104,9 +102,8 @@ export function budgetLines(from: unknown, to: unknown): DiffLine[] {
   const out: DiffLine[] = [];
   for (const { key, name, read } of LIMITS) {
     if (key === "tool_calls") {
-      const x = a.tool_calls ?? DEFAULT_TOOL_CALLS;
-      const y = b.tool_calls ?? DEFAULT_TOOL_CALLS;
-      if (x !== y) out.push({ op: "changed", subject: `${name} per run`, detail: `${read(x)}${a.tool_calls === undefined ? " (the default)" : ""} → ${read(y)}${b.tool_calls === undefined ? " (the default)" : ""}` });
+      const said = (v: number | undefined) => (v === undefined ? "the default" : read(v));
+      if (a.tool_calls !== b.tool_calls) out.push({ op: "changed", subject: `${name} per run`, detail: `${said(a.tool_calls)} → ${said(b.tool_calls)}` });
       continue;
     }
     const x = a[key];

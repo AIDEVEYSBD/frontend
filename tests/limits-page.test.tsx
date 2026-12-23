@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/shell";
 import {
-  appsOf, appsShown, atWords, changeBody, differs, exactWords, fromTyped, grouped, inForceWords, limitsReadOf, lowestOf, movedTo, nowOf, numberWords, policyChange,
+  OPEN_FIRST, startsRefusing, appsOf, appsShown, atWords, changeBody, differs, exactWords, fromTyped, grouped, inForceWords, limitsReadOf, lowestOf, movedTo, nowOf, numberWords, policyChange,
   policyField, scaleFor, scalesOf, settingsOf, sourceWords, typedIn, typedProblem, usedWords, waitingHref, waitingWords, type Limit,
 } from "@/lib/limits-page";
 
@@ -21,7 +21,8 @@ vi.mock("@/components/shell/resource", () => ({
     return { status: failed ? "error" : body === undefined ? "loading" : "ready", data: failed || body === undefined ? undefined : read ? read(body) : body, error: failed, scoped: null, retryAt: null, refreshing: false, reload: () => {} };
   },
 }));
-const { AppCard, LimitRows, LimitsView, UNREADABLE, mayChange } = await import("@/components/limits/view");
+const { AppCard, GroupCard, LimitRows, LimitsView, UNREADABLE } = await import("@/components/limits/view");
+const { mayChange } = await import("@/components/limits/app-edit");
 
 const row = (more: object = {}) => ({
   key: "runs_at_once", name: "Runs one app may have open", group: "runs", at: "Refused", whole: true, off: "", acts: [], act: null, at_add: false, editable: true, may_edit: true, note: "", fixed: "",
@@ -63,7 +64,7 @@ describe("a limit's number in words", () => {
   it.each([
     [16000, "USD", "$16,000"], [100, "dollars a day", "$100 a day"], [30, "a minute", "30 a minute"], [0.8, "share", "80%"], [50, "%", "50%"],
     [8388608, "bytes", "8 MiB"], [65536, "bytes", "64 KiB"], [25_000_000, "bytes", "23.8 MiB"], [1, "bytes", "1 byte"],
-    [300, "seconds", "5 minutes"], [86400, "seconds", "1 day"], [45, "seconds", "45 seconds"], [90, "seconds", "90 seconds"], [60, "minutes", "1 hour"], [6, "hours", "6 hours"], [1, "days", "1 day"],
+    [300, "seconds", "5 minutes"], [86400, "seconds", "24 hours"], [2592000, "seconds", "30 days"], [1440, "minutes", "24 hours"], [3000, "milliseconds", "3 seconds"], [1, "searches", "1 search"], [45, "seconds", "45 seconds"], [90, "seconds", "90 seconds"], [60, "minutes", "1 hour"], [6, "hours", "6 hours"], [1, "days", "1 day"],
     [1, "tries", "1 try"], [100, "entries", "100 entries"], [1, "runs", "1 run"], [null, "runs", "not known"],
   ])("%s %s reads %s", (value, unit, words) => expect(numberWords(value, unit)).toBe(words));
 
@@ -98,8 +99,13 @@ describe("where a number comes from, and what waits", () => {
   });
   it("the act in force, and the waiting number with the act it moves", () => {
     const l = by("usd_per_day");
-    expect(atWords(l)).toBe("Stop");
+    expect(atWords(l)).toBe("Refuse");
+    expect(atWords({ acts: ["raise", "stop"], act: "stop", at: "Alert, held for a person, or stopped" })).toBe("Stop");
     expect(waitingWords(l.waiting!, l.unit, l.act)).toBe("Waiting: $20,000, Alert only");
+    // A number set where there was only an alert starts to refuse.
+    expect(startsRefusing({ at: "Alert only, until someone sets a number", source: "built_in", acts: [] })).toBe(true);
+    expect(startsRefusing({ at: "Refused", source: "set", acts: [] })).toBe(false);
+    expect(startsRefusing(l)).toBe(false);
     expect(waitingHref(l.waiting!)).toBe("/policy?change=pc-1");
     expect(waitingHref({ ...l.waiting!, request: true })).toBe("/approvals");
   });
@@ -117,7 +123,8 @@ describe("finding a limit", () => {
   });
   it("only what differs: somebody set it, or it stands at another number", () => {
     expect(settings.limits.filter(differs).map((l) => l.key)).toEqual(["usd_per_day"]);
-    expect(differs({ source: "set", value: 5, start: 5 })).toBe(true);
+    expect(differs({ source: "set", value: 5, start: 5, editable: true })).toBe(true);
+    expect(differs({ source: "deployment", value: 6, start: 5, editable: false })).toBe(false);
     expect(appsShown(appsOf(APPS).apps, "", true)[0].limits.map((l) => l.key)).toEqual(["usd_per_day"]);
   });
   it("an app is found by its name with all its limits, or by a limit's name with that one", () => {
@@ -163,7 +170,7 @@ describe("the page", () => {
   const page = () => text(createElement(LimitsView));
   it("shows every limit with its number, source and what waits; a fixed one with its reason and no Edit", () => {
     const out = text(createElement(LimitRows, { limits: settings.limits, onEdit: () => {} }));
-    expect(out).toContain("$9,000 Waiting: $20,000, Alert only Stop Set by Ana Roy Edit");
+    expect(out).toContain("$9,000 Waiting: $20,000, Alert only Refuse Set by Ana Roy Edit");
     expect(out).toContain("More than the database allows would stop Saros.");
     expect(out).toMatch(/As shipped Fixed\s*$/);
   });
@@ -197,13 +204,31 @@ describe("the page", () => {
     answers["/api/limits/apps?app=sast"] = { ...APPS, apps: [app()] };
     expect(page()).toContain("Tokens a day");
   });
-  it("an app says which money limit it reaches first, what is used, and where to start counting again", () => {
+  it("an app says which money limit it reaches first, and what is used; no restart where nothing can start again", () => {
     const a = appsOf(APPS).apps[0];
     expect(lowestOf(a)?.key).toBe("usd_per_day");
-    const html = renderToStaticMarkup(createElement(AppCard, { app: a, lowest: lowestOf(a), open: true, onToggle: () => {}, mayIam: false, onEdit: () => {} }));
-    expect(html).toContain('href="/workloads/sast#daily-limit"');
+    const html = renderToStaticMarkup(createElement(AppCard, { app: a, open: true, onToggle: () => {}, mayIam: false, onEdit: () => {}, onRestart: () => {} }));
+    expect(html).not.toContain("Start counting again");
     expect(html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "")).toContain("Reached first: $100 a day, $12.50 used");
     expect(usedWords(a.limits[1])).toBe("Not known");
+  });
+  it("a reached limit says so, when there is room again, the raise in force and what is not counted, and its count can start again", () => {
+    const body = { ...APPS.apps[0], counting_since: "2026-12-23T06:40:00Z" } as Record<string, unknown>;
+    body.limits = [{ ...(body.limits as object[])[0], used: 160, reached: true, room_at: "2026-12-24T06:40:00Z", raised_to: 150, uncounted: 2, restartable: true }];
+    const draw = (over: object) => text(createElement(AppCard, { app: appsOf({ ...APPS, apps: [{ ...body, ...over }] }).apps[0], open: true, onToggle: () => {}, mayIam: false, onEdit: () => {}, onRestart: () => {} }));
+    const out = draw({});
+    for (const s of ["Limit reached", "$150", "Raised for now from $100", "Room again 24 Dec 2026", "2 with no price, not counted", "Counting dollars since 23 Dec 2026", "Start counting again"]) expect(out).toContain(s);
+    expect(draw({ may_edit: false })).not.toContain("Start counting again");
+  });
+  it("Technical is folded with its count; a search finds what is inside; only-what-differs hides the fixed", () => {
+    const inside = [row({ key: "a", name: "Prices read every", group: "inside" }), row({ key: "b", name: "Database connections", group: "inside", editable: false, may_edit: false, fixed: "Matched to the database." })];
+    const s = settingsOf({ ...BODY, limits: [...BODY.limits, ...inside], groups: [...BODY.groups, { id: "inside", label: "Technical" }] });
+    const folded = text(createElement(GroupCard, { group: grouped(s, "", false).at(-1)!, open: false, onToggle: () => {}, onEdit: () => {} }));
+    expect(folded).toContain("Technical 1 can be changed, 1 fixed");
+    expect(folded).not.toContain("Database connections");
+    expect(OPEN_FIRST).not.toContain("inside");
+    expect(grouped(s, "matched database", false).map((g) => [g.id, g.limits.length])).toEqual([["inside", 1]]);
+    expect(grouped(s, "", true).flatMap((g) => g.limits).every((l) => l.editable)).toBe(true);
   });
   it("offers a change only where this person may make it", () => {
     const a = appsOf(APPS).apps[0];

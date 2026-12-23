@@ -18,6 +18,8 @@ import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import { ApproveDialog } from "./rule-mode";
 import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-detectors";
 import { dailyLimitOf, dailyLimitWords, setElsewhere } from "@/lib/daily-limit";
+import { LIMIT_KEY, unsetWords, type AppLimits } from "@/lib/limits-page";
+import { useAppLimits } from "../limits/app-edit";
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
 import { useMayApprove } from "@/lib/may-answer";
@@ -39,7 +41,7 @@ export function modeOfRow(a: AttachedRow): ScreeningMode | null {
 const GATE_FLAGS: Record<string, string> = { read: "Every tool call", write: "Write, risky and destructive calls", risky: "Risky and destructive calls", destructive: "Destructive calls" };
 
 /** The read view's rows, from the agent and the screening controls (null while read, with `controlsError` when they failed). */
-export function policyRows(a: AttachedRow, controls: ScreeningControls | null, controlsError: string): [string, React.ReactNode][] {
+export function policyRows(a: AttachedRow, controls: ScreeningControls | null, controlsError: string, /** Its limits as they stand, defaults included; null when they are not read. */ now: AppLimits | null = null): [string, React.ReactNode][] {
   const mode = modeOfRow(a);
   const daily = dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit);
   const rule = ruleModeOf(a);
@@ -84,7 +86,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
     ["Default model", modelWords(a.model ?? "", null)],
     ["Models it may name", (a.models ?? []).length ? (a.models ?? []).join(", ") : "Any offered"],
     ["If a model fails", (a.fallbacks ?? []).length ? (a.fallbacks ?? []).map((f, i) => `${i + 1}. ${f}`).join("  ") : "Nothing else is tried"],
-    ["Limits", LIMITS.filter(({ name }) => name !== "cost_per_day_usd" || !setElsewhere(daily)).map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : limitWords(name, a.limits?.[name])}`).join(" · ")],
+    ["Limits", LIMITS.filter(({ name }) => name !== "cost_per_day_usd" || !setElsewhere(daily)).map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : a.limits?.[name] ? limitWords(name, a.limits[name]) : unsetWords(now, LIMIT_KEY[name])}`).join(" · ")],
   ];
 }
 
@@ -116,15 +118,17 @@ export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: s
       live = false;
     };
   }, [load]);
+  const { app: limits, reload: reloadLimits } = useAppLimits(id);
   /** A change made here: read the agent again, and tell the list around the record. */
   const changed = useCallback(async () => {
     await load();
+    reloadLimits();
     onChanged();
-  }, [load, onChanged]);
+  }, [load, reloadLimits, onChanged]);
 
   const a = agent.row;
   const barredFrom = useMayApprove("workload", Boolean(a) && !retired && a?.approval?.state !== "approved", a);
-  const rows = useMemo(() => (a ? policyRows(a, controls.list, controls.error) : []), [a, controls]);
+  const rows = useMemo(() => (a ? policyRows(a, controls.list, controls.error, limits) : []), [a, controls, limits]);
   if (!agent.read) return <p className="m-0 text-[12.5px] text-faint">Reading its policy…</p>;
   if (agent.error) return <Failure what="Its policy could not be read" message={agent.error} />;
   if (!a && agent.store === "db unreachable") return <p className="m-0 text-[12.5px] text-err">Its policy could not be read: the attached-agents database is unreachable.</p>;

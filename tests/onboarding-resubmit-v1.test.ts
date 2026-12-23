@@ -70,10 +70,6 @@ const CHANGE: Record<keyof Draft, (d: Draft) => Partial<Draft>> = {
   costPerDay: () => ({ costPerDay: "9" }),
   budget: () => ({ budget: "75" }),
   budgetPeriod: () => ({ budgetPeriod: "month" }),
-  runSteps: () => ({ runSteps: "40" }),
-  runSeconds: () => ({ runSeconds: "600" }),
-  runCost: () => ({ runCost: "2" }),
-  runAction: (d) => ({ runSteps: d.runSteps || "40", runAction: "stop" }),
 };
 
 /** Where each kept key's control would be drawn, and how it is found in that step's markup (an id or an aria-label). */
@@ -201,7 +197,7 @@ describe("the cases verify-1 found dropped (W3-onboarding-V1-01)", () => {
     // The sent fields stay editable while editing.
     expect(state(render(ModelsStep, agentDraft(), true), 'aria-label="Fall back to Small"')).toBe("on");
     expect(state(render(ToolsStep, agentDraft(), true), 'aria-label="Gate at"')).toBe("on");
-    expect(state(render(LimitsStep, agentDraft(), true), 'id="ob-run-steps"')).toBe("on");
+    expect(state(render(LimitsStep, agentDraft(), true), 'id="ob-tokens"')).toBe("on");
   });
 
   it("an application's class is kept: a chatbot takes no store; a RAG app keeps its last one", () => {

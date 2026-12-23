@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { sendJson } from "@/lib/api/shell";
 import { proposePolicyChange } from "@/lib/api/l9";
 import {
-  ACT_WORDS, PERIODS, changeBody, fromTyped, movedTo, nowOf, numberWords, policyChange, policyField, rangeWords, scaleFor, scalesOf, typedIn, typedProblem,
+  PERIODS, actWords, startsRefusing, changeBody, fromTyped, movedTo, nowOf, numberWords, policyChange, policyField, rangeWords, scaleFor, scalesOf, typedIn, typedProblem,
   type AppLimit, type AppLimits, type Limit, type Scale,
 } from "@/lib/limits-page";
 import { useWaits, waitsWords } from "@/lib/use-waits";
@@ -49,7 +49,7 @@ export function LimitDialog({ limit, onClose, onDone }: { limit: Limit; onClose:
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  const same = !typedProblem(text, scale, limit) && fromTyped(text, scale) === read.value && act === read.act;
+  const same = !typedProblem(text, scale, limit) && fromTyped(text, scale) === read.value && act === read.act && !startsRefusing(read);
   const send = async (value: number | null) => {
     setBusy(true);
     setProblems([]);
@@ -62,7 +62,7 @@ export function LimitDialog({ limit, onClose, onDone }: { limit: Limit; onClose:
       if (moved) {
         const now = nowOf(moved.now);
         setRead({ ...read, value: now.value ?? read.value, act: now.act || read.act });
-        const words = [now.value === null ? "" : numberWords(now.value, limit.unit), now.act ? ACT_WORDS[now.act] : ""].filter(Boolean).join(", ");
+        const words = [now.value === null ? "" : numberWords(now.value, limit.unit), now.act ? actWords(now.act, limit.at) : ""].filter(Boolean).join(", ");
         setProblems([`Someone changed this limit since you opened it. It is now ${words || "another number"}. Yours is kept: save again to replace it.`]);
       } else setProblems([sentence(e)]);
     } finally {
@@ -76,7 +76,7 @@ export function LimitDialog({ limit, onClose, onDone }: { limit: Limit; onClose:
   };
   const scales = scalesOf(limit.unit);
   return (
-    <TaskDialog title={limit.name} sub={limit.note || (limit.atAdd ? "Doesn't change apps already added." : undefined)} go="Save" busy={busy} off={same} problems={problems} onGo={go} onClose={onClose} width={480}>
+    <TaskDialog title={limit.name} sub={limit.note || (limit.atAdd ? "Doesn't change apps already added." : startsRefusing(limit) ? "Only an alert today. Once you save a number, it refuses." : undefined)} go="Save" busy={busy} off={same} problems={problems} onGo={go} onClose={onClose} width={480}>
       <Amount
         label="Limit"
         text={text}
@@ -91,7 +91,7 @@ export function LimitDialog({ limit, onClose, onDone }: { limit: Limit; onClose:
       />
       {limit.acts.length > 0 && (
         <Labelled label="At the limit">
-          <Segmented label="At the limit" size="filter" value={act} onChange={(a) => (setAct(a), setProblems([]))} options={limit.acts.map((a) => ({ value: a, label: ACT_WORDS[a] ?? a }))} style={{ alignSelf: "flex-start" }} />
+          <Segmented label="At the limit" size="filter" value={act} onChange={(a) => (setAct(a), setProblems([]))} options={limit.acts.map((a) => ({ value: a, label: actWords(a, limit.at) }))} style={{ alignSelf: "flex-start" }} />
         </Labelled>
       )}
       <Text label="Reason (optional)" value={reason} onChange={setReason} />

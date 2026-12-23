@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button, Mono, Status } from "../ui";
 import { Failure } from "../pending";
 import { tierLabel } from "../use-cases-dialog";
-import { agentId, NEW_USE_CASE, perRunLimits, RUN_ACTIONS, scopesOf, STEP_LABEL, type Draft, type StepId } from "@/components/onboarding/logic";
+import { agentId, NEW_USE_CASE, scopesOf, STEP_LABEL, type Draft, type StepId } from "@/components/onboarding/logic";
 import { NotServed, planBundle, type Plan } from "@/lib/api/onboarding";
 import { defaultDayLimit, type Choices } from "./steps";
 import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE } from "./resubmit";
@@ -86,20 +86,15 @@ function EditedIdentity({ d }: { d: Draft }) {
 /** What Review says while editing a waiting record: the approvals stay as they were, bound to the new digest. */
 export const EDIT_PLAN = "Resubmitting changes the waiting record; its approvers then approve the new digest.";
 
-/** An agent's per-run caps in one line. */
-export function runLine(d: Draft): string {
-  const r = perRunLimits(d);
-  if (!r) return "no cap";
-  const caps = [r.steps ? `${r.steps} steps` : "", r.duration_s ? `${r.duration_s} s` : "", r.cost_usd ? `$${r.cost_usd}` : ""].filter(Boolean).join(", ");
-  return `${caps}; at a cap: ${(RUN_ACTIONS.find((a) => a.value === r.action)?.label ?? r.action).toLowerCase()}`;
-}
-
 /**
  * The authorization application a workload's access is decided under: the platform's own (`authz.decide.authorize(who,
  * "saros", ...)`). Access is shown, not asked (RW-81): it is granted in IAM once the workload is approved.
  */
 export const ACCESS_APP = "saros";
 export const ACCESS_LINE = "Who may use it is granted under Identity and access once it is approved.";
+
+/** A limit left empty: the default of the Limits page holds for it. */
+const BY_DEFAULT = "The default on the Limits page";
 
 /** Its kind in the words Apps and agents lists it under. */
 const kindWord = (d: Draft): string => (d.kind === "agent" ? "Agent" : d.stores.length ? "Chatbot with documents" : "Chatbot");
@@ -183,15 +178,14 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
         {d.kind === "application" && <Row k="A person approves at">{d.gateAt || none}</Row>}
       </Block>
       <Block step="limits" onEdit={onEdit} readOnly={readOnly}>
-        <Row k="Requests a minute">{d.rpm || "No limit"}</Row>
+        <Row k="Requests a minute">{d.rpm || BY_DEFAULT}</Row>
         {d.kind === "agent" ? (
           <>
-            <Row k="Tokens a day">{d.tokensPerDay || "No limit"}</Row>
-            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : (filledIn ?? "No limit")}</Row>
-            <Row k="Each run">{runLine(d)}</Row>
+            <Row k="Tokens a day">{d.tokensPerDay || BY_DEFAULT}</Row>
+            <Row k="Dollars a day">{d.costPerDay ? `$${d.costPerDay}` : (filledIn ?? BY_DEFAULT)}</Row>
           </>
         ) : (
-          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : (filledIn ?? none)}</Row>
+          <Row k="Budget">{d.budget ? `$${d.budget} a ${d.budgetPeriod}` : (filledIn ?? BY_DEFAULT)}</Row>
         )}
       </Block>
 

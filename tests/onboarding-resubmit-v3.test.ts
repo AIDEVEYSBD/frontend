@@ -235,12 +235,11 @@ describe("an untouched resubmit leaves an agent's allow-list order and limits as
     expect(resubmitBody({ ...d, models: ["tiny", "big", "small"] }, [], kept, d)).toMatchObject({ model: "tiny", models: ["tiny", "big", "small"] });
   });
 
-  it("limits the wizard has no control for (a per-run cap stored without its action) are left out while untouched; a changed limit sends them all", () => {
-    const row = { ...AGENT_VIEW, limits: { requests_per_minute: 60, per_run: { steps: 10 } } };
+  it("limits are left out while untouched; a changed limit sends them all", () => {
+    const row = { ...AGENT_VIEW, limits: { requests_per_minute: 60, tokens_per_day: 1000 } };
     const { d, kept } = edited(row);
     expect(resubmitBody(d, [], kept, d)).not.toHaveProperty("limits");
-    expect(resubmitBody({ ...d, rpm: "30" }, [], kept, d).limits).toEqual({ requests_per_minute: 30, per_run: { steps: 10, action: "refuse" } });
-    expect(resubmitBody({ ...d, runAction: "stop" }, [], kept, d).limits).toEqual({ requests_per_minute: 60, per_run: { steps: 10, action: "stop" } });
+    expect(resubmitBody({ ...d, rpm: "30" }, [], kept, d).limits).toEqual({ requests_per_minute: 30, tokens_per_day: 1000 });
     // Without the draft as read (no edit to compare with), everything is sent as before.
     expect(resubmitBody(d, [], kept)).toHaveProperty("limits");
     expect(resubmitBody(d, [], kept)).toHaveProperty("models");

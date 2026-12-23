@@ -4,28 +4,25 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  appsOf, appsShown, atWords, exactWords, grouped, inForceWords, lowestOf, numberWords, policyField, settingsOf, sourceWords, usedWords, waitingHref, waitingWords,
-  type AppLimit, type AppLimits, type Apps, type Limit, type Settings, type Waiting,
+  OPEN_FIRST, appsOf, appsShown, atWords, countWords, exactWords, grouped, inForceWords, lowestOf, nowInForce, numberWords, settingsOf, sourceWords, usedWords, waitingHref, waitingWords,
+  type AppLimit, type AppLimits, type Apps, type Group, type Limit, type Settings, type Waiting,
 } from "@/lib/limits-page";
-import { limitsOf } from "@/lib/api/security-ui";
-import { getJson } from "@/lib/api/shell";
-import { readSessionLimits, sentenceOf, type SessionLimits } from "@/lib/api/access-ui";
 import { recordHref } from "@/lib/agent-link";
 import { useSession } from "@/lib/use-session";
-import { Button, Callout, Card, CardHead, Chevron, Chip, SearchField, Segmented, Switch, TableHead } from "../kit/primitives";
+import { Button, Callout, Card, Chevron, Chip, SearchField, Segmented, Switch, TableHead } from "../kit/primitives";
 import { useViewport } from "../kit/hooks";
 import { useToast } from "../kit/Toast";
 import { Empty, HINT, RowBones } from "../access/manage/parts";
-import { LimitsDialog } from "../access/manage/sessions-view";
-import { DepthDialog, depthOf } from "../run-depth";
-import { LimitEditModal } from "../security/limits";
+import { countingSince } from "../apps/daily-limit";
 import { ReadState } from "../security/area";
 import { ChangeLink } from "../policy";
 import { Pick } from "../select";
 import { PageBody } from "../shell/page";
 import { ShellPageHeader } from "../shell/header";
 import { useResource, type Resource } from "../shell/resource";
-import { AppPolicyDialog, LimitDialog, OpenFirst, type Ended } from "./edit";
+import { AppLimitEdit, RestartCount, appsPath, endedWords, mayChange } from "./app-edit";
+import { LimitDialog, type Ended } from "./edit";
+import { stamp } from "@/lib/when";
 
 /**
  * Limits (`/limits`): every limit of Saros with the number in force, where it comes from and what waits, then each app's own.
@@ -35,7 +32,6 @@ import { AppPolicyDialog, LimitDialog, OpenFirst, type Ended } from "./edit";
 
 export const UNREADABLE = "Limits could not be read. The numbers below are the last ones known, or the starting values.";
 const SETTINGS_PATH = "/api/limits/settings";
-const appsPath = (app: string) => `/api/limits/apps${app ? `?app=${encodeURIComponent(app)}` : ""}`;
 const KIND: Record<string, string> = { agent: "Agent", application: "Chatbot or app" };
 
 type View = "defaults" | "apps";
@@ -87,12 +83,12 @@ export function LimitsView() {
   );
 }
 
-/** What a finished dialog says, the same for every limit. */
+/** Say how a dialog ended and read the page again. */
 function useSaid(reload: () => void): (ended: Ended) => void {
   const { show } = useToast();
   return useCallback(
     (ended) => {
-      show(ended === "waiting" ? "Sent for approval. Nothing has changed yet." : "Saved.");
+      show(endedWords(ended));
       reload();
     },
     [show, reload],
@@ -158,6 +154,9 @@ const LIMITS_T = "minmax(0,2.1fr) minmax(0,1.3fr) minmax(0,1.5fr) minmax(0,1.1fr
 
 function Defaults({ resource, query, only, group }: { resource: Resource<Settings>; query: string; only: boolean; group: string }) {
   const [editing, setEditing] = useState<Limit | null>(null);
+  const [opened, setOpened] = useState<string[]>([...OPEN_FIRST]);
+  // Whatever is looked for is shown, wherever it stands: a folded group never hides a match.
+  const looking = Boolean(query.trim()) || only || Boolean(group);
   const said = useSaid(resource.reload);
   const data = resource.data;
   const groups = useMemo(() => (data ? grouped(data, query, only, group) : []), [data, query, only, group]);
@@ -176,10 +175,7 @@ function Defaults({ resource, query, only, group }: { resource: Resource<Setting
         </Card>
       )}
       {groups.map((g) => (
-        <Card key={g.id} as="section" aria-label={g.label} data-group={g.id}>
-          <CardHead title={g.label} sub={g.limits.length > 0 && g.limits.every((l) => l.atAdd) ? "Changing these doesn't change apps already added." : undefined} />
-          <LimitRows limits={g.limits} onEdit={setEditing} />
-        </Card>
+        <GroupCard key={g.id} group={g} open={looking || opened.includes(g.id)} onToggle={looking ? undefined : () => setOpened((o) => (o.includes(g.id) ? o.filter((x) => x !== g.id) : [...o, g.id]))} onEdit={setEditing} />
       ))}
       {editing && (
         <LimitDialog
@@ -192,6 +188,33 @@ function Defaults({ resource, query, only, group }: { resource: Resource<Setting
         />
       )}
     </>
+  );
+}
+
+/** One subject: its name and how many limits it holds; its rows once it is open. `onToggle` undefined: held open by a search or a filter. */
+export function GroupCard({ group: g, open, onToggle, onEdit }: { group: Group; open: boolean; onToggle?: () => void; onEdit: (l: Limit) => void }) {
+  const note = g.limits.length > 0 && g.limits.every((l) => l.atAdd) ? "Changing these doesn't change apps already added." : "";
+  return (
+    <Card as="section" aria-label={g.label} data-group={g.id} data-open={open ? "" : undefined}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 12px", padding: "12px 18px", borderBottom: open ? "1px solid var(--ar-line)" : undefined }}>
+        <button type="button" aria-expanded={open} disabled={!onToggle} onClick={onToggle} className="focusable rounded-sm" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: "1 1 240px", textAlign: "left" }}>
+          <Chevron dir={open ? "down" : "right"} />
+          <span style={{ minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>{g.label}</span>
+            {note && <span style={{ ...HINT, display: "block" }}>{note}</span>}
+          </span>
+        </button>
+        {g.id === "alerts" && (
+          <Link href="/guardrails/alerts" className="focusable rounded-sm text-[12.5px] text-dim underline">
+            Alert rules
+          </Link>
+        )}
+        <span style={{ ...HINT, fontVariantNumeric: "tabular-nums" }} data-count={g.limits.length}>
+          {countWords(g.limits)}
+        </span>
+      </div>
+      {open && <LimitRows limits={g.limits} onEdit={onEdit} />}
+    </Card>
   );
 }
 
@@ -221,7 +244,7 @@ export function LimitRows({ limits, onEdit }: { limits: Limit[]; onEdit: (l: Lim
                   <span style={NUMBER} title={exactWords(l.value, l.unit) || undefined}>
                     {inForceWords(l)}
                   </span>
-                  {l.waiting && <WaitingChip waiting={l.waiting} words={waitingWords(l.waiting, l.unit, l.act, l.off)} />}
+                  {l.waiting && <WaitingChip waiting={l.waiting} words={waitingWords(l.waiting, l.unit, l.act, l.off, l.at)} />}
                 </span>
               ),
             },
@@ -251,6 +274,7 @@ function EachApp({ resource, query, only, app, barred }: { resource: Resource<Ap
   const { can } = useSession();
   const [open, setOpen] = useState<string[]>(app ? [app] : []);
   const [editing, setEditing] = useState<{ app: AppLimits; limit: AppLimit } | null>(null);
+  const [restarting, setRestarting] = useState<AppLimits | null>(null);
   const said = useSaid(resource.reload);
   const data = resource.data;
   const shown = useMemo(() => (data ? appsShown(data.apps, query, only) : []), [data, query, only]);
@@ -280,8 +304,9 @@ function EachApp({ resource, query, only, app, barred }: { resource: Resource<Ap
       {shown.map((a) => {
         // Which one it reaches first is said of the whole app, whatever the filter leaves.
         const all = data.apps.find((x) => x.id === a.id) ?? a;
-        return <AppCard key={a.id} app={a} lowest={lowestOf(all)} alertAt={all.limits.find((l) => l.key === "usd_per_day")} open={isOpen(a.id)} onToggle={() => setOpen((o) => (o.includes(a.id) ? o.filter((x) => x !== a.id) : [...o, a.id]))} mayIam={can("iam")} onEdit={(limit) => setEditing({ app: all, limit })} />;
+        return <AppCard key={a.id} app={a} all={all} open={isOpen(a.id)} onToggle={() => setOpen((o) => (o.includes(a.id) ? o.filter((x) => x !== a.id) : [...o, a.id]))} mayIam={can("iam")} onEdit={(limit) => setEditing({ app: all, limit })} onRestart={() => setRestarting(all)} />;
       })}
+      {restarting && <RestartCount app={restarting} onClose={() => setRestarting(null)} onDone={() => (setRestarting(null), resource.reload())} />}
       {editing && (
         <AppLimitEdit
           app={editing.app}
@@ -298,14 +323,29 @@ function EachApp({ resource, query, only, app, barred }: { resource: Resource<Ap
   );
 }
 
-/** Whether this person may change this limit of this app, where it is kept. A sign-in time asks for access admin rights. */
-export function mayChange(a: AppLimits, l: AppLimit, mayIam: boolean): boolean {
-  if (l.setIn === "session") return mayIam && Boolean(a.signin);
-  if (!a.mayEdit) return false;
-  return l.setIn === "run_limits" ? Boolean(l.limitId) : l.setIn === "depth" || Boolean(policyField(a, l));
+/** What is used, what is left, and, once it is reached, when there is room again. */
+function Used({ l }: { l: AppLimit }) {
+  const more = [
+    l.reached ? (l.roomAt ? `Room again ${stamp(l.roomAt)}` : "") : l.left !== null && l.metric ? `${numberWords(Math.max(l.left, 0), l.unit)} left` : "",
+    l.uncounted > 0 ? `${l.uncounted.toLocaleString("en-GB")} with no price, not counted` : "",
+  ].filter(Boolean);
+  return (
+    <span style={{ ...CELL, fontVariantNumeric: "tabular-nums" }}>
+      {usedWords(l) || "–"}
+      {more.map((m) => (
+        <span key={m} style={{ ...HINT, display: "block" }}>
+          {m}
+        </span>
+      ))}
+    </span>
+  );
 }
 
-export function AppCard({ app: a, lowest, alertAt, open, onToggle, mayIam, onEdit }: { app: AppLimits; lowest: AppLimit | null; /** Its daily dollars, when they only raise an alert. */ alertAt?: AppLimit; open: boolean; onToggle: () => void; mayIam: boolean; onEdit: (l: AppLimit) => void }) {
+export function AppCard({ app: a, all = a, open, onToggle, mayIam, onEdit, onRestart }: { app: AppLimits; /** The same app with every limit, when `app` holds only the ones looked for. */ all?: AppLimits; open: boolean; onToggle: () => void; mayIam: boolean; onEdit: (l: AppLimit) => void; onRestart: () => void }) {
+  const lowest = lowestOf(all);
+  // Its daily dollars, said when nothing refuses on dollars.
+  const alertAt = all.limits.find((l) => l.key === "usd_per_day");
+  const reached = all.limits.filter((l) => l.reached);
   const { narrow } = useViewport();
   return (
     <Card as="section" aria-label={a.name} data-app={a.id}>
@@ -319,10 +359,11 @@ export function AppCard({ app: a, lowest, alertAt, open, onToggle, mayIam, onEdi
             </span>
           </span>
         </button>
+        {reached.length > 0 && <Chip tone="err">Limit reached</Chip>}
         <span style={CELL} data-lowest={lowest?.key ?? ""}>
           {lowest ? (
             <>
-              Reached first: <span style={NUMBER}>{numberWords(lowest.value, lowest.unit)}</span> a {lowest.window}
+              Reached first: <span style={NUMBER}>{numberWords(nowInForce(lowest), lowest.unit)}</span> a {lowest.window}
               {lowest.used !== null && `, ${usedWords(lowest)} used`}
             </>
           ) : (
@@ -334,10 +375,16 @@ export function AppCard({ app: a, lowest, alertAt, open, onToggle, mayIam, onEdi
             )
           )}
         </span>
-        <Link href={`${recordHref(a.id)}#daily-limit`} className="focusable rounded-sm text-[12.5px] text-dim underline" aria-label={`Start counting again for ${a.name}`}>
-          Start counting again
+        {a.mayEdit && all.limits.some((l) => l.restartable) && (
+          <Button variant="secondary" h={28} aria-label={`Start counting again for ${a.name}`} onClick={onRestart}>
+            Start counting again
+          </Button>
+        )}
+        <Link href={recordHref(a.id)} className="focusable rounded-sm text-[12.5px] text-dim underline" aria-label={`Open ${a.name}`}>
+          Open the app
         </Link>
       </div>
+      {open && all.countingSince && <p style={{ ...HINT, margin: 0, padding: "8px 18px", borderBottom: "1px solid var(--ar-raised)" }}>{countingSince({ counting_since: all.countingSince, restarted_by: "", restarted_used_usd: null })}</p>}
       {open && !narrow && <TableHead template={APP_T} cols={[{ label: "Limit" }, { label: "In force" }, { label: "Used" }, { label: "At the limit" }, { label: "Where from" }, { label: "" }]} />}
       {open &&
         a.limits.map((l) => (
@@ -352,13 +399,15 @@ export function AppCard({ app: a, lowest, alertAt, open, onToggle, mayIam, onEdi
                 label: "In force",
                 cell: (
                   <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                    <span style={NUMBER}>{numberWords(l.value, l.unit)}</span>
+                    <span style={NUMBER}>{numberWords(nowInForce(l), l.unit)}</span>
+                    {l.raisedTo !== null && <span style={HINT}>Raised for now from {numberWords(l.value, l.unit)}</span>}
+                    {l.reached && <Chip tone="err">Reached</Chip>}
                     {lowest?.key === l.key && <Chip>Reached first</Chip>}
                     {l.waiting && <WaitingChip waiting={l.waiting} words={waitingWords(l.waiting, l.unit)} />}
                   </span>
                 ),
               },
-              { label: "Used", cell: <span style={{ ...CELL, fontVariantNumeric: "tabular-nums" }}>{usedWords(l) || "–"}</span> },
+              { label: "Used", cell: <Used l={l} /> },
               { label: "At the limit", cell: <span style={CELL}>{l.at}</span> },
               { label: "Where from", cell: <span style={CELL}>{l.own ? "Its own" : "Default"}</span> },
             ]}
@@ -373,58 +422,4 @@ export function AppCard({ app: a, lowest, alertAt, open, onToggle, mayIam, onEdi
         ))}
     </Card>
   );
-}
-
-/** The dialog that already changes this limit where it is kept, opened on it. `onDone("")`: that dialog said how it ended itself. */
-function AppLimitEdit({ app, limit, onClose, onDone }: { app: AppLimits; limit: AppLimit; onClose: () => void; onDone: (ended: Ended | "") => void }) {
-  const { show } = useToast();
-  if (limit.setIn === "run_limits")
-    return (
-      <OpenFirst
-        title={limit.name}
-        onClose={onClose}
-        read={async () => {
-          const found = limitsOf(await getJson<unknown>("/api/limits"))?.items.find((l) => l.id === limit.limitId);
-          if (!found) throw new Error("This limit is not among the ones you can see.");
-          return found;
-        }}
-      >
-        {(row) => <LimitEditModal limit={row} onClose={onClose} onSaved={() => onDone("")} />}
-      </OpenFirst>
-    );
-  if (limit.setIn === "depth")
-    return (
-      <OpenFirst title={limit.name} onClose={onClose} read={async () => depthOf(await getJson<unknown>(`/api/runs/depth?workload=${encodeURIComponent(app.id)}`))}>
-        {(d) => <DepthDialog d={d} onClose={onClose} onDone={() => onDone("saved")} />}
-      </OpenFirst>
-    );
-  if (limit.setIn === "session")
-    return (
-      <OpenFirst
-        title={limit.name}
-        onClose={onClose}
-        read={async (): Promise<SessionLimits> => {
-          const r = await readSessionLimits();
-          if (r.state !== "ok") throw new Error(sentenceOf(r));
-          return r.data;
-        }}
-      >
-        {(s) => {
-          const own = s.apps.find((x) => x.app === app.signin);
-          return (
-            <LimitsDialog
-              edit={{ app: app.signin, label: app.name, now: own ?? s.overall, set: Boolean(own) }}
-              s={s}
-              apps={null}
-              onClose={onClose}
-              onDone={(text) => {
-                show(text);
-                onDone("");
-              }}
-            />
-          );
-        }}
-      </OpenFirst>
-    );
-  return <AppPolicyDialog app={app} limit={limit} reload={async () => appsOf(await getJson<unknown>(appsPath(app.id))).apps[0] ?? null} onClose={onClose} onDone={onDone} />;
 }

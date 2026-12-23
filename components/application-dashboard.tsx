@@ -3,6 +3,8 @@
 import { BlockAsk } from "./apps/unblock";
 import { DailyLimitBlock } from "./apps/daily-limit";
 import { RunLimitLine } from "./apps/run-limit-line";
+import { EditAppLimit, useAppLimits } from "./limits/app-edit";
+import { unsetWords, type AppLimits } from "@/lib/limits-page";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -259,7 +261,7 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
         <section className="flex flex-col gap-3">
           <h3 className="m-0 text-[13px] font-semibold">Its policy</h3>
           <div className="rounded-md border border-line bg-surface px-4 py-3">
-            <ReviewRows rows={appPolicyRows(app.class, app.policy, dailyLimitOf(app.daily_limit))} />
+            <PolicyLimits app={app} removed={removed} onChanged={loadApp} />
             {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
           </div>
         </section>
@@ -566,16 +568,42 @@ function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { row
   );
 }
 
-/** A chatbot's or RAG app's policy as its record's Policy tab reads it: one row per field, an unset limit said as "No limit". */
-export function appPolicyRows(cls: Application["class"], p: Application["policy"], daily: DailyLimit | null = null): [string, string][] {
+/** A chatbot's or RAG app's policy as its record's Policy tab reads it: one row per field, a limit it does not set said as the default that holds. */
+export function appPolicyRows(cls: Application["class"], p: Application["policy"], daily: DailyLimit | null = null, /** Its limits as they stand, defaults included; null when they are not read. */ now: AppLimits | null = null): [string, string][] {
   const rows: [string, string][] = [
     ["Data class", p.data_class],
     ["Models it may name", p.models.join(", ") || "None"],
-    ["Requests a minute", p.rate_per_minute === null ? "No limit" : p.rate_per_minute.toLocaleString("en-GB")],
-    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : "No budget"],
+    ["Requests a minute", p.rate_per_minute === null ? unsetWords(now, "calls_per_minute") : p.rate_per_minute.toLocaleString("en-GB")],
+    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : unsetWords(now, "usd_per_day")],
   ];
   if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
   return rows;
+}
+
+/** The policy's rows, with the way to change its two limits beside them, for whoever may. */
+function PolicyLimits({ app, removed, onChanged }: { app: Application; removed: boolean; onChanged: () => void }) {
+  const { app: now, reload } = useAppLimits(app.id);
+  const daily = dailyLimitOf(app.daily_limit);
+  const done = () => {
+    reload();
+    onChanged();
+  };
+  const edits: Record<string, string> = removed ? {} : { "Requests a minute": "calls_per_minute", ...(setElsewhere(daily) ? {} : { Budget: "usd_per_day" }) };
+  return (
+    <ReviewRows
+      rows={appPolicyRows(app.class, app.policy, daily, now).map(([k, v]) => [
+        k,
+        edits[k] ? (
+          <span key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {v}
+            <EditAppLimit app={now} limitKey={edits[k]} onDone={done} />
+          </span>
+        ) : (
+          v
+        ),
+      ])}
+    />
+  );
 }
 
 /** In place of a policy the service could not read. */

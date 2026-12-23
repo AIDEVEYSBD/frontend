@@ -116,8 +116,20 @@ export interface AppLimit {
   at: string;
   metric: string;
   window: string;
+  /** "alert": reaching it only raises an alert. */
+  act: string;
   /** Null: not counted, never 0. */
   used: number | null;
+  left: number | null;
+  reached: boolean;
+  /** When there is room again, once it is reached; "" when that cannot be said. */
+  roomAt: string;
+  /** An approver's raise that is in force now. */
+  raisedTo: number | null;
+  /** Calls it cannot count, because no price is set. */
+  uncounted: number;
+  /** Its count can start again from now. */
+  restartable: boolean;
   setIn: SetIn;
   field: string;
   limitId: string;
@@ -139,6 +151,8 @@ export interface AppLimits {
   signin: string;
   policy: AppPolicy;
   limits: AppLimit[];
+  /** Its dollars are counted since then; "" when the count was never started again. */
+  countingSince: string;
   /** The key of the money limit reached first; "" when none refuses. */
   lowest: string;
   mayEdit: boolean;
@@ -172,6 +186,7 @@ export function appsOf(body: unknown): Apps {
       approved: a.approved === true,
       signin: str(a.signin),
       policy: policyOf(a.policy),
+      countingSince: str(a.counting_since),
       lowest: str(a.lowest),
       mayEdit: a.may_edit === true,
       limits: list(a.limits).map(obj).map((l) => ({
@@ -184,7 +199,14 @@ export function appsOf(body: unknown): Apps {
         at: str(l.at),
         metric: str(l.metric),
         window: str(l.window),
+        act: str(l.act),
         used: numOr(l.used),
+        left: numOr(l.left),
+        reached: l.reached === true,
+        roomAt: str(l.room_at),
+        raisedTo: numOr(l.raised_to),
+        uncounted: numOr(l.uncounted) ?? 0,
+        restartable: l.restartable === true,
         setIn: (SET_IN.includes(str(l.set_in)) ? str(l.set_in) : "default") as SetIn,
         field: str(l.field),
         limitId: str(l.limit_id),
@@ -228,6 +250,10 @@ const SCALES: Record<string, Scale[]> = {
     { id: "hours", label: "hours", by: 60 },
     { id: "minutes", label: "minutes", by: 1 },
   ],
+  milliseconds: [
+    { id: "seconds", label: "seconds", by: 1000 },
+    { id: "milliseconds", label: "milliseconds", by: 1 },
+  ],
   share: [{ id: "%", label: "%", by: 0.01 }],
 };
 export const scalesOf = (unit: string): Scale[] => SCALES[unit] ?? [{ id: unit, label: unitWord(unit), by: 1 }];
@@ -237,7 +263,8 @@ const unitWord = (unit: string): string => (unit === "USD" ? "dollars" : unit);
 /** The largest unit the number is round in; the smallest for 0 and for a number round in none. */
 export function scaleFor(unit: string, value: number | null): Scale {
   const all = scalesOf(unit);
-  return (value ? all.find((s) => Number.isInteger(tidy(value / s.by))) : undefined) ?? all[all.length - 1];
+  // One day is said and typed as 24 hours, as people say it of a limit.
+  return (value ? all.find((s) => Number.isInteger(tidy(value / s.by)) && !(s.id === "days" && value === s.by)) : undefined) ?? all[all.length - 1];
 }
 /** Without the tail binary fractions leave: 0.8 / 0.01 is 80, not 80.00000000000001. */
 const tidy = (n: number): number => Number(n.toPrecision(14));
@@ -245,6 +272,8 @@ const tidy = (n: number): number => Number(n.toPrecision(14));
 /** A number of its own unit, as it is typed in this scale. */
 export const typedIn = (value: number | null, s: Scale): string => (value === null ? "" : String(tidy(value / s.by)));
 export const fromTyped = (text: string, s: Scale): number => tidy(Number(text.trim()) * s.by);
+
+const ONE: Record<string, string> = { entries: "entry", tries: "try", searches: "search", addresses: "address", people: "person", "pieces of 12,000 characters": "piece of 12,000 characters" };
 
 /** A limit's number as a person reads it: $16,000, 8 MiB, 5 minutes, 30 a minute, 80%. */
 export function numberWords(value: number | null, unit: string): string {
@@ -265,6 +294,7 @@ export function numberWords(value: number | null, unit: string): string {
       return s.id === "bytes" ? many(value, "byte") : `${figure(value / s.by, 1)} ${s.label}`;
     }
     case "seconds":
+    case "milliseconds":
     case "minutes": {
       const s = scaleFor(unit, value);
       return many(tidy(value / s.by), s.id.slice(0, -1));
@@ -273,8 +303,7 @@ export function numberWords(value: number | null, unit: string): string {
     case "days":
       return many(value, unit.slice(0, -1));
     default: {
-      const one = unit === "entries" ? "entry" : unit === "tries" ? "try" : unit.replace(/s$/, "");
-      return `${figure(value)} ${value === 1 ? one : unit}`.trim();
+      return `${figure(value)} ${value === 1 ? (ONE[unit] ?? unit.replace(/s$/, "")) : unit}`.trim();
     }
   }
 }
@@ -287,9 +316,13 @@ export const inForceWords = (l: Pick<Limit, "value" | "unit" | "off">): string =
 
 /** What happens at the limit, as chosen; the words a choice is offered in. */
 export const ACT_WORDS: Record<string, string> = { alert: "Alert only", raise: "Alert only", hold: "Hold for a person", stop: "Stop" };
+/** The words of one choice: past this limit a call is refused, unless it says that the run stops. */
+export const actWords = (act: string, at: string): string => (act === "stop" && !/stop/i.test(at) ? "Refuse" : (ACT_WORDS[act] ?? act));
 export function atWords(l: Pick<Limit, "acts" | "act" | "at">): string {
-  return l.acts.length && l.act ? (ACT_WORDS[l.act] ?? l.act) : l.at;
+  return l.acts.length && l.act ? actWords(l.act, l.at) : l.at;
 }
+/** It only raises an alert until somebody sets a number; from then on it refuses. */
+export const startsRefusing = (l: Pick<Limit, "at" | "source" | "acts">): boolean => l.source !== "set" && l.acts.length === 0 && l.at.startsWith("Alert only");
 
 /** Who a signature names: "Ana Roy <ana@…>" is "Ana Roy". */
 export const signedBy = (by: string): string => by.replace(/\s*<[^>]*>\s*$/, "").trim();
@@ -301,8 +334,8 @@ export function sourceWords(l: Pick<Limit, "source" | "setBy">): string {
 }
 
 /** What a waiting change asks for: the number, and the act when it moves. */
-export function waitingWords(w: Waiting, unit: string, act = "", off = ""): string {
-  const parts = [w.value === null ? "" : w.value === 0 && off ? off : numberWords(w.value, unit), w.act && w.act !== act ? (ACT_WORDS[w.act] ?? w.act) : ""].filter(Boolean);
+export function waitingWords(w: Waiting, unit: string, act = "", off = "", at = ""): string {
+  const parts = [w.value === null ? "" : w.value === 0 && off ? off : numberWords(w.value, unit), w.act && w.act !== act ? actWords(w.act, at) : ""].filter(Boolean);
   return `Waiting: ${parts.join(", ") || "back to the default"}`;
 }
 /** Where a waiting change is answered. */
@@ -316,8 +349,18 @@ const hit = (query: string, ...texts: string[]): boolean => {
   return words.every((w) => all.includes(w));
 };
 
-/** Someone set it, or it stands at another number than its starting value. */
-export const differs = (l: Pick<Limit, "source" | "value" | "start">): boolean => l.source === "set" || l.value !== l.start;
+/** Someone set it, or it stands at another number than its starting value. A fixed one is never set. */
+export const differs = (l: Pick<Limit, "source" | "value" | "start" | "editable">): boolean => l.editable && (l.source === "set" || l.value !== l.start);
+
+/** The groups drawn open when the page opens; every other shows its name and count until it is opened, or something is looked for. */
+export const OPEN_FIRST: readonly string[] = ["money", "add"];
+
+/** "25 you can change, 13 fixed". */
+export function countWords(limits: Pick<Limit, "editable">[]): string {
+  const free = limits.filter((l) => l.editable).length;
+  const fixed = limits.length - free;
+  return [free && `${free} can be changed`, fixed && `${fixed} fixed`].filter(Boolean).join(", ");
+}
 
 export interface Group {
   id: string;
@@ -331,7 +374,7 @@ export function grouped(s: Settings, query: string, onlyDiffers: boolean, group 
   const all = [...s.groups, ...[...new Set(s.limits.map((l) => l.group))].filter((g) => !known.has(g)).map((id) => ({ id, label: "Other" }))];
   return all
     .filter((g) => !group || g.id === group)
-    .map((g) => ({ ...g, limits: s.limits.filter((l) => l.group === g.id && (!onlyDiffers || differs(l)) && hit(query, l.name, g.label, l.setting)) }))
+    .map((g) => ({ ...g, limits: s.limits.filter((l) => l.group === g.id && (!onlyDiffers || differs(l)) && hit(query, l.name, g.label, l.setting, l.fixed)).sort((a, b) => Number(b.editable) - Number(a.editable)) }))
     .filter((g) => g.limits.length > 0);
 }
 
@@ -346,6 +389,18 @@ export function appsShown(apps: AppLimits[], query: string, onlyDiffers: boolean
 }
 
 export const lowestOf = (a: AppLimits): AppLimit | null => (a.lowest ? (a.limits.find((l) => l.key === a.lowest) ?? null) : null);
+
+/** The number in force: an approver's raise while it lasts. */
+export const nowInForce = (l: Pick<AppLimit, "value" | "raisedTo">): number | null => l.raisedTo ?? l.value;
+
+/** What holds for an app without a number of its own: "$16,000 by default, alert only". Never "no limit": there is always one. */
+export const defaultWords = (l: Pick<AppLimit, "value" | "unit" | "at">): string => `${numberWords(l.value, l.unit)} by default${l.at === "Alert only" ? ", alert only" : ""}`;
+
+/** One of an app's limits that its policy does not set: the default that holds for it now, or that it has none of its own while that is not read. */
+export function unsetWords(a: AppLimits | null, key: string): string {
+  const l = a?.limits.find((x) => x.key === key);
+  return !l ? "None of its own" : l.own ? numberWords(nowInForce(l), l.unit) : defaultWords(l);
+}
 
 /** "$12.50 of $100 used", or "" when nothing is counted for it. */
 export function usedWords(l: Pick<AppLimit, "used" | "value" | "unit" | "metric">): string {
@@ -396,6 +451,8 @@ export function nowOf(now: unknown): { value: number | null; act: string } {
 
 const AGENT_FIELD: Record<string, string> = { usd_per_day: "cost_per_day_usd", tokens_per_day: "tokens_per_day", calls_per_minute: "requests_per_minute" };
 const APP_FIELD: Record<string, string> = { usd_per_day: "budget", calls_per_minute: "rate_per_minute" };
+/** The limit a field of an agent's policy sets. */
+export const LIMIT_KEY: Record<string, string> = Object.fromEntries(Object.entries(AGENT_FIELD).map(([key, field]) => [field, key]));
 /** The policy field an app's limit is (or would be) kept in; "" for one that is the same for every app. */
 export const policyField = (a: Pick<AppLimits, "policy">, l: Pick<AppLimit, "key" | "field">): string => l.field || (a.policy.limits ? AGENT_FIELD : APP_FIELD)[l.key] || "";
 

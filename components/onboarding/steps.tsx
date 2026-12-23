@@ -15,7 +15,7 @@ import { AlwaysApplies, ScreeningDown } from "../screening-state";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
-import { scopesOf, agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
+import { scopesOf, agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
 import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
 import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
 import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, gatesFromWire, KEPT_LINE, type KeptField } from "./resubmit";
@@ -652,7 +652,7 @@ function AppGateAt({ support, value, onChange, readOnly }: { support: Choices["a
 /** The daily limit the service will fill in for this record; null when it has no default or the record is approved already. */
 export const defaultDayLimit = (c: Choices): number | null => (c.edit && !c.edit.workloadWaiting ? null : (c.dayLimit?.value ?? null));
 
-export function LimitsStep({ draft, set, choices, readOnly = false, perRun = true }: StepProps & { /** Off where the request takes no caps for one run. */ perRun?: boolean }) {
+export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps) {
   const free = unpriced(draft, choices.models?.value ?? null);
   const spending = draft.kind === "agent" ? draft.costPerDay.trim() !== "" : draft.budget.trim() !== "";
   // What the service fills in when nothing is typed: shown in the box, and sent only once the person changes it.
@@ -666,21 +666,21 @@ export function LimitsStep({ draft, set, choices, readOnly = false, perRun = tru
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Requests a minute" htmlFor="ob-rpm">
-          <Input id="ob-rpm" value={draft.rpm} onChange={(v) => set({ rpm: v })} placeholder="no limit" mono disabled={readOnly} />
+          <Input id="ob-rpm" value={draft.rpm} onChange={(v) => set({ rpm: v })} placeholder="default" mono disabled={readOnly} />
         </Field>
         {draft.kind === "agent" ? (
           <>
             <Field label="Tokens a day" htmlFor="ob-tokens">
-              <Input id="ob-tokens" value={draft.tokensPerDay} onChange={(v) => set({ tokensPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
+              <Input id="ob-tokens" value={draft.tokensPerDay} onChange={(v) => set({ tokensPerDay: v })} placeholder="default" mono disabled={readOnly} />
             </Field>
             <Field label="Dollars a day" htmlFor="ob-cost" hint={daily || "Over the last 24 hours of its calls."}>
-              <Input id="ob-cost" value={shown} onChange={(v) => (setTouched(true), set({ costPerDay: v }))} placeholder={filled === null ? "no limit" : String(filled)} mono disabled={readOnly} />
+              <Input id="ob-cost" value={shown} onChange={(v) => (setTouched(true), set({ costPerDay: v }))} placeholder={filled === null ? "default" : String(filled)} mono disabled={readOnly} />
             </Field>
           </>
         ) : (
           <>
             <Field label="Budget (USD)" htmlFor="ob-budget" hint={daily || undefined}>
-              <Input id="ob-budget" value={shown} onChange={(v) => (setTouched(true), set({ budget: v, ...(byDefault && !touched ? { budgetPeriod: "day" as const } : {}) }))} placeholder={filled === null ? "none" : String(filled)} mono disabled={readOnly} />
+              <Input id="ob-budget" value={shown} onChange={(v) => (setTouched(true), set({ budget: v, ...(byDefault && !touched ? { budgetPeriod: "day" as const } : {}) }))} placeholder={filled === null ? "default" : String(filled)} mono disabled={readOnly} />
             </Field>
             <Field label="Per" hint="UTC calendar periods; a week starts Monday.">
               <Pick size="md" aria-label="Budget period" disabled={readOnly} value={byDefault && !touched ? "day" : draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v, ...(byDefault && !touched ? { budget: String(filled) } : {}) })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
@@ -689,22 +689,6 @@ export function LimitsStep({ draft, set, choices, readOnly = false, perRun = tru
         )}
       </div>
       {spending && free.length > 0 && <p className="text-[12px] text-warn">With a spending limit, calls on models with no price set are refused: {free.join(", ")}.</p>}
-      {perRun && draft.kind === "agent" && (
-        <div className="grid gap-4 sm:grid-cols-4" data-per-run>
-          <Field label="Steps a run" htmlFor="ob-run-steps">
-            <Input id="ob-run-steps" value={draft.runSteps} onChange={(v) => set({ runSteps: v })} placeholder="no cap" mono disabled={readOnly} />
-          </Field>
-          <Field label="Seconds a run" htmlFor="ob-run-seconds">
-            <Input id="ob-run-seconds" value={draft.runSeconds} onChange={(v) => set({ runSeconds: v })} placeholder="no cap" mono disabled={readOnly} />
-          </Field>
-          <Field label="Dollars a run" htmlFor="ob-run-cost">
-            <Input id="ob-run-cost" value={draft.runCost} onChange={(v) => set({ runCost: v })} placeholder="no cap" mono disabled={readOnly} />
-          </Field>
-          <Field label="At a cap">
-            <Pick size="md" aria-label="At a cap" disabled={readOnly} value={draft.runAction} onChange={(v) => set({ runAction: v })} options={RUN_ACTIONS} />
-          </Field>
-        </div>
-      )}
     </div>
   );
 }
