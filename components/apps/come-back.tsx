@@ -5,6 +5,8 @@ import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { FIELD, HINT, LABEL, RadioCard } from "../kit/formParts";
 import { KeyValue, absoluteTime, relativeTime } from "../kit/meta";
 import { Bone, Button, Callout, Chip, Well } from "../kit/primitives";
+import { HiddenSecret } from "../kit/HiddenSecret";
+import { connectHref } from "../connect/home";
 import { useSession } from "@/lib/use-session";
 import { refreshNames } from "@/lib/names";
 import { bringBack, disconnect, freeNames, readNames, reconnect, refusalText, type CameBack, type Cards, type WorkloadName } from "@/lib/api/names";
@@ -93,8 +95,8 @@ export function DisconnectDialog({ id, name, onClose, onDone }: { id: string; na
   );
 }
 
-/** The new key, once, and what it still waits for. */
-function NewKey({ back, name, onDone }: { back: CameBack; name: string; onDone: () => void }) {
+/** The new key, once and hidden until Show, whether it must be passed on at all, and what it still waits for. */
+export function NewKey({ back, id, name, onDone }: { back: CameBack; id: string; name: string; onDone: () => void }) {
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const copy = () =>
     navigator.clipboard.writeText(back.key).then(
@@ -107,10 +109,10 @@ function NewKey({ back, name, onDone }: { back: CameBack; name: string; onDone: 
       <div style={BODY}>
         {back.key && (
           <>
-            <Callout>Copy its new key now. It is not shown again, and the old keys never work again.</Callout>
+            <Callout>Its old keys never work again. This is its new key, and it is not shown again.</Callout>
             <Well>
-              <span data-new-key="" style={{ fontFamily: "var(--ar-mono)", fontSize: 12.5, overflowWrap: "anywhere" }}>
-                {back.key}
+              <span data-new-key="">
+                <HiddenSecret value={back.key} label="the new key" />
               </span>
             </Well>
             <span style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -118,16 +120,23 @@ function NewKey({ back, name, onDone }: { back: CameBack; name: string; onDone: 
                 Copy key
               </Button>
               <span role="status" style={HINT}>
-                {copied === "yes" ? "Copied" : copied === "no" ? "The browser did not allow copying. Select the key instead." : ""}
+                {copied === "yes" ? "Copied" : copied === "no" ? "The browser did not allow copying. Press Show and select the key instead." : ""}
               </span>
             </span>
+            <p style={{ ...HINT, margin: 0 }}>
+              You need not pass this key on: its team can make its own on{" "}
+              <a href={connectHref(id)} target="_blank" rel="noreferrer" className="focusable" style={{ color: "var(--ar-text)", textDecoration: "underline" }}>
+                its Connect page
+              </a>
+              .
+            </p>
           </>
         )}
         {back.warning && <Problem>{back.warning}</Problem>}
       </div>
       <DialogFoot>
         <Button variant="primary" onClick={onDone}>
-          {back.key ? "I have the key" : "Done"}
+          Done
         </Button>
       </DialogFoot>
     </Dialog>
@@ -159,6 +168,7 @@ export function ReconnectButton({ id, name, onDone, h = 32 }: { id: string; name
       {back && (
         <NewKey
           back={back}
+          id={id}
           name={name}
           onDone={() => {
             setBack(null);
@@ -284,7 +294,7 @@ export function ComeBackDialog({ n, onClose, onDone, onNew }: { n: WorkloadName;
     refreshNames(true);
     setFreed(true);
   };
-  if (back) return <NewKey back={back} name={n.name} onDone={onDone} />;
+  if (back) return <NewKey back={back} id={n.id} name={n.name} onDone={onDone} />;
   if (freed)
     return (
       <Dialog onClose={onDone} labelledBy="freed-title" width={480}>
