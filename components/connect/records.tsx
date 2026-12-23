@@ -251,7 +251,7 @@ export function RunRecord({ run, onFinding }: { run: AppRunRecord; onFinding: (i
       )}
       {run.inside && (
         <Part title="Agents inside">
-          <InsideView run={run.inside} entries={run.entries} />
+          <InsideView run={run.inside} entries={run.entries} start="table" />
         </Part>
       )}
       {((run.tree && run.tree.nodes.length > 1) || run.otherApps > 0) && (

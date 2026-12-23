@@ -187,7 +187,7 @@ export function WorkloadRows({ workloads, win, onOpen }: { workloads: RoomWorklo
             {f ? fig("runs", countText(f.runs, "run", "runs"), `${countText(f.runs, "run", "runs")} in ${win}`) : <span className="text-[11px] text-faint">not in the answer</span>}
             {f && fig("calls", countText(f.calls, "call", "calls"), `${countText(f.calls, "model call", "model calls")} in ${win}`)}
             {f && fig("cost", costText(f.cost), `cost in ${win}: ${costText(f.cost)}`, f.cost === null)}
-            {f && fig("findings", countText(f.findings.total, "finding", "findings"), `${countText(f.findings.total, "screening finding", "screening findings")} in ${win}`)}
+            {f && fig("findings", countText(f.findings.total, "screening finding", "screening findings"), `${countText(f.findings.total, "screening finding", "screening findings")} in ${win}`)}
           </div>
         );
       })}

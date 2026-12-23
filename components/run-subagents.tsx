@@ -204,10 +204,10 @@ export function RunSubagents({ runId, live, entries, onEntry }: { runId: string;
 }
 
 /** The agents of a run already read. */
-export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; entries: LimitEntry[]; onEntry?: (id: string) => void; below?: ReactNode }) {
+export function InsideView({ run, entries, onEntry, below, start = "flow" }: { run: InsideRun; entries: LimitEntry[]; onEntry?: (id: string) => void; below?: ReactNode; /** The view first shown: the table where the room is narrow, as in a pop-up. */ start?: "flow" | "table" }) {
   const [as, setAs] = useState<"flow" | "table" | null>(null);
   const [open, setOpen] = useState<InsideAgent | null>(null);
-  const view = as ?? (run.agents.length > TILES_MOST ? "table" : "flow");
+  const view = as ?? (run.agents.length > TILES_MOST ? "table" : start);
   const named = agentsNamed(run);
   return (
     <div className="flex min-h-0 grow flex-col gap-4 overflow-auto p-5" data-run-subagents={run.agents.length}>
