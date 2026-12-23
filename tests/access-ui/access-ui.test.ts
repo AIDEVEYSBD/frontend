@@ -220,8 +220,8 @@ describe("grant form", () => {
   it("accepts a complete form", () => {
     expect(grantProblems(base, NOW)).toEqual([]);
   });
-  it("requires the ticket, as the service does", () => {
-    expect(grantProblems({ ...base, ticket: " " }, NOW)).toEqual(["Give the ticket that asked for this grant."]);
+  it("asks for no ticket, as the service does", () => {
+    expect(grantProblems({ ...base, ticket: " " }, NOW)).toEqual([]);
   });
   it("accepts today as an expiry: a day means its end", () => {
     expect(grantProblems({ ...base, expiresAt: "2026-12-10" }, NOW)).toEqual([]);

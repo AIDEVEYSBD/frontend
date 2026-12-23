@@ -80,8 +80,10 @@ describe("the action dialogs (W-onboarding-60, W-onboarding-64)", () => {
     const view = bundleView("application", bundleAnswer(), "second@example.com", {});
     for (const what of ["approve", "changes"] as const) {
       const out = renderToStaticMarkup(createElement(ActionBody, { state: openAction({ what, on: view.waiting[0] }), busy: false, onNote: () => {}, onAct: () => {} }));
-      expect(buttons(out)).toHaveLength(1);
-      expect(buttons(out)[0].text).toBe(what === "approve" ? "Approve" : "Send back");
+      // Approving also draws the two mode choices, which are radios, not actions.
+      const own = buttons(out.replace(/<button[^>]*role="radio"[\s\S]*?<\/button>/g, ""));
+      expect(own).toHaveLength(1);
+      expect(own[0].text).toBe(what === "approve" ? "Approve" : "Send back");
     }
   });
 });

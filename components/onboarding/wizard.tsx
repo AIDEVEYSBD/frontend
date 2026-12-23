@@ -15,7 +15,7 @@ import { machineAddress, machineLine, privateOrigin, PRIVATE_ORIGIN_NOTE } from 
 import { isSnippetLanguage, PATHS, SNIPPETS as AGENT_SNIPPETS } from "@/lib/attached";
 import { GATEWAY_PATH, SNIPPETS as APP_SNIPPETS } from "@/lib/api/l4";
 import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
-import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
+import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readDayLimit, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
 import { IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
 import { FOR_SUBMITTERS, Review } from "./review";
 import { DrillModal } from "../drill";
@@ -72,6 +72,7 @@ function useChoices(owner: string, sessionLoaded: boolean, canSubmit: boolean): 
     void readPresets().then(put("presets"));
     void readStores().then(put("stores"));
     void readApplicationApproval().then(put("appApproval"));
+    void readDayLimit().then(put("dayLimit"));
     void readWorkloadIssuers().then(put("issuers"));
     return () => {
       live = false;

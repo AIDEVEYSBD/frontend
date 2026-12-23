@@ -5,7 +5,7 @@
 import type { Added, App, Change, Grant, Machine, Reviews, ScopeValue, Scopes, User, Where } from "@/lib/api/access-ui";
 import { whereBody } from "@/lib/api/access-ui";
 import { endOfDay } from "../logic";
-import { accessRows, words, type AccessRow, type SignedIn } from "../people-logic";
+import { accessRows, reviewOf, whereOf, words, type AccessRow, type SignedIn } from "../people-logic";
 
 export type HolderKind = "user" | "group" | "machine";
 
@@ -24,13 +24,12 @@ const running = (g: Grant, now: number): boolean => g.state !== "revoked" && !g.
 /** Every holder of one kind. People and groups come joined as before; machines are the identities Saros has seen or that hold access. */
 export function holders(kind: HolderKind, from: { users: readonly User[]; signedIn: readonly SignedIn[]; grants: readonly Grant[]; reviews: Reviews | null; machines: readonly Machine[] }, now: number): Holder[] {
   if (kind !== "machine") return accessRows(from.users, from.signedIn, from.grants, from.reviews, now).filter((r) => r.kind === kind);
-  const due = new Set([...(from.reviews?.due ?? []), ...(from.reviews?.flagged ?? [])].map((g) => g.id));
   return from.machines
     .map((m): Holder => {
       const grants = from.grants.filter((g) => g.principal.kind === "machine" && g.principal.id === m.id && running(g, now));
       return {
         key: `machine:${m.id}`, kind: "machine", id: m.id, name: m.name, email: null, signedIn: null, grants, machine: m,
-        waiting: grants.filter((g) => g.state === "pending").length, reviewDue: grants.some((g) => due.has(g.id)), held: false,
+        waiting: grants.filter((g) => g.state === "pending").length, ...reviewOf(grants, from.reviews, now), held: false,
         ends: grants.filter((g) => g.state !== "pending" && g.expiresAt).map((g) => g.expiresAt as string).sort()[0] ?? null,
       };
     })
@@ -87,9 +86,12 @@ export interface Draft {
   ticket: string;
 }
 
-export const newDraft = (kind: HolderKind = "user", who = "", label = "", app = ""): Draft => ({ kind, who, label, app, role: "", where: null, ends: "", review: "", ticket: "" });
+export const newDraft = (kind: HolderKind = "user", who = "", label = "", app = ""): Draft => ({ kind, who, label, app, role: "", where: whereOf(app, kind === "machine"), ends: "", review: "", ticket: "" });
 
 export const GIVE_STEPS = ["Who", "Role", "Where", "Until when", "Review"] as const;
+
+/** The steps of one draft: a Saros role applies everywhere, so nobody is asked where. */
+export const giveSteps = (d: Pick<Draft, "app" | "kind">): string[] => GIVE_STEPS.filter((s) => s !== "Where" || !whereOf(d.app, d.kind === "machine"));
 
 /** A date typed as a day, checked to be ahead; "" is no date. */
 export function dayProblem(day: string, what: string, now: number): string | null {
@@ -105,8 +107,7 @@ export function stepProblems(step: number, d: Draft, now: number): string[] {
   if (step === 2 && (d.where === null || (d.where !== "everywhere" && !d.where.length))) return ["Choose Everywhere, or pick the places it applies."];
   if (step === 3) {
     const out = [dayProblem(d.ends, "The end date", now), dayProblem(d.review, "The review date", now)].filter((x): x is string => x !== null);
-    if (!d.ticket.trim()) out.push("Give the ticket that asked for this access.");
-    else if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
+    if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
     return out;
   }
   return [];
@@ -121,9 +122,9 @@ export function principalOf(d: Pick<Draft, "who" | "label">): Record<string, str
 
 /** The request a draft makes, for its preview and for saving alike; null while something is missing. */
 export function giveBody(d: Draft): Record<string, unknown> | null {
-  if (!d.who || !d.app || !d.role || d.where === null || !d.ticket.trim()) return null;
+  if (!d.who || !d.app || !d.role || d.where === null) return null;
   return {
-    principal: principalOf(d), app: d.app, role: d.role, granted_via: d.ticket.trim(), ...whereBody(d.where),
+    principal: principalOf(d), app: d.app, role: d.role, ...(d.ticket.trim() ? { granted_via: d.ticket.trim() } : {}), ...whereBody(d.where),
     ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}), ...(d.review ? { review_due_at: endOfDay(d.review) ?? d.review } : {}),
   };
 }

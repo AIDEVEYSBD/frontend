@@ -49,6 +49,7 @@ import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
+import { OwnAppsLine } from "./connect/own-apps";
 import { LIST_STATES, NO_FILTERS, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
@@ -89,6 +90,7 @@ const SteerPanel = dynamic(() => import("./steer").then((m) => m.SteerPanel));
 const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog));
 const RunFindings = dynamic(() => import("./run-findings").then((m) => m.RunFindings));
 const RunAuthorityPanel = dynamic(() => import("./run-authority").then((m) => m.RunAuthorityPanel));
+const RunLetThrough = dynamic(() => import("./run-let-through").then((m) => m.RunLetThrough));
 const RunSubagents = dynamic(() => import("./run-subagents").then((m) => m.RunSubagents));
 const SubagentRail = dynamic(() => import("./run-subagents").then((m) => m.SubagentRail));
 const SubagentLines = dynamic(() => import("./run-subagents").then((m) => m.SubagentLines));
@@ -667,6 +669,7 @@ function RunHistory() {
             )}
             {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
             {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
+            {list && (list.scoped || list.runs.length === 0) && <OwnAppsLine />}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;
@@ -2632,6 +2635,8 @@ export function Theater({
           <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} onOpenEntry={setTraced} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
         </>
       )}
+      {/* What its app's Monitor and alert mode let through: only an agent's or app's run has any. */}
+      {external && <RunLetThrough run={(traceOf ?? runId)!} live={runLive ?? live} />}
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
       {(traceOf ?? runId) && (
         <RunStrip title="Authority" summary="who started it, what they held, its gates" open={strip === "authority"} onToggle={() => setStrip(strip === "authority" ? "" : "authority")}>

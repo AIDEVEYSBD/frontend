@@ -160,7 +160,7 @@ describe("the onboarding bundle", () => {
   it("splits an agent into workload, policy and limits, with one owner and the use case without its workload", () => {
     const b = bundleBody(agent({ grants: ["finding.record"], costPerDay: "5", screeningMode: "monitor" }), PRESETS, "wizard-1", true);
     expect(b).toMatchObject({ client_key: "wizard-1", dry_run: true, owner: "owner@example.com", scopes: [] });
-    expect(b.workload).toEqual({ kind: "agent", id: "ticket-triage", name: "Ticket Triage", mode: "sdk", framework: "langgraph", language: "python", card_url: "" });
+    expect(b.workload).toEqual({ kind: "agent", id: "ticket-triage", name: "Ticket Triage", mode: "sdk", framework: "", language: "python", card_url: "" });
     expect(b.policy).toMatchObject({ grants: ["finding.record"], data_class: "internal", model: "big", screening_mode: "monitor" });
     expect(b.limits).toEqual({ cost_per_day_usd: 5 });
     expect(b.use_case).toEqual({ name: "Triage", data_classes: ["public", "internal"], autonomy: "L2", gates: [] });

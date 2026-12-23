@@ -6,14 +6,15 @@ import { readMine, said, type MyApp } from "@/lib/api/connect";
 import { Button, Card, CardHead, ChoiceRow, Chevron, onChoiceKeys } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { Page, TopBar, UserChipFace } from "../kit/TopBar";
-import { Connect, Loading } from "./connect";
+import { AppPage } from "./app-page";
+import { Loading } from "./connect";
 import { Failed, SMALL } from "./parts";
 import { refOf } from "./words";
 
 export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
 
 /**
- * What a person who holds no role sees when they are on an app's team: that app's Connect page and nothing of the console. The
+ * What a person who holds no role sees when they are on an app's team: that app's own page and nothing of the console. The
  * shell shows it in place of its own frame (`fallback` is what it shows today: the no-access screen, for someone on no team).
  * Who may open what is the service's decision on every request; this only chooses the screen.
  */
@@ -67,9 +68,9 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           )}
           {mine.apps && (
             <>
-              <Title title={app ? `Connect ${app.name}` : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : "Pick the app you want to connect."} />
+              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : "Pick an app to connect it, or to see what it did."} />
               {apps.length > 1 && <Pick apps={apps} at={at} />}
-              {at && <Connect key={at} reference={at} />}
+              {at && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
             </>
           )}
         </Page>

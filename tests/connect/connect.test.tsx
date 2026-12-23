@@ -169,8 +169,8 @@ describe("the Connect page", () => {
 describe("its words", () => {
   it("an old secret stops at once, an old key later", () => {
     expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
-    expect(stopsText("2026-12-01T00:00:00Z", "2099-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2099, /);
-    expect(stopsText("2025-12-01T00:00:00Z", "2025-12-02T00:00:00Z")).toMatch(/^The old one stopped 2 Dec 2025, /);
+    expect(stopsText("2026-12-01T00:00:00Z", "2099-12-02T00:00:00Z")).toMatch(/^The old one works until 2 December 2099, /);
+    expect(stopsText("2025-12-01T00:00:00Z", "2025-12-02T00:00:00Z")).toMatch(/^The old one stopped 2 December 2025, /);
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));

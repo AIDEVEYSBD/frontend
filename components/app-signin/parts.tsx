@@ -108,7 +108,7 @@ export function WithConnection({ app, clientId, title, children }: { app: string
   return (
     <Card as="section">
       <CardHead title={title} />
-      <div style={PAD}>{read.state === "ok" ? <p style={BODY}>This app does not sign people in through Saros yet. Set up its sign-in first.</p> : <Failed again={again}>{sayFailed(read, "Reading the sign-in")}</Failed>}</div>
+      <div style={PAD}>{read.state === "ok" ? <p style={BODY}>No OpenID Connect sign-in is set up for this app.</p> : <Failed again={again}>{sayFailed(read, "Reading the sign-in")}</Failed>}</div>
     </Card>
   );
 }

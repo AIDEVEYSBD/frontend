@@ -46,6 +46,7 @@ import { useWorkloadOffers } from "@/lib/workloads";
 import { listAgents } from "@/lib/api/l2";
 import { ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
+import { useOwnApp } from "@/lib/own-app";
 import { exportFindings, exportLine, type FindingsFilters } from "@/lib/api/approvals-ui";
 
 /**
@@ -202,6 +203,7 @@ function Triage({ finding, disabled = false, onChanged }: { finding: Finding | n
 /** One finding in full. Presentational, apart from the triage control. */
 export function FindingView({ finding, onChanged, partial = false }: { finding: Finding; onChanged: () => void; /** Only the list's row is known; the finding's own door has not answered. */ partial?: boolean }) {
   const workloadName = useWorkloadName();
+  const own = useOwnApp();
   const f = finding;
   const evidence = Array.isArray(f.evidence) ? f.evidence : [];
   const history = Array.isArray(f.history) ? f.history : [];
@@ -328,7 +330,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           )}
         </Block>
 
-        <Triage finding={f} onChanged={onChanged} />
+        {!own && <Triage finding={f} onChanged={onChanged} />}
       </div>
     </div>
   );

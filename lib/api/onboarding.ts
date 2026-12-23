@@ -16,6 +16,8 @@
  */
 
 import { waitingOf, type Waiting } from "@/lib/waiting";
+import { ruleModeOf, type RuleMode } from "@/lib/rule-mode";
+import type { ScreeningMode } from "./security-ui";
 import { DATA_CLASSES, ask, type Answer as DoorAnswer, type AuthServerList, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
 import { ApiError, getJson, sendJson } from "./http";
 import { attachableTools } from "./l2";
@@ -221,6 +223,15 @@ export const readApplicationApproval = (): Promise<Read<"record" | "enforce" | n
     }),
   );
 
+/** The daily spending limit the service fills in for a new agent or application that brings none (`new_agent_day_limit_usd`); null when it has no such control. */
+export const readDayLimit = (): Promise<Read<number | null>> =>
+  settle(
+    readDeploymentControls().then((d) => {
+      const v = d.controls.find((c) => c.key === "new_agent_day_limit_usd")?.value;
+      return typeof v === "number" && v > 0 ? v : null;
+    }),
+  );
+
 /* ═══════════════════ submitting ═══════════════════ */
 
 export interface Created {
@@ -361,8 +372,8 @@ export async function readStatus(id: string): Promise<Status> {
   return { workload: page ? workloadReadOf(page) : null, useCase: cases.find((u) => u.workload === id) ?? null };
 }
 
-/** Approve a workload exactly at the digest the approver read (api/workloads.md section 3). */
-export const approveWorkload = (w: WorkloadRead, digest: string): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest });
+/** Approve a workload at the digest the approver read, with the approver's choice of how rules apply. */
+export const approveWorkload = (w: WorkloadRead, digest: string, mode: ScreeningMode): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest, screening_mode: mode });
 
 /** Approve a use case as it stands (an approval carries no edits). */
 export const approveUseCase = (id: string): Promise<unknown> => ask<unknown>("useCase", { params: { id }, body: { state: "approved" } }).then(answered);
@@ -404,11 +415,11 @@ export const bundlePath = (bundleId: string): string => `${BUNDLE_PATH}/${encode
 /** An onboarding bundle as the service reads it now. */
 export const readBundle = async (bundleId: string): Promise<BundleRead> => read(bundlePath(bundleId), bundleOf);
 
-/** Take a bundle's step at the address and with the body the service named for it (the digest it was submitted at). */
-export async function takeStep(s: BundleStep): Promise<unknown> {
+/** Take a bundle's step at the address and with the body the service named for it; `mode` is the approver's choice, for the workload's own approval. */
+export async function takeStep(s: BundleStep, mode?: ScreeningMode): Promise<unknown> {
   const at = stepAddress(s);
   if (!at) throw new Error(`the service names no address this step can be taken at ("${s.address}")`);
-  return write<unknown>(at.method as "POST" | "PUT" | "PATCH", at.path, s.body);
+  return write<unknown>(at.method as "POST" | "PUT" | "PATCH", at.path, mode ? { ...s.body, screening_mode: mode } : s.body);
 }
 
 /**
@@ -521,6 +532,8 @@ export interface RegisterRow {
   use_case: { id: string; name: string; state: string; workload?: string } | null;
   /** null when the kind's policy holds no screening mode yet. */
   screening_mode: string | null;
+  /** Monitor and alert, Enforce, or not chosen yet; null for a kind with no policy, or a service that does not say. */
+  rule_mode?: RuleMode | null;
   /** The approved version number; null when the service does not say or none is approved. */
   version: number | null;
   /** The latest run; null when it has none or the service does not say (shown as "no run yet"). */
@@ -561,6 +574,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     key: k ? { prefix: str(k.prefix), live: typeof k.live === "number" ? k.live : null } : null,
     use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state), workload: str(u.workload) } : null,
     screening_mode: typeof w.screening_mode === "string" ? w.screening_mode : null,
+    rule_mode: ruleModeOf(w),
     version: typeof w.version === "number" ? w.version : null,
     last_run: r && str(r.id) ? { id: str(r.id), at: str(r.at), state: str(r.state) } : null,
     risk_tier: typeof w.risk_tier === "string" ? w.risk_tier : null,
@@ -580,6 +594,19 @@ export const registerOf = (d: unknown): RegisterRow[] => list(rec(d).workloads).
 
 /** Every workload on the register; `NotServed` when the register is not served. */
 export const readWorkloads = (): Promise<RegisterRow[]> => read(REGISTER_PATH, registerOf);
+
+/**
+ * The use cases listed with no agent of their own yet: the declared rows. `open`: no agent runs it, so one can be
+ * added to it. `kept`: it has a use case record already, which stays as it is. Whether one is for security testing is its own field; a service that does not send it says nothing, so the
+ * question stays open.
+ */
+export const listedCasesOf = (d: unknown): { id: string; name: string; line: string; security: boolean; open: boolean; kept: boolean }[] =>
+  list(rec(d).workloads)
+    .map(rec)
+    .filter((w) => w.kind === "declared" && !w.retired)
+    .map((w) => ({ id: str(w.handle) || str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
+
+export const readListedCases = () => read(REGISTER_PATH, listedCasesOf);
 
 /** One key of a workload, as its record lists it (only the prefix is ever shown again). */
 export interface KeyRead {

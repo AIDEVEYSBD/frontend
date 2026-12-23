@@ -118,7 +118,7 @@ describe("the tool gateways screen (W-onboarding-C-01)", () => {
   it("the approval line shows the digest, the approver and the time", () => {
     const g = gatewayOf(view({ status: "approved", approval: { by: "Second Admin <second.admin@example.com>", at: "2026-12-10T10:00:00+00:00", digest: D1 } }));
     expect(approvalLine(g)).toBe(`Approved at digest ${D1} by Second Admin <second.admin@example.com> at 10 Dec 2026, 10:00 UTC`);
-    const out = html(createElement(GatewayRow, { g, me: ADMIN, mayConfigure: true, onApprove: () => {}, onMtls: () => {} }));
+    const out = html(createElement(GatewayRow, { g, me: ADMIN, barred: "", mayConfigure: true, onApprove: () => {}, onMtls: () => {} }));
     expect(out).toContain(`Approved at digest ${D1} by Second Admin &lt;second.admin@example.com&gt; at 10 Dec 2026, 10:00 UTC`);
     expect(approvalLine(gatewayOf(view()))).toMatch(/^Not approved as configured now/);
   });
@@ -137,22 +137,27 @@ describe("the tool gateways screen (W-onboarding-C-01)", () => {
 
   it("a viewer without configure sees the list and no enabled approve; the person who saved it may not approve", () => {
     const pending = gatewayOf(view());
-    const viewer = html(createElement(ToolGatewaysView, { read: { status: "ready", data: [pending], error: null }, me: ADMIN, mayConfigure: false, onApprove: () => {} }));
+    const viewer = html(createElement(ToolGatewaysView, { barredFrom: () => "", read: { status: "ready", data: [pending], error: null }, me: ADMIN, mayConfigure: false, onApprove: () => {} }));
     expect(viewer).toContain('data-gateway="apigee-prod"');
     expect(enabled(viewer)).toEqual([]);
     expect(offReasons(viewer, "Approve")).toEqual([expect.stringMatching(/configure/)]);
-    expect(gatewayAccess(pending, { name: "First Admin", email: "first.admin@example.com", roles: ["platform_admin"] })).toEqual({ ok: false, reason: "you saved it as it is now: a second platform admin approves it" });
-    expect(gatewayAccess(pending, { name: "Ops", email: "ops@example.com", roles: ["operator"] }).ok).toBe(false);
+    const saver = { name: "First Admin", email: "first.admin@example.com", roles: ["platform_admin"] };
+    const said = "It was saved as it is now by First Admin; somebody else approves sending its credentials.";
+    // The service's answer decides: two people required, the saver may not; with the setting off, they may.
+    expect(gatewayAccess(pending, saver, said)).toEqual({ ok: false, reason: said });
+    expect(gatewayAccess(pending, saver, "")).toEqual({ ok: true, reason: "" });
+    expect(offReasons(html(createElement(GatewayRow, { g: pending, me: saver, barred: said, mayConfigure: true, onApprove: () => {}, onMtls: () => {} })), "Approve")).toHaveLength(1);
+    expect(gatewayAccess(pending, { name: "Ops", email: "ops@example.com", roles: ["operator"] }, "").ok).toBe(false);
     me.permissions = ["view", "configure"];
-    const admin = html(createElement(ToolGatewaysView, { read: { status: "ready", data: [pending], error: null }, me: ADMIN, mayConfigure: true, onApprove: () => {} }));
+    const admin = html(createElement(ToolGatewaysView, { barredFrom: () => "", read: { status: "ready", data: [pending], error: null }, me: ADMIN, mayConfigure: true, onApprove: () => {} }));
     expect(enabled(admin)).toContain("Approve");
   });
 
   it("says when the service does not list gateways, and when there are none", () => {
-    const off = html(createElement(ToolGatewaysView, { read: { status: "unavailable", data: undefined, error: null }, me: ADMIN, mayConfigure: true, onApprove: () => {} }));
+    const off = html(createElement(ToolGatewaysView, { barredFrom: () => "", read: { status: "unavailable", data: undefined, error: null }, me: ADMIN, mayConfigure: true, onApprove: () => {} }));
     expect(off).toContain("This service does not list tool gateways");
     expect(off).not.toContain("data-gateway");
-    expect(html(createElement(ToolGatewaysView, { read: { status: "ready", data: [], error: null }, me: ADMIN, mayConfigure: true, onApprove: () => {} }))).toContain("There are no tool gateways.");
+    expect(html(createElement(ToolGatewaysView, { barredFrom: () => "", read: { status: "ready", data: [], error: null }, me: ADMIN, mayConfigure: true, onApprove: () => {} }))).toContain("There are no tool gateways.");
   });
 });
 
@@ -163,7 +168,7 @@ describe("a gateway's mutual TLS (W3-onboarding-12, api/tools.md section 9.1a)",
   it("shows the three vault names on the row and in the approval; a gateway without it says none", () => {
     const g = gatewayOf(view({ mtls: TLS }));
     expect(g.mtls).toEqual(TLS);
-    const row = html(createElement(GatewayRow, { g, me: ADMIN, mayConfigure: true, onApprove: () => {}, onMtls: () => {} }));
+    const row = html(createElement(GatewayRow, { g, me: ADMIN, barred: "", mayConfigure: true, onApprove: () => {}, onMtls: () => {} }));
     expect(row).toContain("Mutual TLS: certificate gw-client-cert, key gw-client-key; authority pinned to gw-ca");
     expect(html(createElement(GatewayApproval, { g, busy: false, error: "", moved: "", mayApprove: true, onApprove: () => {} }))).toContain("authority pinned to gw-ca");
     expect(gatewayOf(view()).mtls).toBeNull();
@@ -206,7 +211,7 @@ describe("a gateway's mutual TLS (W3-onboarding-12, api/tools.md section 9.1a)",
 
   it("gives a viewer no enabled control: the row's Mutual TLS, the pickers and Save", () => {
     const g = gatewayOf(view({ mtls: TLS }));
-    const row = html(createElement(GatewayRow, { g, me: ADMIN, mayConfigure: false, onApprove: () => {}, onMtls: () => {} }));
+    const row = html(createElement(GatewayRow, { g, me: ADMIN, barred: "", mayConfigure: false, onApprove: () => {}, onMtls: () => {} }));
     expect(enabled(row)).toEqual([]);
     expect(offReasons(row, "Mutual TLS")).toEqual([expect.stringMatching(/configure/)]);
     const edit = html(createElement(GatewayMtlsEdit, { form: TLS, onForm: () => {}, names: NAMES, namesError: "", problem: "", error: null, busy: false, mayEdit: false, onSave: () => {} }));

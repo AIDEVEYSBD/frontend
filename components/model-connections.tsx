@@ -19,7 +19,7 @@ import {
   type ModelCheck,
   type VaultState,
 } from "@/lib/api/connections";
-import { useSession } from "@/lib/use-session";
+import { useMayApprove } from "@/lib/may-answer";
 import { Button, Mono, Status, Tag, type Tone } from "./ui";
 import { Checkbox } from "./forms";
 import { Pick } from "./select";
@@ -76,21 +76,6 @@ function addressOf(c: Connection): string {
 
 const needsKey = (c: Pick<Connection, "kind" | "auth">) => c.kind === "anthropic" || (c.kind === "openai" && c.auth !== "none");
 
-/** Whether this person is the one who proposed it: they cannot approve it. */
-function useIsMe(): (name: string | null) => boolean {
-  const { session } = useSession();
-  return useCallback(
-    (name: string | null) => {
-      if (!name || !session) return false;
-      // A change is signed "Name <address>"; an older row may carry the address or the subject alone.
-      const n = name.toLowerCase();
-      const address = /<([^>]+)>/.exec(n)?.[1]?.trim() ?? "";
-      return [session.email, session.sub].some((x) => x && (x.toLowerCase() === n || x.toLowerCase() === address));
-    },
-    [session],
-  );
-}
-
 /* ═══════════════════ The panel ═══════════════════ */
 
 export function ModelConnections({ onModelsChanged }: { /** An offered model was added or confirmed: the page reads the offered list again. */ onModelsChanged?: () => void }) {
@@ -109,7 +94,6 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
     | { kind: "remove"; c: Connection }
     | { kind: "reject"; c: Connection }
   >(null);
-  const isMe = useIsMe();
 
   const load = useCallback(() => {
     getJson<unknown>("/api/models/connections")
@@ -145,6 +129,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
   };
 
   const rows = answer?.connections ?? [];
+  const barredFrom = useMayApprove("model_connection", rows.some((c) => c.state === "proposed" || c.state === "removal_proposed"), answer);
   const active = rows.filter((c) => c.state === "active" || c.state === "removal_proposed");
   const vaultLine = answer && !answer.vault.ok && rows.some((c) => c.source === "console" && c.state !== "rejected" && needsKey(c));
 
@@ -185,8 +170,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
       {rows.map((c) => {
         const st = STATE[c.state] ?? { label: c.state, tone: "neutral" as Tone };
         const pending = c.state === "proposed" || c.state === "removal_proposed";
-        // The person who proposed what now waits cannot approve it: the adder of a proposed one, the remover of a removal.
-        const mine = pending && isMe(c.state === "removal_proposed" ? c.removal_proposed_by : c.proposed_by);
+        const barred = pending ? barredFrom(c.id) : "";
         return (
           <div key={c.id} className="flex flex-col gap-1.5 border-b border-line px-4 py-2.5 last:border-b-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -197,7 +181,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
               <Status tone={st.tone}>{st.label}</Status>
               {c.source === "deployment" && <span className="text-[11px] text-faint">from deployment settings</span>}
               <span className="grow" />
-              <ConnectionActions c={c} mine={mine} busy={busy === c.id} onOpen={(kind) => setModal({ kind, c })} onApprove={() => approve(c)} />
+              <ConnectionActions c={c} barred={barred} busy={busy === c.id} onOpen={(kind) => setModal({ kind, c })} onApprove={() => approve(c)} />
             </div>
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-[11px]">
               <Mono className="min-w-0 break-all text-[11px] text-dim">{addressOf(c)}</Mono>
@@ -223,7 +207,7 @@ export function ModelConnections({ onModelsChanged }: { /** An offered model was
               )}
             </div>
             {terms[c.id] && <ConnectionTermsLine terms={terms[c.id]} />}
-            {mine && <span className="text-[11px] text-warn">You proposed this; another platform admin approves it.</span>}
+            {barred && <span className="text-[11px] text-warn">{barred}</span>}
             {c.state === "rejected" && (
               <span className="text-[11px] text-err">
                 Rejected{c.rejected_by ? ` by ${c.rejected_by}` : ""}
@@ -298,7 +282,7 @@ export function ConnectionTermsLine({ terms }: { terms: ConnectionTerms }) {
   );
 }
 
-export function ConnectionActions({ c, mine, busy, onOpen, onApprove }: { c: Connection; mine: boolean; busy: boolean; onOpen: (kind: "check" | "reject" | "remove") => void; onApprove: () => void }) {
+export function ConnectionActions({ c, barred, busy, onOpen, onApprove }: { c: Connection; /** Why this person may not approve it, in the service's words; "" when they may. */ barred: string; busy: boolean; onOpen: (kind: "check" | "reject" | "remove") => void; onApprove: () => void }) {
   const pending = c.state === "proposed" || c.state === "removal_proposed";
   return (
     <span className="flex flex-wrap items-center gap-1.5">
@@ -314,9 +298,9 @@ export function ConnectionActions({ c, mine, busy, onOpen, onApprove }: { c: Con
             variant="solid"
             tone="ok"
             permission="configure"
-            disabled={mine}
+            disabled={Boolean(barred)}
             loading={busy}
-            title={mine ? "You proposed this; another platform admin approves it" : undefined}
+            title={barred || undefined}
             onClick={onApprove}
           >
             {c.state === "removal_proposed" ? "Approve removal" : "Approve"}

@@ -145,8 +145,9 @@ try {
     // A laptop wakes and its network is not back: the clock has moved on eight hours, and nobody answers.
     const p = await person("admin");
     const page = await p.tab("/runs");
-    await page.keyboard.press("ControlOrMeta+k");
-    const box = page.locator("input:visible").last();
+    // A field of the test's own in the page: it is gone with whatever replaces the page.
+    await page.evaluate(() => document.querySelector("main").append(Object.assign(document.createElement("input"), { id: "typed" })));
+    const box = page.locator("#typed");
     await box.fill("half a thought");
     gone = true;
     await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 8 * 3_600_000; window.dispatchEvent(new Event("focus")); });

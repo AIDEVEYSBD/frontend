@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { runInHref, useOwnApp } from "@/lib/own-app";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -493,8 +494,20 @@ export type DrillLinkProps = DrillLinkCommon &
       }
   );
 
-/** An anchor that opens its thing in a modal on a plain click, and is a link for everything else. */
+/** An anchor that opens its thing in a modal on a plain click, and is a link for everything else. On an app's own page: a button for a run, and text for the rest. */
 export function DrillLink(props: DrillLinkProps) {
+  const own = useOwnApp();
+  if (!own) return <PageDrillLink {...props} />;
+  const run = runInHref(props.href);
+  if (!run) return <span className={props.className}>{props.children}</span>;
+  return (
+    <button type="button" className={`${props.className ?? ""} cursor-pointer text-left`} onClick={() => own.openRun(run)}>
+      {props.children}
+    </button>
+  );
+}
+
+function PageDrillLink(props: DrillLinkProps) {
   const { href, children, className } = props;
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);

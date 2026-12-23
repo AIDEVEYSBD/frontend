@@ -10,6 +10,10 @@ import { Pick, PickMany } from "./select";
 import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
+import { ApproveDialog } from "./apps/rule-mode";
+import { useMayApprove } from "@/lib/may-answer";
+import { modeName, ruleModeOf } from "@/lib/rule-mode";
+import type { ScreeningMode } from "@/lib/api/security-ui";
 import { DiagnoseBlocks } from "./diagnose-blocks";
 import { ReplyScreening } from "./reply-screening";
 import { GateApprovers } from "./gate-approvers";
@@ -453,6 +457,13 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   );
 }
 
+/** An approved agent's standing: how its content and risk rules apply. */
+function RuleStatus({ a }: { a: AttachedRow }) {
+  const rule = ruleModeOf(a);
+  if (!rule) return <Status tone="ok">approved</Status>;
+  return <Status tone={rule.mode === "enforce" ? "ok" : rule.mode === "monitor" ? "queue" : "warn"}>{modeName(rule.mode)}</Status>;
+}
+
 function ago(iso: string | null): string {
   if (!iso) return "never";
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -609,22 +620,16 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     }
   };
 
-  /** Whether this person attached the agent or changed its policy before approval: such a person cannot approve it. */
-  const proposedByMe = (a: AttachedRow) =>
-    Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
   const awaiting = (a: AttachedRow) => a.approval?.state !== "approved";
+  /** Why this person may not approve an agent, in the service's words; "" when they may. */
+  const barredFrom = useMayApprove("workload", (agents ?? []).some(awaiting), agents);
 
-  const approve = async (a: AttachedRow) => {
-    setSaving(true);
+  /** The agent whose approval dialog is open: the approver chooses how its rules apply there. */
+  const [approving, setApproving] = useState<AttachedRow | null>(null);
+  const approve = async (a: AttachedRow, mode: ScreeningMode) => {
     setError("");
-    try {
-      await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "");
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode);
+    await load();
   };
 
   /* The snippet names a placeholder agent and key: an agent's own id and key are shown once, by the onboarding wizard. */
@@ -643,6 +648,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
 
   return (
     <div className="flex flex-col">
+      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
       {/* ── the way in ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
         <Seg value={mode} onChange={setMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />
@@ -715,7 +721,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
             ))}
           </div>
           <div className="flex min-w-0 flex-col bg-surface">
-            <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Enforced at the gateway and the broker</span>
+            <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Checked at the gateway and the broker</span>
             {[
               { k: "Capability", v: "an ungranted tool is refused, and the refusal recorded" },
               { k: "Scope", v: "the argument values a granted tool may be called with" },
@@ -781,7 +787,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                     </span>
                   </td>
                   <td className="px-2 py-2.5 align-top">
-                    <span className="whitespace-nowrap">{a.blocked ? <Status tone="err">blocked</Status> : awaiting(a) ? <Status tone="warn">awaiting approval</Status> : <Status tone="ok">enforced</Status>}</span>
+                    <span className="whitespace-nowrap">{a.blocked ? <Status tone="err">blocked</Status> : awaiting(a) ? <Status tone="warn">awaiting approval</Status> : <RuleStatus a={a} />}</span>
                     <span className="mt-0.5 block max-w-[190px] min-w-[120px] text-[10px] leading-[1.45] text-ghost">
                       {a.blocked
                         ? "every door refuses"
@@ -818,9 +824,9 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                           variant="solid"
                           tone="ok"
                           permission="configure"
-                          onClick={() => approve(a)}
-                          disabled={saving || proposedByMe(a)}
-                          title={proposedByMe(a) ? "You added this agent or changed its policy, so someone else approves it" : "Approve the agent exactly as its policy stands now; its key works from then"}
+                          onClick={() => setApproving(a)}
+                          disabled={saving || Boolean(barredFrom(a.id))}
+                          title={barredFrom(a.id) || "Approve the agent exactly as its policy stands now; its key works from then"}
                         >
                           Approve
                         </Button>

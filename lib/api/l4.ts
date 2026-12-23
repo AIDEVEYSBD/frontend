@@ -102,6 +102,8 @@ export interface Application {
   removed_by: string;
   /** Its last thirty days as the register answers them; null for a deployed agent, or when the answer carries none. */
   activity?: Activity | null;
+  /** Its spending limit, and whether the service filled it in by default. */
+  daily_limit?: unknown;
 }
 
 /** The register, and what it records that nothing carries out (`not_built_says`, keyed by `not_built`). */

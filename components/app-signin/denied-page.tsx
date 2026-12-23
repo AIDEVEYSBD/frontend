@@ -42,7 +42,7 @@ export function DeniedNotice({ info, loading = false, failure = null }: { info: 
           ) : (
             <div>
               <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, letterSpacing: "-.02em", lineHeight: 1.25, overflowWrap: "anywhere" }}>You don&apos;t have access to {name}</h1>
-              <p style={{ ...BODY, marginTop: 8 }}>You are signed in, but you have no role in {name}. {info?.request_access ? "To get one:" : "Ask the app's owner or a Saros administrator for one."}</p>
+              <p style={{ ...BODY, marginTop: 8 }}>You are signed in, but your access does not let you into {name}. {info?.request_access ? "To get access:" : "Ask the app's owner or a Saros administrator."}</p>
               {info?.request_access && <p style={{ ...BODY, marginTop: 6, fontWeight: 500, color: "var(--ar-text)" }}>{info.request_access}</p>}
               {failure && <p style={{ ...BODY, marginTop: 8 }}>Saros could not read the app&apos;s details just now.</p>}
             </div>

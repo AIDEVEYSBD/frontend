@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { fmtUsd } from "@/lib/run-tree";
 import { clock } from "@/lib/run-fold";
 import { TILES_MOST, agentKey, agentLabel, agentsNamed, entryIsOf, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
@@ -205,11 +205,15 @@ export function useInside(runId: string, live: boolean) {
 /** The run page's Agents view for an external agent's run. */
 export function RunSubagents({ runId, live, entries, onEntry }: { runId: string; live: boolean; entries: LimitEntry[]; onEntry?: (id: string) => void }) {
   const got = useInside(runId, live);
-  const [as, setAs] = useState<"flow" | "table" | null>(null);
-  const [open, setOpen] = useState<InsideAgent | null>(null);
   if (got.error && !got.data) return <p className="p-5 text-[12.5px] text-err" role="alert">The agents could not be read: {got.error.text}</p>;
   if (!got.data) return <div className="p-5"><Skeleton lines={4} /></div>;
-  const run = got.data;
+  return <InsideView run={got.data} entries={entries} onEntry={onEntry} below={<SubRuns runId={runId} live={live} />} />;
+}
+
+/** The agents of a run already read. */
+export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; entries: LimitEntry[]; onEntry?: (id: string) => void; below?: ReactNode }) {
+  const [as, setAs] = useState<"flow" | "table" | null>(null);
+  const [open, setOpen] = useState<InsideAgent | null>(null);
   const view = as ?? (run.agents.length > TILES_MOST ? "table" : "flow");
   const named = agentsNamed(run);
   return (
@@ -234,7 +238,7 @@ export function RunSubagents({ runId, live, entries, onEntry }: { runId: string;
       {run.loops.length > 0 && <p className="text-[11.5px] text-warn">Parent loop reported: {run.loops.join(", ")}.</p>}
       {run.agents.length > 0 && (view === "flow" ? <div className="shrink-0 overflow-x-auto py-1 pl-7"><SubagentFlow run={run} onOpen={setOpen} /></div> : <SubagentTable run={run} onOpen={setOpen} />)}
       {run.idle.length > 0 && <p className="text-[11.5px] text-faint">Declared, not seen in this run: {run.idle.map((i) => i.title || i.name).join(", ")}.</p>}
-      <SubRuns runId={runId} live={live} />
+      {below}
       {open && <AgentModal a={open} run={run} entries={entries} onClose={() => setOpen(null)} onEntry={onEntry && ((id) => { setOpen(null); onEntry(id); })} />}
     </div>
   );
