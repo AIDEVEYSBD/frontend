@@ -42,7 +42,7 @@ describe("an application whose policy could not be read", () => {
     for (const inRecord of [undefined, "policy", "activity"] as const) {
       const said = text(renderToStaticMarkup(<ToastProvider><ApplicationDashboard id={app.id} given={app} inRecord={inRecord} /></ToastProvider>));
       expect(said, String(inRecord)).toContain(POLICY);
-      expect(said, String(inRecord)).not.toMatch(/no rate limit|No limit|no budget|No budget|internal|admitted|Try it|Answers in the console/);
+      expect(said, String(inRecord)).not.toMatch(/no rate limit|No limit|no budget|No budget|None in its policy|internal|admitted|Try it|Answers in the console/);
     }
   });
   it("says so in the list of apps, and a whole one beside it doesn't", () => {

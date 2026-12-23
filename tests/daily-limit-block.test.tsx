@@ -19,10 +19,13 @@ vi.mock("@/components/inbox/waiting", () => ({
 }));
 
 import { RestartAsk, SpendingView, restartCount } from "@/components/apps/daily-limit";
+import { appPolicyRows } from "@/components/application-dashboard";
 import { pageHref } from "@/components/inbox/model";
+import { applicationOf } from "@/lib/api/l4";
+import { dailyLimitOf } from "@/lib/daily-limit";
 import { diffCells, rollbackWords, targetLine } from "@/lib/policy";
-import { amountWords, leftWords, limitName, raisersWords, spendingOf, spendingPath, usedRead } from "@/lib/spending";
-import { waitingOf } from "@/lib/waiting";
+import { amountWords, leftWords, limitName, raisersWords, spendingOf, spendingPath } from "@/lib/spending";
+import { restartField, waitingOf } from "@/lib/waiting";
 import { answer, stubFetch, textOf } from "./security-ui/harness";
 
 /** Shaped as the agreed read of `GET /api/workloads/{id}/spending`; not recorded from a running service. */
@@ -83,6 +86,17 @@ describe("the Daily limit block", () => {
     expect(leftWords({ metric: "cost_usd", amount: 300, raised_to: 400, used: 350, left: null })).toBe("$50 left");
     expect(view({ limits: [] })).toContain("This app has no limit of its own.");
   });
+  it("a limit nobody set, and a number for every app's run starts", () => {
+    const text = view({ limits: [{ ...DAY, set_in: "default", limit_id: "lim-1" }, { ...TOKENS, key: "rate", metric: "run_starts", per: "minute", amount: 5, used: 5, left: 0, reached: true, set_in: "rates" }] });
+    expect(text).toContain("Saros fills it in for every app Open it");
+    expect(text).not.toContain("Set under Run limits");
+    expect(text).toContain("Runs started a minute Reached 5 used of 5 0 left One number for every app, set by a person Room again within a minute.");
+  });
+  it("a web app's record keeps the limit the service states, so its policy never says there is none", () => {
+    const app = applicationOf({ id: "app-1", name: "Chat", class: "chatbot", source: "application", policy: { models: [], budget: null }, daily_limit: { amount_usd: 100, per: "day", default: true, editable: false, set_in: "run_limits", limit_id: "lim-1" } });
+    expect(appPolicyRows("chatbot", app.policy, dailyLimitOf(app.daily_limit))).toContainEqual(["Budget", "$100 a day, filled in by default"]);
+    expect(appPolicyRows("chatbot", app.policy)).toContainEqual(["Budget", "None in its policy"]);
+  });
   it("is on both app pages under one anchor, beside the policy that sets it", () => {
     expect(readFileSync("components/apps/daily-limit.tsx", "utf8")).toContain('id="daily-limit"');
     for (const page of ["components/apps/agent-policy.tsx", "components/application-dashboard.tsx"]) expect(readFileSync(page, "utf8"), page).toContain("<DailyLimitBlock id=");
@@ -96,41 +110,41 @@ describe("Start counting again from now", () => {
     expect(text).toContain("Start counting again for App one?");
     expect(text).toContain("Dollars a day $120.50 used now of $300");
     expect(text).not.toContain("Tokens");
-    expect(text).toContain("Costs still shows everything it spent.");
+    expect(text).toContain("Only its dollars count from zero. Costs still shows everything it spent.");
+    expect(ask({ second: true })).toContain("Only its dollars count from zero, once it is approved.");
     expect(text).toMatch(/Cancel Start counting again$/);
   });
   it("says when a second person has to approve, and a failure in the service's words", () => {
     expect(ask({ second: true })).toMatch(/Ask a second person$/);
     expect(ask({ error: "This app has no money limit." })).toContain("The count was not restarted: This app has no money limit.");
   });
-  it("sends the reason and what was read; 200 is done", async () => {
+  it("sends the reason and no figure of its own; 200 is done", async () => {
     const asked = stubFetch(() => answer(200, { spending: body() }));
-    expect(usedRead(spendingOf(body()).limits)).toBe(120.5);
-    await expect(restartCount("a1", " month end ", 120.5)).resolves.toBe("done");
-    expect(asked).toEqual([{ url: "/api/workloads/a1/spending/restart", method: "POST", body: { reason: "month end", used_read: 120.5 } }]);
-    await restartCount("a1", "", null);
+    await expect(restartCount("a1", " month end ")).resolves.toBe("done");
+    expect(asked).toEqual([{ url: "/api/workloads/a1/spending/restart", method: "POST", body: { reason: "month end" } }]);
+    await restartCount("a1", "");
     expect(asked[1].body).toEqual({});
   });
   it("202 waits for a second person and is never taken for done", async () => {
     stubFetch(() => answer(202, { change: { id: "c1", state: "pending" }, waiting: ["a second person"] }));
-    await expect(restartCount("a1", "", 1)).resolves.toBe("waiting");
+    await expect(restartCount("a1", "")).resolves.toBe("waiting");
     expect(shown.waits).toHaveLength(1);
   });
   it("409 and an answer that says nothing are failures", async () => {
     stubFetch(() => answer(409, { error: "This app has no money limit.", code: "nothing_to_restart" }));
-    await expect(restartCount("a1", "", 1)).rejects.toThrow("This app has no money limit.");
+    await expect(restartCount("a1", "")).rejects.toThrow("This app has no money limit.");
     stubFetch(() => answer(200, {}));
-    await expect(restartCount("a1", "", 1)).rejects.toThrow("did not say whether");
+    await expect(restartCount("a1", "")).rejects.toThrow("did not say whether");
   });
 });
 
 describe("a restart waiting for a second person, and the shared budgets that are gone, in words", () => {
-  const change = { id: "c1", state: "pending", reason: "", target: { kind: "spend_restart", id: "a1" }, diff: { changes: [{ field: "since", label: "since", from: null, to: "2026-12-23T06:40:00Z" }, { field: "used_usd", label: "used_usd", from: null, to: 310 }] } };
+  const change = { id: "c1", state: "pending", reason: "", target: { kind: "spend_restart", id: "a1" }, diff: { changes: [{ field: "since", label: "since", from: null, to: "the moment it is approved" }, { field: "used_usd", label: "used_usd", from: null, to: 310 }] } };
   it("the waiting notice", () => {
     const w = waitingOf({ change, waiting: ["x"] });
-    expect(w?.rows[0]).toMatchObject({ label: "Dollars counted since", from: "the start of its window" });
-    expect(w?.rows[0].to).toMatch(/^23 Dec 2026/);
-    expect(w?.rows[1]).toEqual({ label: "Used when asked", from: "not recorded", to: "$310" });
+    expect(w?.rows[0]).toMatchObject({ label: "Dollars counted from", from: "the start of its window", to: "the moment it is approved" });
+    expect(restartField("spend_restart", "since")?.words("2026-12-23T06:40:00Z")).toMatch(/^23 Dec 2026/);
+    expect(w?.rows[1]).toEqual({ label: "Used", from: "not recorded", to: "$310" });
   });
   it("the changes view and the inbox's way to the app", () => {
     const d = { field: "used_usd", label: "used_usd", from: null, to: 310, added: null, removed: null, changed: null };

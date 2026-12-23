@@ -331,6 +331,7 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     created_by: str(by.email) || str(by.name) || str(by.sub),
     removed_at: str(a.removed_at) || null,
     removed_by: str(a.removed_by),
+    ...(a.daily_limit !== undefined ? { daily_limit: a.daily_limit } : {}),
     // The list's last thirty days, carried on each registered application's row (GET /api/applications `activity`).
     activity: a.activity && typeof a.activity === "object"
       ? { last_seen: str(rec(a.activity).last_seen) || null, cost: numOrNull(rec(a.activity).cost), unpriced: num(rec(a.activity).unpriced), completions: num(rec(a.activity).completions), controls_fired: num(rec(a.activity).controls_fired), unknown: false }

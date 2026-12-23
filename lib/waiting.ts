@@ -35,8 +35,8 @@ export function valueWords(v: unknown): string {
 
 /** What the restart of an app's count writes, in words: from when it counts, and what was used then. */
 const RESTART_FIELD: Record<string, { label: string; words: (v: unknown) => string }> = {
-  since: { label: "Dollars counted since", words: (v) => (typeof v === "string" && stamp(v)) || "the start of its window" },
-  used_usd: { label: "Used when asked", words: (v) => (typeof v === "number" ? amountWords("cost_usd", v) : "not recorded") },
+  since: { label: "Dollars counted from", words: (v) => (typeof v === "string" && v ? (/^\d{4}-/.test(v) ? stamp(v) : v) : "the start of its window") },
+  used_usd: { label: "Used", words: (v) => (typeof v === "number" ? amountWords("cost_usd", v) : "not recorded") },
 };
 
 /** One field of a restart (`spend_restart`) in words; null for any other kind of change or field. */

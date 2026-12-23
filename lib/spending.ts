@@ -37,6 +37,7 @@ export interface Spending {
   limits: OwnLimit[];
   counting_since: string;
   restarted_by: string;
+  /** What the service counted when the count started again (at the approval). */
   restarted_used_usd: number | null;
   may_restart: boolean;
   /** Who can raise a limit, by name. */
@@ -97,7 +98,7 @@ export function amountWords(metric: string, v: number | null): string {
   return v.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
 }
 
-const COUNTED: Record<string, string> = { cost_usd: "Dollars", tokens: "Tokens", requests: "Requests", tool_calls: "Tool calls", tool_cost_usd: "Dollars on tools", steps: "Steps", duration_s: "Seconds", retries: "Retries", refusals: "Refusals" };
+const COUNTED: Record<string, string> = { cost_usd: "Dollars", tokens: "Tokens", requests: "Requests", tool_calls: "Tool calls", tool_cost_usd: "Dollars on tools", run_starts: "Runs started", sub_runs: "Sub-runs started", open_runs: "Runs open at once", open_sub_runs: "Sub-runs open at once in", open_tool_calls: "Tool calls at once in", steps: "Steps", duration_s: "Seconds", retries: "Retries", refusals: "Refusals" };
 
 /** "Dollars a day", as Edit policy calls it. */
 export function limitName(l: Pick<OwnLimit, "metric" | "per">): string {
@@ -122,10 +123,4 @@ export function raisersWords(names: string[]): string {
   const more = names.length - shown.length;
   const list = more ? `${shown.join(", ")} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} or ${shown[shown.length - 1]}` : shown[0];
   return `${list} can raise it.`;
-}
-
-/** What the restart sends as the use the person read: the daily money limit's, else the first money limit's that is known. */
-export function usedRead(limits: OwnLimit[]): number | null {
-  const money = limits.filter((l) => l.restartable && l.used !== null);
-  return (money.find((l) => l.per === "day") ?? money[0])?.used ?? null;
 }

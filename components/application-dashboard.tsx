@@ -572,7 +572,7 @@ export function appPolicyRows(cls: Application["class"], p: Application["policy"
     ["Data class", p.data_class],
     ["Models it may name", p.models.join(", ") || "None"],
     ["Requests a minute", p.rate_per_minute === null ? "No limit" : p.rate_per_minute.toLocaleString("en-GB")],
-    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : "No budget"],
+    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : "None in its policy"],
   ];
   if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
   return rows;

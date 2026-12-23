@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { limitsOf, type LimitView } from "@/lib/api/security-ui";
 import { getJson, sendJson } from "@/lib/api/shell";
-import { amountWords, inForce, leftWords, limitName, raisersWords, spendingOf, spendingPath, usedRead, type OwnLimit, type Spending } from "@/lib/spending";
+import { amountWords, inForce, leftWords, limitName, raisersWords, spendingOf, spendingPath, type OwnLimit, type Spending } from "@/lib/spending";
 import { useWaits } from "@/lib/use-waits";
 import { stamp } from "@/lib/when";
 import { waits } from "@/components/inbox/waiting";
@@ -120,7 +120,7 @@ function LimitRow({ l, alone, raisers, onEdit, onChanged }: { l: OwnLimit; alone
       </div>
       {l.reached && (
         <p className="m-0 text-[12.5px] text-err" role="status">
-          {l.room_at ? `Room again ${stamp(l.room_at)}.` : "When there is room again is not known."} {raisersWords(raisers)}
+          {l.room_at ? `Room again ${stamp(l.room_at)}.` : l.per === "minute" ? "Room again within a minute." : "When there is room again is not known."} {raisersWords(raisers)}
         </p>
       )}
     </div>
@@ -132,8 +132,10 @@ function SetIn({ l, onEdit, onChanged }: { l: OwnLimit; onEdit?: () => void; onC
   const [open, setOpen] = useState<LimitView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (l.set_in === "default") return <span>Saros fills it in for every app</span>;
-  if (l.set_in !== "run_limits")
+  if (l.set_in === "rates") return <span>One number for every app, set by a person</span>;
+  if (l.set_in === "deployment") return <span>Set where Saros is deployed</span>;
+  if (l.set_in === "tool_budgets") return <span>Set as a tool limit</span>;
+  if (l.set_in !== "run_limits" && l.set_in !== "default")
     return (
       <span className="flex items-center gap-2">
         Set in its policy
@@ -159,7 +161,7 @@ function SetIn({ l, onEdit, onChanged }: { l: OwnLimit; onEdit?: () => void; onC
   };
   return (
     <span className="flex flex-wrap items-center gap-2">
-      Set under Run limits
+      {l.set_in === "default" ? "Saros fills it in for every app" : "Set under Run limits"}
       {l.limit_id && (
         <Button h={26} disabled={busy} onClick={() => void edit()}>
           {busy ? "Opening…" : "Open it"}
@@ -185,8 +187,8 @@ function SetIn({ l, onEdit, onChanged }: { l: OwnLimit; onEdit?: () => void; onC
 }
 
 /** Restart the count: 200 is in force at once, 202 waits for a second person and changes nothing yet (`waits` says so). */
-export async function restartCount(id: string, reason: string, read: number | null): Promise<"done" | "waiting"> {
-  const answer = await sendJson<unknown>("POST", `/api/workloads/${encodeURIComponent(id)}/spending/restart`, { ...(reason.trim() ? { reason: reason.trim() } : {}), ...(read !== null ? { used_read: read } : {}) });
+export async function restartCount(id: string, reason: string): Promise<"done" | "waiting"> {
+  const answer = await sendJson<unknown>("POST", `/api/workloads/${encodeURIComponent(id)}/spending/restart`, reason.trim() ? { reason: reason.trim() } : {});
   if (waits(answer)) return "waiting";
   if (!answer || typeof answer !== "object" || !("spending" in answer)) throw new Error("the service did not say whether the count restarted.");
   return "done";
@@ -200,7 +202,7 @@ function RestartDialog({ id, name, s, onClose, onAgain, onDone }: { id: string; 
     setBusy(true);
     setError("");
     try {
-      await restartCount(id, reason, usedRead(s.limits));
+      await restartCount(id, reason);
       onClose();
       onDone();
     } catch (e) {
@@ -219,7 +221,7 @@ export function RestartAsk({ name, limits, second, busy, error, onGo, onClose }:
   const [reason, setReason] = useState("");
   return (
     <Dialog onClose={onClose} labelledBy={`${ids}t`} width={480}>
-      <DialogHead id={`${ids}t`} title={`Start counting again for ${name}?`} sub="Its limits count from zero from now. Costs still shows everything it spent." />
+      <DialogHead id={`${ids}t`} title={`Start counting again for ${name}?`} sub={`Only its dollars count from zero${second ? ", once it is approved" : ""}. Costs still shows everything it spent.`} />
       <div className="flex flex-col gap-3 px-[22px] pt-4 text-[12.5px]">
         <dl className="m-0 flex flex-col gap-1.5" aria-label="Used now">
           {limits
