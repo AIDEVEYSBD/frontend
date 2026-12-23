@@ -253,14 +253,15 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
 
   const removed = Boolean(app.removed_at);
   if (inRecord === "policy" && app.unreadable) return <PolicyUnread why={app.unreadable} />;
-  if (inRecord === "policy")
+  if (inRecord === "policy") {
+    const daily = dailyLimitOf(app.daily_limit);
+    const rows = appPolicyRows(app.class, app.policy, daily);
     return (
       <div className="flex flex-col gap-4">
         <section className="flex flex-col gap-3">
           <h3 className="m-0 text-[13px] font-semibold">Its policy</h3>
           <div className="rounded-md border border-line bg-surface px-4 py-3">
-            <ReviewRows rows={appPolicyRows(app.class, app.policy, dailyLimitOf(app.daily_limit))} />
-            {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
+            <ReviewRows rows={setElsewhere(daily) ? [...rows.filter(([label]) => label !== "Budget"), ["Dollars a day", <RunLimitLine key="day" daily={daily} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />]] : rows} />
           </div>
         </section>
         {!removed && <DailyLimitBlock id={app.id} name={app.name} version={app} onChanged={loadApp} />}
@@ -268,6 +269,7 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
         <SystemPromptPanel app={app} onApplication={setApp} />
       </div>
     );
+  }
   const tiles: { id: Extract<Drill, { kind: "kpi" }>["which"]; label: string; value: string; sub: string; tone?: "warn" | "err" | "run" }[] = [
     { id: "volume", label: "Calls", value: metrics ? metrics.completions.toLocaleString("en-GB") : "…", sub: metrics ? `${metrics.answered} answered · ${metrics.conversations} conversations · ${metrics.principals} principals` : "" },
     { id: "cost", label: "Cost", value: metrics ? (metrics.cost === null ? "no price set" : money(metrics.cost)) : "…", sub: metrics ? `${tokens(metrics.tokens.in + metrics.tokens.out)} tokens${metrics.unpriced ? ` · ${metrics.unpriced} with no price set` : ""}` : "", tone: metrics?.unpriced ? "warn" : undefined },
