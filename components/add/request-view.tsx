@@ -178,7 +178,10 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const waiting = r.state === "waiting";
   const agent = r.kind !== "webapp";
   const answers = waiting && r.you.can_approve;
-  const [mode, setMode] = useState<RuleModeId | "">("");
+  const [picked, setMode] = useState<RuleModeId | "">("");
+  // Asked for as a security testing tool: the service starts those in Monitor and alert, so nothing else is offered.
+  const testing = r.kind === "agent" && r.shows.screening_mode === "monitor";
+  const mode = testing ? "monitor" : picked;
   const [typed, setTyped] = useState<string | null>(null);
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState("");
@@ -266,7 +269,8 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
           </div>
         )}
         {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
-        {answers && !refusing && agent && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
+        {answers && !refusing && testing && <Line>It is a security testing tool, so it starts in Monitor and alert. You can change that on its page later.</Line>}
+        {answers && !refusing && agent && !testing && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (
           <Part label="Daily limit in dollars" hint={`${day.default ? "Filled in by default. " : ""}You can change it. Saros alerts at 80%.`}>
             <TextField value={amount} onChange={(e) => setTyped(e.target.value)} h={34} inputMode="decimal" aria-label="Daily limit in dollars" aria-invalid={Boolean(amountProblem(amount)) || undefined} style={{ maxWidth: 160 }} />
