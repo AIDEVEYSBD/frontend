@@ -11,6 +11,7 @@ export const READY = "Saros is ready for this app. Next step: its team connects 
 /** Whether an app is connected, in words. Not connected is grey: nothing is wrong with it. Null for a retired app. */
 export function standingWords(s: Standing, signin: boolean): { tone: ChipTone; word: string; said: string } | null {
   if (s.state === "retired") return null;
+  if (s.moved && s.last_at && !s.stops) return movedWords(s.moved);
   if (s.state === "working") return { tone: "ok", word: "Connected and working", said: `${signin ? "Last sign-in" : "Last call answered"} ${exact(s.last_at)}.` };
   const left = s.stops ? `${s.stops} ${s.stops === 1 ? "thing" : "things"} to settle before this app works.` : "";
   // It was connected and something stops it now: that is not "not connected".
@@ -19,9 +20,12 @@ export function standingWords(s: Standing, signin: boolean): { tone: ChipTone; w
   return { tone: "neutral", word: "Not connected", said: s.state === "ready" ? READY : left || "Saros has answered no call of it yet." };
 }
 
+const movedWords = (at: string) => ({ tone: "neutral" as const, word: "Not connected yet", said: `It hasn't come from its new place since it was moved ${exact(at)}. Its key stays the same.` });
+
 /** The same, for a page: an app that came with its current key and has run nothing yet is connected, as its Test says. */
 export function pageWords(page: ConnectPage): ReturnType<typeof standingWords> {
   const came = page.last_connection;
+  if (page.standing.state === "ready" && came && page.standing.moved) return movedWords(page.standing.moved);
   if (page.standing.state === "ready" && came) return { tone: "ok", word: "Connected", said: `It last came with its current key ${exact(came.at)}. No run or model call yet.` };
   return standingWords(page.standing, page.app.sort === "signin");
 }

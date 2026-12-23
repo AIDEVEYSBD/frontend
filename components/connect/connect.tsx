@@ -356,6 +356,13 @@ function Values({ page, where, onWhere, primary }: { page: ConnectPage; where: W
 
 /** What a team in Saros's own cluster does on its side: the network rule, the address, a key from here. */
 function OwnSide({ page }: { page: ConnectPage }) {
+  // A call with its current key got through, so its network, its address and its key are right.
+  if ((page.last_connection || page.standing.state === "working") && !page.standing.moved)
+    return (
+      <Card as="section">
+        <CardHead title="On your side" sub="Done. The app has reached Saros with its current key." />
+      </Card>
+    );
   return (
     <Card as="section">
       <CardHead title="On your side" sub="Three things only your team can do, for an app in the same cluster as Saros." />
