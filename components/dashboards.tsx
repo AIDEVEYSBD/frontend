@@ -17,7 +17,7 @@ import { PageHeader } from "./section";
 import { usePageFacts } from "./assistant";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
 import { OutcomesBody } from "./outcomes";
-import { fmtAge, fmtCount, fmtMoney, leaders, plural, spendText, unpricedWords, useFigures, useWaiting, windowWords, type EstateFigures, type RankRow } from "./overview-data";
+import { fmtAge, fmtCount, fmtMoney, leaders, plural, spendText, unpricedWords, figuresLack, useFigures, useWaiting, windowWords, type EstateFigures, type RankRow } from "./overview-data";
 import { Card, CardFigure, DrillSection, Facts, FigureBand, FigureTile, FootNote, Nothing, RankList, RunsDrill, SpendDrill, TrendBars, type DrillSpec } from "./overview-parts";
 import { rankControls, rankRefusals, resultTotals, spendByAgent, spendByModel, windowDays } from "./dashboards-data";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
@@ -257,8 +257,11 @@ function EmptyWindow({ win, setWin, age }: BoardProps & { age: number }) {
 const SECURITY_VIEW = "/explore?view=security";
 
 /** What a board says while its figures are not in hand: reading, or why they could not be read. */
-function useBoardFigures(win: Win) {
-  const figures = useFigures(win, 30_000);
+function useBoardFigures(win: Win, parts: readonly string[] = []) {
+  const read = useFigures(win, 30_000);
+  // A part this board draws and the answer left out: the board says so in place of a figure that would read as zero.
+  const lack = read.data ? figuresLack(read.data, parts) : "";
+  const figures = lack ? { ...read, data: null, error: lack } : read;
   const f = figures.data;
   const reading = f === null && !figures.error;
   const unread = f === null && Boolean(figures.error);
@@ -286,8 +289,10 @@ function FiguresBanners({ figures, unread, stale }: { figures: { error: string; 
   );
 }
 
+const SECURITY_PARTS = ["refusals.total", "refusals.runs", "refusals.by_agent", "refusals.by_control", "firings.total", "firings.by_control"];
+
 function SecurityBoard({ win, setWin }: BoardProps) {
-  const { figures, f, reading, unread, off, stale } = useBoardFigures(win);
+  const { figures, f, reading, unread, off, stale } = useBoardFigures(win, SECURITY_PARTS);
   const { gates, gatesError } = useWaiting(30_000, { attention: false });
   const chip = chipOf(win);
   const now = figures.at || 0;
@@ -512,7 +517,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
 /* ═══════════════════ cost ═══════════════════ */
 
 function CostBoard({ win, setWin }: BoardProps) {
-  const { figures, f, reading, unread, off, stale } = useBoardFigures(win);
+  const { figures, f, reading, unread, off, stale } = useBoardFigures(win, ["rank.models", "trend.cost_usd", "trend.unpriced_calls"]);
   const chip = chipOf(win);
   const now = figures.at || 0;
   const agentLink = useAgentLinks();

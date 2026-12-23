@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { Suspense, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
@@ -177,7 +178,8 @@ function Body() {
             )}
           </div>
         )}
-        {shown.map((r) => {
+        {shown.map((r) => (
+<RowOf key={r.id} what="This app" draw={() => {
           const waits = waitingFor(requests.list, r.id);
           const show = () => go(waits ? { request: waits.id } : { open: r.id, rec: null });
           const adds = !waits && notConnected(r) && Boolean(offer?.tools.some((t) => t.id === r.id && t.may_add));
@@ -210,7 +212,8 @@ function Body() {
               </span>
             </TableRow>
           );
-        })}
+        }} />
+))}
         </div>
         </div>
       </Card>

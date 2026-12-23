@@ -1,4 +1,5 @@
 "use client";
+import { RowOf } from "@/components/block-boundary";
 import { TraceExport, traceUnread } from "@/components/security/trace-export";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
@@ -1227,6 +1228,7 @@ export function Control() {
               )}
 
               {(data?.agents ?? []).map((a) => (
+<RowOf key={a.id} what="This agent" draw={() => (
                 <div
                   key={a.id}
                   role="button"
@@ -1352,7 +1354,8 @@ export function Control() {
                     </Button>
                   </span>
                 </div>
-              ))}
+              )} />
+))}
 
               {workloads && workloads.length > 0 && (
                 <WorkloadRows workloads={workloads} win={win} onOpen={(w, figure) => modal.open(<WorkloadFiguresBody w={w} win={win} />, workloadDrillOptions(w, figure, win))} />
@@ -1387,6 +1390,7 @@ export function Control() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2">
               {(data?.runs ?? []).slice(0, 10).map((r, i) => (
+<RowOf key={r.id} what="This run" draw={() => (
                 <button
                   key={r.id}
                   type="button"
@@ -1409,7 +1413,8 @@ export function Control() {
                   </span>
                   <span className="shrink-0 text-[9.5px] whitespace-nowrap text-ghost">{ago(r.at)}</span>
                 </button>
-              ))}
+              )} />
+))}
             </div>
           </div>
         </section>
@@ -1426,6 +1431,7 @@ export function Control() {
               pulse={Boolean(data?.live.length)}
             />
             {(data?.live ?? []).map((r) => (
+<RowOf key={r.id} what="This run" draw={() => (
               <div key={r.id} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
                 <button
                   type="button"
@@ -1445,7 +1451,8 @@ export function Control() {
                 </button>
                 <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} mayStop={r.may_stop} />
               </div>
-            ))}
+            )} />
+))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
             {off && <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>}
             {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">Nothing in flight.</p>}

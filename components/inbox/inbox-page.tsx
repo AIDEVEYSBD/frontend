@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, TableScroll, Tag } from "../ui";
 import { Banner, EmptyState } from "../overlays";
@@ -266,7 +267,8 @@ export function InboxView() {
                 </tr>
               </thead>
               <tbody>
-                {shownGroups.map((g) => {
+                {shownGroups.map((g) => (
+<RowOf key={g.key} what="This approval" table draw={() => {
                   if (g.items.length > 1) {
                     const first = g.items.reduce((a, b) => ((Date.parse(a.asked_at ?? "") || Infinity) <= (Date.parse(b.asked_at ?? "") || Infinity) ? a : b));
                     const since = first.asked_at ? Date.parse(first.asked_at) : NaN;
@@ -358,7 +360,8 @@ export function InboxView() {
                       </td>
                     </tr>
                   );
-                })}
+                }} />
+))}
               </tbody>
             </table>
           </TableScroll>

@@ -280,7 +280,7 @@ describe("W3-shell-22: the offered models save with the catalogue version the la
 describe("W3-shell-23: Overview's waiting figure is the inbox's total", () => {
   it("the estate's now.waiting (counted as GET /api/inbox/counts total) is read; absent is null, never 0", async () => {
     const { figuresOf } = await import("@/components/overview-data");
-    const base = { window: "24h", since: null, until: "2026-12-11T10:00:00Z", runs: { total: 0, by_state: {} } };
+    const base = { window: "24h", since: null, until: "2026-12-11T10:00:00Z", runs: { total: 0, by_state: {} }, spend: {}, trend: { failed: [] }, rank: { agents: [], people: [], tools: [] } };
     expect(figuresOf({ ...base, now: { running: 0, at_gate: 1, waiting: 5 } }).now.waiting).toBe(5);
     expect(figuresOf({ ...base, now: { running: 0, at_gate: 1 } }).now.waiting).toBeNull();
   });
