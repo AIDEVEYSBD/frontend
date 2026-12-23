@@ -842,7 +842,8 @@ export interface GrantDraft {
   app: string;
   role: string;
   where: Where;
-  granted_via: string;
+  /** The ticket that asked for it, when there is one. */
+  granted_via?: string;
   expires_at?: string;
   review_due_at?: string;
   /** The ticket or RITM the change is made under, for the audit trail. */
@@ -856,7 +857,7 @@ export function withReason<T extends object>(body: T, reason: string): T & { rea
 }
 
 export function grantBody(d: GrantDraft): Record<string, unknown> {
-  const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, granted_via: d.granted_via, ...whereBody(d.where) };
+  const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, ...(d.granted_via?.trim() ? { granted_via: d.granted_via.trim() } : {}), ...whereBody(d.where) };
   if (d.expires_at) body.expires_at = d.expires_at;
   if (d.review_due_at) body.review_due_at = d.review_due_at;
   if (d.reason?.trim()) body.reason = d.reason.trim();
@@ -951,7 +952,7 @@ export interface AppSetup {
   roles: { name: string; label?: string; actions: string[] }[];
   client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; home_url?: string; request_access?: string; jwks_uri?: string };
   /** Access made in the same approval as the app: a role of this set-up, everywhere or at scopes, under a ticket. */
-  grants?: { principal: string; role: string; everywhere?: true; scopes?: string[]; granted_via: string; expires_at?: string; review_due_at?: string }[];
+  grants?: { principal: string; role: string; everywhere?: true; scopes?: string[]; granted_via?: string; expires_at?: string; review_due_at?: string }[];
 }
 
 /** What the wizard's last step shows: the request it waits on, and the values the app team configures (the secret, once). */

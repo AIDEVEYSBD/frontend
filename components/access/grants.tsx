@@ -142,7 +142,7 @@ export function GrantDialog({ onClose, onDone, principal, ticket: prefill = "" }
           {!scopes ? <span className="text-[12px] text-faint">Reading…</span> : scopes.state === "ok" ? <WhereAccess scopes={scopes.data} failed={null} value={where} onChange={setWhere} /> : <Unserved read={scopes} />}
         </Field>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Ticket">
+          <Field label="Ticket (optional)">
             <Input value={ticket} onChange={setTicket} placeholder="RITM0012345" mono />
           </Field>
           <Field label="Expires">

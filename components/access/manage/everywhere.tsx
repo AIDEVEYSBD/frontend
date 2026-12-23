@@ -26,7 +26,7 @@ const PER = 20;
 /** Where a piece of access comes from: its ticket, or the deployment's own source. */
 export const sourceText = (g: Pick<Grant, "ticket">): string => {
   const seed = seedSource(g.ticket);
-  return seed ? `From ${seed === "role map" ? "the deployment's role map" : seed}` : g.ticket === "break_glass" ? "Break-glass" : `Ticket ${g.ticket ?? "not recorded"}`;
+  return seed ? `From ${seed === "role map" ? "the deployment's role map" : seed}` : g.ticket === "break_glass" ? "Break-glass" : g.ticket ? `Ticket ${g.ticket}` : "No ticket";
 };
 
 export function everywhereOf(grants: readonly Grant[], kind: HolderKind, query: string, apps: readonly App[] | null): Grant[] {

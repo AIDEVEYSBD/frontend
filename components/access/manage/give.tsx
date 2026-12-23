@@ -145,14 +145,14 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
         <>
           <Text label="Ends (optional)" hint="Blank means it lasts until someone removes it." type="date" value={d.ends} onChange={(v) => set({ ends: v })} />
           <Text label="Review by (optional)" hint="When someone checks it is still needed." type="date" value={d.review} onChange={(v) => set({ review: v })} />
-          <Ticket needed value={d.ticket} onChange={(v) => set({ ticket: v })} />
+          <Ticket access value={d.ticket} onChange={(v) => set({ ticket: v })} />
         </>
       )}
       {last && (
         <>
           <KeyValue layout="rows" items={[
             { label: "Who", value: d.label }, { label: "Role", value: `${role?.label || words(d.role)} in ${appName(d.app, apps)}` }, { label: "Where", value: whereText(d.where, scopes) },
-            { label: "Ends", value: d.ends || "When someone removes it" }, ...(d.review ? [{ label: "Review by", value: d.review }] : []), { label: "Ticket", value: d.ticket.trim() },
+            { label: "Ends", value: d.ends || "When someone removes it" }, ...(d.review ? [{ label: "Review by", value: d.review }] : []), ...(d.ticket.trim() ? [{ label: "Ticket", value: d.ticket.trim() }] : []),
           ]} />
           {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
           <EffectBlock of={effect} />

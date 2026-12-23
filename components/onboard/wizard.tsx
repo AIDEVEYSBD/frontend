@@ -322,7 +322,7 @@ function AccessStep({ d, set, adding, setAdding }: StepProps & { adding: Adding 
         </span>
       )}
       {d.access.length > 0 && (
-        <Part label="Ticket" hint="The request that asked for this access.">
+        <Part label="Ticket (optional)" hint="The request that asked for this access.">
           <TextField value={d.ticket} onChange={(e) => set({ ticket: e.target.value })} h={34} aria-label="Ticket" />
         </Part>
       )}

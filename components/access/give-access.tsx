@@ -31,7 +31,7 @@ export interface GiveDraft {
 
 export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "", where: null, ends: "", review: "", ticket: "" });
 
-/** What stops a step, in plain words. The ticket is required: the service refuses a grant without one. */
+/** What stops a step, in plain words. */
 export function giveProblems(step: number, d: GiveDraft, now: number): string[] {
   if (step === 0 && !d.who) return ["Choose who gets access."];
   if (step === 1) return [...(!d.app ? ["Choose the app."] : []), ...(!d.role ? ["Choose the role."] : [])];
@@ -44,8 +44,7 @@ export function giveProblems(step: number, d: GiveDraft, now: number): string[] 
     const review = day(d.review);
     if (ends !== null && (Number.isNaN(ends) || ends <= now)) out.push("The end date must be in the future.");
     if (review !== null && (Number.isNaN(review) || review <= now)) out.push("The review date must be in the future.");
-    if (!d.ticket.trim()) out.push("Give the ticket that asked for this access.");
-    else if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
+    if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
     return out;
   }
   return [];
@@ -124,7 +123,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
           <Part label="Review by (optional)" hint="When someone checks it is still needed.">
             <TextField type="date" value={d.review} onChange={(e) => set({ review: e.target.value })} h={34} aria-label="Review by" />
           </Part>
-          <Part label="Ticket" hint="The request that asked for this access.">
+          <Part label="Ticket (optional)" hint="The request that asked for this access.">
             <TextField value={d.ticket} onChange={(e) => set({ ticket: e.target.value })} h={34} aria-label="Ticket" />
           </Part>
         </>
@@ -140,7 +139,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
               ["Applies to", where],
               ["Ends", d.ends || "When someone removes it"],
               ...(d.review ? [["Review by", d.review] as [string, string]] : []),
-              ["Ticket", d.ticket.trim()],
+              ...(d.ticket.trim() ? [["Ticket", d.ticket.trim()] as [string, string]] : []),
             ]}
           />
           <p className="text-[12.5px] leading-[1.5] text-dim">

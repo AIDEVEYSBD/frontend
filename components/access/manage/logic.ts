@@ -106,8 +106,7 @@ export function stepProblems(step: number, d: Draft, now: number): string[] {
   if (step === 2 && (d.where === null || (d.where !== "everywhere" && !d.where.length))) return ["Choose Everywhere, or pick the places it applies."];
   if (step === 3) {
     const out = [dayProblem(d.ends, "The end date", now), dayProblem(d.review, "The review date", now)].filter((x): x is string => x !== null);
-    if (!d.ticket.trim()) out.push("Give the ticket that asked for this access.");
-    else if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
+    if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
     return out;
   }
   return [];
@@ -122,9 +121,9 @@ export function principalOf(d: Pick<Draft, "who" | "label">): Record<string, str
 
 /** The request a draft makes, for its preview and for saving alike; null while something is missing. */
 export function giveBody(d: Draft): Record<string, unknown> | null {
-  if (!d.who || !d.app || !d.role || d.where === null || !d.ticket.trim()) return null;
+  if (!d.who || !d.app || !d.role || d.where === null) return null;
   return {
-    principal: principalOf(d), app: d.app, role: d.role, granted_via: d.ticket.trim(), ...whereBody(d.where),
+    principal: principalOf(d), app: d.app, role: d.role, ...(d.ticket.trim() ? { granted_via: d.ticket.trim() } : {}), ...whereBody(d.where),
     ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}), ...(d.review ? { review_due_at: endOfDay(d.review) ?? d.review } : {}),
   };
 }
