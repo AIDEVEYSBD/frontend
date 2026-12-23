@@ -195,6 +195,13 @@ describe("the page", () => {
     answers["/api/limits/settings"] = BODY;
     expect(page()).not.toContain(UNREADABLE);
   });
+
+  it("names each stored number that could not be used", () => {
+    answers["/api/limits/settings"] = { ...BODY, unread: ["Cases in one evaluation: the stored number can't be used, so the starting value holds"] };
+    expect(page()).toContain("so the starting value holds.");
+    answers["/api/limits/settings"] = BODY;
+    expect(page()).not.toContain("data-unread=");
+  });
   it("somebody without the whole view gets the apps only, and Saros's own page is not even asked for", () => {
     me.permissions = [];
     answers["/api/limits/apps"] = { ...APPS, scoped: true };

@@ -51,6 +51,7 @@ export function LimitsView() {
   const view: View = barred ? "apps" : picked;
   const apps = useResource<Apps>(view === "apps" ? appsPath(app) : null, appsOf);
   const unreadable = (view === "defaults" ? settings.data?.unreadable : apps.data?.unreadable) ?? "";
+  const unread = (view === "defaults" ? settings.data?.unread : apps.data?.unread) ?? [];
   const go = (v: View) => {
     setPicked(v);
     window.history.replaceState(null, "", v === "apps" ? "/limits?view=apps" : "/limits");
@@ -76,6 +77,11 @@ export function LimitsView() {
       {unreadable && (
         <div role="alert" data-unreadable="">
           <Callout>{UNREADABLE}</Callout>
+        </div>
+      )}
+      {unread.length > 0 && (
+        <div role="alert" data-unread="">
+          <Callout>{unread.map((said) => `${said}.`).join(" ")}</Callout>
         </div>
       )}
       {view === "defaults" ? <Defaults resource={settings} query={query} only={only} group={group} /> : <EachApp resource={apps} query={query} only={only} app={app} barred={barred} />}

@@ -57,6 +57,8 @@ export interface Settings {
   groups: { id: string; label: string }[];
   /** Why the settings could not be read; "" when they were. */
   unreadable: string;
+  /** A sentence for each stored number that could not be used. */
+  unread: string[];
   twoPeople: boolean;
 }
 
@@ -95,6 +97,7 @@ export function settingsOf(body: unknown): Settings {
     })),
     groups: list(o.groups).map(obj).map((g) => ({ id: str(g.id), label: str(g.label) })),
     unreadable: unreadableOf(o.unreadable),
+    unread: list(o.unread).map(str).filter(Boolean),
     twoPeople: o.two_people === true,
   };
 }
@@ -161,6 +164,8 @@ export interface AppLimits {
 export interface Apps {
   apps: AppLimits[];
   unreadable: string;
+  /** A sentence for each stored number that could not be used. */
+  unread: string[];
   twoPeople: boolean;
   /** Only the apps this person may see are listed. */
   scoped: boolean;
@@ -214,6 +219,7 @@ export function appsOf(body: unknown): Apps {
       })),
     })),
     unreadable: unreadableOf(o.unreadable),
+    unread: list(o.unread).map(str).filter(Boolean),
     twoPeople: o.two_people === true,
     scoped: o.scoped === true,
   };

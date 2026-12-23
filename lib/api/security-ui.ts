@@ -242,7 +242,7 @@ export const MODE_SAYS: Record<ScreeningMode, string> = {
 };
 
 /** What applies whichever mode is chosen. Child safety depends on the screener: components/screening-state.tsx says it beside this. */
-export const MODE_ALWAYS = "In both: keys, access, limits and Stop always apply.";
+export const MODE_ALWAYS = "In both: keys, access, limits a person set and Stop always apply.";
 
 /**
  * The one line a screening card carries about what is screened outside Saros (W2-8): the provider's own safety filters
