@@ -150,11 +150,11 @@ describe("a restart waiting for a second person, and the shared budgets that are
     const w = waitingOf({ change, waiting: ["x"] });
     expect(w?.rows[0]).toMatchObject({ label: "Dollars counted from", from: "the start of its window", to: "the moment it is approved" });
     expect(restartField("spend_restart", "since")?.words("2026-12-23T06:40:00Z")).toMatch(/^23 Dec 2026/);
-    expect(w?.rows[1]).toEqual({ label: "Used", from: "not recorded", to: "$310" });
+    expect(w?.rows[1]).toEqual({ label: "Used", from: "", to: "$310" });
   });
   it("the changes view and the inbox's way to the app", () => {
     const d = { field: "used_usd", label: "used_usd", from: null, to: 310, added: null, removed: null, changed: null };
-    expect(diffCells(d, "spend_restart")).toEqual({ from: "not recorded", to: "$310" });
+    expect(diffCells(d, "spend_restart")).toEqual({ from: "", to: "$310" });
     expect(diffCells(d)).toEqual({ from: "unset", to: "310" });
     expect(targetLine({ kind: "spend_restart", id: "a1" })).toBe("Start counting again, a1");
     expect(rollbackWords("spend_restart", true).confirm).toBe("Roll back");
@@ -170,5 +170,31 @@ describe("a restart waiting for a second person, and the shared budgets that are
     const html = renderToStaticMarkup(createElement(Facts, { item: item as unknown as Parameters<typeof Facts>[0]["item"] }));
     expect(html).toContain("Claims Desk");
     expect(html).not.toContain("app-1");
+  });
+
+  it("says a waiting restart's used amount alone, with nothing it came from", async () => {
+    const { WaitingBody } = await vi.importActual<typeof import("@/components/inbox/waiting")>("@/components/inbox/waiting");
+    const html = renderToStaticMarkup(createElement(WaitingBody, { waiting: { id: "c1", reason: "", rows: [{ label: "Used", from: "", to: "$310" }] } }));
+    expect(html).toContain("$310");
+    expect(html).not.toContain("→");
+  });
+
+  it("names the app where a limit is edited, and rounds the time to wait for up", async () => {
+    const { limitScope } = await import("@/lib/api/security-ui");
+    const { stamp, stampUp, timesHere } = await import("@/lib/when");
+    expect(limitScope({ scope_kind: "workload", scope_ref: "app-1", scope_name: "Claims Desk" })).toBe("Claims Desk");
+    expect(limitScope({ scope_kind: "workload", scope_ref: "app-1" })).toBe("workload app-1");
+    expect(stampUp("2026-12-23T11:55:45Z")).toBe(stamp("2026-12-23T11:56:00Z"));
+    expect(stampUp("2026-12-23T11:55:00Z")).toBe(stamp("2026-12-23T11:55:00Z"));
+    expect(view({ limits: [{ ...DAY, used: 412, reached: true, room_at: "2026-12-23T11:55:45Z" }] })).toContain(`Room again ${stamp("2026-12-23T11:56:00Z")}`);
+    expect(timesHere("There is room again at 00:10 on 01 Jan UTC, or sooner", "2026-12-31T20:00:00Z")).toBe(`There is room again at ${stamp("2027-01-01T00:10:00Z")}, or sooner`);
+  });
+
+  it("shows a refusal's time in Approvals in the reader's own time zone", async () => {
+    const { serviceItems } = await import("@/components/inbox/model");
+    const { stamp } = await import("@/lib/when");
+    const said = "'Claims Desk' has spent $181.00. There is room again at 15:43 on 23 Dec UTC, or sooner";
+    const read = serviceItems([{ kind: "workload_budget_hold", id: "ar-1", title: said, asked_at: "2026-12-23T11:42:00Z", subject: { type: "workload", id: "app-1", name: "Claims Desk" }, detail: {}, decisions: [] }]);
+    expect(JSON.stringify(read)).toContain(`room again at ${stamp("2026-12-23T15:43:00Z")}, or`);
   });
 });

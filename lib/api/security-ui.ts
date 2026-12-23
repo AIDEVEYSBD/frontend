@@ -984,6 +984,8 @@ export interface LimitView {
   id: string;
   scope_kind: string;
   scope_ref: string;
+  /** What people call the app it is on; absent where the service names none. */
+  scope_name?: string;
   metric: string;
   /** A tool budget names its tool; "" = every tool (contracts/16 §4). */
   tool: string;
@@ -1032,6 +1034,7 @@ export function limitsOf(body: unknown): { items: LimitView[]; policies: PolicyL
           id: str(l.id),
           scope_kind: str(l.scope_kind),
           scope_ref: str(l.scope_ref),
+          scope_name: str(l.scope_name) || undefined,
           metric: str(l.metric),
           tool: str(l.tool),
           window_type: str(l.window_type),
@@ -1069,7 +1072,8 @@ export function limitFigure(metric: string, v: number | null): string {
 }
 
 /** Which scope a limit covers, in words. */
-export function limitScope(l: Pick<LimitView, "scope_kind" | "scope_ref">): string {
+export function limitScope(l: Pick<LimitView, "scope_kind" | "scope_ref" | "scope_name">): string {
+  if (l.scope_kind === "workload" && l.scope_name) return l.scope_name;
   return l.scope_kind === "deployment" ? "the deployment" : (l.scope_kind.replace(/_/g, " ") + " " + l.scope_ref).trim();
 }
 

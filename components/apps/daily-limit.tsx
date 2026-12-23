@@ -5,7 +5,7 @@ import { limitsOf, type LimitView } from "@/lib/api/security-ui";
 import { getJson, sendJson } from "@/lib/api/shell";
 import { amountWords, inForce, leftWords, limitName, raisersWords, spendingOf, spendingPath, type OwnLimit, type Spending } from "@/lib/spending";
 import { useWaits } from "@/lib/use-waits";
-import { stamp } from "@/lib/when";
+import { stamp, stampUp } from "@/lib/when";
 import { waits } from "@/components/inbox/waiting";
 import { useResource } from "@/components/shell/resource";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
@@ -121,7 +121,7 @@ function LimitRow({ l, alone, raisers, onEdit, onChanged }: { l: OwnLimit; alone
       </div>
       {l.reached && (
         <p className="m-0 text-[12.5px] text-err" role="status">
-          {l.room_at ? `Room again ${stamp(l.room_at)}.` : l.per === "minute" ? "Room again within a minute." : "When there is room again is not known."} {raisersWords(raisers)}
+          {l.room_at ? `Room again ${stampUp(l.room_at)}.` : l.per === "minute" ? "Room again within a minute." : "When there is room again is not known."} {raisersWords(raisers)}
         </p>
       )}
     </div>

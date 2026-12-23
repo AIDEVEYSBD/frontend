@@ -90,7 +90,7 @@ const shown = (v: unknown): string => {
 /** One field of a diff: what was and what would be, or what a list gains and loses. */
 export function diffCells(d: DiffChange, kind = ""): { from: string; to: string } {
   const restart = restartField(kind, d.field);
-  if (restart) return { from: restart.words(d.from), to: restart.words(d.to) };
+  if (restart) return { from: d.field === "used_usd" ? "" : restart.words(d.from), to: restart.words(d.to) };
   const list = d.added !== null || d.removed !== null || d.changed !== null;
   if (!list) return { from: shown(d.from), to: shown(d.to) };
   const items = (xs: unknown[] | null) => (xs ?? []).map((x) => (typeof x === "string" ? x : JSON.stringify(x)));

@@ -10,6 +10,7 @@ import type { Permission } from "@/lib/permissions";
 import type { Resource } from "@/components/shell/resource";
 import type { PinnedTool } from "@/lib/api/l6";
 import { withheldText } from "@/lib/gates";
+import { timesHere } from "@/lib/when";
 import { riskPrefill, toolHints, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
 
 /** Every kind of item the inbox lists, in the service's words. */
@@ -73,6 +74,9 @@ export interface PersonRef {
   email?: string;
   name?: string;
 }
+
+/** A hold's title is what the app was told, with its times in UTC: here in the reader's own time zone, like the times beside it. */
+const heldTitle = (kind: string, title: string, at: string): string => (kind.endsWith("budget_hold") ? timesHere(title, at) : title);
 
 /** One waiting item, in the shape of the service's `InboxItem`. */
 export interface InboxItem {
@@ -224,7 +228,7 @@ export function serviceItems(raw: unknown[]): InboxItem[] {
       id,
       subject: { type: str(subject.type) || (str(workload.id) ? "workload" : kind), id: sid, name: str(subject.name) || str(workload.name) || sid },
       // A run gate whose content is withheld from this reader comes titled with the marker (approvals builds it with `str()`).
-      title: withheldText(r.title) ?? (str(r.title) || str(r.summary) || id),
+      title: withheldText(r.title) ?? (heldTitle(kind, str(r.title), str(r.asked_at) || str(created.at)) || str(r.summary) || id),
       asked_by: personOf(r.asked_by ?? created.by),
       asked_at: str(r.asked_at) || str(created.at) || null,
       deadline: str(r.deadline) || null,
@@ -273,7 +277,7 @@ export function answeredOf(raw: unknown[]): AnsweredItem[] {
       kind: str(r.kind),
       id: str(r.id),
       subject: str(r.workload),
-      title: withheldText(r.title) ?? (str(r.title) || str(r.id)),
+      title: withheldText(r.title) ?? (heldTitle(str(r.kind), str(r.title), str(r.answered_at)) || str(r.id)),
       outcome,
       tone: st === "expired" || approved === false ? ("err" as const) : st === "withdrawn" ? ("warn" as const) : ("ok" as const),
       by: personLabel(by),
