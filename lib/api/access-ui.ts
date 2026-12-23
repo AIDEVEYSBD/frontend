@@ -2293,7 +2293,7 @@ export interface ForTheAppTeam {
 
 /** A change of a live sign-in that waits for a second admin: who asked for it, or null when none waits. */
 const askedByOf = (v: unknown): { asked_by: string } | null => (v && typeof v === "object" ? { asked_by: txt((v as Obj).asked_by) } : null);
-export const changeWaitsText = (w: { asked_by: string } | null | undefined): string => (w ? `A change of this sign-in waits for a second admin${w.asked_by ? `, asked by ${w.asked_by}` : ""}.` : "");
+export const changeWaitsText = (w: { asked_by: string } | null | undefined, what = "sign-in"): string => (w ? `A change of this ${what} waits for a second admin${w.asked_by ? `, asked by ${w.asked_by}` : ""}.` : "");
 
 /** An OIDC client as the administration answers it: never the secret nor its hash (`secret_set` says whether one exists). */
 export interface SsoClient {
