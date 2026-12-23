@@ -16,6 +16,8 @@ describe("the menu of an app's team", () => {
     const runs = readFileSync("components/runs.tsx", "utf8");
     expect(runs.match(/<SteerPanel /g)).toHaveLength(2);
     expect(runs.match(/steer=\{maySteer && /g)).toHaveLength(2);
-    expect(runs.match(/const maySteer = useSession\(\)\.can\("run"\);/g)).toHaveLength(2);
+    // A run just started here is its starter's own; a run opened by address asks lib/may-stop.ts.
+    expect(runs).toContain('const maySteer = useSession().can("run");');
+    expect(runs).toContain("const maySteer = maySteerRun(session, ownerSub);");
   });
 });
