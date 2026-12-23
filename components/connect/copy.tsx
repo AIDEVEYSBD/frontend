@@ -257,7 +257,7 @@ function Replace({ page, onClose, onMade }: { page: ConnectPage; onClose: () => 
   const [stop, setStop] = useState<StopOld>("in_24_hours");
   const act = useAct();
   return (
-    <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={480} danger scroll>
+    <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={480} danger={stop === "now"} scroll>
       <DialogHead id={id} title={`Make a new block for ${page.app.name}?`} sub="It has a new key. The old key stops when you say." />
       <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 8 }}>
         <Kicker>The old key stops</Kicker>
@@ -270,7 +270,7 @@ function Replace({ page, onClose, onMade }: { page: ConnectPage; onClose: () => 
         <Button h={32} disabled={act.busy} onClick={onClose}>
           Cancel
         </Button>
-        <Button h={32} variant="danger" disabled={act.busy} onClick={() => act.run(async () => onMade(await makeBlock(page.app.ref, stop)))}>
+        <Button h={32} variant={stop === "now" ? "danger" : "primary"} disabled={act.busy} onClick={() => act.run(async () => onMade(await makeBlock(page.app.ref, stop)))}>
           {act.busy ? "Making it…" : "Make a new block"}
         </Button>
       </DialogFoot>
@@ -305,7 +305,13 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
           </div>
         </Well>
         <p style={SMALL}>
-          Put it where the app reads its settings, restart the app, then press Test.
+          {made.script ? (
+            <>
+              Move the file into the folder of the connect script and run <Code>{`${made.script} connect ${made.file_name}`}</Code>. Then press Test.
+            </>
+          ) : (
+            "Put it where the app reads its settings, restart the app, then press Test."
+          )}
           {made.replaced > 0 && (made.old_stops_at ? ` The old key works until ${exact(made.old_stops_at)}.` : " The old key has stopped.")}
         </p>
         {asked && !taken && <Failed>You have not copied or downloaded it. Close again to lose it, and make another later.</Failed>}

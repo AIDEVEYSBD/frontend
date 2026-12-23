@@ -11,6 +11,7 @@ vi.mock("@/components/kit/Dialog", async (orig) => ({ ...(await orig<object>()),
 import { blockedBy } from "@/components/connect/app-page";
 import { ConnectBody } from "@/components/connect/connect";
 import { BlockOnce } from "@/components/connect/copy";
+import { CheckChip } from "@/components/connect/parts";
 import { CommandView, Outcome, testedOf, toneOf } from "@/components/connect/test-card";
 import { ToastProvider } from "@/components/kit/Toast";
 import type { ConnectPage, TestResult } from "@/lib/api/connect";
@@ -135,6 +136,13 @@ describe("the block's text", () => {
     for (const b of ["Copy", "Download", "Show the key"]) expect(button(html, b), b).not.toBe("");
     expect(html).toContain("The old key works until");
   });
+  it("names the tool's own script, and says so when the old key has stopped", () => {
+    const html = el(h(BlockOnce, { made: { ...made, script: "./example.sh", old_stops_at: null }, keyNames: ["X_KEY"], onClose: () => {} }));
+    expect(html).toContain("./example.sh connect saros-one.env");
+    expect(html).not.toContain("restart the app");
+    expect(html).toContain("The old key has stopped.");
+    expect(html).not.toContain("works until");
+  });
   it("hides a key whatever the line is called", () => {
     expect(hideKey(TEXT, ["X_KEY"])).not.toContain("REAL");
     expect(hideKey(TEXT, [])).not.toContain("REAL");
@@ -174,6 +182,31 @@ describe("Test", () => {
     expect(testedOf(page(block(), { keys: [WORKS] }))).toBe(before);
     expect(testedOf(page(block(), { keys: [{ ...WORKS, id: "k2" }, { ...WORKS, state: "overlap" }] }))).not.toBe(before);
     expect(testedOf(page(block({ placement: "elsewhere" }), { keys: [WORKS] }))).not.toBe(before);
+  });
+  it("an outcome from before an approval is dropped, and one that was not green by a newer call too", () => {
+    const p = page(block(), { keys: [WORKS], last_connection: { at: "2026-12-23T01:00:00Z", how: "call" } });
+    const later = { ...p, last_connection: { at: "2026-12-23T02:00:00Z", how: "call" as const } };
+    const approval = { state: "approved" as const, since: null, approvers: null };
+    expect(testedOf({ ...p, approval })).not.toBe(testedOf({ ...p, approval: { ...approval, state: "awaiting" } }));
+    expect(testedOf(later, false)).not.toBe(testedOf(p, false));
+    expect(testedOf(later, true)).toBe(testedOf(p, true));
+  });
+  it("a refused key is a fault of the app's side: red, Saros is ready, and when the app last came", () => {
+    const got = result({ fault: true, app: true, last_connection: { at: "2026-12-23T01:00:00Z", how: "call" }, said: "Saros refused 1 call." });
+    expect(toneOf(got)).toEqual({ tone: "err", word: "Fix this" });
+    expect(toneOf({ ...got, app: false }).tone).toBe("err");
+    const html = el(h(Outcome, { got }));
+    expect(html).toContain("Saros: ready. The app: last came with its current key");
+    expect(html).not.toContain("not ready");
+  });
+  it("calls with a key nobody knows are said beside a green, not folded away", () => {
+    const html = el(h(Outcome, { got: result({ green: true, app: true, checks: [{ id: "refused_unknown", label: "x", state: "warn", said: "Saros refused calls with a key it doesn't know.", fix: null, who: null }] }) }));
+    expect(html).toContain('data-note="refused_unknown"');
+  });
+  it("screening's own word is on its chip", () => expect(el(h(CheckChip, { state: "not known", word: "off" }))).toContain(">off<"));
+  it("before there is a block, says to make it first; the command never says it gives the button's answer", () => {
+    expect(draw(page(block()))).toContain("Make the block first.");
+    expect(el(h(CommandView, { one: { command: "x", uses: null, missing: [] } }))).not.toContain("same answer");
   });
   it("a missing half is grey and named; a fault is not grey", () => {
     expect(toneOf(result())).toEqual({ tone: "neutral", word: "Not connected yet" });

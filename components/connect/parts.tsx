@@ -59,9 +59,9 @@ const CHECKED: Record<CheckState, { tone: ChipTone; word: string }> = {
 export function OwedChip({ state, word }: { state: OwedState; word?: string }) {
   return <Chip tone={OWED[state].tone}>{word ?? OWED[state].word}</Chip>;
 }
-export function CheckChip({ state, waits = false }: { state: CheckState; waits?: boolean }) {
+export function CheckChip({ state, waits = false, word }: { state: CheckState; waits?: boolean; word?: string }) {
   if (waits) return <Chip tone="warn">waiting</Chip>;
-  return <Chip tone={CHECKED[state].tone}>{CHECKED[state].word}</Chip>;
+  return <Chip tone={CHECKED[state].tone}>{word ?? CHECKED[state].word}</Chip>;
 }
 
 /** Who does it: the role, and the people holding it now. */

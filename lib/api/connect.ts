@@ -107,6 +107,8 @@ export interface Check {
   state: CheckState;
   /** Waiting for a person to approve, which is not a fault. */
   waits?: boolean;
+  /** What its chip says, where the state alone would say less ("off"). */
+  word?: string;
   said: string;
   fix: string | null;
   who: Who | null;
@@ -124,6 +126,10 @@ export interface TestResult {
   /** The two halves of green: Saros's side, and the app's own call with its current key. */
   saros: boolean;
   app: boolean;
+  /** Something is wrong, not only not done yet. */
+  fault?: boolean;
+  /** When the app last came with its current key. */
+  last_connection?: ConnectPage["last_connection"];
   checks: Check[];
   not_tested: string;
 }
@@ -150,8 +156,10 @@ export interface MyApp {
 
 const at = (ref: string, rest = "") => `/api/connect/apps/${encodeURIComponent(ref)}${rest}`;
 
-export const readConnect = (ref: string) => getJson<ConnectPage>(at(ref));
-export const readMine = () => getJson<{ apps: MyApp[] }>("/api/connect/mine").then((b) => b.apps);
+// Scope "app": the frame that shows these outlives a page change (right after an app is added, the read starts and then the address
+// changes), and every reader drops an answer it no longer waits for. A cancelled read would be shown as a failure.
+export const readConnect = (ref: string) => getJson<ConnectPage>(at(ref), { scope: "app" });
+export const readMine = () => getJson<{ apps: MyApp[] }>("/api/connect/mine", { scope: "app" }).then((b) => b.apps);
 export const readTeamsOf = (userId: string) => getJson<{ apps: MyApp[] }>(`/api/connect/teams?user=${encodeURIComponent(userId)}`).then((b) => b.apps);
 export const readNotices = () => getJson<{ notices: Notice[]; channels: { on: string[]; says: string } }>("/api/connect/notices");
 export const testConnection = (ref: string) => sendJson<TestResult>("POST", at(ref, "/test"), {});
