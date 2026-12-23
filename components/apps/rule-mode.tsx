@@ -10,6 +10,7 @@ import { proposePolicyChange } from "@/lib/api/l9";
 import { APPROVALS_PAGE, MODE_LABEL, MODE_SAYS, familyLabel, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
 import { approveOff, modeName, modeOutcome, ruleModeOf, whoApproves, type ModeOutcome, type RuleMode } from "@/lib/rule-mode";
 import { useTwoPeople } from "@/lib/use-two-people";
+import { ScreenedWorkload } from "../screener-health";
 import { AlwaysApplies, ChildSafetyMissing, ScreeningDown } from "../screening-state";
 
 /**
@@ -18,21 +19,23 @@ import { AlwaysApplies, ChildSafetyMissing, ScreeningDown } from "../screening-s
  */
 
 /** The two choices, neither picked until a person does; what registration asked for is said, not picked. */
-export function ModeChoice({ value, asked = null, label = "How Saros applies its content and risk rules", ...on }: { value: ScreeningMode | ""; asked?: ScreeningMode | null; label?: string } & ({ onChange: (m: ScreeningMode) => void } | { /** The older name of `onChange`; the onboarding page still passes it. */ onPick: (m: ScreeningMode) => void })) {
+export function ModeChoice({ app, value, asked = null, label = "How Saros applies its content and risk rules", ...on }: { /** The agent or app it is for: child safety is said as it stands for that one. "" while it has no id. */ app: string; value: ScreeningMode | ""; asked?: ScreeningMode | null; label?: string } & ({ onChange: (m: ScreeningMode) => void } | { /** The older name of `onChange`; the onboarding page still passes it. */ onPick: (m: ScreeningMode) => void })) {
   const onChange = "onChange" in on ? on.onChange : on.onPick;
   return (
     <div className="flex flex-col gap-2" data-mode-choice>
       <span className="text-[12.5px] font-medium text-fg">{label}</span>
       {asked && <span className="text-[12px] text-dim">Asked for when it was registered: {MODE_LABEL[asked]}. You decide.</span>}
       <RadioCards<ScreeningMode> label={label} value={value} onPick={onChange} options={(["monitor", "enforce"] as const).map((m) => ({ id: m, name: MODE_LABEL[m], gloss: MODE_SAYS[m] }))} />
-      <span className="text-[12px] text-dim"><AlwaysApplies /></span>
-      <ScreeningDown child={false} />
+      <ScreenedWorkload.Provider value={app}>
+        <span className="text-[12px] text-dim"><AlwaysApplies /></span>
+        <ScreeningDown child={false} />
+      </ScreenedWorkload.Provider>
     </div>
   );
 }
 
 /** Approve an agent or application: the choice, the service's refusal if it refuses, and Approve once a mode is chosen. */
-export function ApproveDialog({ name, asked, line, onApprove, onClose }: { name: string; asked: ScreeningMode | null; /** What approving does, in one line. */ line: string; onApprove: (m: ScreeningMode) => Promise<unknown>; onClose: () => void }) {
+export function ApproveDialog({ app, name, asked, line, onApprove, onClose }: { app: string; name: string; asked: ScreeningMode | null; /** What approving does, in one line. */ line: string; onApprove: (m: ScreeningMode) => Promise<unknown>; onClose: () => void }) {
   const [mode, setMode] = useState<ScreeningMode | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,7 +55,7 @@ export function ApproveDialog({ name, asked, line, onApprove, onClose }: { name:
   return (
     <DrillModal title={`Approve ${name}`} subtitle={line} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
-        <ModeChoice value={mode} onChange={setMode} asked={asked} />
+        <ModeChoice app={app} value={mode} onChange={setMode} asked={asked} />
         {error && (
           <p className="m-0 text-[12.5px] text-err" role="alert">
             Not approved: {error}
@@ -180,7 +183,7 @@ export function ModeChangeDialog({ subject, now, onClose, onOutcome }: { subject
       <div className="flex flex-col gap-3 p-4">
         {!finished && (
           <>
-            <ModeChoice value={to} onChange={(m) => (setTo(m), setOutcome(null))} />
+            <ModeChoice app={subject.id} value={to} onChange={(m) => (setTo(m), setOutcome(null))} />
             <Field label="Why">
               <Textarea value={reason} onChange={setReason} rows={2} aria-label="Why" disabled={busy} />
             </Field>

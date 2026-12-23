@@ -210,7 +210,7 @@ export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: s
           }}
         />
       )}
-      {asking === "approve" && <ApproveDialog name={name} asked={rule?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
+      {asking === "approve" && <ApproveDialog app={id} name={name} asked={rule?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
       {asking === "block" && <BlockAsk name={name} blocked={Boolean(a.blocked)} busy={busy} onGo={(reason) => void block(reason)} onClose={() => setAsking(null)} />}
       {asking === "retire" && (
         <RetireDialog

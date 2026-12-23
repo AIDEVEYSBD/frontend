@@ -832,7 +832,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
           </div>
         )}
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
-        {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
+        {!finished && !asking && needsMode && !blocked && <ModeChoice app={i.id} value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
         {!finished && !asking && daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={blocked || Boolean(busy)} />}
         {!finished && typed && !blocked && (
           <Field label={label}>

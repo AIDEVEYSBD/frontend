@@ -14,7 +14,7 @@ export type ScreeningState =
   /** No screener is set up here: off, not broken. `said`: the service's own sentence for it. */
   | { kind: "off"; failClosed: boolean; said: string }
   /** `childSafety`: whether the screener in use checks it; null when the service does not say. */
-  | { kind: "answering"; childSafety: boolean | null; /** Read from the app's own Model Armor template. */ own?: boolean };
+  | { kind: "answering"; childSafety: boolean | null; /** Read from the app's own Model Armor template. */ own?: boolean; /** The time of this answer, while a newer check is still running. */ again?: string };
 
 /** The service's sentence when no screener is set up here (`detail.not_set_up`), or "" when one is, working or not. */
 export function screeningOffWords(health: { detail?: unknown } | null | undefined): string {
@@ -32,7 +32,7 @@ export function screeningStateOf(status: "loading" | "ready" | string, health: {
   if (health.ok === false) return { kind: "down", failClosed: health.fail_closed !== false, ...(typeof d.checked_at === "string" ? { at: d.checked_at } : {}) };
   if (health.ok !== true) return { kind: "unverified" };
   const said = d.child_safety;
-  return { kind: "answering", childSafety: typeof said === "boolean" ? said : health.implementation === "platform" ? false : null, ...(d.own_template === true ? { own: true } : {}) };
+  return { kind: "answering", childSafety: typeof said === "boolean" ? said : health.implementation === "platform" ? false : null, ...(d.own_template === true ? { own: true } : {}), ...(d.checking === true ? { again: typeof d.checked_at === "string" ? d.checked_at : "" } : {}) };
 }
 
 export const CHILD_NOT_CHECKED = "Child safety: not checked in this environment.";
@@ -55,6 +55,7 @@ export function childSafetyWords(s: ScreeningState, on = "Child safety always bl
 export function screeningDownWords(s: ScreeningState, mode: ScreeningMode | null = null): string {
   if (s.kind === "off") return !s.failClosed || mode === "monitor" ? s.said : mode === "enforce" ? `${s.said} Calls that need screening are refused.` : `${s.said} ${MODE_LABEL.enforce}: calls are refused.`;
   if (s.kind === "reading") return s.asked ? "Screening: checking whether it works." : "";
+  if (s.kind === "answering" && s.again !== undefined) return "Screening: this is its last answer. It is being checked again.";
   if (s.kind !== "down") return "";
   const through = "Calls go through and aren't screened.";
   const refused = "Calls that need screening are refused.";

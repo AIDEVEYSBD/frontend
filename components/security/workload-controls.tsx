@@ -45,7 +45,7 @@ export function WorkloadControlsList({ controls }: { controls: WorkloadControl[]
           ) : (
             <span className="tnum text-[11.5px] text-fg" title={String(c.value)}>{valueShown(String(c.value))}</span>
           )}
-          <span className="basis-full text-[11px] text-faint sm:basis-auto">{sourceWords(c.source).replace(/\s*\(CONTROL_DEFAULTS\)/, "")}</span>
+          <span className="basis-full text-[11px] text-faint sm:basis-auto">{c.key === "screening_modes.child_safety" && !childOn ? "" : sourceWords(c.source).replace(/\s*\(CONTROL_DEFAULTS\)/, "")}</span>
         </li>
       ))}
     </ul>
