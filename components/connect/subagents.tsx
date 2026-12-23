@@ -18,6 +18,7 @@ import {
   type ListChange,
   type WaitingList,
 } from "@/lib/api/connect-subagents";
+import { useSession } from "@/lib/use-session";
 import { said, statusOf } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { KebabMenu } from "../kit/Menu";
@@ -103,6 +104,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
   const [open, setOpen] = useState<Open | null>(null);
   const act = useAct();
   const toast = useToast();
+  const { session } = useSession();
   if (!view.holds)
     return (
       <Frame>
@@ -180,7 +182,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
                 )}
                 {w.reason ? `: ${w.reason}` : "."}
               </span>
-              <span style={HINT}>{approverWords(w.approvers)}</span>
+              <span style={HINT}>{approverWords(w.approvers, meOn(session, w))}</span>
               <span style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
                 <Button h={28} onClick={() => setOpen({ what: "asked", list: w })}>
                   See the new list
@@ -209,7 +211,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
       ))}
       {first && (
         <p style={{ ...SMALL, padding: PAD, borderBottom: "1px solid var(--ar-raised)" }}>
-          This app waits for its first approval, and this list is approved with it. {approverWords(first.approvers)}
+          This app waits for its first approval, and this list is approved with it. {approverWords(first.approvers, meOn(session, first))}
         </p>
       )}
       {!asked.length && !first && view.last && <Last last={view.last} />}
@@ -377,9 +379,24 @@ export function changeWords(changes: ListChange[]): string {
   return [of("added", "Adds"), of("changed", "Changes"), of("removed", "Removes")].filter(Boolean).join(" ") || "Only the order changes.";
 }
 
-export function approverWords(people: string[]): string {
-  if (!people.length) return "Nobody can approve it yet. An access admin can give someone the right to approve.";
-  return `Can approve: ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` and ${people.length - 3} more` : ""}.`;
+/** The reader, as a list of approvers may name them, and whether they asked for what waits. */
+export function meOn(me: { name: string; email: string } | null, w: Pick<WaitingList, "asked_by" | "yours">): Me | null {
+  if (!me) return null;
+  const by = w.asked_by.toLowerCase();
+  return { names: [me.name, me.email].filter(Boolean), asked: w.yours || Boolean(me.email && (by === me.email.toLowerCase() || by.includes(`<${me.email.toLowerCase()}>`))) };
+}
+interface Me {
+  names: string[];
+  asked: boolean;
+}
+
+/** Who can approve. The reader is "you", and is never named for what they asked for themselves. */
+export function approverWords(people: string[], me: Me | null = null): string {
+  const others = people.filter((p) => !me?.names.includes(p));
+  const you = others.length < people.length && !me?.asked;
+  if (!others.length) return you ? "You can approve it." : `Nobody ${people.length ? "else " : ""}can approve it yet. An access admin can give someone the right to approve.`;
+  const named = `${others.slice(0, 3).join(", ")}${others.length > 3 ? ` and ${others.length - 3} more` : ""}`;
+  return you ? `You can approve it, or: ${named}.` : `Can approve: ${named}.`;
 }
 
 /* ═══════════════════ dialogs ═══════════════════ */

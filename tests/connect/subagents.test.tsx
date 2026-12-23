@@ -5,7 +5,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Subagents, SubagentsBody, approverWords, changeWords } from "@/components/connect/subagents";
+import { Subagents, SubagentsBody, approverWords, changeWords, meOn } from "@/components/connect/subagents";
 import { changesOf, nameProblem, parentsFor, put, trimmed, without, type Declared, type DeclaredView } from "@/lib/api/connect-subagents";
 
 const LIST: Declared[] = [{ name: "discovery", title: "Discovery", purpose: "Finds the files" }, { name: "sweep", parent: "discovery" }];
@@ -64,6 +64,16 @@ describe("the subagents card", () => {
   it("says so when nobody can approve", () => {
     expect(approverWords([])).toContain("Nobody can approve it yet");
     expect(approverWords(["A", "B", "C", "D"])).toBe("Can approve: A, B, C and 1 more.");
+  });
+
+  it("never names a person as approver of what they asked for, and says 'you' to one who may", () => {
+    const me = { name: "Grace", email: "grace@example.com" };
+    const mine = meOn(me, { asked_by: "Grace <grace@example.com>", yours: false });
+    expect(approverWords(["Grace", "Alan"], mine)).toBe("Can approve: Alan.");
+    expect(approverWords(["Grace"], mine)).toContain("Nobody else can approve it yet");
+    const theirs = meOn(me, { asked_by: "ada@example.com", yours: false });
+    expect(approverWords(["Grace", "Alan"], theirs)).toBe("You can approve it, or: Alan.");
+    expect(approverWords(["Grace"], theirs)).toBe("You can approve it.");
   });
 });
 
