@@ -369,7 +369,7 @@ export function AttentionPanel({
     if (a.kind === "open" && !clearsHere(item)) {
       if (a.href) openItem(item, a.href);
       else if (run) onOpenRun(run);
-      else if (item.agent) openItem(item, `/runs?agent=${encodeURIComponent(item.agent)}`);
+      else if (item.agent) openItem(item, `/runs?of=${encodeURIComponent(item.agent)}`);
       else onNotice(a.says || item.title);
       return;
     }
@@ -617,7 +617,7 @@ export function AttentionPanel({
                     const run = openableRun(it);
                     if (run) onOpenRun(run);
                     else if (it.action.href) openItem(it, it.action.href);
-                    else if (it.agent) openItem(it, `/runs?agent=${encodeURIComponent(it.agent)}`);
+                    else if (it.agent) openItem(it, `/runs?of=${encodeURIComponent(it.agent)}`);
                     else onNotice(it.action.says || it.title);
                   }}
                   className="focusable flex min-w-0 cursor-pointer flex-col text-left"

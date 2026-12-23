@@ -241,7 +241,7 @@ function LiveSessions({ onChanged }: { onChanged: (text: string) => void }) {
             ]} />
             {mayEnd(open) && <><p style={BODY}>{consequence(open)}</p><span><Button variant="danger-outline" h={32} onClick={() => setEnding([open])}>{endWords([open]).go}</Button></span></>}
             {may && (attachedKey(open) || open.kind === "tool_server") && <p style={BODY}>{consequence(open)}</p>}
-            {attachedKey(open) && <span style={{ display: "flex", gap: 14 }}><Link href={`/runs?agent=${encodeURIComponent(open.principal.id)}`} style={{ fontSize: 13, textDecoration: "underline" }}>Open its runs</Link><Link href={recordHref(open.principal.id)} style={{ fontSize: 13, textDecoration: "underline" }}>Open its record</Link></span>}
+            {attachedKey(open) && <span style={{ display: "flex", gap: 14 }}><Link href={`/runs?of=${encodeURIComponent(open.principal.id)}`} style={{ fontSize: 13, textDecoration: "underline" }}>Open its runs</Link><Link href={recordHref(open.principal.id)} style={{ fontSize: 13, textDecoration: "underline" }}>Open its record</Link></span>}
           </div>
         </Drawer>
       )}

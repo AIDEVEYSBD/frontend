@@ -301,7 +301,9 @@ function RunsInner() {
 
   if (agent || draft) return <LiveTheater agentId={agent} draft={draft} />;
   if (replay) return <ReplayTheater id={replay} />;
-  return <RunHistory />;
+  // `of`: the list narrowed to one agent, attached ones too (`agent` opens a saved workflow to run, which an attached agent has none of).
+  const of = params.get("of") ?? "";
+  return <RunHistory key={of} of={of} />;
 }
 
 /* ═══════════════════ The live stream's own state ═══════════════════ */
@@ -509,12 +511,12 @@ function ScopeFilter({ filters, totals, onAsk }: { filters: RunFilters; totals: 
 }
 
 /** The runs page: every run on record, newest first, each opening its record. A run is started from its agent (Agents, the Control room), not here. */
-function RunHistory() {
+function RunHistory({ of = "" }: { of?: string }) {
   useNames(); // the agent picker says which one of a name each is
   const [list, setList] = useState<RunList | null>(null);
   const history = list?.runs ?? null;
   /** What the reader asked for. Every filter is sent to the service, so it reads the whole record and not only the rows loaded here. */
-  const [filters, setFilters] = useState<RunFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<RunFilters>({ ...NO_FILTERS, agent: of });
   const ask = (change: Partial<RunFilters>) => setFilters((f) => ({ ...f, ...change }));
   /** The search as typed; sent once the typing rests. */
   const [typed, setTyped] = useState("");

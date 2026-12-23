@@ -457,7 +457,7 @@ function NodeDetail({
             <DrillLink href={`/drift?agent=${encodeURIComponent(agent)}`} title={`Drift · ${agent}`} size="xl" modal={() => <DriftBody agent={agent} />} className={LINK_BUTTON}>
               Drift
             </DrillLink>
-            <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(agent)}`}>
+            <Button size="sm" variant="solid" tone="neutral" href={`/runs?of=${encodeURIComponent(agent)}`}>
               Its runs
             </Button>
           </span>
