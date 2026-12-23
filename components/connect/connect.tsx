@@ -302,7 +302,7 @@ function Values({ page, where, onWhere, primary }: { page: ConnectPage; where: W
     <Card as="section">
       <CardHead
         title="Values"
-        sub={page.block ? "The same as in the block. Its key is only in the block." : "The env file has them all, with the secrets left empty."}
+        sub={page.block ? "The same as in the connection file. Its key is only in that file." : "The env file has them all, with the secrets left empty."}
         right={
           page.may.env && !page.block && (
             <Button variant={primary ? "primary" : "secondary"} h={32} disabled={busy} onClick={save}>
