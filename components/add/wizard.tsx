@@ -26,7 +26,7 @@ const NONE = { value: [], error: "" as const };
 let unsent: { me: string; what: What | ""; d: AddDraft } | null = null;
 
 /** What the service said of a name: "" when free; `unread` when it could not be asked. */
-type NameSaid = { key: string; taken: string; unread: string };
+type NameSaid = { key: string; taken: string; unread: string; listed?: ListedCase };
 
 /**
  * Add an agent or a web app in three steps: name, team, review. Everything else is filled in and listed on the review,
@@ -108,7 +108,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   const half = d.kind === "webapp" ? halfAdded(adding) : "";
   const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent, offers: configures };
   const noModel = d.kind === "agent" && what === "agent" ? noModelLine(ctx, d.ai.ceiling) : "";
-  const same = namesListed(d, listed);
+  const typedListed = namesListed(d, listed);
   const parts = partsOf(d, me, ctx);
   const needs = needsOf(parts, d, listed);
   const marked = d.kind === "agent" ? listedOf(d, listed) : null;
@@ -121,7 +121,12 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     const known = asking.current.get(key);
     if (known) return known;
     const p = checkRequest(JSON.parse(key) as Record<string, unknown>).then(
-      (problems) => ({ key, taken: problems.find((x) => partOf(d.kind, x.field) === "name")?.error ?? "", unread: "" }),
+      (problems) => {
+        const wrong = problems.find((x) => partOf(d.kind, x.field) === "name");
+        const l = wrong?.listed;
+        const known = l && listed.find((c) => c.id === l.short_name || c.id === l.id);
+        return { key, taken: wrong?.error ?? "", unread: "", ...(l && known?.open !== false ? { listed: known ?? { id: l.short_name, name: l.name, line: "", security: false, open: true, kept: false } } : {}) };
+      },
       (e: unknown) => {
         asking.current.delete(key);
         return { key, taken: "", unread: refusalOf(e).error };
@@ -142,6 +147,8 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything the question is made of
   }, [nameKey, nameReady]);
   const name = nameReady && said?.key === nameKey ? said : null;
+  // The service knows the listed names even where this page could not read the list.
+  const same = typedListed ?? (d.kind === "agent" && !d.listed ? (name?.listed ?? null) : null);
   const nameLine = !d.name.trim() || !nameReady || same ? null : !name ? { text: "Checking the name…", tone: "var(--ar-text3)" } : name.taken ? { text: name.taken, tone: "var(--ar-err)" } : name.unread ? { text: `The name could not be checked: ${name.unread}`, tone: "var(--ar-warn)" } : { text: "This name is free.", tone: "var(--ar-ok)" };
 
   /* The whole request, checked by the service while the review is open and nothing is missing. */
@@ -180,7 +187,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
       const s = await askName(nameKey);
       setBusy(false);
       setSaid(s);
-      if (s.taken) return;
+      if (s.taken || s.listed) return;
     }
     setTried([]);
     setAt(at + 1);
