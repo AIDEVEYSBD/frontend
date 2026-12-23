@@ -718,9 +718,14 @@ function ConfigurationTabs() {
               {...fold("tools")}
               title={TITLES.tools}
               caption={notBuilt(unbuilt, "tools") ? undefined : "Each tool an external agent is granted, Saros's own included, and each a deployed workflow names."}
-              meta={data ? notBuilt(unbuilt, "tools") ? <NotBuiltValue field="tools" /> : <span className="tnum text-[10.5px] font-normal text-faint">{registered.length} named</span> : undefined}
+              meta={data && notBuilt(unbuilt, "tools") ? <NotBuiltValue field="tools" /> : undefined}
             >
               <GrantedTools />
+              {data && !notBuilt(unbuilt, "tools") && (
+                <p className="border-b border-line px-4 py-2 text-[11.5px] text-dim">
+                  Named by workflows built here <span className="tnum text-faint">{registered.length}</span>
+                </p>
+              )}
               {workflowPick && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
                   <span className="grow" />
