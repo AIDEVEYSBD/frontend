@@ -11,6 +11,7 @@ import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
 import { ApproveDialog } from "./apps/rule-mode";
+import { useMayApprove } from "@/lib/may-answer";
 import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
 import { DiagnoseBlocks } from "./diagnose-blocks";
@@ -619,10 +620,9 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     }
   };
 
-  /** Whether this person attached the agent or changed its policy before approval: such a person cannot approve it. */
-  const proposedByMe = (a: AttachedRow) =>
-    Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
   const awaiting = (a: AttachedRow) => a.approval?.state !== "approved";
+  /** Why this person may not approve an agent, in the service's words; "" when they may. */
+  const barredFrom = useMayApprove("workload", (agents ?? []).some(awaiting), agents);
 
   /** The agent whose approval dialog is open: the approver chooses how its rules apply there. */
   const [approving, setApproving] = useState<AttachedRow | null>(null);
@@ -825,8 +825,8 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                           tone="ok"
                           permission="configure"
                           onClick={() => setApproving(a)}
-                          disabled={saving || proposedByMe(a)}
-                          title={proposedByMe(a) ? "You attached this agent or changed its policy, so someone else approves it" : "Approve the attachment exactly as its policy stands now; its key works from then"}
+                          disabled={saving || Boolean(barredFrom(a.id))}
+                          title={barredFrom(a.id) || "Approve the attachment exactly as its policy stands now; its key works from then"}
                         >
                           Approve
                         </Button>

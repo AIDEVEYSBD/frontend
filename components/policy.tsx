@@ -17,6 +17,7 @@ import { DrillLink, DrillModal } from "./drill";
 import { GroupHeader } from "./page-tabs";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
+import { useMayApprove } from "@/lib/may-answer";
 import { agentDocument, listAgents, type AgentSummary } from "@/lib/api/l2";
 import { DoorError, auditLine } from "@/lib/api/l5";
 import {
@@ -69,7 +70,6 @@ import {
   targetQuery,
   type Draft,
   type ProposalField,
-  type Who,
 } from "@/lib/policy";
 import { whenText } from "@/lib/lifecycle";
 import { useTwoPeople } from "@/lib/use-two-people";
@@ -140,13 +140,13 @@ export function ChangeStatus({ state }: { state: ChangeState }) {
 }
 
 /** One change: its diff, why, who has had it, and the moves it still allows. Each move goes to its door and the answer replaces the change. */
-export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; who: Who | null; onMoved?: (c: PolicyChange, extra?: string) => void }) {
+export function ChangeDetail({ change, onMoved }: { change: PolicyChange; onMoved?: (c: PolicyChange, extra?: string) => void }) {
   const c = change;
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<"reject" | "rollback" | null>(null);
-  const moves = movesOf(c, who);
+  const moves = movesOf(c, useMayApprove("policy_change", c.state === "pending", c)(c.id));
   const back = rollbackWords(c.target.kind, useTwoPeople());
   const moved = async (what: string, run: () => Promise<PolicyChange>) => {
     setBusy(what);
@@ -238,7 +238,7 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
                 Roll back…
               </Button>
             )}
-            {c.state === "pending" && !moves.approve.open && <span className="text-[11px] text-faint">{moves.approve.why}.</span>}
+            {c.state === "pending" && !moves.approve.open && <span className="text-[11px] text-faint">{moves.approve.why}</span>}
           </span>
         </div>
       )}
@@ -283,8 +283,6 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
  * stands; a rollback answers with the change that undoes it, shown instead.
  */
 export function ChangeView({ id, onMoved }: { id: string; onMoved?: () => void }) {
-  const { session } = useSession();
-  const who: Who | null = session ? { name: session.name, email: session.email } : null;
   const [shown, setShown] = useState(id);
   const [change, setChange] = useState<PolicyChange | null>(null);
   const [error, setError] = useState("");
@@ -313,7 +311,6 @@ export function ChangeView({ id, onMoved }: { id: string; onMoved?: () => void }
         <ChangeDetail
           key={`${change.id}:${change.state}`}
           change={change}
-          who={who}
           onMoved={(c) => {
             setChange(c);
             setShown(c.id);
