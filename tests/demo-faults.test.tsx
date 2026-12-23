@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readsAsText } from "@/components/deliverables";
 import { AgainstView, approvedLine, windowOf } from "@/components/drift-baseline";
-import { versionChoices } from "@/lib/knowledge";
+import { uploadTitle, versionChoices } from "@/lib/knowledge";
 import { ModelMark, modelCallOf } from "@/components/run-model";
 import { starterKind } from "@/components/run-authority";
 import { FAMILY_LABEL } from "@/lib/api/security-ui";
@@ -75,6 +75,10 @@ describe("a baseline of few calls", () => {
 });
 
 describe("uploading a changed file", () => {
+  it("keeps its document's title, not the file's name", () => {
+    expect(uploadTitle("fw2.md", null)).toBe("fw2");
+    expect(uploadTitle("fw2.md", "Firewall change standard")).toBe("Firewall change standard");
+  });
   it("can be the next version of a document that was uploaded, never of one that is fetched or taken out", () => {
     const of = (id: string, kind: string, enabled = true) => ({ id, kind, name: id.toUpperCase(), enabled, version: 1 });
     expect(versionChoices([of("a", "upload"), of("b", "address"), of("c", "upload", false)])).toEqual([

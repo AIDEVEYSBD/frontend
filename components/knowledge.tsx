@@ -39,6 +39,7 @@ import {
   SOURCES,
   NEW_DOCUMENT,
   UPLOAD_FIELDS,
+  uploadTitle,
   versionChoices,
   intervalOptions,
   type Licence,
@@ -1859,7 +1860,8 @@ const bytesText = (n: number) => (n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)
 function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { namespace: string; namespaces: string[]; onClose: () => void; onDone: (text: string, documentId: string | null, into: string) => void }) {
   const there = useDoorThere("knowledgeUpload");
   const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
+  /** The title a person typed; null until they do, and the file or the document it is a version of names it. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [into, setInto] = useState(namespace);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1867,19 +1869,20 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
   const [waits, setWaits] = useState<Door | null>(null);
   const input = useRef<HTMLInputElement>(null);
   /** The corpus's uploaded sources, for the corpus they were read from; `of` is the one this file is the next version of. */
-  const [read, setRead] = useState<{ into: string; choices: ReturnType<typeof versionChoices>; failed: boolean } | null>(null);
+  const [read, setRead] = useState<{ into: string; choices: ReturnType<typeof versionChoices>; names: Record<string, string>; failed: boolean } | null>(null);
   const [of, setOf] = useState(NEW_DOCUMENT);
   useEffect(() => {
     let live = true;
     getJson<{ sources?: Parameters<typeof versionChoices>[0] }>(`/api/knowledge?namespace=${encodeURIComponent(into)}`).then(
-      (d) => live && setRead({ into, choices: versionChoices(d.sources ?? []), failed: false }),
-      () => live && setRead({ into, choices: versionChoices([]), failed: true }),
+      (d) => live && setRead({ into, choices: versionChoices(d.sources ?? []), names: Object.fromEntries((d.sources ?? []).map((s) => [s.id, s.name])), failed: false }),
+      () => live && setRead({ into, choices: versionChoices([]), names: {}, failed: true }),
     );
     return () => {
       live = false;
     };
   }, [into]);
   const versions = read?.into === into ? read : null;
+  const title = typed ?? uploadTitle(file?.name ?? null, of === NEW_DOCUMENT ? null : (versions?.names[of] ?? null));
 
   const pending = there === "pending" || waits !== null;
   const off = pending || busy;
@@ -1890,7 +1893,6 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
     if (!f || off) return;
     setFile(f);
     setError("");
-    if (!title.trim()) setTitle(f.name.replace(/\.[^.]+$/, ""));
   };
 
   const upload = async () => {
@@ -1956,7 +1958,7 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
           </div>
         </div>
         <Field label="Title" hint="How the document is named in the corpus and in citations.">
-          <Input value={title} onChange={setTitle} disabled={off} autoComplete="off" />
+          <Input value={title} onChange={setTyped} disabled={off} autoComplete="off" />
         </Field>
         <Field label="Corpus" hint="Where it can be searched.">
           <Pick<string> size="md" value={into} disabled={off} onChange={(n) => (setInto(n), setOf(NEW_DOCUMENT))} options={corpora.map((n) => ({ value: n, label: n }))} />

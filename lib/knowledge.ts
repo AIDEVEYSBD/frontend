@@ -170,6 +170,11 @@ export const UPLOAD_FIELDS = { file: "file", namespace: "namespace", title: "tit
 /** The upload's choice for a document of its own, beside the uploaded sources a file can be the next version of. */
 export const NEW_DOCUMENT = "new";
 
+/** An upload's title until a person types one: the document's own for its next version, else the file's name without its ending. */
+export function uploadTitle(file: string | null, versionOf: string | null): string {
+  return versionOf ?? (file ?? "").replace(/\.[^.]+$/, "");
+}
+
 /** What an upload can be: a document of its own, or the next version of a source that was uploaded and is still in the corpus. */
 export function versionChoices(sources: { id: string; kind?: string; name: string; enabled?: boolean; version?: number | null }[]): { key: string; title: string; sub?: string }[] {
   return [
