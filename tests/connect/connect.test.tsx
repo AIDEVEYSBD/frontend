@@ -35,6 +35,7 @@ const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
   access_admins: { role: "Access admin", people: ["Ana Rao", "Ben Osei", "Chidi Nwosu", "Dana Weiss"], link: null },
   approval: null,
   owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
+  standing: { state: "stopped", stops: 1, last_at: null },
   notices: [],
   channels: { on: [], says: "Shown in Saros only: no email or webhook is configured on this deployment." },
   ...over,
@@ -53,6 +54,20 @@ describe("an app that is not approved", () => {
     expect(html).toContain("<b>Not approved yet.</b> Its calls go on meanwhile.");
     expect(html).toContain("Who can approve: Platform admin: Ana Rao");
     expect(html).not.toContain("refused");
+  });
+});
+
+describe("what it comes to", () => {
+  const item = (id: string, state: "done" | "missing", detail = "") => ({ id, what: id, state, detail, who: { role: "Access admin" }, action: "", for_owner: true });
+  it("a working app is said to work, with its last call, though its team is not named", () => {
+    const html = draw(page({ owed: [item("approval", "done", "Approved by Ana Rao, 2026-12-22T21:14:35Z."), item("team", "missing")], standing: { state: "working", stops: 0, last_at: "2026-12-22T21:14:35Z" } }));
+    expect(html).toContain("<b>Connected and working.</b> Last call answered 2");
+    expect(html).not.toContain("before this app works");
+    expect(html).toContain("1 of 2 done");
+  });
+  it("counts only what stops it", () => {
+    const html = draw(page({ owed: [item("models", "missing"), item("team", "missing")], standing: { state: "stopped", stops: 1, last_at: null } }));
+    expect(html).toContain("1 thing to settle before this app works.");
   });
 });
 
@@ -122,7 +137,8 @@ describe("the Connect page", () => {
 describe("its words", () => {
   it("an old secret stops at once, an old key later", () => {
     expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
-    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2026, /);
+    expect(stopsText("2026-12-01T00:00:00Z", "2099-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2099, /);
+    expect(stopsText("2025-12-01T00:00:00Z", "2025-12-02T00:00:00Z")).toMatch(/^The old one stopped 2 Dec 2025, /);
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));

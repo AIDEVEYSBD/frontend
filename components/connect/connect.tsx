@@ -122,7 +122,7 @@ function SignIn({ page }: { page: ConnectPage }) {
 
 /* ═══════════════════ what is missing ═══════════════════ */
 
-function headline(open: OwedItem[], page: ConnectPage): ReactNode {
+export function headline(page: ConnectPage): ReactNode {
   if (page.app.retired) return "This app is retired. Its key and sign-in no longer work.";
   const waits = page.approval?.state === "awaiting" ? page.approval : null;
   if (waits)
@@ -140,8 +140,14 @@ function headline(open: OwedItem[], page: ConnectPage): ReactNode {
         Who can approve: {whoText(waits.approvers)}.
       </>
     );
-  const missing = open.filter((i) => i.state === "missing" || i.state === "waiting");
-  if (missing.length) return `${missing.length} ${missing.length === 1 ? "thing is" : "things are"} still missing before this app works.`;
+  const { state, stops, last_at } = page.standing;
+  if (state === "working")
+    return (
+      <>
+        <b>Connected and working.</b> {page.app.sort === "signin" ? "Last sign-in" : "Last call answered"} {exact(last_at)}.
+      </>
+    );
+  if (stops) return `${stops} ${stops === 1 ? "thing" : "things"} to settle before this app works.`;
   return "Saros has done its part. Fill in the env file, then run the check where your app runs.";
 }
 
@@ -152,7 +158,7 @@ function Missing({ page }: { page: ConnectPage }) {
   const shown = all ? [...open, ...done] : open;
   return (
     <>
-      <Callout>{headline(open, page)}</Callout>
+      <Callout>{headline(page)}</Callout>
       {page.owed.length > 0 && (
         <Card as="section">
           <CardHead
