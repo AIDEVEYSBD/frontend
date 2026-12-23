@@ -226,7 +226,7 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   };
   return (
     <TaskDialog title="Change dates" sub={accessText(g, apps)} go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={480}>
-      <Text label="Ends" hint="Blank means no end. Later, or no end, waits for a second admin; sooner applies at once." type="date" value={ends} onChange={setEnds} />
+      <Text label="Ends" hint="Blank means no end. Later, or no end, waits for approval; sooner applies at once." type="date" value={ends} onChange={setEnds} />
       <Text label="Review by" type="date" value={review} onChange={setReview} />
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
@@ -244,7 +244,7 @@ export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   return (
     <TaskDialog title="Change where it applies" sub={accessText(g, apps)} go="Save" busy={busy} off={!mayGo(effect)} problems={problems} onGo={() => picked && void send(() => changeGrant(g.id, { scopes: picked }, ticket), `${accessText(g, apps)}: new places.`)} onClose={onClose}>
       <WherePick scopes={scopes} failed={failed} value={where} onChange={setWhere} everywhere={false} />
-      <p style={HINT}>Fewer places apply at once; more wait for a second admin. For everywhere, give access again and remove this one.</p>
+      <p style={HINT}>Fewer places apply at once; more wait for approval. For everywhere, give access again and remove this one.</p>
       {picked && !same && <EffectBlock of={effect} />}
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>

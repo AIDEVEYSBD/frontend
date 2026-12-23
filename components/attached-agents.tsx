@@ -826,7 +826,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                           permission="configure"
                           onClick={() => setApproving(a)}
                           disabled={saving || Boolean(barredFrom(a.id))}
-                          title={barredFrom(a.id) || "Approve the attachment exactly as its policy stands now; its key works from then"}
+                          title={barredFrom(a.id) || "Approve the agent exactly as its policy stands now; its key works from then"}
                         >
                           Approve
                         </Button>

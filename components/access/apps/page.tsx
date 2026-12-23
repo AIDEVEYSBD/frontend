@@ -215,7 +215,7 @@ function Asked({ a }: { a: AskedApp }) {
           {a.label} <Chip tone="warn">not added yet</Chip>
         </span>
         <span style={{ ...HINT, display: "block", overflowWrap: "anywhere" }}>
-          Waits for a second admin. Asked for by {a.askedBy} <RelTime iso={a.askedAt} />.
+          Waits for approval. Asked for by {a.askedBy} <RelTime iso={a.askedAt} />.
         </span>
       </span>
       <ButtonLink variant="secondary" href={APPROVALS_HREF}>

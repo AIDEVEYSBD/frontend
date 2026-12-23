@@ -91,9 +91,9 @@ function Body() {
   const [now] = useState(() => Date.now());
   const all = useMemo(() => (data ? { user: holders("user", data, now), group: holders("group", data, now), machine: holders("machine", data, now) } : null), [data, now]);
   const [note, setNote] = useState("");
-  // A change that waits for a second admin stays on the page until dismissed (it says who can approve); one that is done is a toast.
+  // A change that waits for approval stays on the page until dismissed (it says who can approve); one that is done is a toast.
   const changed = (text: string) => {
-    if (/Waiting for a second admin/.test(text)) setNote(text);
+    if (/Waiting for (a second admin|approval)/.test(text)) setNote(text);
     else toast.show(text);
     reload();
   };
