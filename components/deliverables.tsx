@@ -128,6 +128,42 @@ export function DeliverableDownload({ id, download, label = "Download" }: { id: 
   );
 }
 
+/** The most of a deliverable read on the page; the rest is in the file. */
+const READ_MOST = 200_000;
+/** Whether a file is text a person can read as it is: Markdown, plain text, JSON, CSV and the like. */
+export const readsAsText = (filename: string): boolean => /\.(md|markdown|txt|json|jsonl|csv|tsv|ya?ml|xml|sarif|log)$/i.test(filename);
+
+/** "Read": the deliverable's text over the page, from the same door as the download, so the same checks and record apply. */
+export function DeliverableRead({ id, title, download, path }: { id: string; title: string; download: string | null; path: string }) {
+  const [open, setOpen] = useState(false);
+  const [got, setGot] = useState<{ text: string; cut: boolean } | { notice: string } | null>(null);
+  if (!download || !readsAsText(fileName(path))) return null;
+  const read = async () => {
+    setOpen(true);
+    setGot(null);
+    try {
+      const f = await downloadDeliverable(id, download);
+      const text = await f.blob.slice(0, READ_MOST).text();
+      setGot({ text, cut: f.blob.size > READ_MOST });
+    } catch (e) {
+      setGot({ notice: e instanceof DoorError ? downloadNotice(e).text : (e as Error).message });
+    }
+  };
+  return (
+    <>
+      <Button size="sm" variant="solid" tone="neutral" onClick={() => void read()}>Read</Button>
+      {open && (
+        <DrillModal title={title || id} subtitle={fileName(path)} size="lg" onClose={() => setOpen(false)}>
+          {!got && <p className="px-4 py-4 text-[12px] text-faint">Reading the file…</p>}
+          {got && "notice" in got && <p className="px-4 py-4 text-[12px] text-err">{got.notice}</p>}
+          {got && "text" in got && <pre className="px-4 py-3 text-[12px] leading-[1.6] break-words whitespace-pre-wrap text-fg">{got.text || "The file is empty."}</pre>}
+          {got && "text" in got && got.cut && <p className="border-t border-line px-4 py-2 text-[11.5px] text-warn">Only the start is shown; download the file for the rest.</p>}
+        </DrillModal>
+      )}
+    </>
+  );
+}
+
 /** A refused download: the service's sentence, and nothing to press (a refusal is the answer). */
 export function DownloadNoticeLine({ notice }: { notice: DownloadNotice }) {
   return <span className="text-[11px] text-err">{notice.text}</span>;
@@ -357,6 +393,7 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
         <Button size="sm" variant="solid" tone="neutral" permission={SHARE_PERMISSION} onClick={() => setSharing(true)}>
           Share
         </Button>
+        {d.file.available && <DeliverableRead id={d.id} title={d.title} download={d.download} path={d.path} />}
         {d.file.available && <DeliverableDownload id={d.id} download={d.download} />}
       </div>
       <div className="flex flex-col gap-1.5">

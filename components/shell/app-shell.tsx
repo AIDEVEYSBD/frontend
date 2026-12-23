@@ -415,7 +415,7 @@ function Breadcrumbs({ here }: { here: Here }) {
     if (here.area.pages.length > 1) crumbs.push({ label: here.area.label, href: areaHref(here.area) }, { label: here.page.label });
     else crumbs.push({ label: here.area.label });
   } else if (here.kind === "outside") {
-    crumbs.push({ label: "Outside the ABB navigation" }, { label: here.label });
+    crumbs.push({ label: here.label });
   }
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">

@@ -71,7 +71,7 @@ function Row({ hop, root, wholeRun, onFocus }: { hop: Hop | { entry: LineageEntr
           {control && <ControlRef control={control} />}
           {e.node && <span className="text-[10.5px] text-ghost">{e.node}</span>}
         </span>
-        {e.detail && <span className="line-clamp-2 text-[11px] leading-[1.5] text-faint">{e.detail}</span>}
+        {e.detail && <span className={`text-[11px] leading-[1.5] text-faint ${root ? "break-words whitespace-pre-wrap" : "line-clamp-2"}`}>{e.detail}</span>}
         {/* An entry id is drawn at its own size (Mono's 12px overrode it) so it fits whole on a phone; a longer one wraps, with the full id in a tooltip. */}
         <span className="flex flex-wrap items-center gap-x-2">
           <code className="tnum max-w-full min-w-0 font-mono text-[9.5px] text-ghost [overflow-wrap:anywhere]" title={e.id}>
@@ -160,7 +160,7 @@ export function LineageDrawer({
           ? `${root.title || root.kind} in run ${runId}`
           : `Run ${runId}`
       }
-      href={`/runs?id=${encodeURIComponent(runId)}`}
+      href={`/runs?id=${encodeURIComponent(runId)}&entry=${encodeURIComponent(focus)}`}
       onClose={onClose}
       actions={
         <span className="flex flex-wrap items-center gap-2">

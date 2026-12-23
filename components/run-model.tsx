@@ -89,13 +89,16 @@ export function routeLine(m: ModelCall): string {
   return parts.join(" · ");
 }
 
+/** A connection's generated id (`conn-…`): it says nothing to a reader, so it is not drawn. */
+const GENERATED = /^conn-[0-9a-f]+$/;
+
 /** The model, its endpoint, and a mark when the call fell back, inline on a model call's row. */
 export function ModelMark({ m }: { m: ModelCall }) {
   if (!m.model && !m.provider) return <span className="text-[10.5px] text-faint">model not recorded</span>;
   return (
     <>
       {m.model && <Mono className="text-[10.5px] text-fg">{m.model}</Mono>}
-      {m.provider && <span className="text-[10.5px] text-faint">on {m.provider}</span>}
+      {m.provider && !GENERATED.test(m.provider) && <span className="text-[10.5px] text-faint">on {m.provider}</span>}
       {m.fellBack && (
         <span className="inline-flex" title={[m.rule, ...m.tried.map((t) => `${t.model}: ${t.error}`)].join("\n")}>
           <Tag tone="warn">

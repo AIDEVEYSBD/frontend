@@ -1,6 +1,7 @@
 "use client";
 
 import type { DrillOptions } from "../drill";
+import { Checkbox } from "../forms";
 import { Status, Tag } from "../ui";
 import { fmtUsd } from "@/lib/api/security-ui";
 
@@ -164,7 +165,23 @@ export function WorkloadFiguresBody({ w, win }: { w: RoomWorkload; win: RoomWind
 const figureButton = "focusable tnum cursor-pointer rounded-sm bg-surface px-1 text-right text-[11.5px] text-faint hover:underline";
 
 /** The register rows under the native agents: each name and each figure is a button that opens the workload's modal. */
-export function WorkloadRows({ workloads, win, onOpen }: { workloads: RoomWorkload[]; win: RoomWindow; onOpen: (w: RoomWorkload, figure: WorkloadFigure) => void }) {
+export function WorkloadRows({
+  workloads,
+  win,
+  onOpen,
+  selected,
+  onSelect,
+  held = {},
+}: {
+  workloads: RoomWorkload[];
+  win: RoomWindow;
+  onOpen: (w: RoomWorkload, figure: WorkloadFigure) => void;
+  /** The ids ticked for a fleet action. Attached agents take a tick; an application has no runs to pause or stop. */
+  selected?: ReadonlySet<string>;
+  onSelect?: (id: string, on: boolean) => void;
+  /** The agents held back now, by id (`GET /api/fleet` `paused`). */
+  held?: Record<string, { mode?: string; reason?: string }>;
+}) {
   return (
     <>
       {workloads.map((w) => {
@@ -176,12 +193,16 @@ export function WorkloadRows({ workloads, win, onOpen }: { workloads: RoomWorklo
         );
         return (
           <div key={w.id} data-workload={w.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto] items-center gap-3 border-b border-line px-4 py-2.5">
+            <span className="flex min-w-0 items-center gap-2.5">
+            {onSelect && (w.kind === "agent" ? <Checkbox aria-label={`Select ${w.name}`} checked={selected?.has(w.id) ?? false} onChange={(on) => onSelect(w.id, on)} /> : <span aria-hidden className="size-4 shrink-0" />)}
             <button type="button" aria-haspopup="dialog" data-figure="workload" onClick={() => onOpen(w, "workload")} className="focusable flex min-w-0 cursor-pointer items-center gap-2 rounded-sm bg-surface text-left hover:underline">
               <span className="truncate text-[12.5px] font-semibold text-fg">{w.name}</span>
               <Tag>{w.kind === "application" ? "Application" : "Agent"}</Tag>
             </button>
+            </span>
             <span className="flex items-center gap-1">
               <Status tone={stateTone(w)}>{w.deployed ? "Approved" : w.state || "state not stated"}</Status>
+              {held[w.id] && <span title={held[w.id].reason}><Status tone="warn">{held[w.id].mode === "drain" ? "Draining" : "Paused"}</Status></span>}
               {w.active === null ? <Status tone="neutral">live runs unknown</Status> : w.active > 0 && <Status tone="run">{w.active} live</Status>}
               {w.pending !== null && w.pending > 0 && <Status tone="warn">{w.pending} waiting</Status>}
             </span>

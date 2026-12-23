@@ -1182,13 +1182,13 @@ export function Control() {
         <section className="flex h-fit flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead
             title="Estate"
-            meta={selected.size ? "pause, resume, drain or kill the agents ticked" : (data?.agents.length ?? 0) > 0 ? "click a row; tick rows for a fleet action" : "click a row for its figures"}
+            meta={selected.size ? "pause, resume, drain or kill the agents ticked" : (data?.agents.length ?? 0) > 0 || workloads?.some((w) => w.kind === "agent") ? "click a row; tick rows for a fleet action" : "click a row for its figures"}
             right={
               selected.size > 0 ? (
                 <span className="flex max-w-full [&>span]:flex-wrap [&>span]:justify-end [&>span]:gap-y-1.5">
                 <FleetBar
                   agents={[...selected]}
-                  names={(id) => data?.agents.find((a) => a.id === id)?.name ?? id}
+                  names={(id) => data?.agents.find((a) => a.id === id)?.name ?? workloads?.find((w) => w.id === id)?.name ?? id}
                   onClear={() => setSelected(new Set())}
                   onStop={() => setStopAsk("agents")}
                   onDone={(r) => {
@@ -1210,8 +1210,8 @@ export function Control() {
               <div className="sticky top-0 z-10 grid grid-cols-[28px_minmax(120px,1.4fr)_84px_96px_128px_56px_72px_48px] items-center gap-2.5 border-b border-line bg-surface px-3 py-2">
                 <Checkbox
                   aria-label="Select every agent"
-                  checked={Boolean(data?.agents.length) && selected.size === data?.agents.length}
-                  indeterminate={selected.size > 0 && selected.size < (data?.agents.length ?? 0)}
+                  checked={Boolean(data?.agents.length) && (data?.agents ?? []).every((a) => selected.has(a.id))}
+                  indeterminate={(data?.agents ?? []).some((a) => selected.has(a.id)) && !(data?.agents ?? []).every((a) => selected.has(a.id))}
                   onChange={(on) => setSelected(on ? new Set((data?.agents ?? []).map((a) => a.id)) : new Set())}
                 />
                 {["Agent", "Status", "Benchmark", "Health · last 14", "Avg time", `Spend · ${win}`, ""].map((h, i) => (
@@ -1358,7 +1358,14 @@ export function Control() {
 ))}
 
               {workloads && workloads.length > 0 && (
-                <WorkloadRows workloads={workloads} win={win} onOpen={(w, figure) => modal.open(<WorkloadFiguresBody w={w} win={win} />, workloadDrillOptions(w, figure, win))} />
+                <WorkloadRows
+                  workloads={workloads}
+                  win={win}
+                  selected={selected}
+                  onSelect={(id, on) => setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; })}
+                  held={fleetState?.paused}
+                  onOpen={(w, figure) => modal.open(<WorkloadFiguresBody w={w} win={win} />, workloadDrillOptions(w, figure, win))}
+                />
               )}
 
               {regOff && <p className="px-4 py-6 text-[12.5px] text-faint">Not read.</p>}

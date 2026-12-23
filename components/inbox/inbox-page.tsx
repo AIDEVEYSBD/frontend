@@ -147,8 +147,8 @@ export function InboxView() {
   // One onboarding is one row: grouped over every waiting item before the view is chosen, so its parts stay together.
   const shownGroups = listed === "overdue" ? overdueGroups(items, now, keep) : waitingView === null ? [] : groupsFor(items, waitingView, keep);
   const from = win === "all" ? 0 : now - winMs(win);
-  // The answered listing is read when its view is shown, not on the page's first load.
-  const answeredRes = useResource(view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
+  // The answered listing is read once the inbox itself is on the page: its figure stands beside the others, and it never holds the inbox up.
+  const answeredRes = useResource(read || view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
   const gatesRes = useResource(view === "answered" ? "/api/approvals" : null, inboxOf);
   const lost = notReadableLine(gatesRes.data?.closed_not_readable ?? []);
   const answered = (answeredRes.data?.items ?? []).filter((a) => (Date.parse(a.at) || 0) >= from);
