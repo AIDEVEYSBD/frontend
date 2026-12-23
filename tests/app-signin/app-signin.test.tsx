@@ -6,9 +6,10 @@ import path from "node:path";
 
 vi.mock("@/lib/use-session", () => ({ useSession: () => ({ loaded: true, session: { permissions: ["identity", "iam"], appRoles: ["platform_admin"] } }) }));
 
-import type { SsoClient } from "@/lib/api/access-ui";
+import { ssoClientOf, type SsoClient } from "@/lib/api/access-ui";
+import { ToastProvider } from "@/components/kit/Toast";
 import { changeAddresses, itemOf, readSetupCheck, replaceSecret, sayFailed, type AttemptStep, type SetupReport } from "@/lib/api/app-signin";
-import { Checks, Standing } from "@/components/app-signin/app-sign-in";
+import { Checks, Connection, Standing } from "@/components/app-signin/app-sign-in";
 import { bodyOf, changeOf, plain } from "@/components/app-signin/setup-dialog";
 import { OVERLAPS, SecretLines } from "@/components/app-signin/secret";
 import { DeniedNotice } from "@/components/app-signin/denied-page";
@@ -49,6 +50,13 @@ describe("nothing unseen reads as good", () => {
     expect(text(createElement(Standing, { client, report: report({ ready: true }), faults: 1 }))).toBe("needs fixing");
     expect(text(createElement(Standing, { client: { ...client, state: "pending" }, report: report({ ready: true }), faults: 0 }))).toBe("waiting for a second administrator");
   });
+});
+
+it("says that a change of a live sign-in waits, and who asked for it", () => {
+  const card = (c: SsoClient) => text(createElement(ToastProvider, null, createElement(Connection, { app: "case-desk", client: c, main: true, again: () => {}, onMade: () => {} })));
+  const line = "A change of this sign-in waits for a second admin, asked by ann@example.test.";
+  expect(card(ssoClientOf({ ...client, change_waits: { asked_by: "ann@example.test" } }))).toContain(line);
+  expect(card(ssoClientOf({ ...client, change_waits: null }))).not.toContain("waits for a second admin");
 });
 
 describe("a fault says what and who", () => {

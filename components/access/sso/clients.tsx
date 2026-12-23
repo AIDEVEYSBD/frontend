@@ -8,7 +8,7 @@ import { Pick } from "../../select";
 import { DrillModal } from "../../drill";
 import { CopyButton } from "../../code";
 import { worksUntil } from "../../app-signin/words";
-import {
+import { changeWaitsText,
   createSsoClient,
   patchSsoClient,
   retireSsoClient,
@@ -57,6 +57,7 @@ export function ClientCard({ c, onEdit, onRotate, onRetire, onStopOld }: { c: Ss
         <span className="text-dim">{METHOD[c.auth_method]}</span>
         {c.secret_set && <span className="text-dim" data-secret-set>secret set</span>}
       </span>
+      {c.change_waits && <span className="text-[12px] text-warn">{changeWaitsText(c.change_waits)}</span>}
       <span className="font-mono text-[11.5px] text-dim">Redirects: {c.redirect_uris.join(", ") || "none"}</span>
       {t ? <TeamValues t={t} /> : c.not_configured && <span className="text-[12px] text-err">{c.not_configured}</span>}
       {c.old_secret_stops_at && (
