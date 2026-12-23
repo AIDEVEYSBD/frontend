@@ -66,4 +66,12 @@ describe("screening is said as it is in this environment", () => {
     }
     expect(childSafetyWords(screeningStateOf("ready", { ok: true, implementation: "model_armor" }))).toContain("Not verified");
   });
+
+  it("a service that does not say whether child safety is checked: not verified, never not checked", () => {
+    say("ready", { ok: true, implementation: "model_armor" });
+    for (const s of screens()) {
+      expect(s).toMatch(/not verified/i);
+      expect(s).not.toMatch(/not checked|always enforce|Child safety always blocks, in/i);
+    }
+  });
 });

@@ -26,10 +26,13 @@ export function screeningStateOf(status: "loading" | "ready" | string, health: {
 export const CHILD_NOT_CHECKED = "Child safety: not checked in this environment.";
 export const CHILD_UNVERIFIED = "Child safety blocks in both modes when the screener answers. Not verified in this environment.";
 
+/** Whether nobody can say if child safety is checked: the check could not be read, or does not say. */
+export const childSafetyUnsure = (s: ScreeningState) => s.kind === "unverified" || (s.kind === "answering" && s.childSafety === null);
+
 /** The sentence about child safety: `on` (today's words) only when the screener answers and has the check; "" while reading. */
 export function childSafetyWords(s: ScreeningState, on = "Child safety always blocks, in both modes."): string {
   if (s.kind === "reading") return "";
-  if (s.kind === "unverified" || (s.kind === "answering" && s.childSafety === null)) return CHILD_UNVERIFIED;
+  if (childSafetyUnsure(s)) return CHILD_UNVERIFIED;
   return s.kind === "answering" && s.childSafety ? on : CHILD_NOT_CHECKED;
 }
 
