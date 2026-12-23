@@ -101,6 +101,7 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
             { k: "live worker processes", v: h.workers.live.length },
           ]}
         />}
+        {h.workers.problem && <p className="text-[12px] leading-[1.5] text-warn">{h.workers.problem}</p>}
       </Section>
       <Section title="Model calls" meta={`started, answered and failed${seen}`}>
         <Figures

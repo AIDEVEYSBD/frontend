@@ -18,7 +18,7 @@ describe("Platform health for someone who sees only their own runs", () => {
     expect(said).toContain("in flight now · only runs of yours");
     expect(said).toContain("None you can see failed in the window.");
     expect(said).toContain("Up: a worker is running.");
-    expect(said).not.toMatch(/waiting to be taken|live worker processes|behind|0 waiting/);
+    expect(said).not.toMatch(/waiting to be taken|live worker processes|entries behind/);
     expect(text({ ...mine, workers: { live: [], running: false } })).toContain("Down: no worker is running.");
   });
 

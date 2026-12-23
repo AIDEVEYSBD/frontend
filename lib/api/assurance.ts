@@ -661,7 +661,7 @@ export interface PlatformHealth {
   runs: { failed: number; killed: number; done: number; running_now: number; waiting_now: number; latest_failures: { run: string; agent: string; error: string; at: string }[] };
   /** Null when the reader does not see every run: how much the service holds is not told. */
   queue: { queued: number; due: number; oldest_due_waiting_s: number | null; claimed: number; lease_lapsed: number; failed_in_window: number; why_no_wait: string | null } | null;
-  workers: { live: { id: string; host: string; threads: number; last_seen: string }[]; /** Whether any worker is there; null when the service does not say. */ running: boolean | null; within_s: number };
+  workers: { live: { id: string; host: string; threads: number; last_seen: string }[]; /** Whether any worker is there; null when the service does not say. */ running: boolean | null; within_s: number; /** Said while jobs wait and no worker is alive. */ problem: string | null };
   /** The reader does not see every run: the runs and calls are only of those they see. */
   runs_hidden: boolean;
   own_only?: unknown;
@@ -707,7 +707,7 @@ export function healthOf(v: unknown): PlatformHealth {
       latest_failures: objs(r.latest_failures).map((x) => ({ run: str(x.run), agent: str(x.agent), error: str(x.error), at: str(x.at) })),
     },
     queue: o.queue === null ? null : { queued: num(q.queued), due: num(q.due), oldest_due_waiting_s: numOrNull(q.oldest_due_waiting_s), claimed: num(q.claimed), lease_lapsed: num(q.lease_lapsed), failed_in_window: num(q.failed_in_window), why_no_wait: strOrNull(q.why_no_wait) },
-    workers: { live: objs(obj(o.workers).live).map((x) => ({ id: str(x.id), host: str(x.host), threads: num(x.threads), last_seen: str(x.last_seen) })), running: typeof obj(o.workers).running === "boolean" ? obj(o.workers).running === true : null, within_s: num(obj(o.workers).within_s) },
+    workers: { live: objs(obj(o.workers).live).map((x) => ({ id: str(x.id), host: str(x.host), threads: num(x.threads), last_seen: str(x.last_seen) })), running: typeof obj(o.workers).running === "boolean" ? obj(o.workers).running === true : null, within_s: num(obj(o.workers).within_s), problem: str(obj(o.workers).problem) || null },
     runs_hidden: o.runs_hidden === true,
     own_only: o.own_only,
     model_calls: { started: num(m.started), answered: num(m.answered), failed: num(m.failed), unanswered: num(m.unanswered), error_rate: numOrNull(m.error_rate), why_no_rate: strOrNull(m.why_no_rate), latency: latencyOf(m.latency) },
