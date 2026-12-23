@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api/client";
 import { applicationOf, readRegister } from "@/lib/api/l4";
 import { rowOf } from "@/lib/api/onboarding";
 import { joinRows, rowsFor } from "@/components/apps/rows";
@@ -75,8 +76,8 @@ describe("a call the model gave no token count for", () => {
     expect(totalsOf([], undefined, { ...spend, unpriced_calls: 2 }).spend).toMatchObject({ partial: true, note: "1 call with no price set" });
   });
   it("is carried from the service's answer to the list", async () => {
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ applications: [], spend }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.spyOn(api, "GET").mockResolvedValue({ data: { applications: [], spend }, response: new Response() } as never);
     expect((await readRegister()).spend).toEqual(spend);
   });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => { vi.restoreAllMocks(); });
 });
