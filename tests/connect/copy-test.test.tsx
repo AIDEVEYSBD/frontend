@@ -55,6 +55,11 @@ describe("the page", () => {
     expect(html).toContain(">Values<");
     expect(html.match(/data-test-card/g)).toHaveLength(1);
   });
+  it("the team stands under Details, for an admin who may read it", () => {
+    const at = (b: BlockView | null) => el(h(ConnectBody, { page: page(b), onChanged: () => {}, more: h("i", { "data-team": "one" }) }));
+    expect(at(block())).not.toContain("data-team");
+    expect(at(null)).toContain("data-team");
+  });
   it("has one primary button: make the block first, Test once there is one", () => {
     const [first, then] = [draw(page(block())), draw(page(block({ last_made: { at: "2026-12-21T00:00:00Z", by: "a" } }), { keys: [WORKS] }))];
     for (const html of [first, then]) expect(html.match(/data-v="primary"/g)).toHaveLength(1);
