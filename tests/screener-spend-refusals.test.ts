@@ -31,7 +31,7 @@ describe("spend adds up with Saros's own calls", () => {
 
 describe("calls refused inside runs", () => {
   it("lists every control that refused, detections or not", () => {
-    const read = refusalsOf({ total: 3, entries: [], facets: { control: [{ value: "breaker", count: 2 }, { value: "operator.hold", count: 1 }] } });
+    const read = refusalsOf({ total: 3, entries: [], facets: { control: [{ value: "breaker", count: 2 }, { value: "budget", count: 1 }] } });
     const out = html(createElement(RefusedList, { read, control: "", onPick: () => {} }));
     expect(out.match(/<button/g)).toHaveLength(2);
     expect(out).toContain('data-refused-total="3"');

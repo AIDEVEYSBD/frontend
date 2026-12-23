@@ -17,12 +17,13 @@ export interface GrantedTool {
   from: string;
   risk: string;
   description: string;
-  agents: { id: string; name: string }[];
+  /** `why`: why a holder's calls are refused now; "" when they are answered. */
+  agents: { id: string; name: string; why: string }[];
 }
 
-export function grantedTools(registry: readonly RegistryTool[], agents: readonly Pick<AttachedRow, "id" | "name" | "grants">[]): GrantedTool[] {
-  const holders = new Map<string, { id: string; name: string }[]>();
-  for (const a of agents) for (const g of a.grants ?? []) holders.set(g, [...(holders.get(g) ?? []), { id: a.id, name: a.name || a.id }]);
+export function grantedTools(registry: readonly RegistryTool[], agents: readonly Pick<AttachedRow, "id" | "name" | "grants" | "blocked" | "approval">[]): GrantedTool[] {
+  const holders = new Map<string, GrantedTool["agents"]>();
+  for (const a of agents) for (const g of a.grants ?? []) holders.set(g, [...(holders.get(g) ?? []), { id: a.id, name: a.name || a.id, why: a.blocked ? "blocked" : a.approval?.state === "awaiting" ? "not approved yet" : "" }]);
   const known = new Map(registry.map((t) => [t.name, t]));
   return [...holders].map(([name, held]) => {
     const t = known.get(name);
@@ -55,7 +56,7 @@ export function GrantedToolsTable({ rows }: { rows: GrantedTool[] }) {
         <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-line text-left text-[10.5px] text-faint">
             <th className="px-4 py-2 font-medium">Tool</th>
-            <th className="px-3 py-2 font-medium">External agents that may use it</th>
+            <th className="px-3 py-2 font-medium">External agents granted it</th>
             <th className="px-3 py-2 font-medium">Risk</th>
           </tr>
         </thead>
@@ -72,9 +73,12 @@ export function GrantedToolsTable({ rows }: { rows: GrantedTool[] }) {
               <td className="px-3 py-2.5">
                 <span className="flex flex-wrap gap-x-3 gap-y-1">
                   {t.agents.map((a) => (
-                    <a key={a.id} href={`/workloads/${encodeURIComponent(a.id)}`} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                      {a.name}
-                    </a>
+                    <span key={a.id}>
+                      <a href={`/workloads/${encodeURIComponent(a.id)}`} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                        {a.name}
+                      </a>
+                      {a.why && <span className="text-warn"> ({a.why})</span>}
+                    </span>
                   ))}
                 </span>
               </td>

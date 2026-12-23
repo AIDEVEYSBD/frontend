@@ -10,7 +10,8 @@ import { ReadState } from "./area";
 
 /**
  * Every call a control refused inside a run over the last day (`GET /api/explore?kind=refusal`). The families on the
- * watch are detections: a refusal by a breaker, a stop, a hold or a budget is not one, and is found here. Read only when
+ * watch are detections: a refusal by a breaker or a budget is not one, and is found here (attached/broker.py `_deny`). A
+ * hold or a lockdown refuses nothing: the call waits at a gate (`_hold`). A call that named no run is not here. Read only when
  * asked for, never on the clock: the service writes each read of these records to its access log.
  */
 
@@ -41,9 +42,9 @@ export function RefusedCalls() {
   const [open, setOpen] = useState(false);
   return (
     <section className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-2.5 elev-1" aria-label="Calls refused inside runs">
-      <span className="min-w-0 grow text-[12.5px] text-dim">Refusals by a breaker, a stop, a hold or a budget are not detections.</span>
+      <span className="min-w-0 grow text-[12.5px] text-dim">Refusals by a breaker or a budget are not detections. Calls paused by a hold or a lockdown wait on Approvals.</span>
       <Button size="sm" variant="solid" tone="neutral" onClick={() => setOpen(true)}>
-        All refused calls
+        Calls refused in runs
       </Button>
       {open && <RefusedModal onClose={() => setOpen(false)} />}
     </section>

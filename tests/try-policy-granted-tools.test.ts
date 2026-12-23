@@ -11,13 +11,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the tools external agents are granted", () => {
   const registry = [{ name: "finding.record", server: "builtin", label: "Platform tools", tool: "finding.record", description: "Files a finding", risk: "write" }, { name: "web.fetch", server: "builtin", label: "Platform tools", tool: "web.fetch", description: "", risk: "read" }] as never;
-  const agents = [{ id: "b", name: "Bee", grants: ["finding.record"] }, { id: "a", name: "", grants: ["finding.record", "gone.tool"] }];
+  const agents = [{ id: "b", name: "Bee", grants: ["finding.record"], blocked: true }, { id: "a", name: "", grants: ["finding.record", "gone.tool"], blocked: false }];
   it("names each granted tool once, Saros's own included, with every holder", () => {
     const rows = grantedTools(registry, agents);
     expect(rows.map((r) => [r.name, r.from, r.agents.map((a) => a.name)])).toEqual([["finding.record", "Built in", ["Bee", "a"]], ["gone.tool", "", ["a"]]]);
     const text = textOf(html(createElement(GrantedToolsTable, { rows })));
     expect(text).toContain("Not registered: calls are refused");
     expect(text).not.toContain("web.fetch");
+    expect(text).toContain("(blocked)");
   });
 });
 
