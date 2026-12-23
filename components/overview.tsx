@@ -11,6 +11,7 @@ import { stamp as whenStamp } from "@/lib/when";
 import { AgentRef } from "./agent-ref";
 import { useSession } from "@/lib/use-session";
 import { mayAdd } from "@/lib/may-add";
+import { YourApps, useOwnApps } from "./connect/own-apps";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
@@ -175,6 +176,7 @@ function Overview() {
   const setWin = (w: Win) => window.history.replaceState(null, "", w === DEFAULT_WINDOW ? "/overview" : `/overview?window=${w}`);
 
   const { session } = useSession();
+  const own = useOwnApps();
   const figures = useFigures(win);
   const { gates, gatesError, attention, attentionError } = useWaiting();
   const f = figures.data;
@@ -247,6 +249,7 @@ function Overview() {
         What the estate is doing and what is waiting on a person.
       </PageHeader>
 
+      <YourApps {...own} />
       {unread && (
         <Banner tone="err" title="The figures could not be read">
           {figures.error}
@@ -265,7 +268,7 @@ function Overview() {
       {f && !latest && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
           <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">No agent has run on this deployment yet.</p>
-          {mayAdd(session) && (
+          {mayAdd(session) && own.apps?.length === 0 && (
             <Button size="sm" variant="solid" tone="ink" href="/workloads?onboard=1">
               Add your app
             </Button>

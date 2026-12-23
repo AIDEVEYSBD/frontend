@@ -27,6 +27,7 @@ import { LoadingBlock } from "./states";
 import { NoAccessScreen } from "./no-access";
 import { MyAccessModal } from "./my-access";
 import { TeamHome } from "../connect/home";
+import { useArrival } from "../connect/own-apps";
 
 /**
  * The application shell: the sidebar of areas with each area's pages beneath it, the header band with the breadcrumb (and
@@ -599,6 +600,8 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   const idle = useIdle();
 
   const noRole = !can("view");
+  const router = useRouter();
+  useArrival(loaded && !noRole, can("configure"), pathname, router.replace);
   // The menu is always this person's own: drawn from the permissions the service gave them, never the whole map.
   const areas = noRole ? [] : visibleAreas(can);
   const barred = loaded ? barredPage(pathname, params, hash, can) : null;

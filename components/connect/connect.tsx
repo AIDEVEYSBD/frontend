@@ -59,14 +59,40 @@ export function Connect({ reference, signInTest, onRead }: { reference: string; 
 /** An action in a full sentence wraps on a phone instead of pushing the page sideways. */
 const WRAPS = { height: "auto", minHeight: 32, padding: "6px 14px", whiteSpace: "normal", flexShrink: 1 } as const;
 
-type Where = "cluster" | "outside";
+export type Where = "cluster" | "outside";
+
+/** Where each app runs, as last chosen in this browser: it says nothing of a person, so it outlives a sign-out. */
+const whereSlot = (ref: string) => `saros.connect.where.${ref}`;
+
+/** The choice kept for this app, else what the deployment's addresses suggest. */
+export function whereOf(ref: string, addresses: ConnectPage["addresses"]): Where {
+  try {
+    const kept = window.localStorage.getItem(whereSlot(ref));
+    if (kept === "cluster" || kept === "outside") return kept;
+  } catch {
+    /* no storage in this browser: nothing was kept */
+  }
+  return addresses.cluster.address || !addresses.outside.address ? "cluster" : "outside";
+}
+
+export function keepWhere(ref: string, where: Where): void {
+  try {
+    window.localStorage.setItem(whereSlot(ref), where);
+  } catch {
+    /* as above */
+  }
+}
 
 export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage; onChanged: () => void; signInTest?: ReactNode }) {
-  const [where, setWhere] = useState<Where>(page.addresses.cluster.address || !page.addresses.outside.address ? "cluster" : "outside");
+  const [where, setWhere] = useState<Where>(() => whereOf(page.app.ref, page.addresses));
+  const pick = (w: Where) => {
+    keepWhere(page.app.ref, w);
+    setWhere(w);
+  };
   return (
     <div data-connect={page.app.ref} style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
       <Missing page={page} onChanged={onChanged} />
-      <Values page={page} where={where} onWhere={setWhere} />
+      <Values page={page} where={where} onWhere={pick} />
       {where === "cluster" && <OwnSide page={page} />}
       {page.keys && <KeyCard page={page} onChanged={onChanged} />}
       <SecretCard page={page} onChanged={onChanged} />
