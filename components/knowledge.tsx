@@ -2095,7 +2095,7 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
               {c.sync_running && <Status tone="run">syncing</Status>}
               <span className="grow" />
               <span className="flex flex-wrap gap-1.5">
-                <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={c.admitted || mine} title={c.admitted ? "This rule is admitted." : mine ? "You wrote this rule, so another person must admit it." : undefined} onClick={() => setAdmitting(c)}>
+                <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={c.admitted || mine} title={c.admitted ? "This rule is admitted." : mine ? "You wrote this rule, so another platform admin must admit it, also with the second-person setting off." : undefined} onClick={() => setAdmitting(c)}>
                   Admit rule
                 </Button>
                 <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!c.admitted || c.sync_running || syncing !== null} loading={syncing === c.id} title={c.admitted ? undefined : "Nothing is listed until the rule is admitted."} onClick={() => syncNow(c)}>

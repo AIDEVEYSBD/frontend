@@ -10,6 +10,10 @@ import { Failure } from "../pending";
 import { PageHeader } from "../section";
 import { useSession } from "@/lib/use-session";
 import { useResource, type Resource } from "@/lib/data/resource";
+import { ModeChoice } from "../apps/rule-mode";
+import { approveOff } from "@/lib/rule-mode";
+import { whyNotApprove } from "@/lib/may-answer";
+import type { ScreeningMode } from "@/lib/api/security-ui";
 import { editHref } from "./resubmit";
 import { bundleActions, bundleProgress, bundleSaysWho, keyLine, progressOf, utc, type BundleRead, type Kind, type ProgressRow, type StepState, type UseCaseRead, type WorkloadRead } from "./logic";
 import {
@@ -59,7 +63,11 @@ export interface Waiting {
   change: ChangeItem | null;
   /** What approving records, in one line. */
   approveLine: string;
-  approve: () => Promise<unknown>;
+  /** Approving an agent or application takes the approver's choice of how its rules apply; a use case takes none. */
+  needsMode?: boolean;
+  /** What registration asked for, when the record says. */
+  asked?: ScreeningMode | null;
+  approve: (mode?: ScreeningMode) => Promise<unknown>;
 }
 
 /** What the page shows once its reads have answered. `notFound` names what does not exist (the sentence of contracts/12 section 7). */
@@ -119,7 +127,8 @@ export function bundleView(kind: Kind, b: BundleRead, me: string, by: Record<str
         a.step.step === "workload_approval"
           ? `Approved exactly at the digest it was submitted at (${String(a.step.body.digest ?? "").slice(0, 19)}…)${kind === "agent" ? "; its key works from then" : ""}.`
           : "Recorded with your name; runs of its workload may then start.",
-      approve: () => takeStep(a.step),
+      needsMode: a.step.step === "workload_approval",
+      approve: (mode) => takeStep(a.step, a.step.step === "workload_approval" ? mode : undefined),
     }),
   );
   const approved = b.steps.some((s) => s.step === "workload_approval" && s.state === "approved");
@@ -127,7 +136,7 @@ export function bundleView(kind: Kind, b: BundleRead, me: string, by: Record<str
 }
 
 /** The view read from the workload's record and its use case, for a status page opened without a bundle id. */
-export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null, me: string): View {
+export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null, me: string, asked: ScreeningMode | null = null): View {
   const waiting: Waiting[] = [];
   const approved = w.approval?.state === "approved";
   if (!approved) {
@@ -140,7 +149,9 @@ export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null,
       barred: mine ? "You proposed this, so someone else approves it" : "",
       change: { kind: "workload", id: w.id },
       approveLine: `Approved exactly as its policy stands now (digest ${digest.slice(0, 19)}…)${kind === "agent" ? "; its key works from then" : ""}.`,
-      approve: () => approveWorkload(w, digest),
+      needsMode: true,
+      asked,
+      approve: (mode) => (mode ? approveWorkload(w, digest, mode) : Promise.reject(new Error(approveOff("")))),
     });
   }
   if (uc?.state === "awaiting_approval") {
@@ -162,14 +173,18 @@ export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null,
 function useBundleRead(kind: Kind, bundle: string | null, me: string): Read {
   const b = useResource<BundleRead>(bundle ? bundlePath(bundle) : null, bundleOf);
   // Only while a done step does not say who took it: the records then name the approver.
-  const need = b.data && !bundleSaysWho(b.data) ? b.data.workload_id : null;
+  // Read too while its own approval waits: the record says which mode its registration asked for.
+  const waits = Boolean(b.data?.steps.some((s) => s.step === "workload_approval" && s.state === "awaiting"));
+  const need = b.data && (!bundleSaysWho(b.data) || waits) ? b.data.workload_id : null;
   const record = useResource<WorkloadPage>(need ? recordPath(need) : null, pageOf);
   const cases = useResource<UseCaseRead[]>(need && b.data?.use_case_id ? USE_CASES_PATH : null, useCasesReadOf);
   if (!bundle) return { view: null, error: "", notFound: "", reloads: [] };
   if (isNotFound(b)) return { view: null, error: "", notFound: `There is no onboarding bundle ${bundle}`, reloads: [b.reload] };
   if (!b.data) return { view: null, error: failure(b), notFound: "", reloads: [b.reload] };
   const uc = cases.data?.find((u) => u.id === b.data?.use_case_id) ?? null;
-  const view = { ...bundleView(kind, b.data, me, approvers(record.data, uc)), ...(record.data ? { lastRun: record.data.last_run } : {}) };
+  const asked = record.data?.rule_mode?.mode ?? null;
+  const base = bundleView(kind, b.data, me, approvers(record.data, uc));
+  const view = { ...base, waiting: base.waiting.map((w) => (w.needsMode ? { ...w, asked } : w)), ...(record.data ? { lastRun: record.data.last_run } : {}) };
   return { view, error: failure(b), notFound: "", reloads: [b.reload, record.reload, cases.reload] };
 }
 
@@ -182,7 +197,7 @@ function useRecordsRead(kind: Kind, id: string, on: boolean, me: string): Read {
   const error = failure(record) || failure(cases);
   if (!record.data || !cases.data) return { view: null, error, notFound: "", reloads: [record.reload, cases.reload] };
   const uc = cases.data.find((u) => u.workload === id) ?? null;
-  return { view: { ...recordsView(kind, workloadReadOf(record.data), uc, me), lastRun: record.data.last_run }, error, notFound: "", reloads: [record.reload, cases.reload] };
+  return { view: { ...recordsView(kind, workloadReadOf(record.data), uc, me, record.data.rule_mode?.mode ?? null), lastRun: record.data.last_run }, error, notFound: "", reloads: [record.reload, cases.reload] };
 }
 
 export function OnboardingStatus({ kind, id, bundle }: { kind: Kind; id: string; bundle: string | null }) {
@@ -205,7 +220,7 @@ export function OnboardingStatus({ kind, id, bundle }: { kind: Kind; id: string;
   const readings = inbox.data !== undefined ? inboxReadings(inbox.data, items) : null;
   const inboxError = failure(inbox);
   const reload = () => [...r.reloads, inbox.reload].forEach((f) => f());
-  return <StatusScreen kind={kind} id={id} view={r.view} error={r.error} notFound={r.notFound} readings={readings} inboxError={inboxError} appApproval={appApproval} reload={reload} />;
+  return <StatusScreen kind={kind} id={id} view={r.view && withInboxAnswer(r.view, inbox)} error={r.error} notFound={r.notFound} readings={readings} inboxError={inboxError} appApproval={appApproval} reload={reload} />;
 }
 
 const permissionOf = (p: string): "approve" | "configure" => (p === "approve" ? "approve" : "configure");
@@ -215,6 +230,8 @@ export interface ActionState {
   action: { what: "approve" | "changes"; on: Waiting } | null;
   error: string;
   note: string;
+  /** The approver's choice of how its rules apply; empty until picked. */
+  mode?: ScreeningMode | "";
 }
 
 /** Open (or close, with null) an action dialog: a refusal or a note never carries into the next one. */
@@ -227,6 +244,9 @@ export function changeOff(w: Waiting, readings: Record<string, InboxReading> | n
   if (!readings) return "reading the approvals inbox";
   return readings[`${w.change.kind}:${w.change.id}`]?.noChange ?? "the approvals inbox does not list this item";
 }
+
+/** Each waiting item with the inbox's own answer on whether this person may approve it; an item the inbox has no id for keeps what its bundle says. */
+export const withInboxAnswer = (view: View, inbox: Pick<Resource<unknown>, "data" | "error">): View => ({ ...view, waiting: view.waiting.map((w) => (w.change ? { ...w, barred: whyNotApprove(inbox, w.change.kind, w.change.id) } : w)) });
 
 export function StatusScreen({
   kind,
@@ -264,7 +284,7 @@ export function StatusScreen({
     setBusy(true);
     try {
       if (action.what === "changes" && action.on.change) await requestChanges(action.on.change, state.note.trim());
-      else await action.on.approve();
+      else await action.on.approve(state.mode || undefined);
       setAction(null);
       reload();
     } catch (e) {
@@ -371,7 +391,7 @@ export function StatusScreen({
                     Request changes
                   </Button>
                 </div>
-                {w.barred && <span className="text-[11.5px] text-faint">{w.barred}.</span>}
+                {w.barred && <span className="text-[11.5px] text-faint">{w.barred.replace(/\.$/, "")}.</span>}
                 {changes.map((c) => (
                   <span key={`${c.at}:${c.by}`} className="text-[11.5px] text-warn">
                     Changes asked by {c.by || "someone"}
@@ -387,7 +407,7 @@ export function StatusScreen({
       {action && (
         <DrillModal title={action.what === "changes" ? `Request changes: ${action.on.title}` : `Approve: ${action.on.title}`} size="md" onClose={() => !busy && setAction(null)}>
           {action.what !== "changes" && action.on.change?.kind === "workload" && <DailyLimitLine id={action.on.change.id} />}
-          <ActionBody state={state} busy={busy} onNote={(note) => setState((s) => ({ ...s, note }))} onAct={() => void act()} />
+          <ActionBody state={state} busy={busy} onNote={(note) => setState((s) => ({ ...s, note }))} onMode={(mode) => setState((s) => ({ ...s, mode }))} onAct={() => void act()} />
         </DrillModal>
       )}
     </div>
@@ -395,9 +415,10 @@ export function StatusScreen({
 }
 
 /** The body of an action dialog: the note or what approving records, the refusal, and the one action. Dismissing is the dialog's own Close. */
-export function ActionBody({ state, busy, onNote, onAct }: { state: ActionState; busy: boolean; onNote: (note: string) => void; onAct: () => void }) {
+export function ActionBody({ state, busy, onNote, onMode = () => {}, onAct }: { state: ActionState; busy: boolean; onNote: (note: string) => void; onMode?: (mode: ScreeningMode) => void; onAct: () => void }) {
   const { action, error, note } = state;
   if (!action) return null;
+  const off = action.what === "approve" && action.on.needsMode ? approveOff(state.mode ?? "") : "";
   return (
     <div className="flex flex-col gap-3 p-4">
       {action.what === "changes" ? (
@@ -405,15 +426,19 @@ export function ActionBody({ state, busy, onNote, onAct }: { state: ActionState;
           <Textarea id="ob-note" value={note} onChange={onNote} rows={4} />
         </Field>
       ) : (
-        <p className="text-[12.5px] text-dim">{action.on.approveLine}</p>
+        <>
+          <p className="text-[12.5px] text-dim">{action.on.approveLine}</p>
+          {action.on.needsMode && <ModeChoice value={state.mode ?? ""} asked={action.on.asked} onPick={onMode} />}
+        </>
       )}
       {error && (
         <p className="text-[12px] text-err" role="alert">
           {error}
         </p>
       )}
-      <span className="flex justify-end gap-2">
-        <Button size="sm" variant="solid" tone={action.what === "changes" ? "warn" : "ok"} loading={busy} disabled={action.what === "changes" && !note.trim()} onClick={onAct}>
+      <span className="flex flex-wrap items-center justify-end gap-2">
+        {off && <span className="text-[12px] text-dim">{off}</span>}
+        <Button size="sm" variant="solid" tone={action.what === "changes" ? "warn" : "ok"} loading={busy} disabled={(action.what === "changes" && !note.trim()) || Boolean(off)} title={off || undefined} onClick={onAct}>
           {action.what === "changes" ? "Send back" : "Approve"}
         </Button>
       </span>
