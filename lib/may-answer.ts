@@ -15,6 +15,21 @@ const sentence = (s: string): string => {
   return t ? `${t[0].toUpperCase()}${t.slice(1)}.` : "";
 };
 
+/** The service's reason as shown. Most of its sentences name who approves instead; one that does not is completed. */
+const withWho = (why: string, act: "approve" | "admit"): string => {
+  const said = sentence(why || `You may not ${act} it`);
+  return /\b(another|someone|somebody|second)\b/i.test(said) ? said : `${said} Another platform admin can ${act} it.`;
+};
+
+/**
+ * Why this person may not admit a connector's rule, or "" when they may: the row's own `can_answer` and `why_not` (a connector has no
+ * inbox item). A service that does not send them yet refuses the rule's author whatever its settings, so that is what is said then.
+ */
+export function whyNotAdmit(c: { can_answer?: boolean | null; why_not?: string | null; rule: { by: { sub: string } | null } }, sub: string | undefined): string {
+  if (typeof c.can_answer === "boolean") return c.can_answer ? "" : withWho(c.why_not ?? "", "admit");
+  return sub && c.rule.by?.sub === sub ? "You wrote this rule, so another platform admin must admit it." : "";
+}
+
 /** Why Approve is off for one item, or "" when this person may approve it. */
 export function whyNotApprove(inbox: Pick<Resource<unknown>, "data" | "error">, kind: Kind, id: string): string {
   if (inbox.data === undefined) return inbox.error ? `Whether you may approve it could not be read: ${inbox.error.text}` : "Checking whether you may approve it.";
@@ -23,9 +38,7 @@ export function whyNotApprove(inbox: Pick<Resource<unknown>, "data" | "error">, 
   if (!item) return "The approvals inbox does not list it as waiting for you.";
   if (item.nobody_can_answer === true) return `${sentence(item.why_not ?? "")} Nobody can approve it now${item.nobody_why ? `: ${sentence(nobodyReason(item.nobody_why))}` : "."}`.trim();
   if (item.can_answer !== false) return "";
-  const why = sentence(item.why_not || "You may not approve it");
-  // Most of the service's sentences name who approves instead; one that does not is completed.
-  return /\b(another|someone|second)\b/i.test(why) ? why : `${why} Another platform admin can approve it.`;
+  return withWho(item.why_not ?? "", "approve");
 }
 
 /** The inbox's answer for the waiting items of one kind, asked only while `waiting`, and again when `version` (what the page last read) moves. */

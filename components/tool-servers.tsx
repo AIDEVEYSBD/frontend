@@ -14,6 +14,7 @@ import { EgressHostsPanel } from "./onboarding/egress-hosts";
 import { ToolGatewaysPanel } from "./onboarding/tool-gateways";
 import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
+import { useMayApprove } from "@/lib/may-answer";
 import { controlLabel } from "@/lib/guardrails";
 import {
   addBody,
@@ -30,7 +31,7 @@ import {
 import { Field, Input } from "./forms";
 import { approveToolServer, extrasOf, rejectToolServer, Refused, type BoundServer } from "@/lib/api/onboarding";
 import { RejectBody, RejectedLine } from "./onboarding/reject";
-import { adoptedLine, approveAccess, rejectAccess, boundApprovalBody, changeLine, credentialsWaiting, extrasLine, formProblem, grantedLine, grantsOfServer, SCOPED_LINE, waitingLine, isolationLine, leftDestructive, pinChange, pinnedTools, refusedWhen, rescanBlocked, riskApprovalBody, riskPrefill, RISKS, riskToolsOf, sendsOutside, STATUS_META, toolHints, toolRisk, DATA_CLASSES, type Me, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
+import { adoptedLine, approvalWaits, approveAccess, rejectAccess, boundApprovalBody, changeLine, credentialsWaiting, extrasLine, formProblem, grantedLine, grantsOfServer, SCOPED_LINE, waitingLine, isolationLine, leftDestructive, pinChange, pinnedTools, refusedWhen, rescanBlocked, riskApprovalBody, riskPrefill, RISKS, riskToolsOf, sendsOutside, STATUS_META, toolHints, toolRisk, DATA_CLASSES, type Me, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
 import { useApprovalView } from "./onboarding/use-approval-view";
 
 /**
@@ -511,7 +512,8 @@ export function ServerRow({ server: s, twoPerson, me, onChanged, fresh = false }
   const [error, setError] = useState<RegistryError | Error | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const meta = STATUS_META[s.status];
-  const access = approveAccess(s, me, twoPerson);
+  const barredFrom = useMayApprove("tool_server", approvalWaits(s), s);
+  const access = approveAccess(s, me, barredFrom(s.id));
   const rejectable = rejectAccess(s, me);
   const reject = async () => {
     if (!rejecting) return;
