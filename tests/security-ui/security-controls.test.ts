@@ -30,7 +30,7 @@ describe("controls in force for an attached agent", () => {
     const text = textOf(html(createElement(WorkloadControlsList, { controls: workloadControlsOf(recorded)!.controls })));
     expect(text).toContain("Write tools Refuse deployment default");
     expect(text).not.toContain("CONTROL_DEFAULTS");
-    expect(text).toContain("Screening mode Monitor this workload's policy");
+    expect(text).toContain("Screening mode Monitor and alert this workload's policy");
     expect(text).toContain("second_person On code default");
     expect(text).toContain("unpriced_models count_zero set on this deployment");
   });
@@ -83,9 +83,9 @@ describe("controls in force, in screening's own words", () => {
       ],
     };
     const text = textOf(html(createElement(WorkloadControlsList, { controls: workloadControlsOf(answer)!.controls })));
-    expect(text).toContain("Screening mode Monitor this workload's policy");
+    expect(text).toContain("Screening mode Monitor and alert this workload's policy");
     expect(text).toContain("Screening mode: Child safety Enforce always enforced");
-    expect(text).toContain("Screening mode: pii Monitor follows the workload's mode");
+    expect(text).toContain("Screening mode: pii Monitor and alert follows the workload's mode");
     expect(text).toContain("Policy: data class Confidential this workload's policy");
     expect(text).toContain("write_tools Refuse deployment default");
     expect(text).toContain("second_person On code default");

@@ -1,5 +1,5 @@
 import type { NewPeer, Peer, PeerCard, PeerStatus } from "./api/l7b";
-import { samePerson, type Access, type Me } from "./mcp-registry";
+import { type Access } from "./mcp-registry";
 
 /**
  * What the console decides about a registered A2A peer before the backend
@@ -209,19 +209,13 @@ export function fetchLine(p: Pick<Peer, "last_fetch" | "card"> & { adopted?: Pee
 /**
  * Whether this person may approve the peer's card now. A pending or changed
  * card waits for an approval; an approved one has it; a peer whose card was
- * never read has nothing to approve (409) until a rescan pins one. With
- * two-person approval on, whoever registered it may not approve it (the
- * backend compares the same signer, 403 `two_person`). The configure
- * permission is the button's own check.
+ * never read has nothing to approve (409) until a rescan pins one. `barred` is
+ * the service's own answer on who may (lib/may-answer), "" when this person may.
  */
-export function approvePeerAccess(peer: Pick<Peer, "status" | "card" | "added_by">, me: Me | null, twoPerson: boolean): Access {
+export function approvePeerAccess(peer: Pick<Peer, "status" | "card">, barred: string): Access {
   if (peer.status === "approved") return { ok: false, reason: "the card is already approved" };
   if (!peer.card) return { ok: false, reason: "no agent card is pinned yet: rescan once the peer answers" };
-  if (twoPerson) {
-    if (!me) return { ok: false, reason: "who you are is not known yet" };
-    if (samePerson(peer.added_by, me)) return { ok: false, reason: "a second person must approve" };
-  }
-  return { ok: true, reason: "" };
+  return { ok: !barred, reason: barred };
 }
 
 /* ═══════════════════ the register form ═══════════════════ */

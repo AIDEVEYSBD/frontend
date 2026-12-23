@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../kit/HiddenSecret";
 import { useId, useState } from "react";
 import { makeKey, makeSecret, revokeKey, said, stopOldSecret, type ConnectClient, type ConnectKey, type ConnectPage } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
@@ -313,7 +314,7 @@ export function ShownOnce({ title, label, value, line, name, gone = false, onCop
       <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 10 }}>
         <Well>
           <span data-secret-once="">
-            <Code>{value}</Code>
+            <HiddenSecret value={value} label={label.toLowerCase()} />
           </span>
         </Well>
         <p style={SMALL}>

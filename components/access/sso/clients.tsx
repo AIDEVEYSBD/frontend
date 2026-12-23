@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../../kit/HiddenSecret";
 import { useEffect, useRef, useState } from "react";
 import { Button, Mono, Tag, useGate } from "../../ui";
 import { Field, Input } from "../../forms";
@@ -231,8 +232,8 @@ export function SecretOnceModal({ client, secret, onClose }: { client: SsoClient
     <DrillModal title={`Secret for ${client.name}`} subtitle="Shown once. Saros keeps only a hash: copy it now." size="md" onClose={onClose}>
       <div className="flex flex-col gap-3 p-4" data-secret-once>
         <span className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 grow" data-secret>
-            <Mono className="text-[12px] break-all">{secret}</Mono>
+          <span className="min-w-0 grow">
+            <HiddenSecret value={secret} label="the secret" />
           </span>
           <CopyButton text={secret} />
         </span>

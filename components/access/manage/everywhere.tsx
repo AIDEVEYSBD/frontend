@@ -7,7 +7,7 @@ import { Pagination, pageOf } from "../../kit/Pagination";
 import { readGrants, type App, type Grant } from "@/lib/api/access-ui";
 import { useSession } from "@/lib/use-session";
 import { day, isEnvSeedGrant, seedLine } from "../logic";
-import { accessText } from "../people-logic";
+import { accessText, whereOf } from "../people-logic";
 import { useRead } from "../parts";
 import { seedSource } from "../role-source";
 import { RemoveDialog, WhereDialog } from "./drawer";
@@ -26,7 +26,7 @@ const PER = 20;
 /** Where a piece of access comes from: its ticket, or the deployment's own source. */
 export const sourceText = (g: Pick<Grant, "ticket">): string => {
   const seed = seedSource(g.ticket);
-  return seed ? `From ${seed === "role map" ? "the deployment's role map" : seed}` : g.ticket === "break_glass" ? "Break-glass" : `Ticket ${g.ticket ?? "not recorded"}`;
+  return seed ? `From ${seed === "role map" ? "the deployment's role map" : seed}` : g.ticket === "break_glass" ? "Break-glass" : g.ticket ? `Ticket ${g.ticket}` : "No ticket";
 };
 
 export function everywhereOf(grants: readonly Grant[], kind: HolderKind, query: string, apps: readonly App[] | null): Grant[] {
@@ -67,7 +67,7 @@ export function EverywhereDialog({ apps, onClose, onChanged }: { apps: App[] | n
                 {isEnvSeedGrant(g.ticket) ? <Chip style={{ marginTop: 4 }} title={seedLine(g.ticket)}>Changed at its source</Chip> : own && <div style={HINT}>Another admin changes yours.</div>}
               </div>
               {may && !own && !isEnvSeedGrant(g.ticket) && (
-                <KebabMenu label={`Actions for ${g.principal.label}, ${accessText(g, apps)}`} items={[{ label: "Limit to some places", onSelect: () => setAct({ kind: "limit", grant: g }) }, "divider", { label: "Remove", danger: true, onSelect: () => setAct({ kind: "remove", grant: g }) }]} />
+                <KebabMenu label={`Actions for ${g.principal.label}, ${accessText(g, apps)}`} items={[...(whereOf(g.app, g.principal.kind === "machine") ? [] : [{ label: "Limit to some places", onSelect: () => setAct({ kind: "limit", grant: g }) }, "divider" as const]), { label: "Remove", danger: true, onSelect: () => setAct({ kind: "remove", grant: g }) }]} />
               )}
             </div>
           );

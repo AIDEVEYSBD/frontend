@@ -13,6 +13,7 @@ import { ConnectBody } from "@/components/connect/connect";
 import { localTimes, refOf, stopsText } from "@/components/connect/words";
 import { stopped } from "@/components/connect/secrets";
 import { whoText } from "@/components/connect/parts";
+import { standingWords } from "@/components/connect/state";
 
 const value = (key: string, group: "address" | "identity", v: string | null, more: object = {}) => ({ key, group, label: key, what: "What it is.", value: v, source: "the register", unset: v ? null : "Not set. DevOps sets IT.", note: null, ...more });
 
@@ -35,11 +36,72 @@ const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
   access_admins: { role: "Access admin", people: ["Ana Rao", "Ben Osei", "Chidi Nwosu", "Dana Weiss"], link: null },
   approval: null,
   owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
+  standing: { state: "stopped", stops: 1, last_at: null },
   notices: [],
   channels: { on: [], says: "Shown in Saros only: no email or webhook is configured on this deployment." },
   ...over,
 });
 const draw = (p: ConnectPage) => renderToStaticMarkup(h(ConnectBody, { page: p, onChanged: () => {} }));
+
+describe("an app that is not approved", () => {
+  const approvers = { role: "Platform admin", people: ["Ana Rao"], link: null };
+  it("says its calls are refused, that testing works, and who approves", () => {
+    const html = draw(page({ approval: { state: "awaiting", since: "2026-12-22T21:14:35Z", approvers, enforced: true } }));
+    expect(html).toContain("Its calls are refused until then, and testing its connection works now.");
+    expect(html).toContain("Who can approve: Platform admin: Ana Rao");
+  });
+  it("one that was already calling is warned about, not said to be refused", () => {
+    const html = draw(page({ approval: { state: "awaiting", since: null, approvers, enforced: false } }));
+    expect(html).toContain("<b>Not approved yet.</b> Its calls go on meanwhile.");
+    expect(html).toContain("Who can approve: Platform admin: Ana Rao");
+    expect(html).not.toContain("refused");
+  });
+});
+
+describe("what it comes to", () => {
+  const item = (id: string, state: "done" | "missing", detail = "") => ({ id, what: id, state, detail, who: { role: "Access admin" }, action: "", for_owner: true });
+  it("a working app is said to work, with its last call, though its team is not named", () => {
+    const html = draw(page({ owed: [item("approval", "done", "Approved by Ana Rao, 2026-12-22T21:14:35Z."), item("team", "missing")], standing: { state: "working", stops: 0, last_at: "2026-12-22T21:14:35Z" } }));
+    expect(html).toContain("<b>Connected and working.</b> Last call answered 2");
+    expect(html).not.toContain("before this app works");
+    expect(html).toContain("1 of 2 done");
+  });
+  it("counts only what stops it", () => {
+    const html = draw(page({ owed: [item("models", "missing"), item("team", "missing")], standing: { state: "stopped", stops: 1, last_at: null } }));
+    expect(html).toContain("1 thing to settle before this app works.");
+  });
+});
+
+describe("not connected yet", () => {
+  it("says Saros is ready only when the service does", () => {
+    const at = (state: ConnectPage["standing"]["state"], stops = 0) => draw(page({ owed: [], standing: { state, stops, last_at: null } }));
+    expect(at("ready")).toContain("<b>Not connected.</b> Saros is ready for this app. Next step: its team connects it.");
+    for (const html of [at("unconnected"), at("stopped", 2)]) {
+      expect(html).toContain("<b>Not connected.</b>");
+      expect(html).not.toContain("Saros is ready");
+    }
+    expect(at("stopped", 2)).toContain("2 things to settle before this app works.");
+  });
+  it("is grey, and an app that worked and is stopped is not called unconnected", () => {
+    expect(standingWords({ state: "ready", stops: 0, last_at: null }, false)?.tone).toBe("neutral");
+    expect(standingWords({ state: "stopped", stops: 1, last_at: "2026-12-22T21:14:35Z" }, false)).toMatchObject({ tone: "warn", word: "Stopped" });
+    expect(standingWords({ state: "retired", stops: 0, last_at: null }, false)).toBeNull();
+  });
+});
+
+describe("naming the app's team", () => {
+  const team = { id: "team", what: "People on the app's team", state: "missing" as const, detail: "Nobody is named.", who: { role: "Access admin", people: ["Ana Rao"], link: "/workloads?open=one&rec=connect" }, action: "Name the app's team", for_owner: true };
+  it("is a button in place for who may, never a link back to this page", () => {
+    const html = draw(page({ owed: [team], may: { ...page().may, team: true } }));
+    expect(html).toMatch(/<button[^>]*>Name the app&#x27;s team/);
+    expect(html).not.toContain("rec=connect");
+  });
+  it("is said with who does it for everyone else", () => {
+    const html = draw(page({ owed: [team] }));
+    expect(html).not.toMatch(/<button[^>]*>Name the app/);
+    expect(html).toContain("Name the app&#x27;s team. Access admin: Ana Rao");
+  });
+});
 
 describe("the Connect page", () => {
   it("shows the chosen place's address, its source, and what the team does on its side", () => {
@@ -107,7 +169,8 @@ describe("the Connect page", () => {
 describe("its words", () => {
   it("an old secret stops at once, an old key later", () => {
     expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
-    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2026, /);
+    expect(stopsText("2026-12-01T00:00:00Z", "2099-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2099, /);
+    expect(stopsText("2025-12-01T00:00:00Z", "2025-12-02T00:00:00Z")).toMatch(/^The old one stopped 2 Dec 2025, /);
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));

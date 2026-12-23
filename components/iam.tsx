@@ -1,4 +1,5 @@
 "use client";
+import { HiddenSecret } from "./kit/HiddenSecret";
 import { Failure } from "./pending";
 
 import { IapAccess } from "./iap-access";
@@ -375,7 +376,7 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
       </Button>
       {notice.secret && (
         <span className="flex w-full flex-wrap items-center gap-2">
-          <Mono className="min-w-0 grow rounded-sm border border-line bg-raise px-2 py-1 text-[11.5px] break-all text-fg">{notice.secret}</Mono>
+          <HiddenSecret key={notice.secret} value={notice.secret} label="the new key" />
           <Button size="sm" variant="solid" tone="ink" onClick={() => navigator.clipboard?.writeText(notice.secret ?? "")}>
             Copy
           </Button>

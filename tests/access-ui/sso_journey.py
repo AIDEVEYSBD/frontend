@@ -133,6 +133,7 @@ def sso_phase(page: Page, env: Env, api: Api) -> None:
         dlg.get_by_role("button", name="Register", exact=True).click()
         once = page.get_by_role("dialog", name="Secret for Case desk web")
         expect(once).to_be_visible(timeout=20000)
+        once.get_by_role("button", name="Show the secret").click()
         state["secret"] = once.locator("[data-secret]").inner_text().strip()
         if len(state["secret"]) < 16:
             raise AssertionError(f"the secret modal holds {state['secret']!r}")

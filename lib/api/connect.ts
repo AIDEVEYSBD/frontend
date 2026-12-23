@@ -60,6 +60,11 @@ export interface Notice {
   queued: string[];
   app?: { ref: string; name: string } | null;
 }
+export interface Standing {
+  state: "working" | "stopped" | "ready" | "unconnected" | "retired";
+  stops: number;
+  last_at: string | null;
+}
 export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
   via: "team" | "permission";
@@ -75,8 +80,10 @@ export interface ConnectPage {
   /** Who registers its sign-in and can run Test sign-in: its team can do neither. */
   access_admins: Who;
   signin_unread: boolean;
-  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null } | null;
+  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null; /** Its calls are refused until it is approved. */ enforced?: boolean } | null;
   owed: OwedItem[];
+  /** What the items come to. `stops` counts only what keeps it from working; `last_at` is the last call Saros answered it. */
+  standing: Standing;
   notices: Notice[];
   channels: { on: string[]; says: string };
 }
@@ -84,12 +91,22 @@ export interface Check {
   id: string;
   label: string;
   state: CheckState;
+  /** Waiting for a person to approve, which is not a fault. */
+  waits?: boolean;
   said: string;
   fix: string | null;
   who: Who | null;
 }
 export interface TestResult {
   ok: boolean;
+  /** Nothing is wrong, and a person still has to approve before its calls are answered. */
+  waiting?: boolean;
+  /** The result in one sentence. */
+  summary?: string;
+  /** Saros's own side is ready for the app. It says nothing about whether the app connected. */
+  ready?: boolean;
+  /** When the app last used its current key or sign-in secret; null for not yet. */
+  connected?: { what: string; last_at: string | null; said: string }[];
   checks: Check[];
   not_tested: string;
 }

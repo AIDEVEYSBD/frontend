@@ -18,6 +18,7 @@ import { PageHeader } from "../../section";
 import { viewOf } from "../../shell/views";
 import { AppDrawer } from "./detail";
 import { AddAppDialog } from "./dialogs";
+import { OwnersWaiting } from "./owner-access";
 import { Sent } from "./sent";
 import { belongsText, findApps, holdersText, type AppsView } from "./logic";
 
@@ -91,6 +92,7 @@ function Body() {
           <ReadFailed what="The apps" read={list.read} onRetry={list.reload} />
         </Card>
       )}
+      {data && can("identity") && <OwnersWaiting onSent={changed} />}
       {data && <Lists data={data} view={view} onView={(v) => write("view", v === "apps" ? null : v)} may={may} current={drawer.key} onOpen={drawer.open} onSetUp={setAdd} />}
       {data && can("configure") && <ConnectNotices />}
       {add && data && <AddAppDialog start={add === "new" ? null : add} without={data.without} onClose={() => setAdd(null)} onDone={changed} />}

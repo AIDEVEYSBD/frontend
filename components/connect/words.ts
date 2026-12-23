@@ -6,10 +6,12 @@ export const localTimes = (said: string): string => said.replace(/\d{4}-\d\d-\d\
 
 export const exact = (iso: string | null | undefined): string => whenHere(iso);
 
-/** When an old key or secret stops, against when the new one was made. */
+/** When an old key or secret stops, or stopped: against when the new one was made, and against now. */
 export function stopsText(at: string, stops: string | null): string {
   if (!stops) return "";
-  return new Date(stops).getTime() <= new Date(at).getTime() ? "The old one stopped at once." : `The old one works until ${exact(stops)}.`;
+  const end = new Date(stops).getTime();
+  if (end <= new Date(at).getTime()) return "The old one stopped at once.";
+  return end <= Date.now() ? `The old one stopped ${exact(stops)}.` : `The old one works until ${exact(stops)}.`;
 }
 
 /** An app's name as an address holds it, decoded; an address that is broken is kept as it stands, and then names no app. */

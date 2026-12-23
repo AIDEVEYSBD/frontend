@@ -96,6 +96,7 @@ export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scop
                 </span>
                 <span className="text-faint"> / </span>
                 {limitFigure(l.metric, l.amount)}
+                {l.standing?.unseen && <p className="pt-0.5 text-[11.5px] text-warn">{l.standing.unseen}</p>}
               </td>
               <td className="px-3 py-2 text-dim" data-label="At the limit">
                 {l.action}

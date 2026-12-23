@@ -107,7 +107,7 @@ export function joinRows(reg: Half<RegisterRow>, apps: Half<Application>, attach
   });
   for (const a of authz.rows ?? [])
     if (!a.workloadId && !a.builtIn && a.name !== "saros")
-      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here", access: "here" } });
+      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: a.owner ?? "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here", access: "here" } });
   return out;
 }
 
@@ -166,6 +166,8 @@ export const FILTER_WORDS: { value: Filter; label: string }[] = [
 /** Blocked, as its row's chip says: its application or attached agent is blocked (a removed application says Removed). */
 export const isBlocked = (r: AppRow): boolean => !r.application?.removed_at && Boolean(r.application?.blocked || r.attached?.blocked);
 
+/** What its chip says while it is not approved: one that goes on calling meanwhile is not said to wait. */
+export const unapprovedWord = (r: AppRow): string => (r.register?.approval?.state === "rejected" ? "Rejected" : r.register?.approval?.works ? "Not approved yet" : "Waiting for approval");
 /** Waiting for approval: the register's approval is not given yet. A disconnected one waits for nothing until it is reconnected. */
 export const waitingApproval = (r: AppRow): boolean => !r.register?.disconnected && Boolean(r.register?.approval && r.register.approval.state !== "approved");
 

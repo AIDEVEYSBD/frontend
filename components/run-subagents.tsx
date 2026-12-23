@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { fmtUsd } from "@/lib/run-tree";
 import { clock } from "@/lib/run-fold";
-import { TILES_MOST, agentKey, agentLabel, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
+import { TILES_MOST, agentKey, agentLabel, agentsNamed, entryIsOf, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent, type InsideRun } from "@/lib/subagent-flow";
 import { Button, Mono, Status, Tag } from "./ui";
 import { DrillLink, DrillModal } from "./drill";
 import { Skeleton } from "./loaders";
@@ -137,7 +137,7 @@ function AgentModal({ a, run, entries, onEntry, onClose }: { a: InsideAgent; run
     if (e.kind === "node.enter" || e.kind === "run.start" || e.kind === "run.end") return false;
     const label = typeof e.data?.subagent === "string" ? e.data.subagent : null;
     const parent = typeof e.data?.subagent_parent === "string" ? e.data.subagent_parent : null;
-    return label === a.name && (a.name === null || parent === (a.parentBasis === "reported" ? a.parent : null));
+    return entryIsOf(a, run, label, parent);
   });
   const state = stateWords(a, Boolean(run.ended));
   const facts: [string, string][] = [
@@ -205,13 +205,17 @@ export function useInside(runId: string, live: boolean) {
 /** The run page's Agents view for an external agent's run. */
 export function RunSubagents({ runId, live, entries, onEntry }: { runId: string; live: boolean; entries: LimitEntry[]; onEntry?: (id: string) => void }) {
   const got = useInside(runId, live);
-  const [as, setAs] = useState<"flow" | "table" | null>(null);
-  const [open, setOpen] = useState<InsideAgent | null>(null);
   if (got.error && !got.data) return <p className="p-5 text-[12.5px] text-err" role="alert">The agents could not be read: {got.error.text}</p>;
   if (!got.data) return <div className="p-5"><Skeleton lines={4} /></div>;
-  const run = got.data;
+  return <InsideView run={got.data} entries={entries} onEntry={onEntry} below={<SubRuns runId={runId} live={live} />} />;
+}
+
+/** The agents of a run already read. */
+export function InsideView({ run, entries, onEntry, below }: { run: InsideRun; entries: LimitEntry[]; onEntry?: (id: string) => void; below?: ReactNode }) {
+  const [as, setAs] = useState<"flow" | "table" | null>(null);
+  const [open, setOpen] = useState<InsideAgent | null>(null);
   const view = as ?? (run.agents.length > TILES_MOST ? "table" : "flow");
-  const named = run.agents.filter((a) => a.name !== null).length;
+  const named = agentsNamed(run);
   return (
     <div className="flex min-h-0 grow flex-col gap-4 overflow-auto p-5" data-run-subagents={run.agents.length}>
       <div className="flex flex-wrap items-center gap-3">
@@ -234,7 +238,7 @@ export function RunSubagents({ runId, live, entries, onEntry }: { runId: string;
       {run.loops.length > 0 && <p className="text-[11.5px] text-warn">Parent loop reported: {run.loops.join(", ")}.</p>}
       {run.agents.length > 0 && (view === "flow" ? <div className="shrink-0 overflow-x-auto py-1 pl-7"><SubagentFlow run={run} onOpen={setOpen} /></div> : <SubagentTable run={run} onOpen={setOpen} />)}
       {run.idle.length > 0 && <p className="text-[11.5px] text-faint">Declared, not seen in this run: {run.idle.map((i) => i.title || i.name).join(", ")}.</p>}
-      <SubRuns runId={runId} live={live} />
+      {below}
       {open && <AgentModal a={open} run={run} entries={entries} onClose={() => setOpen(null)} onEntry={onEntry && ((id) => { setOpen(null); onEntry(id); })} />}
     </div>
   );

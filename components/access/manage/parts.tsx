@@ -118,8 +118,8 @@ export function Text({ label, hint, value, onChange, type = "text", mono = false
 }
 
 /** The ticket or reason a change is made under, kept on the audit trail. */
-export const Ticket = ({ value, onChange, needed = false }: { value: string; onChange: (v: string) => void; needed?: boolean }) => (
-  <Text label={needed ? "Ticket" : "Ticket or reason (optional)"} hint={needed ? "The request that asked for this access." : undefined} value={value} onChange={onChange} />
+export const Ticket = ({ value, onChange, access = false }: { value: string; onChange: (v: string) => void; /** The ticket access is given under. */ access?: boolean }) => (
+  <Text label={access ? "Ticket (optional)" : "Ticket or reason (optional)"} hint={access ? "The request that asked for this access." : undefined} value={value} onChange={onChange} />
 );
 
 /* ═══════════════════ choosing ═══════════════════ */

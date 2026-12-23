@@ -211,7 +211,7 @@ describe("the peer registry", () => {
     expect(p.card?.digest).toBe(CARD);
     expect(p.last_fetch).toMatchObject({ ok: true, digest: CARD, error: "", control: "", by: "Asha Rao" });
     expect(skillsOf(p.card)).toEqual([{ id: "triage", name: "Alert triage", description: "Classifies an alert summary as benign, suspicious or escalate.", tags: [] }]);
-    expect(approvePeerAccess(p, ASHA, false)).toEqual({ ok: true, reason: "" });
+    expect(approvePeerAccess(p, "")).toEqual({ ok: true, reason: "" });
   });
 
   it("every state at once: approved, pending, changed against the card approved, and two without a card", async () => {
@@ -233,7 +233,7 @@ describe("the peer registry", () => {
     const change = cardChange(by["soc-stub"]);
     expect(change).toEqual({ from: CARD, to: NEW_CARD, fields: ["description"], added: ["forward"], removed: [], rewritten: [] });
     expect(cardChangeLine(change!)).toBe("description changed; skill forward added");
-    expect(approvePeerAccess(by["soc-stub"], ASHA, false)).toEqual({ ok: true, reason: "" });
+    expect(approvePeerAccess(by["soc-stub"], "")).toEqual({ ok: true, reason: "" });
     // The secret is a name; the one who calls in is named per peer.
     expect([by["soc-pending"].secret_name, by["soc-mirror"].agent, by["soc-stub"].agent]).toEqual(["soc-pending-a2a", "dlp-triage-v3", "agent-factory"]);
     // Without a card: kept, the fetch's error on the record, nothing to approve until a rescan pins one.
@@ -241,8 +241,8 @@ describe("the peer registry", () => {
     expect(fetchLine(by["wrong-key"]).text).toBe(
       "peer 'wrong-key' answered a request for its agent card with HTTP 401; rescan once the peer has registered this platform",
     );
-    expect(approvePeerAccess(by["far-peer"], ASHA, false)).toEqual({ ok: false, reason: "no agent card is pinned yet: rescan once the peer answers" });
-    expect(approvePeerAccess(by["soc-mirror"], ASHA, false)).toEqual({ ok: false, reason: "the card is already approved" });
+    expect(approvePeerAccess(by["far-peer"], "")).toEqual({ ok: false, reason: "no agent card is pinned yet: rescan once the peer answers" });
+    expect(approvePeerAccess(by["soc-mirror"], "")).toEqual({ ok: false, reason: "the card is already approved" });
 
     const html = renderToStaticMarkup(createElement(PeerList, { peers: r.peers, twoPerson: false, me: ASHA, error: "", refresh: () => {} }));
     const text = textOf(html);
@@ -334,7 +334,7 @@ describe("the peer registry", () => {
     const pinned = await l7b.rescanPeer("triage");
     expect([pinned.changed, pinned.peer.status]).toEqual([false, "pending"]);
     expect(skillsOf(pinned.peer.card).map((s) => s.id)).toEqual(["intake"]);
-    expect(approvePeerAccess(pinned.peer, ASHA, false).ok).toBe(true);
+    expect(approvePeerAccess(pinned.peer, "").ok).toBe(true);
   });
 
   it("deleted: 204, then 404", async () => {
@@ -354,11 +354,10 @@ describe("the peer registry", () => {
     expect(r.two_person).toBe(true);
     const p = r.peers[0];
     expect(p.added_by).toBe("Ada Admin <ada@example.com>");
-    expect(approvePeerAccess(p, ADA, true)).toEqual({ ok: false, reason: "a second person must approve" });
-    expect(approvePeerAccess(p, BO, true)).toEqual({ ok: true, reason: "" });
-    expect(approvePeerAccess(p, null, true)).toEqual({ ok: false, reason: "who you are is not known yet" });
+    expect(approvePeerAccess(p, "Ada registered it, so somebody else approves it.")).toEqual({ ok: false, reason: "Ada registered it, so somebody else approves it." });
+    expect(approvePeerAccess(p, "")).toEqual({ ok: true, reason: "" });
     const text = textOf(renderToStaticMarkup(createElement(PeerRow, { peer: p, twoPerson: true, me: ADA, onChanged: () => {} })));
-    expect(text).toContain("a second person must approve");
+    expect(text).toContain("Checking whether you may approve it.");
     const self = await refused(l7b.approvePeer("soc-stub"));
     expect([self.status, self.control, self.message]).toEqual([403, "two_person", '"soc-stub" was registered by Ada Admin <ada@example.com>; with two-person approval on, somebody else approves it (403 from POST /api/peers/soc-stub/approve)']);
     const second = await l7b.approvePeer("soc-stub");

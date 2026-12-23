@@ -24,6 +24,26 @@ export function startedByOf(v: unknown): StartedByValue | null {
 
 const KIND: Record<string, string> = { schedule: "Scheduled", event: "Started by an event", key: "API key", service: "Service", peer: "Peer agent", eval: "Evaluation" };
 
+/** Why a sign-in proof an app sent was not taken, by the service's own reason (attached/starter.py), in plain words. */
+const NOT_PROVEN: Record<string, string> = {
+  "the sign-in proof belongs to another app": "The sign-in it sent belongs to another app",
+  "the sign-in proof is not one Saros issued": "The sign-in it sent did not come from Saros",
+  "the sign-in proof has expired, or Saros did not issue it": "The sign-in it sent has expired, or did not come from Saros",
+  "the sign-in proof was revoked or has expired": "The sign-in it sent has ended",
+  "the sign-in proof could not be checked": "The sign-in it sent could not be checked",
+  "sign-in through Saros is not set up": "Sign-in through Saros is not set up",
+  "the person has signed out": "The person had signed out",
+  "the person is no longer in Saros": "The person is no longer in Saros",
+  "the person can no longer sign in": "The person can no longer sign in",
+};
+
+/** Why the starter is not proven; "" when no proof failed. A reason with no words of its own is shown as the service says it. */
+export function notProvenWords(v: StartedByValue): string {
+  if (!v.note || v.basis === "verified" || v.basis === "platform") return "";
+  const reason = v.note.replace(/^from run [^;]+(; )?/, "");
+  return NOT_PROVEN[reason] ?? (v.basis === "not_reported" && reason ? reason[0].toUpperCase() + reason.slice(1) : "");
+}
+
 /** The name to show, and the mark that says whose word it is. */
 export function startedByWords(v: StartedByValue): { who: string; mark: string; tone: Tone } {
   if (v.basis === "not_reported" || !v.kind) return { who: "", mark: "Not reported", tone: "neutral" };
@@ -37,12 +57,15 @@ export function startedByWords(v: StartedByValue): { who: string; mark: string; 
 export function StartedBy({ value, label = false, className = "" }: { value: StartedByValue | null; /** Say "Started by" before it. */ label?: boolean; className?: string }) {
   if (!value) return null;
   const { who, mark, tone } = startedByWords(value);
+  const why = notProvenWords(value);
+  // On its own, "Not reported" would not say what; with a failed proof, somebody was named and it did not hold.
+  const said = value.basis !== "not_reported" ? mark : why ? (label ? "Not proven" : "Starter not proven") : label ? mark : "Starter not reported";
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1.5 text-[11px] text-dim ${className}`} data-started-by={value.basis} title={[value.email, value.note].filter(Boolean).join(" · ") || undefined}>
+    <span className={`inline-flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-dim ${className}`} data-started-by={value.basis} title={[value.email, value.note].filter(Boolean).join(" · ") || undefined}>
       {label && <span className="shrink-0 text-faint">Started by</span>}
       {who && <span className="truncate">{who}</span>}
-      {/* On its own, "Not reported" would not say what. */}
-      <Tag tone={tone}>{!label && value.basis === "not_reported" ? "Starter not reported" : mark}</Tag>
+      <Tag tone={tone}>{said}</Tag>
+      {why && <span className="min-w-0 whitespace-normal">{why}.</span>}
     </span>
   );
 }

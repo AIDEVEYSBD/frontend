@@ -9,6 +9,7 @@ import { GroupHeader } from "./page-tabs";
 import { CURRENT_USER } from "@/lib/user";
 import { absoluteTime, relativeTime } from "./kit/metaText";
 import { useSession, signerName } from "@/lib/use-session";
+import { whyNotAdmit } from "@/lib/may-answer";
 import { soon } from "@/lib/soon";
 import { Markdown, headingsOf } from "./markdown";
 import { SafeLink } from "./safe-link";
@@ -1962,6 +1963,9 @@ interface Connector {
   max_bytes: number;
   /** The rule as it stands: its digest, and who wrote this version of it (registered the connector or last changed the rule). */
   rule: { digest: string; by: ConnectorWho | null; at: string };
+  /** Whether the signed-in person may admit the rule now, and why not; absent when the service does not say. */
+  can_answer?: boolean;
+  why_not?: string | null;
   /** True while the latest admission is of the rule as it stands. */
   admitted: boolean;
   state: string;
@@ -2084,7 +2088,7 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
         <p className="px-4 py-4 text-[12px] leading-[1.55] text-faint">No connector feeds the &ldquo;{namespace}&rdquo; corpus.</p>
       )}
       {connectors.map((c) => {
-        const mine = Boolean(session && c.rule.by && session.sub === c.rule.by.sub);
+        const barred = c.admitted ? "This rule is admitted." : whyNotAdmit(c, session?.sub);
         const h = c.health;
         return (
           <div key={c.id} className="flex flex-col gap-2.5 border-b border-line px-4 py-3 last:border-0">
@@ -2095,7 +2099,7 @@ function ConnectorsSection({ namespace, onDocument }: { namespace: string; onDoc
               {c.sync_running && <Status tone="run">syncing</Status>}
               <span className="grow" />
               <span className="flex flex-wrap gap-1.5">
-                <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={c.admitted || mine} title={c.admitted ? "This rule is admitted." : mine ? "You wrote this rule, so another person must admit it." : undefined} onClick={() => setAdmitting(c)}>
+                <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={Boolean(barred)} title={barred || undefined} onClick={() => setAdmitting(c)}>
                   Admit rule
                 </Button>
                 <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!c.admitted || c.sync_running || syncing !== null} loading={syncing === c.id} title={c.admitted ? undefined : "Nothing is listed until the rule is admitted."} onClick={() => syncNow(c)}>

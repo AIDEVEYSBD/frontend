@@ -57,8 +57,8 @@ describe("giving access", () => {
     expect(principalOf({ who: "key:k9", label: "bot" })).toEqual({ key: "k9" });
     expect(principalOf({ who: "group:g1", label: "Analysts" })).toEqual({ group: "g1", label: "Analysts" });
   });
-  it("wants dates ahead and a ticket", () => {
-    expect(stepProblems(3, { ...full, ticket: "", ends: "2026-01-01" }, NOW)).toEqual(["The end date must be in the future.", "Give the ticket that asked for this access."]);
+  it("wants dates ahead, and no ticket", () => {
+    expect(stepProblems(3, { ...full, ticket: "", ends: "2026-01-01" }, NOW)).toEqual(["The end date must be in the future."]);
   });
 });
 

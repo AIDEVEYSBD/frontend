@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../kit/HiddenSecret";
 import { useState } from "react";
 import { Mono, Status, TableScroll, Button } from "../ui";
 import { CopyButton } from "../code";
@@ -158,7 +159,7 @@ export function RotateBody({ made, hours, onHours, bad, error, busy, mayRotate, 
       <div className="flex flex-col gap-3 p-4">
         <section className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2.5">
           <Status tone="neutral">new key</Status>
-          <Mono className="break-all text-[11.5px] text-fg">{made.key}</Mono>
+          <HiddenSecret value={made.key} label="the new key" />
           <CopyButton text={made.key} />
           <span className="basis-full text-[11.5px] text-dim">Shown once; closing this loses it. {made.overlapUntil ? `The keys it replaces work until ${utc(made.overlapUntil)}.` : "No other key was live."}</span>
         </section>
