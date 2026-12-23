@@ -67,7 +67,7 @@ export function packLine(p: EvidencePack): string {
 
 export const periodLine = (p: Pick<EvidencePack["pack"], "from" | "to">): string => `${when(p.from)} to ${when(p.to)}`;
 
-const ANSWERED: Record<string, string> = { approved: "Approved", refused: "Refused", aborted: "Closed at the gate", answered: "Answered" };
+const ANSWERED: Record<string, string> = { approved: "Approved", refused: "Refused", aborted: "Closed at the gate", answered: "Answered", "not proven": "Not proven, said to be answered" };
 
 /**
  * A signed decision in a line: the answer, who, through what, and the note. A note the service withheld (no `replay.read`,
@@ -88,9 +88,9 @@ const PART: Record<string, string> = {
 };
 
 /** Where a decision was read from, and how the copy the run's own record keeps compares with it. One short line. */
-export function stampLine(d: Pick<SignedDecision, "chained" | "disagrees"> & { record?: string; checked?: boolean }): string {
+export function stampLine(d: Pick<SignedDecision, "chained" | "disagrees"> & { record?: string; checked?: boolean; outcome?: string }): string {
   if (!d.chained) return "The chain holds no such answer";
-  if (d.checked === false) return "The run's chain breaks at or before this entry";
+  if (d.checked === false) return d.outcome === "not proven" ? "Its chain entry was changed" : "The run's chain breaks at or before this entry";
   if (d.record === "missing") return "Read from the chain; the run's own copy is missing";
   if (d.disagrees.length) return `Read from the chain; the run's own copy differs on ${[...new Set(d.disagrees.map((x) => PART[x.field] ?? x.field))].join(", ")}`;
   return "Read from the hash chain";

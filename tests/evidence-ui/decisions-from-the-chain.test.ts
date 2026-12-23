@@ -136,6 +136,7 @@ describe("a run page's decisions, against the run's own entries", () => {
       expect(text).toMatch(/refused Refused by .*own copy differs on the answer/);
       expect(text).not.toContain("not compared");
     }
+    expect(panel([copy({ record: "differs", checked: false, outcome: "not proven" })], [answer])).toMatch(/not proven Not proven, said to be answered by .*Its chain entry was changed/);
     expect(panel([copy({ record: "only", chained: false, approved: true })], [answer])).toMatch(/not on the chain The run&#x27;s record alone says: Approved/);
   });
   it("a form's answer is neither approved nor refused, and is no disagreement", () => {
