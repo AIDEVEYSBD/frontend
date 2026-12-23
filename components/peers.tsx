@@ -363,6 +363,7 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
               setError(null);
             }}
           >
+            <p className="text-[12px] leading-[1.55] text-dim">Its open tasks end now.</p>
             <Mono className="block truncate text-[10.5px] text-faint">{p.url}</Mono>
             {error && <Refusal error={error} />}
           </ConfirmModal>
