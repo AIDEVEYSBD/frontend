@@ -281,6 +281,8 @@ export interface EvidenceLink {
   run: string;
   entry: string;
   label: string;
+  /** Filed outside a run: the app's own reference, a file and line or a ticket; `run` and `entry` are then absent. */
+  ref?: string;
   kind?: "tool" | "model" | "retrieval" | "gate" | "deliverable";
 }
 

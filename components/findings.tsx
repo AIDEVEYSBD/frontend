@@ -411,7 +411,7 @@ export function FindingView({ finding, onChanged, onMoreFilings, partial = false
                 <li key={`${e.run}-${e.entry}-${i}`} className="border-b border-line last:border-b-0">
                   {!e.entry ? (
                     // It names no journal entry: nothing to open.
-                    <div className="px-3 py-2 text-[12px] break-words text-fg">{e.label}</div>
+                    <div className="px-3 py-2 text-[12px] break-words text-fg">{e.label || e.ref || "Evidence without a name"}</div>
                   ) : (
                     <button type="button" aria-haspopup="dialog" onClick={() => setEntry({ run: e.run, entry: e.entry })} className="focusable flex w-full cursor-pointer flex-col gap-0.5 bg-surface px-3 py-2 text-left hover:bg-raise/50">
                       <span className="flex flex-wrap items-center gap-2">
