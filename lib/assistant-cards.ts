@@ -28,6 +28,8 @@ import { ask, type Finding } from "./api/pending";
 import { getAgentDetail, type AgentLifecycleDetail } from "./api/l8";
 import { listAttached } from "./api/l2";
 import { getApplication, type Application } from "./api/l4";
+import { signedDecisionOf } from "./api/l9";
+import { decisionLine } from "./evidence";
 import { answerGate, fleet, getFleet, listGates, type AnswerResult, type Gate, type PauseInfo } from "./api/l5";
 import { isSdkRun } from "./api/l6";
 import { killRefusalOf, killRun } from "./api/l7";
@@ -181,7 +183,8 @@ export interface ApprovalsCard {
   /** The run the link's label names exactly, when one waiting gate is on it. */
   picked: string | null;
   /** The answer already given on the run the label names, when no gate waits there. */
-  answered: { run: string; approved: boolean; aborted: boolean; by: string; at: string; note: string } | null;
+  /** The gate the link named, already answered: the chain's answer in a line, and what stands against it. */
+  answered: { run: string; line: string; tone: "ok" | "err" | "neutral"; said: string } | null;
   /** Who may answer each waiting gate, as the service says. */
   readings: GateReadings;
 }
@@ -445,6 +448,16 @@ export function gateAnswerAccess(run: string, readings: GateReadings): GateAnswe
   return { ok: true, tone: "neutral", line: "" };
 }
 
+/** How far a served answer stands on the chain: green or red only for one read from it; and the few words when its copy says otherwise. */
+export function standingOf(d: Record<string, unknown>): { tone: "ok" | "err" | "neutral"; said: string } {
+  const record = str(d.record);
+  if (record === "only") return { tone: "neutral", said: "The chain holds no such answer" };
+  if (!record) return { tone: "neutral", said: "Not compared with the chain" };
+  if (d.checked === false) return { tone: "neutral", said: "Its chain entry was changed" };
+  const said = record === "differs" ? "The run's own copy differs" : record === "missing" ? "The run's own copy is missing" : "";
+  return { tone: str(d.outcome) === "answered" ? "neutral" : d.approved === true ? "ok" : "err", said };
+}
+
 async function loadApprovals(label: string): Promise<CardLoad> {
   try {
     const [inbox, readings] = await Promise.all([listGates(), readGateReadings()]);
@@ -453,7 +466,7 @@ async function loadApprovals(label: string): Promise<CardLoad> {
     // The closed list is newest first: the first decision on the named run is its latest.
     const done = !picked && l ? inbox.closed.filter(isObj).find((c) => c.run === l) : undefined;
     const answered = done
-      ? { run: l, approved: done.approved === true, aborted: done.aborted === true, by: str(done.by_name) || str(done.by), at: str(done.at), note: str(done.note) }
+      ? { run: l, line: decisionLine({ ...signedDecisionOf(done), record: str(done.record) || "unread" }), ...standingOf(done) }
       : null;
     return { state: "ok", data: { kind: "approvals", approvals: { count: inbox.count, pending: inbox.pending, closed: inbox.closed.length, picked, answered, readings } } };
   } catch (e) {

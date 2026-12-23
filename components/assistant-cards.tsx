@@ -710,11 +710,9 @@ function ApprovalsBody({ g, open, acted }: { g: ApprovalsCard; open: (href: stri
         <PlainChip>{g.closed} answered</PlainChip>
       </div>
       {g.answered && (
-        <Note label={`The gate on ${g.answered.run}`} t={g.answered.approved ? "ok" : "err"}>
-          {g.answered.aborted ? "Closed" : g.answered.approved ? "Approved" : "Refused"}
-          {g.answered.by ? ` by ${g.answered.by}` : ""}
-          {g.answered.at ? `, ${when(g.answered.at)}` : ""}
-          {g.answered.note ? `: ${g.answered.note}` : ""}
+        <Note label={`The gate on ${g.answered.run}`} t={g.answered.tone === "neutral" ? "slate" : g.answered.tone}>
+          {g.answered.line}
+          {g.answered.said && <span className="block text-[11px] text-err">{g.answered.said}</span>}
         </Note>
       )}
       {rows.length === 0 ? (

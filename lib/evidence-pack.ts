@@ -84,6 +84,8 @@ export interface PackMore {
   requests: Listed<OutsideGate> | null;
   /** The control left no record in the period. */
   empty: boolean;
+  /** What the check of the whole audit trail found: broken, incomplete, no_break; "" when the pack does not say. */
+  trail: string;
   empty_says: string;
   ran: RanUnder[];
   /** Policy changes one person both proposed and approved. */
@@ -112,6 +114,7 @@ export function packMoreOf(body: unknown): PackMore {
   return {
     format: whole(obj(o.pack).format),
     empty: o.empty === true,
+    trail: text(obj(obj(o.audit).chain).verdict),
     empty_says: text(o.empty_says),
     ran: objs(obj(o.policy).versions).map((r) => ({
       agent: text(r.agent),
@@ -194,13 +197,16 @@ export async function readPack(q: EvidenceQuery): Promise<{ pack: ShownPack; wit
 /** What the pack says of the chains of the runs it cites. */
 export function citedChain(p: ShownPack): { title: string; tone: Tone; line: string } {
   const n = p.chain.runs;
-  const runs = `${n} cited run${n === 1 ? "" : "s"} checked when the pack was built.`;
-  if (p.chain.status === "no_runs") return { title: "No run to check", tone: "neutral", line: "" };
+  const trail = p.more?.trail;
+  // The pack's audit rows stand on one trail: a fault anywhere in it is said here, as "Check the record" says it.
+  const faulty = trail === "broken" ? "The audit trail's chain is broken." : trail === "incomplete" ? "Rows of the audit trail are missing." : "";
+  const runs = [`${n} cited run${n === 1 ? "" : "s"} checked when the pack was built.`, faulty].filter(Boolean).join(" ");
+  if (p.chain.status === "no_runs") return { title: "No run to check", tone: faulty ? "err" : "neutral", line: faulty };
   if (p.chain.status === "broken") return { title: "A cited run's chain is broken", tone: "err", line: runs };
   const short = p.more?.incomplete.length ?? 0;
   if (short || p.chain.status === "incomplete")
     return { title: short ? `${short} cited run${short === 1 ? " is" : "s are"} incomplete` : "A cited run is incomplete", tone: "warn", line: `${runs} ${NOT_SIGNED}` };
-  return { title: "No break found in the cited runs", tone: "neutral", line: `${runs} ${NOT_SIGNED}` };
+  return { title: "No break found in the cited runs", tone: faulty ? "err" : "neutral", line: `${runs} ${NOT_SIGNED}` };
 }
 
 /** What the pack holds, in a line: decisions made outside runs included, and what external runs ran counted as policies. */
@@ -211,7 +217,7 @@ export function packSummary(c: EvidencePack["counts"], m: PackMore): string {
   const built = m.ran.length - external - unsaid;
   return [
     n(c.firings, "firing"),
-    n(c.decisions, "signed decision"),
+    n(c.decisions, "gate decision"),
     m.unchained ? n(m.unchained, "answer not on the chain", "answers not on the chain") : "",
     m.requests?.count ? n(m.requests.count, "gate outside a run", "gates outside a run") : "",
     m.approvals ? n(m.approvals.count, "policy approval or refusal", "policy approvals and refusals") : "",

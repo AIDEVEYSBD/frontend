@@ -354,7 +354,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
       subtitle={
         <span className="font-mono text-[10.5px] [overflow-wrap:anywhere]">
           {id}
-          {shown ? ` · ${shown.agent}` : ""}
+          {shown ? ` · ${shown.agent} · not on the chain` : ""}
         </span>
       }
     >

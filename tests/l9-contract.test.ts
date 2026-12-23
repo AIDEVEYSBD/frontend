@@ -843,7 +843,7 @@ describe("evidence packs", () => {
     expect(p.identities[0].acted_as).toContain("signed a decision");
     expect(p.runs[0]).toMatchObject({ chain: "ok", anchored: true, valid: true });
     expect(p.counts).toMatchObject({ firings: 1, decisions: 1, runs: 1, by_key: { gate: 1 } });
-    expect(packLine(p)).toBe("1 firing · 1 signed decision · 1 run · 1 policy version · 0 policy changes · 1 identity");
+    expect(packLine(p)).toBe("1 firing · 1 gate decision · 1 run · 1 policy version · 0 policy changes · 1 identity");
     expect(decisionLine(p.decisions[0])).toContain("Approved by Asha Rao");
   });
 

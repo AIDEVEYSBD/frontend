@@ -167,7 +167,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Signed decisions" hue="approvals" meta="gates of these controls answered in the period">
+      <Section title="Gate decisions" hue="approvals" meta="gates of these controls answered in the period">
         {p.decisions.length ? (
           <Rows head={["Run", "Decision", "Controls", "Record"]}>
             {p.decisions.map((d) => (

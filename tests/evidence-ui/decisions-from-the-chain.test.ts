@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readPack } from "@/lib/evidence-pack";
+import { loadCard } from "@/lib/assistant-cards";
 import type { SignedDecision } from "@/lib/api/l9";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), usePathname: () => "/evidence", useRouter: () => ({ push: () => {} }) }));
@@ -45,7 +46,7 @@ describe("signed decisions in a pack", () => {
     const alone = await page({ decisions: [decision({ record: "only", chained: false, checked: false, entry: "", outcome: "approved", approved: true })], counts: { decisions: 0, by_key: {} } });
     expect(alone).toMatch(/The run&#x27;s record alone says: Approved by bob@example\.test/);
     expect(alone).toMatch(/Not on the chain .*The chain holds no such answer/);
-    expect(alone).toContain("0 signed decisions · 1 answer not on the chain");
+    expect(alone).toContain("0 gate decisions · 1 answer not on the chain");
     expect(alone).not.toContain("Digest matches");
   });
   it("an answer to a form reads as answered, not as refused", async () => {
@@ -72,7 +73,7 @@ describe("what no chain covers says so", () => {
 });
 
 describe("a run page's decisions, against the run's own entries", () => {
-  const copy = (o: object = {}) => ({ ...decision(), outcome: undefined, withheld: null, shape: "decision", run: "r1", control_ids: ["r1#2"], ...o }) as unknown as SignedDecision;
+  const copy = (o: object = {}) => ({ ...decision(), record: undefined, outcome: undefined, withheld: null, shape: "decision", run: "r1", control_ids: ["r1#2"], ...o }) as unknown as SignedDecision;
   const answer = { id: "r1#3", t: 1, kind: "gate.answer", node: "file", at: AT, data: { by: "bob@example.test", approved: false, note: "no ticket", controls: ["gate"], opened: "r1#2" } };
   const panel = (decisions: SignedDecision[], entries: object[]) => words(renderToStaticMarkup(createElement(DecisionsPanel, { decisions, entries: entries as never })));
 
@@ -128,7 +129,39 @@ describe("a run page's decisions, against the run's own entries", () => {
     expect(text).toContain(`${word} by `);
     expect(text).toMatch(/Read from the hash chain/);
   });
+  it("a service that compared is taken at its word, whatever of the entries this reader may see", () => {
+    const told = copy({ record: "differs", outcome: "refused", disagrees: [{ field: "approved", record: "True", chain: "False" }] });
+    for (const entries of [[{ ...answer, data: { withheld: "needs replay.read" } }], []]) {
+      const text = panel([told], entries);
+      expect(text).toMatch(/refused Refused by .*own copy differs on the answer/);
+      expect(text).not.toContain("not compared");
+    }
+    expect(panel([copy({ record: "only", chained: false, approved: true })], [answer])).toMatch(/not on the chain The run&#x27;s record alone says: Approved/);
+  });
   it("a form's answer is neither approved nor refused, and is no disagreement", () => {
     expect(panel([copy()], [{ ...answer, data: { by: "bob@example.test", answer: "{}" } }])).toMatch(/answered Answered by bob@example\.test .*Read from the hash chain/);
   });
+});
+
+describe("an answered gate on the assistant's approvals card", () => {
+  const at = async (closed: object) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ pending: [], closed: [{ ...decision(), ...closed }], count: 0, pending_changes: [] }), { status: 200, headers: { "content-type": "application/json" } })));
+    const got = await loadCard({ kind: "approvals" } as never, "r1");
+    return got.state === "ok" && got.data.kind === "approvals" ? got.data.approvals.answered : null;
+  };
+  it("green or red only for the chain's answer", async () => {
+    expect(await at({})).toMatchObject({ tone: "err", said: "", line: expect.stringMatching(/^Refused by bob/) });
+    expect(await at({ approved: true, outcome: "approved" })).toMatchObject({ tone: "ok", said: "" });
+    expect(await at({ record: "differs" })).toMatchObject({ tone: "err", said: "The run's own copy differs" });
+    expect(await at({ record: "only", chained: false, approved: true, outcome: "" })).toMatchObject({ tone: "neutral", said: "The chain holds no such answer", line: expect.stringMatching(/record alone says: Approved/) });
+    expect(await at({ checked: false, approved: true, outcome: "approved" })).toMatchObject({ tone: "neutral", said: "Its chain entry was changed" });
+    expect(await at({ record: undefined, approved: true })).toMatchObject({ tone: "neutral", said: "Not compared with the chain" });
+  });
+});
+
+describe("a pack's audit trail", () => {
+  it.each([["broken", "chain is broken"], ["incomplete", "are missing"]])("%s is said beside the cited runs", async (verdict, said) => {
+    expect(await page({ audit: { rows: [], count: 0, chain: { verdict } } })).toContain(said);
+  });
+  it("whole raises no alarm", async () => expect(await page({ audit: { rows: [], count: 0, chain: { verdict: "no_break" } } })).not.toMatch(/audit trail/i));
 });

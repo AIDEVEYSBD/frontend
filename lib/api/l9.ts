@@ -634,6 +634,10 @@ export interface SignedDecision {
   entry: string;
   /** What the record's own copy said that the chain does not: the chain's word is what is shown, and the run reads broken. */
   disagrees: { field: string; record: string; chain: string }[];
+  /** What the run's own copy is beside the chain's answer: same, differs, missing, or only (no entry holds it). Absent from a service that did not compare. */
+  record?: string;
+  /** approved, refused, aborted or answered, as the chain has it. */
+  outcome?: string;
 }
 
 export interface PackVersion {
@@ -728,6 +732,7 @@ export function signedDecisionOf(v: unknown): SignedDecision {
     controls: strs(o.controls),
     control_ids: strs(o.control_ids),
     digest: str(o.digest),
+    ...(str(o.record) ? { record: str(o.record), outcome: str(o.outcome) } : {}),
   };
 }
 

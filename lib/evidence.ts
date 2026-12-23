@@ -62,7 +62,7 @@ export const packProblem = (f: PackForm): string => (f.control || f.key.trim() |
 export function packLine(p: EvidencePack): string {
   const c = p.counts;
   const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-  return [n(c.firings, "firing"), n(c.decisions, "signed decision"), n(c.runs, "run"), n(c.versions, "policy version"), n(c.changes, "policy change"), n(c.identities, "identity", "identities")].join(" · ");
+  return [n(c.firings, "firing"), n(c.decisions, "gate decision"), n(c.runs, "run"), n(c.versions, "policy version"), n(c.changes, "policy change"), n(c.identities, "identity", "identities")].join(" · ");
 }
 
 export const periodLine = (p: Pick<EvidencePack["pack"], "from" | "to">): string => `${when(p.from)} to ${when(p.to)}`;

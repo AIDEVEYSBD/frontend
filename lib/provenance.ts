@@ -245,6 +245,8 @@ function differences(e: LineageEntry, chain: RunDecision, d: SignedDecision): Si
  * so. An entry whose data is withheld from the reader cannot be compared: its copy reads as the record's word, never as the chain's.
  */
 export function decisionsOnRun(entries: readonly LineageEntry[], decisions: readonly SignedDecision[]): RunDecision[] {
+  // A service that read them from the chain itself (`record`) has compared them, whatever of the entries this reader may see.
+  if (decisions.length && decisions.every((d) => d.record)) return decisions.map((d) => ({ ...d, record: d.record as string }));
   if (!entries.length) return decisions.map((d) => ({ ...d, chained: false, record: "unread", stamp: "Not compared: the chain entries are not read" }));
   const answers = entries.filter((e) => e.kind === "gate.answer");
   const used = new Set<string>();

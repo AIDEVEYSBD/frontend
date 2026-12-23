@@ -61,7 +61,7 @@ describe("an evidence pack on screen", () => {
 
   it("the summary counts what was decided outside runs, and an unknown enforcement is not drawn as a failure", async () => {
     const counts = { firings: 1, decisions: 0, runs: 1, versions: 1, identities: 2, by_key: {} };
-    expect(await page({ counts })).toContain("1 firing · 0 signed decisions · 1 gate outside a run · 2 policy approvals and refusals · 1 run · 1 approved policy · 2 identities");
+    expect(await page({ counts })).toContain("1 firing · 0 gate decisions · 1 gate outside a run · 2 policy approvals and refusals · 1 run · 1 approved policy · 2 identities");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body({ policy: { versions: [], platform: [{ control: "AF-HO-01", state: null, why: "" }], changes: [], deployments: [] } })), { status: 200, headers: { "content-type": "application/json" } })));
     const html = renderToStaticMarkup(createElement(EvidencePackView, await readPack({ control: "AF-HO-01" })));
     expect(html.slice(0, html.indexOf("Enforcement unknown")).split("<span").pop()).not.toMatch(/err/);

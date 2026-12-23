@@ -2671,7 +2671,7 @@ export function Theater({
       )}
       {/* What the run found: its findings, once the control plane keeps them. */}
       {(traceOf ?? runId) && (
-        <RunStrip title="Findings" summary="recorded for this run, by severity" open={strip === "findings"} onToggle={() => setStrip(strip === "findings" ? "" : "findings")}>
+        <RunStrip title="Findings" summary="recorded for this run, by severity; not on the chain" open={strip === "findings"} onToggle={() => setStrip(strip === "findings" ? "" : "findings")}>
           <div className="px-4 py-3 xl:max-h-[30vh] xl:overflow-y-auto">
             <RunFindings run={(traceOf ?? runId)!} />
           </div>
