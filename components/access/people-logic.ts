@@ -118,7 +118,7 @@ export function filterRows(rows: readonly AccessRow[], f: RowFilter, query: stri
   return rows.filter((r) => {
     if (f === "waiting" && !r.waiting) return false;
     if (f === "review" && !r.reviewDue) return false;
-    if (f === "held" && !r.held) return false;
+    if (f === "held" && !r.held && r.user?.state !== "disabled") return false; // a disabled account is kept out as well
     if (f === "none" && r.grants.length) return false;
     if (!q) return true;
     const hay = [r.name, r.email, r.signedIn?.team, ...r.grants.map((g) => `${g.app} ${g.role}`)].map(lower).join(" ");
