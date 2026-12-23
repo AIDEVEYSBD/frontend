@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/shell";
+import { RUNS_HIDDEN, seesSome } from "@/lib/runs-hidden";
 
 /**
  * The Limits page (`/limits`), as data: what `GET /api/limits/settings` (every limit of Saros) and `GET /api/limits/apps`
@@ -126,6 +127,8 @@ export interface AppLimit {
   act: string;
   /** Null: not counted, never 0. */
   used: number | null;
+  /** What it used is not told, because the reader sees none of the app's runs (`runs_hidden`). */
+  hidden?: boolean;
   left: number | null;
   reached: boolean;
   /** When there is room again, once it is reached; "" when that cannot be said. */
@@ -209,6 +212,7 @@ export function appsOf(body: unknown): Apps {
         window: str(l.window),
         act: str(l.act),
         used: numOr(l.used),
+        hidden: seesSome(l),
         left: numOr(l.left),
         reached: l.reached === true,
         roomAt: str(l.room_at),
@@ -437,8 +441,9 @@ export function unsetWords(a: AppLimits | null, key: string): string {
 }
 
 /** "$12.50 of $100 used", or "" when nothing is counted for it. */
-export function usedWords(l: Pick<AppLimit, "used" | "value" | "unit" | "metric">): string {
+export function usedWords(l: Pick<AppLimit, "used" | "value" | "unit" | "metric" | "hidden">): string {
   if (!l.metric) return "";
+  if (l.hidden) return RUNS_HIDDEN;
   if (l.used === null) return "Not known";
   return l.unit === "USD" ? usd(l.used, l.used < 1 ? 4 : 2) : figure(l.used, 0);
 }

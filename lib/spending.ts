@@ -1,4 +1,5 @@
 import { exactUsd } from "@/lib/api/security-ui";
+import { RUNS_HIDDEN, seesSome } from "@/lib/runs-hidden";
 
 /**
  * An app's own limits and what it used of each (`GET /api/workloads/{id}/spending`, budgets/own.py), and the restart of
@@ -14,6 +15,8 @@ export interface OwnLimit {
   /** The window: `day` (any 24 hours), `week`, `month`, `run`, ... */
   per: string;
   used: number | null;
+  /** What it used is not told, because the reader sees none of the app's runs (`runs_hidden`). */
+  hidden?: boolean;
   left: number | null;
   reached: boolean;
   /** When enough old use has left the window; null while not reached, or when it cannot be said. */
@@ -65,6 +68,7 @@ export function spendingOf(body: unknown): Spending {
       amount,
       per: text(l.per),
       used: num(l.used),
+      hidden: seesSome(l),
       left: num(l.left),
       reached: l.reached === true,
       room_at: text(l.room_at) || null,
@@ -113,7 +117,8 @@ export function limitName(l: Pick<OwnLimit, "metric" | "per">): string {
 export const inForce = (l: Pick<OwnLimit, "amount" | "raised_to">): number => l.raised_to ?? l.amount;
 
 /** What is left, or by how much it is over. */
-export function leftWords(l: Pick<OwnLimit, "metric" | "used" | "left" | "amount" | "raised_to">): string {
+export function leftWords(l: Pick<OwnLimit, "metric" | "used" | "left" | "amount" | "raised_to" | "hidden">): string {
+  if (l.hidden) return RUNS_HIDDEN;
   if (l.used === null) return "What is left is not known";
   const left = l.left ?? inForce(l) - l.used;
   return left < 0 || l.used > inForce(l) ? `${amountWords(l.metric, Math.max(-left, l.used - inForce(l)))} over` : `${amountWords(l.metric, left)} left`;

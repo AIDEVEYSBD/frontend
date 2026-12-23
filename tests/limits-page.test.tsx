@@ -236,6 +236,15 @@ describe("the page", () => {
     expect(html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "")).toContain("Reached first: $100 a day, $12.50 used");
     expect(usedWords(a.limits[1])).toBe("Not known");
   });
+  it("whoever can't see an app's runs reads its numbers, and that what it used is hidden", () => {
+    const one = APPS.apps[0] as unknown as { limits: Record<string, unknown>[] };
+    const hidden = { used: null, left: null, reached: null, room_at: null, resets_at: null, uncounted: null, runs_hidden: true };
+    const a = appsOf({ ...APPS, apps: [{ ...one, runs_hidden: true, limits: one.limits.map((l) => ({ ...l, ...hidden })) }] }).apps[0];
+    const said = renderToStaticMarkup(createElement(AppCard, { app: a, open: true, onToggle: () => {}, mayIam: false, onEdit: () => {}, onRestart: () => {} })).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
+    expect(said).toContain("$100");
+    expect(said).toContain("You can't see its runs");
+    for (const never of ["Not known", "Limit reached", " left", "$0"]) expect(said).not.toContain(never);
+  });
   it("a reached limit says so, when there is room again, the raise in force and what is not counted, and its count can start again", () => {
     const body = { ...APPS.apps[0], counting_since: "2026-12-23T06:40:00Z" } as Record<string, unknown>;
     body.limits = [{ ...(body.limits as object[])[0], used: 160, reached: true, room_at: "2026-12-24T06:40:00Z", raised_to: 150, uncounted: 2, restartable: true }];

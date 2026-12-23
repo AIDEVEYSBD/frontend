@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { limitsOf, type LimitView } from "@/lib/api/security-ui";
 import { getJson, sendJson } from "@/lib/api/shell";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { amountWords, inForce, leftWords, limitName, raisersWords, spendingOf, spendingPath, type OwnLimit, type Spending } from "@/lib/spending";
 import { useWaits } from "@/lib/use-waits";
 import { stamp, stampUp } from "@/lib/when";
@@ -107,7 +108,7 @@ function LimitRow({ l, alone, raisers, onEdit, onChanged }: { l: OwnLimit; alone
         {!alone && l.closest && <Chip tone={l.reached ? "neutral" : "warn"}>Closest</Chip>}
         <span className="grow" />
         <span className="tnum text-[13px]">
-          {perRun ? "At most" : l.used === null ? "Use not known of" : `${amountWords(l.metric, l.used)} used of`} {amountWords(l.metric, limit)}
+          {perRun || l.hidden ? "At most" : l.used === null ? "Use not known of" : `${amountWords(l.metric, l.used)} used of`} {amountWords(l.metric, limit)}
         </span>
       </div>
       {l.used !== null && <Bar value={limit > 0 ? l.used / limit : 1} color={l.reached ? "var(--ar-err)" : undefined} />}
@@ -233,7 +234,7 @@ export function RestartAsk({ name, limits, second, busy, error, onGo, onClose }:
               <div key={l.key} className="flex flex-wrap justify-between gap-x-4">
                 <dt className="text-dim">{limitName(l)}</dt>
                 <dd className="tnum m-0">
-                  {l.used === null ? "Use not known" : `${amountWords(l.metric, l.used)} used now`} of {amountWords(l.metric, inForce(l))}
+                  {l.hidden ? RUNS_HIDDEN : l.used === null ? "Use not known" : `${amountWords(l.metric, l.used)} used now`} of {amountWords(l.metric, inForce(l))}
                 </dd>
               </div>
             ))}
