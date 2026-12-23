@@ -8,6 +8,8 @@ import { Field, Input, Textarea } from "../forms";
 import { GateFields, VerdictTable } from "../gate-form";
 import { gateOf } from "@/lib/api/l5";
 import { emptyForm, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
+import { DailyLimitField } from "./daily-limit";
+import { dailyLimitOf, dailyLimitProblem, dailyLimitSent } from "@/lib/daily-limit";
 import { DecideDialog, measureLabel, usedLine } from "../budget-holds-parts";
 import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
 import { useResource } from "../shell/resource";
@@ -729,7 +731,10 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const pinnedServer = i.kind === "tool_server" && !credentialsWaiting(i);
   const [decided, setDecided] = useState<RiskDecision>(() => toolPrefill(i));
   const unset = tools ? tools.filter((t) => !decided.risks[t.name]).length : 0;
-  const cannotApprove =
+  // The daily spending limit: the approver may change one that was filled in by default.
+  const daily = i.kind === "workload" || i.kind === "attachment" ? dailyLimitOf(i.detail.daily_limit) : null;
+  const [dailyTyped, setDailyTyped] = useState<string | null>(null);
+  const cannotApprove = daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0." :
     (i.kind === "attachment" || i.kind === "workload") && !digestOf(i)
       ? "The policy digest was not read; open its page."
       : i.kind === "tool_gateway" && !digestOf(i)
@@ -747,7 +752,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const go = async (decision: "approve" | "reject") => {
     setBusy(decision);
     const said = note.trim();
-    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}) };
+    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}), ...dailyLimitSent(daily, dailyTyped) };
     const o = await answerItem(i, decision, extras);
     setBusy("");
     record(o, doneLine(i, decision, o));
@@ -778,6 +783,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
           </div>
         )}
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
+        {!finished && !asking && daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={blocked || Boolean(busy)} />}
         {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
         {!finished && typed && !blocked && (
           <Field label={label}>

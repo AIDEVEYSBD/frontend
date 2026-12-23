@@ -223,6 +223,15 @@ export const readApplicationApproval = (): Promise<Read<"record" | "enforce" | n
     }),
   );
 
+/** The daily spending limit the service fills in for a new agent or application that brings none (`new_agent_day_limit_usd`); null when it has no such control. */
+export const readDayLimit = (): Promise<Read<number | null>> =>
+  settle(
+    readDeploymentControls().then((d) => {
+      const v = d.controls.find((c) => c.key === "new_agent_day_limit_usd")?.value;
+      return typeof v === "number" && v > 0 ? v : null;
+    }),
+  );
+
 /* ═══════════════════ submitting ═══════════════════ */
 
 export interface Created {

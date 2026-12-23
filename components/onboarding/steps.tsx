@@ -1,7 +1,7 @@
 "use client";
 
 import { MODE_ALWAYS, MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
 import { Pick } from "../select";
@@ -27,6 +27,8 @@ export interface Choices {
   stores: Read<string[]> | null;
   /** The deployment's `application_approval` control: what a new application's key may do before approval. */
   appApproval: Read<"record" | "enforce" | null> | null;
+  /** The daily spending limit the service fills in when none is given; null value: it has no default. */
+  dayLimit?: Read<number | null> | null;
   /** What the service's onboarding bundle takes; undefined while it is asked. */
   bundle: BundleSupport | undefined;
   /** The workload issuers registered at Access, which a worker identity names. */
@@ -634,9 +636,19 @@ function AppGateAt({ support, value, onChange, readOnly }: { support: Choices["a
 
 /* ═══════════════════ 7 limits ═══════════════════ */
 
+/** The daily limit the service will fill in for this record; null when it has no default or the record is approved already. */
+export const defaultDayLimit = (c: Choices): number | null => (c.edit && !c.edit.workloadWaiting ? null : (c.dayLimit?.value ?? null));
+
 export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps) {
   const free = unpriced(draft, choices.models?.value ?? null);
   const spending = draft.kind === "agent" ? draft.costPerDay.trim() !== "" : draft.budget.trim() !== "";
+  // What the service fills in when nothing is typed: shown in the box, and sent only once the person changes it.
+  const filled = defaultDayLimit(choices);
+  const [touched, setTouched] = useState(false);
+  const own = draft.kind === "agent" ? draft.costPerDay : draft.budget;
+  const byDefault = filled !== null && own.trim() === "";
+  const shown = byDefault && !touched ? String(filled) : own;
+  const daily = byDefault ? `$${filled} a day is filled in by default; change it if you need to.` : "";
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -648,17 +660,17 @@ export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps)
             <Field label="Tokens a day" htmlFor="ob-tokens">
               <Input id="ob-tokens" value={draft.tokensPerDay} onChange={(v) => set({ tokensPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
             </Field>
-            <Field label="Dollars a day" htmlFor="ob-cost" hint="Over the last 24 hours of its calls.">
-              <Input id="ob-cost" value={draft.costPerDay} onChange={(v) => set({ costPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
+            <Field label="Dollars a day" htmlFor="ob-cost" hint={daily || "Over the last 24 hours of its calls."}>
+              <Input id="ob-cost" value={shown} onChange={(v) => (setTouched(true), set({ costPerDay: v }))} placeholder={filled === null ? "no limit" : String(filled)} mono disabled={readOnly} />
             </Field>
           </>
         ) : (
           <>
-            <Field label="Budget (USD)" htmlFor="ob-budget">
-              <Input id="ob-budget" value={draft.budget} onChange={(v) => set({ budget: v })} placeholder="none" mono disabled={readOnly} />
+            <Field label="Budget (USD)" htmlFor="ob-budget" hint={daily || undefined}>
+              <Input id="ob-budget" value={shown} onChange={(v) => (setTouched(true), set({ budget: v, ...(byDefault && !touched ? { budgetPeriod: "day" as const } : {}) }))} placeholder={filled === null ? "none" : String(filled)} mono disabled={readOnly} />
             </Field>
             <Field label="Per" hint="UTC calendar periods; a week starts Monday.">
-              <Pick size="md" aria-label="Budget period" disabled={readOnly} value={draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
+              <Pick size="md" aria-label="Budget period" disabled={readOnly} value={byDefault && !touched ? "day" : draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v, ...(byDefault && !touched ? { budget: String(filled) } : {}) })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
             </Field>
           </>
         )}

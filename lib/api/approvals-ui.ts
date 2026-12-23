@@ -236,6 +236,8 @@ export interface Extras {
   note?: string;
   reason?: string;
   raise_to?: number;
+  /** An agent's or application's approval: the approver's amount for a daily limit that was filled in by default. */
+  cost_per_day_usd?: number;
   /** A workload budget hold's raise lasts this many hours (1-720; the service's default is 24). */
   for_hours?: number;
   /** A gate's answer in its own shape (form fields, or `{verdicts}`, or `{aborted, reason}`), instead of a yes or no. */
