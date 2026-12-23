@@ -87,7 +87,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
   ];
 }
 
-export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name: string; retired: boolean; onChanged: () => void }) {
+export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: string; name: string; retired: boolean; onChanged: () => void; /** It was blocked or unblocked: the record says so above the tabs, from the list, which is read again now. */ onBlocked: () => void }) {
   const gate = useGate("configure");
   const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean; store: string }>({ row: null, error: "", read: false, store: "" });
   const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
@@ -146,7 +146,8 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
       const waiting = waits(await setBlock("agent", a.id, !a.blocked, reason));
       setSaid(waiting ? { tone: "ok", text: "Unblocking waits for a second person. It stays blocked until then." } : { tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
       setAsking(null);
-      await changed();
+      await load();
+      onBlocked();
     } catch (e) {
       setSaid({ tone: "err", text: `${a.blocked ? "Not unblocked" : "Not blocked"}: ${(e as Error).message}` });
       setAsking(null);

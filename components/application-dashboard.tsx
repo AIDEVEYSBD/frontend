@@ -76,7 +76,7 @@ const controlLabel = (key: string) => {
  * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Retire); "policy" is the Policy
  * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
  */
-export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void }) {
+export function ApplicationDashboard({ id, inRecord, onChanged, onBlocked = onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void; /** It was blocked or unblocked; `onChanged` when not given. */ onBlocked?: () => void }) {
   const agentLink = useAgentLinks()(id);
   const [now] = useState(() => Date.now());
   const [app, setApp] = useState<Application | null | undefined>(undefined);
@@ -160,7 +160,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
     setBusy(true);
     try {
       if (!waits(await setBlock("application", app.id, !app.blocked, reason))) setApp(await getApplication(app.id));
-      onChanged?.();
+      onBlocked?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {

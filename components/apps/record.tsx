@@ -57,6 +57,11 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
     setTick((n) => n + 1);
     onSoftChange?.();
   };
+  /** Blocked or unblocked: it stays in the list, so the list is read again at once and the red line above the tabs follows. */
+  const blocked = () => {
+    setTick((n) => n + 1);
+    onChanged();
+  };
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
   const reg = row.register;
@@ -87,10 +92,10 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
-        {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onConnect={() => onTab("connect")} />}
+        {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onBlocked={blocked} onConnect={() => onTab("connect")} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
-        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
-        {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
+        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} onBlocked={blocked} />}
+        {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} onBlocked={blocked} />}
         {shown === "connect" && <ConnectWithTeam reference={connectRef(row)} name={row.name} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
@@ -154,7 +159,7 @@ function ListedEntry({ entry, onChanged }: { entry: AppRow; onChanged: () => voi
   );
 }
 
-function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Another value after each change: its connection is read again. */ version: unknown; onChanged: () => void; onConnect: () => void }) {
+function Overview({ row, version, onChanged, onBlocked, onConnect }: { row: AppRow; /** Another value after each change: its connection is read again. */ version: unknown; onChanged: () => void; onBlocked: () => void; onConnect: () => void }) {
   const reference = connectRef(row);
   const connectable = tabsFor(row).includes("connect");
   const line = halfLine(row);
@@ -167,7 +172,7 @@ function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Ano
           <MadeOfActions row={row} />
         </span>
         {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
-        <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
+        <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} onBlocked={onBlocked} />
         <OverviewSections row={row} onChanged={onChanged} />
       </>
     );
