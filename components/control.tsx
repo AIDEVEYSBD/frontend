@@ -1,4 +1,5 @@
 "use client";
+import { TraceExport } from "@/components/security/trace-export";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
@@ -2594,7 +2595,7 @@ function renderDrill(
             {trace && <Waterfall trace={trace} onPick={(sp) => onOpen({ kind: "span", run: r.id, span: sp })} />}
           </div>
           <div className="flex flex-wrap gap-2 px-4 py-3">
-            <DownloadLink href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>OpenTelemetry payload</DownloadLink>
+            <TraceExport run={r.id} />
             {r.state === "suspended" && (
               <Button size="sm" variant="solid" tone="warn" onClick={() => onAnswer(r.id)}>
                 Answer the gate
