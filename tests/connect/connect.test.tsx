@@ -13,6 +13,7 @@ import { ConnectBody } from "@/components/connect/connect";
 import { localTimes, refOf, stopsText } from "@/components/connect/words";
 import { stopped } from "@/components/connect/secrets";
 import { whoText } from "@/components/connect/parts";
+import { standingWords } from "@/components/connect/state";
 
 const value = (key: string, group: "address" | "identity", v: string | null, more: object = {}) => ({ key, group, label: key, what: "What it is.", value: v, source: "the register", unset: v ? null : "Not set. DevOps sets IT.", note: null, ...more });
 
@@ -68,6 +69,23 @@ describe("what it comes to", () => {
   it("counts only what stops it", () => {
     const html = draw(page({ owed: [item("models", "missing"), item("team", "missing")], standing: { state: "stopped", stops: 1, last_at: null } }));
     expect(html).toContain("1 thing to settle before this app works.");
+  });
+});
+
+describe("not connected yet", () => {
+  it("says Saros is ready only when the service does", () => {
+    const at = (state: ConnectPage["standing"]["state"], stops = 0) => draw(page({ owed: [], standing: { state, stops, last_at: null } }));
+    expect(at("ready")).toContain("<b>Not connected.</b> Saros is ready for this app. Next step: its team connects it.");
+    for (const html of [at("unconnected"), at("stopped", 2)]) {
+      expect(html).toContain("<b>Not connected.</b>");
+      expect(html).not.toContain("Saros is ready");
+    }
+    expect(at("stopped", 2)).toContain("2 things to settle before this app works.");
+  });
+  it("is grey, and an app that worked and is stopped is not called unconnected", () => {
+    expect(standingWords({ state: "ready", stops: 0, last_at: null }, false)?.tone).toBe("neutral");
+    expect(standingWords({ state: "stopped", stops: 1, last_at: "2026-12-22T21:14:35Z" }, false)).toMatchObject({ tone: "warn", word: "Stopped" });
+    expect(standingWords({ state: "retired", stops: 0, last_at: null }, false)).toBeNull();
   });
 });
 

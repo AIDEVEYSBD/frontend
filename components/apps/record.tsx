@@ -20,11 +20,12 @@ import { readApps, readGrants, readResourceScopes, sentenceOf, type App, type Gr
 import { BoundKeys, TagDialog } from "../access/bind-and-tag";
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { useSession } from "@/lib/use-session";
-import { workloadHref } from "@/lib/workloads";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { Connect } from "../connect/connect";
 import { canApprove, exact } from "../connect/parts";
+import { ConnectState } from "../connect/state";
 import { useConnectPage } from "../connect/use-page";
+import { CardNextStep } from "./next-step";
 import type { Who } from "@/lib/api/connect";
 import { OwnConsole } from "./own-console";
 import { OwnConsoleAndRunner } from "./own-console-form";
@@ -70,11 +71,11 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
-        {shown === "overview" && <Overview row={row} onChanged={soft} />}
+        {shown === "overview" && <Overview row={row} onChanged={soft} onConnect={() => onTab("connect")} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
         {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
-        {shown === "connect" && <Connect reference={row.kind === "signin" ? `app:${row.app?.name ?? row.id}` : row.id} />}
+        {shown === "connect" && <Connect reference={connectRef(row)} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
@@ -84,6 +85,9 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
     </div>
   );
 }
+
+/** How Connect names it: a workload by its id, an app that only signs people in by its name. */
+const connectRef = (row: AppRow): string => (row.kind === "signin" ? `app:${row.app?.name ?? row.id}` : row.id);
 
 /** The modal a row opens: the record over the list, with Go to page to its own page. */
 export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onClose: () => void; onChanged: () => void; onSoftChange?: () => void }) {
@@ -100,7 +104,9 @@ export function RecordModal({ row, tab, onTab, onClose, onChanged, onSoftChange 
   );
 }
 
-function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
+function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () => void; onConnect: () => void }) {
+  const reference = connectRef(row);
+  const connectable = tabsFor(row).includes("connect");
   const line = halfLine(row);
   const agentHref = useAgentLinks()(row.id).href;
   if (row.application && row.application.source === "application")
@@ -110,6 +116,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
         <span className="flex flex-wrap items-center gap-2">
           <MadeOfActions row={row} />
         </span>
+        {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
         <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
         <OverviewSections row={row} onChanged={onChanged} />
       </>
@@ -123,11 +130,6 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
         {waitingApproval(row) && <Chip tone="warn">{unapprovedWord(row)}</Chip>}
         {waitingAcceptance(row) && <Chip tone="warn">Waiting for acceptance</Chip>}
         {a?.blocked && !row.register?.disconnected && <Chip tone="err">Blocked</Chip>}
-        {row.kind === "declared" && (
-          <ButtonLink href={workloadHref(row.id)} variant="primary" h={32}>
-            Set up a run
-          </ButtonLink>
-        )}
         <OwnConsole url={row.register?.console_url} />
         <AgentsInsideAction row={row} />
         <MadeOfActions row={row} />
@@ -137,6 +139,8 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
           </ButtonLink>
         )}
       </span>
+      {row.kind === "declared" && row.register && !row.register.retired && <CardNextStep row={row.register} />}
+      {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
           <RecordRows w={row.register} />

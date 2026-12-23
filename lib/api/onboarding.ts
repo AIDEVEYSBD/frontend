@@ -533,6 +533,10 @@ export interface RegisterRow {
   retired: string;
   console_url: string;
   created_at: string;
+  /** The name it is known by, when its id differs from it. */
+  handle?: string;
+  /** For a listed use case: the agent that runs it; absent while none does. */
+  runner?: string;
   /** Disconnected until someone reconnects it: why, by whom and when. */
   disconnected?: { reason: string; by: string; at: string } | null;
 }
@@ -565,6 +569,8 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
     created_at: str(w.created_at),
+    ...(str(w.handle) ? { handle: str(w.handle) } : {}),
+    ...(str(w.runner).trim() ? { runner: str(w.runner).trim() } : {}),
     ...(w.disconnected ? { disconnected: { reason: str(rec(w.disconnected).reason), by: str(rec(w.disconnected).by), at: str(rec(w.disconnected).at) } } : {}),
   };
 }

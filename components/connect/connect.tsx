@@ -11,6 +11,7 @@ import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
 import { canApprove, CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
 import { KeyCard, SecretCard } from "./secrets";
+import { standingWords } from "./state";
 import { AddPeople } from "./team";
 
 /**
@@ -141,15 +142,14 @@ export function headline(page: ConnectPage): ReactNode {
         {canApprove(waits.approvers)}
       </>
     );
-  const { state, stops, last_at } = page.standing;
-  if (state === "working")
-    return (
-      <>
-        <b>Connected and working.</b> {page.app.sort === "signin" ? "Last sign-in" : "Last call answered"} {exact(last_at)}.
-      </>
-    );
-  if (stops) return `${stops} ${stops === 1 ? "thing" : "things"} to settle before this app works.`;
-  return "Saros has done its part. Fill in the env file, then run the check where your app runs.";
+  const words = standingWords(page.standing, page.app.sort === "signin");
+  if (!words) return null;
+  return (
+    <>
+      <b>{words.word}.</b> {words.said}
+      {page.standing.state === "ready" && " Fill in the env file, then run the check where your app runs."}
+    </>
+  );
 }
 
 function Missing({ page, onChanged }: { page: ConnectPage; onChanged: () => void }) {
