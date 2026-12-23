@@ -238,7 +238,7 @@ export function LimitRows({ limits, onEdit }: { limits: Limit[]; onEdit: (l: Lim
                   <span style={NUMBER} title={exactWords(l.value, l.unit) || undefined}>
                     {inForceWords(l)}
                   </span>
-                  {l.waiting && <WaitingChip waiting={l.waiting} words={waitingWords(l.waiting, l.unit, l.act, l.off, l.at, l.value)} />}
+                  {l.waiting && <WaitingChip waiting={l.waiting} words={l.removable && l.waiting.value === null ? "Waiting: to be removed" : waitingWords(l.waiting, l.unit, l.act, l.off, l.at, l.value)} />}
                 </span>
               ),
             },

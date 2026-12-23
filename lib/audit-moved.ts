@@ -11,7 +11,7 @@ export interface Moved {
 }
 
 const LABEL: Record<string, string> = {
-  value: "New number", amount: "New number", act: "At the limit", starting: "At its starting value", cost_per_day_usd: "Dollars a day", day_limit_usd: "Dollars a day", tokens_per_day: "Tokens a day",
+  value: "Number", amount: "Number", act: "At the limit", starting: "At its starting value", cost_per_day_usd: "Dollars a day", day_limit_usd: "Dollars a day", tokens_per_day: "Tokens a day",
   requests_per_minute: "Requests a minute", rate_per_minute: "Requests a minute", amount_usd: "Dollars", max_minutes: "Longest sign-in (minutes)", idle_minutes: "Signed out when idle (minutes)",
 };
 const plain = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);

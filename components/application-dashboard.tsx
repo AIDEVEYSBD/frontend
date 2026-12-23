@@ -598,7 +598,7 @@ function PolicyLimits({ app, removed, onChanged }: { app: Application; removed: 
   return (
     <>
       <ReviewRows
-        rows={appPolicyRows(app.class, app.policy, daily, now, app.unread).map(([k, v]) => [
+        rows={appPolicyRows(app.class, app.policy, daily, read, app.unread).map(([k, v]) => [
           k,
           edits[k] ? (
             <span key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1">
