@@ -321,26 +321,30 @@ function EnableDialog({ row, onClose, onDone }: RowProps) {
   const { session } = useSession();
   const [reason, setReason] = useState("");
   const { busy, problems, send } = useSend(onDone);
-  const effect = useEffectOf(row.user?.state === "disabled" ? { change: "change_person", user: row.id, body: { state: "active" } } : null);
   const disabled = row.user?.state === "disabled";
+  const held = row.held ? row.signedIn?.sub : undefined;
+  const effect = useEffectOf(held && !disabled ? { change: "let_back", sub: held } : disabled ? { change: "change_person", user: row.id, body: { state: "active" } } : null);
+  const waits = effect.read?.state === "ok" && effect.read.data.atOnce === false;
   return (
-    <TaskDialog title={`Let ${row.name} back in?`} go="Let back in" busy={busy} off={disabled && !mayGo(effect)} problems={problems} onClose={onClose} width={520}
+    <TaskDialog title={`Let ${row.name} back in?`} go={waits ? "Send for approval" : "Let back in"} busy={busy} off={(disabled || Boolean(held)) && !mayGo(effect)} problems={problems} onClose={onClose} width={520}
       onGo={() => void send(async () => {
         if (disabled) {
           const r = await changeUser(row.id, { state: "active" }, reason);
-          if (r.state !== "ok") return r;
+          if (r.state !== "ok" || r.data.waiting) return r;
         }
-        if (row.held && row.signedIn) {
+        if (held) {
           try {
-            await setUserAccess(row.signedIn.sub, false, signerName(session, CURRENT_USER.name));
+            // A platform admin comes back once a second one approves: 202 with `pending`, and they stay out until then.
+            const done = (await setUserAccess(held, false, signerName(session, CURRENT_USER.name))) as { pending?: unknown };
+            if (done.pending) return { state: "ok" as const, data: { pending: done.pending } };
           } catch (e) {
             return { state: "error" as const, status: null, message: (e as Error).message };
           }
         }
         return { state: "ok" as const, data: null };
-      }, `${row.name} can sign in again.`)}>
+      }, `${row.name} can sign in again.`, `${row.name} stays out for now.`)}>
       <p style={BODY}>They get back the access they hold now. API keys that were revoked stay revoked.</p>
-      {disabled && <EffectBlock of={effect} />}
+      {(disabled || held) && <EffectBlock of={effect} />}
       {disabled && <Ticket value={reason} onChange={setReason} />}
     </TaskDialog>
   );

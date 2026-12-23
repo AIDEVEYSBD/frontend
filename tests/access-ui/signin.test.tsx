@@ -407,7 +407,7 @@ describe("W3-access-ui-O-01: IAM -> Sign-in, write", () => {
     expect(src).toContain("testPassedBy(e, window.location.origin, waiting.current, opened.current)");
   });
 
-  it("activate: 200 is active, 202 waits for a second administrator and names the request", async () => {
+  it("activate: 200 is active, 202 waits for another platform admin and names the request", async () => {
     vi.stubGlobal("fetch", reply(A.activate_ok));
     const a = ok(await activateSignIn("d-1"));
     expect(a.kind).toBe("active");
@@ -415,7 +415,7 @@ describe("W3-access-ui-O-01: IAM -> Sign-in, write", () => {
     vi.stubGlobal("fetch", reply(A.activate_pending));
     const p = ok(await activateSignIn("d-1"));
     expect(p).toMatchObject({ kind: "pending", request_id: (A.activate_pending.body as { request_id: string }).request_id });
-    expect(activatedLine(p)).toMatch(/^Waiting for a second administrator \(request req_/);
+    expect(activatedLine(p)).toMatch(/^Waiting for another platform admin \(request req_/);
   });
 
   it("revert: 200 restores the previous one; 409 says there is nothing to go back to", async () => {

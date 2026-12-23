@@ -89,7 +89,7 @@ export function testLine(state: TestState, draft: SignInConfig | null): string {
 
 /** What a finished activation says. */
 export function activatedLine(a: SignInActivated): string {
-  return a.kind === "pending" ? `Waiting for a second administrator (request ${a.request_id}).` : "Active. The next sign-in uses it.";
+  return a.kind === "pending" ? `Waiting for another platform admin (request ${a.request_id}).` : "Active. The next sign-in uses it.";
 }
 
 export function configText(c: SignInConfig): string {

@@ -540,6 +540,8 @@ export interface Effect {
   atOnce?: boolean;
   /** The only admin there is gives it: nobody else could approve it. */
   onlyAdmin?: boolean;
+  /** Why it takes two admins, in the service's own sentence; "" when it takes one. */
+  why?: string;
 }
 
 /* ═══════════════════ mappers ═══════════════════ */
@@ -784,6 +786,7 @@ export function readEffect(body: unknown): Effect {
     notes: strings(o.notes),
     atOnce: o.at_once === true,
     onlyAdmin: o.only_admin === true,
+    why: str(o.why) ?? "",
   };
 }
 
@@ -880,7 +883,7 @@ export const revokeGrant = (id: string, reason: string) => call("grantRevoke", r
 export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
   call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
 /** One change, as the preview takes it: its name in `authz/effect.py CHANGES`, and what the change itself would be sent. */
-export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; grant?: string; retire?: boolean; body?: Record<string, unknown> };
+export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; sub?: string; grant?: string; retire?: boolean; body?: Record<string, unknown> };
 /** Who gains and who loses by a change, before it is saved; a change that would be refused fails with the sentence saving it would get. */
 export const previewChange = (c: Change) => call("preview", readEffect, { body: { ...c } });
 

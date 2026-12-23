@@ -1103,7 +1103,7 @@ function ConfigurationTabs() {
               </div>
             </Panel>
             {/* ── which changes take two admins ── */}
-            <Panel id="two-admins" {...fold("two-admins")} title={TITLES["two-admins"]} caption="Everything else takes one, and stopping something always does. Turning one of these to one admin takes two.">
+            <Panel id="two-admins" {...fold("two-admins")} title={TITLES["two-admins"]} caption="Everything else takes one, and stopping something always does. Turning one of these to one admin takes two, and only a platform admin approves it.">
               <DeploymentControls rows="two" />
             </Panel>
             {/* ── controls: how strictly the platform holds, set by a platform admin ── */}

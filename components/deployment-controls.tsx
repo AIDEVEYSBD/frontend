@@ -264,7 +264,7 @@ export function DeploymentControlsView({
             <span className="min-w-0 grow text-[10.5px] text-faint">{answer.updated_at ? `Last changed ${stamp(answer.updated_at) || answer.updated_at}${answer.updated_by ? ` by ${answer.updated_by}` : ""}` : "As the platform ships."}</span>
           )}
           {saved && <span className="text-[11px] text-ok">Saved.</span>}
-          {sent && <SentForApprovalLine sent={sent} what={rows === "two" ? "Turning this to one admin" : "Loosening a control"} />}
+          {sent && <SentForApprovalLine sent={sent} what={rows === "two" ? "Turning this to one admin" : "Loosening a control"} who={rows === "two" ? "another platform admin" : undefined} />}
           {dirty && (
             <Button size="sm" variant="solid" tone="neutral" disabled={busy || denied} onClick={undo}>
               Undo
