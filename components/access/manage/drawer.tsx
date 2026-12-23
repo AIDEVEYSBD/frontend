@@ -12,12 +12,13 @@ import { setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import { APPROVALS_HREF, IAM_SEED, day, endOfDay, isEnvSeedGrant, seedLine, seedShort } from "../logic";
-import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine, whereOf } from "../people-logic";
+import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine, waitsForAdmins, whereOf } from "../people-logic";
 import { ActivitySection, DirectoryFacts, Sessions } from "../person-facts";
 import { useRead } from "../parts";
 import { personIam } from "../role-source";
 import { GoogleCloudLink } from "../role-source-parts";
 import { useApprovers } from "../use-approvers";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { useScopes, whereText } from "../who-picker";
 import { WherePick } from "./give";
 import { dayProblem, machineKind, type Holder } from "./logic";
@@ -196,6 +197,7 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   const [ticket, setTicket] = useState("");
   const [now] = useState(() => Date.now());
   const { busy, problems, setProblems, send } = useSend(onDone, userOf(g));
+  const { two, platformAdmin } = useAdminsRule();
   const go = () => {
     const patch: { expires_at?: string | null; review_due_at?: string | null } = {};
     if (ends !== was.ends) patch.expires_at = ends ? (endOfDay(ends) ?? ends) : null;
@@ -207,11 +209,17 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   };
   return (
     <TaskDialog title="Change dates" sub={accessText(g, apps)} go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={480}>
-      <Text label="Ends" hint="Blank means no end. Later, or no end, waits for approval; sooner applies at once." type="date" value={ends} onChange={setEnds} />
+      <Text label="Ends" hint={`Blank means no end. ${waitsForAdmins(g.app, two, platformAdmin)}`} type="date" value={ends} onChange={setEnds} />
       <Text label="Review by" type="date" value={review} onChange={setReview} />
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
   );
+}
+
+/** Whether making a platform admin takes two here, and whether the signed-in person is one. */
+function useAdminsRule(): { two: boolean | null; platformAdmin: boolean } {
+  const { session } = useSession();
+  return { two: useTwoPeople("platform_admin"), platformAdmin: Boolean(session?.roles.includes("platform_admin")) };
 }
 
 export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
@@ -225,7 +233,7 @@ export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   return (
     <TaskDialog title="Change where it applies" sub={accessText(g, apps)} go="Save" busy={busy} off={!mayGo(effect)} problems={problems} onGo={() => picked && void send(() => changeGrant(g.id, { scopes: picked }, ticket), `${accessText(g, apps)}: new places.`)} onClose={onClose}>
       <WherePick scopes={scopes} failed={failed} value={where} onChange={setWhere} everywhere={false} />
-      <p style={HINT}>Fewer places apply at once; more wait for approval. For everywhere, give access again and remove this one.</p>
+      <p style={HINT}>It applies at once. For everywhere, give access again and remove this one.</p>
       {picked && !same && <EffectBlock of={effect} />}
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
@@ -321,26 +329,30 @@ function EnableDialog({ row, onClose, onDone }: RowProps) {
   const { session } = useSession();
   const [reason, setReason] = useState("");
   const { busy, problems, send } = useSend(onDone);
-  const effect = useEffectOf(row.user?.state === "disabled" ? { change: "change_person", user: row.id, body: { state: "active" } } : null);
   const disabled = row.user?.state === "disabled";
+  const held = row.held ? row.signedIn?.sub : undefined;
+  const effect = useEffectOf(held && !disabled ? { change: "let_back", sub: held } : disabled ? { change: "change_person", user: row.id, body: { state: "active" } } : null);
+  const waits = effect.read?.state === "ok" && effect.read.data.atOnce === false;
   return (
-    <TaskDialog title={`Let ${row.name} back in?`} go="Let back in" busy={busy} off={disabled && !mayGo(effect)} problems={problems} onClose={onClose} width={520}
+    <TaskDialog title={`Let ${row.name} back in?`} go={waits ? "Send for approval" : "Let back in"} busy={busy} off={(disabled || Boolean(held)) && !mayGo(effect)} problems={problems} onClose={onClose} width={520}
       onGo={() => void send(async () => {
         if (disabled) {
           const r = await changeUser(row.id, { state: "active" }, reason);
-          if (r.state !== "ok") return r;
+          if (r.state !== "ok" || r.data.waiting) return r;
         }
-        if (row.held && row.signedIn) {
+        if (held) {
           try {
-            await setUserAccess(row.signedIn.sub, false, signerName(session, CURRENT_USER.name));
+            // A platform admin comes back once a second one approves: 202 with `pending`, and they stay out until then.
+            const done = (await setUserAccess(held, false, signerName(session, CURRENT_USER.name))) as { pending?: unknown };
+            if (done.pending) return { state: "ok" as const, data: { pending: done.pending } };
           } catch (e) {
             return { state: "error" as const, status: null, message: (e as Error).message };
           }
         }
         return { state: "ok" as const, data: null };
-      }, `${row.name} can sign in again.`)}>
+      }, `${row.name} can sign in again.`, `${row.name} stays out for now.`)}>
       <p style={BODY}>They get back the access they hold now. API keys that were revoked stay revoked.</p>
-      {disabled && <EffectBlock of={effect} />}
+      {(disabled || held) && <EffectBlock of={effect} />}
       {disabled && <Ticket value={reason} onChange={setReason} />}
     </TaskDialog>
   );

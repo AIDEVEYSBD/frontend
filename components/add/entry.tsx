@@ -9,7 +9,7 @@ import type { What } from "../onboard/logic";
 import { useSession } from "@/lib/use-session";
 import { readRequests, readStart, refusalOf, type AddRequest, type Start } from "@/lib/api/add-requests";
 import { ApiError } from "@/lib/api/http";
-import { KIND_NAME } from "./flow";
+import { KIND_NAME, approvesOwn } from "./flow";
 import { AddWizard } from "./wizard";
 import { RequestDialog, STATE_CHIP } from "./request-view";
 
@@ -27,7 +27,9 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
-  const { can } = useSession();
+  const { can, session } = useSession();
+  /** What they asked for themselves is decided alone only by a platform admin (controls.py `one_person`). */
+  const alone = Boolean(session?.roles?.includes("platform_admin"));
   const [got, setGot] = useState<{ start: Start | null; error: string } | null>(null);
   const [chatbot, setChatbot] = useState<What | null>(what === "chatbot" || what === "rag" ? what : null);
   const [tick, setTick] = useState(0);
@@ -77,7 +79,7 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
       name={name}
       edit={request}
       configures={can("configure")}
-      approvesOwn={{ agent: !got.start.two_person && can("configure") && can("approve"), webapp: !got.start.two_person && can("configure") && can("iam") }}
+      approvesOwn={approvesOwn(alone && !got.start.two_person, can)}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}

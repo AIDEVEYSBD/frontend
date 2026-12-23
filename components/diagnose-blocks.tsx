@@ -20,7 +20,7 @@ import { ChangeLink, ProposalNote } from "./policy";
  */
 export function DiagnoseBlocks({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored = (agent as AttachedRow & { diagnose_blocks?: boolean }).diagnose_blocks === true;
-  const waits = useWaits();
+  const waits = useWaits("policy", "loosen");
   const [on, setOn] = useState(stored);
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState("");

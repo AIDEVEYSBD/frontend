@@ -56,3 +56,11 @@ describe("gate_admin_override refused", () => {
     expect(textOf(m)).toContain(why);
   });
 });
+
+describe("an own sign-in request", () => {
+  it("may be refused by whoever asked for or changed it, and not approved", () => {
+    const own = (can_refuse: boolean) => served("sso_app", "ar-1", { can_answer: false, can_refuse, why_not: "you proposed this", decisions: ["approve", "reject"] });
+    const off = (can_refuse: boolean, label: string) => new RegExp(`<button[^>]*disabled=""[^>]*>[^<]*${label}<`).test(html(createElement(GovernanceDialog, { item: own(can_refuse), ...noop })));
+    expect([off(true, "Refuse"), off(true, "Approve"), off(false, "Refuse")]).toEqual([false, true, true]);
+  });
+});

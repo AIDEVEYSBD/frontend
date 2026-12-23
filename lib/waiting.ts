@@ -62,6 +62,19 @@ export function waitingOf(answer: unknown): Waiting | null {
   };
 }
 
+/** Thrown by a client whose answer has a shape of its own (a deployment, a canary) when the service answered 202 instead: nothing happened yet. */
+export class SentForApproval extends Error {
+  constructor(readonly waiting: Waiting) {
+    super(WAITING_LINE);
+  }
+}
+
+/** Throws `SentForApproval` when an answer says the change waits. */
+export function refuseWaiting(answer: unknown): void {
+  const waiting = waitingOf(answer);
+  if (waiting) throw new SentForApproval(waiting);
+}
+
 /** What every place says of a waiting change. */
 export const WAITING_TITLE = "Waiting for a second person";
 export const WAITING_LINE = "Nothing has changed yet: the value in force stays until someone else approves this.";

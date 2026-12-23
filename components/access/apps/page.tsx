@@ -206,7 +206,7 @@ function Row({ a, narrow, current, onOpen }: { a: ListedApp; narrow: boolean; cu
   );
 }
 
-/** An app asked for: it is not there until a second administrator approves it. */
+/** An app asked for: it is not there until it is approved. */
 function Asked({ a }: { a: AskedApp }) {
   return (
     <div data-asked={a.name} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 14px", padding: "9px 16px", borderBottom: "1px solid var(--ar-raised)" }}>

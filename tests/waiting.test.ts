@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WaitingBody } from "@/components/inbox/waiting";
 import { rollbackWords } from "@/lib/policy";
-import { twoPeopleOf } from "@/lib/use-two-people";
+import { kindsOf, twoPeopleOf } from "@/lib/use-two-people";
 import { settledOutcome } from "@/lib/api/approvals-ui";
 import { setBlock, waitingOf } from "@/lib/waiting";
 
@@ -57,10 +57,23 @@ describe("an approval that could not be applied", () => {
 
 describe("a rollback says what the service does", () => {
   it("never promises an immediate undo while a second person approves it", () => {
-    expect(rollbackWords("attached", true)).toEqual({ what: "Files the rollback. Nothing changes until a second person approves it", confirm: "Send for approval" });
-    expect(rollbackWords("limit", true).what).toContain("Acts at once if it only tightens");
-    expect(rollbackWords("attached", false).confirm).toBe("Roll back now");
-    expect(rollbackWords("attached", null).what).toBe("A second person may have to approve it first");
+    expect(rollbackWords(true)).toEqual({ what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" });
+    expect(rollbackWords(false).confirm).toBe("Roll back now");
+    expect(rollbackWords(null).what).toBe("A second person may have to approve it first");
+    // Said before it is pressed: the service refuses the person who attached the agent, or registered the app.
+    expect(rollbackWords(true, "attached").what).toBe("Acts at once if it only tightens; otherwise a second person approves it first, and whoever attached the agent can't ask for it");
+    expect(rollbackWords(null, "application").what).toBe("A second person may have to approve it first, and whoever registered the app can't ask for it then");
+    expect(rollbackWords(false, "attached").what).toBe(rollbackWords(false).what);
+  });
+
+  it("asks the setting of the change it is, any of several, and an older service's one switch", () => {
+    const set = (over: Record<string, string>) => ({ controls: Object.entries({ two_go_live: "two", two_loosen: "two", two_policy: "two", two_lockdown: "two", two_platform_admin: "two", second_person: "on", ...over }).map(([key, value]) => ({ key, value })) });
+    expect(twoPeopleOf(set({}), "policy")).toBe(true);
+    expect(twoPeopleOf(set({ two_policy: "one" }), "policy")).toBe(false);
+    expect(twoPeopleOf(set({ two_policy: "one" }), "policy", "loosen")).toBe(true);
+    expect(twoPeopleOf(set({ second_person: "off" }), "go_live")).toBe(true);
+    expect(twoPeopleOf({ controls: [{ key: "second_person", value: "off" }] }, "go_live")).toBe(false);
+    expect([kindsOf("release"), kindsOf("limit"), kindsOf("workload_runner"), kindsOf("tool_server")]).toEqual([["lockdown"], ["loosen"], ["policy"], ["policy"]]);
   });
 
   it("reads the control, and an answer without it as unknown", () => {

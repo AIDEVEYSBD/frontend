@@ -1,5 +1,7 @@
 "use client";
 
+import type { ToolChanges } from "@/lib/tool-changes";
+import { ToolChangeFacts } from "../tool-changes";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Mono, Status } from "../ui";
@@ -65,6 +67,8 @@ export interface Waiting {
   approveLine: string;
   /** Approving an agent or application takes the approver's choice of how its rules apply; a use case takes none. */
   needsMode?: boolean;
+  /** What changed in its tools since the last approval. */
+  changes?: ToolChanges | null;
   /** What registration asked for, when the record says. */
   asked?: ScreeningMode | null;
   approve: (mode?: ScreeningMode) => Promise<unknown>;
@@ -128,6 +132,7 @@ export function bundleView(kind: Kind, b: BundleRead, me: string, by: Record<str
           ? `Approved exactly at the digest it was submitted at (${String(a.step.body.digest ?? "").slice(0, 19)}…)${kind === "agent" ? "; its key works from then" : ""}.`
           : "Recorded with your name; runs of its workload may then start.",
       needsMode: a.step.step === "workload_approval",
+      changes: a.step.tool_changes ?? null,
       approve: (mode) => takeStep(a.step, a.step.step === "workload_approval" ? mode : undefined),
     }),
   );
@@ -150,17 +155,17 @@ export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null,
       change: { kind: "workload", id: w.id },
       approveLine: `Approved exactly as its policy stands now (digest ${digest.slice(0, 19)}…)${kind === "agent" ? "; its key works from then" : ""}.`,
       needsMode: true,
+      changes: w.tool_changes ?? null,
       asked,
       approve: (mode) => (mode ? approveWorkload(w, digest, mode) : Promise.reject(new Error(approveOff("")))),
     });
   }
   if (uc?.state === "awaiting_approval") {
-    const mine = Boolean(me && uc.registered_by?.email?.toLowerCase() === me);
     waiting.push({
       key: "use_case_approval",
       title: `Use case ${uc.name}`,
       permission: "approve",
-      barred: mine ? "You registered this use case, so someone else approves it" : "",
+      barred: "", // one admin decides a use case, whoever registered it
       change: { kind: "use_case", id: uc.id },
       approveLine: "Recorded with your name; runs of its workload may then start.",
       approve: () => approveUseCase(uc.id),
@@ -428,6 +433,9 @@ export function ActionBody({ state, busy, onNote, onMode = () => {}, onAct }: { 
       ) : (
         <>
           <p className="text-[12.5px] text-dim">{action.on.approveLine}</p>
+          <div>
+            <ToolChangeFacts changes={action.on.changes ?? null} />
+          </div>
           {action.on.needsMode && <ModeChoice value={state.mode ?? ""} asked={action.on.asked} onPick={onMode} />}
         </>
       )}

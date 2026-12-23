@@ -6,9 +6,9 @@ import { Button, Card, CardHead, Chip } from "../../kit/primitives";
 import { KebabMenu } from "../../kit/Menu";
 import { useToast } from "../../kit/Toast";
 import { useSession } from "@/lib/use-session";
-import { changeScope, changeScopeType, readScopeTree, removeScope, removeScopeType, sentenceOf, setUpScopes, type Change, type Read, type ScopeType, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
+import { changeScope, changeScopeType, readScopeTree, removeScope, removeScopeType, sentenceOf, setUpScopes, waitsOf, type Change, type Read, type ScopeType, type ScopeValue, type Scopes } from "@/lib/api/access-ui";
 import { flatten, scopeForest, scopePath } from "../logic";
-import { sentLine } from "../people-logic";
+import { outcomeLine } from "../people-logic";
 import { useRead } from "../parts";
 import { useApprovers } from "../use-approvers";
 import { COMBINE_LINE } from "../who-picker";
@@ -119,7 +119,7 @@ function useSend(onDone: DialogProps["onDone"]) {
     const r = await make(ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblems([sentenceOf(r)]);
-    onDone(`${did} ${sentLine(true, approvers)}`, true);
+    onDone(outcomeLine(did, waitsOf(r.data), approvers), waitsOf(r.data));
   };
   return { busy, problems, setProblems, send, field: <Ticket value={ticket} onChange={setTicket} /> };
 }
@@ -146,7 +146,7 @@ function AddType({ scopes, onClose, onDone }: DialogProps & { scopes: Scopes }) 
     void send((reason) => setUpScopes({ types: [{ name: code, label: label.trim() }], values: places.map((x) => ({ type: code, ...x })) }, reason), `${label.trim()}${places.length ? ` and ${places.length} place${places.length === 1 ? "" : "s"}` : ""} sent.`);
   };
   return (
-    <TaskDialog title="Add a type" go="Send for approval" busy={busy} problems={problems} onGo={go} onClose={onClose} width={560}>
+    <TaskDialog title="Add a type" go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={560}>
       <Text label="Name" hint={code ? `Apps send it as ${code}. That never changes; the name can.` : "For example Country, Region or Business area."} value={label} onChange={setLabel} autoFocus />
       <PlacesBox value={text} onChange={setText} />
       {field}
@@ -165,7 +165,7 @@ function AddPlaces({ scopes, type, onClose, onDone }: DialogProps & { scopes: Sc
     void send((reason) => setUpScopes({ types: [], values: places.map((x) => ({ type, ...x, ...(parent !== "top" ? { parent } : {}) })) }, reason), `${places.length} place${places.length === 1 ? "" : "s"} sent.`);
   };
   return (
-    <TaskDialog title={`Add places: ${typeName(scopes, type)}`} go="Send for approval" busy={busy} problems={problems} onGo={go} onClose={onClose} width={560}>
+    <TaskDialog title={`Add places: ${typeName(scopes, type)}`} go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={560}>
       <PlacesBox value={text} onChange={setText} />
       <Labelled label="Under" hint="Access given to a place covers everything under it.">
         <Choose label="Under" noun="places" options={parents(scopes, new Set())} picked={[parent]} onPick={([k]) => setParent(k)} />
@@ -184,7 +184,7 @@ function RenamePlace({ value: v, onClose, onDone }: PlaceProps) {
   const [label, setLabel] = useState(nameOf(v));
   const { busy, problems, setProblems, send, field } = useSend(onDone);
   return (
-    <TaskDialog title={`Rename ${nameOf(v)}`} go="Send for approval" busy={busy} problems={problems} onClose={onClose} width={480} onGo={() => (label.trim() ? void send((r) => changeScope(v.ref, { label: label.trim() }, r), `The new name ${label.trim()} was sent.`) : setProblems(["Give a name."]))}>
+    <TaskDialog title={`Rename ${nameOf(v)}`} go="Save" busy={busy} problems={problems} onClose={onClose} width={480} onGo={() => (label.trim() ? void send((r) => changeScope(v.ref, { label: label.trim() }, r), `The new name ${label.trim()} was sent.`) : setProblems(["Give a name."]))}>
       <Text label="Name" hint={`Nobody's access changes: apps go on sending ${v.value}.`} value={label} onChange={setLabel} autoFocus />
       {field}
     </TaskDialog>
@@ -198,7 +198,7 @@ function MovePlace({ value: v, scopes, onClose, onDone }: PlaceProps & { scopes:
   const change: Change | null = parent === was ? null : { change: "change_scope", scope: v.ref, body: { parent: parent === "top" ? null : parent } };
   const effect = useEffectOf(change);
   return (
-    <TaskDialog title={`Move ${nameOf(v)}`} sub="What is under it moves with it." go="Send for approval" busy={busy} off={!mayGo(effect)} problems={problems} onClose={onClose} onGo={() => void send((r) => changeScope(v.ref, { parent: parent === "top" ? null : parent }, r), `Moving ${nameOf(v)} was sent.`)}>
+    <TaskDialog title={`Move ${nameOf(v)}`} sub="What is under it moves with it." go="Save" busy={busy} off={!mayGo(effect)} problems={problems} onClose={onClose} onGo={() => void send((r) => changeScope(v.ref, { parent: parent === "top" ? null : parent }, r), `Moving ${nameOf(v)} was sent.`)}>
       <Labelled label="Under"><Choose label="Under" noun="places" options={parents(scopes, new Set([v.id, ...beneath(v.id, scopes.values)]))} picked={[parent]} onPick={([k]) => setParent(k)} /></Labelled>
       {change && <EffectBlock of={effect} />}
       {field}
@@ -210,7 +210,7 @@ function RetirePlace({ value: v, back, onClose, onDone }: PlaceProps & { back: b
   const { busy, problems, send, field } = useSend(onDone);
   const effect = useEffectOf({ change: "change_scope", scope: v.ref, body: { retired: !back } });
   return (
-    <TaskDialog title={`${back ? "Bring back" : "Retire"} ${nameOf(v)}?`} go="Send for approval" busy={busy} off={!mayGo(effect)} problems={problems} onClose={onClose} width={520} onGo={() => void send((r) => changeScope(v.ref, { retired: !back }, r), `${back ? "Bringing back" : "Retiring"} ${nameOf(v)} was sent.`)}>
+    <TaskDialog title={`${back ? "Bring back" : "Retire"} ${nameOf(v)}?`} go="Save" busy={busy} off={!mayGo(effect)} problems={problems} onClose={onClose} width={520} onGo={() => void send((r) => changeScope(v.ref, { retired: !back }, r), `${back ? "Bringing back" : "Retiring"} ${nameOf(v)} was sent.`)}>
       <p style={BODY}>{back ? "New access can name it again." : "No new access can name it. Access given there already keeps working."}</p>
       <EffectBlock of={effect} />
       {field}
@@ -237,7 +237,7 @@ function RenameType({ type: t, onClose, onDone }: TypeProps) {
   const [label, setLabel] = useState(typeLabel(t));
   const { busy, problems, setProblems, send, field } = useSend(onDone);
   return (
-    <TaskDialog title={`Rename ${typeLabel(t)}`} go="Send for approval" busy={busy} problems={problems} onClose={onClose} width={480} onGo={() => (label.trim() ? void send((r) => changeScopeType(t.name, { label: label.trim() }, r), `The new name ${label.trim()} was sent.`) : setProblems(["Give a name."]))}>
+    <TaskDialog title={`Rename ${typeLabel(t)}`} go="Save" busy={busy} problems={problems} onClose={onClose} width={480} onGo={() => (label.trim() ? void send((r) => changeScopeType(t.name, { label: label.trim() }, r), `The new name ${label.trim()} was sent.`) : setProblems(["Give a name."]))}>
       <Text label="Name" hint={`Nobody's access changes: apps go on sending ${t.name}.`} value={label} onChange={setLabel} autoFocus />
       {field}
     </TaskDialog>
@@ -248,7 +248,7 @@ function RetireType({ type: t, onClose, onDone }: TypeProps) {
   const { busy, problems, send, field } = useSend(onDone);
   const verb = t.retired ? "Bring back" : "Retire";
   return (
-    <TaskDialog title={`${verb} ${typeLabel(t)}?`} go="Send for approval" busy={busy} problems={problems} onClose={onClose} width={480} onGo={() => void send((r) => changeScopeType(t.name, { retired: !t.retired }, r), `${t.retired ? "Bringing back" : "Retiring"} ${typeLabel(t)} was sent.`)}>
+    <TaskDialog title={`${verb} ${typeLabel(t)}?`} go="Save" busy={busy} problems={problems} onClose={onClose} width={480} onGo={() => void send((r) => changeScopeType(t.name, { retired: !t.retired }, r), `${t.retired ? "Bringing back" : "Retiring"} ${typeLabel(t)} was sent.`)}>
       <p style={BODY}>{t.retired ? "Places can be added to it again." : "No place can be added to it. Its places, and access given there, keep working."}</p>
       {field}
     </TaskDialog>

@@ -1,5 +1,7 @@
 "use client";
 
+import type { ToolChanges } from "@/lib/tool-changes";
+import { ToolChangeFacts } from "../tool-changes";
 import { useEffect, useState } from "react";
 import { DrillModal } from "../drill";
 import { Field, Textarea } from "../forms";
@@ -32,7 +34,7 @@ export function ModeChoice({ value, asked = null, label = "How Saros applies its
 }
 
 /** Approve an agent or application: the choice, the service's refusal if it refuses, and Approve once a mode is chosen. */
-export function ApproveDialog({ name, asked, line, onApprove, onClose }: { name: string; asked: ScreeningMode | null; /** What approving does, in one line. */ line: string; onApprove: (m: ScreeningMode) => Promise<unknown>; onClose: () => void }) {
+export function ApproveDialog({ name, asked, changes = null, line, onApprove, onClose }: { name: string; asked: ScreeningMode | null; /** What changed in its tools since the last approval. */ changes?: ToolChanges | null; /** What approving does, in one line. */ line: string; onApprove: (m: ScreeningMode) => Promise<unknown>; onClose: () => void }) {
   const [mode, setMode] = useState<ScreeningMode | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +54,9 @@ export function ApproveDialog({ name, asked, line, onApprove, onClose }: { name:
   return (
     <DrillModal title={`Approve ${name}`} subtitle={line} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
+        <div>
+          <ToolChangeFacts changes={changes} />
+        </div>
         <ModeChoice value={mode} onChange={setMode} asked={asked} />
         {error && (
           <p className="m-0 text-[12.5px] text-err" role="alert">
@@ -153,7 +158,7 @@ export function ModeBar({ subject, initial, tick, onChanged }: { subject: ModeSu
 
 /** Change the mode of an approved agent or application: which, why, and who must approve it. */
 export function ModeChangeDialog({ subject, now, onClose, onOutcome }: { subject: Pick<ModeSubject, "id" | "name" | "kind">; now: ScreeningMode | null; onClose: () => void; onOutcome: (o: ModeOutcome) => void }) {
-  const twoPeople = useTwoPeople();
+  const twoPeople = useTwoPeople("policy", "loosen");
   const [to, setTo] = useState<ScreeningMode | "">("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { toolChangeRows } from "@/lib/tool-changes";
 import { useEffect, useState, type ReactNode } from "react";
 import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip, TextField, type ChipTone } from "../kit/primitives";
@@ -101,6 +102,7 @@ export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
     ["Limits", limitsWords(r)],
     ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
     ["Tools", <Lines key="t" lines={[s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"]} warn={s.cannot} />],
+    ...toolChangeRows(s.tool_changes ?? null).filter((x) => x.k !== "Its tools now").map((x) => [x.k, <Lines key="c" lines={x.warn ? [] : x.lines} warn={x.warn ? x.lines.join(" ") : ""} />] as [string, ReactNode]),
     ["Approval steps", gateWords(r)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
     ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_SHORT[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),

@@ -77,7 +77,7 @@ describe("who can approve, from live roles and grants", () => {
     { name: "access_admin", label: null, builtIn: false, actions: ["iam"] },
     { name: "auditor", label: null, builtIn: false, actions: ["view", "identity"] },
   ] }];
-  it("lists every live holder of a role that changes access, the asker left out", () => {
+  it("lists every live platform admin, not whoever may only change access, the asker left out", () => {
     const grants = [
       grant("a", { kind: "user", id: "me", label: "Me" }, "saros", "platform_admin"),
       grant("b", { kind: "user", id: "u2", label: "Admin Two" }, "saros", "platform_admin"),
@@ -85,12 +85,12 @@ describe("who can approve, from live roles and grants", () => {
       grant("d", { kind: "user", id: "u4", label: "Auditor Four" }, "saros", "auditor"),
       grant("e", { kind: "user", id: "u5", label: "Waiting Five" }, "saros", "platform_admin", { state: "pending" }),
     ];
-    expect(approvers(apps, grants, { userId: "me" })).toEqual(["Access Three", "Admin Two"]);
+    expect(approvers(apps, grants, { userId: "me" })).toEqual(["Admin Two"]);
     expect(approvers(null, grants, {})).toBeNull();
   });
   it("says who approves, or that nobody can yet, or that it is done", () => {
-    expect(sentLine(true, ["Admin Two"])).toBe("Waiting for a second admin: Admin Two. Nothing changes until one of them approves.");
-    expect(sentLine(true, [])).toMatch(/nobody else can approve/);
+    expect(sentLine(true, ["Admin Two"])).toBe("Waiting for another platform admin: Admin Two. Nothing changes until one of them approves.");
+    expect(sentLine(true, [])).toMatch(/there is none yet/);
     expect(sentLine(false, null)).toMatch(/^Done/);
   });
   it("offers groups and Add people only where the sign-in allows them", () => {
@@ -130,7 +130,11 @@ describe("Onboard wizard: steps and address checks", () => {
     expect(b.name).toBe("case-desk");
     expect(b.client?.home_url).toBe("https://a.test");
     expect(b.grants).toEqual([{ principal: "user:u1", role: "viewer", scopes: ["country:de"], granted_via: "T-9" }]);
-    expect(reviewLine(d)).toMatch(/cannot be one of the people given access/);
+    expect(reviewLine(d, true)).toMatch(/cannot be one of the people given access/);
+    expect(reviewLine(d, false)).toBe("This sets up the app, its sign-in and the access above at once.");
+    expect(reviewLine({ access: [] }, true)).toMatch(/goes for approval as one request/);
+    expect(reviewLine({ access: [] }, false)).not.toMatch(/approv/);
+    expect(reviewLine({ access: [] }, null)).toMatch(/may wait/);
     expect(shortName("2nd Desk")).toBe("app-2nd-desk");
   });
 });

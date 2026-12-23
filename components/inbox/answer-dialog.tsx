@@ -22,7 +22,9 @@ import { ToolRisks } from "./tool-risks";
 import { ModeChoice } from "../apps/rule-mode";
 import { approveOff, askedMode } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
-import { ChangeFacts, RuleFacts } from "./request-facts";
+import { ChangeFacts, ClientFacts, RuleFacts } from "./request-facts";
+import { ToolChangeFacts } from "../tool-changes";
+import { toolChangesOf } from "@/lib/tool-changes";
 
 /**
  * The inbox's answer dialogs, each a modal over the page: one governance item (approve, refuse where its surface
@@ -206,6 +208,7 @@ function WorkloadFacts({ d, mode }: { d: Record<string, unknown>; mode?: Screeni
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
+      <ToolChangeFacts changes={toolChangesOf(d.tool_changes)} />
       <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} mode={mode} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
@@ -400,6 +403,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           <F d={c} k="address" label="Address">
             <Mono className="text-[11px] break-all">{text(c.address)}</Mono>
           </F>
+          <ClientFacts client={text(c.op) === "create" ? c.client : text(c.op) === "put" ? { redirect_uris: fields.acs_urls, slo_url: fields.slo_url, backchannel_logout_uri: fields.slo_backchannel_url } : null} />
           {Object.keys(fields).length > 0 && <EvidenceFacts evidence={fields} label="What changes" />}
           <F d={c} k="expected_version" label="Client version">
             {`applies only while the client is at version ${text(c.expected_version)}`}
@@ -744,6 +748,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const approveNote = keepsNote(i, "approve");
   const reason = refusalReason(i.kind);
   const blocked = barred(i);
+  const mayRefuse = !blocked || i.can_refuse === true;
   const finished = settled(outcome?.o);
   const typed = approveNote || (rejects && (keepsNote(i, "reject") || reason !== "none")) || asking;
   const label = asking ? "What should change" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
@@ -801,7 +806,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
               </Button>
             )}
             {rejects && !asking && (
-              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
+              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={!mayRefuse || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
                 Refuse
               </Button>
             )}
@@ -835,7 +840,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
         {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
         {!finished && !asking && daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={blocked || Boolean(busy)} />}
-        {!finished && typed && !blocked && (
+        {!finished && typed && mayRefuse && (
           <Field label={label}>
             <Textarea value={note} onChange={setNote} rows={2} placeholder={asking ? "What should change" : "Why"} disabled={Boolean(busy)} />
           </Field>

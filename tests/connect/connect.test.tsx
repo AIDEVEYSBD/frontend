@@ -35,7 +35,7 @@ const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
   signin_unread: false,
   access_admins: { role: "Access admin", people: ["Ana Rao", "Ben Osei", "Chidi Nwosu", "Dana Weiss"], link: null },
   approval: null,
-  owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
+  owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
   standing: { state: "stopped", stops: 1, last_at: null, key_unused: false },
   notices: [],
   channels: { on: [], says: "Shown in Saros only: no email or webhook is configured on this deployment." },
@@ -176,7 +176,7 @@ describe("the Connect page", () => {
   });
   it("names who acts, and gives a team member no link", () => {
     const html = draw(page());
-    expect(html).toContain("Approve it. A second platform admin: A, B, C and 1 more");
+    expect(html).toContain("Approve it. A second admin: A, B, C and 1 more");
     expect(html).not.toContain("href=");
   });
   it("shows five models and puts the rest behind More", () => {

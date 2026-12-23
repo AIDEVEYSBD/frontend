@@ -8,6 +8,7 @@
  * other step (identity, use case, models, screening, limits, review) is the same.
  */
 
+import type { ToolChanges } from "@/lib/tool-changes";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { slugOf } from "@/lib/attached";
 import { stamp } from "@/lib/when";
@@ -710,6 +711,8 @@ export interface WorkloadRead {
   blocked: boolean;
   key_prefix: string | null;
   policy_digest: string | null;
+  /** What changed in its tools since the last approval; only while it waits for one. */
+  tool_changes?: ToolChanges | null;
   /** Where an approval is given: the register's address. */
   approve_path: string;
   /** Awaiting: `{state: "awaiting", digest, proposed_by}`; approved: `{state: "approved", by, at, digest}`. */
@@ -778,6 +781,8 @@ export interface BundleStep {
   /** The address the step is taken at, as `METHOD /path`, and the body it takes. */
   address: string;
   body: Record<string, unknown>;
+  /** What its approver reads of its tools; its digest is in `body`. */
+  tool_changes?: ToolChanges | null;
   /** Who took a step that is done, and when, when the service says (api/workloads.md section 6, requested of workloads). */
   by?: string;
   at?: string;

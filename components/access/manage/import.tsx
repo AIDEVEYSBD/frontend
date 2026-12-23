@@ -5,13 +5,13 @@ import { Button, Card, Chip, TableHead, TableRow } from "../../kit/primitives";
 import { KeyValue } from "../../kit/meta";
 import { sendWorkbook, sentenceOf, workbookOf, type WorkbookResult } from "@/lib/api/access-ui";
 import { downloadTemplate } from "../editor/dialogs";
-import { sentLine } from "../people-logic";
+import { outcomeLine } from "../people-logic";
 import { useApprovers } from "../use-approvers";
 import { BODY, EffectBlock, HINT, Labelled, Problems, TaskDialog, Ticket } from "./parts";
 
 /**
- * Import the access workbook: choose the file, see what it would make and who gains or loses by it, then send it all for one
- * approval. A sign-in client it makes shows its secret here, once.
+ * Import the access workbook: choose the file, see what it would make and who gains or loses by it, then import it all in one
+ * go. A sign-in client it makes shows its secret here, once.
  */
 
 const COLUMNS = [["made", "New"], ["moved", "Moved"], ["retired", "Retired"], ["unchanged", "There already"], ["not applied", "Not applied"]] as const;
@@ -26,7 +26,7 @@ export function ImportWorkbook({ onClose, onDone }: { onClose: () => void; onDon
   const [problems, setProblems] = useState<string[]>([]);
   const [seen, setSeen] = useState<WorkbookResult | null>(null);
   const [sent, setSent] = useState<WorkbookResult | null>(null);
-  const waits = `The workbook was sent. ${sentLine(true, approvers)}`;
+  const saidOf = (r: WorkbookResult) => outcomeLine("The workbook was sent.", r.pending !== null, approvers);
   const run = async (dryRun: boolean, chosen: File) => {
     setBusy(true);
     setProblems([]);
@@ -40,18 +40,18 @@ export function ImportWorkbook({ onClose, onDone }: { onClose: () => void; onDon
     if (dryRun) return setSeen(r.data);
     if (r.data.nothing) return onDone("Nothing to import: everything in the workbook is in Saros already.");
     if (r.data.clients.some((c) => c.clientSecret)) return setSent(r.data);
-    onDone(waits);
+    onDone(saidOf(r.data));
   };
   if (sent)
     return (
-      <TaskDialog title="Sent for approval" sub={waits} onClose={() => onDone(waits)} width={600}>
+      <TaskDialog title={sent.pending !== null ? "Sent for approval" : "Imported"} sub={saidOf(sent)} onClose={() => onDone(saidOf(sent))} width={600}>
         <p style={BODY}>Copy each secret now and give it to its app&rsquo;s team. It is not shown again.</p>
         {sent.clients.map((c) => <Secret key={c.clientId} app={c.app} id={c.clientId} secret={c.clientSecret} />)}
       </TaskDialog>
     );
   const ready = seen !== null && !seen.problems.length;
   return (
-    <TaskDialog title="Import from Excel" sub="Nothing changes until it is approved." go={seen ? "Send for approval" : undefined} off={!ready} busy={busy} problems={problems} onGo={() => file && void run(false, file)} onClose={onClose} width={680}>
+    <TaskDialog title="Import from Excel" sub="You see what it changes before it is imported." go={seen ? "Import" : undefined} off={!ready} busy={busy} problems={problems} onGo={() => file && void run(false, file)} onClose={onClose} width={680}>
       <Labelled label="Workbook">
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
           <input ref={input} type="file" accept=".xlsx" aria-label="Access workbook" style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} tabIndex={-1}

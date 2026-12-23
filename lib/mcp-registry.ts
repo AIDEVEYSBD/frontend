@@ -24,7 +24,7 @@ export interface StatusMeta {
 
 export const STATUS_META: Record<ServerStatus, StatusMeta> = {
   approved: { label: "Approved", tone: "ok", alarming: false, means: "its pinned tool list attaches to runs" },
-  pending: { label: "Pending approval", tone: "warn", alarming: false, means: "nothing attaches until a platform admin approves its pinned list and sets its tools' risks; a server whose headers name a vault credential is first approved, by a second person, for its address and credentials, and only then is its list read and pinned" },
+  pending: { label: "Pending approval", tone: "warn", alarming: false, means: "nothing attaches until a platform admin approves its pinned list and sets its tools' risks; a server whose headers name a vault credential is first approved for its address and credentials, and only then is its list read and pinned" },
   changed: { label: "Tools changed", tone: "err", alarming: true, means: "the tool list moved from the approved one; detached until a platform admin approves the list again" },
   refused: { label: "Refused", tone: "err", alarming: true, means: "the screener refused its tool list, at admission, when the list was first read on approving its credentials, or on a rescan; it never attaches" },
 };
@@ -220,7 +220,7 @@ const addressOnly = (s: WithCredentials): boolean => s.address_review === true &
 /** Why nothing has been sent to a waiting server, in one short line; "" when it does not wait. */
 export function waitingLine(s: WithCredentials): string {
   if (!credentialsWaiting(s)) return "";
-  return addressOnly(s) ? "Nothing sent yet: its address was not shown to be public, so a second platform admin approves reaching it." : "Nothing sent yet: its credentials wait for a second platform admin.";
+  return addressOnly(s) ? "Nothing sent yet: its address was not shown to be public, so a platform admin approves reaching it." : "Nothing sent yet: its credentials wait for a platform admin.";
 }
 
 /** Whether nothing has been sent to the server yet because its vault credentials wait for a second person (`credentials_waiting`). */
@@ -254,7 +254,7 @@ export function approveAccess(server: WithCredentials, me: Me | null, barred: st
 
 /** Why a rescan cannot run now, or "" when it can: a server whose credentials wait is sent nothing, a rescan included (the backend answers 409). */
 export function rescanBlocked(server: WithCredentials): string {
-  return credentialsWaiting(server) ? "nothing is sent to it, a rescan included, until a second platform admin approves its address and credentials" : "";
+  return credentialsWaiting(server) ? "nothing is sent to it, a rescan included, until a platform admin approves its address and credentials" : "";
 }
 
 /* ═══════════════════ the risk decision at approval ═══════════════════ */
@@ -383,8 +383,8 @@ export interface HeldServer {
 
 /** Why the builder holds a server's tools back, in one line. */
 export function heldReason(s: WithCredentials): string {
-  if (credentialsWaiting(s) && addressOnly(s)) return "its address was not shown to be public; a second platform admin approves reaching it, and until then nothing has been sent to it";
-  if (credentialsWaiting(s)) return "its headers name vault credentials a second platform admin has not yet approved sending to its address; nothing has been sent to it and its tool list has not been read";
+  if (credentialsWaiting(s) && addressOnly(s)) return "its address was not shown to be public; a platform admin approves reaching it, and until then nothing has been sent to it";
+  if (credentialsWaiting(s)) return "its headers name vault credentials no platform admin has yet approved sending to its address; nothing has been sent to it and its tool list has not been read";
   if (s.status === "pending") return s.adopted && !s.last_scan ? "adopted from before the registry and never screened; its tools appear once someone approves the pin in Configuration" : "pending approval; its tools appear once the pin is approved in Configuration";
   if (s.status === "changed") {
     const c = pinChange(s);

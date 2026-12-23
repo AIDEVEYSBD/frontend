@@ -35,7 +35,7 @@ const TRADEOFFS: Record<Choice, string[]> = {
  */
 export function ReplyScreening({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored: Choice = (agent as AttachedRow & { reply_screening?: string | null }).reply_screening === "pieces" ? "pieces" : "whole";
-  const waits = useWaits();
+  const waits = useWaits("policy", "loosen");
   const [choice, setChoice] = useState<Choice>(stored);
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState("");

@@ -5,11 +5,12 @@ import { TextField } from "../kit/primitives";
 import { PickOne } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, ReviewRows, WizardModal } from "../pick/wizard";
-import { createGrant, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
+import { createGrant, grantBody, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
 import { endOfDay } from "./logic";
-import { SAROS_APP, appName, mayText, roleLine, beforeLine, sentLine, whereOf, words } from "./people-logic";
+import { SAROS_APP, appName, mayText, roleLine, giveLine, sentLine, whereOf, words } from "./people-logic";
 import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
+import { useEffectOf } from "./manage/parts";
 import { PersonLimit } from "./apps/machine-limit";
 import { RoleDetails } from "./role-details";
 
@@ -70,31 +71,35 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
   // A Saros role applies everywhere, so the step that asks where is left out.
   const steps = whereOf(d.app) ? STEPS.filter((s) => s !== "Where") : STEPS;
   const step = STEPS.indexOf(steps[at]);
+  const [kind, id] = [d.who.slice(0, d.who.indexOf(":")), d.who.slice(d.who.indexOf(":") + 1)];
+  const last = at === steps.length - 1;
+  const asked = d.where === null ? null : {
+    principal: kind === "group" ? { group: id, label: whoTitle } : { user: id },
+    app: d.app,
+    role: d.role,
+    where: d.where,
+    granted_via: d.ticket.trim(),
+    reason: d.ticket.trim(),
+    ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}),
+    ...(d.review ? { review_due_at: endOfDay(d.review) ?? d.review } : {}),
+  };
+  const effect = useEffectOf(last && asked ? { change: "give_access", body: grantBody(asked) } : null);
+  const known = effect.read?.state === "ok" ? effect.read.data : null;
   const next = async () => {
     const p = giveProblems(step, d, now);
     setProblems(p);
     if (p.length) return;
     if (at < steps.length - 1) return setAt(at + 1);
-    if (d.where === null) return;
+    if (!asked) return;
     setBusy(true);
-    const [kind, id] = [d.who.slice(0, d.who.indexOf(":")), d.who.slice(d.who.indexOf(":") + 1)];
-    const r = await createGrant({
-      principal: kind === "group" ? { group: id, label: whoTitle } : { user: id },
-      app: d.app,
-      role: d.role,
-      where: d.where,
-      granted_via: d.ticket.trim(),
-      reason: d.ticket.trim(),
-      ...(d.ends ? { expires_at: endOfDay(d.ends) ?? d.ends } : {}),
-      ...(d.review ? { review_due_at: endOfDay(d.review) ?? d.review } : {}),
-    });
+    const r = await createGrant(asked);
     setBusy(false);
     if (r.state !== "ok") return setProblems([sentenceOf(r)]);
     const pending = "pending" in r.data || r.data.state === "pending";
     onDone(`${whoTitle}: ${appName(d.app, apps)}, ${roleOptions?.find((o) => o.key === d.role)?.title ?? d.role}. ${sentLine(pending, approvers)}`);
   };
   return (
-    <WizardModal title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} primary={{ label: at === steps.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}>
+    <WizardModal title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} primary={{ label: !last ? "Next" : known?.atOnce ? "Give access" : "Send for approval", onClick: () => void next() }}>
       {step === 0 && (
         <Part label="Who gets access" hint={who.groups ? undefined : "People appear here after they first sign in."}>
           <WhoPick who={who} value={d.who} onChange={(k) => set({ who: k })} newLabel={onNewPerson ? "New person…" : undefined} onNew={onNewPerson} />
@@ -147,7 +152,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
             ]}
           />
           <p className="text-[12.5px] leading-[1.5] text-dim">
-            {beforeLine(approvers)}
+            {giveLine(known, approvers)}
           </p>
         </>
       )}

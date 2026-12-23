@@ -14,8 +14,8 @@ describe("an app's approval", () => {
     expect(approvalLine(row({ state: "approved", by: "Ada", at: "2026-12-22T21:14:35Z" }), null)).toMatch(/^Approved by Ada, 2\d December 2026, .+\.$/);
   });
   it("waiting: who asked, and who the service says can approve", () => {
-    const said = approvalLine(row({}), { role: "A second platform admin", people: ["Ada"], link: null });
-    expect(said).toBe("Waiting for approval; asked for by Ben. Its calls are refused until then. Who can approve: A second platform admin: Ada.");
+    const said = approvalLine(row({}), { role: "A second admin", people: ["Ada"], link: null });
+    expect(said).toBe("Waiting for approval; asked for by Ben. Its calls are refused until then. Who can approve: A second admin: Ada.");
     expect(approvalLine(row({}), { role: "Nobody can approve it now. An access admin gives someone the right to", people: [], link: null })).toMatch(/until then\. Nobody can approve it now\. An access admin gives someone the right to\.$/);
     expect(approvalLine(row({}), null)).not.toContain("Who can approve");
   });

@@ -38,7 +38,7 @@ export function RollbackButton({ id, name, onDone }: { id: string; name: string;
 }
 
 function RollbackDialog({ id, name, onClose, onDone }: { id: string; name: string; onClose: () => void; onDone: () => void }) {
-  const twoPeople = useTwoPeople();
+  const twoPeople = useTwoPeople("policy", "loosen");
   const [read, setRead] = useState<{ choice: RollbackChoice | null; error: string }>({ choice: null, error: "" });
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ function RollbackDialog({ id, name, onClose, onDone }: { id: string; name: strin
     };
   }, [id]);
   const choice = read.choice;
-  const words = rollbackWords("attached", twoPeople);
+  const words = rollbackWords(twoPeople, choice?.kind === "ready" ? choice.change.target.kind : "");
   const go = async (change: PolicyChange) => {
     if (!reason.trim()) return setProblem("Say why it is rolled back.");
     setBusy(true);
