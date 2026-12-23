@@ -11,7 +11,7 @@ import { AUTONOMY_WORDS } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
-import { KIND_NAME, approversLine } from "./flow";
+import { GATE_WORDS, KIND_NAME, approversLine } from "./flow";
 
 /**
  * A request to add an app or agent: what it asks for, in words, and one answer that approves all of it. Opened from Apps and
@@ -26,6 +26,7 @@ export const STATE_CHIP: Record<RequestState, { tone: ChipTone; word: string }> 
 };
 
 const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email);
+const sentence = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const num = (v: unknown): number | null => (typeof v === "number" && v > 0 ? v : null);
 
 /** The limits a request asks for, the daily one first. */
@@ -63,6 +64,7 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
     ["Limits", limitsWords(r)],
     ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
     ["Tools", s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"],
+    ["Approval steps", s.gates.length ? s.gates.map((g) => g.name).join(", ") : sentence(GATE_WORDS[s.gate_at] ?? s.gate_at)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
     ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
     ["Most sensitive data", s.data_class || "Not said"],
@@ -82,10 +84,12 @@ function Lines({ lines }: { lines: string[] }) {
 
 /** What its team does next, once it has a Connect page. A web app's secret is shown there and nowhere else. */
 export function nextLine(r: AddRequest): string {
+  if (r.state !== "approved" && str(obj(r.sent.agent).id)) return "Its team can connect it once it is approved.";
   if (r.state !== "approved") return "Its team can connect and test it now. Its calls work once it is approved.";
   return r.kind === "webapp" && obj(obj(r.sent.webapp).client).kind !== "public" ? "Next: its team opens its Connect page and sees its secret there, once." : "Next: its team connects it.";
 }
 
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 const amountProblem = (typed: string): string => (Number(typed.trim()) > 0 && Number.isFinite(Number(typed.trim())) ? "" : "The daily limit is a number above 0.");

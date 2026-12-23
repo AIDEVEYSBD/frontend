@@ -14,6 +14,7 @@ import { catalogueOf, readListedCases } from "@/lib/api/onboarding";
 import { useModels } from "@/lib/use-models";
 import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddKind, type AddRequest, type PersonRef, type Problem, type Start } from "@/lib/api/add-requests";
 import { PeopleSearch, TeamStep } from "./people";
+import { nextLine } from "./request-view";
 import { ReviewLine, SecurityQuestion } from "./parts";
 import { STEPS, answerOf, approversLine, bodyOf, draftOf, KIND_NAME, listedOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
@@ -391,7 +392,7 @@ export function Sent({ r, changed, onReview, onDone }: { r: AddRequest; changed:
           {r.name} waits for approval. {approversLine(r.can_approve)}
         </p>
         <p style={{ margin: 0, color: "var(--ar-text2)" }}>
-          {r.connect_ref ? "Its team can make its key and test the connection now. Its calls work once it is approved." : "Once it is approved, its team opens its Connect page and sees its secret there, once."}
+          {r.connect_ref ? nextLine(r) : r.kind === "webapp" ? "Once it is approved, its team opens its Connect page and sees its secret there, once." : ""}
         </p>
       </div>
     </DrillModal>

@@ -589,15 +589,15 @@ export const registerOf = (d: unknown): RegisterRow[] => list(rec(d).workloads).
 export const readWorkloads = (): Promise<RegisterRow[]> => read(REGISTER_PATH, registerOf);
 
 /**
- * The use cases listed with no agent of their own yet: the declared rows. `open`: no use case record is bound to it, so an agent can
- * be added to it. Whether one is for security testing is its own field; a service that does not send it says nothing, so the
+ * The use cases listed with no agent of their own yet: the declared rows. `open`: no agent runs it, so one can be
+ * added to it. `kept`: it has a use case record already, which stays as it is. Whether one is for security testing is its own field; a service that does not send it says nothing, so the
  * question stays open.
  */
-export const listedCasesOf = (d: unknown): { id: string; name: string; line: string; security: boolean; open: boolean }[] =>
+export const listedCasesOf = (d: unknown): { id: string; name: string; line: string; security: boolean; open: boolean; kept: boolean }[] =>
   list(rec(d).workloads)
     .map(rec)
     .filter((w) => w.kind === "declared" && !w.retired)
-    .map((w) => ({ id: str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.use_case }));
+    .map((w) => ({ id: str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
 
 export const readListedCases = () => read(REGISTER_PATH, listedCasesOf);
 

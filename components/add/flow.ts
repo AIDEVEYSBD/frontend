@@ -24,6 +24,8 @@ export interface ListedCase {
   security: boolean;
   /** An agent can be added to it now. */
   open: boolean;
+  /** It has a use case record already, which stays as it is. */
+  kept: boolean;
 }
 
 export interface AddDraft {
@@ -142,7 +144,7 @@ function limitWords(a: Draft, dayLimit: number | null): string {
   return parts.length ? parts.join(", ") : "No daily limit";
 }
 
-const GATE_WORDS: Record<string, string> = { "": "no action waits for a person", read: "a person approves every action first", write: "a person approves every change first", risky: "a person approves risky actions first", destructive: "a person approves destructive actions first" };
+export const GATE_WORDS: Record<string, string> = { "": "no action waits for a person", read: "a person approves every action first", write: "a person approves every change first", risky: "a person approves risky actions first", destructive: "a person approves destructive actions first" };
 
 export function partsOf(d: AddDraft, me: string, ctx: FlowContext): Part[] {
   const owner = d.team.find((p) => p.user_id === d.owner);
@@ -166,7 +168,7 @@ function agentParts(d: AddDraft, ctx: FlowContext): Part[] {
     {
       id: "usecase",
       label: "Use case",
-      value: `${listed ? `${listed.name}, listed already` : `Its own, named "${newCaseName(a) || "after it"}"`}. ${AUTONOMY_WORDS[a.autonomy] ?? "How much it may do alone is not set"}. Up to ${a.ceiling} data.`,
+      value: listed?.kept ? `${listed.name}, listed already. Its use case stays as it is. Up to ${a.ceiling} data.` : `${listed ? `${listed.name}, listed already` : `Its own, named "${newCaseName(a) || "after it"}"`}. ${AUTONOMY_WORDS[a.autonomy] ?? "How much it may do alone is not set"}. Up to ${a.ceiling} data.`,
       need: first("usecase"),
     },
     { id: "models", label: "Models", value: a.models.length ? listing(a.models.map(label)) : "None yet", need: (!a.models.length && noModelLine(ctx, a.ceiling)) || first("models") },

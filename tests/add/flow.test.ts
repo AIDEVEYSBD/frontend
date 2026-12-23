@@ -6,8 +6,8 @@ import { emptyDraft } from "@/components/onboarding/logic";
 import { ME, MODELS, SAM, request, start, webWire } from "./world";
 
 const models = catalogueOf(MODELS);
-const SCAN: ListedCase = { id: "scan", name: "Code scan", line: "", security: true, open: true };
-const HELP: ListedCase = { id: "help", name: "Help desk", line: "", security: false, open: true };
+const SCAN: ListedCase = { id: "scan", name: "Code scan", line: "", security: true, open: true, kept: false };
+const HELP: ListedCase = { id: "help", name: "Help desk", line: "", security: false, open: true, kept: false };
 const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({ models, useCases: null, listed: [], dayLimit: 100, scopes: null, halfAdded: "", approvers: start.can_approve.agent, ...over });
 const agent = (over: Partial<AddDraft> = {}): AddDraft => ({ ...withModel(newDraft("agent", start, "Invoice triage"), models), ...over });
 const needs = (d: AddDraft, c = ctx()) => needsOf(partsOf(d, ME.user_id, c), d, c.listed).map((n) => n.error);
@@ -52,8 +52,8 @@ describe("Is this a security testing tool?", () => {
   });
   it("waits for an answer when the use case is not marked or the service does not say", () => {
     expect(answerOf(agent({ listed: "help" }), [HELP])).toBe("");
-    const rows = listedCasesOf({ workloads: [{ kind: "declared", id: "a", name: "A" }, { kind: "declared", id: "b", name: "B", security_testing: true, use_case: "x" }, { kind: "attached", id: "c", name: "C" }] });
-    expect(rows.map((r) => [r.id, r.security, r.open])).toEqual([["a", false, true], ["b", true, false]]);
+    const rows = listedCasesOf({ workloads: [{ kind: "declared", id: "a", name: "A" }, { kind: "declared", id: "b", name: "B", security_testing: true, runner: "x", use_case: { id: "u" } }, { kind: "attached", id: "c", name: "C" }] });
+    expect(rows.map((r) => [r.id, r.security, r.open, r.kept])).toEqual([["a", false, true, false], ["b", true, false, true]]);
   });
   it("is not asked of a web app", () => {
     const d = newDraft("webapp", start, "Case Desk");
