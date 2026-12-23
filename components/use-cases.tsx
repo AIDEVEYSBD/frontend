@@ -294,7 +294,7 @@ export function UseCases({
                         <span className="text-faint" title="Not set">—</span>
                       )}
                     </td>
-                    <td data-label="Gates" className="px-3 py-2.5 text-[11.5px] lg:min-w-[260px]">
+                    <td data-label="Gates" className={`px-3 py-2.5 text-[11.5px] ${gates.length ? "lg:min-w-[190px] 2xl:min-w-[260px]" : ""}`}>
                       {gates.length ? (
                         <ul className="flex flex-col gap-2">
                           {gates.map((g, i) => (
