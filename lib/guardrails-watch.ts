@@ -1,4 +1,5 @@
 import { redactText } from "./redact";
+import { saidPlainly } from "./said-plainly";
 
 /**
  * A text field of `GET /api/guardrails` or a run journal as a reader draws it (W3-security-ui-24): a string as given; a field
@@ -6,7 +7,7 @@ import { redactText } from "./redact";
  * "[object Object]" and never its marker; anything else as "".
  */
 export function shownText(v: unknown): string {
-  if (typeof v === "string") return v;
+  if (typeof v === "string") return saidPlainly(v);
   if (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { withheld?: unknown }).withheld === "string") {
     const why = (v as { withheld: string }).withheld.trim();
     return why ? `withheld (${why})` : "withheld";

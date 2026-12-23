@@ -244,8 +244,8 @@ describe("Test", () => {
   });
   it("screening that is off is said in grey, and one that fails stays a warning", () => {
     const at = (state: "not known" | "warn", said: string) => el(h(Outcome, { got: result({ green: true, app: true, checks: [{ id: "screening", label: "Screening", state, said, fix: null, who: null }] }) })).split('data-note="screening"')[1].split("</p>")[0];
-    expect(at("not known", "Content screening is off on this sandbox.")).toContain("Content screening is off on this sandbox.");
-    expect(at("not known", "Content screening is off on this sandbox.")).not.toContain("look at this");
+    expect(at("not known", "Content screening is not configured in this environment.")).toContain("Content screening is not configured in this environment.");
+    expect(at("not known", "Content screening is not configured in this environment.")).not.toContain("look at this");
     expect(at("warn", "It fails.")).toContain("look at this");
   });
   it("one command, or who sets what it still needs", () => {

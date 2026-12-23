@@ -134,7 +134,7 @@ export function AnswerPage({ token, initial }: { token: string; /** What the lin
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium tracking-[0.08em] text-faint uppercase">Human gate</span>
               {/* The one page header (W-shell-21): it draws without the frame this outside approver's page has none of. */}
-              <ShellPageHeader title={`${data.gate.agent} is waiting for your answer`}>{data.gate.asks || "A workflow paused here for your answer."}</ShellPageHeader>
+              <ShellPageHeader title={`${data.gate.agent_title || data.gate.agent} is waiting for your answer`}>{data.gate.asks || "A workflow paused here for your answer."}</ShellPageHeader>
             </div>
 
             <Banner tone="queue" title={`Answering as ${data.answered_as || "an external participant"}`}>

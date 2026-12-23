@@ -15,6 +15,7 @@ import { ReportGateDeliverables } from "./deliverables";
 import { NotConnectedNote } from "./pending";
 import { useDoorBuilt } from "@/lib/use-doors";
 import { DrillModal } from "./drill";
+import { displayIn, useNames } from "@/lib/names";
 import { soon } from "@/lib/soon";
 import { everyWhileVisible } from "./security/visible-interval";
 
@@ -150,6 +151,7 @@ export function ApproveDialog({
   onClose: () => void;
   onAnswered: () => void;
 }) {
+  const names = useNames();
   const gate = gates[0];
   const batch = gates.length > 1;
   const now = useNow();
@@ -332,7 +334,7 @@ export function ApproveDialog({
       title={
         <span className="flex flex-wrap items-center gap-2">
           <Status tone="warn">{batch ? `${gates.length} gates` : "gate"}</Status>
-          <span className="min-w-0 break-words">{batch ? `Answer ${gates.length} gates on ${gate.agent}` : `Answer the gate on ${gate.agent}`}</span>
+          <span className="min-w-0 break-words">{batch ? `Answer ${gates.length} gates on ${displayIn(names, gate.agent)}` : `Answer the gate on ${displayIn(names, gate.agent)}`}</span>
           <ShapeTag shape={gate.shape} />
         </span>
       }

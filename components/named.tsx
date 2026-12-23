@@ -1,9 +1,9 @@
 "use client";
 
-import { labelIn, useNames } from "@/lib/names";
+import { displayIn, useNames } from "@/lib/names";
 import { useOwnApp } from "@/lib/own-app";
 
-/** An agent's or workload's id where a person reads it: the name it holds, or held with the day it was retired (lib/names.ts). */
+/** An agent's or workload's id where a person reads it: its display name, with the day it was retired once it is (lib/names.ts). */
 export function Named({ id }: { id: string | null | undefined }) {
   const own = useOwnApp();
   if (own) return <>{id === own.id ? own.name : (id ?? null)}</>;
@@ -12,5 +12,5 @@ export function Named({ id }: { id: string | null | undefined }) {
 
 function FromNames({ id }: { id: string | null | undefined }) {
   const names = useNames();
-  return <>{id ? labelIn(names, id) : (id ?? null)}</>;
+  return <>{id ? displayIn(names, id) : (id ?? null)}</>;
 }

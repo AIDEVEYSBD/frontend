@@ -2,6 +2,10 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Mono, Status, TableScroll, Tag } from "./ui";
+import { entryWords } from "@/lib/entry-words";
+import { roleLabel } from "@/lib/permissions";
+import { saidPlainly } from "@/lib/said-plainly";
+import { stamp } from "@/lib/when";
 import { RunSourceTag } from "./run-source";
 import { Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
@@ -77,7 +81,7 @@ export function GateMeta({ gate, now }: { gate: Gate; now: number }) {
     <div className="flex flex-col gap-2 px-4 py-3 text-[11.5px] text-faint">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-dim">Approvers</span>
-        {current.length ? current.map((r) => <Tag key={r} tone="warn">{r}</Tag>) : <span>anyone with the approve permission</span>}
+        {current.length ? current.map((r) => <Tag key={r} tone="warn">{roleLabel(r)}</Tag>) : <span>anyone with the approve permission</span>}
         <span className="grow" />
         {/* The label once: a gate with no deadline says so in the countdown's place. */}
         {gate.deadline && <span className="text-dim">Deadline</span>}
@@ -88,21 +92,21 @@ export function GateMeta({ gate, now }: { gate: Gate; now: number }) {
           <span className="text-dim">Chain</span>
           {c.passedFirst && (
             <span className="inline-flex items-center gap-1">
-              <span className="line-through decoration-line-strong">{h.first.length ? h.first.join(", ") : "first approvers"}</span>
+              <span className="line-through decoration-line-strong">{h.first.length ? h.first.map(roleLabel).join(", ") : "first approvers"}</span>
               <span className="text-ghost">→</span>
             </span>
           )}
           {c.passed.map((r, i) => (
             <span key={`p-${i}`} className="inline-flex items-center gap-1">
-              <span className="line-through decoration-line-strong">{r}</span>
+              <span className="line-through decoration-line-strong">{roleLabel(r)}</span>
               <span className="text-ghost">→</span>
             </span>
           ))}
-          <span className="font-medium text-fg">{current.join(", ") || "current"}</span>
+          <span className="font-medium text-fg">{current.map(roleLabel).join(", ") || "current"}</span>
           {c.ahead.map((r, i) => (
             <span key={`a-${i}`} className="inline-flex items-center gap-1">
               <span className="text-ghost">→</span>
-              <span>{r}</span>
+              <span>{roleLabel(r)}</span>
             </span>
           ))}
           {gate.on_timeout && <span className="text-ghost">· on timeout: {gate.on_timeout}</span>}
@@ -120,7 +124,7 @@ export function GateMeta({ gate, now }: { gate: Gate; now: number }) {
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {/* An attached agent's gate (SDK, A2A): the answer goes back on its own channel, as the next steps above say. */}
         <RunSourceTag run={{ source: gate.source }} />
-        <span>Waiting since {gate.waiting_since ? new Date(gate.waiting_since).toLocaleString() : "unknown"}</span>
+        <span>Waiting since {stamp(gate.waiting_since) || "unknown"}</span>
         {gate.external.allowed && <Status tone="queue">may be answered from outside</Status>}
         {gate.job?.external_id && <span>· raised by {gate.job.source} as {gate.job.external_id}</span>}
       </span>
@@ -143,18 +147,18 @@ export function EscalationHistoryList({ gate }: { gate: Pick<Gate, "approvers" |
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <span className="text-dim">Escalation history</span>
         <span>· waited first on</span>
-        {h.first.length ? h.first.map((r) => <Tag key={r}>{r}</Tag>) : <span className="text-ghost">approvers not recorded</span>}
+        {h.first.length ? h.first.map((r) => <Tag key={r}>{roleLabel(r)}</Tag>) : <span className="text-ghost">approvers not recorded</span>}
       </span>
       <ol className="flex flex-col gap-1 border-l border-line pl-3">
         {h.steps.map((s, i) => (
           <li key={`${s.at ?? "unknown"}-${i}`} className="flex flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="tnum font-mono text-[10.5px] text-dim" title={s.at ?? "This step predates the time being kept on the record."}>
-                {s.at ? new Date(s.at).toLocaleString() : "time not recorded"}
+                {stamp(s.at) || "time not recorded"}
               </span>
-              <span>{s.from.join(", ") || "the approvers"}</span>
+              <span>{s.from.map(roleLabel).join(", ") || "the approvers"}</span>
               <span className="text-ghost">→</span>
-              <span className="font-medium text-fg">{s.to || "the next role"}</span>
+              <span className="font-medium text-fg">{s.to ? roleLabel(s.to) : "the next role"}</span>
               {s.by && <span className="text-ghost">· by {s.by}</span>}
             </span>
             {s.reason && <span className="text-[11px] leading-[1.5]">{s.reason}</span>}
@@ -223,10 +227,10 @@ export function EvidencePanel({ evidence, asks }: { evidence: Evidence; asks?: s
           <ol className="flex flex-col gap-1 px-4 pb-2.5">
             {evidence.trail.map((e) => (
               <li key={e.id || `${e.kind}-${e.t}`} className="flex min-w-0 items-baseline gap-2 text-[11.5px]">
-                <Mono className="w-[84px] shrink-0 truncate text-[10px] text-ghost">{e.kind}</Mono>
+                <span className="w-[132px] shrink-0 text-[11px] text-ghost">{entryWords(e.kind)}</span>
                 <span className="min-w-0 grow truncate text-mist">
                   {e.node && <span className="text-faint">{e.node} · </span>}
-                  {e.summary || e.title || e.detail}
+                  {saidPlainly(e.summary || e.title || e.detail)}
                 </span>
                 {e.tainted && <Tag tone="warn">tainted</Tag>}
               </li>

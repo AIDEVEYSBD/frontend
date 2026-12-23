@@ -96,6 +96,8 @@ export interface NextSteps {
 export interface Gate {
   run: string;
   agent: string;
+  /** The agent's display name, given where the reader cannot read the names (an outside approver's link); "" elsewhere. */
+  agent_title?: string;
   node: string;
   kind: string;
   /** What the gate asks, or "" when the reader may not see it (then `withheld` says why). */
@@ -623,6 +625,7 @@ export function gateOf(v: unknown): Gate {
   return {
     run: str(g.run),
     agent: str(g.agent),
+    ...(str(g.agent_title) ? { agent_title: str(g.agent_title) } : {}),
     node: str(g.node),
     kind: str(g.kind, "approval"),
     asks: typeof g.asks === "string" ? g.asks : "",

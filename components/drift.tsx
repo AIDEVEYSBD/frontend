@@ -1,6 +1,7 @@
 "use client";
 import { Failure } from "./pending";
 import { Named } from "./named";
+import { displayIn, useNames } from "@/lib/names";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -278,7 +279,7 @@ function ThinList({ agents, windows }: { agents: AgentDrift[]; windows: Report["
           <li key={a.agent} className="border-b border-line last:border-0">
             <DrillLink
               href={`/drift?agent=${encodeURIComponent(a.agent)}`}
-              title={`Drift · ${a.agent}`}
+              title={<>Drift · <Named id={a.agent} /></>}
               subtitle={windowsLine(a, windows)}
               size="xl"
               modal={() => <AgentDriftBody drift={a} />}
@@ -387,6 +388,7 @@ function AgentDriftBody({ drift: a, line }: { drift: AgentDrift; line?: string }
  * both windows, the verdict, the agent's drill-downs and the measures.
  */
 export function DriftBody({ agent }: { agent: string }) {
+  const names = useNames();
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -408,19 +410,19 @@ export function DriftBody({ agent }: { agent: string }) {
   if (error) {
     return (
       <div className="p-4">
-        <Failure what={`The drift of ${agent} could not be read`} message={error} />
+        <Failure what={`The drift of ${displayIn(names, agent)} could not be read`} message={error} />
       </div>
     );
   }
   if (!report) return <p className="p-4 text-[12px] text-faint">Reading the drift report…</p>;
-  if (!a) return <p className="p-4 text-[12px] text-faint">The drift report holds no runs of {agent} in these windows.</p>;
+  if (!a) return <p className="p-4 text-[12px] text-faint">The drift report holds no runs of <Named id={agent} /> in these windows.</p>;
   return <AgentDriftBody drift={a} line={windowsLine(a, report.windows)} />;
 }
 
 /** One agent's drift in a modal over the page the person is on; "Go to page" opens the drift page for that agent. */
 export function DriftModal({ agent, onClose }: { agent: string; onClose: () => void }) {
   return (
-    <DrillModal title={`Drift · ${agent}`} href={`/drift?agent=${encodeURIComponent(agent)}`} size="xl" onClose={onClose}>
+    <DrillModal title={<>Drift · <Named id={agent} /></>} href={`/drift?agent=${encodeURIComponent(agent)}`} size="xl" onClose={onClose}>
       <DriftBody agent={agent} />
     </DrillModal>
   );
@@ -439,7 +441,7 @@ export function AgentCard({ drift: a, single, windows }: { drift: AgentDrift; si
             ) : (
               <DrillLink
                 href={`/drift?agent=${encodeURIComponent(a.agent)}`}
-                title={`Drift · ${a.agent}`}
+                title={<>Drift · <Named id={a.agent} /></>}
                 subtitle={windowsLine(a, windows)}
                 size="xl"
                 modal={() => <AgentDriftBody drift={a} />}

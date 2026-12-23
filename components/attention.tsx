@@ -44,7 +44,8 @@ import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { rateLimitText } from "@/lib/rate-limit";
 import { useNow } from "./gate-form";
 import { budgetDollars } from "./paused-at-budget";
-import { nameOf } from "@/lib/names";
+import { displayIn, useNames } from "@/lib/names";
+import { saidPlainly } from "@/lib/said-plainly";
 import { stamp } from "@/lib/when";
 
 /* An overdue attestation opens the record it is about; the record is loaded then. */
@@ -210,18 +211,19 @@ function Fact({ k, v }: { k: string; v: ReactNode }) {
 
 /** One row of the queue in a drill-down: what the row says and the records it links. Its page, when it has one, is the modal's Go to page. */
 function AttentionDetail({ item: it }: { item: AttentionItem }) {
+  const names = useNames();
   const now = useNow();
   const dl = countdown(it.deadline, now);
   return (
     <div className="flex flex-col">
       <Fact k="Kind" v={<Status tone={KIND_TONE[it.kind] ?? "warn"}>{attentionLabel(it.kind)}</Status>} />
-      <Fact k={(it.kind as string) === "alert" ? "Workload" : "Agent"} v={attentionWorkload(it) || "—"} />
+      <Fact k={(it.kind as string) === "alert" ? "Workload" : "Agent"} v={displayIn(names, attentionWorkload(it)) || "—"} />
       <Fact k="Run" v={it.run ? <RunLink run={it.run} /> : "—"} />
       {it.job && <Fact k="Job" v={<Mono className="text-[11px]">{it.job}</Mono>} />}
       {budgetFigures(it) ? (
         <Fact k="Spent" v={<span className="tnum" title={it.detail || undefined}>{budgetFigures(it)}</span>} />
       ) : (
-        <Fact k="Detail" v={it.detail ? <span className="line-clamp-2" title={it.detail}>{it.detail}</span> : "—"} />
+        <Fact k="Detail" v={it.detail ? <span className="line-clamp-2">{saidPlainly(it.detail)}</span> : "—"} />
       )}
       <Fact k="Severity" v={<span className="tnum">S{Math.round(it.severity)}/10</span>} />
       <Fact k="Raised" v={<span className="tnum">{it.since ? `${stamp(it.since)} · ` : ""}{ago(it.age_s)} old</span>} />
@@ -321,12 +323,14 @@ export function AttentionPanel({
 }) {
   const own = useAttention(queue === undefined);
   const { items, notBuilt, truncated, error, readAt, reload } = queue ?? own;
+  const names = useNames();
+  const titleOf = (it: Pick<AttentionItem, "title" | "agent">) => saidPlainly(it.title, it.agent, names);
   /* A row's thing, over the page: the record's card when its page is one record (a run, an agent, a finding), else the row
      itself, its page the modal's Go to page. Approvals is not one record: a budget hold opens it, and its card lists gates. */
   const drill = useDrill();
   const openItem = (item: AttentionItem, href: string | null) => {
     if (item.kind === "attestation" && typeof item.data?.workload_id === "string") {
-      drill.open(<RecordDrill id={item.data.workload_id} at="approvals" attest />, { title: nameOf(item.data.workload_id), subtitle: "Its attestation is overdue", href: href ?? undefined, size: "xl" });
+      drill.open(<RecordDrill id={item.data.workload_id} at="approvals" attest />, { title: displayIn(names, item.data.workload_id), subtitle: "Its attestation is overdue", href: href ?? undefined, size: "xl" });
       return;
     }
     if (href && isRecordHref(href) && !href.startsWith("/approvals")) {
@@ -334,7 +338,7 @@ export function AttentionPanel({
       return;
     }
     drill.open(<AttentionDetail item={item} />, {
-      title: item.title || `${item.kind} on ${item.agent}`,
+      title: titleOf(item) || `${item.kind} on ${displayIn(names, item.agent)}`,
       subtitle: [attentionLabel(item.kind), attentionWorkload(item)].filter(Boolean).join(" · "),
       href: href ?? undefined,
       size: "md",
@@ -414,7 +418,7 @@ export function AttentionPanel({
       const { health } = await clearAttention(item);
       if (health) setChecked((c) => ({ ...c, [item.id]: health }));
       // A re-read clears nothing by itself: the row goes once the port reads healthy.
-      onNotice(health ? portHealthLine(health) : a.kind === "check" ? "Re-read." : `${attentionVerb(item)}: ${item.title}`);
+      onNotice(health ? portHealthLine(health) : a.kind === "check" ? "Re-read." : `${attentionVerb(item)}: ${titleOf(item)}`);
       reload();
     } catch (e) {
       onNotice(refusedText(item, e));
@@ -456,8 +460,8 @@ export function AttentionPanel({
       )}
       {textAsk && textAsk.action.kind === "pause" && (
         <TextDialog
-          title={`Pause ${pauseOf(textAsk)?.agents.join(", ") || textAsk.agent}?`}
-          what={`${textAsk.title}. Stops its runs in flight; nothing new starts until resumed.`}
+          title={`Pause ${(pauseOf(textAsk)?.agents ?? [textAsk.agent]).map((a) => displayIn(names, a)).join(", ")}?`}
+          what={`${titleOf(textAsk)}. Stops its runs in flight; nothing new starts until resumed.`}
           label="Reason"
           hint="Recorded on the pause, with your name, and audited."
           missing="A pause needs a reason."
@@ -488,7 +492,7 @@ export function AttentionPanel({
       {textAsk && textAsk.action.kind === "redirect" && textAsk.run && (
         <TextDialog
           title="Redirect the run the guardian flagged?"
-          what={`${textAsk.agent} · ${textAsk.run}. The guardian would have redirected it (${String(textAsk.data?.why ?? "outside its limits")}).`}
+          what={`${displayIn(names, textAsk.agent)} · ${textAsk.run}. The guardian would have redirected it (${String(textAsk.data?.why ?? "outside its limits")}).`}
           label="Guidance"
           hint="Handed to the run as a steer, signed with your name."
           missing="A redirect needs the guidance it sends."
@@ -516,8 +520,8 @@ export function AttentionPanel({
       )}
       {textAsk && textAsk.action.kind === "resume" && textAsk.agent && (
         <TextDialog
-          title={`Resume ${textAsk.agent}?`}
-          what={`${textAsk.title}${textAsk.detail ? ` (${textAsk.detail})` : ""}. Its runs start again.`}
+          title={`Resume ${displayIn(names, textAsk.agent)}?`}
+          what={`${titleOf(textAsk)}${textAsk.detail ? ` (${saidPlainly(textAsk.detail)})` : ""}. Its runs start again.`}
           label="Reason"
           hint="Recorded on the resume, with your name, and audited."
           missing="A resume needs a reason."
@@ -546,7 +550,7 @@ export function AttentionPanel({
       {textAsk && textAsk.action.kind === "lift" && (
         <TextDialog
           title="Lift the lockdown?"
-          what={`${textAsk.title}${textAsk.detail ? ` (${textAsk.detail})` : ""}. Runs start again; tool calls follow each agent's policy.`}
+          what={`${titleOf(textAsk)}${textAsk.detail ? ` (${saidPlainly(textAsk.detail)})` : ""}. Runs start again; tool calls follow each agent's policy.`}
           label="Reason"
           hint="Recorded on the lift, with your name, and audited."
           missing="Lifting the lockdown needs a reason."
@@ -618,13 +622,13 @@ export function AttentionPanel({
                   }}
                   className="focusable flex min-w-0 cursor-pointer flex-col text-left"
                 >
-                  <span className="text-[12px] font-medium text-fg sm:truncate" title={it.title || undefined}>{it.title || `${it.kind} on ${it.agent}`}</span>
+                  <span className="text-[12px] font-medium text-fg sm:truncate" title={titleOf(it) || undefined}>{titleOf(it) || `${it.kind} on ${displayIn(names, it.agent)}`}</span>
                   {/* An ID is never cut on a phone: the line wraps to two lines (the agent and run come first), and the full line is the tooltip. */}
                   <span
                     className="truncate font-mono text-[9.5px] text-faint max-sm:line-clamp-2 max-sm:break-all max-sm:whitespace-normal"
-                    title={[attentionWorkload(it), it.run ?? (it.job ? `job ${it.job}` : ""), it.detail].filter(Boolean).join(" · ")}
+                    title={[displayIn(names, attentionWorkload(it)), it.run ?? (it.job ? `job ${it.job}` : ""), saidPlainly(it.detail)].filter(Boolean).join(" · ")}
                   >
-                    {[attentionWorkload(it), it.run ?? (it.job ? `job ${it.job}` : ""), budgetFigures(it) || it.detail].filter(Boolean).join(" · ")}
+                    {[displayIn(names, attentionWorkload(it)), it.run ?? (it.job ? `job ${it.job}` : ""), budgetFigures(it) || saidPlainly(it.detail)].filter(Boolean).join(" · ")}
                   </span>
                   {checked[it.id] && (
                     <span className={`truncate text-[10.5px] ${checked[it.id].ok === true ? "text-ok" : checked[it.id].ok === false ? "text-err" : "text-faint"}`} title={JSON.stringify(checked[it.id].detail)}>

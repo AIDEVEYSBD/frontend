@@ -250,7 +250,8 @@ export function canonical(v: unknown): string {
   return JSON.stringify(v === undefined ? null : v);
 }
 
-const shown = (v: unknown): string => (typeof v === "string" ? v : canonical(v));
+/** A field that is there and holds nothing reads as one that is not there. */
+const shown = (v: unknown): string => (v === null || v === undefined ? "Not set" : typeof v === "string" ? v : canonical(v));
 const flat = (v: unknown): boolean => v === null || ["string", "number", "boolean"].includes(typeof v);
 
 function walk(path: string, x: unknown, y: unknown, out: DiffRow[]): void {

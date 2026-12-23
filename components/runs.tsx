@@ -3,7 +3,7 @@
 import { RowOf } from "@/components/block-boundary";
 import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
-import { nameOf, useNames } from "@/lib/names";
+import { displayIn, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
 import { maySteerRun, mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { roleLabel } from "@/lib/permissions";
@@ -1503,6 +1503,7 @@ function ReplayTheater({ id }: { id: string }) {
 }
 
 function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
+  const names = useNames();
   const params = useSearchParams();
   // The journal as the record holds it; the display folds resumed legs onto one clock.
   const [raw, setRaw] = useState<Entry[] | null>(null);
@@ -1677,7 +1678,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
     <>
     {withheld ? <WithheldBand /> : null}
     <Theater
-      title={nameOf(meta.system)}
+      title={displayIn(names, meta.system)}
       subtitle={meta.runId}
       runId={meta.runId}
       nodes={nodes}
