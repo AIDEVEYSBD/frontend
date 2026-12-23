@@ -203,6 +203,9 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
 }
 
+/** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */
+export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, a second admin approves every access change.";
+
 /** What a sent access change says, from what the service answered and who may approve it. */
 export function sentLine(pending: boolean, who: string[] | null): string {
   if (!pending) return "Done: the access is in place now.";

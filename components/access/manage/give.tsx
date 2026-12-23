@@ -7,7 +7,7 @@ import { RadioCards } from "../../pick/wizard";
 import { createGrant, readGrants, readMachines, readUsers, sentenceOf, type App, type Scopes, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { useSession } from "@/lib/use-session";
-import { SAROS_APP, appName, groupsOffered, mayText, sentLine, whereOf, words } from "../people-logic";
+import { ONLY_ADMIN_LINE, SAROS_APP, appName, groupsOffered, mayText, sentLine, whereOf, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
 import { MachineLimit, PersonLimit } from "../apps/machine-limit";
@@ -92,6 +92,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
   const step = GIVE_STEPS.indexOf(steps[at] as (typeof GIVE_STEPS)[number]);
   const last = at === steps.length - 1;
   const effect = useEffectOf(last ? giveChange(d) : null);
+  const atOnce = effect.read?.state === "ok" && effect.read.data.atOnce === true;
   const set = (p: Partial<Draft>) => (setProblems([]), setD((x) => ({ ...x, ...p })));
   const app = apps?.find((a) => a.name === d.app);
   const role = app?.roles?.find((r) => r.name === d.role);
@@ -110,7 +111,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
     onDone(`${d.label}: ${role?.label || words(d.role)} in ${appName(d.app, apps)}. ${sentLine("pending" in r.data || r.data.state === "pending", approvers)}`);
   };
   return (
-    <TaskDialog title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} go={last ? "Send for approval" : "Next"} off={last && !mayGo(effect)} onGo={() => void next()}>
+    <TaskDialog title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} go={last ? (atOnce ? "Give access" : "Send for approval") : "Next"} off={last && !mayGo(effect)} onGo={() => void next()}>
       {step === 0 && (
         <>
           <Segmented label="Who is it for" value={d.kind} onChange={(k) => set({ kind: k, who: "", label: "", where: whereOf(d.app, k === "machine") })} options={TO} size="filter" style={{ alignSelf: "flex-start" }} />
@@ -157,7 +158,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           ]} />
           {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
           <EffectBlock of={effect} />
-          <p style={HINT}>{approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet."}</p>
+          <p style={HINT}>{atOnce ? ONLY_ADMIN_LINE : approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet."}</p>
         </>
       )}
     </TaskDialog>

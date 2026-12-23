@@ -535,6 +535,8 @@ export interface Effect {
   /** Rows past the ones listed. */
   more: number;
   notes: string[];
+  /** The change applies with nobody to approve it: the only admin there has ever been appoints the second. */
+  atOnce?: boolean;
 }
 
 /* ═══════════════════ mappers ═══════════════════ */
@@ -774,6 +776,7 @@ export function readEffect(body: unknown): Effect {
     rows: rows(body, "rows").map((x) => ({ principal: readPrincipal(obj(x).principal), app: need(obj(x), "effect row", "app"), appLabel: str(obj(x).app_label) ?? "", gains: acts(obj(x).gains), loses: acts(obj(x).loses) })),
     more: Number(o.more ?? 0),
     notes: strings(o.notes),
+    atOnce: o.at_once === true,
   };
 }
 
