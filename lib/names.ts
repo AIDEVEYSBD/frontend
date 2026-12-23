@@ -75,6 +75,6 @@ export function titleOf(id: string): string | null {
 
 export function useNames(): ReadonlyMap<string, WorkloadName> {
   const names = useSyncExternalStore(subscribe, snapshot, snapshot);
-  useEffect(() => refreshNames(), []);
+  useEffect(() => { refreshNames(); }, []);
   return names;
 }

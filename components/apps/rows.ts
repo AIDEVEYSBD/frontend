@@ -47,7 +47,46 @@ export interface AppRow {
   acceptance: Acceptance | null;
   /** Where each half stands; `access` is the access service's app (sign-in and roles), which needs the identity permission. */
   halves: { register: HalfState; policy: HalfState; access: HalfState };
+  /** The listed use case this agent runs, or waits to run: one row stands for both, and this is the use case's own record. */
+  entry?: AppRow;
+  /** On that own record: the agent it is shown with. */
+  shownWith?: string;
 }
+
+/**
+ * A listed use case and its agent as one row, in the use case's place: the agent's record and state under the use case's name. They are
+ * joined by the use case's runner, and before approval by the agent the service says is waiting to run it. A use case with no agent, or whose agent this reader may
+ * not see, stays a row of its own, and so does an agent whose use case they may not see.
+ */
+export function joinEntries(rows: readonly AppRow[]): AppRow[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const agentOf = new Map<string, AppRow>();
+  const taken = new Set<string>();
+  for (const e of rows) {
+    if (e.kind !== "declared") continue;
+    const id = e.register?.runner || e.register?.waitingAgent || "";
+    const agent = byId.get(id);
+    if (!agent || agent.kind === "declared" || agent.kind === "signin" || taken.has(id)) continue;
+    taken.add(id);
+    agentOf.set(e.id, agent);
+  }
+  return rows
+    .filter((r) => !taken.has(r.id))
+    .map((e) => {
+      const agent = agentOf.get(e.id);
+      return agent ? { ...agent, name: e.name, owner: agent.owner || e.owner, acceptance: agent.acceptance ?? e.acceptance, entry: { ...e, shownWith: agent.id } } : e;
+    });
+}
+
+/** The row an address names: by its own id, or by the id of the listed use case it stands for. */
+export const rowNamed = (rows: readonly AppRow[], id: string): AppRow | null => rows.find((r) => r.id === id) ?? rows.find((r) => r.entry?.id === id) ?? null;
+
+/**
+ * A listed use case that no agent runs yet. `offer`: the Add window's own word on it. One whose agent was retired still names that agent,
+ * and only the service knows that it is gone and not merely out of this reader's sight.
+ */
+export const notConnected = (r: AppRow, offer?: { added: unknown }): boolean =>
+  r.kind === "declared" && Boolean(r.register) && !r.register?.retired && !r.shownWith && (!r.register?.runner || offer?.added === null);
 
 const missing = (h: Half<unknown>, hit: boolean): HalfState => (hit ? "here" : h.rows === null ? "unread" : h.scoped ? "hidden" : "none");
 
@@ -118,6 +157,7 @@ export function halfLine(r: AppRow): string {
   if (reg === "none") return "Not on the register yet: no approval or key is recorded for it.";
   if (reg === "hidden") return "Its registration is not among the workloads you may see.";
   if (reg === "unread") return "Its registration could not be read.";
+  if (r.application?.unreadable) return r.application.unreadable;
   if (pol === "none") return r.kind === "agent" ? "Its agent policy is not recorded yet." : "Its model policy is not recorded yet.";
   if (pol === "unread") return "Its policy could not be read.";
   return "";
@@ -190,9 +230,9 @@ export function rowsFor(rows: readonly AppRow[], f: Filter, query = "", held: Re
     if (f === "acceptance" && !waitingAcceptance(r)) return false;
     if (f === "blocked" && !isBlocked(r)) return false;
     if (f === "paused" && !held?.[r.id]) return false;
-    if (f !== "all" && f !== "approval" && f !== "acceptance" && f !== "blocked" && f !== "paused" && r.kind !== f) return false;
+    if (f !== "all" && f !== "approval" && f !== "acceptance" && f !== "blocked" && f !== "paused" && r.kind !== f && r.entry?.kind !== f) return false;
     if (!q) return true;
-    return [r.name, r.id, r.owner, KIND_WORDS[r.kind]].some((x) => x.toLowerCase().includes(q));
+    return [r.name, r.id, r.owner, KIND_WORDS[r.kind], r.register?.name ?? "", r.entry?.id ?? "", r.entry?.owner ?? ""].some((x) => x.toLowerCase().includes(q));
   });
 }
 

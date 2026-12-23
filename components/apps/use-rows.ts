@@ -6,11 +6,12 @@ import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboardin
 import { readRegister, type Application } from "@/lib/api/l4";
 import { listAttached } from "@/lib/api/l2";
 import { readApps, type App } from "@/lib/api/access-ui";
+import { loadSession, readsIdentity } from "@/lib/use-session";
 import { getFleet, type PauseInfo } from "@/lib/api/l5";
 import type { Acceptance } from "@/lib/api/pending";
 import type { AttachedAgent } from "@/lib/attached";
-import { joinRows, type AppRow, type Half } from "./rows";
-import type { Unread } from "./list-figures";
+import { joinEntries, joinRows, type AppRow, type Half } from "./rows";
+import type { Spend30, Unread } from "./list-figures";
 
 export interface AppRows {
   rows: AppRow[] | null;
@@ -24,6 +25,8 @@ export interface AppRows {
   held: Record<string, PauseInfo> | null;
   /** Why the fleet could not be read; "" when it was. */
   heldError: string;
+  /** What every model call this person may read cost in 30 days (GET /api/applications `spend`); null when it was not read. */
+  spend: Spend30 | null;
   /** Which policy registers were not read: their rows may be missing altogether, so a total over them is not known. */
   unread: Unread;
   reload: () => void;
@@ -37,7 +40,7 @@ const msg = (e: unknown) => (e as Error)?.message || String(e);
  */
 export function useAppRows(): AppRows {
   const [tick, setTick] = useState(0);
-  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null, held: null, heldError: "", unread: { apps: false, attached: false } });
+  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null, held: null, heldError: "", spend: null, unread: { apps: false, attached: false } });
   useEffect(() => {
     let live = true;
     const settle = <T,>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
@@ -45,7 +48,7 @@ export function useAppRows(): AppRows {
       settle(getJson<{ workloads?: unknown; scoped?: boolean }>(REGISTER_PATH)),
       settle(readRegister()),
       settle(listAttached()),
-      settle(readApps()),
+      settle(loadSession().then((s) => (readsIdentity(s) ? readApps() : null))),
       settle(getJson<{ use_cases?: Acceptance[] }>("/api/acceptance")),
       settle(getFleet()),
     ]).then(([r, a, t, z, acc, f]) => {
@@ -58,12 +61,13 @@ export function useAppRows(): AppRows {
       if (!a.ok) partial.push(`The chatbots' policies could not be read: ${msg(a.e)}`);
       const attached: Half<AttachedAgent> = t.ok ? { rows: (t.v.agents ?? []) as AttachedAgent[] } : { rows: null };
       if (!t.ok) partial.push(`The agents' policies could not be read: ${msg(t.e)}`);
-      // The access service's apps need the identity permission; without it the sign-in apps are not listed (not an error to show).
-      const authz: Half<App> = z.ok && z.v.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
+      // The access service's apps need the identity permission. Without it they are not asked for (each refusal goes on the audit trail
+      // and raises an alert), and the sign-in apps are not listed; not an error to show.
+      const authz: Half<App> = z.ok && z.v?.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
       if (!f.ok) partial.push(`Which agents are paused could not be read: ${msg(f.e)}`);
       const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
       // Without the register the other parts are still listed: each row then says its registration was not read.
-      setGot({ rows: joinRows(reg, apps, attached, authz, acceptance), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null, held: f.ok ? f.v.paused : null, heldError: f.ok ? "" : msg(f.e), unread: { apps: !a.ok, attached: !t.ok } });
+      setGot({ rows: joinEntries(joinRows(reg, apps, attached, authz, acceptance)), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null, held: f.ok ? f.v.paused : null, heldError: f.ok ? "" : msg(f.e), spend: a.ok ? a.v.spend : null, unread: { apps: !a.ok, attached: !t.ok } });
     });
     return () => {
       live = false;

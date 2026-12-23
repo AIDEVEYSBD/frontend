@@ -1,5 +1,7 @@
 "use client";
 
+import { BlockAsk } from "./apps/unblock";
+import { RunLimitLine } from "./apps/run-limit-line";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -32,10 +34,11 @@ import { RetireDialog } from "./apps/retire";
 import { Skeleton } from "./loaders";
 import { usePageFacts } from "./assistant";
 import { SystemPromptPanel } from "./system-prompts";
-import { dailyLimitOf, dailyLimitWords, type DailyLimit } from "@/lib/daily-limit";
+import { dailyLimitOf, dailyLimitWords, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
 import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications-parts";
 import { ReviewRows } from "./pick/wizard";
 import { Pick } from "./select";
+import { ScreeningDown } from "./screening-state";
 import { waits } from "@/components/inbox/waiting";
 import { setBlock } from "@/lib/waiting";
 
@@ -74,10 +77,10 @@ const controlLabel = (key: string) => {
  * Overview tab (status, figures, screened hits, model mix, conversations, Try it, Block, Retire); "policy" is the Policy
  * and prompts tab (the model policy, the answer mode and the system prompt's versions), which reads no figures.
  */
-export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void }) {
+export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked = onChanged }: { id: string; /** For tests: the application as already read. */ given?: Application; inRecord?: "activity" | "policy"; /** A change the record's list should read again (block, remove). */ onChanged?: () => void; /** It was blocked or unblocked; `onChanged` when not given. */ onBlocked?: () => void }) {
   const agentLink = useAgentLinks()(id);
   const [now] = useState(() => Date.now());
-  const [app, setApp] = useState<Application | null | undefined>(undefined);
+  const [app, setApp] = useState<Application | null | undefined>(given);
   const [error, setError] = useState("");
   const [win, setWin] = useState<Win>("7d");
   // Loaded figures carry the window they were cut over, so a change of window reads as "loading" without a reset inside the effect.
@@ -152,12 +155,13 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
     }
   };
 
-  const toggleBlock = async () => {
+  const [unblocking, setUnblocking] = useState(false);
+  const toggleBlock = async (reason: string) => {
     if (!app) return;
     setBusy(true);
     try {
-      if (!waits(await setBlock("application", app.id, !app.blocked))) setApp(await getApplication(app.id));
-      onChanged?.();
+      if (!waits(await setBlock("application", app.id, !app.blocked, reason))) setApp(await getApplication(app.id));
+      onBlocked?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -248,6 +252,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
   }
 
   const removed = Boolean(app.removed_at);
+  if (inRecord === "policy" && app.unreadable) return <PolicyUnread why={app.unreadable} />;
   if (inRecord === "policy")
     return (
       <div className="flex flex-col gap-4">
@@ -255,6 +260,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           <h3 className="m-0 text-[13px] font-semibold">Its policy</h3>
           <div className="rounded-md border border-line bg-surface px-4 py-3">
             <ReviewRows rows={appPolicyRows(app.class, app.policy, dailyLimitOf(app.daily_limit))} />
+            {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
           </div>
         </section>
         <AppToolPolicy id={app.id} name={app.name} removed={removed} onChanged={onChanged} />
@@ -280,7 +286,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
               <span className="flex flex-wrap items-center gap-2">
                 <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
                 <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
-                {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+                {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : app.unreadable ? <Status tone="warn" chip>policy could not be read</Status> : <Status tone="ok" chip>admitted</Status>}
               </span>
             ) : (
               <>
@@ -295,23 +301,24 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
                     <>
                       <Tag tone={app.class === "rag" ? "ok" : "queue"}>{CLASS_LABEL[app.class]}</Tag>
                       <span className="text-[11.5px] text-faint">autonomy {autonomyLabel(app.autonomy)}</span>
-                      {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : <Status tone="ok" chip>admitted</Status>}
+                      {removed ? <Status tone="neutral" chip>removed</Status> : app.blocked ? <Status tone="err" chip>blocked</Status> : app.unreadable ? <Status tone="warn" chip>policy could not be read</Status> : <Status tone="ok" chip>admitted</Status>}
                     </>
                   }
                 />
               </>
             )}
             <p className="max-w-[86ch] text-[12.5px] leading-[1.55] text-dim">
-              Owner {app.owner || "not recorded"} · key {app.key_prefix}… · {policyLine(app.policy)} · models {app.policy.models.join(", ")}
-              {app.class === "chatbot" ? (app.policy.system_prompt ? " · a registered system prompt" : " · no registered system prompt") : ""}
+              Owner {app.owner || "not recorded"} · key {app.key_prefix}… {app.unreadable ? "" : <> · {policyLine(app.policy)} · models {app.policy.models.join(", ")}</>}
+              {app.class === "chatbot" && !app.unreadable ? (app.policy.system_prompt ? " · a registered system prompt" : " · no registered system prompt") : ""}
               {app.created_by ? ` · registered by ${app.created_by}` : ""}
             </p>
-            {app.class === "rag" && (
+            {app.unreadable && <PolicyUnread why={app.unreadable} />}
+            {app.class === "rag" && !app.unreadable && (
               <p className="max-w-[86ch] text-[12px] leading-[1.55] text-faint">
                 Knowledge stores {app.policy.knowledge_stores.join(", ")} · retrieval not built
               </p>
             )}
-            {app.class === "chatbot" && !removed && !inRecord && <AnswerSetting app={app} onChanged={setApp} />}
+            {app.class === "chatbot" && !app.unreadable && !removed && !inRecord && <AnswerSetting app={app} onChanged={setApp} />}
             {removed && (
               <p className="text-[12px] leading-[1.55] text-faint">
                 Removed {when(app.removed_at ?? "")}
@@ -331,13 +338,13 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           </div>
           {!removed && (
             <span className="flex flex-wrap items-center gap-2">
-              {app.class === "chatbot" && (
+              {app.class === "chatbot" && !app.unreadable && (
                 <Button variant="solid" tone="ink" href={`/chat?app=${encodeURIComponent(app.id)}`}>
                   Try it
                 </Button>
               )}
               {/* Blocking is undone by Unblock: a secondary action. Retire revokes the key: its dialog asks the reason and the replacement. */}
-              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={toggleBlock}>
+              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={() => setUnblocking(true)}>
                 {app.blocked ? "Unblock" : "Block"}
               </Button>
               <Button variant="solid" tone="err" permission="configure" onClick={() => setRemoving(true)}>
@@ -347,6 +354,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           )}
         </header>
 
+        {unblocking && <BlockAsk name={app.name} blocked={Boolean(app.blocked)} busy={busy} onGo={(reason) => void toggleBlock(reason).then(() => setUnblocking(false))} onClose={() => setUnblocking(false)} />}
         {error && <Failure what="Part of this application could not be read" message={error} />}
 
         {/* ── the band ── */}
@@ -391,9 +399,10 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
               <span className="text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap">Screened hits by control</span>
               <span className="text-[11px] leading-[1.55] text-faint">screener matches on prompts and replies · click a control</span>
             </div>
-            <div className="p-4">
+            <div className="flex flex-col gap-2 p-4">
+              <ScreeningDown />
               {!metrics && <Skeleton lines={3} />}
-              {metrics && screened.length === 0 && <p className="text-[11.5px] text-faint">The screener matched nothing over {win}.</p>}
+              {metrics && screened.length === 0 && <p className="text-[11.5px] text-faint">No screened hit recorded over {win}.</p>}
               {screened.length > 0 && (
                 <RankBar
                   data={screened.map(([key, value], i) => ({ label: controlLabel(key), value, color: CAT[(i + 6) % CAT.length], meta: String(value) }))}
@@ -568,6 +577,13 @@ export function appPolicyRows(cls: Application["class"], p: Application["policy"
   if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
   return rows;
 }
+
+/** In place of a policy the service could not read. */
+export const PolicyUnread = ({ why }: { why: string }) => (
+  <p role="alert" data-unreadable="" className="m-0 max-w-[86ch] text-[12.5px] leading-[1.55] text-err">
+    {why}
+  </p>
+);
 
 /**
  * How a chatbot answers a person in the console's chat (its policy's

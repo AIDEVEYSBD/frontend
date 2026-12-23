@@ -60,9 +60,9 @@ describe("a fault says what and who", () => {
   });
   it("always points to the test, in fixed words, and says a time in the reader's own zone", () => {
     expect(text(createElement(Checks, { report: report({ items: [] }) }))).toBe(IF_FAILING);
-    expect(whenHere("2026-12-24T04:00:00.000Z", "Asia/Kolkata")).toBe("24 Dec 2026, 09:30 IST");
+    expect(whenHere("2026-12-24T04:00:00.000Z", "Asia/Kolkata")).toBe("24 December 2026, 09:30 IST");
     expect(whenHere("2026-12-24T04:00:00.000Z", "Asia/Calcutta")).toMatch(/09:30 IST$/);
-    expect(whenHere("2026-12-24T04:00:00.000Z", "UTC")).toBe("24 Dec 2026, 04:00 UTC");
+    expect(whenHere("2026-12-24T04:00:00.000Z", "UTC")).toBe("24 December 2026, 04:00 UTC");
   });
   it("tells a deployment's own fault from an app's", () => {
     const issuer = itemOf({ item: "issuer", state: "fault", fault: "issuer_not_set", who_fixes: "devops" });

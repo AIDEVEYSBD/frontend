@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import { resolveHref, type CardKind } from "@/lib/assistant-cards";
 import { useAssistant } from "@/lib/use-assistant";
 import type { Permission } from "@/lib/permissions";
+import { PartBoundary, cellOf } from "./block-boundary";
 import { Button, type Tone } from "./ui";
 
 /**
@@ -357,18 +358,23 @@ export function DrillModal({ title, subtitle, href, onClose, size = "xl", count,
           Close
         </Button>
       </header>
-      <div className="min-h-0 grow overflow-y-auto overscroll-contain">{children}</div>
-      {foot && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-[22px] py-3">{foot}</footer>}
-      {href && (
-        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-[22px] py-3">
-          <Button size="sm" variant="solid" tone="ink" href={href}>
-            <span className="inline-flex items-center gap-1.5">
-              Go to page
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-                <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          </Button>
+      <div className="min-h-0 grow overflow-y-auto overscroll-contain">
+        <PartBoundary>{children}</PartBoundary>
+      </div>
+      {/* One row that never scrolls away: Go to page on the left, what the modal does on the right. It wraps on a phone. */}
+      {(foot || href) && (
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-[22px] py-3 max-sm:px-4">
+          {href && (
+            <Button size="sm" variant="solid" tone={foot ? "neutral" : "ink"} href={href} className="mr-auto">
+              <span className="inline-flex items-center gap-1.5">
+                Go to page
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </Button>
+          )}
+          {foot}
         </footer>
       )}
     </Layer>
@@ -442,7 +448,7 @@ function RecordLayer({ href, kind, id, label, onClose, onAsk }: { href: string; 
       label={`${KIND_NAME[kind] ?? "Record"}${id ? ` ${id}` : ""}`}
       panelClassName="max-h-[calc(100dvh-1rem)] w-[min(760px,100%)] overflow-y-auto overscroll-contain rounded-lg elev-3 sm:max-h-[min(88dvh,980px)]"
     >
-      <InChatCard href={href} label={label} onClose={onClose} onSend={ask} />
+      <PartBoundary what="This record"><InChatCard href={href} label={label} onClose={onClose} onSend={ask} /></PartBoundary>
     </Layer>
   );
 }
@@ -747,7 +753,7 @@ export function DrillTable<T>({
         {rows.map((r) => (
           <tr key={keyOf(r)} onClick={onRow ? () => onRow(r) : undefined} className={`border-b border-raise last:border-0 ${onRow ? "cursor-pointer hover:bg-raise" : ""}`}>
             {columns.map((c, i) => (
-              <td key={i} data-label={c.label} className={`px-4 py-[9px] align-top ${c.right ? "tnum text-right" : ""} ${c.className ?? ""}`}>{c.cell(r)}</td>
+              <td key={i} data-label={c.label} className={`px-4 py-[9px] align-top ${c.right ? "tnum text-right" : ""} ${c.className ?? ""}`}>{cellOf(c.cell, r)}</td>
             ))}
           </tr>
         ))}

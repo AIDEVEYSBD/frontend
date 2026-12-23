@@ -39,7 +39,7 @@ describe("a new secret", () => {
     expect(draw(screens[2][1]).replace(/<[^>]+>/g, "")).toMatch(/SAROS_CLIENT_SECRET=(?!saros)/);
   });
   it("no screen that holds one writes it to storage, the address or the log", () => {
-    for (const f of ["components/kit/HiddenSecret.tsx", "components/connect/secrets.tsx", "components/app-signin/secret.tsx", "components/access/sso/clients.tsx", "components/access/app-wizard.tsx", "components/api-keys.tsx", "components/onboarding/record.tsx"]) expect(src(f), f).not.toMatch(/localStorage|sessionStorage|console\.|history\.(push|replace)State/);
+    for (const f of ["components/kit/HiddenSecret.tsx", "components/connect/secrets.tsx", "components/connect/copy.tsx", "components/app-signin/secret.tsx", "components/access/sso/clients.tsx", "components/access/app-wizard.tsx", "components/api-keys.tsx", "components/onboarding/record.tsx"]) expect(src(f), f).not.toMatch(/localStorage|sessionStorage|console\.|history\.(push|replace)State/);
     // The onboarding draft is kept for the tab, never with the key it was answered.
     expect(src("components/onboarding/wizard.tsx")).toMatch(/setItem\(DRAFT_STORE, JSON\.stringify\(\{ draft, at, clientKey \}\)\)/);
   });

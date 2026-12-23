@@ -1,10 +1,13 @@
 "use client";
 
+import { ConfirmModal } from "../drill";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { FIELD, HINT, LABEL, RadioCard } from "../kit/formParts";
 import { KeyValue, absoluteTime, relativeTime } from "../kit/meta";
 import { Bone, Button, Callout, Chip, Well } from "../kit/primitives";
+import { HiddenSecret } from "../kit/HiddenSecret";
+import { connectHref } from "../connect/home";
 import { useSession } from "@/lib/use-session";
 import { refreshNames } from "@/lib/names";
 import { bringBack, disconnect, freeNames, readNames, reconnect, refusalText, type CameBack, type Cards, type WorkloadName } from "@/lib/api/names";
@@ -93,8 +96,8 @@ export function DisconnectDialog({ id, name, onClose, onDone }: { id: string; na
   );
 }
 
-/** The new key, once, and what it still waits for. */
-function NewKey({ back, name, onDone }: { back: CameBack; name: string; onDone: () => void }) {
+/** The new key, once and hidden until Show, whether it must be passed on at all, and what it still waits for. */
+export function NewKey({ back, id, name, onDone }: { back: CameBack; id: string; name: string; onDone: () => void }) {
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const copy = () =>
     navigator.clipboard.writeText(back.key).then(
@@ -103,14 +106,14 @@ function NewKey({ back, name, onDone }: { back: CameBack; name: string; onDone: 
     );
   return (
     <Dialog onClose={onDone} labelledBy="came-back-title" width={520}>
-      <DialogHead id="came-back-title" title={`${name} is back`} sub={back.approved ? "It is approved and can work now." : "It can do nothing until a second person approves it."} />
+      <DialogHead id="came-back-title" title={`${name} is back`} sub={back.approved ? (back.key ? "It is approved and can work now." : "It is approved, and has no working key until its team makes one.") : "It can do nothing until it is approved."} />
       <div style={BODY}>
         {back.key && (
           <>
-            <Callout>Copy its new key now. It is not shown again, and the old keys never work again.</Callout>
+            <Callout>Its old keys never work again. This is its new key, and it is not shown again.</Callout>
             <Well>
-              <span data-new-key="" style={{ fontFamily: "var(--ar-mono)", fontSize: 12.5, overflowWrap: "anywhere" }}>
-                {back.key}
+              <span data-new-key="">
+                <HiddenSecret value={back.key} label="the new key" />
               </span>
             </Well>
             <span style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -118,16 +121,24 @@ function NewKey({ back, name, onDone }: { back: CameBack; name: string; onDone: 
                 Copy key
               </Button>
               <span role="status" style={HINT}>
-                {copied === "yes" ? "Copied" : copied === "no" ? "The browser did not allow copying. Select the key instead." : ""}
+                {copied === "yes" ? "Copied" : copied === "no" ? "The browser did not allow copying. Press Show and select the key instead." : ""}
               </span>
             </span>
+            <p style={{ ...HINT, margin: 0 }}>
+              You need not pass this key on: its team can make its own on{" "}
+              <a href={connectHref(id)} target="_blank" rel="noreferrer" className="focusable" style={{ color: "var(--ar-text)", textDecoration: "underline" }}>
+                its Connect page
+              </a>
+              .
+            </p>
           </>
         )}
+        {!back.key && back.note && <Callout>{back.note}</Callout>}
         {back.warning && <Problem>{back.warning}</Problem>}
       </div>
       <DialogFoot>
         <Button variant="primary" onClick={onDone}>
-          {back.key ? "I have the key" : "Done"}
+          Done
         </Button>
       </DialogFoot>
     </Dialog>
@@ -140,25 +151,33 @@ export function ReconnectButton({ id, name, onDone, h = 32 }: { id: string; name
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [back, setBack] = useState<CameBack | null>(null);
+  const [asking, setAsking] = useState(false);
   const may = can("configure");
   const go = async () => {
     setBusy(true);
     setProblem("");
     const r = await reconnect(id);
     setBusy(false);
+    setAsking(false);
     if (r.state !== "ok") return setProblem(`Not reconnected. ${refusalText(r)}`);
     refreshNames(true);
     setBack(r.data);
   };
   return (
     <>
-      <Button variant={may && !busy ? "primary" : "disabled"} h={h} disabled={!may || busy} title={may ? undefined : "Your role cannot reconnect it."} onClick={() => void go()}>
+      <Button variant={may && !busy ? "primary" : "disabled"} h={h} disabled={!may || busy} title={may ? undefined : "Your role cannot reconnect it."} onClick={() => setAsking(true)}>
         {busy ? "Reconnecting" : "Reconnect"}
       </Button>
+      {asking && (
+        <ConfirmModal title={`Reconnect ${name}?`} go="Reconnect now" loading={busy} permission="configure" onGo={() => void go()} onClose={() => setAsking(false)}>
+          <p style={{ ...HINT, margin: 0 }}>Its old keys stay ended. It has no working key until its team makes one on its Connect page.</p>
+        </ConfirmModal>
+      )}
       {problem && <Problem>{problem}</Problem>}
       {back && (
         <NewKey
           back={back}
+          id={id}
           name={name}
           onDone={() => {
             setBack(null);
@@ -284,7 +303,7 @@ export function ComeBackDialog({ n, onClose, onDone, onNew }: { n: WorkloadName;
     refreshNames(true);
     setFreed(true);
   };
-  if (back) return <NewKey back={back} name={n.name} onDone={onDone} />;
+  if (back) return <NewKey back={back} id={n.id} name={n.name} onDone={onDone} />;
   if (freed)
     return (
       <Dialog onClose={onDone} labelledBy="freed-title" width={480}>

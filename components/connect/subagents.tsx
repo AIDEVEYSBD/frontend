@@ -18,6 +18,7 @@ import {
   type ListChange,
   type WaitingList,
 } from "@/lib/api/connect-subagents";
+import { useSession } from "@/lib/use-session";
 import { said, statusOf } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { KebabMenu } from "../kit/Menu";
@@ -32,7 +33,7 @@ import { useAct } from "./secrets";
 
 /**
  * The agents an app declares inside itself: what is in force, what waits and who can approve it, and the names its calls already carry.
- * Changes are gathered here first and sent together, with a reason; another person approves them. Give it the app's reference (its
+ * Changes are gathered here first and sent together, with a reason; whether they then wait is the service's to say. Give it the app's reference (its
  * workload id). Used on the app's Connect page by its team, and on its record by admins.
  */
 export function Subagents({ reference }: { reference: string }) {
@@ -94,6 +95,11 @@ function Frame({ right, children }: { right?: ReactNode; children: ReactNode }) 
   );
 }
 
+const counted = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+/** Its calls as a run counts them: model and tool calls, and the refused ones apart. */
+export const callsText = (s: DeclaredView["seen"][number]): string =>
+  [s.model_calls || !s.tool_calls ? counted(s.model_calls, "model call") : "", s.tool_calls ? counted(s.tool_calls, "tool call") : "", s.refused ? `${s.refused.toLocaleString("en-US")} refused` : ""].filter(Boolean).join(", ");
+
 type Open = { what: "edit"; was: string; start: Declared } | { what: "remove"; agent: Declared } | { what: "send" | "all" | "seen" } | { what: "asked"; list: WaitingList };
 
 /** The card from the service's answer. */
@@ -103,6 +109,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
   const [open, setOpen] = useState<Open | null>(null);
   const act = useAct();
   const toast = useToast();
+  const { session } = useSession();
   if (!view.holds)
     return (
       <Frame>
@@ -144,7 +151,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
       }
     >
       <p style={HINT}>
-        {s.calls.toLocaleString("en-US")} {s.calls === 1 ? "call" : "calls"}
+        {callsText(s)}
         {s.last_seen && (
           <>
             , last <RelTime iso={s.last_seen} />
@@ -180,7 +187,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
                 )}
                 {w.reason ? `: ${w.reason}` : "."}
               </span>
-              <span style={HINT}>{approverWords(w.approvers)}</span>
+              <span style={HINT}>{approverWords(w.approvers, session)}</span>
               <span style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
                 <Button h={28} onClick={() => setOpen({ what: "asked", list: w })}>
                   See the new list
@@ -209,7 +216,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
       ))}
       {first && (
         <p style={{ ...SMALL, padding: PAD, borderBottom: "1px solid var(--ar-raised)" }}>
-          This app waits for its first approval, and this list is approved with it. {approverWords(first.approvers)}
+          This app waits for its first approval, and this list is approved with it. {approverWords(first.approvers, session)}
         </p>
       )}
       {!asked.length && !first && view.last && <Last last={view.last} />}
@@ -255,7 +262,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
               Undo all
             </Button>
             <Button h={32} onClick={() => setOpen({ what: "send" })}>
-              {first ? "Save the list" : "Send for approval"}
+              {first ? "Save the list" : view.if_sent?.in_force ? "Put in force" : "Send for approval"}
             </Button>
           </span>
         </div>
@@ -313,10 +320,11 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
           base={view.base}
           draft={draft}
           first={Boolean(first)}
+          ifSent={view.if_sent ?? null}
           onClose={close}
           onAgain={onAgain}
           onDone={(v) => {
-            toast.show(first ? "The list is saved" : "Sent for approval");
+            toast.show(first ? "The list is saved" : sentWords(v, session));
             onView(v);
           }}
         />
@@ -377,9 +385,25 @@ export function changeWords(changes: ListChange[]): string {
   return [of("added", "Adds"), of("changed", "Changes"), of("removed", "Removes")].filter(Boolean).join(" ") || "Only the order changes.";
 }
 
-export function approverWords(people: string[]): string {
+/** Who can approve, from the service's list. The reader is "you": the service lists them only where they may answer it. */
+export function approverWords(people: string[], me: { name: string; email: string } | null = null): string {
   if (!people.length) return "Nobody can approve it yet. An access admin can give someone the right to approve.";
-  return `Can approve: ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` and ${people.length - 3} more` : ""}.`;
+  const others = people.filter((p) => !me || (p !== me.name && p !== me.email));
+  if (!others.length) return "You can approve it.";
+  const named = `${others.slice(0, 3).join(", ")}${others.length > 3 ? ` and ${others.length - 3} more` : ""}`;
+  return others.length < people.length ? `You can approve it, or: ${named}.` : `Can approve: ${named}.`;
+}
+
+/** Before sending: what will happen, as the service says it for this person; without its word, only what always holds. */
+export function beforeWords(ifSent: DeclaredView["if_sent"], me: { name: string; email: string } | null = null): string {
+  const then = ifSent?.in_force ? "It is in force as soon as you send it." : ifSent ? `It waits for approval. ${approverWords(ifSent.approvers, me)}` : "It is in force once it is approved.";
+  return `${then} A run that is open keeps the list it started with.`;
+}
+
+/** After sending: what did happen, read from the service's answer. */
+export function sentWords(v: DeclaredView, me: { name: string; email: string } | null = null): string {
+  const waits = v.waiting.find((w) => w.kind === "change");
+  return waits ? `Waits for approval. ${approverWords(waits.approvers, me)}` : "In force now";
 }
 
 /* ═══════════════════ dialogs ═══════════════════ */
@@ -464,11 +488,12 @@ function RemoveAgent({ agent, under, onClose, onDone }: { agent: Declared; under
   );
 }
 
-function Send({ reference, list, base, draft, first, onClose, onAgain, onDone }: { reference: string; list: Declared[]; base: string; draft: ListChange[]; first: boolean; onClose: () => void; onAgain: () => void; onDone: (v: DeclaredView) => void }) {
+function Send({ reference, list, base, draft, first, ifSent, onClose, onAgain, onDone }: { reference: string; list: Declared[]; base: string; draft: ListChange[]; first: boolean; ifSent: NonNullable<DeclaredView["if_sent"]> | null; onClose: () => void; onAgain: () => void; onDone: (v: DeclaredView) => void }) {
   const id = useId();
   const [why, setWhy] = useState("");
   const [stale, setStale] = useState(false);
   const act = useAct();
+  const { session } = useSession();
   return (
     <Dialog onClose={() => !act.busy && onClose()} labelledBy={id} width={480}>
       <form
@@ -485,10 +510,10 @@ function Send({ reference, list, base, draft, first, onClose, onAgain, onDone }:
           });
         }}
       >
-        <DialogHead id={id} title={first ? "Save the list" : "Send for approval"} sub={first ? "It is approved with the app." : "It is in force once another person approves it. A run that is open keeps the list it started with."} />
+        <DialogHead id={id} title={first ? "Save the list" : ifSent?.in_force ? "Put the list in force" : "Send for approval"} sub={first ? "It is approved with the app." : beforeWords(ifSent, session)} />
         <div style={{ padding: "16px 22px 4px", display: "flex", flexDirection: "column", gap: 14 }}>
           <p style={{ ...SMALL, overflowWrap: "anywhere" }}>{changeWords(draft)}</p>
-          <Part label="Why" hint="Whoever approves it reads this.">
+          <Part label="Why" hint="Kept with the change, for whoever reads it.">
             <TextField autoFocus aria-label="Why" maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} />
           </Part>
           {act.error && <Failed>It was not sent. {act.error}</Failed>}

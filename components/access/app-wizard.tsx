@@ -36,7 +36,7 @@ export function Guide({ name, sent, onClose, line }: { name: string; sent: AppSe
     <DrillModal title={`Guide for ${name}`} subtitle={line ?? `${SENT_LINE}: request ${sent.requestId ?? "not named"}`} size="lg" onClose={onClose}>
       <div className="flex flex-col gap-4 p-4" data-dialog="app-guide">
         <p className="text-[12.5px] text-fg">
-          Send these values to the app&apos;s team with the integration guide. Sign-in works once a second administrator approves the request, and a person gets in once they hold a grant of
+          Send these values to the app&apos;s team with the integration guide. Sign-in works once the request is approved, and a person gets in once they hold a grant of
           one of the app&apos;s roles (Users and access).
         </p>
         {sent.clientSecret && (

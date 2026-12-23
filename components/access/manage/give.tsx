@@ -7,7 +7,7 @@ import { RadioCards } from "../../pick/wizard";
 import { createGrant, readGrants, readMachines, readUsers, sentenceOf, type App, type Scopes, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { useSession } from "@/lib/use-session";
-import { ONLY_ADMIN_LINE, SAROS_APP, appName, groupsOffered, roleLine, sentLine, whereOf, words } from "../people-logic";
+import { ONLY_ADMIN_ALONE_LINE, ONLY_ADMIN_LINE, beforeLine, SAROS_APP, appName, groupsOffered, roleLine, sentLine, whereOf, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
 import { MachineLimit, PersonLimit } from "../apps/machine-limit";
@@ -160,7 +160,7 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           ]} />
           {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
           <EffectBlock of={effect} />
-          <p style={HINT}>{atOnce ? ONLY_ADMIN_LINE : approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet."}</p>
+          <p style={HINT}>{atOnce ? (approvers === "self" ? ONLY_ADMIN_ALONE_LINE : ONLY_ADMIN_LINE) : beforeLine(approvers)}</p>
         </>
       )}
     </TaskDialog>

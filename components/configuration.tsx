@@ -1130,7 +1130,7 @@ function mcpDescriptionOf(body: unknown): McpDescription {
 function VertexPanel({ fold, onShown }: { fold: Fold; onShown: (shown: boolean) => void }) {
   const vertex = useVertex();
   const shown = Boolean(vertex.answer || vertex.error);
-  useEffect(() => onShown(shown), [shown, onShown]);
+  useEffect(() => { onShown(shown); }, [shown, onShown]);
   if (!shown) return null;
   return (
     <Panel id="vertex" {...fold} title={TITLES.vertex} caption="Models this deployment's Google identity can see." className="has-[#vertex-body:empty]:hidden">
@@ -1142,7 +1142,7 @@ function VertexPanel({ fold, onShown }: { fold: Fold; onShown: (shown: boolean) 
 /** The MCP registry (Tools tab): tool servers, admitted, pinned and approved. Read only while the tab is open. */
 function RegistryPanel({ fold, onRead }: { fold: Fold; onRead: (registry: ReturnType<typeof useMcp>) => void }) {
   const { servers, twoPerson, error, refresh } = useMcp();
-  useEffect(() => onRead({ servers, twoPerson, error, refresh }), [servers, twoPerson, error, refresh, onRead]);
+  useEffect(() => { onRead({ servers, twoPerson, error, refresh }); }, [servers, twoPerson, error, refresh, onRead]);
   const alarming = (servers ?? []).filter((x) => STATUS_META[x.status].alarming).length;
   return (
     <Panel
@@ -1162,7 +1162,7 @@ function McpPanel({ fold, machine, onRead }: { fold: Fold; machine: string | nul
   const res = useResource<McpDescription>("/api/mcp/server", mcpDescriptionOf);
   const mcp = res.status === "ready" && res.data ? res.data : null;
   const mcpEndpoint = machineAddress(machine, MCP_PATH);
-  useEffect(() => onRead(mcp), [mcp, onRead]);
+  useEffect(() => { onRead(mcp); }, [mcp, onRead]);
   return (
     <Panel
       id="mcp"
@@ -1223,14 +1223,14 @@ function McpPanel({ fold, machine, onRead }: { fold: Fold; machine: string | nul
 function PeersPanel({ fold, onRead }: { fold: Fold; onRead: (peers: ReturnType<typeof usePeers>) => void }) {
   const { peers, twoPerson, error, refresh } = usePeers();
   const { session } = useSession();
-  useEffect(() => onRead({ peers, twoPerson, error, refresh }), [peers, twoPerson, error, refresh, onRead]);
+  useEffect(() => { onRead({ peers, twoPerson, error, refresh }); }, [peers, twoPerson, error, refresh, onRead]);
   const changed = peers && !error ? peerCounts(peers).changed : 0;
   return (
     <Panel
       id="peers"
       {...fold}
       title={TITLES.peers}
-      caption="Other parties' agents spoken with over A2A, once a second person approves."
+      caption="Other parties' agents spoken with over A2A, once approved."
       meta={changed > 0 ? <Tag tone="err" solid>{changed} changed</Tag> : undefined}
     >
       <PeerList peers={peers} twoPerson={twoPerson} me={meOf(session)} error={error} refresh={refresh} />

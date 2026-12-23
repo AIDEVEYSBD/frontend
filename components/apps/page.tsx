@@ -1,11 +1,13 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { Suspense, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "../section";
 import { Button, Card, Chip, SearchField, TableHead, TableRow } from "../kit/primitives";
 import { Pick } from "../select";
-import { AddEntry, RequestsView, useRequests, waitingFor } from "../add/entry";
+import { RequestsView, useRequests, waitingFor } from "../add/entry";
+import { AddStart, addsATool, useOffer } from "../onboarding/add-tool";
 import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
 import { RequestDialog } from "../add/request-view";
 import type { AddRequest } from "@/lib/api/add-requests";
@@ -15,7 +17,7 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, notConnected, rowNamed, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
@@ -54,7 +56,7 @@ function Body() {
   const router = useRouter();
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
-  const { rows, error, partial, held, heldError, unread, reload } = useAppRows();
+  const { rows, error, partial, held, heldError, spend, unread, reload } = useAppRows();
   const { session, loaded, failure } = useSession();
   const machine = useMachineOrigin();
   // The gateway's address is for the people who wire an app to it (its record and the onboarding guide say it); the
@@ -85,20 +87,24 @@ function Body() {
   };
   /** Add a new agent under a name just freed. */
   const onboardUnder = (name: string) => setWizard({ open: true, start: "agent", name });
-  const may = loaded && mayAdd(session);
+  const right = loaded && mayAdd(session);
+  // Someone without that right may still own a listed use case, which is enough to add its tool. It also says which rows offer Add.
+  const { offer, again: offerAgain } = useOffer(!loaded);
+  const may = right || addsATool(offer);
   const label = addLabel(session);
   const [tick, setTick] = useState(0);
   const requests = useRequests(tick);
   const again = () => {
     setTick((t) => t + 1);
     reload();
+    offerAgain();
   };
   const requestId = params?.get("request") ?? "";
   const shown = rowsFor(rows ?? [], filter, q, held);
   const note = filterNote(filter, rows, heldError, unread);
-  const open = openId && rows ? (rows.find((r) => r.id === openId) ?? null) : null;
+  const open = openId && rows ? rowNamed(rows, openId) : null;
   const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, filterCount(f.value, rows, rows ? rowsFor(rows, f.value, "", held).length : 0, held, unread)])), [rows, held, unread]);
-  const totals = useMemo(() => (rows ? totalsOf(rows, unread) : null), [rows, unread]);
+  const totals = useMemo(() => (rows ? totalsOf(rows, unread, spend) : null), [rows, unread, spend]);
   const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
@@ -109,7 +115,7 @@ function Body() {
             <Button variant="primary" h={32} onClick={() => setWizard({ open: true })}>
               {label}
             </Button>
-          ) : loaded ? (
+          ) : loaded && offer !== undefined ? (
             <span className="text-[12.5px] text-dim">{NO_RIGHT_LINE}</span>
           ) : undefined
         }
@@ -157,6 +163,8 @@ function Body() {
         <RetiredNames query={q} onChanged={reload} onNew={onboardUnder} />
       ) : (
       <Card>
+        <div className="overflow-x-auto">
+        <div className="min-w-[760px]">
         <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Owner" }, { label: "Last 30 days" }]} />
         {error && <p className="px-4 py-3 text-[12.5px] text-err">Registrations, approvals and keys could not be read ({error}); below is what the other parts hold.</p>}
         {!rows && !error && <p className="px-4 py-3 text-[12.5px] text-faint">Reading what is onboarded…</p>}
@@ -171,22 +179,44 @@ function Body() {
           </div>
         )}
         {shown.map((r) => (
-          <TableRow key={r.id} template={T} onClick={() => {
-              const waits = waitingFor(requests.list, r.id);
-              go(waits ? { request: waits.id } : { open: r.id, rec: null });
-            }} title={`Open ${r.name}`}>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>
-              {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
-            </span>
-            <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
-            <span className="flex flex-wrap gap-1">{statusOf(r, held)}</span>
-            <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
-            <span className="text-[12.5px] text-dim tabular-nums" title={lastThirtyTitle(r)}>
-              {lastThirty(r)}
-            </span>
-          </TableRow>
-        ))}
+<RowOf key={r.id} what="This app" draw={() => {
+          const waits = waitingFor(requests.list, r.id);
+          const show = () => go(waits ? { request: waits.id } : { open: r.id, rec: null });
+          const tool = offer?.tools.find((t) => t.id === r.id);
+          const adds = !waits && notConnected(r, tool) && Boolean(tool?.may_add);
+          const name = <span className="truncate text-[13px] font-medium text-fg">{r.name}</span>;
+          // A row that offers Add holds two controls, so its name is the button that opens it.
+          return (
+            <TableRow key={r.id} template={T} onClick={adds ? undefined : show} title={adds ? undefined : `Open ${r.name}`}>
+              <span className="flex min-w-0 flex-col">
+                {adds ? (
+                  <button type="button" title={`Open ${r.name}`} onClick={show} className="focusable flex min-w-0 cursor-pointer rounded-sm text-left hover:underline">
+                    {name}
+                  </button>
+                ) : (
+                  name
+                )}
+                {halfLine(r) && <span className="text-[11.5px] text-faint">{halfLine(r)}</span>}
+              </span>
+              <span className="text-[12.5px] text-dim">{KIND_WORDS[r.kind]}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                {statusOf(r, held, tool)}
+                {adds && (
+                  <Button variant="secondary" h={28} aria-label={`Add ${r.name}`} onClick={() => setWizard({ open: true, name: r.id })}>
+                    Add
+                  </Button>
+                )}
+              </span>
+              <span className="truncate text-[12.5px] text-dim">{r.owner || "—"}</span>
+              <span className="text-[12.5px] text-dim tabular-nums" title={lastThirtyTitle(r)}>
+                {lastThirty(r)}
+              </span>
+            </TableRow>
+          );
+        }} />
+))}
+        </div>
+        </div>
       </Card>
       )}
       {gw.tone === "err" && <p className="m-0 text-[12px] text-err">{gw.text}</p>}
@@ -195,7 +225,7 @@ function Body() {
           Apps outside this network cannot reach the model gateway yet: the deployment has no public address for it.
         </p>
       )}
-      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.map((r) => r.register).filter((x): x is NonNullable<typeof x> => Boolean(x))} />}
+      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.flatMap((r) => [r.entry?.register, r.register]).filter((x): x is NonNullable<typeof x> => Boolean(x))} requests={requests.list} refresh={tick} onRequest={(id) => go({ request: id })} />}
       {open && (
         <RecordModal
           row={open}
@@ -214,7 +244,7 @@ function Body() {
       )}
       {openId && landingOf({ answered: Boolean(rows), error, found: Boolean(open) }) === "missing" && <p className="m-0 text-[12.5px] text-warn">Nothing onboarded has the id in the link.</p>}
       {wizard && (
-        <AddEntry
+        <AddStart
           start={wizard.start}
           name={wizard.name}
           edit={wizard.edit}
@@ -245,7 +275,7 @@ function Body() {
 /** What the adding form opens on: a kind, a name, an older record to edit, or a request sent earlier. */
 type Adding = ReturnType<typeof onboardOf> & { name?: string; request?: AddRequest };
 
-function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
+function statusChips(r: AppRow, held: Record<string, PauseInfo> | null, tool?: { added: unknown }) {
   const out = [];
   const hold = held?.[r.id];
   if (hold) out.push(<Chip key="held" tone="warn" title={hold.reason || undefined}>{hold.mode === "drain" ? "Draining" : "Paused"}</Chip>);
@@ -255,25 +285,31 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
+  if (notConnected(r, tool) && !out.length) out.push(<Chip key="none">Not added yet</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);
   return out;
 }
 
-/** The status cell: its chips, or "—" when nothing is held, waiting or approved (a declared workload has nothing to approve). */
-function statusOf(r: AppRow, held: Record<string, PauseInfo> | null) {
-  const chips = statusChips(r, held);
+/** The status cell: its chips, or "—" when nothing is held, waiting or approved. */
+export function statusOf(r: AppRow, held: Record<string, PauseInfo> | null, tool?: { added: unknown }) {
+  const chips = statusChips(r, held, tool);
   return chips.length ? chips : <span className="text-[12.5px] text-faint">—</span>;
 }
+
+/** Its latest run: the agent's own, or one filed under the listed use case it runs. */
+const lastRunOf = (r: AppRow) => [r.register?.last_run, r.entry?.register?.last_run].filter((x) => x != null).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 
 function lastThirty(r: AppRow): string {
   const a = r.application?.activity;
   if (a) return `${a.completions.toLocaleString("en-GB")} call${a.completions === 1 ? "" : "s"} · ${costLine(a.cost, a.unpriced)}`;
-  if (r.register?.last_run) return `Last run ${relativeTime(r.register.last_run.at) || "—"}`;
+  const last = lastRunOf(r);
+  if (last) return `Last run ${relativeTime(last.at) || "—"}`;
   return r.kind === "signin" ? "—" : "No activity";
 }
 
 function lastThirtyTitle(r: AppRow): string | undefined {
   if (r.application?.activity) return undefined;
-  if (r.register?.last_run) return absoluteTime(r.register.last_run.at) || undefined;
+  const last = lastRunOf(r);
+  if (last) return absoluteTime(last.at) || undefined;
   return r.kind === "signin" ? "A sign-in app makes no model calls through Saros." : "Nothing recorded in the last 30 days.";
 }

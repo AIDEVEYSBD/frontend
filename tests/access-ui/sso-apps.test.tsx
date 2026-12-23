@@ -229,7 +229,7 @@ describe("W3-access-ui-32: the client secret is shown once", () => {
     expect(ssoWriteOf(O.create_confidential.body)).not.toHaveProperty("oldSecretStopsAt");
     const c = { ...ssoWriteOf(O.create_confidential.body).client, old_secret_stops_at: "2026-12-24T04:00:00.000Z", old_secrets: 1 };
     const card = text(render(createElement(ClientCard, { c, onEdit: () => {}, onRotate: () => {}, onRetire: () => {}, onStopOld: () => {} })));
-    expect(card).toMatch(/The old secret works until 24 Dec 2026, \d\d:\d\d \S+\./);
+    expect(card).toMatch(/The old secret works until 24 December 2026, \d\d:\d\d \S+\./);
     expect(card).toContain("Stop the old secret now");
     const act = text(render(createElement(ClientActDialog, { app: "case-desk", client: ssoWriteOf(O.create_confidential.body).client, act: "rotate", onClose: () => {}, onDone: () => {} })));
     expect(act).toContain("The old secret works for 24 hours more.");

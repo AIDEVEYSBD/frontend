@@ -10,6 +10,7 @@ import { Dialog } from "./overlays";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
 import { DrillModal } from "./drill";
+import { readsIdentity, useSession } from "@/lib/use-session";
 import { listKeys, mintKey, revokeKey, type KeyList, type KeyRow, type MintedKey } from "@/lib/api/l2";
 import { readAgents, readDoor, unavailableText, type Read } from "@/lib/api/access-ui";
 
@@ -79,13 +80,21 @@ export function useMintPickers(open: boolean): { agents: Read<{ id: string; name
 
 /** The "Acts as" hint: why the pick is off (not available, or the read failed), that none is saved, or what binding does. */
 export function actsAsHint(read: Read<{ id: string; name: string }[]> | null): string {
-  if (read?.state === "unavailable") return `${unavailableText(read)} A key can still be minted for any agent its permissions allow.`;
+  if (read?.state === "unavailable") return `${unavailableText(read)} A key can still be made for any agent its permissions allow.`;
   if (read?.state === "error") return `The saved agents could not be read: ${read.message}`;
   if (read?.state === "ok" && read.data.length === 0) return "No agent is saved yet.";
   return "A bound key starts only that agent's runs.";
 }
 
+/** The keys, asked for only by who may read them: a refused read goes on the audit trail. */
 export function ApiKeys() {
+  const { session, loaded } = useSession();
+  if (!loaded) return <p className="px-4 py-3 text-[12.5px] text-faint">Reading the keys…</p>;
+  if (session && !readsIdentity(session)) return <p className="px-4 py-3 text-[12.5px] text-dim">Only an access admin or an auditor can see the API keys.</p>;
+  return <KeysHeld />;
+}
+
+function KeysHeld() {
   /** The key being bound to an app, so it may ask that app's access checks (the doors answer 403 "not_bound" until then). */
   const [binding, setBinding] = useState<{ id: string; name: string } | null>(null);
   const [list, setList] = useState<KeyList | null>(null);
@@ -184,7 +193,7 @@ export function ApiKeys() {
     <div className="flex flex-col gap-2 border-b border-line bg-warn/5 px-4 py-3" role="status">
       <span className="flex flex-wrap items-center gap-2">
         <Status tone="warn">Copy it now</Status>
-        <span className="text-[12.5px] font-medium text-fg">{minted.name} is minted; it is shown only once.</span>
+        <span className="text-[12.5px] font-medium text-fg">{minted.name} is ready. This is the only time its key can be seen.</span>
       </span>
       <span className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 grow rounded-sm border border-line bg-surface px-2 py-1.5 font-mono text-[12px] break-all text-fg" data-minted-key>
@@ -283,7 +292,7 @@ export function ApiKeys() {
         Mint key
       </Button>
     </span>
-    {refused && <Failure what="The key was not minted" message={refused} />}
+    {refused && <Failure what="The key was not made" message={refused} />}
   </form>
   );
 
@@ -332,7 +341,7 @@ export function ApiKeys() {
         </div>
       )}
       {!list && !listError && <p className="px-4 py-3 text-[11.5px] text-faint">Reading the keys…</p>}
-      {list && keys.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No key has been minted.</p>}
+      {list && keys.length === 0 && <p className="px-4 py-3 text-[11.5px] text-faint">No key has been made.</p>}
       {keys.length > 0 && (
         <TableScroll stack="md" stickyFirst>
           <table className="w-full min-w-[620px] border-collapse text-left text-[12px]">
@@ -340,7 +349,7 @@ export function ApiKeys() {
               <tr className="border-b border-line text-[10.5px] text-faint">
                 <th className="py-2 pr-3 pl-4 font-medium">Name</th>
                 <th className="px-3 py-2 font-medium">Acts as</th>
-                <th className="px-3 py-2 font-medium">Minted</th>
+                <th className="px-3 py-2 font-medium">Made</th>
                 <th className="px-3 py-2 font-medium">Last used</th>
                 <th className="px-3 py-2 font-medium">Expires</th>
                 <th className="px-3 py-2 font-medium">State</th>

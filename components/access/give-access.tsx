@@ -7,7 +7,7 @@ import type { PickOption } from "../pick/logic";
 import { Part, ReviewRows, WizardModal } from "../pick/wizard";
 import { createGrant, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
 import { endOfDay } from "./logic";
-import { SAROS_APP, appName, mayText, roleLine, sentLine, whereOf, words } from "./people-logic";
+import { SAROS_APP, appName, mayText, roleLine, beforeLine, sentLine, whereOf, words } from "./people-logic";
 import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 import { PersonLimit } from "./apps/machine-limit";
@@ -147,7 +147,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
             ]}
           />
           <p className="text-[12.5px] leading-[1.5] text-dim">
-            {approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can approve access yet."}
+            {beforeLine(approvers)}
           </p>
         </>
       )}

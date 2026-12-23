@@ -10,7 +10,7 @@ export function DailyLimitField({ limit, typed, onTyped, disabled }: { limit: Da
   const value = typed ?? String(limit.amount_usd);
   return (
     <div data-daily-limit>
-      <Field label="Dollars a day" htmlFor="approve-daily-limit" hint="Filled in by default; you can change it. Alert at 80%." error={dailyLimitProblem(value) || undefined}>
+      <Field label="Dollars a day" htmlFor="approve-daily-limit" hint={`${limit.default ? "Filled in by default; you" : "You"} can change it. Alert at 80%.`} error={dailyLimitProblem(value) || undefined}>
         <Input id="approve-daily-limit" value={value} onChange={onTyped} mono disabled={disabled} />
       </Field>
       {noPriceLine(limit) && <p className="pt-1 text-[12px] text-warn">{noPriceLine(limit)}</p>}
@@ -24,7 +24,7 @@ export function DailyLimitLine({ id }: { id: string }) {
   if (!data) return null;
   return (
     <p className="px-4 pt-4 text-[12.5px] text-dim" data-daily-limit>
-      Spending limit: {dailyLimitWords(data)}.{data.editable ? " To change it, approve from Approvals." : ""}{noPriceLine(data) && ` ${noPriceLine({ ...data, editable: false })}`}
+      Spending limit: {dailyLimitWords(data)}.{data.editable ? " To change it, approve from Approvals." : ""}{noPriceLine(data) && ` ${noPriceLine(data)}`}
     </p>
   );
 }

@@ -11,7 +11,7 @@ import { AddWizard } from "@/components/add/wizard";
 import { ReviewLine, SecurityQuestion } from "@/components/add/parts";
 import { TeamStep } from "@/components/add/people";
 import { RadioCards } from "@/components/pick/wizard";
-import { TextField } from "@/components/kit/primitives";
+import { Button, TextField } from "@/components/kit/primitives";
 import { stage, teardown, type Stage } from "../onboarding/stub-dom";
 import { MODELS, SAM, elements, json, request, start, wire } from "./world";
 
@@ -22,6 +22,7 @@ let refuse: { status: number; error: string; field?: string } | null;
 let models: unknown[];
 let cases: unknown[];
 let nameDown: boolean;
+let named: object | null;
 
 beforeEach(() => {
   s = stage();
@@ -31,6 +32,7 @@ beforeEach(() => {
   models = MODELS;
   cases = [];
   nameDown = false;
+  named = null;
   drawn.wizard = drawn.drill = null;
   vi.stubGlobal(
     "fetch",
@@ -42,7 +44,7 @@ beforeEach(() => {
         const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         if (body.dry_run) {
           if (nameDown) return json(503, { error: "The service is starting." });
-          const problems = body.name === taken ? [{ field: "name", error: `'${taken}' is taken.` }] : [];
+          const problems = body.name === taken ? [{ field: "name", error: `'${taken}' is taken.`, ...(named ? { code: "listed", listed: named } : {}) }] : [];
           return json(200, { valid: !problems.length, problems });
         }
         sent.push({ method, url, body });
@@ -57,7 +59,7 @@ afterEach(teardown);
 
 const done = vi.fn();
 const open = async (over: Partial<Parameters<typeof AddWizard>[0]> = {}) => {
-  s.mount(createElement(AddWizard, { start, what: "agent", chatbots: false, onChatbot: () => {}, onClose: () => {}, onDone: done, onReview: () => {}, ...over }));
+  s.mount(createElement(AddWizard, { start, what: "agent", configures: false, approvesOwn: { agent: false, webapp: false }, onChatbot: () => {}, onClose: () => {}, onDone: done, onReview: () => {}, ...over }));
   await s.wait(10);
 };
 const w = () => drawn.wizard!;
@@ -138,6 +140,61 @@ describe("the name, for an agent and a web app alike", () => {
   });
 });
 
+describe("the name of a use case listed already", () => {
+  const offer = () => all().find((e) => "data-listed-offer" in e.props);
+  const click = (e: { props: Record<string, unknown> }) => act(() => (elements([e as never]).find((x) => x.type === Button)!.props.onClick as () => void)());
+  beforeEach(() => {
+    cases = [{ kind: "declared", id: "firewall", name: "Firewall rule review", security_testing: true }, { kind: "declared", id: "busy", name: "Busy one", runner: "x" }];
+    taken = "Firewall rule review";
+  });
+  it("is offered as one click, and Next waits for it", async () => {
+    await open();
+    await type("firewall Rule review");
+    expect(offer()?.props["data-listed-offer"]).toBe("firewall");
+    expect(w().primary.disabled).toBe(true);
+    await press();
+    expect(w().at).toBe(0);
+    taken = "";
+    click(offer()!);
+    await s.wait(500);
+    expect(offer()).toBeUndefined();
+    await press();
+    await press();
+    expect(line("usecase").value).toContain("Firewall rule review, listed already");
+    expect(one(SecurityQuestion).value).toBe("yes");
+    await s.wait(500);
+    await press();
+    expect((sent[0].body.agent as { id: string }).id).toBe("firewall");
+  });
+  it("is offered from the service's own refusal when the list could not be read", async () => {
+    cases = [];
+    named = { id: "firewall.2", name: "Firewall rule review", short_name: "firewall" };
+    await open();
+    await type("Firewall rule review");
+    expect(offer()?.props["data-listed-offer"]).toBe("firewall");
+  });
+  it("is chosen already when the form opens from its card", async () => {
+    taken = "";
+    await open({ name: "firewall" });
+    expect(offer()).toBeUndefined();
+    expect(all().find((e) => "data-listed-taken" in e.props)?.props["data-listed-taken"]).toBe("firewall");
+    expect(all().find((e) => e.type === TextField)!.props.value).toBe("Firewall rule review");
+  });
+  it("is not offered for one an agent runs already", async () => {
+    await open();
+    await type("Busy one");
+    expect(offer()).toBeUndefined();
+  });
+  it("is asked again when the name is changed on the review", async () => {
+    await open();
+    await toReview("Something else");
+    act(() => line("name").onToggle());
+    act(() => (elements(line("name").children).find((e) => e.type === TextField)!.props.onChange as (e: unknown) => void)({ target: { value: "Firewall rule review" } }));
+    expect(line("name").need).toContain("is listed already");
+    expect(w().primary.disabled).toBe(true);
+  });
+});
+
 describe("the review", () => {
   it("keeps Send off until the security question is answered, with nothing picked", async () => {
     await open();
@@ -152,9 +209,10 @@ describe("the review", () => {
     expect(sent[0].body.team).toEqual(["u-me"]);
   });
   it("answers Yes itself for a marked use case, and No can't be sent", async () => {
-    cases = [{ kind: "declared", id: "code-scan", name: "Code scan", security_testing: true }];
-    await open();
-    await toReview("Code scan");
+    cases = [{ kind: "declared", id: "scan", name: "Code scan", security_testing: true }];
+    await open({ name: "scan" });
+    await press();
+    await press();
     expect(one(SecurityQuestion)).toMatchObject({ value: "yes", marked: "Code scan" });
     act(() => one(SecurityQuestion).onPick("no"));
     await s.wait(500);

@@ -12,13 +12,13 @@ export const SMALL = { fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text2)"
 export const HINT = { fontSize: 11.5, lineHeight: 1.5, color: "var(--ar-text3)", margin: 0 } as const;
 
 /** Copy a value. The words change to Copied for a moment, and a screen reader hears it from the toast. */
-export function Copy({ text, label, onCopied, variant = "ghost" }: { text: string; label: string; onCopied?: () => void; variant?: "ghost" | "primary" }) {
+export function Copy({ text, label, says = "Copy", onCopied, variant = "ghost" }: { text: string; label: string; /** The words on the button, where it stands alone. */ says?: string; onCopied?: () => void; variant?: "ghost" | "secondary" | "primary" }) {
   const [done, setDone] = useState(false);
   const toast = useToast();
   return (
     <Button
       variant={variant}
-      h={variant === "primary" ? 32 : 28}
+      h={variant === "ghost" ? 28 : 32}
       aria-label={`Copy ${label}`}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(
@@ -32,7 +32,7 @@ export function Copy({ text, label, onCopied, variant = "ghost" }: { text: strin
         );
       }}
     >
-      {done ? "Copied" : "Copy"}
+      {done ? "Copied" : says}
     </Button>
   );
 }
@@ -55,12 +55,13 @@ const CHECKED: Record<CheckState, { tone: ChipTone; word: string }> = {
   "not known": { tone: "neutral", word: "not known" },
 };
 
-export function OwedChip({ state }: { state: OwedState }) {
-  return <Chip tone={OWED[state].tone}>{OWED[state].word}</Chip>;
+/** `word`: what is known, where the state alone would say less. */
+export function OwedChip({ state, word }: { state: OwedState; word?: string }) {
+  return <Chip tone={OWED[state].tone}>{word ?? OWED[state].word}</Chip>;
 }
-export function CheckChip({ state, waits = false }: { state: CheckState; waits?: boolean }) {
+export function CheckChip({ state, waits = false, word }: { state: CheckState; waits?: boolean; word?: string }) {
   if (waits) return <Chip tone="warn">waiting</Chip>;
-  return <Chip tone={CHECKED[state].tone}>{CHECKED[state].word}</Chip>;
+  return <Chip tone={CHECKED[state].tone}>{word ?? CHECKED[state].word}</Chip>;
 }
 
 /** Who does it: the role, and the people holding it now. */

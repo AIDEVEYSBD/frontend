@@ -189,6 +189,9 @@ export function HealthView({ h, withheld = false }: { h: PlatformHealth; /** A f
   );
 }
 
+/** No content screener is set up here, which is off and not a fault. */
+const notSetUp = (p: PlatformHealth["dependencies"]["ports"][number]): boolean => p.port === "screener" && p.ran && !p.configured;
+
 /** Each dependency's own check, as answered. Presentational. */
 function Dependencies({ h }: { h: PlatformHealth }) {
   if (!h.dependencies.checked) return <p className="text-[12px] text-faint">Not checked.</p>;
@@ -196,9 +199,9 @@ function Dependencies({ h }: { h: PlatformHealth }) {
     <ul className="flex flex-col text-[11.5px]">
       {h.dependencies.ports.map((p) => (
         <li key={p.port} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line/60 py-1.5 first:border-t-0 first:pt-0">
-          <Status tone={p.ok === true ? "ok" : p.ok === false ? "err" : "warn"}>{p.port}</Status>
+          <Status tone={notSetUp(p) ? "neutral" : p.ok === true ? "ok" : p.ok === false ? "err" : "warn"}>{p.port}</Status>
           <span className="text-faint">{p.implementation}</span>
-          <span className={`min-w-0 break-words ${p.ok === false || !p.ran ? "text-err" : "text-dim"}`}>{p.ran ? p.detail : `the check could not be made: ${p.detail}`}</span>
+          <span className={`min-w-0 break-words ${(p.ok === false && !notSetUp(p)) || !p.ran ? "text-err" : "text-dim"}`}>{p.ran ? p.detail : `the check could not be made: ${p.detail}`}</span>
         </li>
       ))}
     </ul>

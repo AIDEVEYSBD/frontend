@@ -1,9 +1,11 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
 import { nameOf, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
+import { maySteerRun, mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { roleLabel } from "@/lib/permissions";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -33,7 +35,7 @@ import { api, errorText, subscribeRunEvents, type RunEnd, type Schemas } from "@
 import { ApiError, getJson, isAbort } from "@/lib/api/http";
 import { PageHeader } from "./section";
 import { UnavailableBlock } from "./shell/states";
-import { WithheldLine, endView, entryView, isWithheld, recordView } from "./access/withheld";
+import { WITHHELD_WHY, WithheldLine, endView, entryView, isWithheld, recordView } from "./access/withheld";
 import { readAgent, readAgentDocument, unavailableText, type Read } from "@/lib/api/access-ui";
 import { fmtUsd } from "@/lib/run-tree";
 import { runMarksOf, taintMarks, type RunMark, type TaintMark } from "@/lib/run-fold";
@@ -45,11 +47,11 @@ import { RunSourceTag } from "./run-source";
 import { StartedBy, startedByOf } from "./started-by";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf, type OwnOnly } from "@/lib/own-only";
+import { entryWords, isWordless } from "@/lib/entry-words";
 import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
-import { OwnAppsLine } from "./connect/own-apps";
 import { LIST_STATES, NO_FILTERS, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
@@ -379,7 +381,7 @@ export interface RunList {
   next: string | null;
   /** What the service counted under the filters; null on a later page. */
   totals: RunTotals | null;
-  /** The reader sees only the runs they started; null for whoever sees them all. */
+  /** The reader sees only the runs they started and their own apps' runs; null for whoever sees them all. */
   ownOnly: OwnOnly | null;
 }
 
@@ -414,6 +416,11 @@ const ago = (iso: string) => {
 const ownerOf = (r: unknown): Owner | null => {
   const o = (r as { owner?: unknown } | null)?.owner;
   return o && typeof o === "object" && typeof (o as Owner).name === "string" && (o as Owner).name ? (o as Owner) : null;
+};
+
+const ownerSubOf = (r: unknown): string => {
+  const sub = (r as { owner?: { sub?: unknown } | null } | null)?.owner?.sub;
+  return typeof sub === "string" ? sub : "";
 };
 
 /** The agents that took part in a run beside the one it is listed under, when the row carries them. */
@@ -588,7 +595,7 @@ function RunHistory() {
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? `${countLine(history.length, totals, Boolean(list?.next))}${list?.ownOnly ? " of yours" : ""}` : "Runs"}</h2>
+            <h2 className="tnum text-[13px] font-semibold text-fg" aria-live="polite">{history ? `${countLine(history.length, totals, Boolean(list?.next))}${list?.ownOnly ? ` ${list.ownOnly.whose}` : ""}` : "Runs"}</h2>
             {reading && history && <span className="text-[11px] text-faint" role="status">Reading…</span>}
             <span className="grow" />
             <SearchField value={typed} onChange={setTyped} placeholder="Run id, agent or person" label="Search runs" style={{ width: 240, maxWidth: "100%" }} />
@@ -664,13 +671,10 @@ function RunHistory() {
                 <Skeleton lines={3} />
               </div>
             )}
-            {history && history.length > 0 && notBuilt(list?.notBuilt ?? [], "review") && (
-              <p className="border-b border-line px-4 py-2 text-[11px] text-faint" data-not-built="review">Runs are not flagged for rollback review yet.</p>
-            )}
             {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
             {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
-            {list && (list.scoped || list.runs.length === 0) && <OwnAppsLine />}
-            {(history ?? []).map((r, i) => {
+            {(history ?? []).map((r, i) => (
+<RowOf key={r.id} what="This run" draw={() => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;
                 const shown = expanded.includes(r.id);
@@ -719,7 +723,8 @@ function RunHistory() {
                 {shown && <SubagentLines runId={r.id} />}
                 </div>
                 );
-            })}
+            }} />
+))}
           </div>
           {(list?.next || moreError) && (
             <div className="flex flex-wrap items-center gap-3">
@@ -838,6 +843,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
   const retry = useRetryReady(limited?.limit ?? null, limited?.at ?? 0);
   /** A start refused for the lockdown (423), a held agent (409) or another reason: the form stays, with the platform's sentence. */
   const [refused, setRefused] = useState<StartRefusal | null>(null);
+  const maySteer = useSession().can("run");
   // Wall clock: the journal ticks only when entries land; a 40-second tool
   // call must not look like a hang.
   const startedAt = useRef(0);
@@ -1172,7 +1178,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
           </Banner>
         ) : null
       }
-      steer={liveRunId && phase === "live" ? <SteerPanel runId={liveRunId} atGate={Boolean(suspension)} /> : null}
+      steer={maySteer && liveRunId && phase === "live" ? <SteerPanel runId={liveRunId} atGate={Boolean(suspension)} /> : null}
       setup={
         phase === "setup" ? (
           <div className="flex flex-col gap-3 border-b border-line bg-raise/40 px-4 py-4">
@@ -1428,6 +1434,10 @@ type RecordMeta = {
   startedAt: string;
   /** A kill asked of the run and not yet taken: an SDK agent takes it on its next control poll, which may be a while. */
   kill: Schemas["KillInfo"] | null;
+  /** The `sub` of whoever started it; "" when the record does not say. */
+  ownerSub: string;
+  /** `may_stop` as the record says it. */
+  mayStop?: boolean;
   /** When the run finished; "" while an SDK agent still holds it open. */
   finishedAt: string;
   /** Whether anyone is working on it, as the record says: `waiting_on` is "a worker" while no worker has taken it, and `stuck` (with why) once none has for too long. */
@@ -1470,6 +1480,8 @@ export function runRecordView(data: Schemas["RunState"]): {
       source: runSourceOf(record),
       startedAt: typeof record.started_at === "string" ? record.started_at : "",
       kill: record.kill ?? null,
+      ownerSub: ownerSubOf(record),
+      mayStop: mayStopOf(record),
       finishedAt: typeof record.finished_at === "string" ? record.finished_at : "",
       waiting: waitingOf(record),
       marks: runMarksOf(record.marks),
@@ -1495,7 +1507,7 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
   // The journal as the record holds it; the display folds resumed legs onto one clock.
   const [raw, setRaw] = useState<Entry[] | null>(null);
   const entries = useMemo(() => (raw ? normalise(raw) : null), [raw]);
-  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" }, marks: [] });
+  const [meta, setMeta] = useState<RecordMeta>({ system: "", runId: "", state: "", error: "", result: null, source: "", startedAt: "", kill: null, ownerSub: "", finishedAt: "", waiting: { on: "", live: false, stuck: false, reason: "" }, marks: [] });
   const [loadError, setLoadError] = useState("");
   /** Content fields the reader may not see (no `replay.read`): said once over the record, never drawn as content. */
   const [withheld, setWithheld] = useState(false);
@@ -1644,6 +1656,8 @@ function RunRecord({ id, onReread }: { id: string; onReread: () => void }) {
         startedAt={meta.startedAt}
         pendingKill={meta.kill}
         initial={raw}
+        ownerSub={meta.ownerSub}
+        stoppable={meta.mayStop}
         specNodes={specNodes}
         edges={specEdges}
         onReplay={onReread}
@@ -1737,6 +1751,8 @@ function FollowTheater({
   startedAt,
   pendingKill = null,
   initial,
+  ownerSub,
+  stoppable,
   specNodes,
   edges,
   onReplay,
@@ -1761,6 +1777,10 @@ function FollowTheater({
   pendingKill?: Schemas["KillInfo"] | null;
   /** The journal as the record held it when the page opened, before the legs are folded. */
   initial: Entry[];
+  /** Who started it, as the record says: with the session, whether this person may steer it. */
+  ownerSub: string;
+  /** The service's word on whether this person may stop it. */
+  stoppable: boolean | undefined;
   /** The spec's nodes, when the agent has a spec here; an SDK agent's run draws its nodes as it enters them. */
   specNodes: { id: string; label: string; kind: string }[] | null;
   edges: BoardEdge[];
@@ -1811,6 +1831,9 @@ function FollowTheater({
     state === "running" || suspension ? (killed ?? already?.already.find((a) => a.run === id)?.kill ?? null) : null;
   // A run waiting at a gate is steered too: each lever waits for its next step after the gate.
   const offer = steerOffer({ state, atGate: Boolean(suspension) });
+  const { session } = useSession();
+  const mayStop = mayStopRun(session, stoppable);
+  const maySteer = maySteerRun(session, ownerSub);
 
   // Wall clock: the journal ticks only when entries land; a 40-second tool
   // call must not look like a hang.
@@ -1965,7 +1988,7 @@ function FollowTheater({
             <KillAlreadyView refusal={already} onDismiss={() => setAlready(null)} />
           ) : null
         }
-        steer={offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
+        steer={maySteer && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
         setup={
           <>
             {flags ? <RunFlagsBanner flags={flags} agent={system} /> : null}
@@ -1997,13 +2020,13 @@ function FollowTheater({
               {stopping ? (
                 <>
                   <StoppingBadge kill={stopping} />
-                  <KillOff />
+                  {mayStop && <KillOff />}
                 </>
-              ) : (
-                <Button tone="err" variant="solid" size="sm" permission="run" loading={killing} onClick={() => setKillAsk(true)}>
+              ) : mayStop ? (
+                <Button tone="err" variant="solid" size="sm" loading={killing} onClick={() => setKillAsk(true)}>
                   {killing ? "Killing…" : "Kill run"}
                 </Button>
-              )}
+              ) : null}
             </div>
           ) : (
             <div className="flex h-11 shrink-0 items-center gap-3 border-t border-line bg-surface px-4">
@@ -2011,10 +2034,10 @@ function FollowTheater({
               {error && <span className="min-w-0 truncate text-[11.5px] text-err">{error}</span>}
               <span className="grow" />
               <Mono className="tnum text-[11px] text-faint">{clock(journalMs)}</Mono>
-              {suspension && stopping && <KillOff />}
-              {suspension && !stopping && (
+              {suspension && stopping && mayStop && <KillOff />}
+              {suspension && !stopping && mayStop && (
                 // A run waiting at a gate is still in flight: the platform stops it at once.
-                <Button tone="err" variant="solid" size="sm" permission="run" loading={killing} onClick={() => setKillAsk(true)}>
+                <Button tone="err" variant="solid" size="sm" loading={killing} onClick={() => setKillAsk(true)}>
                   {killing ? "Killing…" : "Kill run"}
                 </Button>
               )}
@@ -2392,9 +2415,12 @@ export function Theater({
       setHoldTranscript(true);
     }
   }
-  const view = holdTranscript ? "theatre" : chosenView;
+  // A link to the run's agents opens that view, until the reader picks one; the kept choice is left as it was.
+  const [linkedView, setLinkedView] = useState(useSearchParams()?.get("view") === "agents");
+  const view = holdTranscript ? "theatre" : linkedView ? "cards" : chosenView;
   const setView = (v: typeof chosenView) => {
     setHoldTranscript(false);
+    setLinkedView(false);
     setChosenView(v);
   };
   /* An external agent's run has no steps Saros carried out: its agents are drawn from what its calls say of them. */
@@ -3092,7 +3118,8 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
             Entry <Mono className="text-[11px] text-fg">{linked}</Mono> is not in this run&rsquo;s journal{live ? " so far" : ""}.
           </p>
         )}
-        {shown.map((e, i) => {
+        {shown.map((e, i) => (
+<RowOf key={e.id || i} what="This step" draw={() => {
           // A tool's result is drawn inside its call's card, so it takes no row (and no gap) of its own.
           if (e.kind === "tool.result") return null;
           const marked = target !== "" && e.id === target;
@@ -3108,7 +3135,8 @@ function TheaterTranscript({ entries, all, live, runId = "", jump = null }: { en
               <JournalRow e={e} entries={entries} outcomes={outcomes} live={live} located={marked} onLineage={setLineage} onProvenance={setProvenance} />
             </div>
           );
-        })}
+        }} />
+))}
         {shown.length === 0 && (
           <p className="text-[12px] text-faint">Nothing of this kind in the journal{live ? " yet" : ""}.</p>
         )}
@@ -3251,6 +3279,20 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
     <Button size="sm" variant="quiet" onClick={() => onProvenance(e.id)}>Provenance</Button>
   ) : null;
 
+  // The reader's access hides what was said: the row says what happened, and why there is no text.
+  if (isWordless(e))
+    return (
+      <div className="flex gap-3" data-wordless={e.kind}>
+        <Mono className="w-9 shrink-0 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
+        <div className="flex min-w-0 grow flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className={`mt-1.5 size-1.5 shrink-0 rounded-[2px] ${(ROW[e.kind] ?? { dot: "bg-faint" }).dot}`} />
+          <span className="text-[12.5px] text-fg">{entryWords(e.kind)}</span>
+          {(e.kind === "model.call" || e.kind.startsWith("tool.")) && <span className="text-[11.5px] text-faint">{WITHHELD_WHY}</span>}
+        </div>
+        {provenanceButton && <span className="ml-auto shrink-0">{provenanceButton}</span>}
+      </div>
+    );
+
   /* Reasoning: the model's own words, as prose — the landing's signature row.
      Never silently cut: long thoughts get a labelled expander. */
   if (e.kind === "model.call") {
@@ -3266,7 +3308,7 @@ function JournalRow({ e, entries, outcomes, live = false, located = false, onLin
         <Mono className="w-9 shrink-0 pt-0.5 text-[10.5px] text-ghost">{clock(e.t)}</Mono>
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[10.5px] font-medium text-run">reasoning</span>
+            <span className="text-[10.5px] font-medium text-run">{typeof e.data?.subagent === "string" ? `${e.data.subagent} asked` : "Asked"}</span>
             <ModelMark m={called} />
             {e.tainted && lineageButton}
             {provenanceButton}

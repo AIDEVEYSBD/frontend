@@ -17,9 +17,18 @@ export interface PersonRef {
   email: string;
 }
 
+/** A use case Saros lists already, as the service names it when a request's name is taken by one. */
+export interface ListedRef {
+  id: string;
+  name: string;
+  short_name: string;
+}
+
 export interface Problem {
   field: string;
   error: string;
+  /** The listed use case the name belongs to, when that is what is wrong. */
+  listed?: ListedRef;
 }
 
 export interface Place {
@@ -30,6 +39,7 @@ export interface Place {
 
 export interface ToolOffer {
   name: string;
+  /** The server that serves it, as people read it. */
   label: string;
   description: string;
   risk: string;
@@ -42,6 +52,8 @@ export interface Start {
   daily_limit_usd: number | null;
   models: { id: string; label: string }[];
   tools: ToolOffer[];
+  /** The tools an agent starts with: of a listed use case (by its short name where it has its own), or a security testing tool. */
+  default_tools: { listed: string[]; security_testing: string[]; by_listed: Record<string, string[]> };
   places: Place[];
   can_approve: Record<AddKind, { name: string; email: string }[]>;
   two_person: boolean;
@@ -49,18 +61,26 @@ export interface Start {
 
 export interface Shows {
   models: string[];
+  default_model: string;
+  fallbacks: string[];
   daily_limit: { amount_usd: number; default: boolean } | null;
   limits: Obj;
   screening_mode: RuleModeId | null;
   tools: { name: string; risk: string }[];
   subagents: { name: string; title?: string }[];
-  /** Named approval steps, or the riskiest action that goes ahead alone. */
-  gates: { name: string }[];
+  /** The approval rules: from which risk a person approves first. `gate_at`: the same as one word, where there is no list. */
+  gates: { at_or_above: string }[];
   gate_at: string;
+  /** What it can't do for want of a tool, in the service's words; "" when nothing. */
+  cannot: string;
   data_class: string;
+  /** The use case this approval approves too; "" when its use case is approved already. Undefined when the service did not say. */
+  approves_use_case?: string;
   use_case: { name: string; autonomy: string; gates: { name: string }[] } | null;
   roles: { name: string; label: string }[];
-  sign_in: { redirect_uris: string[] } | null;
+  sign_in: { redirect_uris: string[]; post_logout_redirect_uris: string[]; backchannel_logout_uri: string; home_url: string } | null;
+  /** What a web app's owner gets when it is approved; an empty role: nothing until someone picks one. */
+  owner_gets: { role: string; where: string; owner: PersonRef } | null;
   access: { name: string; email: string; role: string; where: string[] }[];
 }
 
@@ -79,6 +99,8 @@ export interface AddRequest {
   asked_at: string;
   sent: Obj;
   shows: Shows;
+  /** The service's sentence when what it asks for could not be read, else "": it is listed, and nobody can approve it. */
+  unreadable: string;
   in_the_way: string[];
   can_approve: { name: string; email: string }[];
   you: { can_edit: boolean; can_send: boolean; can_withdraw: boolean; can_approve: boolean; why_not: string };
@@ -86,6 +108,8 @@ export interface AddRequest {
   decided_at: string;
   reason: string;
   connect_ref: string;
+  /** The listed use case it is for. */
+  listed: { id: string; name: string } | null;
 }
 
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
@@ -113,11 +137,14 @@ export function startOf(b: unknown): Start {
     daily_limit_usd: typeof o.daily_limit_usd === "number" && o.daily_limit_usd > 0 ? o.daily_limit_usd : null,
     models: list(o.models).map((m) => ({ id: str(m.id), label: str(m.label) || str(m.id) })),
     tools: list(o.tools).map((t) => ({ name: str(t.name), label: str(t.label) || str(t.name), description: str(t.description), risk: str(t.risk) })),
+    default_tools: { listed: strs(obj(o.default_tools).listed), security_testing: strs(obj(o.default_tools).security_testing), by_listed: Object.fromEntries(Object.entries(obj(obj(o.default_tools).by_listed)).map(([k, v]) => [k, strs(v)])) },
     places: list(o.places).map((p) => ({ ref: str(p.ref), type: str(p.type), label: str(p.label) || str(p.ref) })),
     can_approve: { agent: list(by.agent).map(named), webapp: list(by.webapp).map(named) },
     two_person: o.two_person !== false,
   };
 }
+
+const whereWords = (v: unknown): string => (Array.isArray(v) ? strs(v).join(", ") : str(v));
 
 function showsOf(v: unknown): Shows {
   const o = obj(v);
@@ -126,17 +153,22 @@ function showsOf(v: unknown): Shows {
   const s = o.sign_in ? obj(o.sign_in) : null;
   return {
     models: strs(o.models),
+    default_model: str(o.default_model),
+    fallbacks: strs(o.fallbacks),
     daily_limit: typeof d.amount_usd === "number" ? { amount_usd: d.amount_usd, default: d.default === true } : null,
     limits: obj(o.limits),
     screening_mode: modeOf(o.screening_mode),
     tools: list(o.tools).map((t) => ({ name: str(t.name), risk: str(t.risk) })),
     subagents: list(o.subagents).map((t) => ({ name: str(t.name), title: str(t.title) })),
-    gates: list(o.gates).map((g) => ({ name: str(g.name) })),
+    gates: list(o.gates).map((g) => ({ at_or_above: str(g.at_or_above) })),
     gate_at: str(o.gate_at),
+    cannot: str(o.cannot),
     data_class: str(o.data_class),
+    ...("approves_use_case" in o ? { approves_use_case: str(o.approves_use_case) } : {}),
     use_case: u ? { name: str(u.name), autonomy: str(u.autonomy), gates: list(u.gates).map((g) => ({ name: str(g.name) })) } : null,
     roles: list(o.roles).map((r) => ({ name: str(r.name), label: str(r.label) || str(r.name) })),
-    sign_in: s ? { redirect_uris: strs(s.redirect_uris) } : null,
+    sign_in: s ? { redirect_uris: strs(s.redirect_uris), post_logout_redirect_uris: strs(s.post_logout_redirect_uris), backchannel_logout_uri: str(s.backchannel_logout_uri), home_url: str(s.home_url) } : null,
+    owner_gets: o.owner_gets ? { role: str(obj(o.owner_gets).role), where: whereWords(obj(o.owner_gets).where), owner: person(obj(o.owner_gets).owner) } : null,
     access: list(o.access).map((a) => ({ name: str(a.name) || str(a.email), email: str(a.email), role: str(a.role), where: strs(a.where) })),
   };
 }
@@ -144,9 +176,12 @@ function showsOf(v: unknown): Shows {
 export function requestOf(b: unknown): AddRequest {
   const o = obj(b);
   const you = obj(o.you);
-  if (!str(o.id) || !str(o.digest)) throw new Error("the answer names no request");
+  if (!str(o.id)) throw new Error("the answer names no request");
+  // Without its digest nothing can be answered, whatever else was read: said on its own row, never thrown for the whole list.
+  const unreadable = str(o.unreadable) || (str(o.digest) ? "" : "What this asks for could not be read, so it cannot be approved.");
   return {
     id: str(o.id),
+    unreadable,
     kind: (["webapp", "chatbot", "rag"] as const).find((k) => k === o.kind) ?? "agent",
     state: (["waiting", "approved", "refused", "withdrawn"] as const).find((s) => s === o.state) ?? "waiting",
     name: str(o.name),
@@ -167,6 +202,7 @@ export function requestOf(b: unknown): AddRequest {
     decided_at: str(o.decided_at),
     reason: str(o.reason),
     connect_ref: str(o.connect_ref),
+    listed: o.listed ? { id: str(obj(o.listed).id), name: str(obj(o.listed).name) } : null,
   };
 }
 
@@ -189,12 +225,17 @@ export async function readStart(): Promise<Start | null> {
 
 export const searchPeople = (q: string): Promise<PersonRef[]> => getJson<unknown>(`${ADD_REQUESTS}/people?q=${encodeURIComponent(q)}`).then((b) => list(obj(b).people).map(person));
 
-/** Everything wrong with a request as it stands, nothing written; [] when it would be taken. */
-export const checkRequest = (body: Obj): Promise<Problem[]> =>
+const problemOf = (p: Obj): Problem => {
+  const l = obj(p.listed);
+  return { field: str(p.field), error: str(p.error), ...(str(l.short_name) ? { listed: { id: str(l.id), name: str(l.name), short_name: str(l.short_name) } } : {}) };
+};
+
+/** What the service says of a request as it stands, nothing written: everything wrong (none when it would be taken), and what is worth knowing. */
+export const checkRequest = (body: Obj): Promise<{ problems: Problem[]; notes: string[] }> =>
   sendJson<unknown>("POST", ADD_REQUESTS, { ...body, dry_run: true }).then((b) => {
     const found = obj(b).problems;
     if (!Array.isArray(found)) throw new Error("the check was not answered");
-    return list(found).map((p) => ({ field: str(p.field), error: str(p.error) }));
+    return { problems: list(found).map(problemOf), notes: strs(obj(b).notes) };
   });
 
 export const sendRequest = (body: Obj): Promise<AddRequest> => sendJson<unknown>("POST", ADD_REQUESTS, body).then(answered);
@@ -210,6 +251,6 @@ export const answerRequest = (id: string, body: AnswerBody): Promise<AddRequest>
 
 /** A failure as the service said it, with the field it names. */
 export function refusalOf(e: unknown): Problem {
-  if (e instanceof ApiError) return { field: str(obj(e.body).field), error: e.text };
+  if (e instanceof ApiError) return { ...problemOf(obj(e.body)), error: e.text };
   return { field: "", error: e instanceof Error ? e.message : "It failed." };
 }

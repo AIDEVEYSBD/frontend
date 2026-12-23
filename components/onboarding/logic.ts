@@ -10,6 +10,7 @@
 
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { slugOf } from "@/lib/attached";
+import { stamp } from "@/lib/when";
 
 export type Kind = "agent" | "application";
 export type ScreeningMode = "enforce" | "monitor";
@@ -698,7 +699,8 @@ export interface ProgressRow {
 }
 
 /** A service time (`...Z`) as the console shows it: minutes, marked UTC. */
-export const utc = (t: string | null | undefined): string => (t ? `${t.slice(0, 16).replace("T", " ")} UTC` : "");
+/** A moment in the reader's own zone, with the zone's name. */
+export const utc = (t: string | null | undefined): string => stamp(t);
 
 /** An onboarded workload's approval as the workload register answers it (both kinds). */
 export interface WorkloadRead {
@@ -739,7 +741,7 @@ export function progressOf(kind: Kind, workload: WorkloadRead | null, useCase: U
     rows.push({
       what: `${noun} approved`,
       state: approved ? "done" : "waiting",
-      line: approved ? [who(workload.approval?.by) ? `by ${who(workload.approval?.by)}` : "", utc(workload.approval?.at)].filter(Boolean).join(" · ") : "waits for someone with configure who did not propose it",
+      line: approved ? [who(workload.approval?.by) ? `by ${who(workload.approval?.by)}` : "", utc(workload.approval?.at)].filter(Boolean).join(" · ") : "waits for a platform admin",
       step: "workload_approval",
     });
   }

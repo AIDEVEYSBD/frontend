@@ -7,7 +7,7 @@ const names = { person: (id: string) => (id === "u1" ? "Ana Lopez" : null), wher
 describe("what an approver is asked to agree to, in words", () => {
   it("names an agent's models, limits and the checks only recorded", () => {
     const l = ruleLines("agent", { model: "small", models: ["small", "large"], fallbacks: ["large"], limits: { cost_per_day_usd: 25, requests_per_minute: 60 }, data_class: "confidential", injection: "block", screening: { "prompt:x.y": "flag" } },
-      { controls: [{ control: "prompt:x.y", label: "Jailbreak, on prompts", where: "prompt", softenable: true }], presets: [] });
+      { controls: [{ control: "prompt:x.y", label: "Jailbreak, on prompts", where: "prompt", softenable: true }], presets: [] }, false, "enforce");
     expect(of(l, "Models")).toEqual(["small (used unless the app names another)", "large", "If one fails: large"]);
     expect(of(l, "Limits")).toEqual(["$25 a day", "60 requests a minute"]);
     expect(of(l, "Screening")?.at(-1)).toBe("Jailbreak");

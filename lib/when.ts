@@ -1,14 +1,41 @@
 /**
- * One way the console writes a moment on screen: "23 Nov 2026, 11:02 UTC".
+ * One way the console writes a moment on screen, in the reader's own time zone and with that zone's name: "23 Nov 2026, 16:32 IST"
+ * in a list, "23 November 2026, 16:32 IST" in a sentence. Unknown or unreadable is "".
  *
- * Every stamp is shown in UTC, the zone the records are kept in, so the same event reads the same on every page
- * and in every browser (and the server render matches the browser's). Unknown or unreadable is "". `zone: false`
- * leaves " UTC" off, for a caller that writes the zone itself.
+ * `zone: false` gives the UTC time with no zone, for a caller that writes "UTC" itself.
  */
-const STAMP = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+const BARE_UTC = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
-export function stamp(at: string | number | Date | null | undefined, { zone = true }: { zone?: boolean } = {}): string {
-  if (at === null || at === undefined || at === "") return "";
-  const t = at instanceof Date ? at.getTime() : typeof at === "number" ? at : Date.parse(at);
-  return Number.isFinite(t) ? `${STAMP.format(t)}${zone ? " UTC" : ""}` : "";
+/** Zones the browser only calls "GMT+5:30", with the short name people use there. None of them changes its clocks. */
+const NAMED: Record<string, string> = { "Asia/Kolkata": "IST", "Asia/Calcutta": "IST", "Asia/Singapore": "SGT", "Asia/Tokyo": "JST", "Asia/Hong_Kong": "HKT", "Asia/Dubai": "GST", "Asia/Seoul": "KST" };
+
+/** The zone's common short name at that moment ("CET", "EST", "IST"); "GMT+5:45" only where there is none. */
+function zoneName(t: number, zone: string): string {
+  if (NAMED[zone]) return NAMED[zone];
+  let name = "";
+  for (const locale of ["en-GB", "en-US", "en-AU"]) {
+    name = new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" }).formatToParts(t).find((p) => p.type === "timeZoneName")?.value ?? "";
+    if (name && !/^(GMT|UTC)[+-]/.test(name)) return name;
+  }
+  return name;
 }
+
+type At = string | number | Date | null | undefined;
+const ms = (at: At): number => (at === null || at === undefined || at === "" ? NaN : at instanceof Date ? at.getTime() : typeof at === "number" ? at : Date.parse(at));
+
+function here(at: At, month: "short" | "long", zone?: string): string {
+  const t = ms(at);
+  if (!Number.isFinite(t)) return "";
+  const f = new Intl.DateTimeFormat("en-GB", { day: month === "long" ? "numeric" : "2-digit", month, year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
+  return `${f.format(t).replace(" at ", ", ")} ${zoneName(t, f.resolvedOptions().timeZone)}`;
+}
+
+/** For a list or a table. */
+export function stamp(at: At, { zone = true }: { zone?: boolean } = {}): string {
+  if (zone) return here(at, "short");
+  const t = ms(at);
+  return Number.isFinite(t) ? BARE_UTC.format(t) : "";
+}
+
+/** For a sentence. `zone` only for a test. */
+export const whenHere = (at: At, zone?: string): string => here(at, "long", zone);

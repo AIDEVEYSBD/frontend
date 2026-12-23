@@ -1,45 +1,72 @@
 "use client";
 
 import { Subagents } from "./subagents";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { downloadEnv, readConnect, said, statusOf, testConnection, type ConnectPage, type ConnectValue, type OwedItem, type TestResult } from "@/lib/api/connect";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { downloadEnv, readConnect, said, statusOf, type ConnectPage, type ConnectValue } from "@/lib/api/connect";
 import { TestSignIn } from "../app-signin";
 import { useViewport } from "../kit/hooks";
 import { KeyValue, RelTime, Tag } from "../kit/meta";
-import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented, StepLine, Well } from "../kit/primitives";
+import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented,  } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
-import { canApprove, CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
+import { canApprove, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
+import { CopyCard, keyWorks } from "./copy";
 import { KeyCard, SecretCard } from "./secrets";
-import { standingWords } from "./state";
+import { pageWords } from "./state";
 import { AddPeople } from "./team";
+import { TestCard } from "./test-card";
+import { TellApprovers } from "../onboarding/hand-over";
 
 /**
  * Everything an app's team needs to connect it, from the service's one answer. `reference` is a workload's id, or `app:<name>` for
  * a sign-in app. `signInTest` is a slot for App sign-in's own "Test sign-in". Used as a tab of the app's record, as its page, and
  * as the only screen of a person who is on its team and holds no role.
  */
-export function Connect({ reference, signInTest, onRead }: { reference: string; signInTest?: ReactNode; onRead?: (page: ConnectPage) => void }) {
+export function Connect({ reference, signInTest, more, onRead }: { reference: string; signInTest?: ReactNode; more?: ReactNode; onRead?: (page: ConnectPage) => void }) {
   const [got, setGot] = useState<{ ref: string; page: ConnectPage | null; error: string; status: number }>({ ref: "", page: null, error: "", status: 0 });
   const [tick, setTick] = useState(0);
   const again = useCallback(() => setTick((t) => t + 1), []);
+  /** The newest read. An answer to an older one, or for another app, is dropped. */
+  const asked = useRef(0);
+  const read = useCallback(async (): Promise<ConnectPage | null> => {
+    const mine = ++asked.current;
+    try {
+      const page = await readConnect(reference);
+      if (mine !== asked.current) return page;
+      setGot({ ref: reference, page, error: "", status: 200 });
+      onRead?.(page);
+      return page;
+    } catch (e) {
+      if (mine === asked.current) {
+        const status = statusOf(e);
+        // A page that is shown stays while only a later read fails: a block that is open there is seen once. Access that is gone takes it away.
+        setGot((g) => (g.ref === reference && g.page && status !== 403 && status !== 404 ? g : { ref: reference, page: null, error: said(e), status }));
+      }
+      return null;
+    }
+  }, [reference, onRead]);
   useEffect(() => {
-    let live = true;
-    readConnect(reference).then(
-      (page) => {
-        if (!live) return;
-        setGot({ ref: reference, page, error: "", status: 200 });
-        onRead?.(page);
-      },
-      (e: unknown) => live && setGot({ ref: reference, page: null, error: said(e), status: statusOf(e) }),
-    );
+    void read();
     return () => {
-      live = false;
+      asked.current += 1;
     };
-  }, [reference, tick, onRead]);
+  }, [read, tick]);
+  // An approval, a block and a new call happen elsewhere: the page follows while somebody looks at it.
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    const timer = window.setInterval(look, EVERY_MS);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [read]);
   if (got.ref !== reference) return <Loading />;
   if (!got.page)
     return (
+      <>
       <Card style={{ padding: PAD, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
         {got.status === 403 || got.status === 404 ? (
           <p style={SMALL}>You cannot open this app&apos;s Connect page. An access admin adds people to an app&apos;s team.</p>
@@ -52,29 +79,60 @@ export function Connect({ reference, signInTest, onRead }: { reference: string; 
           </>
         )}
       </Card>
+      {more}
+      </>
     );
-  return <ConnectBody page={got.page} onChanged={again} signInTest={signInTest} />;
+  return <ConnectBody page={got.page} onChanged={again} onRefresh={read} signInTest={signInTest} more={more} />;
 }
+
+const EVERY_MS = 15_000;
 
 /** An action in a full sentence wraps on a phone instead of pushing the page sideways. */
 const WRAPS = { height: "auto", minHeight: 32, padding: "6px 14px", whiteSpace: "normal", flexShrink: 1 } as const;
 
-type Where = "cluster" | "outside";
+export type Where = "cluster" | "outside";
 
-export function ConnectBody({ page, onChanged, signInTest }: { page: ConnectPage; onChanged: () => void; signInTest?: ReactNode }) {
-  const [where, setWhere] = useState<Where>(page.addresses.cluster.address || !page.addresses.outside.address ? "cluster" : "outside");
+/**
+ * Copy, then Test. Everything else is below, under Details. An app that holds no key has no block, so its details stand open.
+ * `more` is what the screen around it adds to the details: its team.
+ */
+export function ConnectBody({ page, onChanged, onRefresh, signInTest, more }: { page: ConnectPage; onChanged: () => void; onRefresh?: () => Promise<ConnectPage | null>; signInTest?: ReactNode; more?: ReactNode }) {
+  const block = page.block ?? null;
+  const [open, setOpen] = useState(block === null);
+  const waits = page.approval?.state === "awaiting";
+  const [picked, setPicked] = useState<Where>(() => (page.addresses.cluster.address || !page.addresses.outside.address ? "cluster" : "outside"));
+  const where: Where = block?.placement ? (block.placement === "cluster" ? "cluster" : "outside") : picked;
   return (
     <div data-connect={page.app.ref} style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
-      <Missing page={page} onChanged={onChanged} />
-      <Values page={page} where={where} onWhere={setWhere} />
-      {where === "cluster" && <OwnSide page={page} />}
-      {page.keys && <KeyCard page={page} onChanged={onChanged} />}
-      <SecretCard page={page} onChanged={onChanged} />
-      <Test page={page} where={where} />
-      {signInTest ?? <SignIn page={page} />}
-      <May page={page} />
-      <Subagents reference={page.app.ref} />
-      <Told page={page} />
+      {(!block || waits) && <Callout>{headline(page)}</Callout>}
+      {block && (
+        <>
+          <CopyCard page={page} block={block} onChanged={onChanged} />
+          <TestCard page={page} primary={keyWorks(page) || !page.may.block} onRefresh={onRefresh} />
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 6 }}>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Details</h2>
+            <Button variant="ghost" h={28} aria-expanded={open} aria-label={open ? "Hide details" : "Show details"} onClick={() => setOpen(!open)}>
+              {open ? "Hide" : "Show"}
+            </Button>
+          </div>
+        </>
+      )}
+      {open && (
+        <>
+          {block && !waits && <Callout>{headline(page)}</Callout>}
+          <Missing page={page} onChanged={onChanged} />
+          <Values page={page} where={where} onWhere={block?.placement ? null : setPicked} primary={!block} />
+          {where === "cluster" && <OwnSide page={page} />}
+          {page.keys && <KeyCard page={page} onChanged={onChanged} />}
+          <SecretCard page={page} onChanged={onChanged} />
+          {!block && !page.app.retired && <TestCard page={page} primary={false} onRefresh={onRefresh} />}
+          {signInTest ?? <SignIn page={page} />}
+          <May page={page} />
+          <Subagents reference={page.app.ref} />
+          {more}
+          <Told page={page} />
+        </>
+      )}
     </div>
   );
 }
@@ -139,15 +197,15 @@ export function headline(page: ConnectPage): ReactNode {
             <b>It waits for approval</b> since {exact(waits.since)}. Its calls are refused until then, and testing its connection works now.
           </>
         )}{" "}
-        {canApprove(waits.approvers)}
+        {canApprove(waits.approvers)} {waits.approvers && !waits.approvers.role.startsWith("Nobody") && <TellApprovers />}
       </>
     );
-  const words = standingWords(page.standing, page.app.sort === "signin");
+  const words = pageWords(page);
   if (!words) return null;
   return (
     <>
       <b>{words.word}.</b> {words.said}
-      {page.standing.state === "ready" && " Fill in the env file, then run the check where your app runs."}
+      {page.standing.state === "ready" && !page.last_connection && " Copy its values, then press Test."}
     </>
   );
 }
@@ -160,7 +218,6 @@ function Missing({ page, onChanged }: { page: ConnectPage; onChanged: () => void
   const shown = all ? [...open, ...done] : open;
   return (
     <>
-      <Callout>{headline(page)}</Callout>
       {page.owed.length > 0 && (
         <Card as="section">
           <CardHead
@@ -181,7 +238,7 @@ function Missing({ page, onChanged }: { page: ConnectPage; onChanged: () => void
                 key={i.id}
                 first={n === 0}
                 title={i.what}
-                chip={<OwedChip state={i.state} />}
+                chip={<OwedChip state={i.state} word={i.id === "key" && i.state === "not known" && page.standing.key_unused ? "not used yet" : undefined} />}
                 right={
                   i.id === "team" && i.state !== "done" ? (
                     // The place to add people, here: a link would lead back to this same page.
@@ -226,7 +283,7 @@ const GROUPS: [ConnectValue["group"], string][] = [
   ["signin", "Sign-in"],
 ];
 
-function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onWhere: (w: Where) => void }) {
+function Values({ page, where, onWhere, primary }: { page: ConnectPage; where: Where; /** Null once it is said above where the app runs. */ onWhere: ((w: Where) => void) | null; primary: boolean }) {
   const [client, setClient] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -245,17 +302,17 @@ function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onW
     <Card as="section">
       <CardHead
         title="Values"
-        sub="The env file has them all, with the secrets left empty."
+        sub={page.block ? "The same as in the connection file. Its key is only in that file." : "The env file has them all, with the secrets left empty."}
         right={
-          page.may.env && (
-            <Button variant="primary" h={32} disabled={busy} onClick={save}>
+          page.may.env && !page.block && (
+            <Button variant={primary ? "primary" : "secondary"} h={32} disabled={busy} onClick={save}>
               {busy ? "Preparing…" : "Download env file"}
             </Button>
           )
         }
       />
       <div style={{ padding: PAD, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 18px" }}>
-        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+        {onWhere && <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12.5 }}>
           The app runs
           <Segmented
             label="Where the app runs"
@@ -267,7 +324,7 @@ function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onW
               { value: "outside", label: "Elsewhere" },
             ]}
           />
-        </span>
+        </span>}
           {clients.length > 1 && clients.length <= 5 && (
             <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12.5 }}>
               Sign-in client
@@ -284,7 +341,7 @@ function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onW
         if (!of.length) return null;
         return (
           <Group key={g} title={title}>
-            <KeyValue layout={narrow ? "across" : "rows"} style={narrow ? { flexDirection: "column", gap: 14 } : { gridTemplateColumns: "170px minmax(0, 1fr)", gap: "14px 16px" }} items={of.map((v) => ({ label: v.label, value: <Value v={v} /> }))} />
+            <KeyValue layout={narrow ? "across" : "rows"} style={narrow ? { flexDirection: "column", gap: 14 } : { gridTemplateColumns: "170px minmax(0, 1fr)", gap: "14px 16px" }} items={of.map((v) => ({ label: v.label, value: <Value v={v} names={v.key === "model" ? page.models.allowed.map((m) => m.id) : []} /> }))} />
           </Group>
         );
       })}
@@ -299,6 +356,13 @@ function Values({ page, where, onWhere }: { page: ConnectPage; where: Where; onW
 
 /** What a team in Saros's own cluster does on its side: the network rule, the address, a key from here. */
 function OwnSide({ page }: { page: ConnectPage }) {
+  // A call with its current key got through, so its network, its address and its key are right.
+  if ((page.last_connection || page.standing.state === "working") && !page.standing.moved)
+    return (
+      <Card as="section">
+        <CardHead title="On your side" sub="Done. The app has reached Saros with its current key." />
+      </Card>
+    );
   return (
     <Card as="section">
       <CardHead title="On your side" sub="Three things only your team can do, for an app in the same cluster as Saros." />
@@ -324,11 +388,14 @@ function OwnSide({ page }: { page: ConnectPage }) {
   );
 }
 
-function Value({ v }: { v: ConnectValue }) {
+/** `names`: with nothing set, what the app may name in its place; nothing is wrong then. */
+function Value({ v, names }: { v: ConnectValue; names: string[] }) {
   return (
     <span data-value={v.key} style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, textAlign: "left" }}>
       <span style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, minWidth: 0 }}>
-        {v.value ? <Code>{v.value}</Code> : <span style={{ fontSize: 12.5, color: "var(--ar-err)" }}>{v.unset}</span>}
+        {v.value ? <Code>{v.value}</Code> : <span style={{ fontSize: 12.5, color: names.length ? "var(--ar-text2)" : "var(--ar-err)", minWidth: 0 }}>
+            {v.unset} {names.length > 0 && <Code>{`${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`}</Code>}
+          </span>}
         {v.value && <Copy text={v.value} label={v.label} />}
       </span>
       <span style={HINT}>
@@ -336,119 +403,6 @@ function Value({ v }: { v: ConnectValue }) {
         {v.value ? `From ${v.source}.` : ""}
       </span>
     </span>
-  );
-}
-
-/* ═══════════════════ the test ═══════════════════ */
-
-function Test({ page, where }: { page: ConnectPage; where: Where }) {
-  const [state, setState] = useState<{ busy: boolean; got: TestResult | null; error: string }>({ busy: false, got: null, error: "" });
-  const run = () => {
-    setState({ busy: true, got: null, error: "" });
-    testConnection(page.app.ref).then(
-      (got) => setState({ busy: false, got, error: "" }),
-      (e: unknown) => setState({ busy: false, got: null, error: said(e) }),
-    );
-  };
-  const { busy, got, error } = state;
-  const wrong = got?.checks.filter((c) => c.state !== "ok") ?? [];
-  const known = page.addresses[where].address;
-  const door = `${known ?? "$SAROS"}/api/sdk/connect/check`;
-  const holdsKey = page.keys !== null;
-  const curl = holdsKey
-    ? `curl -s -X POST ${door} -H "Authorization: Bearer $${page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY"}" -H "Content-Type: application/json" -d "{}"`
-    : `curl -s -X POST ${door} -u "$SAROS_CLIENT_ID:$SAROS_CLIENT_SECRET" -H "Content-Type: application/json" -d "{}"`;
-  return (
-    <Card as="section">
-      <CardHead
-        title="Test the connection"
-        sub="Free. No model is called and nothing is recorded as the app's work."
-        right={
-          page.may.test && (
-            <Button h={32} disabled={busy} onClick={run}>
-              {busy ? "Testing…" : got ? "Test again" : "Test from Saros"}
-            </Button>
-          )
-        }
-      />
-      <div style={{ padding: PAD, display: "flex", flexDirection: "column", gap: 12 }}>
-        <div role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: busy || got || error ? 0 : -12 }}>
-          {busy && <StepLine state="next">Checking the key, approval, model, limits and screening</StepLine>}
-          {error && <Failed>The test did not run. {error}</Failed>}
-          {got && <Outcome got={got} />}
-          {got && wrong.length > 0 && (
-            <div style={{ margin: "0 -18px" }}>
-              <Lines label="What the test found">
-                {wrong.map((c, i) => (
-                  <Line
-                    key={c.id}
-                    first={i === 0}
-                    title={c.label}
-                    chip={<CheckChip state={c.state} waits={c.waits} />}
-                    right={
-                      c.who?.link && c.state !== "not known" ? (
-                        <ButtonLink href={c.who.link} variant="secondary" h={32} style={WRAPS}>
-                          {c.waits ? "Open approvals" : "Go and fix it"} <Icon name="arrowRight" />
-                        </ButtonLink>
-                      ) : undefined
-                    }
-                  >
-                    <p style={c.id === "refused" ? { ...SMALL, color: "var(--ar-err)" } : SMALL}>{localTimes(c.said)}</p>
-                    {c.fix && (
-                      <p style={HINT}>
-                        {c.fix} {whoText(c.who)}
-                      </p>
-                    )}
-                  </Line>
-                ))}
-              </Lines>
-            </div>
-          )}
-          {got && got.checks.some((c) => c.state === "ok") && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {got.checks
-                .filter((c) => c.state === "ok")
-                .map((c) => (
-                  <StepLine key={c.id} state="done">
-                    {c.label}: {localTimes(c.said)}
-                  </StepLine>
-                ))}
-            </div>
-          )}
-          {got && <p style={HINT}>{got.not_tested}</p>}
-        </div>
-        <Command title="Run this where the app runs" text={`python -m agentfactory_sdk check --env-file ${page.env_file}`} label="The command" />
-        <Command title="Without Python" text={curl} label="The curl command" />
-        {!known && <p style={HINT}>No address is set yet. Put the Saros address in place of $SAROS.</p>}
-      </div>
-    </Card>
-  );
-}
-
-/** What the button may say: Saros's own side, then, apart, whether the app itself came with its current key. Never "connected" from here. */
-export function Outcome({ got }: { got: TestResult }) {
-  const waits = got.checks.find((c) => c.waits);
-  return (
-    <div data-test-outcome="" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <p style={{ ...SMALL, fontWeight: 600, color: got.ready ? "var(--ar-ok)" : "var(--ar-text)" }}>{got.ready ? "Saros is ready for this app." : waits ? "Saros is not ready for this app yet: it waits for approval." : "Saros is not ready for this app yet."}</p>
-      {(got.connected ?? []).map((c) => (
-        <p key={c.what} style={SMALL} data-connected={c.last_at ? "yes" : "no"}>
-          {c.what}: {localTimes(c.said)}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function Command({ title, text, label }: { title: string; text: string; label: string }) {
-  return (
-    <Well style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 12.5, color: "var(--ar-text2)" }}>
-        {title}
-        <Copy text={text} label={label} />
-      </span>
-      <Code>{text}</Code>
-    </Well>
   );
 }
 

@@ -543,6 +543,8 @@ export interface RegisterRow {
   /** Empty: any environment. null when the service does not answer the field. */
   allowed_environments: string[] | null;
   blocked: string;
+  /** Who blocked it (their name, else their address) and when, where the service says. */
+  blockedBy?: { by: string; at: string };
   retired: string;
   console_url: string;
   created_at: string;
@@ -550,6 +552,10 @@ export interface RegisterRow {
   handle?: string;
   /** For a listed use case: the agent that runs it; absent while none does. */
   runner?: string;
+  /** For a listed use case: the agent that waits for approval to run it. */
+  waitingAgent?: string;
+  /** A listed use case whose agent waits for approval, also for a reader who may not see which. */
+  agentWaits?: boolean;
   /** Disconnected until someone reconnects it: why, by whom and when. */
   disconnected?: { reason: string; by: string; at: string } | null;
 }
@@ -580,12 +586,15 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     risk_tier: typeof w.risk_tier === "string" ? w.risk_tier : null,
     allowed_environments: Array.isArray(w.allowed_environments) ? w.allowed_environments.map(str).filter(Boolean) : null,
     blocked: w.blocked ? str(rec(w.blocked).reason) || "blocked" : "",
+    ...(w.blocked && (str(rec(w.blocked).by) || str(rec(w.blocked).at)) ? { blockedBy: { by: str(rec(w.blocked).by_name) || str(rec(w.blocked).by), at: str(rec(w.blocked).at) } } : {}),
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
     created_at: str(w.created_at),
     ...(str(w.handle) ? { handle: str(w.handle) } : {}),
     ...(str(w.runner).trim() ? { runner: str(w.runner).trim() } : {}),
-    ...(w.disconnected ? { disconnected: { reason: str(rec(w.disconnected).reason), by: str(rec(w.disconnected).by), at: str(rec(w.disconnected).at) } } : {}),
+    ...(str(w.waiting_agent) ? { waitingAgent: str(w.waiting_agent) } : {}),
+    ...(w.agent_waits === true ? { agentWaits: true } : {}),
+    ...(w.disconnected ? { disconnected: { reason: str(rec(w.disconnected).reason), by: str(rec(w.disconnected).by_name) || str(rec(w.disconnected).by), at: str(rec(w.disconnected).at) } } : {}),
   };
 }
 
@@ -604,7 +613,7 @@ export const listedCasesOf = (d: unknown): { id: string; name: string; line: str
   list(rec(d).workloads)
     .map(rec)
     .filter((w) => w.kind === "declared" && !w.retired)
-    .map((w) => ({ id: str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
+    .map((w) => ({ id: str(w.handle) || str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
 
 export const readListedCases = () => read(REGISTER_PATH, listedCasesOf);
 

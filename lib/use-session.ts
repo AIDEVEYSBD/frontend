@@ -38,6 +38,8 @@ export interface SessionInfo {
   reads?: Permission[];
   /** Actions held only at some scopes: action -> the scope labels it is held at (absent from an older backend's answer, read as none). */
   scopedPermissions?: Record<string, string[]>;
+  /** The answer did not carry the person's roles, so `appRoles` is empty: said as such, never as "no role". */
+  rolesUnread?: boolean;
   disabled: boolean;
   accessExpiresAt: string | null;
   expiresAt: string | null;
@@ -56,7 +58,7 @@ export interface SessionInfo {
    * For a signed-in person with no role who is not held out: the console roles that exist and who can give access now
    * (names only). Null or absent otherwise, and from an older backend.
    */
-  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[] } | null;
+  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[]; second_person?: boolean } | null;
 }
 
 /**
@@ -182,7 +184,7 @@ export function recheckSession(): Promise<void> {
         publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
         return;
       }
-      if (!r.ok || !j?.signedIn) return unconfirmed(r.status, sinceLast);
+      if (!r.ok || !j?.signedIn || !Array.isArray(j.permissions)) return unconfirmed(r.status, sinceLast);
       unansweredMs = 0;
       if (j.disabled) {
         tellOtherTabs("check");
@@ -191,7 +193,7 @@ export function recheckSession(): Promise<void> {
       if (j.sub !== held.sub) {
         return leave(() => window.location.reload());
       }
-      const fresh = { ...j, signInCutoff: held.signInCutoff } as SessionInfo;
+      const fresh = { ...j, ...(Array.isArray(j.appRoles) ? {} : { appRoles: [], rolesUnread: true }), signInCutoff: held.signInCutoff } as SessionInfo;
       if (JSON.stringify(fresh) !== JSON.stringify(held)) publish({ session: fresh, loaded: true, failure: null });
     } catch {
       unconfirmed(0, sinceLast);
@@ -264,7 +266,12 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
           publish({ session: null, loaded: true, failure: { status: r.status, reason: j.reason || j.error || "the platform says nobody is signed in" } });
           return null;
         }
-        const session = { ...j, signInCutoff: typeof j.signInCutoff === "string" && j.signInCutoff.trim() ? j.signInCutoff : null } as SessionInfo;
+        // Without the list of rights no right is assumed, and nobody is told they have none.
+        if (!Array.isArray(j.permissions)) {
+          publish({ session: null, loaded: true, failure: { status: r.status, reason: "the service did not say what you may do" } });
+          return null;
+        }
+        const session = { ...j, ...(Array.isArray(j.appRoles) ? {} : { appRoles: [], rolesUnread: true }), signInCutoff: typeof j.signInCutoff === "string" && j.signInCutoff.trim() ? j.signInCutoff : null } as SessionInfo;
         // Held out by an administrator: signed in, with no roles. They are sent to the page that says so.
         if (j.disabled && typeof window !== "undefined" && !window.location.pathname.startsWith("/no-access")) {
           leaveHeldOut();
@@ -284,6 +291,17 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
   }
   return inflight;
 }
+
+/**
+ * Whether the service lets this person read what asks for `identity`: the action itself, everywhere or somewhere, or `audit.read`, which
+ * reads the same (`permit` in the service). Asked before a page reads such an address by itself: a refused read goes on the audit trail,
+ * and ten of them raise an alert.
+ */
+export const readsIdentity = (s: SessionInfo | null): boolean =>
+  holds(s, "identity") || holds(s, "audit.read") || Boolean(s?.scopedPermissions?.identity?.length || s?.scopedPermissions?.["audit.read"]?.length);
+
+/** Whether this person holds an action everywhere. */
+export const holds = (s: SessionInfo | null, p: Permission): boolean => Boolean(s && (s.permissions.includes(p) || s.reads?.includes(p)));
 
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -308,7 +326,7 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     loaded,
     failure,
     left,
-    can: (p) => (session ? session.permissions.includes(p) || Boolean(session.reads?.includes(p)) : false),
+    can: (p) => holds(session, p),
     signOut: async () => {
       const r = await request("/api/auth/logout", { method: "POST" });
       if (!r.ok) {

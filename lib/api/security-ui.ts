@@ -209,8 +209,16 @@ export function actionLook(action: string): { label: string; tone: "err" | "warn
 /** A detection let through because its app is on Monitor and alert: the call went on. */
 export const letThrough = (d: { action: string }): boolean => d.action === "monitored";
 
+/** Somebody opened a page of Saros their role does not cover: on record like every refusal, and nothing out of the ordinary. */
+export const noAccessToRead = (d: { action: string; source?: string | null; detail?: Record<string, unknown> }): boolean =>
+  d.source === "authz_decisions" && d.action === "refused" && d.detail?.app === "saros" && d.detail?.action === "view";
+
+/** What such a row says in place of the rule's own words, which its details keep. */
+export const NO_ACCESS_TO_READ = "Opened a page their role does not cover";
+
 /** One detection's action in words: a call let through is never said as stopped, and one nobody screened never as clean. */
-export function detectionLook(d: { action: string; family: string }): ReturnType<typeof actionLook> {
+export function detectionLook(d: { action: string; family: string; source?: string | null; detail?: Record<string, unknown> }): ReturnType<typeof actionLook> {
+  if (noAccessToRead(d)) return { label: "no access", tone: "neutral" };
   if (letThrough(d) && d.family === "screener_unavailable") return { label: "went through, not screened", tone: "warn" };
   return actionLook(d.action);
 }
@@ -233,8 +241,8 @@ export const MODE_SAYS: Record<ScreeningMode, string> = {
   enforce: "Saros refuses, holds or masks calls that break a content or risk rule.",
 };
 
-/** What applies whichever mode is chosen. */
-export const MODE_ALWAYS = "In both: keys, access, limits, Stop and child safety always apply.";
+/** What applies whichever mode is chosen. Child safety depends on the screener: components/screening-state.tsx says it beside this. */
+export const MODE_ALWAYS = "In both: keys, access, limits and Stop always apply.";
 
 /**
  * The one line a screening card carries about what is screened outside Saros (W2-8): the provider's own safety filters
@@ -245,7 +253,7 @@ export const MODE_ALWAYS = "In both: keys, access, limits, Stop and child safety
 export const OUTSIDE_BLOCKS_LINE = "Also screened outside Saros: the model provider's safety filters and the LLM firewall can refuse a call in either mode; Saros records each such refusal as a detection.";
 
 /** The owner's rule, in the one line every screen that sets a mode shows. */
-export const MONITOR_RULE = "Monitor and alert: every call is still screened, recorded and alerted on, and none is stopped for its content. Child safety always blocks.";
+export const MONITOR_RULE = "Monitor and alert: what screening finds is recorded and alerted on, and no call is stopped for its content.";
 
 export function modeOf(v: unknown): ScreeningMode | null {
   return v === "enforce" || v === "monitor" ? v : null;
@@ -994,12 +1002,27 @@ export interface LimitView {
 
 const numOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 
+/** A spending or token limit an app's own policy holds: changed in that policy, so listed beside the stored limits. `amount` null: its policy could not be read. */
+export interface PolicyLimit {
+  workload: string;
+  name: string;
+  metric: string;
+  amount: number | null;
+  window: string;
+  /** Null: not known, never 0. */
+  used: number | null;
+}
+
 /** `GET /api/limits`: `{items:[LimitView]}` (and `scoped`, contracts/16 §6); null without a list. */
-export function limitsOf(body: unknown): { items: LimitView[]; scoped: boolean } | null {
+export function limitsOf(body: unknown): { items: LimitView[]; policies: PolicyLimit[]; scoped: boolean } | null {
   const o = obj(body);
   if (!Array.isArray(o.items)) return null;
   return {
     scoped: o.scoped === true,
+    policies: (Array.isArray(o.in_policies) ? o.in_policies : [])
+      .map(obj)
+      .filter((l) => str(l.workload_id))
+      .map((l) => ({ workload: str(l.workload_id), name: str(l.name) || str(l.workload_id), metric: str(l.metric), amount: numOr(l.amount), window: str(l.window), used: numOr(l.used) })),
     items: o.items
       .map(obj)
       .filter((l) => str(l.id))

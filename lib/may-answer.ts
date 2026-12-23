@@ -30,12 +30,15 @@ export function whyNotAdmit(c: { can_answer?: boolean | null; why_not?: string |
   return sub && c.rule.by?.sub === sub ? "You wrote this rule, so another platform admin must admit it." : "";
 }
 
+/** Said of an item the inbox does not hold: it is answered elsewhere, or no longer waits. */
+export const NOT_LISTED = "The approvals inbox does not list it as waiting for you.";
+
 /** Why Approve is off for one item, or "" when this person may approve it. */
 export function whyNotApprove(inbox: Pick<Resource<unknown>, "data" | "error">, kind: Kind, id: string): string {
   if (inbox.data === undefined) return inbox.error ? `Whether you may approve it could not be read: ${inbox.error.text}` : "Checking whether you may approve it.";
   const list = (inbox.data as { items?: unknown } | null)?.items;
   const item = serviceItems(Array.isArray(list) ? list : []).find((i) => (i.kind === kind || (kind === "workload" && i.kind === "attachment")) && i.id === id);
-  if (!item) return "The approvals inbox does not list it as waiting for you.";
+  if (!item) return NOT_LISTED;
   if (item.nobody_can_answer === true) {
     // The service lists each reason after how many people were asked; this person's own is already said once.
     const [own, all] = [item.why_not ?? "", nobodyReason(item.nobody_why)];

@@ -11,7 +11,7 @@ const row = (approval: object) => ({ register: { approval: { state: "awaiting", 
 
 describe("an app's approval", () => {
   it("approved: by whom and when", () => {
-    expect(approvalLine(row({ state: "approved", by: "Ada", at: "2026-12-22T21:14:35Z" }), null)).toMatch(/^Approved by Ada, 2\d Dec 2026, .+\.$/);
+    expect(approvalLine(row({ state: "approved", by: "Ada", at: "2026-12-22T21:14:35Z" }), null)).toMatch(/^Approved by Ada, 2\d December 2026, .+\.$/);
   });
   it("waiting: who asked, and who the service says can approve", () => {
     const said = approvalLine(row({}), { role: "A second platform admin", people: ["Ada"], link: null });

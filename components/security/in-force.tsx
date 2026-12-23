@@ -10,6 +10,7 @@ import { DrillModal } from "../drill";
 import { AnswerFailure } from "../pending";
 import { LIST_POLL_MS, SecurityHeader, SecurityPage } from "./area";
 import { useWorkloads } from "./use-workloads";
+import { ScreeningDown } from "../screening-state";
 
 /**
  * Which controls this deployment enforces now, read only from the service (GET /api/controls): a control is shown as
@@ -40,6 +41,7 @@ export function InForce() {
       >
         What this deployment enforces now, read from its own state every 30 seconds.
       </SecurityHeader>
+      <ScreeningDown />
       {monitored > 0 && (
         <p className="m-0 text-[12.5px] text-dim" data-monitored-apps>
           {monitored} agent{monitored === 1 ? " or app is" : "s and apps are"} on Monitor and alert: for {monitored === 1 ? "it" : "them"}, content and risk rules flag a call and let it through, whatever is enforced here.{" "}

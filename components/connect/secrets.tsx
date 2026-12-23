@@ -2,7 +2,7 @@
 
 import { HiddenSecret } from "../kit/HiddenSecret";
 import { useId, useState } from "react";
-import { makeKey, makeSecret, revokeKey, said, stopOldSecret, type ConnectClient, type ConnectKey, type ConnectPage } from "@/lib/api/connect";
+import { makeKey, makeSecret, revokeKey, said, showFirstSecret, stopOldSecret, type ConnectClient, type ConnectKey, type ConnectPage } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { RelTime } from "../kit/meta";
 import { Button, Card, CardHead, Kicker, TextField, Well } from "../kit/primitives";
@@ -75,6 +75,13 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
   const [open, setOpen] = useState<ConnectClient | null>(null);
   const [stop, setStop] = useState<{ client: ConnectClient; which: Exclude<Stopping, null> } | null>(null);
   const [once, setOnce] = useState<Once | null>(null);
+  const act = useAct();
+  const show = (c: ConnectClient) =>
+    act.run(async () => {
+      const made = await showFirstSecret(page.app.ref, c.client_id);
+      setOnce({ title: "Copy the secret now", label: "The secret", value: made.secret, line: "", name: "SAROS_CLIENT_SECRET" });
+      onChanged();
+    });
   const clients = (page.signin?.clients ?? []).filter((c) => c.secret);
   if (!clients.length) return null;
   return (
@@ -87,7 +94,13 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
             first={i === 0}
             title={c.name}
             right={
-              page.may.secret && (
+              c.secret_shown === "nobody" ? (
+                page.may.first_secret && (
+                  <Button h={32} disabled={act.busy} onClick={() => show(c)} aria-label={`Show the secret of ${c.name} once`}>
+                    {act.busy ? "Showing it…" : "Show it once"}
+                  </Button>
+                )
+              ) : page.may.secret && (
                 <Button h={32} onClick={() => setOpen(c)} aria-label={`Replace the secret of ${c.name}`}>
                   Replace the secret
                 </Button>
@@ -95,11 +108,22 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
             }
           >
             <Code>{c.client_id}</Code>
-            <p style={HINT}>{c.last_sign_in_at ? <>Last sign-in <RelTime iso={c.last_sign_in_at} />.</> : "Nobody has signed in with it yet. The admin who set it up was shown the first secret. If you do not have it, replace it."}</p>
-            <SecretLines secrets={c.secrets} off={!page.may.secret} onStop={(which) => which && setStop({ client: c, which })} />
+            {c.secret_shown === "nobody" ? (
+              <p style={SMALL}>{page.may.first_secret ? "Your secret is ready." : "Its secret is ready. Only the app's team or its owner can show it, once."}</p>
+            ) : (
+              <>
+                <p style={HINT}>{c.last_sign_in_at ? <>Last sign-in <RelTime iso={c.last_sign_in_at} />.</> : `Nobody has signed in with it yet. ${c.secret_shown === "made" ? "Its secret was shown once, to whoever made it." : "The admin who set it up was shown the first secret."} If you do not have it, replace it.`}</p>
+                <SecretLines secrets={c.secrets} off={!page.may.secret} onStop={(which) => which && setStop({ client: c, which })} />
+              </>
+            )}
           </Line>
         ))}
       </Lines>
+      {act.error && (
+        <div style={{ padding: "0 18px 14px" }}>
+          <Failed>The secret was not shown. {act.error}</Failed>
+        </div>
+      )}
       {open && <ReplaceSecret page={page} client={open} onClose={() => setOpen(null)} onMade={(o) => (setOpen(null), setOnce(o), onChanged())} />}
       {stop && <StopSecret page={page} {...stop} onClose={() => setStop(null)} onDone={() => (setStop(null), onChanged())} />}
       {once && <ShownOnce {...once} onClose={() => setOnce(null)} />}
@@ -110,15 +134,15 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
 /* ═══════════════════ the dialogs ═══════════════════ */
 
 const OVERLAPS = [
-  { id: "24", name: "In 24 hours", gloss: "The running app keeps working while you change the key." },
+  { id: "24", name: "In 24 hours", gloss: "The running app keeps working while you change the key. Choose this for a lost key too." },
   { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
-  { id: "0", name: "Now", gloss: "For a key that is lost or seen by somebody else. The running app stops until it has the new key." },
+  { id: "0", name: "Now", gloss: "Only for a key somebody else has seen. The app and the work it is doing stop at once, until it has the new key." },
 ];
 
 const SECRET_OVERLAPS = [
-  { id: "24", name: "In 24 hours", gloss: "People keep signing in while you change the secret." },
+  { id: "24", name: "In 24 hours", gloss: "People keep signing in while you change the secret. Choose this for a lost secret too." },
   { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
-  { id: "0", name: "Now", gloss: "For a secret that is lost or seen by somebody else. Every earlier one stops too. Nobody can sign in until the app has the new one." },
+  { id: "0", name: "Now", gloss: "Only for a secret somebody else has seen. Every earlier one stops too. Nobody can sign in until the app has the new one." },
 ];
 
 function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; replaces: boolean; onClose: () => void; onMade: (o: Once) => void }) {
@@ -160,7 +184,7 @@ function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; repla
                 value: made.key,
                 keyId: made.minted.id,
                 line: !made.replaced ? "" : !made.old_stops_at || hours === 0 ? "The old key has stopped." : `The old key works until ${exact(made.old_stops_at)}.`,
-                name: page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY",
+                name: page.block?.lines.find((l) => l.from === "key")?.name ?? (page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY"),
               });
             })
           }

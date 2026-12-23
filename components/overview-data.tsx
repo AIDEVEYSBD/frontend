@@ -64,6 +64,8 @@ export interface EstateNow {
 }
 
 export interface EstateFigures {
+  /** There when the reader is held to their own runs and apps (lib/own-only.ts reads it). */
+  own_only?: unknown;
   window: Win;
   since: string | null;
   until: string;
@@ -81,21 +83,22 @@ export interface EstateFigures {
     models: { model: string; calls: number; tokens: number; cost_usd: number | null; unpriced_calls: number }[];
   };
   now: EstateNow;
-  /** `spent` null when calls were made and none was priced; `remaining`, `exceeded` and `used` null when unpriced calls leave them unknown, with `unknown_why`. */
-  budget: { budget_usd: number; period: "day" | "week" | "month"; since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null } | null;
   basis: string;
   not_included: { what: string; why: string }[];
 }
 
 /* ═══════════════════ formatting ═══════════════════ */
 
-export const fmtCount = (n: number) => n.toLocaleString("en-GB");
+/** In place of a figure the answer left out: never 0, never blank. */
+const NOT_READ = "could not be read";
+
+export const fmtCount = (n: number) => (typeof n === "number" ? n.toLocaleString("en-GB") : NOT_READ);
 
 export const fmtMoney = (c: number) =>
-  c === 0 ? "$0.00" : c < 0.005 ? "<$0.01" : c < 100 ? `$${c.toFixed(2)}` : `$${Math.round(c).toLocaleString("en-GB")}`;
+  typeof c !== "number" ? NOT_READ : c === 0 ? "$0.00" : c < 0.005 ? "<$0.01" : c < 100 ? `$${c.toFixed(2)}` : `$${Math.round(c).toLocaleString("en-GB")}`;
 
 export const fmtMs = (ms: number) =>
-  ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : ms < 3_600_000 ? `${(ms / 60_000).toFixed(1)}m` : `${(ms / 3_600_000).toFixed(1)}h`;
+  typeof ms !== "number" ? NOT_READ : ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : ms < 3_600_000 ? `${(ms / 60_000).toFixed(1)}m` : `${(ms / 3_600_000).toFixed(1)}h`;
 
 /** An age in one unit: `40s`, `12m`, `3h`, `5d`. */
 export function fmtAge(ms: number): string {
@@ -126,8 +129,22 @@ export const spendText = (s: Spend) => (s.cost_usd === null ? "Not priced" : fmt
 export function figuresOf(body: unknown): EstateFigures {
   const b = body as (EstateFigures & { error?: string }) | null;
   if (!b || typeof b !== "object" || typeof b.runs !== "object" || b.runs === null) throw new Error("GET /api/estate answered without the estate's figures");
+  // Every panel is a sum over these; without one, the figures say what was missing and the rest of the page stays.
+  const lists = { "rank.agents": b.rank?.agents, "rank.people": b.rank?.people, "rank.tools": b.rank?.tools, "trend.failed": b.trend?.failed };
+  const gone = [
+    ...Object.entries(lists).filter(([, v]) => !Array.isArray(v)).map(([k]) => k),
+    ...Object.entries({ "runs.total": b.runs.total }).filter(([, v]) => typeof v !== "number").map(([k]) => k),
+    ...Object.entries({ "runs.by_state": b.runs.by_state, spend: b.spend, now: b.now }).filter(([, v]) => !v || typeof v !== "object").map(([k]) => k),
+  ];
+  if (gone.length) throw new Error(`GET /api/estate answered without ${gone.join(", ")}`);
   const now = (b.now ?? {}) as Partial<EstateNow>;
   return { ...b, now: { ...b.now, waiting: typeof now.waiting === "number" && Number.isFinite(now.waiting) ? now.waiting : null } };
+}
+
+/** Which of these parts of the figures ("refusals.total", "trend.cost_usd") the answer left out, in words, or "". */
+export function figuresLack(f: EstateFigures, parts: readonly string[]): string {
+  const gone = parts.filter((at) => at.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), f) == null);
+  return gone.length ? `GET /api/estate answered without ${gone.join(", ")}` : "";
 }
 
 export interface Figures {
@@ -214,7 +231,7 @@ export type RunMeasure = "runs" | "spend";
 
 /** Agents by runs, or by what their priced calls cost (a cost of null, every call unpriced, ranks nowhere). */
 export function rankAgents(f: EstateFigures, measure: RunMeasure, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name, value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name ?? a.id ?? "name could not be read", value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 const KIND_WORD: Record<string, string> = { key: "key", service: "service" };
@@ -223,7 +240,7 @@ const KIND_WORD: Record<string, string> = { key: "key", service: "service" };
 export function rankPeople(f: EstateFigures, measure: RunMeasure): RankRow[] {
   return f.rank.people.map((p) => ({
     key: p.key || "no-person",
-    label: KIND_WORD[p.kind] ? `${p.name} (${KIND_WORD[p.kind]})` : p.name,
+    label: KIND_WORD[p.kind] ? `${p.name ?? "name could not be read"} (${KIND_WORD[p.kind]})` : (p.name ?? "name could not be read"),
     value: measure === "runs" ? p.runs : p.cost_usd ?? 0,
   }));
 }
@@ -231,7 +248,7 @@ export function rankPeople(f: EstateFigures, measure: RunMeasure): RankRow[] {
 export type ToolMeasure = "calls" | "ms";
 
 export function rankTools(f: EstateFigures, measure: ToolMeasure): RankRow[] {
-  return f.rank.tools.map((t) => ({ key: t.tool, label: t.tool, value: measure === "calls" ? t.calls : t.ms, code: true }));
+  return f.rank.tools.map((t) => ({ key: t.tool, label: t.tool ?? "name could not be read", value: measure === "calls" ? t.calls : t.ms, code: true }));
 }
 
 /** Calls with no price among the rows a spend ranking leaves out. */

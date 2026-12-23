@@ -1511,6 +1511,20 @@
    "not_built": []
   },
   {
+   "path": "/api/connect/apps/{ref}/block",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/command",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/connect/apps/{ref}/costs",
    "methods": [
     "GET"
@@ -1574,6 +1588,20 @@
    "not_built": []
   },
   {
+   "path": "/api/connect/apps/{ref}/line",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/placement",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/connect/apps/{ref}/runs",
    "methods": [
     "GET"
@@ -1589,6 +1617,13 @@
   },
   {
    "path": "/api/connect/apps/{ref}/secret/{client_id}",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/secret/{client_id}/first",
    "methods": [
     "POST"
    ],
@@ -3406,6 +3441,21 @@
    "methods": [
     "DELETE",
     "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/add",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/add/people",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },

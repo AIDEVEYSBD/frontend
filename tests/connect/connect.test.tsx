@@ -20,7 +20,7 @@ const value = (key: string, group: "address" | "identity", v: string | null, mor
 const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
   app: { ref: "one", id: "one", name: "One", sort: "agent", kind: "Agent", retired: false },
   via: "team",
-  may: { key: true, secret: true, test: true, env: true, team: false },
+  may: { key: true, secret: true, first_secret: true, test: true, env: true, team: false },
   values: [value("address_cluster", "address", "http://saros.inside.svc", { where: "cluster" }), value("address_outside", "address", null, { where: "outside" }), value("app_id", "identity", "one")],
   addresses: { cluster: { address: "http://saros.inside.svc", note: "" }, outside: { address: null, note: "Not set." } },
   env_file: "saros-one.env",
@@ -36,7 +36,7 @@ const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
   access_admins: { role: "Access admin", people: ["Ana Rao", "Ben Osei", "Chidi Nwosu", "Dana Weiss"], link: null },
   approval: null,
   owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
-  standing: { state: "stopped", stops: 1, last_at: null },
+  standing: { state: "stopped", stops: 1, last_at: null, key_unused: false },
   notices: [],
   channels: { on: [], says: "Shown in Saros only: no email or webhook is configured on this deployment." },
   ...over,
@@ -58,23 +58,41 @@ describe("an app that is not approved", () => {
   });
 });
 
+describe("what is not a fault is not drawn as one", () => {
+  it("no default model: the names it may use, not in red", () => {
+    const model = { ...value("model", "identity", null, { unset: "No default model: name one of these." }), group: "models" as const };
+    const at = (allowed: ConnectPage["models"]["allowed"]) => draw(page({ values: [model], models: { allowed, default: null } })).split('data-value="model"')[1].slice(0, 700);
+    const some = at([{ id: "chat-a", label: "", location: null, kind: "chat" }]);
+    expect(some).toContain("name one of these.");
+    expect(some).toContain("chat-a");
+    expect(some).not.toContain("--ar-err");
+    expect(at([])).toContain("--ar-err");
+  });
+  it("a key that was made and has not called yet", () => {
+    const key = { id: "key", what: "Its key", state: "not known" as const, detail: "A key was made.", who: { role: "The app's team" }, action: "", for_owner: false };
+    const at = (key_unused: boolean) => draw(page({ owed: [key], standing: { state: "ready", stops: 0, last_at: null, key_unused } }));
+    expect(at(true)).toContain("not used yet");
+    expect(at(false)).toContain("not known");
+  });
+});
+
 describe("what it comes to", () => {
   const item = (id: string, state: "done" | "missing", detail = "") => ({ id, what: id, state, detail, who: { role: "Access admin" }, action: "", for_owner: true });
   it("a working app is said to work, with its last call, though its team is not named", () => {
-    const html = draw(page({ owed: [item("approval", "done", "Approved by Ana Rao, 2026-12-22T21:14:35Z."), item("team", "missing")], standing: { state: "working", stops: 0, last_at: "2026-12-22T21:14:35Z" } }));
+    const html = draw(page({ owed: [item("approval", "done", "Approved by Ana Rao, 2026-12-22T21:14:35Z."), item("team", "missing")], standing: { state: "working", stops: 0, last_at: "2026-12-22T21:14:35Z", key_unused: false } }));
     expect(html).toContain("<b>Connected and working.</b> Last call answered 2");
     expect(html).not.toContain("before this app works");
     expect(html).toContain("1 of 2 done");
   });
   it("counts only what stops it", () => {
-    const html = draw(page({ owed: [item("models", "missing"), item("team", "missing")], standing: { state: "stopped", stops: 1, last_at: null } }));
+    const html = draw(page({ owed: [item("models", "missing"), item("team", "missing")], standing: { state: "stopped", stops: 1, last_at: null, key_unused: false } }));
     expect(html).toContain("1 thing to settle before this app works.");
   });
 });
 
 describe("not connected yet", () => {
   it("says Saros is ready only when the service does", () => {
-    const at = (state: ConnectPage["standing"]["state"], stops = 0) => draw(page({ owed: [], standing: { state, stops, last_at: null } }));
+    const at = (state: ConnectPage["standing"]["state"], stops = 0) => draw(page({ owed: [], standing: { state, stops, last_at: null, key_unused: false } }));
     expect(at("ready")).toContain("<b>Not connected.</b> Saros is ready for this app. Next step: its team connects it.");
     for (const html of [at("unconnected"), at("stopped", 2)]) {
       expect(html).toContain("<b>Not connected.</b>");
@@ -83,9 +101,9 @@ describe("not connected yet", () => {
     expect(at("stopped", 2)).toContain("2 things to settle before this app works.");
   });
   it("is grey, and an app that worked and is stopped is not called unconnected", () => {
-    expect(standingWords({ state: "ready", stops: 0, last_at: null }, false)?.tone).toBe("neutral");
-    expect(standingWords({ state: "stopped", stops: 1, last_at: "2026-12-22T21:14:35Z" }, false)).toMatchObject({ tone: "warn", word: "Stopped" });
-    expect(standingWords({ state: "retired", stops: 0, last_at: null }, false)).toBeNull();
+    expect(standingWords({ state: "ready", stops: 0, last_at: null, key_unused: false }, false)?.tone).toBe("neutral");
+    expect(standingWords({ state: "stopped", stops: 1, last_at: "2026-12-22T21:14:35Z", key_unused: false }, false)).toMatchObject({ tone: "warn", word: "Stopped" });
+    expect(standingWords({ state: "retired", stops: 0, last_at: null, key_unused: false }, false)).toBeNull();
   });
 });
 
@@ -112,9 +130,27 @@ describe("the Connect page", () => {
     expect(html).toContain("On your side");
     expect(html).toContain("Not known. DevOps sets IT.");
   });
+  it("offers a secret nobody was shown once, to the team or owner alone, and asks nothing about an old one", () => {
+    const one = { client_id: "sso_1", name: "Desk", state: "active", secret: true, secret_shown: "nobody" as const, last_sign_in_at: null, secrets: [{ which: "current" as const, id: null, created_at: null, last_used_at: null, last_used_from: null, stops_at: null, unused: false }] };
+    const at = (first_secret: boolean, shown: "nobody" | "setup" | "made" = "nobody") => draw(page({ may: { ...page().may, first_secret }, signin: { app: "desk", clients: [{ ...one, secret_shown: shown }] } }));
+    expect(at(true)).toContain("Your secret is ready.");
+    expect(at(true)).toContain("Show it once");
+    expect(at(true)).not.toContain("Replace the secret");
+    expect(at(true)).not.toContain("was shown the first secret");
+    expect(at(false)).not.toContain("Show it once");
+    expect(at(false)).toContain("Only the app&#x27;s team or its owner can show it, once.");
+    expect(at(true, "setup")).toContain("The admin who set it up was shown the first secret.");
+    expect(at(true, "made")).toContain("Its secret was shown once, to whoever made it.");
+    expect(at(true, "made")).toContain("Replace the secret");
+  });
+  it("says a replaced key was not used yet, never that none works", () => {
+    const left = { state: "unconnected" as const, stops: 0, last_at: "2026-12-22T21:14:35Z" };
+    expect(standingWords({ ...left, key_unused: true }, false)).toMatchObject({ word: "Not connected yet", said: "Its new key hasn't been used." });
+    expect(standingWords({ ...left, key_unused: false }, false)?.said).toBe("None of its keys works now.");
+  });
   it("lists each sign-in secret that works with its own time, and stops one or all", () => {
     const secret = (which: "current" | "old", id: string | null, stops_at: string | null) => ({ which, id, created_at: "2026-12-01T00:00:00Z", last_used_at: null, last_used_from: null, stops_at, unused: false });
-    const client = { client_id: "sso_1", name: "Desk", state: "active", secret: true, last_sign_in_at: null, secrets: [secret("current", null, null), secret("old", "os-1", "2026-12-24T00:00:00Z"), secret("old", "os-2", "2026-12-30T00:00:00Z")] };
+    const client = { client_id: "sso_1", name: "Desk", state: "active", secret: true, secret_shown: "setup" as const, last_sign_in_at: null, secrets: [secret("current", null, null), secret("old", "os-1", "2026-12-24T00:00:00Z"), secret("old", "os-2", "2026-12-30T00:00:00Z")] };
     const html = draw(page({ signin: { app: "desk", clients: [client] } }));
     expect(html.match(/data-secret-fact="old"/g)).toHaveLength(2);
     expect(html).toContain("Stop all old secrets now");
@@ -160,7 +196,7 @@ describe("the Connect page", () => {
     expect(html.toLowerCase()).not.toMatch(/\bsent\b/);
   });
   it("retired: says so, and offers no action", () => {
-    const html = draw(page({ app: { ...page().app, retired: true }, may: { key: false, secret: false, test: false, env: false, team: false } }));
+    const html = draw(page({ app: { ...page().app, retired: true }, may: { key: false, secret: false, first_secret: false, test: false, env: false, team: false } }));
     expect(html).toContain("This app is retired");
     expect(html).not.toContain("Replace the key");
   });
@@ -169,8 +205,8 @@ describe("the Connect page", () => {
 describe("its words", () => {
   it("an old secret stops at once, an old key later", () => {
     expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
-    expect(stopsText("2026-12-01T00:00:00Z", "2099-12-02T00:00:00Z")).toMatch(/^The old one works until 2 Dec 2099, /);
-    expect(stopsText("2025-12-01T00:00:00Z", "2025-12-02T00:00:00Z")).toMatch(/^The old one stopped 2 Dec 2025, /);
+    expect(stopsText("2026-12-01T00:00:00Z", "2099-12-02T00:00:00Z")).toMatch(/^The old one works until 2 December 2099, /);
+    expect(stopsText("2025-12-01T00:00:00Z", "2025-12-02T00:00:00Z")).toMatch(/^The old one stopped 2 December 2025, /);
     expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
   });
   it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));

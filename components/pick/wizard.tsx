@@ -20,6 +20,7 @@ export function WizardModal({
   busy = false,
   busyLabel = "Sending…",
   problems = [],
+  note,
   size = "lg",
   children,
 }: {
@@ -34,6 +35,8 @@ export function WizardModal({
   busyLabel?: string;
   /** What stops the step, in plain words, shown above the footer. */
   problems?: string[];
+  /** What pressing the button does, or why it did not: beside the buttons, so it is in view however long the step is. */
+  note?: ReactNode;
   size?: DrillSize;
   children: ReactNode;
 }) {
@@ -50,6 +53,7 @@ export function WizardModal({
               {extra.label}
             </Button>
           )}
+          {note && <div style={{ flex: "1 1 300px", minWidth: 0, marginRight: "auto", fontSize: 12.5, lineHeight: 1.45, color: "var(--ar-text2)", overflowWrap: "anywhere" }}>{note}</div>}
           <Button variant="secondary" h={32} disabled={busy} onClick={onClose}>
             Cancel
           </Button>

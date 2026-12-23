@@ -53,7 +53,7 @@ describe("the allowed egress hosts (W-onboarding-11)", () => {
     expect(out).toContain('data-host="api.vendor.example"');
     expect(out).toContain('data-host="tickets.example.com"');
     expect(out).toContain(COST_LINE);
-    expect(out).toContain("Stored by Lead &lt;lead@example.com&gt; at 2026-12-10 09:00 UTC; it wins over the deployment&#x27;s setting.");
+    expect(out).toContain("Stored by Lead &lt;lead@example.com&gt; at 10 Dec 2026, 09:00 UTC; it wins over the deployment&#x27;s setting.");
     expect(enabled(out)).toHaveLength(1);
   });
 

@@ -8,7 +8,7 @@ import { treeOf, type RunTree } from "./l7";
 import { insideRunOf, type InsideRun } from "@/lib/subagent-flow";
 import type { LimitEntry } from "@/components/run-limits";
 
-const at = (ref: string, rest: string) => `/api/connect/apps/${encodeURIComponent(ref)}/${rest}`;
+const e = encodeURIComponent;
 const query = (q: Record<string, string>) => {
   const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   return s ? `?${s}` : "";
@@ -123,12 +123,12 @@ export function runRecordOf(body: unknown): AppRunRecord {
 }
 
 export const readAppRuns = (ref: string, q: { state: string; q: string; cursor: string }) =>
-  getJson<AppRuns>(at(ref, `runs${query({ ...q, limit: "25", totals: q.cursor ? "" : "true" })}`));
-export const readAppRun = (ref: string, id: string) => getJson(at(ref, `runs/${encodeURIComponent(id)}`), { read: runRecordOf });
-export const readAppFindings = (ref: string, q: { severity: string; status: string }) => getJson<{ findings: Finding[]; total: number }>(at(ref, `findings${query({ ...q, limit: "500" })}`));
-export const readAppFinding = (ref: string, id: string) => getJson<Finding>(at(ref, `findings/${encodeURIComponent(id)}`));
-export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(at(ref, "deliverables?limit=200"));
-export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(at(ref, `costs?window=${window}`));
+  getJson<AppRuns>(`/api/connect/apps/${e(ref)}/runs${query({ ...q, limit: "25", totals: q.cursor ? "" : "true" })}`);
+export const readAppRun = (ref: string, id: string) => getJson(`/api/connect/apps/${e(ref)}/runs/${e(id)}`, { read: runRecordOf });
+export const readAppFindings = (ref: string, q: { severity: string; status: string }) => getJson<{ findings: Finding[]; total: number }>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "500" })}`);
+export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}`);
+export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
+export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}`);
 
 /** Save one file as the browser saves any download. */
 export async function saveFile(path: string): Promise<void> {

@@ -74,8 +74,8 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
       <Guide
         name={d.label.trim()}
         sent={sent}
-        line={d.access.length ? "Sent for a second admin's approval: the app, its sign-in and its access, together." : "Sent for a second admin's approval: the app and its sign-in, together."}
-        onClose={() => onDone(`${d.label.trim()} was sent for a second admin's approval.`)}
+        line={d.access.length ? "Sent for approval: the app, its sign-in and its access, together." : "Sent for approval: the app and its sign-in, together."}
+        onClose={() => onDone(`${d.label.trim()} was sent for approval.`)}
       />
     );
   return (

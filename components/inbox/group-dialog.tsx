@@ -7,6 +7,8 @@ import { answerItem, isWorkload } from "@/lib/api/approvals-ui";
 import type { ScreeningMode } from "@/lib/api/security-ui";
 import { approveOff, askedMode } from "@/lib/rule-mode";
 import { ModeChoice } from "../apps/rule-mode";
+import { dailyLimitOf, dailyLimitProblem, dailyLimitSent } from "@/lib/daily-limit";
+import { DailyLimitField } from "./daily-limit";
 import { getJson } from "@/lib/api/http";
 import { BUNDLE_PATH, bundleOf } from "@/lib/api/onboarding";
 import type { BundleRead } from "../onboarding/logic";
@@ -46,11 +48,13 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
   const parts = inTurn(group.items, bundle);
   // The agent's or application's own part carries the choice of how its rules apply, while this person may still take it.
   const own = parts.find((p) => isWorkload(p) && p.can_answer !== false && states[p.id]?.state !== "approved") ?? null;
-  const off = own ? approveOff(mode) : "";
+  const daily = own ? dailyLimitOf(own.detail.daily_limit) : null;
+  const [dailyTyped, setDailyTyped] = useState<string | null>(null);
+  const off = own ? approveOff(mode) || (daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0." : "") : "";
   const approve = async () => {
     setBusy(true);
     const next = await approveInTurn(parts, states, bundle, async (i) => {
-      const r = await answerItem(i, "approve", isWorkload(i) && mode ? { mode } : {});
+      const r = await answerItem(i, "approve", isWorkload(i) ? { ...(mode ? { mode } : {}), ...dailyLimitSent(dailyLimitOf(i.detail.daily_limit), dailyTyped) } : {});
       return r.ok ? { ok: true } : { ok: false, message: r.message };
     }, (id, s) => setStates((x) => ({ ...x, [id]: s })));
     setStates(next);
@@ -102,13 +106,14 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
               )}
               {(p.kind === "workload" || p.kind === "attachment" || p.kind === "grant") && s?.state !== "approved" && (
                 <div className="basis-full border-t border-line pt-1">
-                  <Facts item={p} />
+                  <Facts item={p} mode={own?.id === p.id && own.kind === p.kind ? mode : undefined} />
                 </div>
               )}
             </div>
           );
         })}
         {own && <ModeChoice value={mode} onChange={setMode} asked={askedMode(own.detail.policy)} />}
+        {daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={busy} />}
         {ran && <p role="status" className="m-0 text-[12.5px] text-dim">{turnLine(parts, states)}</p>}
       </div>
     </DrillModal>
