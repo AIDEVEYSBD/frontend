@@ -1,4 +1,5 @@
 "use client";
+import { GrantedTools } from "./granted-tools";
 import { getJson, isAbort, type ApiError } from "@/lib/api/client";
 import { Named } from "./named";
 import { useResource } from "@/components/shell/resource";
@@ -716,9 +717,10 @@ function ConfigurationTabs() {
               id="tools"
               {...fold("tools")}
               title={TITLES.tools}
-              caption={notBuilt(unbuilt, "tools") ? undefined : "Each tool a deployed workflow names. A workflow may only tighten it."}
+              caption={notBuilt(unbuilt, "tools") ? undefined : "Each tool an external agent is granted, Saros's own included, and each a deployed workflow names."}
               meta={data ? notBuilt(unbuilt, "tools") ? <NotBuiltValue field="tools" /> : <span className="tnum text-[10.5px] font-normal text-faint">{registered.length} named</span> : undefined}
             >
+              <GrantedTools />
               {workflowPick && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
                   <span className="grow" />

@@ -77,7 +77,7 @@ export function RefusedList({ read, control, onPick }: { read: Refusals; control
     <>
       <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5" data-refused-total={read.total}>
         {read.controls.filter((c) => c.value).map((c) => (
-          <Button key={c.value} size="sm" variant="solid" tone={c.value === control ? "accent" : "neutral"} aria-pressed={c.value === control} onClick={() => onPick(c.value === control ? "" : c.value)}>
+          <Button key={c.value} size="sm" variant="solid" tone={c.value === control ? "ink" : "neutral"} aria-pressed={c.value === control} onClick={() => onPick(c.value === control ? "" : c.value)}>
             {nameOf(c.value)} {c.count}
           </Button>
         ))}
