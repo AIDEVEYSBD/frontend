@@ -10,13 +10,13 @@ describe("what an approver is asked to agree to, in words", () => {
       { controls: [{ control: "prompt:x.y", label: "Jailbreak, on prompts", where: "prompt", softenable: true }], presets: [] });
     expect(of(l, "Models")).toEqual(["small (used unless the app names another)", "large", "If one fails: large"]);
     expect(of(l, "Limits")).toEqual(["$25 a day", "60 requests a minute"]);
-    expect(of(l, "Screening")?.at(-1)).toBe("Jailbreak");
+    expect(of(l, "If you choose Enforce")?.at(-1)).toBe("Jailbreak");
   });
   it("says when nothing limits it, and never invents a screening line for an application", () => {
     const l = ruleLines("application", { models: [], budget: null, rate_per_minute: null });
     expect(of(l, "Models")).toEqual(["Any model Saros offers"]);
     expect(of(l, "Limits")).toEqual(["No spending limit"]);
-    expect(of(l, "Screening")).toBeUndefined();
+    expect(of(l, "If you choose Enforce")).toBeUndefined();
     expect(ruleLines("agent", null)).toEqual([]);
   });
   it("puts a web app's roles, access and place in words", () => {

@@ -206,7 +206,7 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
-      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} />
+      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
       </F>
