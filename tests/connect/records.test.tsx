@@ -94,3 +94,17 @@ describe("cost, links and the owner's role", () => {
     expect(renderToStaticMarkup(h(Owner, { w, may: false, first: true, onSent: () => {} }))).not.toContain("Give access");
   });
 });
+
+describe("the agents of a run on the app's own page", () => {
+  const agent = (name: string | null, parent: string | null) => ({ name, parent, parent_basis: parent ? "reported" : "not_reported", model_calls: 2, tool_calls: 0, tokens: 4, cost_usd: 0.1, findings: 0 });
+  const drawn = (agents: object[]) => own(h(RunRecord, { run: runRecordOf(served({ subagents: { run: "run-1", agents, totals: { model_calls: 4, cost_usd: 0.2 } } })), onFinding: () => {} }));
+  it("stand in full in the pop-up, with who started each", () => {
+    const html = drawn([agent("discovery", "."), agent("sweep", "discovery")]);
+    expect(html).toContain("<table");
+    expect(html).toContain("2 agents in this run");
+    expect(html).toContain("Started by discovery");
+  });
+  it("say so when the app named none", () => {
+    for (const none of [[], [agent(null, null)]]) expect(drawn(none)).toContain("No subagents reported by the app");
+  });
+});

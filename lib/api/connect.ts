@@ -144,6 +144,8 @@ export interface MyApp {
   use_case?: string;
   /** A listed use case that nothing runs yet: there is nothing to connect until its agent is added. */
   no_agent?: boolean;
+  /** The caller is the owner on record, not only on its team. */
+  owner?: boolean;
 }
 
 const at = (ref: string, rest = "") => `/api/connect/apps/${encodeURIComponent(ref)}${rest}`;

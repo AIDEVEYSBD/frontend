@@ -22,6 +22,9 @@ export function startedByOf(v: unknown): StartedByValue | null {
   return { kind: s("kind") || null, name: s("name"), email: s("email"), basis: s("basis") || "not_reported", note: s("note") };
 }
 
+/** What "not reported" means, on hover. */
+const NOT_REPORTED = "The app did not say who started this run. It can send the person's sign-in when it opens a run.";
+
 const KIND: Record<string, string> = { schedule: "Scheduled", event: "Started by an event", key: "API key", service: "Service", peer: "Peer agent", eval: "Evaluation" };
 
 /** Why a sign-in proof an app sent was not taken, by the service's own reason (attached/starter.py), in plain words. */
@@ -61,7 +64,7 @@ export function StartedBy({ value, label = false, className = "" }: { value: Sta
   // On its own, "Not reported" would not say what; with a failed proof, somebody was named and it did not hold.
   const said = value.basis !== "not_reported" ? mark : why ? (label ? "Not proven" : "Starter not proven") : label ? mark : "Starter not reported";
   return (
-    <span className={`inline-flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-dim ${className}`} data-started-by={value.basis} title={[value.email, value.note].filter(Boolean).join(" · ") || undefined}>
+    <span className={`inline-flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-dim ${className}`} data-started-by={value.basis} title={[value.email, value.note].filter(Boolean).join(" · ") || (value.basis === "not_reported" ? NOT_REPORTED : undefined)}>
       {label && <span className="shrink-0 text-faint">Started by</span>}
       {who && <span className="truncate">{who}</span>}
       <Tag tone={tone}>{said}</Tag>
