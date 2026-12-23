@@ -31,11 +31,10 @@ import { soon } from "@/lib/soon";
 import { WindowPick, nextWin, winMs, type Win } from "./window-pick";
 import { estateShapeError } from "./security/estate-shape";
 import { DownloadLink } from "./security/download-link";
-import { Pick } from "./select";
 import { Checkbox } from "./forms";
 import { api, notBuiltDoorOf, notBuiltText, type RunRow as LedgerRow } from "@/lib/api/client";
 import { queueOf, readQueue as readQueueSummary, type QueueSummary } from "@/lib/api/l2";
-import { ApiError, getJson, sendJson } from "@/lib/api/shell";
+import { ApiError, getJson } from "@/lib/api/shell";
 import { WorkloadFiguresBody, WorkloadRows, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
 import { readBatchReadings, type BatchReading } from "@/lib/api/security-ui";
 import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
@@ -63,10 +62,7 @@ import { useSession } from "@/lib/use-session";
 import { Allowed } from "./allowed";
 import { mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
-import { waits } from "@/components/inbox/waiting";
 
-const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
-const PERIOD_LABEL = { day: "day", week: "week", month: "month" } as const;
 
 /**
  * The control plane: everything about the estate, live, and every figure
@@ -243,10 +239,6 @@ interface ControlData {
   finops: {
     /** Null: reading a cloud bill is not built (`not_built.billing` says so). */
     billing: null;
-    budget: number | null;
-    period: "day" | "week" | "month" | null;
-    /** `spent` null when calls were made and none was priced; `remaining`, `exceeded` and `used` null when unpriced calls leave them unknown, and `unknown_why` says why. */
-    budgetState: { since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null } | null;
     spend7d: number | null;
     unpriced7d: number;
   };
@@ -1566,8 +1558,8 @@ export function Control() {
             </div>
           </section>
 
-          {/* FinOps — the gateway's own balance, and the budget beside the burn */}
-          <FinOpsPanel finops={data?.finops ?? null} window={win} onSaved={load} off={off} billingNotBuilt={Boolean(data?.not_built.billing)} />
+          {/* Costs: the recorded spend */}
+          <FinOpsPanel finops={data?.finops ?? null} window={win} off={off} billingNotBuilt={Boolean(data?.not_built.billing)} />
           </>)}
         </div>
       </div>
@@ -1814,163 +1806,38 @@ export function Control() {
 
 /* ═══════════════════ pieces ═══════════════════ */
 
-/** FinOps: what the model calls recorded as spent over the window, and a budget to burn
-    against. Spend is the recorded cost of each priced call; a call on a model with no price
-    set is counted apart, never as $0. Reading a cloud bill is not built. */
+/** What the model calls recorded as spent over the window: a figure only, nothing is stopped by it. A call on a
+    model with no price set is counted apart, never as $0. Reading a cloud bill is not built. */
 function FinOpsPanel({
   finops,
   window,
-  onSaved,
   billingNotBuilt,
   off = false,
 }: {
   finops: ControlData["finops"] | null;
   window: Win;
-  onSaved: () => void;
   /** The platform names reading a cloud bill as not built (`not_built.billing`). */
   billingNotBuilt: boolean;
   /** The estate was not read: no figure is shown for a spend that was not read. */
   off?: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("");
-  const [period, setPeriod] = useState<"day" | "week" | "month">("month");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  /* The amount field takes focus once the dialog is up, a tick after the dialog focuses its own panel. */
-  const budgetInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!editing) return;
-    const t = setTimeout(() => {
-      budgetInput.current?.focus();
-      budgetInput.current?.select();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [editing]);
-  const spend = finops?.spend7d ?? null;
-  // The budget is a rate (so much per period). The window's spend is compared
-  // to the budget scaled to the window: $5 a day is $150 over 30 days, and
-  // an "all time" window is scaled to however many days it actually spans.
-  const state = finops?.budgetState ?? null;
-  const per = finops?.budget != null && finops.period ? finops.period : null;
-  // One clock reading per mount: the window's span must not move between renders.
-  const [now] = useState(() => Date.now());
-  const windowDays = window === "all" ? Math.max(1, (now - new Date(state?.since ?? now).getTime()) / 86_400_000) : winMs(window) / 86_400_000;
-  const windowBudget = per && finops?.budget != null ? (finops.budget * windowDays) / PERIOD_DAYS[per] : null;
-  const burnPct = windowBudget && spend !== null ? Math.min(100, (spend / Math.max(0.01, windowBudget)) * 100) : null;
-  const usedPct = state?.used != null ? Math.round(state.used * 100) : null;
-
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
-      <PanelHead title="Costs" meta="recorded spend vs budget" />
+      <PanelHead title="Costs" meta="recorded spend, all apps" />
       {off && <p className="border-b border-line px-3 py-3 text-[12px] text-faint">Not read.</p>}
-      <div className={off ? "hidden" : "grid grid-cols-2 divide-x divide-line border-b border-line"}>
-        {[
-          { label: [`Recorded · ${window}`, unpricedLine(finops?.unpriced7d ?? 0)].filter(Boolean).join(" · "), value: fmtCost(spend), tone: "text-fg" },
-          { label: per ? `Budget · per ${PERIOD_LABEL[per]}` : "Budget", value: finops?.budget != null ? `$${finops.budget.toFixed(2)}` : "Not set", tone: state?.exceeded ? "text-err" : "text-fg" },
-        ].map((x) => (
-          <div key={x.label} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
-            <span className={`tnum text-[15px] leading-none font-semibold ${x.tone}`}>{x.value}</span>
-            <span className="text-[9.5px] text-faint">{x.label}</span>
-          </div>
-        ))}
+      <div className={off ? "hidden" : "flex flex-col items-center gap-0.5 border-b border-line px-1 py-2.5"}>
+        <span className="tnum text-[15px] leading-none font-semibold text-fg">{fmtCost(finops?.spend7d ?? null)}</span>
+        <span className="text-[9.5px] text-faint">{[`Recorded · ${window}`, unpricedLine(finops?.unpriced7d ?? 0)].filter(Boolean).join(" · ")}</span>
       </div>
-      {state && per && finops?.budget != null && (
-        <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[10.5px] ${state.exceeded ? "text-err" : "text-faint"}`}>
-          <span className="font-medium">{state.exceeded === true ? "Budget exhausted · new runs are refused" : state.exceeded === null ? `This ${PERIOD_LABEL[per]} so far: whether it is spent is unknown` : `This ${PERIOD_LABEL[per]} so far`}</span>
-          <span className="tnum" title={state.unknown_why ?? undefined}>{state.spent === null ? "spent: unknown" : `${state.exceeded === null ? "at least " : ""}${fmtCost(state.spent)}`} of ${finops.budget.toFixed(2)}{usedPct !== null ? ` · ${usedPct}%` : ""}</span>
-          {state.remaining !== null && state.exceeded === false && <span className="tnum">{fmtCost(Math.max(0, state.remaining))} left</span>}
-          {state.unpriced > 0 && <span className={state.unknown_why ? "text-warn" : undefined}>{unpricedLine(state.unpriced)}</span>}
-        </div>
-      )}
-      {burnPct !== null && windowBudget !== null && (
-        <div className="flex flex-col gap-1 px-3 pt-2.5">
-          <span className="flex justify-between text-[10px] text-faint">
-            <span>{window} spend vs {fmtCost(windowBudget)} ({`$${finops!.budget!.toFixed(2)} per ${PERIOD_LABEL[per!]}`} scaled to {window})</span>
-            <span className="tnum">{burnPct.toFixed(0)}%</span>
-          </span>
-          <span className="h-1.5 w-full overflow-hidden rounded-full bg-raise">
-            <span
-              className={`block h-full rounded-full ${burnPct >= 90 ? "bg-err" : burnPct >= 60 ? "bg-warn" : "bg-ok"}`}
-              style={{ width: `${burnPct}%` }}
-            />
-          </span>
-        </div>
-      )}
       <div className="flex items-center gap-2 px-3 py-2.5">
-        <Button
-          size="sm"
-          variant="solid"
-          tone="neutral"
-          permission="configure"
-          onClick={() => {
-            setValue(finops?.budget != null ? String(finops.budget) : "");
-            setPeriod(finops?.period ?? "month");
-            setSaveError("");
-            setEditing(true);
-          }}
-        >
-          {finops?.budget != null ? "Change budget" : "Set a budget"}
+        <Button size="sm" variant="solid" tone="neutral" href="/finops">
+          Costs
         </Button>
         <span className="grow" />
         <span className="truncate text-[10px] text-faint" title={billingNotBuilt ? "Reading the cloud bill is not built yet: the figures above are what the model calls recorded." : undefined}>
           Cloud bill: {billingNotBuilt ? "not read yet" : "—"}
         </span>
       </div>
-      {/* The budget is set in a dialog over the panel; a refusal is shown in it and it stays open: nothing is closed as if it were saved. */}
-      {editing && (
-        <DrillModal title={finops?.budget != null ? "Change budget" : "Set a budget"} size="md" onClose={() => !saving && setEditing(false)}>
-          <div className="flex flex-col gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={budgetInput}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="budget, USD"
-                inputMode="decimal"
-                aria-label="Budget, USD"
-                className="focusable h-8 w-36 rounded-sm border border-line bg-canvas px-2 text-[12px] text-fg placeholder:text-ghost"
-              />
-              <span className="text-[11.5px] text-faint">per</span>
-              <div className="w-28">
-                <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }]} aria-label="Budget period" />
-              </div>
-            </div>
-            {saveError && <Failure inline message={saveError} />}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={() => setEditing(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="solid"
-                tone="ink"
-                permission="configure"
-                loading={saving}
-                onClick={async () => {
-                  const n = Number(value);
-                  if (!Number.isFinite(n) || n < 0) return;
-                  setSaving(true);
-                  setSaveError("");
-                  try {
-                    // A refusal is shown and the editor stays open: nothing is closed as if it were saved.
-                    waits(await sendJson("POST", "/api/control", { budget_usd: n, period }));
-                    setEditing(false);
-                    onSaved();
-                  } catch (e) {
-                    // Shell's ApiError carries the service's sentence, or the status and the address; no answer at all says so.
-                    setSaveError((e as Error).message);
-                  } finally {
-                    setSaving(false);
-                  }
-                }}
-              >
-                Set
-              </Button>
-            </div>
-          </div>
-        </DrillModal>
-      )}
     </section>
   );
 }

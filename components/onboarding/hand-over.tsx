@@ -18,7 +18,7 @@ export function handOver(r: Pick<Added, "ref" | "name" | "state" | "approvers">,
   return [
     `Hi ${to.name}, ${r.name} is added to Saros for you.`,
     `1. Open ${publicOrigin()}/connect/${encodeURIComponent(r.ref)} and sign in${to.email ? ` as ${to.email}` : ""}.`,
-    "2. Press Make the block and download it.",
+    "2. Press Make the connection file and download it.",
     `3. Run the connect script from your guide.${r.state === "waiting" ? ` Wait until ${who} has approved it: Saros refuses its calls before that.` : ""}`,
     "4. Press Test on the same page.",
   ].join("\n");
@@ -35,7 +35,7 @@ export function TellApprovers({ request }: { request?: string }) {
   );
 }
 
-/** The end of an Add for somebody else: one message to send. Making the block is theirs, so nothing here leads there. */
+/** The end of an Add for somebody else: one message to send. Making the connection file is theirs, so nothing here leads there. */
 export function HandOver({ added, to, onClose }: { added: Added; to: { name: string; email: string }; onClose: () => void }) {
   const text = handOver(added, to);
   const waits = added.state === "waiting";

@@ -39,7 +39,7 @@ import {
 } from "@/lib/deliverables";
 import { canaryArmOf, jobLine } from "@/lib/queue";
 import { canaryAssignmentOf, pastOf, pausedLine, runFlagsOf, spineHeadline, spineOf } from "@/lib/lifecycle";
-import { isShadow, productionRuns, shadowBesideLine, shadowRuns, shadowSpentLine, shadowSummary, spendSplit } from "@/lib/production";
+import { isShadow, productionRuns, shadowBesideLine, shadowRuns, shadowSummary, spendSplit } from "@/lib/production";
 import { mergeSetRows, type SetRow } from "@/lib/evals";
 
 /**
@@ -84,7 +84,6 @@ describe("what production's figures count", () => {
     expect(shadowBesideLine({ runs: 1, cost: 5 }, usd)).toBe("1 shadow run ($5.00) left out: a canary's mirrors are not production's work");
     expect(shadowBesideLine({ runs: 2, cost: 14 }, usd)).toBe("2 shadow runs ($14.00) left out: a canary's mirrors are not production's work");
     expect(shadowBesideLine({ runs: 0, cost: 0 }, usd)).toBe("");
-    expect([shadowSpentLine(0.5, usd), shadowSpentLine(0, usd), shadowSpentLine(undefined, usd), shadowSpentLine(null, usd)]).toEqual(["beside it, not in it: $0.50 spent by a canary's shadow runs", "", "", ""]);
   });
 });
 

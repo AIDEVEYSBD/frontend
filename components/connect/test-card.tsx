@@ -52,7 +52,7 @@ export function TestCard({ page, primary, onRefresh }: { page: ConnectPage; prim
           {error && <Failed>The test did not run. {error}</Failed>}
           {got && <Outcome got={got} />}
           {!busy && !got && !error && (
-            <p style={SMALL}>{last ? `The app last ${last.how === "call" ? "called" : "checked its connection"} with its current key ${exact(last.at)}.` : page.keys === null ? "Test it once the app has its values." : !keyWorks(page) ? "Make the block first." : "The app hasn't called with its current key yet."}</p>
+            <p style={SMALL}>{last ? `The app last ${last.how === "call" ? "called" : "checked its connection"} with its current key ${exact(last.at)}.` : page.keys === null ? "Test it once the app has its values." : !keyWorks(page) ? "Make the connection file first." : "The app hasn't called with its current key yet."}</p>
           )}
         </div>
         <Command reference={page.app.ref} version={JSON.stringify([page.placement, page.block?.lines])} />

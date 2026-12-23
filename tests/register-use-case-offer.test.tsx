@@ -24,12 +24,15 @@ describe("Register a use case", () => {
 });
 
 describe("the status of a listed use case", () => {
-  const status = (w: object) => {
+  const status = (w: object, tool?: { added: unknown }) => {
     const [row] = joinRows({ rows: [rowOf({ id: "sast", kind: "declared", name: "SAST/DAST", ...w })] }, { rows: [] }, { rows: [] }, { rows: [] }, null);
-    return renderToStaticMarkup(h("div", null, statusOf(row, null)));
+    return renderToStaticMarkup(h("div", null, statusOf(row, null, tool)));
   };
   it("says Not added yet while no agent runs it", () => {
     expect(status({})).toContain("Not added yet");
     expect(status({ runner: "sast-agent" })).not.toContain("Not added yet");
+    // Its agent was retired: the card still names it, and the Add window says nobody has added one.
+    expect(status({ runner: "sast-agent" }, { added: null })).toContain("Not added yet");
+    expect(status({ runner: "sast-agent" }, { added: { state: "named" } })).not.toContain("Not added yet");
   });
 });

@@ -66,12 +66,12 @@ describe("the page", () => {
   it("has one primary button: make the block first, Test once there is one", () => {
     const [first, then] = [draw(page(block())), draw(page(block({ last_made: { at: "2026-12-21T00:00:00Z", by: "a" } }), { keys: [WORKS] }))];
     for (const html of [first, then]) expect(html.match(/data-v="primary"/g)).toHaveLength(1);
-    expect(button(first, "Make the block")).toContain('data-v="primary"');
+    expect(button(first, "Make the connection file")).toContain('data-v="primary"');
     expect(button(then, "Test")).toContain('data-v="primary"');
   });
   it("says a new block replaces a key only when one works", () => {
-    expect(draw(page(block(), { keys: [{ ...WORKS, state: "revoked" }] }))).toContain("Make the block");
-    expect(draw(page(block(), { keys: [WORKS] }))).toContain("Make a new block");
+    expect(draw(page(block(), { keys: [{ ...WORKS, state: "revoked" }] }))).toContain("Make the connection file");
+    expect(draw(page(block(), { keys: [WORKS] }))).toContain("Make a new connection file");
   });
   it("shows the names the app reads, and says of the key only that it comes with the block", () => {
     const html = draw(page(block()));
@@ -79,9 +79,9 @@ describe("the page", () => {
   });
   it("who may not make one gets no button, and is told who can", () => {
     const html = draw(page(block(), { may: { ...page(null).may, block: false, placement: false } }));
-    expect(button(html, "Make the block")).toBe("");
+    expect(button(html, "Make the connection file")).toBe("");
     expect(html).not.toContain("Change where it runs");
-    expect(html).toContain("its owner or a platform admin can make the block");
+    expect(html).toContain("its owner or a platform admin can make the connection file");
   });
 });
 
@@ -91,7 +91,7 @@ describe("where it runs", () => {
     const html = draw(page(unset));
     expect(html).toContain("Where does it run?");
     expect(html).not.toContain('aria-checked="true"');
-    expect(button(html, "Make the block")).toContain("disabled");
+    expect(button(html, "Make the connection file")).toContain("disabled");
   });
   const moved = { placement: "elsewhere" as const, placement_at: "2026-12-22T00:00:00Z", changed: [{ name: "X_ENDPOINT", value: "https://out", was: "http://in.svc", text: "X_ENDPOINT=https://out" }] };
   it("after a change only the lines that change are shown, and the key stays", () => {
@@ -114,7 +114,7 @@ describe("a line Saros does not know", () => {
     expect(html).toContain("Not known: the service account.");
     expect(html).toContain("Who sets it: ABB&#x27;s DevOps.");
     expect(html).toContain("Not complete");
-    expect(html).toContain("Make the block, not complete");
+    expect(html).toContain("Make the connection file, not complete");
   });
   it("only a platform admin gets the button to fill it in", () => {
     expect(draw(page(b))).not.toContain("Fill in X_STOP");
@@ -209,7 +209,7 @@ describe("Test", () => {
   });
   it("screening's own word is on its chip", () => expect(el(h(CheckChip, { state: "not known", word: "off" }))).toContain(">off<"));
   it("before there is a block, says to make it first; the command never says it gives the button's answer", () => {
-    expect(draw(page(block()))).toContain("Make the block first.");
+    expect(draw(page(block()))).toContain("Make the connection file first.");
     expect(el(h(CommandView, { one: { command: "x", uses: null, missing: [] } }))).not.toContain("same answer");
   });
   it("the details never say not connected of an app whose Test is green", () => {
