@@ -59,7 +59,7 @@ function RollbackDialog({ id, name, onClose, onDone }: { id: string; name: strin
     };
   }, [id]);
   const choice = read.choice;
-  const words = rollbackWords(twoPeople);
+  const words = rollbackWords(twoPeople, choice?.kind === "ready" ? choice.change.target.kind : "");
   const go = async (change: PolicyChange) => {
     if (!reason.trim()) return setProblem("Say why it is rolled back.");
     setBusy(true);

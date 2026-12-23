@@ -240,7 +240,7 @@ describe("Test", () => {
     expect(html).toContain("Show all 2 checks");
   });
   it("keeps the words for an app that waits", () => {
-    expect(el(h(Outcome, { got: result({ waiting: true, said: "Connected. Waiting for approval by a platform admin.", app: true, saros: false }) }))).toContain("Connected. Waiting for approval by a platform admin.");
+    expect(el(h(Outcome, { got: result({ waiting: true, said: "Connected. Waiting for approval by a platform or governance admin.", app: true, saros: false }) }))).toContain("Connected. Waiting for approval by a platform or governance admin.");
   });
   it("screening that is off is said in grey, and one that fails stays a warning", () => {
     const at = (state: "not known" | "warn", said: string) => el(h(Outcome, { got: result({ green: true, app: true, checks: [{ id: "screening", label: "Screening", state, said, fix: null, who: null }] }) })).split('data-note="screening"')[1].split("</p>")[0];

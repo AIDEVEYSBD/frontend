@@ -86,6 +86,8 @@ export interface InboxItem {
   state: string;
   /** The service's reading: yes, no (with `why_not`), or null when the service did not say. */
   can_answer: boolean | null;
+  /** The service's reading that they may refuse it even where they may not approve: their own sign-in request. */
+  can_refuse?: boolean;
   why_not: string | null;
   nobody_can_answer: boolean | null;
   nobody_why: string | null;
@@ -230,6 +232,7 @@ export function serviceItems(raw: unknown[]): InboxItem[] {
       deadline: str(r.deadline) || null,
       state: str(r.state),
       can_answer: typeof r.can_answer === "boolean" ? r.can_answer : null,
+      can_refuse: r.can_refuse === true,
       why_not: str(r.why_not) || null,
       nobody_can_answer: typeof r.nobody_can_answer === "boolean" ? r.nobody_can_answer : null,
       nobody_why: str(r.nobody_why) || null,

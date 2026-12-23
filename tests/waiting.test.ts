@@ -60,6 +60,10 @@ describe("a rollback says what the service does", () => {
     expect(rollbackWords(true)).toEqual({ what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" });
     expect(rollbackWords(false).confirm).toBe("Roll back now");
     expect(rollbackWords(null).what).toBe("A second person may have to approve it first");
+    // Said before it is pressed: the service refuses the person who attached the agent, or registered the app.
+    expect(rollbackWords(true, "attached").what).toBe("Acts at once if it only tightens; otherwise a second person approves it first, and whoever attached the agent can't ask for it");
+    expect(rollbackWords(null, "application").what).toBe("A second person may have to approve it first, and whoever registered the app can't ask for it then");
+    expect(rollbackWords(false, "attached").what).toBe(rollbackWords(false).what);
   });
 
   it("asks the setting of the change it is, any of several, and an older service's one switch", () => {

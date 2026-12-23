@@ -51,10 +51,11 @@ export const TARGET_LABEL: Record<string, string> = {
  * What a rollback of a change does, as the service does it. `twoPeople`: whether this kind takes two admins; null
  * when it could not be read, and then nothing is promised.
  */
-export function rollbackWords(twoPeople: boolean | null): { what: string; confirm: string } {
+export function rollbackWords(twoPeople: boolean | null, kind = ""): { what: string; confirm: string } {
   if (twoPeople === false) return { what: "Undoes it at once: one person decides on this deployment", confirm: "Roll back now" };
-  if (twoPeople === null) return { what: "A second person may have to approve it first", confirm: "Roll back" };
-  return { what: "Acts at once if it only tightens; otherwise a second person approves it first", confirm: "Roll back" };
+  const who = kind === "attached" ? ", and whoever attached the agent can't ask for it" : kind === "application" ? ", and whoever registered the app can't ask for it" : "";
+  if (twoPeople === null) return { what: `A second person may have to approve it first${who && `${who} then`}`, confirm: "Roll back" };
+  return { what: `Acts at once if it only tightens; otherwise a second person approves it first${who}`, confirm: "Roll back" };
 }
 
 export const targetLabel = (kind: string): string => TARGET_LABEL[kind] ?? kind.replace(/_/g, " ");

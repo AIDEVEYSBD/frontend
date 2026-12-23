@@ -747,6 +747,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const approveNote = keepsNote(i, "approve");
   const reason = refusalReason(i.kind);
   const blocked = barred(i);
+  const mayRefuse = !blocked || i.can_refuse === true;
   const finished = settled(outcome?.o);
   const typed = approveNote || (rejects && (keepsNote(i, "reject") || reason !== "none")) || asking;
   const label = asking ? "What should change" : approveNote && rejects ? "Note, or the reason for a refusal" : approveNote ? "Note" : "Reason, sent with a refusal";
@@ -804,7 +805,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
               </Button>
             )}
             {rejects && !asking && (
-              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={blocked || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
+              <Button size="sm" variant="solid" tone="err" permission={i.permission} disabled={!mayRefuse || (reason === "required" && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>
                 Refuse
               </Button>
             )}
@@ -838,7 +839,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
         {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
         {!finished && !asking && daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={blocked || Boolean(busy)} />}
-        {!finished && typed && !blocked && (
+        {!finished && typed && mayRefuse && (
           <Field label={label}>
             <Textarea value={note} onChange={setNote} rows={2} placeholder={asking ? "What should change" : "Why"} disabled={Boolean(busy)} />
           </Field>
