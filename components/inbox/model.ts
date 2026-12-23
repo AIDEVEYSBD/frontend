@@ -32,6 +32,7 @@ export const KINDS = [
   "authz_catalogue",
   "gate",
   "onboarding_bundle",
+  "add_request",
   "routing",
   "dataset",
 ] as const;
@@ -57,6 +58,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   authz_catalogue: "Authorization catalogue",
   gate: "Application gate",
   onboarding_bundle: "Onboarding bundle",
+  add_request: "New app or agent",
   routing: "Routing notice",
   dataset: "Dataset version",
 };
@@ -200,6 +202,7 @@ const DECISIONS_OF: Partial<Record<Kind, string[]>> = {
   sso_app: ["approve", "reject"],
   routing: ["approve", "reject"],
   dataset: ["approve"],
+  add_request: ["approve", "reject"],
 };
 
 /**
@@ -523,7 +526,7 @@ export const BATCH_MAX = 50;
  * Kinds never answered together: a budget hold takes a new limit, a tool server binds each tool's risk, and an agent's
  * or application's approval binds its policy digest, which `answer-many` (`{kind, ids, decision, note}`) cannot carry.
  */
-const ALONE: ReadonlySet<string> = new Set(["budget_hold", "workload_budget_hold", "tool_server", "tool_gateway", "workload", "attachment"]);
+const ALONE: ReadonlySet<string> = new Set(["budget_hold", "workload_budget_hold", "tool_server", "tool_gateway", "workload", "attachment", "add_request"]);
 
 /** The key an item is ticked and opened under. */
 export const itemKey = (i: Pick<InboxItem, "kind" | "id">): string => `${i.kind}:${i.id}`;

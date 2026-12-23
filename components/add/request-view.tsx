@@ -1,0 +1,270 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { DrillModal } from "../drill";
+import { Button, ButtonLink, Chip, TextField, type ChipTone } from "../kit/primitives";
+import { Bone } from "../kit/primitives";
+import { Part, ReviewRows } from "../pick/wizard";
+import { ModeChoice } from "../apps/rule-mode";
+import { connectHref } from "../connect/home";
+import { AUTONOMY_WORDS } from "../onboard/defaults";
+import { MODE_LABEL } from "@/lib/api/security-ui";
+import { absoluteTime } from "../kit/meta";
+import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
+import { GATE_WORDS, KIND_NAME, approversLine } from "./flow";
+
+/**
+ * A request to add an app or agent: what it asks for, in words, and one answer that approves all of it. Opened from Apps and
+ * agents and from Approvals; read afresh each time, and the answer names the version that was read.
+ */
+
+export const STATE_CHIP: Record<RequestState, { tone: ChipTone; word: string }> = {
+  waiting: { tone: "warn", word: "Waiting for approval" },
+  approved: { tone: "ok", word: "Approved" },
+  refused: { tone: "err", word: "Refused" },
+  withdrawn: { tone: "neutral", word: "Withdrawn" },
+};
+
+const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email);
+const sentence = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
+const num = (v: unknown): number | null => (typeof v === "number" && v > 0 ? v : null);
+
+/** The limits a request asks for, the daily one first. */
+export function limitsWords(r: AddRequest): string {
+  const l = r.shows.limits;
+  const day = r.shows.daily_limit;
+  const parts = [
+    day ? `$${day.amount_usd.toLocaleString("en-GB")} a day${day.default ? ", filled in by default" : ""}` : "No daily limit",
+    num(l.requests_per_minute) && `${num(l.requests_per_minute)!.toLocaleString("en-GB")} requests a minute`,
+    num(l.tokens_per_day) && `${num(l.tokens_per_day)!.toLocaleString("en-GB")} tokens a day`,
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+/** Everything a person needs to see before they approve, one line each. */
+export function requestRows(r: AddRequest): [string, ReactNode][] {
+  const s = r.shows;
+  const head: [string, ReactNode][] = [
+    ["What it is", `${KIND_NAME[r.kind][0].toUpperCase()}${KIND_NAME[r.kind].slice(1)}`],
+    ["Owner", who(r.owner)],
+    ["Team", r.team.map((p) => p.name || p.email).join(", ") || "Nobody"],
+  ];
+  const tail: [string, ReactNode][] = [...(r.note ? [["Note", r.note] as [string, ReactNode]] : []), ["Asked by", `${who(r.asked_by)}${r.asked_at ? `, ${absoluteTime(r.asked_at)}` : ""}`]];
+  if (r.kind === "webapp")
+    return [
+      ...head,
+      ["Who gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
+      ["Roles", s.roles.map((x) => x.label).join(", ") || "None"],
+      ["People sign in at", s.sign_in ? <Lines key="s" lines={s.sign_in.redirect_uris} /> : "No sign-in"],
+      ...tail,
+    ];
+  return [
+    ...head,
+    ["Models", s.models.length ? s.models.join(", ") : "Any model offered"],
+    ["Limits", limitsWords(r)],
+    ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
+    ["Tools", s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"],
+    ["Approval steps", s.gates.length ? s.gates.map((g) => g.name).join(", ") : sentence(GATE_WORDS[s.gate_at] ?? s.gate_at)],
+    ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
+    ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
+    ["Most sensitive data", s.data_class || "Not said"],
+    ...tail,
+  ];
+}
+
+function Lines({ lines }: { lines: string[] }) {
+  return (
+    <span style={{ display: "flex", flexDirection: "column" }}>
+      {lines.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
+    </span>
+  );
+}
+
+/** What its team does next, once it has a Connect page. A web app's secret is shown there and nowhere else. */
+export function nextLine(r: AddRequest): string {
+  if (r.state !== "approved" && str(obj(r.sent.agent).id)) return "Its team can connect it once it is approved.";
+  if (r.state !== "approved") return "Its team can connect and test it now. Its calls work once it is approved.";
+  return r.kind === "webapp" && obj(obj(r.sent.webapp).client).kind !== "public" ? "Next: its team opens its Connect page and sees its secret there, once." : "Next: its team connects it.";
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+const amountProblem = (typed: string): string => (Number(typed.trim()) > 0 && Number.isFinite(Number(typed.trim())) ? "" : "The daily limit is a number above 0.");
+
+/** Read one request and show it, with the answers this person may give. */
+export function RequestDialog({ id, onClose, onEdit, onChanged }: { id: string; onClose: () => void; /** Open it in the form; absent where it cannot be edited from. */ onEdit?: (r: AddRequest) => void; /** Something about it changed: the list behind is read again. */ onChanged: () => void }) {
+  const [got, setGot] = useState<{ r: AddRequest | null; error: string }>({ r: null, error: "" });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    readRequest(id).then(
+      (r) => live && setGot({ r, error: "" }),
+      (e: unknown) => live && setGot({ r: null, error: refusalOf(e).error }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, tick]);
+  if (!got.r)
+    return (
+      <DrillModal title="Request" size="md" onClose={onClose}>
+        <div style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 10, fontSize: 13 }}>
+          {got.error ? (
+            <>
+              <p role="alert" style={{ margin: 0, color: "var(--ar-err)" }}>
+                The request could not be read. {got.error}
+              </p>
+              <span>
+                <Button h={32} onClick={() => setTick((t) => t + 1)}>
+                  Try again
+                </Button>
+              </span>
+            </>
+          ) : (
+            <div role="status" aria-label="Reading the request">
+              <Bone size={13} lineHeight={1.6} width="60%" />
+              <Bone size={13} lineHeight={1.6} width="44%" delay={1} />
+            </div>
+          )}
+        </div>
+      </DrillModal>
+    );
+  return (
+    <RequestView
+      key={got.r.digest + got.r.state}
+      r={got.r}
+      onClose={onClose}
+      onEdit={onEdit}
+      onAgain={() => setTick((t) => t + 1)}
+      onNow={(r) => {
+        setGot({ r, error: "" });
+        onChanged();
+      }}
+    />
+  );
+}
+
+/** The request as read, drawn; what was answered comes back through `onNow`. */
+export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequest; onClose: () => void; onEdit?: (r: AddRequest) => void; onAgain: () => void; onNow: (r: AddRequest) => void }) {
+  const waiting = r.state === "waiting";
+  const agent = r.kind !== "webapp";
+  const answers = waiting && r.you.can_approve;
+  const [mode, setMode] = useState<RuleModeId | "">("");
+  const [typed, setTyped] = useState<string | null>(null);
+  const [refusing, setRefusing] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState<{ text: string; changed: boolean } | null>(null);
+  const day = r.kind === "agent" ? r.shows.daily_limit : null;
+  const amount = typed ?? (day ? String(day.amount_usd) : "");
+  const off = r.in_the_way.length ? "It cannot be approved as it stands." : agent && !mode ? "Choose Monitor and alert or Enforce first." : day && amountProblem(amount) ? amountProblem(amount) : "";
+  const act = async (what: string, go: () => Promise<AddRequest>) => {
+    setBusy(what);
+    setError(null);
+    try {
+      onNow(await go());
+    } catch (e) {
+      const p = refusalOf(e);
+      setError({ text: p.error, changed: /read it again/i.test(p.error) });
+      setBusy("");
+    }
+  };
+  const approve = () => act("approve", () => answerRequest(r.id, { decision: "approve", digest: r.digest, ...(agent && mode ? { screening_mode: mode } : {}), ...(day && Number(amount) !== day.amount_usd ? { cost_per_day_usd: Number(amount) } : {}) }));
+  const refuse = () => act("refuse", () => answerRequest(r.id, { decision: "reject", digest: r.digest, reason: reason.trim() }));
+  const chip = STATE_CHIP[r.state];
+  const makes = agent ? "One approval covers the agent, its use case and its team." : "One approval covers the app, its sign-in, its team and the access below.";
+  return (
+    <DrillModal
+      title={r.name}
+      subtitle={answers ? makes : undefined}
+      actions={<Chip tone={chip.tone}>{chip.word}</Chip>}
+      size="lg"
+      onClose={() => !busy && onClose()}
+      foot={
+        <>
+          {onEdit && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp") && !refusing && (
+            <Button h={32} disabled={Boolean(busy)} onClick={() => onEdit(r)} style={{ marginRight: "auto" }}>
+              {waiting ? "Edit" : "Edit and send again"}
+            </Button>
+          )}
+          {waiting && r.you.can_withdraw && !refusing && (
+            <Button h={32} disabled={Boolean(busy)} onClick={() => void act("withdraw", () => withdrawRequest(r.id))}>
+              {busy === "withdraw" ? "Withdrawing…" : "Withdraw"}
+            </Button>
+          )}
+          {answers && refusing && (
+            <>
+              <Button h={32} disabled={Boolean(busy)} onClick={() => setRefusing(false)}>
+                Back
+              </Button>
+              <Button h={32} variant="danger" disabled={Boolean(busy) || !reason.trim()} title={reason.trim() ? undefined : "Say why first."} onClick={() => void refuse()}>
+                {busy === "refuse" ? "Refusing…" : "Refuse"}
+              </Button>
+            </>
+          )}
+          {answers && !refusing && (
+            <>
+              <Button h={32} disabled={Boolean(busy)} onClick={() => setRefusing(true)}>
+                Refuse
+              </Button>
+              <Button h={32} variant={off ? "disabled" : "primary"} disabled={Boolean(busy) || Boolean(off)} title={off || undefined} onClick={() => void approve()} data-approve="">
+                {busy === "approve" ? "Approving…" : "Approve"}
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div data-request={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
+        <ReviewRows rows={requestRows(r)} />
+        {waiting && r.in_the_way.length > 0 && (
+          <div role="alert" style={{ padding: "10px 12px", border: "1px solid var(--ar-warn-line)", background: "var(--ar-warn-bg)", borderRadius: 6, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text)" }}>
+            {r.in_the_way.map((t) => (
+              <p key={t} style={{ margin: 0 }}>
+                {t}
+              </p>
+            ))}
+          </div>
+        )}
+        {r.state === "refused" && r.reason && <Line>Refused{r.decided_by ? ` by ${r.decided_by.name || r.decided_by.email}` : ""}: {r.reason}</Line>}
+        {r.state === "approved" && r.decided_by && <Line>Approved by {r.decided_by.name || r.decided_by.email}{r.decided_at ? `, ${absoluteTime(r.decided_at)}` : ""}.</Line>}
+        {r.connect_ref && (waiting || r.state === "approved") && (
+          <div data-next="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <Line>{nextLine(r)}</Line>
+            <ButtonLink h={32} href={connectHref(r.connect_ref)}>
+              Open its Connect page
+            </ButtonLink>
+          </div>
+        )}
+        {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
+        {answers && !refusing && agent && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
+        {answers && !refusing && day && (
+          <Part label="Daily limit in dollars" hint={`${day.default ? "Filled in by default. " : ""}You can change it. Saros alerts at 80%.`}>
+            <TextField value={amount} onChange={(e) => setTyped(e.target.value)} h={34} inputMode="decimal" aria-label="Daily limit in dollars" aria-invalid={Boolean(amountProblem(amount)) || undefined} style={{ maxWidth: 160 }} />
+          </Part>
+        )}
+        {answers && !refusing && off && <Line>{off}</Line>}
+        {refusing && (
+          <Part label="Why" hint="The people who asked read this.">
+            <TextField value={reason} onChange={(e) => setReason(e.target.value)} h={34} aria-label="Why" autoFocus />
+          </Part>
+        )}
+        {error && (
+          <div role="alert" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 12.5, color: "var(--ar-err)" }}>
+            <span>{error.text}</span>
+            {error.changed && (
+              <Button h={28} onClick={onAgain}>
+                Read it again
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </DrillModal>
+  );
+}
+
+const Line = ({ children }: { children: ReactNode }) => <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text2)" }}>{children}</p>;

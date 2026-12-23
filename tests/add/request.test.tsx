@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: (p: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; foot?: ReactNode; actions?: ReactNode }) => <div>{p.title}{p.subtitle}{p.actions}{p.children}<footer>{p.foot}</footer></div> }));
+
+import { RequestView, limitsWords, nextLine } from "@/components/add/request-view";
+import { RequestsView, waitingFor } from "@/components/add/entry";
+import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
+import { batchCheck, kindLabel, serviceItems } from "@/components/inbox/model";
+import type { AddRequest } from "@/lib/api/add-requests";
+import type { SessionInfo } from "@/lib/use-session";
+import { request, webWire } from "./world";
+
+const none = () => {};
+const view = (r: AddRequest) => renderToStaticMarkup(<RequestView r={r} onClose={none} onEdit={none} onAgain={none} onNow={none} />);
+const approver = { can_edit: false, can_send: false, can_withdraw: false, can_approve: true, why_not: "" };
+const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
+
+describe("the approver's screen", () => {
+  it("shows an agent's owner, team, models, limits, mode and tools before one Approve", () => {
+    const html = view(request({ you: approver }));
+    for (const t of ["Asha Rao", "Sam Lee", "Model One", "$100 a day, filled in by default", "Monitor and alert", "finding.record (write)", "One approval covers the agent, its use case and its team."]) expect(html).toContain(t);
+    expect(buttons(html).filter((b) => b.startsWith("Approve"))).toEqual(["Approve"]);
+  });
+  it("waits for the mode, and says so", () => {
+    expect(view(request({ you: approver }))).toContain("Choose Monitor and alert or Enforce first.");
+  });
+  it("shows a web app's people, their role and where, and asks no mode", () => {
+    const html = view(request(webWire({ you: approver })));
+    expect(html).toContain("Sam Lee (sam@example.com): Viewer, Germany");
+    expect(html).not.toContain("Enforce");
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*data-approve/);
+  });
+  it("can't be approved while something is in the way", () => {
+    const html = view(request(webWire({ you: approver, in_the_way: ["The name was taken meanwhile."] })));
+    expect(html).toContain("The name was taken meanwhile.");
+    expect(html).toMatch(/<button(?=[^>]*disabled)[^>]*data-approve/);
+  });
+  it("shows no approve button to someone who can't, and says who can", () => {
+    const html = view(request());
+    expect(buttons(html)).toEqual(["Edit", "Withdraw"]);
+    expect(html).toContain("You asked for this, so someone else approves it.");
+    expect(html).toContain("Pat Admin can approve it.");
+  });
+});
+
+describe("after a web app is approved", () => {
+  const done = request(webWire({ state: "approved", connect_ref: "app:case-desk", you: { ...approver, can_approve: false } }));
+  it("the next step is the team's Connect page, where the secret is seen once", () => {
+    expect(nextLine(done)).toBe("Next: its team opens its Connect page and sees its secret there, once.");
+    expect(view(done)).toContain("Open its Connect page");
+  });
+  it("a browser-only app has no secret to see", () => {
+    expect(nextLine({ ...done, sent: { webapp: { client: { kind: "public" } } } })).toBe("Next: its team connects it.");
+  });
+});
+
+it("words the limits with the daily one first", () => {
+  expect(limitsWords({ ...request(), shows: { ...request().shows, daily_limit: null, limits: { requests_per_minute: 60 } } })).toBe("No daily limit, 60 requests a minute");
+});
+
+describe("who sees the button", () => {
+  const as = (...permissions: string[]) => ({ permissions }) as unknown as SessionInfo;
+  it("Onboard for admins, Add your app for the right to ask, one line for the rest", () => {
+    expect([mayAdd(as("configure")), addLabel(as("configure"))]).toEqual([true, "Onboard"]);
+    expect([mayAdd(as("view", "request")), addLabel(as("view", "request"))]).toEqual([true, "Add your app"]);
+    expect([mayAdd(as("view", "run", "approve")), mayAdd(null)]).toEqual([false, false]);
+    expect(NO_RIGHT_LINE).toContain("ask a platform admin");
+  });
+  it("the page draws the button only for those, never greyed", () => {
+    const page = readFileSync("components/apps/page.tsx", "utf8");
+    expect(page).toMatch(/may \? \(\s*<Button variant="primary"/);
+    expect(page).toContain("{NO_RIGHT_LINE}");
+  });
+});
+
+describe("the lists", () => {
+  it("shows a waiting web app and a refused request, not an agent listed below already", () => {
+    const list = [request(), request(webWire()), request({ id: "r-3", app_id: "other", name: "Other agent", state: "refused" }), request({ id: "r-4", name: "Gone", state: "withdrawn" })];
+    const html = renderToStaticMarkup(<RequestsView list={list} error="" shown={new Set(["invoice-triage"])} onOpen={none} />);
+    expect(html).toContain("Case Desk");
+    expect(html).toContain("Other agent");
+    expect(html).not.toContain("Invoice triage");
+    expect(html).not.toContain("Gone");
+    expect(waitingFor(list, "invoice-triage")?.id).toBe("r-1");
+    expect(waitingFor(list, "other")).toBeNull();
+  });
+  it("says when they could not be read", () => {
+    expect(renderToStaticMarkup(<RequestsView list={[]} error="Down." shown={new Set()} onOpen={none} />)).toContain("could not be read. Down.");
+  });
+  it("the inbox names it and never approves it in a batch, where no mode is chosen", () => {
+    const [a, b] = serviceItems([{ kind: "add_request", id: "r-1", can_answer: true, detail: {} }, { kind: "add_request", id: "r-2", can_answer: true, detail: {} }]);
+    expect(kindLabel(a.kind)).toBe("New app or agent");
+    expect(a.decisions).toEqual(["approve", "reject"]);
+    expect(batchCheck([a, b], new Set(["add_request:r-1"])).ok).toBe(false);
+  });
+});

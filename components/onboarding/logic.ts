@@ -129,7 +129,7 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     environments: [],
     issuers: [],
     connect: "sdk",
-    framework: "langgraph",
+    framework: "",
     language: "python",
     cardUrl: "",
     useCase: NEW_USE_CASE,
