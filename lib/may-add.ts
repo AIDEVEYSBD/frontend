@@ -12,7 +12,7 @@ export function mayAdd(session: SessionInfo | null): boolean {
 /** What the button says: admins onboard; everyone else adds their own team's app. */
 export function addLabel(session: SessionInfo | null): string {
   const held: readonly string[] = session?.permissions ?? [];
-  return held.includes("configure") || held.includes("iam") ? "Onboard" : "Add your app";
+  return held.includes("configure") || held.includes("iam") ? "Add an app or agent" : "Add your app";
 }
 
 export const NO_RIGHT_LINE = "To add an app or agent, ask a platform admin.";

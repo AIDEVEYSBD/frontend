@@ -10,9 +10,8 @@ import { loadSession, readsIdentity } from "@/lib/use-session";
 import { getFleet, type PauseInfo } from "@/lib/api/l5";
 import type { Acceptance } from "@/lib/api/pending";
 import type { AttachedAgent } from "@/lib/attached";
-import { readRequests } from "@/lib/api/add-requests";
 import { joinEntries, joinRows, type AppRow, type Half } from "./rows";
-import type { Unread } from "./list-figures";
+import type { Spend30, Unread } from "./list-figures";
 
 export interface AppRows {
   rows: AppRow[] | null;
@@ -26,6 +25,8 @@ export interface AppRows {
   held: Record<string, PauseInfo> | null;
   /** Why the fleet could not be read; "" when it was. */
   heldError: string;
+  /** What every model call this person may read cost in 30 days (GET /api/applications `spend`); null when it was not read. */
+  spend: Spend30 | null;
   /** Which policy registers were not read: their rows may be missing altogether, so a total over them is not known. */
   unread: Unread;
   reload: () => void;
@@ -39,7 +40,7 @@ const msg = (e: unknown) => (e as Error)?.message || String(e);
  */
 export function useAppRows(): AppRows {
   const [tick, setTick] = useState(0);
-  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null, held: null, heldError: "", unread: { apps: false, attached: false } });
+  const [got, setGot] = useState<Omit<AppRows, "reload">>({ rows: null, error: "", partial: [], notBuilt: null, held: null, heldError: "", spend: null, unread: { apps: false, attached: false } });
   useEffect(() => {
     let live = true;
     const settle = <T,>(p: Promise<T>) => p.then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
@@ -50,8 +51,7 @@ export function useAppRows(): AppRows {
       settle(loadSession().then((s) => (readsIdentity(s) ? readApps() : null))),
       settle(getJson<{ use_cases?: Acceptance[] }>("/api/acceptance")),
       settle(getFleet()),
-      settle(readRequests()),
-    ]).then(([r, a, t, z, acc, f, q]) => {
+    ]).then(([r, a, t, z, acc, f]) => {
       if (!live) return;
       if (!r.ok && isAbort(r.e)) return;
       if ([a, t, f].some((x) => !x.ok && isAbort(x.e))) return;
@@ -66,10 +66,8 @@ export function useAppRows(): AppRows {
       const authz: Half<App> = z.ok && z.v?.state === "ok" ? { rows: z.v.data, scoped: true } : { rows: null };
       if (!f.ok) partial.push(`Which agents are paused could not be read: ${msg(f.e)}`);
       const acceptance = acc.ok && Array.isArray(acc.v?.use_cases) ? acc.v.use_cases : null;
-      // Requests that could not be read leave a waiting agent beside its use case; the page says so itself.
-      const waiting = q.ok ? q.v.filter((x) => x.state === "waiting" && x.listed && x.connect_ref).map((x) => ({ entry: x.listed!.id, agent: x.connect_ref })) : [];
       // Without the register the other parts are still listed: each row then says its registration was not read.
-      setGot({ rows: joinEntries(joinRows(reg, apps, attached, authz, acceptance), waiting), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null, held: f.ok ? f.v.paused : null, heldError: f.ok ? "" : msg(f.e), unread: { apps: !a.ok, attached: !t.ok } });
+      setGot({ rows: joinEntries(joinRows(reg, apps, attached, authz, acceptance)), error: r.ok ? "" : msg(r.e), partial, notBuilt: a.ok ? a.v.notBuilt : null, held: f.ok ? f.v.paused : null, heldError: f.ok ? "" : msg(f.e), spend: a.ok ? a.v.spend : null, unread: { apps: !a.ok, attached: !t.ok } });
     });
     return () => {
       live = false;

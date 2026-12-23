@@ -7,7 +7,7 @@ vi.mock("@/components/kit/Dialog", async (orig) => ({ ...(await orig<object>()),
 import { NewKey } from "@/components/apps/come-back";
 
 it("the key after a reconnect is hidden until Show, and need not be passed on", () => {
-  const html = renderToStaticMarkup(h(NewKey, { back: { key: "saros_THE-REAL-ONE", approved: true, warning: "" }, id: "desk", name: "Desk", onDone: () => {} }));
+  const html = renderToStaticMarkup(h(NewKey, { back: { key: "saros_THE-REAL-ONE", approved: true, note: "", warning: "" }, id: "desk", name: "Desk", onDone: () => {} }));
   expect(html).not.toContain("THE-REAL-ONE");
   expect(html).toContain('data-hidden-secret="hidden"');
   expect(html).toContain('href="/connect/desk"');

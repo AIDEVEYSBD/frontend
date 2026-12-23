@@ -60,8 +60,8 @@ describe("a listed use case and its agent are one row", () => {
   const rows = (card: Partial<RegisterRow>, agent: Partial<RegisterRow> = {}) =>
     joinRows({ rows: [reg("other", "agent"), reg("sast", "declared", { name: "SAST/DAST", approval: null, ...card }), reg("sast-agent", "agent", { name: "scanner", ...agent })] }, { rows: [] }, { rows: [att("other"), att("sast-agent")] }, { rows: [] }, null);
   const waits = { approval: { state: "awaiting" } } as unknown as Partial<RegisterRow>;
-  it("while waiting: joined by the request, in the agent's state, with the agent's tabs", () => {
-    const got = joinEntries(rows({}, waits), [{ entry: "sast", agent: "sast-agent" }]);
+  it("while waiting: joined by the agent the service names, in the agent's state, with the agent's tabs", () => {
+    const got = joinEntries(rows({ waitingAgent: "sast-agent" }, waits));
     expect(got.map((r) => [r.id, r.name, r.kind])).toEqual([["other", "other", "agent"], ["sast-agent", "SAST/DAST", "agent"]]);
     expect(waitingApproval(got[1])).toBe(true);
     expect(tabsFor(got[1])).toContain("connect");
@@ -84,7 +84,7 @@ describe("a listed use case and its agent are one row", () => {
     const unseen = joinEntries(rows({ runner: "gone" }));
     expect(unseen.map((r) => r.id)).toEqual(["other", "sast", "sast-agent"]);
     expect(notConnected(unseen[1])).toBe(false);
-    expect(joinEntries(joinRows({ rows: [reg("sast-agent", "agent")] }, { rows: [] }, { rows: [] }, { rows: [] }, null), [{ entry: "sast", agent: "sast-agent" }]).map((r) => r.id)).toEqual(["sast-agent"]);
+    expect(joinEntries(joinRows({ rows: [reg("sast-agent", "agent")] }, { rows: [] }, { rows: [] }, { rows: [] }, null)).map((r) => r.id)).toEqual(["sast-agent"]);
   });
 });
 

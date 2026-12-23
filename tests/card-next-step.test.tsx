@@ -20,10 +20,10 @@ import { rowOf } from "@/lib/api/onboarding";
 const draw = (w: object) => renderToStaticMarkup(h(ToastProvider, null, h(CardNextStep, { row: rowOf({ id: "scan.2", handle: "scan", kind: "declared", name: "Code scan", state: "approved", ...w }) })));
 
 describe("a listed use case", () => {
-  it("with no agent: not connected, add its agent under its own name, no run to set up", () => {
+  it("with no agent: not added yet, add its agent under its own name, no run to set up", () => {
     may = true;
     const html = draw({});
-    expect(html).toContain("Not connected");
+    expect(html).toContain("Not added yet");
     expect(html).toContain("Add its agent");
     expect(html).toContain('under the name <b class="text-fg">scan</b>');
     expect(html).toContain("do not add a second one");
@@ -39,6 +39,18 @@ describe("a listed use case", () => {
     expect(html).not.toContain("Name its team");
     expect(html).toContain("Ask Admin A or Admin B to put you on its team.");
     expect(askLine([], "x")).toContain("Nobody else");
+  });
+  it("whose agent waits for approval: says so, asks for no second one, and who puts you on its team", () => {
+    may = true;
+    got = answered(false);
+    const html = draw({ agent_waits: true });
+    expect(html).toContain("Its agent waits for approval");
+    expect(html).toContain("Ask Admin A or Admin B to put you on its team.");
+    expect(html).not.toContain("add its agent");
+    got = answered(true);
+    const team = draw({ agent_waits: true });
+    expect(team).not.toContain("Add its agent");
+    expect(team).not.toContain("to put you on");
   });
   it("on its team: the button; without the right to ask, who gives it", () => {
     may = false;

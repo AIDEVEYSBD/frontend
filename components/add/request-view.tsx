@@ -8,7 +8,7 @@ import { Part, ReviewRows } from "../pick/wizard";
 import { useSession } from "@/lib/use-session";
 import { ModeChoice } from "../apps/rule-mode";
 import { connectHref } from "../connect/home";
-import { AUTONOMY_WORDS } from "../onboard/defaults";
+import { AUTONOMY_SHORT } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
@@ -26,7 +26,7 @@ export const STATE_CHIP: Record<RequestState, { tone: ChipTone; word: string }> 
   withdrawn: { tone: "neutral", word: "Withdrawn" },
 };
 
-const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email);
+const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email || "could not be read");
 const sentence = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
 /** The models, the one it uses by default first, and what stands in when that fails. */
 export function modelWords(r: AddRequest): string {
@@ -81,6 +81,8 @@ export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
     ["Team", r.team.map((p) => p.name || p.email).join(", ") || "Nobody"],
   ];
   const tail: [string, ReactNode][] = [...(r.note ? [["Note", r.note] as [string, ReactNode]] : []), ["Asked by", `${who(r.asked_by)}${r.asked_at ? `, ${absoluteTime(r.asked_at)}` : ""}`]];
+  // What it asks for could not be read: only what is known of it, and nothing filled in.
+  if (r.unreadable) return [...head, ...tail];
   if (r.kind === "webapp")
     return [
       ...head,
@@ -101,7 +103,7 @@ export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
     ["Tools", <Lines key="t" lines={[s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"]} warn={s.cannot} />],
     ["Approval steps", gateWords(r)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
-    ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
+    ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_SHORT[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
     ["Most sensitive data", s.data_class || "Not said"],
     ...tail,
   ];
@@ -191,7 +193,7 @@ export const ownApproval = (r: AddRequest, me: { userId?: string | null; email: 
 export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequest; onClose: () => void; onEdit?: (r: AddRequest) => void; onAgain: () => void; onNow: (r: AddRequest) => void }) {
   const waiting = r.state === "waiting";
   const agent = r.kind !== "webapp";
-  const answers = waiting && r.you.can_approve;
+  const answers = waiting && r.you.can_approve && !r.unreadable;
   const { session } = useSession();
   const own = ownApproval(r, session);
   const [picked, setMode] = useState<RuleModeId | "">("");
@@ -220,7 +222,8 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const approve = () => act("approve", () => answerRequest(r.id, { decision: "approve", digest: r.digest, ...(agent && mode ? { screening_mode: mode } : {}), ...(day && Number(amount) !== day.amount_usd ? { cost_per_day_usd: Number(amount) } : {}) }));
   const refuse = () => act("refuse", () => answerRequest(r.id, { decision: "reject", digest: r.digest, reason: reason.trim() }));
   const chip = STATE_CHIP[r.state];
-  const edits = Boolean(onEdit) && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp");
+  // The form would open empty, and sending it would replace what is stored.
+  const edits = Boolean(onEdit) && !r.unreadable && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp");
   return (
     <DrillModal
       title={r.name}
@@ -264,6 +267,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
       )}
     >
       <div data-request={r.id} style={{ padding: "16px 22px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
+        {r.unreadable && <p role="alert" data-unreadable="" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-err)" }}>{r.unreadable}</p>}
         <ReviewRows rows={requestRows(r, own)} />
         {waiting && r.in_the_way.length > 0 && (
           <div role="alert" style={{ padding: "10px 12px", border: "1px solid var(--ar-warn-line)", background: "var(--ar-warn-bg)", borderRadius: 6, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text)" }}>
@@ -278,13 +282,13 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
         {r.state === "approved" && r.decided_by && <Line>Approved by {r.decided_by.name || r.decided_by.email}{r.decided_at ? `, ${absoluteTime(r.decided_at)}` : ""}.</Line>}
         {r.connect_ref && (waiting || r.state === "approved") && (
           <div data-next="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-            <Line>{nextLine(r)}</Line>
+            {!r.unreadable && <Line>{nextLine(r)}</Line>}
             <ButtonLink h={32} variant={waiting ? "secondary" : "primary"} href={connectHref(r.connect_ref)}>
               Open its Connect page
             </ButtonLink>
           </div>
         )}
-        {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
+        {waiting && !answers && !r.unreadable && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
         {answers && !refusing && testing && <Line>It is a security testing tool, so it starts in Monitor and alert. You can change that on its page later.</Line>}
         {answers && !refusing && agent && !testing && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (

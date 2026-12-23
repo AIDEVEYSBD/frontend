@@ -15,7 +15,7 @@ export function OwnersWaiting({ onSent }: { onSent: (text: string) => void }) {
       (e: unknown) => setGot({ waiting: [], may: false, error: saidWhy(e) }),
     );
   }, []);
-  useEffect(() => read(), [read]);
+  useEffect(() => { read(); }, [read]);
   if (got.error)
     return (
       <Card as="section" style={{ padding: PAD, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>

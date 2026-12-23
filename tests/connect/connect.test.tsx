@@ -58,6 +58,24 @@ describe("an app that is not approved", () => {
   });
 });
 
+describe("what is not a fault is not drawn as one", () => {
+  it("no default model: the names it may use, not in red", () => {
+    const model = { ...value("model", "identity", null, { unset: "No default model: name one of these." }), group: "models" as const };
+    const at = (allowed: ConnectPage["models"]["allowed"]) => draw(page({ values: [model], models: { allowed, default: null } })).split('data-value="model"')[1].slice(0, 700);
+    const some = at([{ id: "chat-a", label: "", location: null, kind: "chat" }]);
+    expect(some).toContain("name one of these.");
+    expect(some).toContain("chat-a");
+    expect(some).not.toContain("--ar-err");
+    expect(at([])).toContain("--ar-err");
+  });
+  it("a key that was made and has not called yet", () => {
+    const key = { id: "key", what: "Its key", state: "not known" as const, detail: "A key was made.", who: { role: "The app's team" }, action: "", for_owner: false };
+    const at = (key_unused: boolean) => draw(page({ owed: [key], standing: { state: "ready", stops: 0, last_at: null, key_unused } }));
+    expect(at(true)).toContain("not used yet");
+    expect(at(false)).toContain("not known");
+  });
+});
+
 describe("what it comes to", () => {
   const item = (id: string, state: "done" | "missing", detail = "") => ({ id, what: id, state, detail, who: { role: "Access admin" }, action: "", for_owner: true });
   it("a working app is said to work, with its last call, though its team is not named", () => {

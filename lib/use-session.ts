@@ -38,6 +38,8 @@ export interface SessionInfo {
   reads?: Permission[];
   /** Actions held only at some scopes: action -> the scope labels it is held at (absent from an older backend's answer, read as none). */
   scopedPermissions?: Record<string, string[]>;
+  /** The answer did not carry the person's roles, so `appRoles` is empty: said as such, never as "no role". */
+  rolesUnread?: boolean;
   disabled: boolean;
   accessExpiresAt: string | null;
   expiresAt: string | null;
@@ -182,7 +184,7 @@ export function recheckSession(): Promise<void> {
         publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
         return;
       }
-      if (!r.ok || !j?.signedIn) return unconfirmed(r.status, sinceLast);
+      if (!r.ok || !j?.signedIn || !Array.isArray(j.permissions)) return unconfirmed(r.status, sinceLast);
       unansweredMs = 0;
       if (j.disabled) {
         tellOtherTabs("check");
@@ -191,7 +193,7 @@ export function recheckSession(): Promise<void> {
       if (j.sub !== held.sub) {
         return leave(() => window.location.reload());
       }
-      const fresh = { ...j, signInCutoff: held.signInCutoff } as SessionInfo;
+      const fresh = { ...j, ...(Array.isArray(j.appRoles) ? {} : { appRoles: [], rolesUnread: true }), signInCutoff: held.signInCutoff } as SessionInfo;
       if (JSON.stringify(fresh) !== JSON.stringify(held)) publish({ session: fresh, loaded: true, failure: null });
     } catch {
       unconfirmed(0, sinceLast);
@@ -264,7 +266,12 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
           publish({ session: null, loaded: true, failure: { status: r.status, reason: j.reason || j.error || "the platform says nobody is signed in" } });
           return null;
         }
-        const session = { ...j, signInCutoff: typeof j.signInCutoff === "string" && j.signInCutoff.trim() ? j.signInCutoff : null } as SessionInfo;
+        // Without the list of rights no right is assumed, and nobody is told they have none.
+        if (!Array.isArray(j.permissions)) {
+          publish({ session: null, loaded: true, failure: { status: r.status, reason: "the service did not say what you may do" } });
+          return null;
+        }
+        const session = { ...j, ...(Array.isArray(j.appRoles) ? {} : { appRoles: [], rolesUnread: true }), signInCutoff: typeof j.signInCutoff === "string" && j.signInCutoff.trim() ? j.signInCutoff : null } as SessionInfo;
         // Held out by an administrator: signed in, with no roles. They are sent to the page that says so.
         if (j.disabled && typeof window !== "undefined" && !window.location.pathname.startsWith("/no-access")) {
           leaveHeldOut();

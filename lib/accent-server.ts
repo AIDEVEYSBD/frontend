@@ -33,6 +33,9 @@ async function serverRead(path: string, incoming: Headers, env: Record<string, s
   }
 }
 
+/** Whether this person may read the frame's two settings (both need "view"). Nobody known: asked, as before. */
+export const mayReadFrame = (s: { permissions: readonly string[]; reads?: readonly string[] | null } | null): boolean => !s || s.permissions.includes("view") || Boolean(s.reads?.includes("view"));
+
 /** The console's appearance as the service holds it; null when not read on the server. */
 export async function serverAccent(incoming: Headers, env: Record<string, string | undefined> = process.env, timeoutMs = ACCENT_READ_MS): Promise<boolean | null> {
   const d = (await serverRead("/api/ui", incoming, env, timeoutMs)) as { accent?: unknown } | null;

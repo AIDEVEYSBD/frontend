@@ -23,6 +23,16 @@ export const AUTONOMY_WORDS: Record<string, string> = {
   L5: "Works on its own; every deployment is reviewed",
 };
 
+/** The same levels where the approval steps stand in a line of their own, which alone says what a person approves. */
+export const AUTONOMY_SHORT: Record<string, string> = {
+  L0: "Answers only",
+  L1: "Acts under supervision",
+  L2: "Acts within its own budget",
+  L3: "Acts under close supervision",
+  L4: "Works on its own within strict limits",
+  L5: "Works on its own",
+};
+
 /** The first model the catalogue offers that is cleared for the data the draft handles and still served. */
 export function defaultModel(models: readonly CatalogueModel[] | null, ceiling: Draft["ceiling"]): string | null {
   return models?.find((m) => !m.withdrawn && m.cleared_for.includes(ceiling))?.id ?? null;

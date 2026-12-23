@@ -94,6 +94,8 @@ export interface Application {
   source: "application" | "workflow";
   /** An agent's row carries no policy: `policy` is then empty and is never shown. */
   policy: Policy;
+  /** The service's sentence when it could not read the stored policy, else "". `policy` then holds nothing of it: say this in its place. */
+  unreadable: string;
   blocked: boolean;
   block: { reason: string; by: string; at: string } | null;
   created_at: string;
@@ -110,6 +112,7 @@ export interface Application {
 export interface Register {
   rows: Application[];
   notBuilt: Record<string, string>;
+  spend: { calls: number; cost_usd: number | null; unpriced_calls: number } | null;
 }
 
 /** What the register shows beside a registered application, read from its own addresses over 30 days. */
@@ -321,6 +324,7 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     key_prefix: str(a.key_prefix),
     source: a.source === "application" ? "application" : "workflow",
     policy: policyOf(a.policy),
+    unreadable: str(a.unreadable) || (a.source === "application" && !(a.policy && typeof a.policy === "object") ? "Its policy could not be read." : ""),
     blocked: a.blocked === true,
     block: block ? { reason: str(block.reason), by: str(block.by), at: str(block.at) } : null,
     created_at: str(a.created_at),
@@ -478,7 +482,10 @@ export async function readRegister(): Promise<Register> {
   if (!data) throw fail(error, response);
   const d = rec(data);
   const says = rec(d.not_built_says);
+  const spend = d.spend && typeof d.spend === "object" ? rec(d.spend) : null;
   return {
+    // What every model call this person may read cost in thirty days: the Costs page's and the Overview's own figure. Null on an older service.
+    spend: spend && typeof spend.calls === "number" ? { calls: spend.calls, cost_usd: typeof spend.cost_usd === "number" ? spend.cost_usd : null, unpriced_calls: Number(spend.unpriced_calls) || 0 } : null,
     rows: (Array.isArray(d.applications) ? d.applications : []).map((a) => applicationOf(rec(a))),
     notBuilt: Object.fromEntries(strs(d.not_built).map((k) => [k, str(says[k]) || k])),
   };

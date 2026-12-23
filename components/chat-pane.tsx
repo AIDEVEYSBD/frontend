@@ -344,9 +344,9 @@ export function ChatPane({ app, me }: { app: Application; /** The person signed 
         {app.blocked ? <Status tone="err">Blocked</Status> : <Status tone="ok">Admitted</Status>}
         <span
           className="text-[11px] leading-[1.55] text-faint"
-          title={`${app.policy.system_prompt ? "Registered system prompt" : "No registered system prompt"}; answers in ${app.policy.answers === "blocks" ? "text and blocks" : "text"}.`}
+          title={app.unreadable || `${app.policy.system_prompt ? "Registered system prompt" : "No registered system prompt"}; answers in ${app.policy.answers === "blocks" ? "text and blocks" : "text"}.`}
         >
-          {[model, app.policy.data_class && `${app.policy.data_class} data`].filter(Boolean).join(" · ")}
+          {app.unreadable || [model, app.policy.data_class && `${app.policy.data_class} data`].filter(Boolean).join(" · ")}
         </span>
         <span className="grow" />
         <DrillButton href={`/applications/${encodeURIComponent(app.id)}`} modal={(close) => <RecordModal href={`/applications/${encodeURIComponent(app.id)}`} onClose={close} />}>

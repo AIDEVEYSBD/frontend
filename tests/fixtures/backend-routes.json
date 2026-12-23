@@ -1511,6 +1511,20 @@
    "not_built": []
   },
   {
+   "path": "/api/connect/apps/{ref}/block",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/command",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/connect/apps/{ref}/costs",
    "methods": [
     "GET"
@@ -1570,6 +1584,20 @@
    "path": "/api/connect/apps/{ref}/key/{key_id}/revoke",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/line",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/placement",
+   "methods": [
+    "PUT"
    ],
    "not_built": []
   },
@@ -3413,6 +3441,21 @@
    "methods": [
     "DELETE",
     "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/add",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/add/people",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },

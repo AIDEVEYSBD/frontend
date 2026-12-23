@@ -1,7 +1,8 @@
 "use client";
 
+import { BlockAsk } from "./unblock";
+import { RunLimitLine } from "./run-limit-line";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ConfirmModal } from "../drill";
 import { Button, Mono, useGate } from "../ui";
 import { Chip } from "../kit/primitives";
 import { ReviewRows } from "../pick/wizard";
@@ -15,7 +16,7 @@ import { MODE_LABEL, MODE_SAYS, modeOf, type ScreeningMode } from "@/lib/api/sec
 import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import { ApproveDialog } from "./rule-mode";
 import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-detectors";
-import { dailyLimitOf, dailyLimitWords } from "@/lib/daily-limit";
+import { dailyLimitOf, dailyLimitWords, setElsewhere } from "@/lib/daily-limit";
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
 import { useMayApprove } from "@/lib/may-answer";
@@ -82,11 +83,11 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
     ["Default model", modelWords(a.model ?? "", null)],
     ["Models it may name", (a.models ?? []).length ? (a.models ?? []).join(", ") : "Any offered"],
     ["If a model fails", (a.fallbacks ?? []).length ? (a.fallbacks ?? []).map((f, i) => `${i + 1}. ${f}`).join("  ") : "Nothing else is tried"],
-    ["Limits", LIMITS.map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : limitWords(name, a.limits?.[name])}`).join(" · ")],
+    ["Limits", LIMITS.filter(({ name }) => name !== "cost_per_day_usd" || !setElsewhere(daily)).map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : limitWords(name, a.limits?.[name])}`).join(" · ")],
   ];
 }
 
-export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name: string; retired: boolean; onChanged: () => void }) {
+export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: string; name: string; retired: boolean; onChanged: () => void; /** It was blocked or unblocked: the record says so above the tabs, from the list, which is read again now. */ onBlocked: () => void }) {
   const gate = useGate("configure");
   const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean; store: string }>({ row: null, error: "", read: false, store: "" });
   const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
@@ -129,6 +130,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   if (!a) return <p className="m-0 text-[12.5px] text-err">The attached-agents register has no agent {id}, so its policy cannot be shown.</p>;
 
   const awaiting = a.approval?.state !== "approved";
+  const daily = dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit);
   const barred = barredFrom(a.id);
   const rule = ruleModeOf(a);
   const approve = async (mode: ScreeningMode) => {
@@ -137,14 +139,15 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
     setSaid({ tone: "ok", text: "Approved: its key works from now." });
     await changed();
   };
-  const block = async () => {
+  const block = async (reason: string) => {
     setBusy(true);
     setSaid(null);
     try {
-      const waiting = waits(await setBlock("agent", a.id, !a.blocked));
+      const waiting = waits(await setBlock("agent", a.id, !a.blocked, reason));
       setSaid(waiting ? { tone: "ok", text: "Unblocking waits for a second person. It stays blocked until then." } : { tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
       setAsking(null);
-      await changed();
+      await load();
+      onBlocked();
     } catch (e) {
       setSaid({ tone: "err", text: `${a.blocked ? "Not unblocked" : "Not blocked"}: ${(e as Error).message}` });
       setAsking(null);
@@ -173,7 +176,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
         {awaiting && !retired && <p className="m-0 text-[12px] text-dim">{barred || "Its key is refused until it is approved as it stands."}</p>}
         {gate.off && !retired && <p className="m-0 text-[12px] text-dim">{gate.why}</p>}
         <section className="rounded-md border border-line bg-surface px-4 py-3">
-          <ReviewRows rows={rows} />
+          <ReviewRows rows={setElsewhere(daily) ? [...rows, ["Dollars a day", <RunLimitLine key="day" daily={daily} onChanged={() => void changed()} />]] : rows} />
         </section>
       </section>
       {!retired && <AgentHold id={a.id} name={name} />}
@@ -184,7 +187,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
         </p>
         {!retired && (
           <span className="flex flex-wrap gap-2">
-            <Button size="sm" variant="solid" tone={a.blocked ? "neutral" : "warn"} permission="configure" disabled={busy} onClick={() => (a.blocked ? void block() : setAsking("block"))}>
+            <Button size="sm" variant="solid" tone={a.blocked ? "neutral" : "warn"} permission="configure" disabled={busy} onClick={() => setAsking("block")}>
               {a.blocked ? "Unblock" : "Block"}
             </Button>
             <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setAsking("retire")}>
@@ -208,11 +211,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
         />
       )}
       {asking === "approve" && <ApproveDialog name={name} asked={rule?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
-      {asking === "block" && (
-        <ConfirmModal title={`Block ${name}?`} go="Block now" loading={busy} permission="configure" onGo={() => void block()} onClose={() => setAsking(null)}>
-          <p className="m-0 text-[12.5px] text-dim">Every door refuses its key until it is unblocked.</p>
-        </ConfirmModal>
-      )}
+      {asking === "block" && <BlockAsk name={name} blocked={Boolean(a.blocked)} busy={busy} onGo={(reason) => void block(reason)} onClose={() => setAsking(null)} />}
       {asking === "retire" && (
         <RetireDialog
           id={a.id}

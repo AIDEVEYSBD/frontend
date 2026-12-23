@@ -109,7 +109,7 @@ export function KillDialog({
           <Button variant="solid" tone="neutral" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="solid" tone="err" size="sm" permission="run" onClick={fire} loading={busy}>
+          <Button variant="solid" tone="err" size="sm" onClick={fire} loading={busy}>
             {confirm}
           </Button>
         </div>

@@ -7,8 +7,8 @@
 export const IDLE_HEADER = "x-saros-idle";
 /** From this long without a touch the page checks in by itself. */
 export const AWAY_MS = 60_000;
-/** A cheap read behind the sign-in gate (not `/api/auth/*`, which the guard leaves to the shell). */
-export const CHECK_PATH = "/api/ui";
+/** A cheap read behind the sign-in gate (not `/api/auth/*`, which the guard leaves to the shell) that anyone signed in may make: one that needs a role would record a refusal a minute. */
+export const CHECK_PATH = "/api/connect/mine";
 
 const TOUCHES = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
 

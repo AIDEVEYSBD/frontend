@@ -314,7 +314,7 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
   }
   const sheets = preview ? Object.keys(preview.summary) : [];
   return (
-    <DrillModal title="Import the access workbook" subtitle="Preview first; the import waits for a second administrator." size="lg" onClose={() => !busy && onClose()}>
+    <DrillModal title="Import the access workbook" subtitle="Preview first; the import then goes to approval." size="lg" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4" data-dialog="workbook">
         <div className="flex flex-wrap items-center gap-3">
           <label className="focusable inline-flex h-7 cursor-pointer items-center rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium text-fg hover:brightness-[1.08]">

@@ -10,8 +10,8 @@ export function twoPeopleOf(body: unknown): boolean | null {
   return value === "on" ? true : value === "off" ? false : null;
 }
 
-/** The same, read while a screen needs it: null while it is read, or when it could not be. */
-export function useTwoPeople(): boolean | null {
-  const r = useResource("/api/controls/settings", twoPeopleOf);
+/** The same, read while a screen needs it: null while it is read, or when it could not be. `ask` false: not read (it needs `view`). */
+export function useTwoPeople(ask = true): boolean | null {
+  const r = useResource(ask ? "/api/controls/settings" : null, twoPeopleOf);
   return r.status === "ready" ? (r.data ?? null) : null;
 }
