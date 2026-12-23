@@ -363,7 +363,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   const primary = at < 2 ? { label: "Next", onClick: () => void next(), disabled: at === 0 && (Boolean(name?.taken) || Boolean(same)) } : { label: edit?.state === "waiting" ? "Save changes" : "Send for approval", onClick: () => void send(), disabled: Boolean(off), title: off || undefined };
   return (
     <WizardModal
-      title={edit ? `Edit ${edit.name}` : what && KIND_OF[what] ? `Add ${what === "agent" ? "an agent" : "a web app"}` : "Add an app or agent"}
+      title={edit ? `Edit ${edit.name}` : what && KIND_OF[what] ? `Add a${what === "agent" ? "n" : ""} ${nameOfKind(d)}` : "Add an app or agent"}
       steps={edit ? ["Review"] : STEPS}
       at={edit ? 0 : at}
       busy={busy}

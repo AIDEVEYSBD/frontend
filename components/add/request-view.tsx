@@ -12,7 +12,7 @@ import { AUTONOMY_SHORT } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
-import { GATE_WORDS, KIND_NAME, OWNER_APPROVED, OWNER_APPROVES, OWNER_SHUT_OUT, approversLine } from "./flow";
+import { GATE_WORDS, nameOfRequest, OWNER_APPROVED, OWNER_APPROVES, OWNER_SHUT_OUT, approversLine } from "./flow";
 
 /**
  * A request to add an app or agent: what it asks for, in words, and one answer that approves all of it. Opened from Apps and
@@ -39,7 +39,7 @@ export function modelWords(r: AddRequest): string {
 /** What one approval covers. */
 export function coversLine(r: AddRequest): string {
   if (r.kind === "webapp") return "One approval covers the app, its sign-in, its team and the access below.";
-  const what = KIND_NAME[r.kind];
+  const what = nameOfRequest(r);
   if (r.shows.approves_use_case === "") return `One approval covers the ${what} and its team. Its use case is approved already.`;
   return `One approval covers the ${what}, its use case and its team.`;
 }
@@ -74,8 +74,9 @@ const approvedByOwner = (r: AddRequest): boolean => {
 /** Everything a person needs to see before they approve, one line each. */
 export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
   const s = r.shows;
+  const what = nameOfRequest(r);
   const head: [string, ReactNode][] = [
-    ["What it is", `${KIND_NAME[r.kind][0].toUpperCase()}${KIND_NAME[r.kind].slice(1)}`],
+    ["What it is", `${what[0].toUpperCase()}${what.slice(1)}`],
     ...(r.listed ? [["For the listed use case", r.listed.name] as [string, ReactNode]] : []),
     ["Owner", who(r.owner)],
     ["Team", r.team.map((p) => p.name || p.email).join(", ") || "Nobody"],

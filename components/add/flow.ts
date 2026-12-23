@@ -19,6 +19,9 @@ export const KIND_NAME: Record<RequestKind, string> = { agent: "agent", webapp: 
 /** What is being added, in words: an agent with agents inside it is a multi-agent system. */
 export const nameOfKind = (d: Pick<AddDraft, "kind" | "inside">): string => (d.kind === "agent" && d.inside ? "multi-agent system" : KIND_NAME[d.kind]);
 
+/** The same for a request already sent. */
+export const nameOfRequest = (r: Pick<AddRequest, "kind" | "shows">): string => (r.kind === "agent" && r.shows.subagents.length ? "multi-agent system" : KIND_NAME[r.kind]);
+
 /** A use case Saros lists already that has no agent yet: an agent added to it takes its place on the register. */
 export interface ListedCase {
   id: string;

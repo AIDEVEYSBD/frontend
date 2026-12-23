@@ -9,7 +9,7 @@ import type { What } from "../onboard/logic";
 import { useSession } from "@/lib/use-session";
 import { readRequests, readStart, refusalOf, type AddRequest, type Start } from "@/lib/api/add-requests";
 import { ApiError } from "@/lib/api/http";
-import { KIND_NAME } from "./flow";
+import { nameOfRequest } from "./flow";
 import { AddWizard } from "./wizard";
 import { RequestDialog, STATE_CHIP } from "./request-view";
 
@@ -125,7 +125,7 @@ export function RequestsView({ list, error, shown, onOpen }: { list: readonly Ad
             {r.name || r.id}
             {r.unreadable && <span data-unreadable="" style={{ display: "block", fontSize: 12, fontWeight: 400, color: "var(--ar-err)" }}>{r.unreadable}</span>}
           </span>
-          <span style={{ fontSize: 12.5, color: "var(--ar-text2)" }}>{KIND_NAME[r.kind][0].toUpperCase() + KIND_NAME[r.kind].slice(1)}</span>
+          <span style={{ fontSize: 12.5, color: "var(--ar-text2)" }}>{nameOfRequest(r)[0].toUpperCase() + nameOfRequest(r).slice(1)}</span>
           <span>
             <Chip tone={STATE_CHIP[r.state].tone}>{STATE_CHIP[r.state].word}</Chip>
           </span>

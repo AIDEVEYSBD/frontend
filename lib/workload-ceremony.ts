@@ -4,6 +4,7 @@
  * tests/workload-ceremony.test.ts holds these.
  */
 import { sentenceOf, type Read } from "./api/access-ui";
+import { stamp } from "./when";
 import type { RegisterRow } from "./api/onboarding";
 import type { Attestation, Conditions, Lifecycle, Person, Retired, Standing, Version } from "./api/workload-ceremony";
 import type { FleetAction, FleetResult, FleetState } from "./api/l5";
@@ -19,11 +20,9 @@ export function viewOf<T>(read: Read<T> | null): View<T> {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** An ISO time as a record prints it: `2026-10-21 13:50 UTC`; "" for none. */
+/** A time as a record prints it, in the reader's own zone; "" for none. */
 export function whenText(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  return m ? `${m[1]} ${m[2]} UTC` : iso;
+  return stamp(iso) || iso || "";
 }
 
 /* ═══════════════════ retirement ═══════════════════ */

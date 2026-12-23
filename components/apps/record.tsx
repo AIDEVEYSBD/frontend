@@ -200,7 +200,7 @@ function Overview({ row, version, onChanged, onBlocked, onConnect }: { row: AppR
       {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
-          <RecordRows w={row.register} changeLine={<ChangeWhatItDoes w={row.register} onChanged={onChanged} />} />
+          <RecordRows w={row.register} kind={kindWords(row)} changeLine={<ChangeWhatItDoes w={row.register} onChanged={onChanged} />} />
         </section>
       )}
       {row.kind === "signin" && row.app && (

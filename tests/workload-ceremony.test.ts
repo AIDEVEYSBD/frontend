@@ -79,7 +79,7 @@ describe("an attached agent's hold (item 2)", () => {
   it("reads the hold and runs in flight of the agent, and offers Resume or Kill while it is held", () => {
     const h = holdOf(STATE, "att-1");
     expect(h).toEqual({ mode: "drain", reason: "vendor incident", by: "ops@x", at: "2026-12-18T04:10:00Z", live: 2 });
-    expect(holdLine(h)).toBe("Draining: vendor incident (ops@x, 2026-12-18 04:10 UTC). 2 runs in flight.");
+    expect(holdLine(h)).toBe("Draining: vendor incident (ops@x, 18 Dec 2026, 04:10 UTC). 2 runs in flight.");
     expect(holdActions(h)).toEqual(["resume", "kill"]);
   });
 
@@ -120,12 +120,12 @@ describe("owner attestations (item 3)", () => {
     expect(seen[0]).toMatchObject({ url: "/api/workloads/register/w-old/attestations", method: "GET" });
     expect(view.kind).toBe("ok");
     if (view.kind !== "ok") return;
-    expect(view.data.attestations.map(attestationLine)).toEqual(["Version 2 · Owner as owner · 2026-12-10 09:00 UTC", "Version 1 · admin@x as platform admin · 2026-09-10 09:00 UTC"]);
-    expect(standingLine(view.data.standing)).toEqual({ tone: "dim", text: "Next due 2027-03-10 09:00 UTC. Owners attest every 90 days." });
+    expect(view.data.attestations.map(attestationLine)).toEqual(["Version 2 · Owner as owner · 10 Dec 2026, 09:00 UTC", "Version 1 · admin@x as platform admin · 10 Sept 2026, 09:00 UTC"]);
+    expect(standingLine(view.data.standing)).toEqual({ tone: "dim", text: "Next due 10 Mar 2027, 09:00 UTC. Owners attest every 90 days." });
   });
 
   it("says overdue as an error, and why nothing is due when nothing is", () => {
-    expect(standingLine(standingOf({ period_days: 90, due_at: "2026-12-01T00:00:00Z", overdue: true }))).toEqual({ tone: "err", text: "Overdue: it was due 2026-12-01 00:00 UTC. Owners attest every 90 days." });
+    expect(standingLine(standingOf({ period_days: 90, due_at: "2026-12-01T00:00:00Z", overdue: true }))).toEqual({ tone: "err", text: "Overdue: it was due 01 Dec 2026, 00:00 UTC. Owners attest every 90 days." });
     expect(standingLine(standingOf({ period_days: 90, due_at: null, overdue: false, says: "nothing is due: no version has been approved yet" })).text).toBe("Nothing is due: no version has been approved yet.");
   });
 
@@ -177,7 +177,7 @@ describe("the lifecycle spine (item 4)", () => {
     expect(spine[0].line).toBe("Agent · owner Owner");
     expect(spine[1].line).toBe("2 approved versions; the newest is version 2, approved by Lead. Approved under risk tier high, environments prod, data class internal, use case SAST triage, autonomy supervised.");
     expect(spine[2].line).toBe("For version 2: image sha256:img, commit abc123, SDK 1.4.0 (by ci@x).");
-    expect(spine[3].line).toBe("Last at version 2 by Owner. Next due 2027-03-05 10:00 UTC. Owners attest every 90 days.");
+    expect(spine[3].line).toBe("Last at version 2 by Owner. Next due 05 Mar 2027, 10:00 UTC. Owners attest every 90 days.");
     expect(spine[4].line).toBe("Live.");
   });
 
@@ -191,7 +191,7 @@ describe("the lifecycle spine (item 4)", () => {
       ["retired", "open", "Live."],
     ]);
     const late = lifecycleOf({ ...LIFE, attestations: [], attestation: { period_days: 90, due_at: "2026-12-01T00:00:00Z", overdue: true } });
-    expect(spineOf(late)[3]).toMatchObject({ state: "overdue", line: "Never attested. Overdue: it was due 2026-12-01 00:00 UTC. Owners attest every 90 days." });
+    expect(spineOf(late)[3]).toMatchObject({ state: "overdue", line: "Never attested. Overdue: it was due 01 Dec 2026, 00:00 UTC. Owners attest every 90 days." });
     const gone = lifecycleOf({ ...LIFE, retirement: { id: "wr1", how: "detached", reason: "replaced", replacement: "att-2", by: "lead@x", at: "2026-12-18T05:00:00Z" } });
     expect(spineOf(gone, (id) => (id === "att-2" ? "Triage v2" : id))[4]).toMatchObject({ state: "done", line: "Detached by lead@x: replaced. Replaced by Triage v2." });
     expect(conditionsLine(null)).toBe("");
@@ -235,8 +235,8 @@ describe("the diff between two approved versions (item 5)", () => {
     expect(policyDiff(V1, V3)).toEqual({ kind: "not_comparable", versions: [1] });
     expect(policyDiff(V1, V(0, null))).toEqual({ kind: "not_comparable", versions: [1, 0] });
     expect(versionChoices([V3, V1])).toEqual([
-      { key: "3", title: "Version 3", sub: "2026-12-01 10:00 UTC · Lead" },
-      { key: "1", title: "Version 1", sub: "2026-12-01 10:00 UTC · Lead", off: "Approved before the register kept policies, so it can't be compared." },
+      { key: "3", title: "Version 3", sub: "01 Dec 2026, 10:00 UTC · Lead" },
+      { key: "1", title: "Version 1", sub: "01 Dec 2026, 10:00 UTC · Lead", off: "Approved before the register kept policies, so it can't be compared." },
     ]);
     expect(firstPair([V3, V2, V1])).toEqual({ from: "2", to: "3" });
     expect(firstPair([V3, V1])).toEqual({ from: "", to: "3" });

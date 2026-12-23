@@ -3,6 +3,7 @@
 import { RowOf } from "@/components/block-boundary";
 import { CURRENT_USER } from "@/lib/user";
 import { Named } from "./named";
+import { saidPlainly } from "@/lib/said-plainly";
 import { displayIn, useNames } from "@/lib/names";
 import { useSession, signerName } from "@/lib/use-session";
 import { maySteerRun, mayStopOf, mayStopRun } from "@/lib/may-stop";
@@ -697,7 +698,7 @@ function RunHistory({ of = "" }: { of?: string }) {
                     {/* The id is never cut: on a narrow screen it wraps whole, and the time and length follow it. */}
                     <Mono className={`text-[10.5px] ${r.stuck ? "text-warn" : "text-faint"}`}>
                       <span className="inline-block max-w-full [overflow-wrap:anywhere]" title={r.id}>{r.id}</span> <span className="whitespace-nowrap">· {ago(r.at)} · {runFiguresLine(r)}</span>
-                      {r.waiting_on ? ` · waiting on ${r.waiting_on}` : ""}
+                      {r.waiting_on ? ` · waiting on ${saidPlainly(r.waiting_on)}` : ""}
                     </Mono>
                     {r.stuck && r.stuck_reason && <span className="text-[11px] leading-[1.45] text-warn">{r.stuck_reason}</span>}
                     {took.length > 0 && (
@@ -2013,7 +2014,7 @@ function FollowTheater({
                     : waiting && !waiting.live && entries.length <= initial.length && waiting.stuck
                       ? `Stuck: ${waiting.reason || "no worker is carrying this run"}`
                       : waiting && !waiting.live && entries.length <= initial.length && waiting.on
-                        ? `Queued: waiting on ${waiting.on}`
+                        ? `Queued: waiting on ${saidPlainly(waiting.on)}`
                         : "Following live"
                 }
               />
