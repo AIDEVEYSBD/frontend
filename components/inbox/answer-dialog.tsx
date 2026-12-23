@@ -252,6 +252,15 @@ const SSO_OP: Record<string, string> = {
 /** What is being approved, per kind, from the item's detail. */
 export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked beside Approve, "" before one is; absent where none is picked. */ mode?: ScreeningMode | "" }) {
   const d = i.detail;
+  // Access an access request is about that came to its planned end while the request waited, in the service's words, above the rest.
+  if (i.kind === "grant" && text(d.earlier_access)) {
+    return (
+      <>
+        <Fact k="Note">{text(d.earlier_access)}</Fact>
+        <Facts item={{ ...i, detail: { ...d, earlier_access: "" } }} mode={mode} />
+      </>
+    );
+  }
   const mono = (k: string) => <Mono className="text-[11px] break-all">{text(d[k])}</Mono>;
   switch (i.kind) {
     case "workload":
@@ -353,8 +362,6 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
     case "grant": {
       // A grant's subject is what the IAM change asks for (authz/admin.py `open_change`): each of its fields, as sent.
       const g = d.subject && typeof d.subject === "object" ? (d.subject as Record<string, unknown>) : {};
-      // Access the request is about that came to its planned end while the request waited, in the service's words.
-      const earlier = typeof d.earlier_access === "string" && d.earlier_access ? <Fact k="Note">{d.earlier_access}</Fact> : null;
       if (g.op === "change") {
         // An access model change held for a second person (authz/held.py): what it does, and the values it sends.
         const sent = Array.isArray(g.args) ? g.args.filter((a): a is Record<string, unknown> => Boolean(a) && typeof a === "object" && !Array.isArray(a)) : [];
@@ -363,7 +370,6 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           return (
             <>
               <Fact k="Change">{text(g.what) || i.title}</Fact>
-              {earlier}
               <WorkbookFacts changes={book} />
             </>
           );
@@ -371,7 +377,6 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
         return (
           <>
             <Fact k="Change">{text(g.what) || i.title}</Fact>
-            {earlier}
             {sent.length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="As it was sent" />} />}
           </>
         );
@@ -379,7 +384,6 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
       return (
         <>
           <Fact k="Change">{i.title}</Fact>
-          {earlier}
           {Object.keys(g).length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={g} label="As it was sent" />} />}
         </>
       );
