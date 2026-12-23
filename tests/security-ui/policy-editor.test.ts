@@ -272,7 +272,7 @@ describe("one agent's record shows its policy, not the fleet", () => {
       ["Data class", "internal"],
       ["Models it may name", "stand-chat"],
       ["Requests a minute", "No limit"],
-      ["Budget", "No budget"],
+      ["Budget", "None in its policy"],
     ]);
     expect(appPolicyRows("rag", p).at(-1)).toEqual(["Knowledge stores", "default"]);
   });
