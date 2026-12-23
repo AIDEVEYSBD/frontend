@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/access/apps", useRouter
 import { appListOf } from "@/lib/api/access-apps";
 import { readGrant, type App } from "@/lib/api/access-ui";
 import { MachineLimit } from "@/components/access/apps/machine-limit";
-import { stillUsed } from "@/components/access/apps/dialogs";
+import { NameAgain, nameRetired, stillUsed } from "@/components/access/apps/dialogs";
 import { Sent } from "@/components/access/apps/sent";
 import { APP_NAME_RULE, belongsText, codeName, findApps, holdersByRole, holdersOf, holdersText, partCode, roleTaken, rolesHolding, sameNamed, ACTION_NAME_RULE, ROLE_NAME_RULE } from "@/components/access/apps/logic";
 
@@ -141,5 +141,20 @@ describe("roles and actions", () => {
     const by = holdersByRole([g("1", "reader", "a"), g("2", "reader", "a"), g("3", "reader", "b"), g("4", "lead", "c", "pending")]);
     expect(by.get("reader")).toEqual({ people: 2, groups: 0, machines: 0 });
     expect(by.has("lead")).toBe(false);
+  });
+});
+
+describe("the name of a retired app", () => {
+  const no = (body: object, status = 409) => ({ state: "error", status, message: "x", body }) as unknown as Parameters<typeof nameRetired>[0];
+  it("asks which app gets it, only when the service says a retired one has it", () => {
+    expect(nameRetired(no({ code: "name_retired", retired_at: "2026-12-18T10:00:00Z" }))).toBe("2026-12-18T10:00:00Z");
+    expect(nameRetired(no({ code: "name_retired", retired_at: null }))).toBe("");
+    expect([nameRetired(no({ error: "there is already an app 'x'" })), nameRetired(null)]).toEqual([null, null]);
+  });
+  it("offers the retired one only when it can come back", () => {
+    const html = (back: boolean) => renderToStaticMarkup(h(NameAgain, { name: "claims", back, value: null, onPick: () => {} }));
+    expect(html(true)).toContain("Bring the retired one back");
+    expect(html(true)).toContain("Give the name to this new one");
+    expect(html(false)).not.toContain("Bring the retired one back");
   });
 });

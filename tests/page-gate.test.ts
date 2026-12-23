@@ -4,10 +4,13 @@ import type { AddressInfo } from "node:net";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NoAccess, SignInScreen } from "@/components/sign-in";
 import { config, proxy } from "@/proxy";
 import { checkSession, GATE_HEADER, questionHeaders, SESSION_HEADER, unpackSession } from "@/lib/session-check";
 import { consolePath } from "@/lib/safe-link";
-import { nextPage, plainlyLocal, signInDoor, signInPage, signInRef, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
+import { nextPage, plainlyLocal, refTime, signInDoor, signInPage, signInRef, signInState, SIGN_IN_STATES, whereNow } from "@/lib/sign-in";
 import { noAccessCopy, signInCopy } from "@/lib/sign-in-copy";
 
 /**
@@ -20,7 +23,7 @@ const ORIGIN = "https://console.saros.test";
 const saved = { PUBLIC_ORIGIN: process.env.PUBLIC_ORIGIN, BACKEND_ORIGIN: process.env.BACKEND_ORIGIN };
 const ME = {
   signedIn: true, sso: true, mode: "sso", via: "oidc", canSignOut: true, sub: "user:1", name: "Åda Reviewer", email: "ada@abb.test", initials: "ÅR",
-  roles: ["auditor"], appRoles: ["auditor"], groups: ["5b0c2f3e-8d41-4a7e-b6c9-1f2e3d4c5b6a"], permissions: ["view"], scopedPermissions: {}, disabled: false,
+  roles: ["auditor"], appRoles: ["auditor"], groups: ["5b0c2f3e-8d41-4a7e-b6c9-1f2e3d4c5b6a"], permissions: ["view"], reads: ["audit.read"], scopedPermissions: {}, disabled: false,
   expiresAt: "2026-12-23T10:00:00Z", accent: true, accessHelp: null,
 };
 type Door = (req: IncomingMessage, res: ServerResponse) => void;
@@ -140,7 +143,7 @@ describe("a person the service knows", () => {
     expect(asked[0]!.headers.authorization).toBeUndefined();
     expect(told(r, GATE_HEADER)).toBe("in");
     const seed = unpackSession(told(r, SESSION_HEADER));
-    expect(seed).toMatchObject({ name: "Åda Reviewer", permissions: ["view"], appRoles: ["auditor"], accent: true });
+    expect(seed).toMatchObject({ name: "Åda Reviewer", permissions: ["view"], reads: ["audit.read"], appRoles: ["auditor"], accent: true });
     expect(seed).not.toHaveProperty("groups");
     // What opens the audit log and the identity pages for an auditor must reach the frame's first drawing too.
     door = json(200, { ...ME, reads: ["audit.read"] });
@@ -342,9 +345,36 @@ describe("what the sign-in page says", () => {
     for (const raw of ["<b>x</b>", "constructor", "", undefined, ["expired"]]) expect(signInState(raw)).toBeNull();
     expect(noAccessCopy("__proto__").title).toBe("Access denied");
   });
-  it("a reference to quote is shown only as the service wrote it, with its time in UTC", () => {
-    expect(signInRef("K7Q2-M9XD.1798000260")).toEqual({ reference: "K7Q2-M9XD", time: "23 December 2026, 04:31 UTC" });
+  it("a reference to quote is read only as the service wrote it", () => {
+    expect(signInRef("K7Q2-M9XD.1798000260")).toEqual({ reference: "K7Q2-M9XD", at: 1798000260 });
     for (const raw of [undefined, "", "K7Q2-M9XD", "<b>-xxxx.1798000260", "AADSTS50105.1798000260", "K7Q2-M9XD.1798000260x"]) expect(signInRef(raw)).toBeNull();
+  });
+  it("its time is said in the reader's zone, named, and is the same moment as the log's UTC", () => {
+    expect(refTime(1798000260, "UTC")).toBe("23 December 2026, 04:31 UTC");
+    expect(refTime(1798000260, "Asia/Kolkata")).toBe("23 December 2026, 10:01 IST");
+    expect(refTime(1798000260, "Asia/Calcutta")).toBe("23 December 2026, 10:01 IST");
+    expect(refTime(1798000260, "Asia/Colombo")).toBe("23 December 2026, 10:01 GMT+5:30"); // the same offset, not India
+    expect(refTime(1798000260, "Europe/Zurich")).toBe("23 December 2026, 05:31 CET");
+    expect(refTime(1798000260, "America/New_York")).toBe("22 December 2026, 23:31 EST");
+    expect(refTime(1782000000, "Europe/Zurich")).toMatch(/ CEST$/);
+    expect(refTime(1797984000, "UTC")).toBe("23 December 2026, 00:00 UTC");
+  });
+  it("access ended: the one action is Sign out, and signing in again is not offered; other refusals keep theirs", () => {
+    const ended = renderToStaticMarkup(createElement(NoAccess, { reason: "disabled" }));
+    expect(ended).toMatch(/<button[^>]*data-v="primary"[^>]*>Sign out<\/button>/);
+    expect(ended).not.toContain("/api/auth/login");
+    expect(ended).not.toContain("Sign in again");
+    const role = renderToStaticMarkup(createElement(NoAccess, { reason: "unassigned" }));
+    expect(role).toContain("Sign in again");
+    expect(role).not.toContain("Sign out");
+  });
+  it("a failed sign-in shows the reference and, before the page's script runs, the time in UTC; the eclipse is silent", () => {
+    const html = renderToStaticMarkup(createElement(SignInScreen, { state: "failed", next: "/runs", reference: { reference: "K7Q2-M9XD", at: 1798000260 } }));
+    expect(html).toContain("K7Q2-M9XD");
+    expect(html).toContain("23 December 2026, 04:31 UTC");
+    expect(html).toContain('dateTime="2026-12-23T04:31:00.000Z"');
+    expect(html).toMatch(/<div aria-hidden="true" data-eclipse=""/);
+    expect(html).not.toMatch(/<animate|animation/);
   });
   it("every state says what happened and what to do, in one short line each, naming no identity provider", () => {
     for (const s of [null, ...SIGN_IN_STATES]) {

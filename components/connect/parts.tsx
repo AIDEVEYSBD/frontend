@@ -58,7 +58,8 @@ const CHECKED: Record<CheckState, { tone: ChipTone; word: string }> = {
 export function OwedChip({ state }: { state: OwedState }) {
   return <Chip tone={OWED[state].tone}>{OWED[state].word}</Chip>;
 }
-export function CheckChip({ state }: { state: CheckState }) {
+export function CheckChip({ state, waits = false }: { state: CheckState; waits?: boolean }) {
+  if (waits) return <Chip tone="warn">waiting</Chip>;
   return <Chip tone={CHECKED[state].tone}>{CHECKED[state].word}</Chip>;
 }
 
@@ -69,6 +70,12 @@ export function whoText(who: Who | null | undefined): string {
   if (!people.length) return who.role;
   const shown = people.slice(0, 3).join(", ");
   return `${who.role}: ${shown}${people.length > 3 ? ` and ${people.length - 3} more` : ""}`;
+}
+
+/** Who can approve, as a sentence. The service says so itself when nobody can. */
+export function canApprove(who: Who | null | undefined): string {
+  if (!who) return "";
+  return who.role.startsWith("Nobody") ? `${who.role}.` : `Who can approve: ${whoText(who)}.`;
 }
 
 /** One line of a list: what, its state, and one action. It wraps on a phone. */

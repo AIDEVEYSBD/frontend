@@ -33,7 +33,7 @@ import {
   validateSsoClient,
   type SsoClientForm,
 } from "@/lib/api/access-ui";
-import { ClientCard, ClientDialog, SecretOnceModal, clientStateText, problemsFor, ReadOnlyLine } from "@/components/access/sso/clients";
+import { ClientActDialog, ClientCard, ClientDialog, SecretOnceModal, clientStateText, problemsFor, ReadOnlyLine } from "@/components/access/sso/clients";
 import { SamlCard, SamlDialog, EMAIL_LINE, CERT_LINE } from "@/components/access/sso/saml";
 import { SheetText } from "@/components/access/sso/sheet";
 import { AppSignInModal, AppList } from "@/components/access/sso/apps";
@@ -210,10 +210,11 @@ describe("W3-access-ui-32: the client secret is shown once", () => {
     expect(JSON.stringify(ssoClientOf(O.rotate.body))).not.toContain("SECRET_SHOWN_ONCE");
   });
 
-  it("W3-access-ui-32: the secret renders only in the once modal, with Copy and one line; the list and the client card never show it", async () => {
+  it("W3-access-ui-32: the secret is only in the once modal, hidden until Show, with Copy and one line; the list and the client card never show it", async () => {
     const w = ssoWriteOf(O.create_confidential.body);
     const modal = text(render(createElement(SecretOnceModal, { client: w.client, secret: w.secret!, onClose: () => {} })));
-    expect(modal).toContain("SECRET_SHOWN_ONCE");
+    expect(render(createElement(SecretOnceModal, { client: w.client, secret: w.secret!, onClose: () => {} }))).not.toContain("SECRET_SHOWN_ONCE");
+    expect(modal).toContain("Show");
     expect(modal).toContain("Shown once. Saros keeps only a hash: copy it now.");
     expect(modal).toContain("Copy");
     expect(text(render(createElement(ClientCard, { c: w.client, onEdit: () => {}, onRotate: () => {}, onRetire: () => {} })))).not.toContain("SECRET_SHOWN_ONCE");
@@ -223,10 +224,22 @@ describe("W3-access-ui-32: the client secret is shown once", () => {
     expect(r.secret).toBe("SECRET_SHOWN_ONCE");
   });
 
+  it("says how long a replaced secret still works, never that it stopped", () => {
+    expect(ssoWriteOf({ ...(O.rotate.body as object), old_stops_at: "2026-12-24T04:00:00.000Z" }).oldSecretStopsAt).toBe("2026-12-24T04:00:00.000Z");
+    expect(ssoWriteOf(O.create_confidential.body)).not.toHaveProperty("oldSecretStopsAt");
+    const c = { ...ssoWriteOf(O.create_confidential.body).client, old_secret_stops_at: "2026-12-24T04:00:00.000Z", old_secrets: 1 };
+    const card = text(render(createElement(ClientCard, { c, onEdit: () => {}, onRotate: () => {}, onRetire: () => {}, onStopOld: () => {} })));
+    expect(card).toMatch(/The old secret works until 24 Dec 2026, \d\d:\d\d \S+\./);
+    expect(card).toContain("Stop the old secret now");
+    const act = text(render(createElement(ClientActDialog, { app: "case-desk", client: ssoWriteOf(O.create_confidential.body).client, act: "rotate", onClose: () => {}, onDone: () => {} })));
+    expect(act).toContain("The old secret works for 24 hours more.");
+    expect(readFileSync(path.join(process.cwd(), "components/access/sso/clients.tsx"), "utf8")).not.toMatch(/stops at once|one stopped working/);
+  });
+
   it("W3-access-ui-V1-12: the secret sits inside the element marked data-secret, the marker a browser check reads it by", () => {
     const w = ssoWriteOf(O.create_confidential.body);
     const html = render(createElement(SecretOnceModal, { client: w.client, secret: w.secret!, onClose: () => {} }));
-    expect(html).toMatch(/<span[^>]*\sdata-secret="[^"]*"[^>]*>(?:(?!<\/span>)[\s\S])*SECRET_SHOWN_ONCE/);
+    expect(html).toMatch(/<span[^>]*\sdata-secret="[^"]*"[^>]*>(?:(?!<\/span>)[\s\S])*the secret, hidden/);
   });
 
   it("W3-access-ui-32: the secret lives only in the modal's state, dropped on close; no storage, address or log carries it", () => {

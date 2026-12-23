@@ -17,10 +17,7 @@ export type SessionCheck =
   | { kind: "failed"; why: string };
 
 /** What the frame needs to draw itself for this person on the server: the session's own words, without groups or scopes' detail it does not use. */
-export type PageSession = Pick<SessionInfo, "signedIn" | "sso" | "mode" | "via" | "canSignOut" | "sub" | "name" | "email" | "initials" | "roles" | "appRoles" | "permissions" | "scopedPermissions" | "disabled" | "accessExpiresAt" | "expiresAt" | "accent" | "accessHelp"> & {
-  /** Record actions that open pages (`audit.read`), as the service answers them; absent from an older one. */
-  reads?: readonly string[];
-};
+export type PageSession = Pick<SessionInfo, "signedIn" | "sso" | "mode" | "via" | "canSignOut" | "sub" | "name" | "email" | "initials" | "roles" | "appRoles" | "permissions" | "reads" | "scopedPermissions" | "disabled" | "accessExpiresAt" | "expiresAt" | "accent" | "accessHelp">;
 
 /**
  * How long a page waits for the answer. The door is one indexed read (a few milliseconds); this leaves room for a busy
@@ -56,7 +53,7 @@ function pageSession(b: Record<string, unknown>): PageSession {
     roles: strings(b.roles),
     appRoles: strings(b.appRoles),
     permissions: strings(b.permissions) as PageSession["permissions"],
-    reads: strings(b.reads),
+    reads: strings(b.reads) as PageSession["reads"],
     scopedPermissions: (b.scopedPermissions && typeof b.scopedPermissions === "object" ? b.scopedPermissions : {}) as Record<string, string[]>,
     disabled: b.disabled === true,
     accessExpiresAt: null,

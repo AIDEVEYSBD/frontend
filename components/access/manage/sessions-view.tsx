@@ -41,9 +41,17 @@ export function minutesText(m: number): string {
 /** What the limits come to: no separate idle time when it is as long as the sign-in itself. */
 export const limitText = (l: Pick<Limit, "idle" | "max">): string => (l.idle >= l.max ? `${minutesText(l.max)}, no separate idle time` : `${minutesText(l.max)} at most, ${minutesText(l.idle)} idle`);
 
-export const IAP_LINE = "Google signs people in to Saros here, on every request, so Saros cannot end that sign-in: its length is set on Google's proxy.";
-export const APPS_LINE = "These times hold for the apps people enter through Saros.";
-export const APPS_NOT_HELD = "Sign-ins to apps are not held to these times on this deployment yet.";
+export const IAP_LINE = "Google signs people in to Saros here, on every request, so Saros cannot end that sign-in: its length is set on Google's proxy. At the longest time an app checks again, and Google lets the person straight back in.";
+/** Which apps these times hold for, by how the app signs people in: said for each kind, as the service answers it. */
+export function appsHeldLines(held: SessionLimits["appsHeld"]): { text: string; held: boolean }[] {
+  const line = (which: string[], how: string) => {
+    const longest = which.includes("longest"), idle = which.includes("idle");
+    if (longest && idle) return { held: true, text: `Apps that sign in with ${how} follow both times. Idle counts only for an app that checks with Saros while it is used.` };
+    if (longest) return { held: false, text: `Apps that sign in with ${how} follow the longest time. The idle time does not reach them: Saros cannot see when they are in use.` };
+    return { held: false, text: `Apps that sign in with ${how} do not follow these times: each keeps its own.` };
+  };
+  return [line(held.oidc, "OpenID Connect"), line(held.saml, "SAML")];
+}
 
 /** What stops these minutes being saved, before the service is asked. */
 export function limitProblems(idle: string, max: string, s: Pick<SessionLimits, "idleLeast" | "maxLeast" | "most">, cap: Limit | null): string[] {
@@ -82,8 +90,8 @@ function LimitsSection({ onChanged }: { onChanged: (text: string) => void }) {
             { label: "Longest", value: minutesText(s.overall.max) }, { label: "Idle", value: s.overall.idle >= s.overall.max ? "No separate limit" : minutesText(s.overall.idle) },
             { label: "Set by", value: s.overall.set ? (s.overall.by ?? "Not recorded") : "Your deployment" },
           ]} />
-          {iap && <Callout>{IAP_LINE} {s.appsHeld ? APPS_LINE : ""}</Callout>}
-          {!s.appsHeld && <p style={{ ...HINT, color: "var(--ar-warn)" }}>{APPS_NOT_HELD}</p>}
+          {iap && <Callout>{IAP_LINE}</Callout>}
+          <div data-apps-held="">{appsHeldLines(s.appsHeld).map((l) => <p key={l.text} style={{ ...HINT, ...(l.held ? {} : { color: "var(--ar-warn)" }) }}>{l.text}</p>)}</div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>Apps with their own, stricter times</span>
             {may && <Button variant="secondary" h={28} onClick={() => setEdit("new")}>Add an app</Button>}

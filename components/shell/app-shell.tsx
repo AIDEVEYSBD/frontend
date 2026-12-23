@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { goToSignIn, recheckSession, useSession, watchSession } from "@/lib/use-session";
 import type { PageSession } from "@/lib/session-check";
+import { claimTab } from "@/lib/tab-memory";
 import { Opening, SignInScreen } from "../sign-in";
 import { isOpenPage } from "@/lib/route-policy";
 import { guardedFetch } from "@/lib/api/client";
@@ -314,20 +315,25 @@ function CollapseButton({ rail }: { rail: boolean }) {
 /** Who is signed in, as the shell shows them. */
 interface Who { name: string; initials: string; email: string; role: string; sso: boolean; signOut: () => void; /** Opens My access (absent while nobody is read). */ myAccess?: () => void }
 
+/** A small button on the sidebar's own dark fill: the page's button tokens are for a light surface and vanish here. */
+const SIDE_BUTTON = `${SIDE_FOCUS} grow cursor-pointer rounded-md ${SIDE_RAISED} px-2.5 py-1.5 text-center text-[12px] font-medium text-white transition-colors duration-100`;
+
 function Person({ who }: { who: Who }) {
   return (
+    <div className="flex flex-col gap-1.5">
     <div className="flex items-center gap-2.5 px-2.5 py-1.5" title={`${who.name}${who.email ? ` · ${who.email}` : ""} · ${who.role}`}>
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white/15 text-[10px] font-semibold text-white">{who.initials}</span>
       <span className="flex min-w-0 grow flex-col leading-tight">
         <span className="truncate text-[12.5px] font-medium text-white">{who.name}</span>
-        <span className="truncate text-[10.5px] text-white/55">{who.role}</span>
+        <span className="truncate text-[10.5px] text-white/65">{who.role}</span>
       </span>
-      {who.myAccess && (
-        <Button size="sm" tone="neutral" onClick={who.myAccess}>My access</Button>
-      )}
-      {who.sso && (
-        <Button size="sm" tone="neutral" onClick={who.signOut}>Sign out</Button>
-      )}
+    </div>
+    {(who.myAccess || who.sso) && (
+      <div className="flex gap-1.5">
+        {who.myAccess && <button type="button" onClick={who.myAccess} className={SIDE_BUTTON}>My access</button>}
+        {who.sso && <button type="button" onClick={who.signOut} className={SIDE_BUTTON}>Sign out</button>}
+      </div>
+    )}
     </div>
   );
 }
@@ -551,6 +557,8 @@ export function AppShell({ children, seed = null, bare = false }: { children: Re
  */
 function SignedIn({ pathname, seed, children }: { pathname: string; seed: PageSession | null; children: React.ReactNode }) {
   const { session: read, loaded, left, signOut } = useSession();
+  // Before anything of the page reads what the tab kept: is it this person's?
+  useState(() => (typeof window !== "undefined" && seed ? claimTab(seed.sub || seed.email) : undefined));
   // A page brought back whole by the Back button after the person left it is read again from the server.
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
@@ -574,6 +582,7 @@ function SessionUnread({ pathname }: { pathname: string }) {
 }
 
 function Frame({ pathname, session, loaded, signOut, children }: { pathname: string; session: PageSession; loaded: boolean; signOut: () => Promise<void>; children: React.ReactNode }) {
+  // As lib/use-session.ts answers it: a permission held, or one the person may only read by (an auditor's `reads`).
   const can = useCallback((p: Permission) => session.permissions.includes(p) || Boolean(session.reads?.includes(p)), [session]);
   // Read on the first render, on the server and in the browser alike (the root layout renders every page per request),
   // so the breadcrumb and tabs of a `?tab=` or `?view=` page are right on first paint and hydrate without a mismatch.

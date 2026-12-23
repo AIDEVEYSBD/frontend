@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../kit/HiddenSecret";
 import { useId, useState } from "react";
 import { makeKey, makeSecret, revokeKey, said, stopOldSecret, type ConnectClient, type ConnectKey, type ConnectPage } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
@@ -7,6 +8,7 @@ import { RelTime } from "../kit/meta";
 import { Button, Card, CardHead, Kicker, TextField, Well } from "../kit/primitives";
 import { useToast } from "../kit/Toast";
 import { SecretLines, type Stopping } from "../app-signin/secret";
+import { worksUntil } from "../app-signin/words";
 import { RadioCards } from "../pick/wizard";
 import { Code, Copy, Failed, HINT, Line, Lines, SMALL, exact } from "./parts";
 
@@ -51,7 +53,7 @@ export function KeyCard({ page, onChanged }: { page: ConnectPage; onChanged: () 
               <p style={HINT}>
                 Made <RelTime iso={k.created_at} />
                 {k.created_by ? ` by ${k.created_by}` : ""}. {k.last_used_at ? <>Last used <RelTime iso={k.last_used_at} />.</> : "Never used."}
-                {k.expires_at ? ` Replaced: it stops ${exact(k.expires_at)}.` : ""}
+                {k.expires_at ? ` Replaced: it works until ${exact(k.expires_at)}.` : ""}
               </p>
             </Line>
           ))}
@@ -157,7 +159,7 @@ function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; repla
                 label: "The key",
                 value: made.key,
                 keyId: made.minted.id,
-                line: !made.replaced ? "" : !made.old_stops_at || hours === 0 ? "The old key has stopped." : `The old key stops ${exact(made.old_stops_at)}.`,
+                line: !made.replaced ? "" : !made.old_stops_at || hours === 0 ? "The old key has stopped." : `The old key works until ${exact(made.old_stops_at)}.`,
                 name: page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY",
               });
             })
@@ -238,7 +240,7 @@ function ReplaceSecret({ page, client, onClose, onMade }: { page: ConnectPage; c
           onClick={() =>
             act.run(async () => {
               const made = await makeSecret(page.app.ref, client.client_id, hours);
-              onMade({ title: "Copy the new secret now", label: "The secret", value: made.secret, line: hours === 0 || !made.old_stops_at ? "Every earlier secret has stopped." : `The old secret stops ${exact(made.old_stops_at)}.`, name: "SAROS_CLIENT_SECRET" });
+              onMade({ title: "Copy the new secret now", label: "The secret", value: made.secret, line: hours === 0 || !made.old_stops_at ? "Every earlier secret has stopped." : worksUntil(made.old_stops_at), name: "SAROS_CLIENT_SECRET" });
             })
           }
         >
@@ -283,7 +285,7 @@ function StopSecret({ page, client, which, onClose, onDone }: { page: ConnectPag
             })
           }
         >
-          {act.busy ? "Stopping…" : all ? "Stop them now" : "Stop it now"}
+          {act.busy ? "Stopping…" : all ? "Stop all old secrets now" : "Stop the old secret now"}
         </Button>
       </DialogFoot>
     </Dialog>
@@ -312,7 +314,7 @@ export function ShownOnce({ title, label, value, line, name, gone = false, onCop
       <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 10 }}>
         <Well>
           <span data-secret-once="">
-            <Code>{value}</Code>
+            <HiddenSecret value={value} label={label.toLowerCase()} />
           </span>
         </Well>
         <p style={SMALL}>

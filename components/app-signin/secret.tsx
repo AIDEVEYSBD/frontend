@@ -7,9 +7,9 @@ import { isAbort } from "@/lib/api/http";
 import { useGate } from "../ui";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { RadioCard } from "../kit/formParts";
-import { absoluteTime } from "../kit/metaText";
 import { Bone, Button, Callout, Card, CardHead, Chip, Kicker, onChoiceKeys } from "../kit/primitives";
 import { BODY, Failed, NOTE, PAD, Value, WithConnection } from "./parts";
+import { whenHere, worksUntil } from "./words";
 
 /**
  * The client ID and the secret, the one time the secret can be seen. It lives in the state of whoever opened this and goes when it
@@ -22,9 +22,9 @@ export function SecretOnce({ clientId, secret, waiting, oldStopsAt, onClose }: {
       <DialogHead id="secret-once" title="Copy the secret now" sub="Saros shows it once and keeps no copy. Give it to the app's team through your password manager or secret store, never by mail or chat." />
       <div style={{ padding: "12px 22px 0" }} data-secret-once>
         <Value label="Client ID" value={clientId} />
-        <Value label="Client secret" value={secret} />
+        <Value label="Client secret" value={secret} secret />
         {waiting && <Callout style={{ marginTop: 12 }}>A second Saros administrator must approve this connection. Until then the app cannot sign anyone in.</Callout>}
-        {oldStopsAt !== undefined && <Callout style={{ marginTop: 12 }}>{oldStopsAt ? `The old secret stops on ${absoluteTime(oldStopsAt)}. Put this one in the app before then.` : "The old secret has stopped. Nobody can sign in to the app until it has this one."}</Callout>}
+        {oldStopsAt !== undefined && <Callout style={{ marginTop: 12 }}>{oldStopsAt ? `${worksUntil(oldStopsAt)} Put this one in the app before then.` : "The old secret has stopped. Nobody can sign in to the app until it has this one."}</Callout>}
         {leaving && (
           <p role="alert" style={{ ...BODY, marginTop: 12, color: "var(--ar-err)" }}>
             If you close without copying it, the only way back is a new secret.
@@ -85,7 +85,7 @@ export function ReplaceSecret({ app, client, onClose, onDone }: { app: string; c
 }
 
 /** End the overlap early, for an old secret someone else has seen: one of them, or every one (`old` null). */
-export function StopOldSecret({ app, client, old, onClose, onDone }: { app: string; client: SsoClient; old: SecretFact | null; onClose: () => void; onDone: () => void }) {
+export function StopOldSecret({ app, client, old, single = !!old, onClose, onDone }: { app: string; client: SsoClient; old: SecretFact | null; /** There is only one old secret, though its id is not at hand. */ single?: boolean; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const go = async () => {
@@ -97,7 +97,7 @@ export function StopOldSecret({ app, client, old, onClose, onDone }: { app: stri
   };
   return (
     <Dialog danger onClose={() => !busy && onClose()} labelledBy="stop-old" width={460}>
-      <DialogHead id="stop-old" title={old ? "Stop this old secret now?" : "Stop every old secret now?"} sub={`${old?.created_at ? `The one made ${absoluteTime(old.created_at)}. ` : ""}If the app still uses it, nobody can sign in until the app has the new one.`} />
+      <DialogHead id="stop-old" title={single ? "Stop the old secret now?" : "Stop every old secret now?"} sub={`${old?.created_at ? `The one made ${whenHere(old.created_at)}. ` : ""}If the app still uses it, nobody can sign in until the app has the new one.`} />
       {problem && (
         <div style={{ padding: "12px 22px 0" }}>
           <Failed>{problem}</Failed>
@@ -108,7 +108,7 @@ export function StopOldSecret({ app, client, old, onClose, onDone }: { app: stri
           Cancel
         </Button>
         <Button variant="danger" disabled={busy} onClick={() => void go()}>
-          {busy ? "Stopping" : old ? "Stop it now" : "Stop them now"}
+          {busy ? "Stopping" : single ? "Stop the old secret now" : "Stop them now"}
         </Button>
       </DialogFoot>
     </Dialog>
@@ -177,15 +177,15 @@ export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; o
           <span style={{ flex: "0 1 170px", minWidth: 130, fontSize: 12.5, fontWeight: 500 }}>{s.which === "old" ? "Old client secret" : "Client secret"}</span>
           <span style={{ flex: "1 1 200px", minWidth: 0 }}>
             <span style={{ ...BODY, display: "block" }}>
-              {s.created_at ? `Made ${absoluteTime(s.created_at)}. ` : ""}
-              {s.last_used_at ? `Last used ${absoluteTime(s.last_used_at)}${s.last_used_from ? ` from ${s.last_used_from}` : ""}.` : "No use seen yet."}
+              {s.created_at ? `Made ${whenHere(s.created_at)}. ` : ""}
+              {s.last_used_at ? `Last used ${whenHere(s.last_used_at)}${s.last_used_from ? ` from ${s.last_used_from}` : ""}.` : "No use seen yet."}
             </span>
-            <span style={{ ...NOTE, display: "block" }}>{s.stops_at ? `It stops on ${absoluteTime(s.stops_at)}.` : "Saros cannot show it again. It works until you replace it."}</span>
+            <span style={{ ...NOTE, display: "block" }}>{s.stops_at ? worksUntil(s.stops_at) : "Saros cannot show it again. It works until you replace it."}</span>
           </span>
           {s.unused && <Chip tone="warn">unused for 90 days</Chip>}
           {s.which === "old" && (
             <Button h={30} variant="danger-outline" disabled={off} onClick={() => onStop(s)}>
-              Stop it now
+              Stop the old secret now
             </Button>
           )}
         </li>
@@ -194,7 +194,7 @@ export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; o
     {old.length > 1 && (
       <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 0 10px" }}>
         <Button h={30} variant="danger-outline" disabled={off} onClick={() => onStop("all")}>
-          Stop all old ones now
+          Stop all old secrets now
         </Button>
       </div>
     )}

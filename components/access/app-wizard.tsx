@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../kit/HiddenSecret";
 import { Button, Mono } from "../ui";
 import { DrillModal } from "../drill";
 import { Code, CopyButton } from "../code";
@@ -13,11 +14,11 @@ import { SENT_LINE } from "./logic";
  */
 
 /** One copy-ready value of the guide. */
-function Value({ label, value }: { label: string; value: string }) {
+function Value({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
   return (
     <div className="flex min-w-0 items-center gap-2 border-b border-line py-1.5 last:border-0">
       <span className="w-[170px] shrink-0 text-[12px] text-dim">{label}</span>
-      <Mono className="min-w-0 grow truncate text-[11.5px]">{value}</Mono>
+      {secret ? <HiddenSecret value={value} label={`the ${label.toLowerCase()}`} /> : <Mono className="min-w-0 grow truncate text-[11.5px]">{value}</Mono>}
       <CopyButton text={value} />
     </div>
   );
@@ -29,7 +30,7 @@ const one = (v: string | string[] | null | undefined): string => (Array.isArray(
 export function Guide({ name, sent, onClose, line }: { name: string; sent: AppSetupSent; onClose: () => void; /** The line under the title; the request's own sentence when not given. */ line?: string }) {
   const t = sent.team;
   const env = t
-    ? [`SAROS_ISSUER=${one(t.issuer)}`, `SAROS_CLIENT_ID=${one(t.client_id)}`, ...(sent.clientSecret ? [`SAROS_CLIENT_SECRET=${sent.clientSecret}`] : []), `SAROS_REDIRECT_URI=${one(t.redirect_uris).split(" ")[0] ?? ""}`, `SAROS_SCOPES="${one(t.scopes)}"`].join("\n")
+    ? [`SAROS_ISSUER=${one(t.issuer)}`, `SAROS_CLIENT_ID=${one(t.client_id)}`, ...(sent.clientSecret ? ["SAROS_CLIENT_SECRET="] : []), `SAROS_REDIRECT_URI=${one(t.redirect_uris).split(" ")[0] ?? ""}`, `SAROS_SCOPES="${one(t.scopes)}"`].join("\n")
     : "";
   return (
     <DrillModal title={`Guide for ${name}`} subtitle={line ?? `${SENT_LINE}: request ${sent.requestId ?? "not named"}`} size="lg" onClose={onClose}>
@@ -42,7 +43,7 @@ export function Guide({ name, sent, onClose, line }: { name: string; sent: AppSe
           <div className="flex flex-col gap-2 rounded-md border border-err/40 bg-err/5 p-3">
             <span className="text-[12.5px] font-semibold text-fg">The client secret, shown once</span>
             <span className="text-[11.5px] text-dim">Put it straight into the app&apos;s secret store. It is not shown again; if it is lost, rotate it on App sign-in.</span>
-            <Value label="Client secret" value={sent.clientSecret} />
+            <Value label="Client secret" value={sent.clientSecret} secret />
           </div>
         )}
         {t ? (
@@ -65,7 +66,7 @@ export function Guide({ name, sent, onClose, line }: { name: string; sent: AppSe
         {env && (
           <section className="flex flex-col gap-2">
             <span className="flex items-center justify-between">
-              <span className="text-[12.5px] font-semibold text-fg">As environment variables</span>
+              <span className="text-[12.5px] font-semibold text-fg">As environment variables{sent.clientSecret ? ", with the secret left empty" : ""}</span>
               <CopyButton text={env} label="Copy all" />
             </span>
             <Code text={env} lang="env" />

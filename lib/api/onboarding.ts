@@ -212,14 +212,23 @@ export const readSecondPerson = (): Promise<Read<boolean>> =>
   );
 
 /**
- * The deployment's `application_approval` control (RW-34): `record` (an application's key works at once; its approval is
- * recorded and shown) or `enforce` (its key is refused until approved); null when the service does not list it.
+ * The deployment's `application_approval` control (RW-34): `enforce` (the default: an application's model and tool calls
+ * are refused until it is approved) or `record` (they work before it); null when the service does not list it.
  */
 export const readApplicationApproval = (): Promise<Read<"record" | "enforce" | null>> =>
   settle(
     readDeploymentControls().then((d) => {
       const v = d.controls.find((c) => c.key === "application_approval")?.value;
       return v === "record" || v === "enforce" ? v : null;
+    }),
+  );
+
+/** The daily spending limit the service fills in for a new agent or application that brings none (`new_agent_day_limit_usd`); null when it has no such control. */
+export const readDayLimit = (): Promise<Read<number | null>> =>
+  settle(
+    readDeploymentControls().then((d) => {
+      const v = d.controls.find((c) => c.key === "new_agent_day_limit_usd")?.value;
+      return typeof v === "number" && v > 0 ? v : null;
     }),
   );
 
@@ -515,7 +524,8 @@ export interface RegisterRow {
   team: string;
   /** Resource scopes, `type:value`; empty means global grants only. */
   scopes: string[];
-  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[] } | null;
+  /** `works`: not approved, and its model and tool calls are answered all the same (it was calling before approval was enforced). */
+  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[]; works?: boolean } | null;
   /** `live`: how many keys work now; null when the service does not say. */
   key: { prefix: string; live: number | null } | null;
   /** `workload`: the workload the use case belongs to, which keys its acceptance record ("" when the service does not say). */
@@ -536,6 +546,10 @@ export interface RegisterRow {
   retired: string;
   console_url: string;
   created_at: string;
+  /** The name it is known by, when its id differs from it. */
+  handle?: string;
+  /** For a listed use case: the agent that runs it; absent while none does. */
+  runner?: string;
   /** Disconnected until someone reconnects it: why, by whom and when. */
   disconnected?: { reason: string; by: string; at: string } | null;
 }
@@ -556,7 +570,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     owner: person(w.owner),
     team: str(w.team),
     scopes: list(w.scopes).map(str).filter(Boolean),
-    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str) } : null,
+    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str), works: a.works === true } : null,
     key: k ? { prefix: str(k.prefix), live: typeof k.live === "number" ? k.live : null } : null,
     use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state), workload: str(u.workload) } : null,
     screening_mode: typeof w.screening_mode === "string" ? w.screening_mode : null,
@@ -569,6 +583,8 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     retired: w.retired ? str(rec(w.retired).reason) || "retired" : "",
     console_url: str(w.console_url),
     created_at: str(w.created_at),
+    ...(str(w.handle) ? { handle: str(w.handle) } : {}),
+    ...(str(w.runner).trim() ? { runner: str(w.runner).trim() } : {}),
     ...(w.disconnected ? { disconnected: { reason: str(rec(w.disconnected).reason), by: str(rec(w.disconnected).by), at: str(rec(w.disconnected).at) } } : {}),
   };
 }
@@ -578,6 +594,19 @@ export const registerOf = (d: unknown): RegisterRow[] => list(rec(d).workloads).
 
 /** Every workload on the register; `NotServed` when the register is not served. */
 export const readWorkloads = (): Promise<RegisterRow[]> => read(REGISTER_PATH, registerOf);
+
+/**
+ * The use cases listed with no agent of their own yet: the declared rows. `open`: no agent runs it, so one can be
+ * added to it. `kept`: it has a use case record already, which stays as it is. Whether one is for security testing is its own field; a service that does not send it says nothing, so the
+ * question stays open.
+ */
+export const listedCasesOf = (d: unknown): { id: string; name: string; line: string; security: boolean; open: boolean; kept: boolean }[] =>
+  list(rec(d).workloads)
+    .map(rec)
+    .filter((w) => w.kind === "declared" && !w.retired)
+    .map((w) => ({ id: str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.runner, kept: Boolean(w.use_case) }));
+
+export const readListedCases = () => read(REGISTER_PATH, listedCasesOf);
 
 /** One key of a workload, as its record lists it (only the prefix is ever shown again). */
 export interface KeyRead {

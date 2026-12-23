@@ -21,13 +21,14 @@ import { SAROS_APP } from "../access/people-logic";
 /** The apps that only sign people in through Saros: authorized apps bound to no workload, Saros itself left out. */
 export const signinApps = (apps: readonly App[]): App[] => apps.filter((a) => !a.workloadId && !a.builtIn && a.name !== SAROS_APP);
 
-/** What the Onboard wizard opens on, from the address (`?onboard=1&kind=&edit=`, where the retired /onboarding lands). */
-export function onboardOf(params: URLSearchParams | null): { open: boolean; start?: What; edit?: { id: string; kind: "agent" | "application" } } {
+/** What the Onboard wizard opens on, from the address (`?onboard=1&kind=&edit=&name=`, where the retired /onboarding lands). */
+export function onboardOf(params: URLSearchParams | null): { open: boolean; start?: What; edit?: { id: string; kind: "agent" | "application" }; /** The name to add it under. */ name?: string } {
   if (params?.get("onboard") !== "1") return { open: false };
   const kind = params.get("kind");
   const edit = params.get("edit");
   const start: What | undefined = kind === "agent" ? "agent" : kind === "application" ? "chatbot" : kind === "signin" ? "signin" : undefined;
-  return { open: true, start, ...(edit ? { edit: { id: edit, kind: kind === "application" ? "application" : "agent" } } : {}) };
+  const name = params.get("name")?.trim();
+  return { open: true, start, ...(name ? { name } : {}), ...(edit ? { edit: { id: edit, kind: kind === "application" ? "application" : "agent" } } : {}) };
 }
 
 /** The version cell: `v<n>`, or that none is approved; unknown is said, never a zero. */

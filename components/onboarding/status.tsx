@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Mono, Status } from "../ui";
+import { DailyLimitLine } from "../inbox/daily-limit";
 import { DrillModal } from "../drill";
 import { Field, Textarea } from "../forms";
 import { Failure } from "../pending";
@@ -405,6 +406,7 @@ export function StatusScreen({
       )}
       {action && (
         <DrillModal title={action.what === "changes" ? `Request changes: ${action.on.title}` : `Approve: ${action.on.title}`} size="md" onClose={() => !busy && setAction(null)}>
+          {action.what !== "changes" && action.on.change?.kind === "workload" && <DailyLimitLine id={action.on.change.id} />}
           <ActionBody state={state} busy={busy} onNote={(note) => setState((s) => ({ ...s, note }))} onMode={(mode) => setState((s) => ({ ...s, mode }))} onAct={() => void act()} />
         </DrillModal>
       )}

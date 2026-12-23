@@ -7,9 +7,11 @@ import type { PickOption } from "../pick/logic";
 import { Part, ReviewRows, WizardModal } from "../pick/wizard";
 import { createGrant, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
 import { endOfDay } from "./logic";
-import { SAROS_APP, appName, mayText, sentLine, words } from "./people-logic";
+import { SAROS_APP, appName, mayText, roleLine, sentLine, whereOf, words } from "./people-logic";
 import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
+import { PersonLimit } from "./apps/machine-limit";
+import { RoleDetails } from "./role-details";
 
 /**
  * Give access: who, then the app and role (each role says what it may do), then where it applies (Everywhere, or scope
@@ -28,9 +30,9 @@ export interface GiveDraft {
   ticket: string;
 }
 
-export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "", where: null, ends: "", review: "", ticket: "" });
+export const emptyGive = (who = "", app = ""): GiveDraft => ({ who, app, role: "", where: whereOf(app), ends: "", review: "", ticket: "" });
 
-/** What stops a step, in plain words. The ticket is required: the service refuses a grant without one. */
+/** What stops a step, in plain words. */
 export function giveProblems(step: number, d: GiveDraft, now: number): string[] {
   if (step === 0 && !d.who) return ["Choose who gets access."];
   if (step === 1) return [...(!d.app ? ["Choose the app."] : []), ...(!d.role ? ["Choose the role."] : [])];
@@ -42,8 +44,7 @@ export function giveProblems(step: number, d: GiveDraft, now: number): string[] 
     const review = day(d.review);
     if (ends !== null && (Number.isNaN(ends) || ends <= now)) out.push("The end date must be in the future.");
     if (review !== null && (Number.isNaN(review) || review <= now)) out.push("The review date must be in the future.");
-    if (!d.ticket.trim()) out.push("Give the ticket that asked for this access.");
-    else if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
+    if (d.ticket.trim().length > 120) out.push("The ticket is 120 characters at most.");
     return out;
   }
   return [];
@@ -63,14 +64,17 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
   const set = (p: Partial<GiveDraft>) => setD((x) => ({ ...x, ...p }));
   const app = apps?.find((a) => a.name === d.app);
   const appOptions: PickOption[] | null = apps ? apps.map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "The console itself" : undefined })) : null;
-  const roleOptions: PickOption[] | null = app ? (app.roles ?? []).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` })) : null;
+  const roleOptions: PickOption[] | null = app ? (app.roles ?? []).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: roleLine(app, r) })) : null;
   const whoTitle = who.options?.find((o) => o.key === d.who)?.title ?? "";
   const where = whereText(d.where, scopes);
+  // A Saros role applies everywhere, so the step that asks where is left out.
+  const steps = whereOf(d.app) ? STEPS.filter((s) => s !== "Where") : STEPS;
+  const step = STEPS.indexOf(steps[at]);
   const next = async () => {
-    const p = giveProblems(at, d, now);
+    const p = giveProblems(step, d, now);
     setProblems(p);
     if (p.length) return;
-    if (at < STEPS.length - 1) return setAt(at + 1);
+    if (at < steps.length - 1) return setAt(at + 1);
     if (d.where === null) return;
     setBusy(true);
     const [kind, id] = [d.who.slice(0, d.who.indexOf(":")), d.who.slice(d.who.indexOf(":") + 1)];
@@ -90,30 +94,32 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
     onDone(`${whoTitle}: ${appName(d.app, apps)}, ${roleOptions?.find((o) => o.key === d.role)?.title ?? d.role}. ${sentLine(pending, approvers)}`);
   };
   return (
-    <WizardModal title="Give access" steps={STEPS} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} primary={{ label: at === STEPS.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}>
-      {at === 0 && (
+    <WizardModal title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} primary={{ label: at === steps.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}>
+      {step === 0 && (
         <Part label="Who gets access" hint={who.groups ? undefined : "People appear here after they first sign in."}>
           <WhoPick who={who} value={d.who} onChange={(k) => set({ who: k })} newLabel={onNewPerson ? "New person…" : undefined} onNew={onNewPerson} />
         </Part>
       )}
-      {at === 1 && (
+      {step === 1 && (
         <>
           <Part label="App">
-            <PickOne label="App" options={appOptions} value={d.app} onChange={(k) => set({ app: k, role: "" })} moreTitle="Choose an app" />
+            <PickOne label="App" options={appOptions} value={d.app} onChange={(k) => set({ app: k, role: "", where: whereOf(k) })} moreTitle="Choose an app" />
           </Part>
           {d.app && (
             <Part label="Role">
               <PickOne label="Role" options={roleOptions} value={d.role} onChange={(k) => set({ role: k })} empty="This app has no roles yet." moreTitle="Choose a role" />
+              {app && <RoleDetails app={app} />}
             </Part>
           )}
+          <PersonLimit app={app} role={app?.roles?.find((r) => r.name === d.role)} />
         </>
       )}
-      {at === 2 && (
+      {step === 2 && (
         <Part label="Where it applies">
           <WhereAccess scopes={scopes} failed={failed} value={d.where} onChange={(v) => set({ where: v })} />
         </Part>
       )}
-      {at === 3 && (
+      {step === 3 && (
         <>
           <Part label="Ends (optional)" hint="Blank: it lasts until someone removes it.">
             <TextField type="date" value={d.ends} onChange={(e) => set({ ends: e.target.value })} h={34} aria-label="Ends" />
@@ -121,12 +127,12 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
           <Part label="Review by (optional)" hint="When someone checks it is still needed.">
             <TextField type="date" value={d.review} onChange={(e) => set({ review: e.target.value })} h={34} aria-label="Review by" />
           </Part>
-          <Part label="Ticket" hint="The request that asked for this access.">
+          <Part label="Ticket (optional)" hint="The request that asked for this access.">
             <TextField value={d.ticket} onChange={(e) => set({ ticket: e.target.value })} h={34} aria-label="Ticket" />
           </Part>
         </>
       )}
-      {at === 4 && (
+      {step === 4 && (
         <>
           <ReviewRows
             rows={[
@@ -137,7 +143,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
               ["Applies to", where],
               ["Ends", d.ends || "When someone removes it"],
               ...(d.review ? [["Review by", d.review] as [string, string]] : []),
-              ["Ticket", d.ticket.trim()],
+              ...(d.ticket.trim() ? [["Ticket", d.ticket.trim()] as [string, string]] : []),
             ]}
           />
           <p className="text-[12.5px] leading-[1.5] text-dim">

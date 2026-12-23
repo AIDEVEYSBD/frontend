@@ -25,12 +25,12 @@ describe("the no-access screen says what the service answered, never a fixed lis
 
 describe("Give access: each step says what it still needs", () => {
   const now = Date.parse("2026-12-17T00:00:00Z");
-  it("asks who, app and role, where, and the ticket the service requires", () => {
+  it("asks who, app and role, where, and never insists on a ticket", () => {
     expect(giveProblems(0, emptyGive(), now)).toEqual(["Choose who gets access."]);
     expect(giveProblems(1, emptyGive("user:u1"), now)).toEqual(["Choose the app.", "Choose the role."]);
-    expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor" }, now)).toEqual(["Choose Everywhere, or pick where it applies."]);
+    expect(giveProblems(2, { ...emptyGive("user:u1", "desk"), role: "auditor" }, now)).toEqual(["Choose Everywhere, or pick where it applies."]);
     expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere" }, now)).toEqual([]);
-    expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere", ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future.", "Give the ticket that asked for this access."]);
+    expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere", ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future."]);
   });
 });
 

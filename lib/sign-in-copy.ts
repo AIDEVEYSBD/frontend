@@ -2,8 +2,8 @@ import type { SignInState } from "./sign-in";
 
 /** The words of the front door (components/sign-in.tsx): what happened, and what to do next, one short line each. Pure. */
 
-/** The one line saying what Saros is. */
-export const SAROS_IS = "Security work by AI agents, under human control.";
+/** The one line saying what Saros is for. */
+export const SAROS_IS = "See, approve and control what your AI agents do.";
 
 export type DoorTone = "neutral" | "ok" | "warn" | "err";
 /** `icon` is a name of the kit's Icon; it only repeats what the title says. */
@@ -11,13 +11,15 @@ export interface DoorCopy {
   title: string;
   line: string;
   action: string;
-  icon?: "queued" | "done" | "lock24" | "warning" | "failed" | "link24";
+  icon?: "queued" | "done" | "lock24" | "warning" | "failed" | "link24" | "person";
+  /** The icon is drawn at laptop widths only, where it keeps the title at the same height in every state. */
+  wide?: boolean;
   tone: DoorTone;
   /** The action is unlikely to help: it is offered, not pressed on the person. */
   quiet?: boolean;
 }
 
-const WAY_IN: DoorCopy = { title: "Sign in to Saros", line: "Use your work account.", action: "Sign in", tone: "neutral" };
+const WAY_IN: DoorCopy = { title: "Sign in to Saros", line: "Use your work account.", action: "Sign in", icon: "person", wide: true, tone: "neutral" };
 
 const STATES: Record<SignInState, DoorCopy> = {
   expired: { title: "Your session has ended", line: "Sign in again to go back to the page you were on.", action: "Sign in", icon: "queued", tone: "neutral" },
@@ -45,7 +47,7 @@ const REASONS: Record<string, DoorCopy> = {
   unassigned: { ...AGAIN, title: "A role is required to access Saros", line: "Ask an administrator for a role, then sign in again." },
   "iap-missing": { title: "This is not the right address for Saros", line: "Use the link your team gave you. If you do not have one, ask a Saros administrator.", action: "Try again", icon: "link24", tone: "warn", quiet: true },
   "iap-invalid": { ...AGAIN, title: "Your sign-in could not be verified", line: "Try again. If it keeps happening, tell a Saros administrator." },
-  disabled: { ...AGAIN, title: "An administrator has ended your access", line: "Ask an administrator if you need access again." },
+  disabled: { ...AGAIN, action: "Sign out", title: "An administrator has ended your access", line: "Ask an administrator if you need access again." },
 };
 
 /** An unknown reason says only that this account was not let in. */

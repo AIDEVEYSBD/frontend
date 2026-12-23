@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SubagentFlow, SubagentTable, costWords, screeningWords } from "@/components/run-subagents";
-import { flowOf, insideRunOf, parentWords, stateWords, type InsideAgent } from "@/lib/subagent-flow";
+import { agentsNamed, entryIsOf, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent } from "@/lib/subagent-flow";
 
 /** Deck item 5 for external agents: tiles, columns and lines only from what was reported or declared. */
 
@@ -39,6 +39,22 @@ describe("the picture", () => {
   });
   it("one name under two parents is two tiles", () => {
     expect(flowOf(run([raw("x", [[0, 1]], { parent: "a", parent_basis: "reported" }), raw("x", [[2, 3]], { parent: "b", parent_basis: "reported" })])).tiles).toHaveLength(2);
+  });
+});
+
+describe("each agent once", () => {
+  it("a finished step with no parent belongs to the one parent its agent reported", () => {
+    const r = run([raw("x", [[0, 1]], { parent: ".", parent_basis: "reported" })]);
+    expect(agentsNamed(r)).toBe(1);
+    expect(entryIsOf(r.agents[0], r, "x", null)).toBe(true);
+    expect(entryIsOf(r.agents[0], r, "x", ".")).toBe(true);
+    expect(entryIsOf(r.agents[0], r, "x", "b")).toBe(false);
+    expect(entryIsOf(r.agents[0], r, "y", null)).toBe(false);
+  });
+  it("where it could be either parent's, it is neither's: it stays in its own row, and it is still one agent", () => {
+    const r = run([raw("x", [[0, 1]], { parent: "a", parent_basis: "reported" }), raw("x", [[1, 2]], { parent: "b", parent_basis: "reported" }), raw("x", [[2, 3]])]);
+    expect(agentsNamed(r)).toBe(1);
+    expect(r.agents.map((a) => entryIsOf(a, r, "x", null))).toEqual([false, false, true]);
   });
 });
 

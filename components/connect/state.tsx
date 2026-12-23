@@ -1,0 +1,36 @@
+"use client";
+
+import type { Standing } from "@/lib/api/connect";
+import { Button, Chip, type ChipTone } from "../kit/primitives";
+import { exact } from "./parts";
+import { useConnectPage } from "./use-page";
+
+/** "Saros is ready" is said only when the service answers `ready`: approved, a model it may call, and a key that can be made. */
+export const READY = "Saros is ready for this app. Next step: its team connects it.";
+
+/** Whether an app is connected, in words. Not connected is grey: nothing is wrong with it. Null for a retired app. */
+export function standingWords(s: Standing, signin: boolean): { tone: ChipTone; word: string; said: string } | null {
+  if (s.state === "retired") return null;
+  if (s.state === "working") return { tone: "ok", word: "Connected and working", said: `${signin ? "Last sign-in" : "Last call answered"} ${exact(s.last_at)}.` };
+  const left = s.stops ? `${s.stops} ${s.stops === 1 ? "thing" : "things"} to settle before this app works.` : "";
+  // It was connected and something stops it now: that is not "not connected".
+  if (s.last_at) return { tone: s.stops ? "warn" : "neutral", word: s.stops ? "Stopped" : "Not connected", said: left || "None of its keys works and is in use now." };
+  return { tone: "neutral", word: "Not connected", said: s.state === "ready" ? READY : left || "Saros has answered no call of it yet." };
+}
+
+/** One line on an app's record: whether it is connected, and the way to its Connect tab. */
+export function ConnectState({ reference, onConnect }: { reference: string; onConnect: () => void }) {
+  const { page, error } = useConnectPage(reference);
+  if (error) return <p className="m-0 text-[12.5px] text-err">Whether it is connected could not be read. {error}</p>;
+  const w = page && standingWords(page.standing, page.app.sort === "signin");
+  if (!w) return null;
+  return (
+    <div data-connect-state={page.standing.state} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Chip tone={w.tone}>{w.word}</Chip>
+      <span className="min-w-0 text-[12.5px] text-dim">{w.said}</span>
+      <Button h={32} variant={page.standing.state === "ready" ? "primary" : "secondary"} onClick={onConnect}>
+        Open Connect
+      </Button>
+    </div>
+  );
+}

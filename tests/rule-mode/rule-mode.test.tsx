@@ -107,7 +107,10 @@ describe("2. the mode on its page, and changing it", () => {
   it("shows the mode with Change; one never chosen says so and what applies meanwhile", () => {
     expect(text(bar(rule("monitor", "Saros records and alerts.")))).toMatch(/Monitor and alert .*Saros records and alerts\..*Change/);
     const none = "Not chosen yet: approved before this choice existed, so it works as it did before.";
-    expect(text(bar(rule(null, none)))).toContain(none);
+    const old = html(createElement(ModeBarView, { rule: ruleModeOf({ screening_mode: "enforce", enforcement: { mode: null, chosen: false, line: none, exceptions: [] } })!, approved: true, onChange: () => {} }));
+    expect(old.match(/Not chosen yet/g)).toHaveLength(1);
+    expect(old).toContain("Approved before this choice existed, so it works as it did before. Until someone chooses, Enforce applies.");
+    expect(text(bar(rule(null, none)))).toContain("Not chosen yet Approved before this choice existed");
     expect(rowOf({ id: "a", kind: "agent", screening_mode: "enforce", enforcement: { mode: null, chosen: false, line: none } }).rule_mode).toMatchObject({ mode: null });
   });
   it("while it waits, a stated mode is what was asked for, and there is nothing to change yet", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { HiddenSecret } from "../kit/HiddenSecret";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,7 @@ import { machineAddress, machineLine, privateOrigin, PRIVATE_ORIGIN_NOTE } from 
 import { isSnippetLanguage, PATHS, SNIPPETS as AGENT_SNIPPETS } from "@/lib/attached";
 import { GATEWAY_PATH, SNIPPETS as APP_SNIPPETS } from "@/lib/api/l4";
 import { arrival, DRAFT_STORE, emptyDraft, keptOf, keyLine, MINIMUM_GRANT, problemsAt, STEP_LABEL, stepsOf, finalDraft, utc, type Draft, type GateAtSupport, type Kept, type Kind, type StepId } from "@/components/onboarding/logic";
-import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
+import { catalogueOf, checkAppGateAt, planBundle, probeBundle, readApplicationApproval, readDayLimit, readPresets, readStores, readTools, readUseCases, readWorkloadIssuers, submit, type BundleSupport, type Preset, type Submitted } from "@/lib/api/onboarding";
 import { IdentityStep, LimitsStep, ModelsStep, PromptStep, READ_ONLY_LINE, ScreeningStep, ToolsStep, UseCaseStep, WhatStep, type Choices, type StepProps } from "./steps";
 import { FOR_SUBMITTERS, Review } from "./review";
 import { DrillModal } from "../drill";
@@ -71,6 +72,7 @@ function useChoices(owner: string, sessionLoaded: boolean, canSubmit: boolean): 
     void readPresets().then(put("presets"));
     void readStores().then(put("stores"));
     void readApplicationApproval().then(put("appApproval"));
+    void readDayLimit().then(put("dayLimit"));
     void readWorkloadIssuers().then(put("issuers"));
     return () => {
       live = false;
@@ -601,7 +603,7 @@ function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; 
       {r.key && (
         <section className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5 ${works ? "border-ok-line bg-ok-bg" : "border-line bg-surface"}`}>
           <Status tone={works ? "ok" : "neutral"}>key</Status>
-          <Mono className="break-all text-[11.5px] text-fg">{r.key}</Mono>
+          <HiddenSecret value={r.key} label="the key" />
           <CopyButton text={r.key} />
           <span className="basis-full text-[11.5px] text-dim">
             Shown once; leaving this page loses it. {keyLine(r.kind, r.approvedNow, appApproval)}
@@ -614,7 +616,7 @@ function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; 
           <span className="text-[12px] text-dim">This submission was already taken; its key was shown at {utc(r.keyShown)} and is not shown again.</span>
         </section>
       )}
-      {r.key && r.workload && <Snippet kind={r.kind} id={r.workload} keyText={r.key} draft={draft} />}
+      {r.key && r.workload && <Snippet kind={r.kind} id={r.workload} draft={draft} />}
       <div className="flex flex-wrap gap-2">
         {r.workload && (
           <Button size="sm" variant="solid" tone="ink" href={statusHref(r.kind, r.workload, r.bundleId)}>
@@ -637,13 +639,13 @@ function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; 
 /** The snippet wraps its long lines (trailing comments included), so it reads at 1440 px without scrolling sideways. */
 export const SNIPPET_CLASS = "bg-raise/40 whitespace-pre-wrap [overflow-wrap:anywhere]";
 
-/** The code to paste, carrying the new workload's id and key: the SDK for an agent, the OpenAI SDK at the gateway for an application. */
-function Snippet({ kind, id, keyText, draft }: { kind: Kind; id: string; keyText: string; draft: Draft }) {
+/** The code to paste, carrying the new workload's id. The key is shown above, once, and never repeated here: the SDK for an agent, the OpenAI SDK at the gateway for an application. */
+function Snippet({ kind, id, draft }: { kind: Kind; id: string; draft: Draft }) {
   const machine = useMachineOrigin();
   const path = kind === "agent" ? PATHS.ingest : GATEWAY_PATH;
   const base = machineAddress(machine, path);
   const lang = kind === "agent" && isSnippetLanguage(draft.language) ? draft.language : "python";
-  const text = kind === "agent" ? AGENT_SNIPPETS[lang]({ agent: id, key: keyText, origin: machine ?? "" }) : APP_SNIPPETS[lang]({ key: keyText, model: draft.models[0] ?? "", base: base ?? "" });
+  const text = kind === "agent" ? AGENT_SNIPPETS[lang]({ agent: id, key: "", origin: machine ?? "" }) : APP_SNIPPETS[lang]({ key: "", model: draft.models[0] ?? "", base: base ?? "" });
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line">
       <div className="flex items-center gap-2 border-b border-line bg-raise/55 px-3 py-2">

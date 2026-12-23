@@ -8,6 +8,8 @@ import { Field, Input, Textarea } from "../forms";
 import { GateFields, VerdictTable } from "../gate-form";
 import { gateOf } from "@/lib/api/l5";
 import { emptyForm, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
+import { DailyLimitField } from "./daily-limit";
+import { dailyLimitOf, dailyLimitProblem, dailyLimitSent } from "@/lib/daily-limit";
 import { DecideDialog, measureLabel, usedLine } from "../budget-holds-parts";
 import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
 import { useResource } from "../shell/resource";
@@ -20,6 +22,7 @@ import { ToolRisks } from "./tool-risks";
 import { ModeChoice } from "../apps/rule-mode";
 import { approveOff, askedMode } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
+import { ChangeFacts, RuleFacts } from "./request-facts";
 
 /**
  * The inbox's answer dialogs, each a modal over the page: one governance item (approve, refuse where its surface
@@ -203,6 +206,7 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
+      <RuleFacts kind={text(d.workload_kind)} policy={d.policy} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
       </F>
@@ -364,14 +368,14 @@ export function Facts({ item: i }: { item: InboxItem }) {
         return (
           <>
             <Fact k="Change">{text(g.what) || i.title}</Fact>
-            {sent.length > 0 && <EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="Values" />}
+            {sent.length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="As it was sent" />} />}
           </>
         );
       }
       return (
         <>
           <Fact k="Change">{i.title}</Fact>
-          {Object.keys(g).length > 0 && <EvidenceFacts evidence={g} label="What it grants" />}
+          {Object.keys(g).length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={g} label="As it was sent" />} />}
         </>
       );
     }
@@ -729,7 +733,10 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const pinnedServer = i.kind === "tool_server" && !credentialsWaiting(i);
   const [decided, setDecided] = useState<RiskDecision>(() => toolPrefill(i));
   const unset = tools ? tools.filter((t) => !decided.risks[t.name]).length : 0;
-  const cannotApprove =
+  // The daily spending limit: the approver may change one that was filled in by default.
+  const daily = i.kind === "workload" || i.kind === "attachment" ? dailyLimitOf(i.detail.daily_limit) : null;
+  const [dailyTyped, setDailyTyped] = useState<string | null>(null);
+  const cannotApprove = daily?.editable && dailyTyped !== null && dailyLimitProblem(dailyTyped) ? "The daily limit is a number above 0." :
     (i.kind === "attachment" || i.kind === "workload") && !digestOf(i)
       ? "The policy digest was not read; open its page."
       : i.kind === "tool_gateway" && !digestOf(i)
@@ -747,7 +754,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const go = async (decision: "approve" | "reject") => {
     setBusy(decision);
     const said = note.trim();
-    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}) };
+    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}), ...dailyLimitSent(daily, dailyTyped) };
     const o = await answerItem(i, decision, extras);
     setBusy("");
     record(o, doneLine(i, decision, o));
@@ -779,6 +786,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
         )}
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
         {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
+        {!finished && !asking && daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={blocked || Boolean(busy)} />}
         {!finished && typed && !blocked && (
           <Field label={label}>
             <Textarea value={note} onChange={setNote} rows={2} placeholder={asking ? "What should change" : "Why"} disabled={Boolean(busy)} />

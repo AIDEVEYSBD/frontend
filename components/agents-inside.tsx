@@ -6,6 +6,7 @@ import { Button, TableScroll, Tag } from "./ui";
 import { DrillModal } from "./drill";
 import { whenText } from "@/lib/lifecycle";
 import { RunDepth } from "./run-depth";
+import { OwnOnlyLine } from "./own-only";
 import { getSubagents, subagentCostText, type SubagentFigures, type SubagentRow, type SubagentsAnswer } from "@/lib/api/subagents";
 
 /**
@@ -137,10 +138,12 @@ function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
 }
 
 /** What the modal shows: the failure, the read in flight, the service's reason for no agent or no calls, or the table. Pure. */
-export function insideView(answer: SubagentsAnswer | null, error: string): { kind: "error" | "reading" | "none" | "empty" | "table"; text: string } {
+export function insideView(answer: SubagentsAnswer | null, error: string): { kind: "error" | "reading" | "none" | "own" | "empty" | "table"; text: string } {
   if (error) return { kind: "error", text: `Could not read the agents inside: ${error}` };
   if (!answer) return { kind: "reading", text: "Reading…" };
   if (!answer.agent) return { kind: "none", text: answer.reason || "No agent is connected to this workload." };
+  // Zeros for runs the reader may not see would say that nothing ran.
+  if (answer.ownOnly && !answer.totals.runs) return { kind: "own", text: "" };
   if (!answer.agents.length) return { kind: "empty", text: answer.reason || "No calls are recorded for it yet." };
   return { kind: "table", text: "" };
 }
@@ -190,10 +193,15 @@ export function AgentsInsidePanel({ of, answer, error, again }: { of: Of } & Ret
         </div>
       ) : view.kind === "reading" ? (
         <p className="px-4 py-4 text-[12px] text-faint">{view.text}</p>
+      ) : view.kind === "own" && answer?.ownOnly ? (
+        <OwnOnlyLine own={answer.ownOnly} none className="px-4 py-4" />
       ) : view.kind !== "table" || !answer ? (
         <p className="px-4 py-4 text-[12px] text-dim">{view.text}</p>
       ) : (
-        <AgentsTable answer={answer} />
+        <>
+          {answer.ownOnly && <OwnOnlyLine own={answer.ownOnly} className="border-b border-line px-4 py-2" />}
+          <AgentsTable answer={answer} />
+        </>
       )}
     </div>
   );

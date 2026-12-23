@@ -93,6 +93,19 @@ export function insideRunOf(body: unknown): InsideRun {
 }
 
 export const agentKey = (a: Pick<InsideAgent, "name" | "parent" | "parentBasis">) => `${a.name ?? ""}\n${a.parentBasis === "reported" ? a.parent : ""}`;
+/** How many agents a run names: one that worked under two parents has two tiles, and is one agent. */
+export const agentsNamed = (run: Pick<InsideRun, "agents">): number => new Set(run.agents.flatMap((a) => (a.name === null ? [] : [a.name]))).size;
+
+/**
+ * Whether a journal entry is of this agent, by the service's own rule (governance/subflow.py): an entry with no parent is counted
+ * under the one parent its agent reported, and when the service could not be certain it answered those entries as a row of their own.
+ */
+export function entryIsOf(a: InsideAgent, run: Pick<InsideRun, "agents">, label: string | null, parent: string | null): boolean {
+  if (label !== a.name) return false;
+  if (a.name === null) return true;
+  if (a.parentBasis !== "reported") return parent === null;
+  return parent === a.parent || (parent === null && !run.agents.some((b) => b.name === a.name && b.parentBasis !== "reported"));
+}
 export const agentLabel = (a: Pick<InsideAgent, "name" | "title">) => (a.name === null ? "Not labelled" : a.title || a.name);
 
 /** The state in words, by report only. Without one: what became of its last call, and never "finished". */
