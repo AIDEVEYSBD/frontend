@@ -446,7 +446,8 @@ function StateBadge({ state, kill = null }: { state: string; kill?: KillInfo | n
 
 /** The agent of a run still open has gone quiet: a long step, or gone. Said in the waiting tone; nothing is wrong yet. */
 export function SilenceLine({ silence }: { silence: Silence }) {
-  return <span className="text-[11px] leading-[1.45] text-queue" data-silent-run="" suppressHydrationWarning>{silenceLine(silence, Date.now())}</span>;
+  const now = useNow(30_000);
+  return <span className="text-[11px] leading-[1.45] text-queue" data-silent-run="" suppressHydrationWarning>{silenceLine(silence, now)}</span>;
 }
 
 function StoppingBadge({ kill }: { kill: KillInfo }) {
