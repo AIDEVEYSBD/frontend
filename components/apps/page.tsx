@@ -12,7 +12,7 @@ import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { gatewayLine } from "./list-lines";
 import { costLine } from "../applications-parts";
 import { RecordModal } from "./record";
-import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
+import { FILTER_WORDS, KIND_WORDS, filterOf, halfLine, isBlocked, rowsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Filter, type Tab } from "./rows";
 import { filterCount, filterNote, totalsOf } from "./list-figures";
 import type { PauseInfo } from "@/lib/api/l5";
 import { StatTiles, absoluteTime, relativeTime } from "../kit/meta";
@@ -221,7 +221,7 @@ function statusChips(r: AppRow, held: Record<string, PauseInfo> | null) {
   if (r.application?.removed_at) out.push(<Chip key="removed">Removed</Chip>);
   else if (r.register?.disconnected) out.push(<Chip key="off" tone="warn" title={r.register.disconnected.reason || undefined}>Disconnected</Chip>);
   else if (isBlocked(r)) out.push(<Chip key="blocked" tone="err">Blocked</Chip>);
-  if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">Waiting for approval</Chip>);
+  if (waitingApproval(r)) out.push(<Chip key="appr" tone="warn">{unapprovedWord(r)}</Chip>);
   else if (r.register?.approval?.state === "approved" && !r.register.disconnected) out.push(<Chip key="ok" tone="ok">Approved</Chip>);
   if (waitingAcceptance(r)) out.push(<Chip key="acc" tone="warn">Waiting for acceptance</Chip>);
   if (r.kind === "signin") out.push(<Chip key="signin">{(r.app?.roles ?? []).length} roles</Chip>);

@@ -157,7 +157,7 @@ describe("a machine proposer (W-onboarding-74)", () => {
 describe("the key caption on the status page (W-onboarding-42, W-onboarding-53)", () => {
   it("follows application_approval, and the result's key chip turns green only when the key works", () => {
     const view = bundleView("application", bundleAnswer(), "second@example.com", {});
-    expect(screen(view, { appApproval: "enforce" })).toContain("It is refused until the application is approved.");
+    expect(screen(view, { appApproval: "enforce" })).toContain("Its calls are refused until a platform admin approves it.");
     expect(screen(view, { appApproval: "record" })).toContain("It works now; its approval is recorded");
     expect(screen(view, { appApproval: null })).toContain("which this service does not list");
     expect(screen(view)).toContain("A new key is minted by rotation on the workload's page.");

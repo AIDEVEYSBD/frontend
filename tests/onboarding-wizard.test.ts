@@ -213,9 +213,9 @@ describe("the models step (W-onboarding-81)", () => {
 describe("the key caption (W-onboarding-42, W-onboarding-53)", () => {
   it("follows the approval for an agent and the deployment's application_approval for an application, unknown said as unknown", () => {
     expect(keyLine("agent", true, null)).toBe("It works now.");
-    expect(keyLine("agent", false, "record")).toBe("It works once the attachment is approved.");
+    expect(keyLine("agent", false, "record")).toBe("Its calls are refused until a platform admin approves it. You can test its connection now.");
     expect(keyLine("application", false, "record")).toMatch(/^It works now; its approval is recorded/);
-    expect(keyLine("application", false, "enforce")).toBe("It is refused until the application is approved.");
+    expect(keyLine("application", false, "enforce")).toBe("Its calls are refused until a platform admin approves it. You can test its connection now.");
     expect(keyLine("application", false, null)).toMatch(/application_approval control, which this service does not list/);
   });
 });
