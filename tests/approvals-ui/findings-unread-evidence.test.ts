@@ -59,5 +59,7 @@ it("evidence that can't be read is said in the finding, and offers no journal en
   const bad = shown([{ label: "Evidence stored here can't be read" }]);
   expect(textOf(bad)).toContain("Evidence stored here can't be read");
   expect(textOf(bad)).not.toMatch(/· entry|No evidence cited|cites no evidence/);
+  // Filed outside a run with a reference and no label, as the filing door stores it.
+  expect(textOf(shown([{ label: "", ref: "src/app.py:7" }]))).toContain("src/app.py:7");
   expect(textOf(shown([{ run: "run-1", entry: "run-1#3", label: "Scan" }]))).toContain("run run-1 · entry run-1#3");
 });
