@@ -16,15 +16,13 @@ describe("ending a session", () => {
     expect(consequence(app)).not.toMatch(/is blocked/);
     expect(endedLine(app)).toMatch(/is blocked/);
     expect(consequence(app)).not.toMatch(/for good/);
-    expect(consequences([app])).toBe("Ending them blocks apps and agents until somebody unblocks them.");
+    expect(consequences([app])).toBe("Ending them blocks applications until somebody unblocks them.");
     expect(consequence(session("api_key", "api"))).toMatch(/^Ending it revokes .* for good/);
   });
-  it("of an attached agent is offered, and says it blocks the agent", () => {
+  it("of an attached agent is not offered, and says where to stop it", () => {
     const own = session("sdk", "api");
-    expect([attachedKey(own), isEndable(own)]).toEqual([true, true]);
-    expect(consequence(own)).toMatch(/^Ending it blocks Helpdesk: .*unblocks it on its record/);
-    expect(endedLine(own)).toMatch(/is blocked/);
-    expect(consequences([own])).toBe("Ending them blocks apps and agents until somebody unblocks them.");
+    expect([attachedKey(own), isEndable(own)]).toEqual([true, false]);
+    expect(consequence(own)).toMatch(/Stop its open runs instead, or block the agent on its record/);
   });
 });
 

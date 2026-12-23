@@ -240,8 +240,8 @@ function LiveSessions({ onChanged }: { onChanged: (text: string) => void }) {
               { label: "Signed in by", value: open.issued_by?.name || "Not recorded" },
             ]} />
             {mayEnd(open) && <><p style={BODY}>{consequence(open)}</p><span><Button variant="danger-outline" h={32} onClick={() => setEnding([open])}>End session</Button></span></>}
-            {may && open.kind === "tool_server" && <p style={BODY}>{consequence(open)}</p>}
-            {attachedKey(open) && <span><Link href={recordHref(open.principal.id)} style={{ fontSize: 13, textDecoration: "underline" }}>Open its record</Link></span>}
+            {may && (attachedKey(open) || open.kind === "tool_server") && <p style={BODY}>{consequence(open)}</p>}
+            {attachedKey(open) && <span style={{ display: "flex", gap: 14 }}><Link href={`/runs?agent=${encodeURIComponent(open.principal.id)}`} style={{ fontSize: 13, textDecoration: "underline" }}>Open its runs</Link><Link href={recordHref(open.principal.id)} style={{ fontSize: 13, textDecoration: "underline" }}>Open its record</Link></span>}
           </div>
         </Drawer>
       )}
