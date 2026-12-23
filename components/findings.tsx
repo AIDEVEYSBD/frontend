@@ -807,7 +807,7 @@ function FindingsPage() {
                 className={`focusable -mr-px -mb-px flex min-w-0 cursor-pointer flex-col items-start gap-1.5 border-r border-b border-line px-3 py-2.5 text-left hover:bg-raise/50 sm:col-span-1 ${i < 3 ? "col-span-2" : "col-span-3"} ${on ? "bg-raise/80" : ""}`}
               >
                 <SeverityTag severity={s} />
-                <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{counts ? count(counts[s] ?? 0) : "—"}</span>
+                <span className="tnum text-[22px] leading-none font-semibold tracking-[-0.02em] text-fg">{counts ? !counts[s] && seesSome(answer.data) ? <span className="text-[12px] font-normal text-faint">Not shown</span> : count(counts[s] ?? 0) : "—"}</span>
               </button>
             );
           })}

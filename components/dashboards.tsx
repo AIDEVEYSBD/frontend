@@ -364,7 +364,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           value={f ? fmtCount(f.refusals.total) : null}
           off={off}
           tone={f?.refusals.total ? "err" : undefined}
-          sub={sub(f?.refusals.total ? `in ${plural(f.refusals.runs, "run")}` : "no call refused")}
+          sub={sub(f?.refusals.total ? `in ${plural(f.refusals.runs, "run")}` : noneOf(own, "no call refused"))}
           drill={f && { title: `Refused calls in ${windowWords(win)}`, subtitle: "Calls a control refused, by agent and by control", body: () => <RefusalsDrill f={f} names={names} /> }}
         />
         <FigureTile
@@ -374,7 +374,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           value={f ? fmtCount(state("killed")) : null}
           off={off}
           tone={state("killed") ? "err" : undefined}
-          sub={sub(state("killed") ? `of ${plural(total, "run")}` : "no run killed")}
+          sub={sub(state("killed") ? `of ${plural(total, "run")}` : noneOf(own, "no run killed"))}
           drill={f && { title: `Runs killed in ${windowWords(win)}`, subtitle: total ? `${fmtCount(state("killed"))} of ${plural(total, "run")}` : `No ${mine} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="killed" names={names} none={`No run was killed in ${windowWords(win)}.`} /> }}
         />
         <FigureTile
@@ -409,7 +409,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           value={f ? fmtCount(state("failed")) : null}
           off={off}
           tone={state("failed") ? "err" : undefined}
-          sub={sub(total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "no runs in this window")}
+          sub={sub(total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : noneOf(own, "no runs in this window"))}
           drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${mine} in this window`, size: "xl", body: () => <RunsDrill win={win} tests={tests} state="failed" names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
         />
       </FigureBand>
@@ -596,7 +596,7 @@ function CostBoard({ win, setWin, tests, setTests }: BoardProps) {
           href={costs}
           value={spend ? spendText(spend) : null}
           off={off}
-          sub={sub(!spend?.calls ? "nothing spent in this window" : spend.unpriced_calls ? unpricedWords(spend) : `across ${plural(spend.calls, "model call")}`)}
+          sub={sub(!spend?.calls ? noneOf(own, "nothing spent in this window") : spend.unpriced_calls ? unpricedWords(spend) : `across ${plural(spend.calls, "model call")}`)}
           drill={spendDrill}
         />
         <FigureTile label="Runs" chip={chip} href={costs} value={f ? fmtCount(total) : null} off={off} sub={sub(!total ? none : `${((spend?.calls ?? 0) / total).toFixed(1)} model calls per run`)} drill={runsDrill} />

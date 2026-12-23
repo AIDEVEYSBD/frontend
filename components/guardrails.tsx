@@ -1,4 +1,5 @@
 "use client";
+import { seesSome } from "@/lib/runs-hidden";
 import { AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { firingOf } from "@/lib/guardrails-watch";
@@ -40,6 +41,8 @@ interface Data {
   events?: WatchEvent[];
   posture: { agents: number | null; tools: number | null; tainting: number | null; sinks: number | null; gatedWorkflows: number | null; byRisk: Record<string, number> };
   not_built?: string[];
+  /** The reader does not see every run: `runs` counts only those they do. */
+  runs_hidden?: boolean;
 }
 
 /** A figure of the firing record as a reader sees it: the number, or "—" when the answer gives null. */
@@ -227,7 +230,7 @@ export function Guardrails() {
                 { label: "Standards cited", value: served ? String(cited.length) : "—", sub: served ? "sources, not examiners" : "not read" },
                 { label: "Workflows on record", value: noRecord ? "" : data ? figure(data.posture, "agents") : "—", sub: data && data.posture.agents === null && notBuilt(unbuilt, "agents") ? "not built" : "deployed" },
                 { label: "Tools in definitions", value: noRecord ? "" : data ? figure(data.posture, "tools") : "—", sub: data && !noRecord ? (data.posture.tools === null ? (notBuilt(unbuilt, "tools") ? "not built" : "") : data.posture.sinks === null ? "act outside: —" : `${data.posture.sinks} act outside`) : "" },
-                { label: "Runs on record", value: noRecord ? "" : data ? figure(data, "runs") : "—", sub: data && data.runs === null && notBuilt(unbuilt, "runs") ? "not built" : "the evidence base" },
+                { label: "Runs on record", value: noRecord ? "" : data ? (seesSome(data) && !data.runs ? "Not shown" : figure(data, "runs")) : "—", sub: seesSome(data) ? (data?.runs ? "that you can see" : "only for runs you can see") : data && data.runs === null && notBuilt(unbuilt, "runs") ? "not built" : "the evidence base" },
                 { label: "Control firings", value: noRecord ? "" : data ? familyTotal.toLocaleString("en-GB") : "—", sub: CONTROLS.some(firedUnknown) ? `counted per control · ${CONTROLS.filter(firedUnknown).length} not counted` : "counted per control" },
               ].slice(0, bare && !noRecord ? 2 : 6).map((k) => (
                 <div key={k.label} className="flex flex-col justify-center gap-0.5 bg-surface px-4 py-3 max-sm:justify-start">
