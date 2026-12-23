@@ -41,6 +41,9 @@ export const isEndable = (s: Session): boolean => s.state !== "revoked" && !atta
 /** An attached agent's session: its own key at the SDK, gateway and broker doors. */
 export const attachedKey = (s: Session): boolean => s.kind === "agent" && s.client.kind === "sdk";
 
+/** A registered application's key at the model gateway: ending it blocks the application, it does not revoke the key. */
+export const applicationKey = (s: Session): boolean => s.kind === "agent" && s.client.kind === "api_key" && s.target.id === "gateway";
+
 const CLIENT_WORD: Record<string, string> = {
   browser: "Browser",
   api_key: "API key", // pragma: allowlist secret (a client kind and its label)
@@ -92,10 +95,11 @@ export function targetPhrase(s: Session): string {
 export function consequence(s: Session): string {
   const who = s.principal.name || s.principal.id;
   if (s.kind === "person") return `${who} is held out of ${targetPhrase(s)} until an administrator lets them back.`;
+  if (applicationKey(s)) return `${who} is blocked: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
   if (s.kind === "agent" && s.client.kind === "api_key") return `The API key ${who} is revoked for good.`;
   if (s.kind === "agent" && s.client.kind === "workload") return `Every token issued to ${who} until now is refused.`;
-  if (attachedKey(s)) return `${who} is an attached agent: block or detach it on Configuration.`;
-  if (s.kind === "tool_server") return "Nothing is held open; remove the server in Configuration, Tools.";
+  if (attachedKey(s)) return `${who} is an attached agent: to stop it, block or retire it on its record under Apps and agents.`;
+  if (s.kind === "tool_server") return "Nothing is held open; to stop calls to it, remove the server under Tools, Tool servers.";
   return `${who} is stopped from its next request.`;
 }
 
@@ -103,7 +107,8 @@ export function consequence(s: Session): string {
 export function consequences(rows: Session[]): string {
   const out: string[] = [];
   if (rows.some((s) => s.kind === "person")) out.push("people are held out");
-  if (rows.some((s) => s.kind === "agent" && s.client.kind === "api_key")) out.push("API keys are revoked");
+  if (rows.some(applicationKey)) out.push("applications are blocked until unblocked");
+  if (rows.some((s) => s.kind === "agent" && s.client.kind === "api_key" && !applicationKey(s))) out.push("API keys are revoked");
   if (rows.some((s) => s.kind === "agent" && s.client.kind === "workload")) out.push("workload tokens are refused");
   const line = out.join(", ");
   return line ? `${line[0].toUpperCase()}${line.slice(1)}.` : "";

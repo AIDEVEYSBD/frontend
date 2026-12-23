@@ -859,7 +859,7 @@ function ConfigurationTabs() {
                 <p className="px-4 py-6 text-[12px] leading-[1.55] text-dim">
                   {notBuilt(unbuilt, "sources")
                     ? "Not built"
-                    : "No agent holds a tool that reaches outside it."}
+                    : "No workflow built here holds a tool that reaches outside it. The tools of attached agents are on the Tool registry."}
                 </p>
               )}
 

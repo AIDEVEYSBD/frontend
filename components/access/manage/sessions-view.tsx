@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { recordHref } from "@/lib/agent-link";
 import { useWaits, waitsWords } from "@/lib/use-waits";
 import { useMemo, useState } from "react";
 import { Button, Callout, Card, CardHead, Chip, CloseButton, SearchField, Segmented, SelectBox, TableHead, TableRow } from "../../kit/primitives";
@@ -15,7 +17,7 @@ import { readApps, readSessionLimits, readSessionsEnding, sentenceOf, setSession
 import { SAROS_APP, appName, sentLine } from "../people-logic";
 import { useRead } from "../parts";
 import { useApprovers } from "../use-approvers";
-import { clientWord, consequence, isEndable, isLive, kindWord } from "../../sessions-parts";
+import { attachedKey, clientWord, consequence, isEndable, isLive, kindWord } from "../../sessions-parts";
 import { BODY, CUT, Choose, DangerDialog, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Text, Ticket } from "./parts";
 
 /**
@@ -238,6 +240,8 @@ function LiveSessions({ onChanged }: { onChanged: (text: string) => void }) {
               { label: "Signed in by", value: open.issued_by?.name || "Not recorded" },
             ]} />
             {mayEnd(open) && <><p style={BODY}>{consequence(open)}</p><span><Button variant="danger-outline" h={32} onClick={() => setEnding([open])}>End session</Button></span></>}
+            {may && (attachedKey(open) || open.kind === "tool_server") && <p style={BODY}>{consequence(open)}</p>}
+            {attachedKey(open) && <span><Link href={recordHref(open.principal.id)} style={{ fontSize: 13, textDecoration: "underline" }}>Open its record</Link></span>}
           </div>
         </Drawer>
       )}

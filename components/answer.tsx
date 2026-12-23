@@ -8,6 +8,7 @@ import { BrandLockup } from "./brand";
 import { Material } from "./material";
 import { ShellPageHeader } from "./shell/header";
 import { stamp } from "@/lib/when";
+import { withoutAddress } from "@/lib/api/client";
 import { DoorError, readExternalGate, submitExternalAnswer, type Answer, type AnswerResult, type ExternalGate } from "@/lib/api/l5";
 import { declaresNote, emptyForm, refusalFieldErrors, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
 import { Deadline, EvidencePanel, GateFields, NextLines, ShapeTag, VerdictTable, useNow } from "./gate-form";
@@ -66,7 +67,7 @@ export function AnswerPage({ token, initial }: { token: string; /** What the lin
         setData(d);
         setForm(emptyForm(d.gate.fields));
       })
-      .catch((e) => !stop && setLoadError({ status: e instanceof DoorError ? e.status : 0, message: (e as Error).message }));
+      .catch((e) => !stop && setLoadError({ status: e instanceof DoorError ? e.status : 0, message: withoutAddress((e as Error).message) }));
     return () => {
       stop = true;
     };
@@ -103,7 +104,7 @@ export function AnswerPage({ token, initial }: { token: string; /** What the lin
       // A 400 names the field it refused: mark it where it was typed.
       const marked = e instanceof DoorError ? refusalFieldErrors(g, e) : {};
       if (Object.keys(marked).length) setErrors(marked);
-      setFailure((e as Error).message);
+      setFailure(withoutAddress((e as Error).message));
     } finally {
       setBusy(null);
     }
