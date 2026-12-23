@@ -1,7 +1,7 @@
 "use client";
 import { OwnOnlyLine } from "./own-only";
 import { clockHere, spanFrom } from "@/lib/when";
-import { ownOnlyOf, runsOf } from "@/lib/own-only";
+import { noneOf, ownOnlyOf, runsOf } from "@/lib/own-only";
 import { Failure } from "./pending";
 import { Named } from "./named";
 
@@ -318,7 +318,7 @@ function Overview() {
             value={f ? fmtCount(f.now.running) : null}
             off={unread}
             tone={f?.now.running ? "run" : undefined}
-            sub={sub(f?.now.running ? "in flight" : "nothing in flight")}
+            sub={sub(f?.now.running ? "in flight" : held ? "none you can see" : "nothing in flight")}
             drill={f && { title: "Running now", subtitle: "Runs in the running state, any window", size: "xl", body: () => <RunsDrill win="all" tests={tests} state="running" names={names} none={held ? `No ${runsOf(held)} running now.` : "Nothing is running."} /> }}
           />
           {/* The inbox's total, as /approvals lists it (the estate counts it as GET /api/inbox/counts does): read with the other figures, no request of its own. */}
@@ -328,7 +328,7 @@ function Overview() {
             value={f ? (f.now.waiting === null ? "Unknown" : fmtCount(f.now.waiting)) : null}
             off={unread}
             tone={f?.now.waiting ? "warn" : undefined}
-            sub={sub(f?.now.waiting === null ? "this service does not count its inbox" : f?.now.waiting ? [f.now.at_gate ? `${plural(f.now.at_gate, "run gate")}` : "", oldest !== null ? `oldest gate ${fmtAge(oldest)}` : ""].filter(Boolean).join(" · ") || "in the approvals inbox" : "nothing waiting")}
+            sub={sub(f?.now.waiting === null ? "this service does not count its inbox" : f?.now.waiting ? [f.now.at_gate ? `${plural(f.now.at_gate, "run gate")}` : "", oldest !== null ? `oldest gate ${fmtAge(oldest)}` : ""].filter(Boolean).join(" · ") || "in the approvals inbox" : held ? "none you can see" : "nothing waiting")}
             drill={f && { title: "Awaiting approval", subtitle: "Everything in the approvals inbox: run gates, attachments, policy changes and the rest", size: "xl", body: () => <InboxDrill none="Nothing is waiting for a person." /> }}
           />
           <FigureTile
@@ -497,7 +497,7 @@ function Overview() {
               </div>
             ) : phase === "none" ? (
               // The inbox counts more than gates and alerts (attachments, policy changes and the rest): say where those wait.
-              <Nothing>{f?.now.waiting ? `No alert or run gate needs a person. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : "Nothing is waiting on a person."}</Nothing>
+              <Nothing>{f?.now.waiting ? `No alert or run gate needs a person. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : noneOf(held, "Nothing is waiting on a person.")}</Nothing>
             ) : (
               <ul className="flex flex-col px-4 py-1">
                 {needs.slice(0, 5).map((n) => {

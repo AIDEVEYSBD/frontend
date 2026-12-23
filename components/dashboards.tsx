@@ -2,7 +2,7 @@
 
 import { OwnOnlyLine } from "./own-only";
 import { clockHere, spanFrom } from "@/lib/when";
-import { ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
+import { noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { appName, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
@@ -430,7 +430,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           ) : gates === null ? (
             <Nothing>The approvals inbox could not be read: {gatesError}</Nothing>
           ) : waiting.length === 0 ? (
-            <Nothing>{f?.now.waiting ? `No run gate is waiting. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : "Nothing is waiting on a person."}</Nothing>
+            <Nothing>{f?.now.waiting ? `No run gate is waiting. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : noneOf(ownOnlyOf(f?.own_only), "Nothing is waiting on a person.")}</Nothing>
           ) : (
             <ul className="flex flex-col px-4 py-1">
               {waiting.slice(0, 5).map((g) => {

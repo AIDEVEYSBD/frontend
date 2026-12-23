@@ -16,7 +16,7 @@ vi.mock("@/components/shell/resource", async (real) => ({
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#x27;/g, "'");
 const own_only = { said: "You can see only the runs you started. The Auditor role sees every run.", who: { role: "Access admin", people: [] } };
-const FALSE = /No agent has run|has not run yet|No runs yet|No runs in/;
+const FALSE = /No agent has run|has not run yet|No runs yet|No runs in|[Nn]othing in flight|Nothing is waiting/;
 const estate = (more: object) => ({
   window: "7d", since: null, until: "2026-12-23T04:30:00Z", basis: "", not_included: [], scoped: false, test_apps: { shown: false, count: 0, ids: [] },
   runs: { total: 0, by_state: {} }, latency: null, spend: { cost_usd: 0, calls: 0, unpriced_calls: 0, unpriced_models: [], tokens_in: 0, tokens_out: 0 },
@@ -35,7 +35,7 @@ describe("somebody who sees only their own runs", () => {
       expect(draw()).not.toMatch(FALSE);
       at.answers = { "/api/estate": estate({}) };
       expect(draw()).toMatch(FALSE);
-    });
+    }, 30_000); // a whole page is compiled on its first import
   it("an app's Runs tab leaves it to the line above", async () => {
     const { RunRows } = await import("@/components/connect/records");
     const draw = (own: unknown) => text(renderToStaticMarkup(createElement(RunRows, { rows: [], narrowed: false, own: own as never, onOpen() {} })));

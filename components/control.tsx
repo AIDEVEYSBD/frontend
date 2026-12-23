@@ -1005,6 +1005,7 @@ export function Control() {
       {attentionMounted && (
       <div className="mt-4" ref={attentionBox}>
         <AttentionPanel
+          own={held}
           onAnswer={answerRun}
           onOpenRun={(id) => open({ kind: "run", id })}
           onNotice={notice}
@@ -1452,7 +1453,7 @@ export function Control() {
 ))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
             {off && <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>}
-            {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">Nothing in flight.</p>}
+            {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">{noneOf(held, "Nothing in flight.")}</p>}
           </section>
           </>)}
 
@@ -1531,7 +1532,7 @@ export function Control() {
                   <Failure what="The inbox could not be read" message={gatesFailed} />
                 </div>
               )}
-              {gates && gates.length === 0 && !gatesFailed && <p className="px-3 py-4 text-[12px] text-faint">No gates open.</p>}
+              {gates && gates.length === 0 && !gatesFailed && <p className="px-3 py-4 text-[12px] text-faint">{noneOf(held, "No gates open.")}</p>}
               {gates === null && <p className="px-3 py-4 text-[12px] text-faint">Reading the inbox…</p>}
             </div>
           </section>

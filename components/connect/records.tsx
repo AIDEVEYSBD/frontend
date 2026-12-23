@@ -165,7 +165,7 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
         </span>
       </div>
       <Card as="section" aria-label="Runs">
-        <CardHead title="Runs" sub={runsHeld(first.data)} />
+        <CardHead title="Runs" sub={own && !rows.length ? "Newest first" : runsHeld(first.data)} />
         {own && <OwnOnlyLine own={own} none={!rows.length && !asked.q && !asked.state} className="px-[22px] py-3" />}
         {first.error ? <Unread what="The runs" error={first.error} again={first.again} /> : !first.data ? <Bones what="the runs" /> : <RunRows rows={rows} narrowed={Boolean(asked.q || asked.state)} own={own} onOpen={onOpen} />}
         {later?.error && <div style={{ padding: PAD }}><Failed>The next runs could not be read. {later.error}</Failed></div>}
