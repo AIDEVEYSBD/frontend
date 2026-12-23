@@ -1,5 +1,7 @@
 "use client";
 
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { nameOf, titleOf, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
@@ -265,9 +267,11 @@ function useBoardFigures(win: Win) {
   return { figures, f, reading, unread, off, stale };
 }
 
-function FiguresBanners({ figures, unread, stale }: { figures: { error: string; at: number }; unread: boolean; stale: boolean }) {
+function FiguresBanners({ figures, unread, stale }: { figures: { error: string; at: number; data: EstateFigures | null }; unread: boolean; stale: boolean }) {
+  const own = ownOnlyOf(figures.data?.own_only);
   return (
     <>
+      {own && <OwnOnlyLine own={own} none={!figures.data?.now.last_run_at} />}
       {unread && (
         <Banner tone="err" title="The figures could not be read">
           {figures.error}
@@ -328,7 +332,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
   return (
     <>
       <FiguresBanners figures={figures} unread={unread} stale={stale} />
-      {f && !latest && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
+      {f && !latest && !f.own_only && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
       {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} />}
 
       <FigureBand>
@@ -572,7 +576,7 @@ function CostBoard({ win, setWin }: BoardProps) {
   return (
     <>
       <FiguresBanners figures={figures} unread={unread} stale={stale} />
-      {f && !latest && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
+      {f && !latest && !f.own_only && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
       {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} />}
 
       <FigureBand>

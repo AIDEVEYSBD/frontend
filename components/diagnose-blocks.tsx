@@ -29,7 +29,7 @@ export function DiagnoseBlocks({ agent, awaiting, onSaved }: { agent: AttachedRo
   const [proposed, setProposed] = useState<PolicyChange | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => setOn(stored), [stored]);
+  useEffect(() => { setOn(stored); }, [stored]);
   const dirty = on !== stored;
 
   const save = async () => {

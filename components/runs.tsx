@@ -49,7 +49,6 @@ import { DepthMark } from "./run-depth";
 import { SCOPE_CHECKS, ScopeChips, runScopesOf, scopeCheckOf } from "./scope-chips";
 import { useResource } from "./shell/resource";
 import { SearchField } from "./kit/primitives";
-import { OwnAppsLine } from "./connect/own-apps";
 import { LIST_STATES, NO_FILTERS, SEARCH_MOST, agentOptions, countLine, narrowed, runListPath, runTotalsOf, scopeGroupsOf, scopeGroupsPath, withPage, type RunFilters, type RunTotals } from "@/lib/run-list";
 import { RunFlagsBanner, RunMarkers } from "./run-flags";
 import { runFlagsOf, type RunFlags } from "@/lib/lifecycle";
@@ -379,7 +378,7 @@ export interface RunList {
   next: string | null;
   /** What the service counted under the filters; null on a later page. */
   totals: RunTotals | null;
-  /** The reader sees only the runs they started; null for whoever sees them all. */
+  /** The reader sees only the runs they started and their own apps' runs; null for whoever sees them all. */
   ownOnly: OwnOnly | null;
 }
 
@@ -669,7 +668,6 @@ function RunHistory() {
             )}
             {list?.ownOnly && <OwnOnlyLine own={list.ownOnly} none={list.runs.length === 0} className={list.runs.length ? "border-b border-line px-4 py-2" : "px-4 py-5"} />}
             {list && list.runs.length === 0 && !list.ownOnly && <p className="px-4 py-5 text-[12px] text-faint">{narrowed({ ...filters, scope: "" }) ? "No run you can see matches these filters." : runsEmptyLine(list, scope === "mine")}</p>}
-            {(failure?.status === 403 || (list && (list.ownOnly || list.scoped || list.runs.length === 0))) && <OwnAppsLine also={Boolean(list?.ownOnly)} />}
             {(history ?? []).map((r, i) => {
                 const took = agentsOf(r, r.system);
                 const inside = r.subagents_count ?? 0;
@@ -838,6 +836,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
   const retry = useRetryReady(limited?.limit ?? null, limited?.at ?? 0);
   /** A start refused for the lockdown (423), a held agent (409) or another reason: the form stays, with the platform's sentence. */
   const [refused, setRefused] = useState<StartRefusal | null>(null);
+  const maySteer = useSession().can("run");
   // Wall clock: the journal ticks only when entries land; a 40-second tool
   // call must not look like a hang.
   const startedAt = useRef(0);
@@ -1172,7 +1171,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
           </Banner>
         ) : null
       }
-      steer={liveRunId && phase === "live" ? <SteerPanel runId={liveRunId} atGate={Boolean(suspension)} /> : null}
+      steer={maySteer && liveRunId && phase === "live" ? <SteerPanel runId={liveRunId} atGate={Boolean(suspension)} /> : null}
       setup={
         phase === "setup" ? (
           <div className="flex flex-col gap-3 border-b border-line bg-raise/40 px-4 py-4">
@@ -1811,6 +1810,7 @@ function FollowTheater({
     state === "running" || suspension ? (killed ?? already?.already.find((a) => a.run === id)?.kill ?? null) : null;
   // A run waiting at a gate is steered too: each lever waits for its next step after the gate.
   const offer = steerOffer({ state, atGate: Boolean(suspension) });
+  const maySteer = useSession().can("run");
 
   // Wall clock: the journal ticks only when entries land; a 40-second tool
   // call must not look like a hang.
@@ -1965,7 +1965,7 @@ function FollowTheater({
             <KillAlreadyView refusal={already} onDismiss={() => setAlready(null)} />
           ) : null
         }
-        steer={offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
+        steer={maySteer && offer.show ? <SteerPanel runId={id} atGate={offer.atGate} /> : null}
         setup={
           <>
             {flags ? <RunFlagsBanner flags={flags} agent={system} /> : null}

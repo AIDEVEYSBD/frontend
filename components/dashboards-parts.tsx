@@ -158,6 +158,9 @@ export function CloudFindingsCard({ now }: { /** The board's clock, stamped when
     >
       {res.status === "loading" ? (
         <Nothing>Reading the cloud security findings.</Nothing>
+      ) : !data && res.error?.code === "not_connected" ? (
+        // An optional connection this environment does not have: no failure, and never "none found".
+        <Nothing>Google&rsquo;s security centre isn&rsquo;t connected in this environment.</Nothing>
       ) : res.status === "unavailable" && res.error ? (
         <div className="p-4">
           <UnavailableBlock error={res.error} what="Cloud security findings" />

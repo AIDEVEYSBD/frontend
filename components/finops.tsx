@@ -1,4 +1,6 @@
 "use client";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { getJson, sendJson } from "@/lib/api/shell";
 import { titleOf, useNames } from "@/lib/names";
 import { Failure } from "./pending";
@@ -88,7 +90,7 @@ interface Spend {
 interface BudgetState { budget_usd: number; period: Period; since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null }
 /** A period budget. `spent_usd` is null when calls were made and none was priced; `remaining_usd` and `exceeded` are null when unpriced calls leave them unknown, and `unknown_why` says why. */
 interface BudgetRow { scope: "deployment" | "use_case"; key: string; amount_usd: number; period: Period; spent_usd: number | null; remaining_usd: number | null; exceeded?: boolean | null; since: string; unpriced_calls: number; unknown_why?: string | null; set_by: { name?: string; email?: string; sub?: string } | null; set_at: string }
-interface Data { scoped?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
+interface Data { scoped?: unknown; own_only?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
 interface PlanStep extends Figures { agent: string; node: string; models: string[]; elsewhere: { model: string; label: string; cost_usd: number; difference_usd: number | null; cleared?: boolean | null; why?: string }[] }
 /** Whether a part of the plan answers, and why (budgets/planning.py COULD_TAKE_IT). */
 interface PlanPart { built: boolean; why: string }
@@ -240,13 +242,14 @@ export function FinOps() {
       })
       .catch((e: Error) => setPlanError(e.message));
   }, []);
-  useEffect(() => load(win), [load, win]);
+  useEffect(() => { load(win); }, [load, win]);
 
   const d = data?.d ?? null;
   const current = data?.win === win;
   const s = d?.spend ?? null;
   // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
   const scoped = d ? scopedOf(d) : null;
+  const held = ownOnlyOf(d?.own_only);
   const now = d ? new Date(d.now).getTime() : 0;
   const since = s?.since ? new Date(s.since).getTime() : 0;
   /** The records in the window the figures were cut over: for the lists behind a figure. */
@@ -291,6 +294,7 @@ export function FinOps() {
 
         {d && s && (
           <>
+            {held && <OwnOnlyLine own={held} />}
             {/* ── KPI band ── */}
             <SpendBand s={s} d={d} callsIn={callsIn} onDrill={setDrill} />
 

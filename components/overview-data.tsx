@@ -64,6 +64,8 @@ export interface EstateNow {
 }
 
 export interface EstateFigures {
+  /** There when the reader is held to their own runs and apps (lib/own-only.ts reads it). */
+  own_only?: unknown;
   window: Win;
   since: string | null;
   until: string;

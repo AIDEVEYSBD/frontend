@@ -52,7 +52,7 @@ export function GateApprovers({ agent, awaiting, onSaved }: { agent: AttachedRow
   const [proposed, setProposed] = useState<PolicyChange | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => setChoice(stored), [stored]);
+  useEffect(() => { setChoice(stored); }, [stored]);
   const dirty = choice !== stored;
 
   const save = async () => {
