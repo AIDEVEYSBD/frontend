@@ -400,6 +400,8 @@ export interface App {
   scopes: ScopeValue[] | null;
   /** Retired: nobody signs in to it through Saros, and no new access is given. */
   retired?: boolean;
+  /** Who its sign-in tells people to ask for access, when it names one. */
+  owner?: string | null;
 }
 
 export interface AppDetail extends App {
@@ -621,6 +623,7 @@ export function readApp(x: unknown): App {
     name: need(o, "app", "name"),
     id: str(o.id),
     label: str(o.label),
+    ...(str(o.owner) ? { owner: str(o.owner) } : {}),
     workloadId: str(o.workload_id),
     builtIn: o.built_in === true,
     actions: list(o.actions, readAction),

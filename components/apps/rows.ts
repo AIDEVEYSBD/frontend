@@ -107,7 +107,7 @@ export function joinRows(reg: Half<RegisterRow>, apps: Half<Application>, attach
   });
   for (const a of authz.rows ?? [])
     if (!a.workloadId && !a.builtIn && a.name !== "saros")
-      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here", access: "here" } });
+      out.push({ id: `app:${a.name}`, name: a.label || a.name, kind: "signin", owner: a.owner ?? "", register: null, application: null, attached: null, app: a, acceptance: null, halves: { register: "here", policy: "here", access: "here" } });
   return out;
 }
 
