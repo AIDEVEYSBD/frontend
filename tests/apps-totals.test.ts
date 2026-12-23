@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { applicationOf } from "@/lib/api/l4";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applicationOf, readRegister } from "@/lib/api/l4";
 import { rowOf } from "@/lib/api/onboarding";
 import { joinRows, rowsFor } from "@/components/apps/rows";
 import { totalsOf } from "@/components/apps/list-figures";
@@ -29,14 +29,14 @@ describe("the Apps and agents totals", () => {
 
   it("spend is the service's one figure over every call, agents' included, never a sum of the chatbots' rows", () => {
     const rows = joinRows({ rows: [rowOf({ id: "sast", kind: "agent" })] }, { rows: [app("a", act(0, 2))] }, { rows: [agent("sast", false)] }, { rows: null }, null);
-    expect(totalsOf(rows, undefined, { calls: 6, cost_usd: 0.04, unpriced_calls: 0 }).spend).toEqual({ value: "$0.04", partial: false, note: "6 model calls" });
-    expect(totalsOf(rows, undefined, { calls: 6, cost_usd: 2, unpriced_calls: 4 }).spend).toEqual({ value: "$2.00", partial: true, note: "4 calls with no price set" });
-    expect(totalsOf(rows, undefined, { calls: 4, cost_usd: null, unpriced_calls: 4 }).spend).toMatchObject({ value: "no price set", partial: true });
+    expect(totalsOf(rows, undefined, { calls: 6, cost_usd: 0.04, unpriced_calls: 0, tokens_unknown_calls: 0 }).spend).toEqual({ value: "$0.04", partial: false, note: "6 model calls" });
+    expect(totalsOf(rows, undefined, { calls: 6, cost_usd: 2, unpriced_calls: 4, tokens_unknown_calls: 0 }).spend).toEqual({ value: "$2.00", partial: true, note: "4 calls with no price set" });
+    expect(totalsOf(rows, undefined, { calls: 4, cost_usd: null, unpriced_calls: 4, tokens_unknown_calls: 0 }).spend).toMatchObject({ value: "no price set", partial: true });
     expect(totalsOf(rows).spend).toMatchObject({ value: "not read", partial: true });
   });
 
   it("empty: nothing onboarded is a known zero", () => {
-    const t = totalsOf(joinRows({ rows: [] }, { rows: [] }, { rows: [] }, { rows: null }, null), undefined, { calls: 0, cost_usd: 0, unpriced_calls: 0 });
+    const t = totalsOf(joinRows({ rows: [] }, { rows: [] }, { rows: [] }, { rows: null }, null), undefined, { calls: 0, cost_usd: 0, unpriced_calls: 0, tokens_unknown_calls: 0 });
     expect([t.blocked.value, t.fired.value, t.spend.value]).toEqual(["0", "0", "$0.00"]);
     expect([t.blocked.partial, t.fired.partial, t.spend.partial]).toEqual([false, false, false]);
   });
@@ -74,4 +74,9 @@ describe("a call the model gave no token count for", () => {
   it("leaves a call that has no price as it was", () => {
     expect(totalsOf([], undefined, { ...spend, unpriced_calls: 2 }).spend).toMatchObject({ partial: true, note: "1 call with no price set" });
   });
+  it("is carried from the service's answer to the list", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ applications: [], spend }), { status: 200, headers: { "content-type": "application/json" } }));
+    expect((await readRegister()).spend).toEqual(spend);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
 });
