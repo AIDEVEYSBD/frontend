@@ -890,7 +890,7 @@ export function RunLimitsPanel({
         {pauses.length > 0 && <BudgetPauses pauses={pauses} hold={hold} stoppedText={budgetStop} />}
         {!stopped && errorWithheld && (
           <p className="border-b border-line px-4 py-1.5 text-[11px] leading-[1.5] text-faint" data-withheld>
-            Why it stopped is withheld: {WITHHELD_LINE.toLowerCase()}
+            Why it stopped is not shown. {WITHHELD_LINE}
           </p>
         )}
         {stopped && (

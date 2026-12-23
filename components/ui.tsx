@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, type AriaAttributes, type MouseEvent, type ReactNode } from "react";
 import { useSession } from "@/lib/use-session";
+import { PartBoundary } from "./block-boundary";
 import type { Permission } from "@/lib/permissions";
 
 /* ═══════════════════ Tone system ═══════════════════
@@ -98,7 +99,7 @@ export function Panel({
           : ""
       } ${className}`}
     >
-      {children}
+      <PartBoundary>{children}</PartBoundary>
     </div>
   );
 }

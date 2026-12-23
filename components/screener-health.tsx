@@ -2,6 +2,7 @@
 
 import { securityPath } from "@/lib/api/security-ui";
 import { useResource, type Resource } from "@/components/shell/resource";
+import { screeningOffWords } from "@/lib/screening-state";
 import { ReadState } from "./security/area";
 import { Status } from "./ui";
 
@@ -50,6 +51,14 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
 export function ScreenerLine({ health: h }: { health: Health }) {
   const d = h.detail ?? {};
   const why = [d.self_check, d.detail].find((x): x is string => typeof x === "string" && x !== "") ?? "";
+  const off = screeningOffWords(h);
+  if (off)
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-dim" data-screening-off>
+        <span className="font-medium text-fg">Screener</span>
+        <span>{off}</span>
+      </p>
+    );
   const lat = h.latency ?? {};
   const ms = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? `${Math.round(x)} ms` : "");
   const timing = [ms(lat.p50_ms) && `p50 ${ms(lat.p50_ms)}`, ms(lat.p95_ms) && `p95 ${ms(lat.p95_ms)}`].filter(Boolean).join(", ");

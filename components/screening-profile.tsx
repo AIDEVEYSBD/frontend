@@ -234,7 +234,7 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
   const offDirty = off !== storedOff;
   const modeDirty = mode !== storedMode;
   const dirty = profileDirty || offDirty || modeDirty;
-  useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
+  useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   const undo = () => {
     setFlagsDraft(null);
     setOffDraft(null);

@@ -459,7 +459,7 @@ export function ProposalNote({ reason, onReason, effective, onEffective, disable
   const late = effectiveProblem(effective);
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
-      <Field label="Why" hint="the reviewer reads this; it stays on the change">
+      <Field label="Why" hint="It stays on the change.">
         <Textarea rows={2} value={reason} onChange={onReason} disabled={disabled} placeholder="What changed, and why now" />
       </Field>
       <Field label="Effective" error={late || undefined} hint="your local time; empty applies it on approval">

@@ -1,4 +1,7 @@
 "use client";
+import { RowOf } from "@/components/block-boundary";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { getJson, sendJson } from "@/lib/api/shell";
 import { titleOf, useNames } from "@/lib/names";
 import { Failure } from "./pending";
@@ -88,7 +91,7 @@ interface Spend {
 interface BudgetState { budget_usd: number; period: Period; since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null }
 /** A period budget. `spent_usd` is null when calls were made and none was priced; `remaining_usd` and `exceeded` are null when unpriced calls leave them unknown, and `unknown_why` says why. */
 interface BudgetRow { scope: "deployment" | "use_case"; key: string; amount_usd: number; period: Period; spent_usd: number | null; remaining_usd: number | null; exceeded?: boolean | null; since: string; unpriced_calls: number; unknown_why?: string | null; set_by: { name?: string; email?: string; sub?: string } | null; set_at: string }
-interface Data { scoped?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
+interface Data { scoped?: unknown; own_only?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
 interface PlanStep extends Figures { agent: string; node: string; models: string[]; elsewhere: { model: string; label: string; cost_usd: number; difference_usd: number | null; cleared?: boolean | null; why?: string }[] }
 /** Whether a part of the plan answers, and why (budgets/planning.py COULD_TAKE_IT). */
 interface PlanPart { built: boolean; why: string }
@@ -240,13 +243,14 @@ export function FinOps() {
       })
       .catch((e: Error) => setPlanError(e.message));
   }, []);
-  useEffect(() => load(win), [load, win]);
+  useEffect(() => { load(win); }, [load, win]);
 
   const d = data?.d ?? null;
   const current = data?.win === win;
   const s = d?.spend ?? null;
   // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
   const scoped = d ? scopedOf(d) : null;
+  const held = ownOnlyOf(d?.own_only);
   const now = d ? new Date(d.now).getTime() : 0;
   const since = s?.since ? new Date(s.since).getTime() : 0;
   /** The records in the window the figures were cut over: for the lists behind a figure. */
@@ -291,6 +295,7 @@ export function FinOps() {
 
         {d && s && (
           <>
+            {held && <OwnOnlyLine own={held} />}
             {/* ── KPI band ── */}
             <SpendBand s={s} d={d} callsIn={callsIn} onDrill={setDrill} />
 
@@ -552,7 +557,8 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
   return (
     <>
       <div className="af-list flex flex-col px-3 py-1">
-        {rows.map((r) => {
+        {rows.map((r) => (
+<RowOf key={r.key} what="This row" draw={() => {
           const max = Math.max(...rows.map((x) => x.f.cost_usd ?? 0));
           const width = max > 0 ? ((r.f.cost_usd ?? 0) / max) * 100 : 0;
           const body = (
@@ -574,7 +580,8 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
               {body}
             </div>
           );
-        })}
+        }} />
+))}
       </div>
       {totals && <AddsUp rows={rows.map((r) => r.f)} totals={totals} />}
     </>
@@ -668,6 +675,7 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
           </thead>
           <tbody>
             {plan.steps.map((p) => (
+<RowOf key={`${p.agent}/${p.node}`} what="This step" table draw={() => (
               <tr key={`${p.agent}/${p.node}`} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium">{p.node}</span></td>
                 <td className="px-3 py-2">
@@ -703,7 +711,8 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
                   )}
                 </td>
               </tr>
-            ))}
+            )} />
+))}
             {!plan.steps.length && <tr><td colSpan={5} className="px-3 py-5 text-center text-faint">No step made a model call in this window.</td></tr>}
           </tbody>
         </table>
@@ -880,6 +889,7 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
             </thead>
             <tbody>
               {useCaseRows.map((r) => (
+<RowOf key={r.key} what="This row" table draw={() => (
                 <tr
                   key={r.key}
                   tabIndex={0}
@@ -907,7 +917,8 @@ function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: Bu
                     </Button>
                   </td>
                 </tr>
-              ))}
+              )} />
+))}
             </tbody>
           </table>
           </TableScroll>
@@ -1252,7 +1263,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {rows.map((r) => (
+<RowOf key={r.key} what="This route" table draw={() => {
               const changed = (routes[r.key] ?? "") !== (config.node_routes?.[r.key] ?? "");
               return (
                 <tr key={r.key} className={`border-b border-line align-top last:border-0 ${routes[r.key] ? "bg-ok/5" : ""}`}>
@@ -1273,7 +1285,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
                   <td className="tnum px-3 py-1.5 text-right">{r.f ? groupCost(r.f) : "$0.00"}</td>
                 </tr>
               );
-            })}
+            }} />
+))}
             {!rows.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No agent has a step that calls a model.</td></tr>}
           </tbody>
         </table>

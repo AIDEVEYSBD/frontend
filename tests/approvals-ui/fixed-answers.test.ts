@@ -33,7 +33,7 @@ describe("Approve and Refuse stay visible", () => {
 
   it("the footer is outside the part that scrolls, and wraps on a phone", () => {
     const src = readFileSync("components/drill.tsx", "utf8");
-    expect(src).toMatch(/min-h-0 grow overflow-y-auto[^>]*>\{children\}<\/div>/);
+    expect(src).toMatch(/min-h-0 grow overflow-y-auto[^>]*>\s*<PartBoundary>\{children\}<\/PartBoundary>\s*<\/div>/);
     expect(src).toMatch(/<footer className="flex shrink-0 flex-wrap/);
   });
 });

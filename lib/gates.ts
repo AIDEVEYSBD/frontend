@@ -1,4 +1,4 @@
-import { isPlatformAdmin } from "./permissions";
+import { isPlatformAdmin, type Permission } from "./permissions";
 import type { AttentionItem, EscalationStep, FormAnswer, Gate, GateField, VerdictItem, VerdictsAnswer } from "./api/l5";
 
 /**
@@ -340,6 +340,8 @@ export interface GateAccess {
  * that cannot be had is said so and leaves the buttons on: the service checks again when the answer is sent.
  */
 export function servedAccess(gates: readonly Gate[], served: ServedReadings): GateAccess {
+  const lost = gates.find((g) => g.unreadable);
+  if (lost) return { ok: false, tone: "err", lines: [`${gates.length > 1 ? `${lost.run}: ` : ""}${lost.unreadable}`] };
   if (gates.length > 1) {
     const shape = batchShape(gates);
     if (!shape.ok) return { ok: false, tone: "err", lines: [shape.reason] };
@@ -546,6 +548,18 @@ export function dismissalOf(item: AttentionItem): AttentionItem | null {
   const other = { ...item, action: { ...item.action, kind: "open" as const, method: "POST", path, body: null, href: undefined } };
   return clearsHere(other) ? other : null;
 }
+
+/** What a row's button asks of the person, as its door does; undefined where it only opens or reads something. */
+export function attentionPermission(item: AttentionItem): Permission | undefined {
+  if ((item.kind as string) === "alert" || clearsHere(item)) return "approve";
+  const k = item.action.kind;
+  if (k === "answer") return "approve";
+  if (k === "close" || k === "lift") return "configure";
+  return k === "replay" || k === "kill" || k === "hold" || k === "pause" || k === "redirect" || k === "resume" ? "run" : undefined;
+}
+
+/** Whether that door also takes the right held at some scopes only: one run, one gate or one alert. The fleet, lockdown and breaker doors do not. */
+export const attentionScoped = (item: AttentionItem): boolean => (item.kind as string) === "alert" || ["answer", "kill", "hold", "redirect"].includes(item.action.kind);
 
 /** One end of a side channel: the agent, the record it ran in, and the in-process sub-run inside that record when the read or write happened there. */
 export interface ChannelEnd {

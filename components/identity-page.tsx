@@ -1,5 +1,6 @@
 "use client";
 
+import { BlockAsk } from "./apps/unblock";
 import { useState } from "react";
 import { sendJson } from "@/lib/api/http";
 import { Button, Mono, Status, Tag } from "./ui";
@@ -58,7 +59,7 @@ export interface OwnerDraft {
 export interface IamActions {
   revokeKey: (i: Identity) => void;
   rotateKey: (i: Identity) => void;
-  blockAgent: (i: Identity, blocked: boolean) => void;
+  blockAgent: (i: Identity, blocked: boolean, reason?: string) => void;
   /** A service a trusted issuer admits: every token issued to it until now is refused (`DELETE /api/iam/identities?kind=attached_agent`). */
   disconnectService: (i: Identity) => void;
   gateAgent: (i: Identity) => void;
@@ -345,6 +346,7 @@ export function IdentityPage({
       );
     }
     if (!i) return null;
+    if (confirming === "block") return <BlockAsk name={i.name} blocked={i.status === "blocked"} busy={busy === `block:${i.id}`} onClose={closeConfirm} onGo={(reason) => { closeConfirm(); actions.blockAgent(i, i.status !== "blocked", reason); }} />;
     if (confirming === "disconnect-service" && i.kind === "attached_agent")
       return (
         <ConfirmModal permission="iam" title={`Disconnect ${i.name}?`} go="Disconnect now" loading={busy === `service:${i.id}`} onClose={closeConfirm} onGo={() => { closeConfirm(); actions.disconnectService(i); }}>
@@ -423,7 +425,7 @@ export function IdentityPage({
             ))}
           {/* An attached agent's own key: blocked here, disconnected on its record under Apps and agents (the link above). */}
           {i && keyedAgent(i) && i.status !== "revoked" && (
-            <Button size="sm" variant="solid" tone={i.status === "blocked" ? "ok" : "warn"} permission="configure" loading={busy === `block:${i.id}`} onClick={() => actions.blockAgent(i, i.status !== "blocked")}>
+            <Button size="sm" variant="solid" tone={i.status === "blocked" ? "ok" : "warn"} permission="configure" loading={busy === `block:${i.id}`} onClick={() => setConfirming("block")}>
               {i.status === "blocked" ? "Unblock" : "Block"}
             </Button>
           )}

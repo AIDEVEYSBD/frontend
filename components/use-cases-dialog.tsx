@@ -104,7 +104,7 @@ export function RegisterDialog({ workloads, onDone, onClose }: { workloads: { va
           <h3 id="af-use-case-title" className="text-[16px] font-semibold tracking-tight">
             Register a use case
           </h3>
-          <p className="text-[12.5px] leading-[1.5] text-dim">Registered as a draft; runs wait until a second person approves.</p>
+          <p className="text-[12.5px] leading-[1.5] text-dim">Registered as a draft; runs wait until it is approved.</p>
         </div>
 
         <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-5">

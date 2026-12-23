@@ -91,7 +91,7 @@ describe("a run error withheld from a reader without replay.read (W3-security-ui
   it("RunLimitsPanel renders a withheld error and says why it stopped is withheld, never [object Object]", () => {
     const view = runRecordView(FIX.withheld.record as never);
     const out = textOf(html(createElement(RunLimitsPanel, { runId: "run-w1", spec: SPEC, facts: view.facts, entries: [budgetEntry(withheld)], error: FIX.withheld.record.error as { withheld: string }, live: false, open: true })));
-    expect(out).toContain("Why it stopped is withheld: content needs the replay.read permission");
+    expect(out).toContain("Why it stopped is not shown. Your access does not include");
     expect(out).not.toContain("[object Object]");
     expect(out).not.toContain("needs replay.read\"");
   });

@@ -24,7 +24,7 @@ function Who({ p, you = false }: { p: PersonRef; you?: boolean }) {
 type Found = { q: string; people: PersonRef[]; error: string };
 
 /** The search box and what it finds, to stand inside a form or in a window of its own (PeopleSearch). */
-export function PeopleFinder({ picked, pickedWord, onPick, autoFocus = false, label = "Search people", verb = "Add" }: { picked: readonly string[]; /** Said beside someone picked already ("on the team"). */ pickedWord: string; onPick: (p: PersonRef) => void; autoFocus?: boolean; label?: string; verb?: string }) {
+export function PeopleFinder({ picked, pickedWord, onPick, autoFocus = false, label = "Search people", verb = "Add", search = searchPeople, nobody = "Nobody matches." }: { picked: readonly string[]; /** Said beside someone picked already ("on the team"). */ pickedWord: string; onPick: (p: PersonRef) => void; autoFocus?: boolean; label?: string; /** The button beside each person. */ verb?: string; /** Who is asked for matches. */ search?: (q: string) => Promise<PersonRef[]>; /** Said when nobody matches. */ nobody?: string }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const asked = q.trim();
@@ -33,7 +33,7 @@ export function PeopleFinder({ picked, pickedWord, onPick, autoFocus = false, la
     if (short) return;
     let live = true;
     const t = setTimeout(() => {
-      searchPeople(asked).then(
+      search(asked).then(
         (people) => live && setFound({ q: asked, people, error: "" }),
         (e: unknown) => live && setFound({ q: asked, people: [], error: refusalOf(e).error }),
       );
@@ -42,9 +42,9 @@ export function PeopleFinder({ picked, pickedWord, onPick, autoFocus = false, la
       live = false;
       clearTimeout(t);
     };
-  }, [asked, short]);
+  }, [asked, short, search]);
   const now = !short && found?.q === asked ? found : null;
-  const says = short ? `Type at least ${SEARCH_MIN} letters of a name or email.` : !now ? "Searching…" : now.error ? `People could not be searched. ${now.error}` : now.people.length ? "" : "Nobody matches.";
+  const says = short ? `Type at least ${SEARCH_MIN} letters of a name or email.` : !now ? "Searching…" : now.error ? `People could not be searched. ${now.error}` : now.people.length ? "" : nobody;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <TextField type="search" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or email" aria-label={label} autoComplete="off" h={34} />
@@ -74,7 +74,7 @@ export function PeopleFinder({ picked, pickedWord, onPick, autoFocus = false, la
 }
 
 /** Search for people and pick them, one press each; those picked already say so. */
-export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once = false }: { title: string; picked: readonly string[]; pickedWord: string; onPick: (p: PersonRef) => void; onClose: () => void; /** Close after one pick. */ once?: boolean }) {
+export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once = false, search, pickWord, nobody }: { title: string; picked: readonly string[]; pickedWord: string; onPick: (p: PersonRef) => void; onClose: () => void; /** Close after one pick. */ once?: boolean; search?: (q: string) => Promise<PersonRef[]>; pickWord?: string; nobody?: string }) {
   return (
     <DrillModal title={title} size="md" onClose={onClose} foot={<Button h={32} onClick={onClose}>Done</Button>}>
       <div style={{ padding: "14px 22px 18px" }}>
@@ -82,6 +82,9 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
           autoFocus
           picked={picked}
           pickedWord={pickedWord}
+          verb={pickWord}
+          search={search}
+          nobody={nobody}
           onPick={(p) => {
             onPick(p);
             if (once) onClose();
@@ -93,7 +96,7 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
 }
 
 /** The app's team: the person adding it is on it from the start and stays; others are searched for. */
-export function TeamStep({ team, me, owner, onChange }: { team: readonly PersonRef[]; me: string; owner: string; onChange: (team: PersonRef[]) => void }) {
+export function TeamStep({ team, me, owner, fixed = true, onChange }: { team: readonly PersonRef[]; me: string; owner: string; /** The owner was chosen, so they stay on the team; else the owner follows it. */ fixed?: boolean; onChange: (team: PersonRef[]) => void }) {
   const [adding, setAdding] = useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -103,7 +106,7 @@ export function TeamStep({ team, me, owner, onChange }: { team: readonly PersonR
           <li key={p.user_id} style={LINE}>
             <Who p={p} you={p.user_id === me} />
             {p.user_id === owner && <Chip>Owner</Chip>}
-            {p.user_id !== me && p.user_id !== owner && (
+            {p.user_id !== me && (p.user_id !== owner || !fixed) && (
               <Button variant="ghost" h={28} aria-label={`Take ${p.name || p.email} off the team`} onClick={() => onChange(team.filter((x) => x.user_id !== p.user_id))}>
                 Take off
               </Button>

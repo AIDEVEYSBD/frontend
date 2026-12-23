@@ -1,3 +1,5 @@
+import { stamp } from "@/lib/when";
+
 export function pluralWord(n: number, one: string, many = `${one}s`): string {
   return n === 1 ? one : many;
 }
@@ -40,17 +42,11 @@ export function splitName(name: string, tail?: string): { head: string; tail: st
   return { head: name.slice(0, name.length - t.length), tail: t };
 }
 
-const ABS = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
-});
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const DAY_YEAR = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export function absoluteTime(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? ABS.format(new Date(t)) : "";
-}
+/** A moment in the reader's own zone, with the name people use for it (lib/when.ts). */
+export const absoluteTime = (iso: string | null | undefined): string => stamp(iso);
 
 export function relativeTime(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return "";

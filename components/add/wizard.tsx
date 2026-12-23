@@ -16,7 +16,7 @@ import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddK
 import { PeopleSearch, TeamStep } from "./people";
 import { nextLine } from "./request-view";
 import { ReviewLine, SecurityQuestion } from "./parts";
-import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, withTools, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
+import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, withTeam, withTools, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
 const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", signin: "webapp" };
 const WHAT_OF: Record<AddKind, What> = { agent: "agent", webapp: "signin" };
@@ -264,13 +264,13 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
       )}
     </Part>
   );
-  const team = <TeamStep team={d.team} me={me} owner={d.owner} onChange={(t) => patch({ team: t })} />;
+  const team = <TeamStep team={d.team} me={me} owner={d.owner} fixed={!configures || Boolean(d.ownerPicked)} onChange={(t) => patch(withTeam(d, t, me, configures))} />;
   const bodyOfPart = (id: PartId) => {
     switch (id) {
       case "name":
         return nameField;
       case "owner":
-        return <PickOne label="Owner" options={d.team.map((p) => ({ key: p.user_id, title: p.name || p.email, sub: p.email, also: p.email }))} value={d.owner} onChange={(k) => patch({ owner: k })} moreTitle="Choose the owner" />;
+        return <PickOne label="Owner" options={d.team.map((p) => ({ key: p.user_id, title: p.name || p.email, sub: p.email, also: p.email }))} value={d.owner} onChange={(k) => patch({ owner: k, ownerPicked: true })} moreTitle="Choose the owner" />;
       case "team":
         return team;
       case "usecase":

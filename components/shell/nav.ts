@@ -330,6 +330,12 @@ export function visibleAreas(can: ((p: Permission) => boolean) | null): Area[] {
   return AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => !can || opens(p, can)) })).filter((a) => a.pages.length);
 }
 
+/** The menu of somebody who holds no role and is on an app's team: their apps' own pages, and the runs of those apps. */
+export const TEAM_AREAS: Area[] = [
+  { id: "workloads", label: "Your apps", icon: "target", pages: [{ id: "connect", label: "Your apps", href: "/connect" }] },
+  { id: "activity", label: "Runs", icon: "list-checks", pages: [{ id: "runs", label: "Runs", href: "/runs" }] },
+];
+
 /** The page an address opens that the person may not: the first page of the map that matches and needs what they lack. */
 export function barredPage(pathname: string, search: URLSearchParams | null, hash: string, can: (p: Permission) => boolean): NavPage | null {
   const here = resolve(pathname, search, hash);

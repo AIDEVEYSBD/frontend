@@ -96,13 +96,13 @@ describe("W3-shell-13: the assistant's run card reads the record through recordV
 
   it("the card draws the withheld line once and no marker text", async () => {
     const { RunBody } = await import("@/components/assistant-cards");
-    const r = { id: "run-9", agent: "sast", agentVersion: null, state: "failed", startedAt: null, finishedAt: null, cost: 0.25, unpriced: 0, toolCalls: null, refusals: 0, refusalsUnread: "", error: "", result: null, withheld: true, waitingOn: "", useCase: "", kill: null };
+    const r = { id: "run-9", agent: "sast", agentVersion: null, state: "failed", startedAt: null, finishedAt: null, cost: 0.25, unpriced: 0, toolCalls: null, refusals: 0, refusalsUnread: "", error: "", result: null, withheld: true, waitingOn: "", useCase: "", external: false, kill: null };
     const html = renderToStaticMarkup(createElement(RunBody, { r, open: () => {} }));
-    expect(html).toContain("Content needs the replay.read permission");
+    expect(html).toContain("Your access does not include prompts, replies and tool results. An access admin can give it.");
     expect(html).not.toContain("[object Object]");
     expect(html).not.toContain("needs replay.read\"");
     const plain = renderToStaticMarkup(createElement(RunBody, { r: { ...r, withheld: false, error: "the tool refused" }, open: () => {} }));
-    expect(plain).not.toContain("Content needs the replay.read permission");
+    expect(plain).not.toContain("Your access does not include prompts, replies and tool results. An access admin can give it.");
     expect(plain).toContain("the tool refused");
   });
 });
@@ -280,7 +280,7 @@ describe("W3-shell-22: the offered models save with the catalogue version the la
 describe("W3-shell-23: Overview's waiting figure is the inbox's total", () => {
   it("the estate's now.waiting (counted as GET /api/inbox/counts total) is read; absent is null, never 0", async () => {
     const { figuresOf } = await import("@/components/overview-data");
-    const base = { window: "24h", since: null, until: "2026-12-11T10:00:00Z", runs: { total: 0, by_state: {} } };
+    const base = { window: "24h", since: null, until: "2026-12-11T10:00:00Z", runs: { total: 0, by_state: {} }, spend: {}, trend: { failed: [] }, rank: { agents: [], people: [], tools: [] } };
     expect(figuresOf({ ...base, now: { running: 0, at_gate: 1, waiting: 5 } }).now.waiting).toBe(5);
     expect(figuresOf({ ...base, now: { running: 0, at_gate: 1 } }).now.waiting).toBeNull();
   });

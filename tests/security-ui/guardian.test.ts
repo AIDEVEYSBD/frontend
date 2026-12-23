@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { GuardianHeader, guardianWatching, perRunLimits } from "@/components/guardian";
+import { GuardianHeader, guardianWatching, limitsButton, limitsNote, perRunLimits } from "@/components/guardian";
 import { limitsOf, type LimitView } from "@/lib/api/security-ui";
 import { html, textOf } from "./harness";
 
@@ -28,13 +28,13 @@ describe("the guardian header follows what is watched (W3-security-ui-36)", () =
   it("with per-run limits set and no guardian limit, the header reads neither \"no limit set\" nor \"watching nothing\"", () => {
     const text = textOf(html(createElement(GuardianHeader, { view, perRun })));
     expect(text).toContain("watching 1 per-run limit");
-    expect(text).not.toMatch(/no limit set|watching nothing/);
+    expect(text).not.toMatch(/no (per-run )?limit set|watching nothing/);
     expect(guardianWatching(view, perRun)!.line).not.toMatch(/nothing/);
   });
 
-  it("with nothing set it still reads \"no limit set\"; an unread limits table is never read as none", () => {
-    expect(textOf(html(createElement(GuardianHeader, { view, perRun: [] })))).toContain("no limit set");
-    expect(guardianWatching(view, [])!.line).toBe("watching nothing");
+  it("with nothing set it still reads \"no per-run limit set\"; an unread limits table is never read as none", () => {
+    expect(textOf(html(createElement(GuardianHeader, { view, perRun: [] })))).toContain("no per-run limit set");
+    expect(guardianWatching(view, [])!.line).toBe("no per-run limit set");
     expect(guardianWatching(view, null)!.label).toBe("no guardian limit set");
     expect(guardianWatching({ enabled: true }, [])!.label).toBe("watching");
   });
@@ -51,7 +51,7 @@ describe("a per-run limit means what the guardian's pass acts on (W3-security-ui
     const cost = { ...steps, id: "lim-cost", metric: "cost_usd", code: "limit_cost_usd" };
     expect(perRunLimits([cost])).toEqual([]);
     const text = textOf(html(createElement(GuardianHeader, { view: { enabled: false }, perRun: perRunLimits([cost]) })));
-    expect(text).toContain("no limit set");
+    expect(text).toContain("no per-run limit set");
     expect(text).not.toMatch(/watching 1 per-run limit/);
   });
 
@@ -66,6 +66,21 @@ describe("the guardian header over screening's corrected view() (W3-screening-06
     expect(guardianWatching({ enabled: true, judge: "off" }, null)!.label).toBe("watching");
     expect(guardianWatching({ enabled: true, judge: "on" }, null)!.label).toBe("watching · model judge on");
     expect(guardianWatching({ enabled: false, judge: "on" }, [])!.label).toBe("watching · model judge on");
-    expect(guardianWatching({ enabled: false, judge: "off" }, [])!.label).toBe("no limit set");
+    expect(guardianWatching({ enabled: false, judge: "off" }, [])!.label).toBe("no per-run limit set");
+  });
+});
+
+describe("what happens to a change to the per-run limits", () => {
+  it("applies at once where one admin is enough, and the button saves", () => {
+    expect(limitsNote(false)).toBe("Changes apply at once; empty is off.");
+    expect(limitsButton(1, false)).toBe("Save 1 change");
+  });
+  it("goes to review where a second person is asked for", () => {
+    expect(limitsNote(true)).toContain("go to review");
+    expect(limitsButton(2, true)).toBe("Propose 2 changes");
+  });
+  it("claims neither while it is not known", () => {
+    expect(limitsNote(null)).toBe("Empty is off.");
+    expect(limitsButton(0, null)).toBe("No changes");
   });
 });

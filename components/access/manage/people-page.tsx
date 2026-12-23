@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageHeader } from "../../section";
@@ -183,6 +184,7 @@ function HolderList({ kind, rows, apps, failed, onRetry, asked, current, onOpen,
         {!rows && !failed && <RowBones template={T} cells={narrow ? 1 : 5} />}
         {rows && !shown.length && (rows.length ? <Empty title="Nothing matches">Try another word or filter.</Empty> : <Empty title={EMPTY[kind][0]}>{EMPTY[kind][1]}</Empty>)}
         {paged.rows.map((r) => (
+<RowOf key={r.key} what="This person" draw={() => (
           <TableRow key={r.key} template={T} onClick={() => onOpen(r.key)} current={current === r.key} title={`Open ${r.name}`}>
             <span style={{ minWidth: 0 }}>
               <span style={{ ...CUT, fontSize: 13, fontWeight: 500 }}>{r.name}</span>
@@ -195,7 +197,8 @@ function HolderList({ kind, rows, apps, failed, onRetry, asked, current, onOpen,
             {!narrow && <span style={BODY}>{r.ends ? day(r.ends) : r.grants.length ? "No end" : ""}</span>}
             {!narrow && <span style={{ display: "flex", flexWrap: "wrap", gap: 4, minWidth: 0 }}><States r={r} /></span>}
           </TableRow>
-        ))}
+        )} />
+))}
       </Card>
       {shown.length > 0 && <Pagination paged={paged} onPage={setPage} noun={NOUN[kind]} />}
     </>

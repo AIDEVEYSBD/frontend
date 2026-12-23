@@ -11,12 +11,22 @@ export type ScreeningState =
   /** The check could not be read, or says it does not know. */
   | { kind: "unverified" }
   | { kind: "down"; failClosed: boolean }
+  /** No screener is set up here: off, not broken. `said`: the service's own sentence for it. */
+  | { kind: "off"; failClosed: boolean; said: string }
   /** `childSafety` false: the screener in use has no child-safety check. */
   | { kind: "answering"; childSafety: boolean };
 
-export function screeningStateOf(status: "loading" | "ready" | string, health: { ok?: unknown; implementation?: unknown; fail_closed?: unknown } | null | undefined): ScreeningState {
+/** The service's sentence when no screener is set up here (`detail.not_set_up`), or "" when one is, working or not. */
+export function screeningOffWords(health: { detail?: unknown } | null | undefined): string {
+  const d = (health?.detail ?? {}) as { not_set_up?: unknown; detail?: unknown };
+  return d.not_set_up === true ? (typeof d.detail === "string" && d.detail) || "Content screening is off." : "";
+}
+
+export function screeningStateOf(status: "loading" | "ready" | string, health: { ok?: unknown; implementation?: unknown; fail_closed?: unknown; detail?: unknown } | null | undefined): ScreeningState {
   if (status === "loading") return { kind: "reading" };
   if (status !== "ready" || !health) return { kind: "unverified" };
+  const off = screeningOffWords(health);
+  if (off) return { kind: "off", failClosed: health.fail_closed !== false, said: off };
   if (health.ok === false) return { kind: "down", failClosed: health.fail_closed !== false };
   if (health.ok !== true) return { kind: "unverified" };
   return { kind: "answering", childSafety: health.implementation !== "platform" };
@@ -34,6 +44,7 @@ export function childSafetyWords(s: ScreeningState, on = "Child safety always bl
 
 /** What to say when screening does not work here, for one mode or (null) for every app; "" when it works or is not known yet. */
 export function screeningDownWords(s: ScreeningState, mode: ScreeningMode | null = null): string {
+  if (s.kind === "off") return !s.failClosed || mode === "monitor" ? s.said : mode === "enforce" ? `${s.said} Calls that need screening are refused.` : `${s.said} ${MODE_LABEL.enforce}: calls are refused.`;
   if (s.kind !== "down") return "";
   const through = "Calls go through and aren't screened.";
   const refused = "Calls that need screening are refused.";

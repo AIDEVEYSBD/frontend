@@ -1,5 +1,6 @@
 "use client";
 
+import { absoluteTime } from "../kit/metaText";
 import { useEffect, useMemo, useState } from "react";
 import { ComeBackActions } from "./come-back";
 import { DrillModal } from "../drill";
@@ -22,7 +23,7 @@ import { BoundKeys, TagDialog } from "../access/bind-and-tag";
 import { readWorkload, type WorkloadPage } from "@/lib/api/onboarding";
 import { readsIdentity, useSession } from "@/lib/use-session";
 import { useAgentLinks } from "@/lib/use-agent-links";
-import { Connect } from "../connect/connect";
+import { ConnectWithTeam } from "../connect/with-team";
 import { canApprove, exact } from "../connect/parts";
 import { ConnectState } from "../connect/state";
 import { useConnectPage } from "../connect/use-page";
@@ -33,7 +34,7 @@ import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
 import { ChangeWhatItDoes } from "./what-it-does";
 import { MadeOfActions } from "./made-of";
-import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
+import { KIND_WORDS, TAB_WORDS, halfLine, isBlocked, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
  * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
@@ -57,6 +58,11 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
     setTick((n) => n + 1);
     onSoftChange?.();
   };
+  /** Blocked or unblocked: it stays in the list, so the list is read again at once and the red line above the tabs follows. */
+  const blocked = () => {
+    setTick((n) => n + 1);
+    onChanged();
+  };
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
   const reg = row.register;
@@ -64,6 +70,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
   const version = useMemo(() => ({ reg, app: row.app, tick }), [reg, row.app, tick]);
   return (
     <div className="flex flex-col">
+      <BlockedLine row={row} />
       {reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
         <div className="px-[22px] pt-4 pb-2 empty:hidden">
           <ModeBar subject={{ id: row.id, name: row.name, kind: reg.kind, approved: !waitingApproval(row) }} initial={reg.rule_mode ?? null} tick={tick} onChanged={onChanged} />
@@ -86,11 +93,11 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
-        {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onConnect={() => onTab("connect")} />}
+        {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onBlocked={blocked} onConnect={() => onTab("connect")} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
-        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
-        {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
-        {shown === "connect" && <Connect reference={connectRef(row)} />}
+        {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} onBlocked={blocked} />}
+        {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} onBlocked={blocked} />}
+        {shown === "connect" && <ConnectWithTeam reference={connectRef(row)} name={row.name} />}
         {shown === "access" && <Access row={row} onChanged={onChanged} />}
         {shown === "keys" && <Keys row={row} onChanged={onChanged} />}
         {shown === "approvals" && <Approvals row={row} onChanged={onChanged} />}
@@ -98,6 +105,22 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
         {/* Approvals 4. Roll back and retire (approvals): one line here, with shown === "approvals". */}
       </div>
     </div>
+  );
+}
+
+/** Said first on a blocked one's page, over every tab: nothing below is in force while it stands. */
+export function BlockedLine({ row }: { row: AppRow }) {
+  if (!isBlocked(row) || row.register?.disconnected || row.register?.retired) return null;
+  const why = row.register?.blocked && row.register.blocked !== "blocked" ? row.register.blocked : "";
+  const by = row.register?.blockedBy;
+  return (
+    <p role="status" data-blocked={row.id} className="m-0 flex flex-wrap items-center gap-2 border-b border-line px-[22px] py-3 text-[12.5px]">
+      <Chip tone="err">Blocked</Chip>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {[by?.by && `By ${by.by}`, by?.at && absoluteTime(by.at)].filter(Boolean).join(", ")}
+        {why ? `${by ? ": " : ""}${why}. ` : by ? ". " : ""}Its key is refused until it is unblocked under Policy and prompts.
+      </span>
+    </p>
   );
 }
 
@@ -137,7 +160,7 @@ function ListedEntry({ entry, onChanged }: { entry: AppRow; onChanged: () => voi
   );
 }
 
-function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Another value after each change: its connection is read again. */ version: unknown; onChanged: () => void; onConnect: () => void }) {
+function Overview({ row, version, onChanged, onBlocked, onConnect }: { row: AppRow; /** Another value after each change: its connection is read again. */ version: unknown; onChanged: () => void; onBlocked: () => void; onConnect: () => void }) {
   const reference = connectRef(row);
   const connectable = tabsFor(row).includes("connect");
   const line = halfLine(row);
@@ -150,7 +173,7 @@ function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Ano
           <MadeOfActions row={row} />
         </span>
         {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
-        <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
+        <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} onBlocked={onBlocked} />
         <OverviewSections row={row} onChanged={onChanged} />
       </>
     );

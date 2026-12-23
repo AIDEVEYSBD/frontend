@@ -60,7 +60,7 @@ describe("the retired list", () => {
   it("an answer it cannot read is a failure, never an empty list", () => {
     expect(() => namesOf({})).toThrow();
     expect(() => cameBackOf({ key: "k" })).toThrow();
-    expect(cameBackOf({ key: "k", workload: { state: "proposed" } })).toEqual({ key: "k", approved: false, warning: "" });
+    expect(cameBackOf({ key: "k", workload: { state: "proposed" } })).toEqual({ key: "k", note: "", approved: false, warning: "" });
   });
 });
 

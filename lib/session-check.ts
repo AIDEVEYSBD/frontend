@@ -17,7 +17,7 @@ export type SessionCheck =
   | { kind: "failed"; why: string };
 
 /** What the frame needs to draw itself for this person on the server: the session's own words, without groups or scopes' detail it does not use. */
-export type PageSession = Pick<SessionInfo, "signedIn" | "sso" | "mode" | "via" | "canSignOut" | "sub" | "name" | "email" | "initials" | "roles" | "appRoles" | "permissions" | "reads" | "scopedPermissions" | "disabled" | "accessExpiresAt" | "expiresAt" | "accent" | "accessHelp">;
+export type PageSession = Pick<SessionInfo, "signedIn" | "sso" | "mode" | "via" | "canSignOut" | "sub" | "name" | "email" | "initials" | "roles" | "appRoles" | "permissions" | "reads" | "scopedPermissions" | "disabled" | "accessExpiresAt" | "expiresAt" | "accent" | "accessHelp" | "rolesUnread">;
 
 /**
  * How long a page waits for the answer. The door is one indexed read (a few milliseconds); this leaves room for a busy
@@ -36,6 +36,9 @@ export function questionHeaders(incoming: Headers): Headers {
   return out;
 }
 
+/** An answer without its list of rights gives none, and is never taken for a person who has none. */
+export const NO_RIGHTS_READ = "the service did not say what this person may do";
+
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 function pageSession(b: Record<string, unknown>): PageSession {
@@ -52,6 +55,7 @@ function pageSession(b: Record<string, unknown>): PageSession {
     initials: text("initials"),
     roles: strings(b.roles),
     appRoles: strings(b.appRoles),
+    ...(Array.isArray(b.appRoles) ? {} : { rolesUnread: true }),
     permissions: strings(b.permissions) as PageSession["permissions"],
     reads: strings(b.reads) as PageSession["reads"],
     scopedPermissions: (b.scopedPermissions && typeof b.scopedPermissions === "object" ? b.scopedPermissions : {}) as Record<string, string[]>,
@@ -77,6 +81,7 @@ export async function checkSession(backend: string, publicOrigin: string, incomi
     const r = await forward(backend, "/api/auth/session", { method: "GET", headers: questionHeaders(incoming), body: null, signal: stop.signal, publicOrigin });
     const b = (await r.json().catch(() => null)) as Record<string, unknown> | null;
     if (!b || typeof b !== "object") return { kind: "failed", why: `the service answered ${r.status} with no session in it` };
+    if (r.status === 200 && b.signedIn === true && !Array.isArray(b.permissions)) return { kind: "failed", why: NO_RIGHTS_READ };
     if (r.status === 200 && b.signedIn === true) return { kind: "in", session: pageSession(b), disabled: b.disabled === true };
     if (r.status === 401 && b.signedIn === false) return { kind: "out", ended: b.code === "session_ended", door: b.reauth === true ? "saros" : "proxy" };
     return { kind: "failed", why: `the service answered ${r.status}${typeof b.error === "string" ? `: ${b.error.slice(0, 200)}` : ""}` };

@@ -2,7 +2,7 @@
  * Adding an agent or a web app, as data: three steps (name, team, review), the parts the review lists with what is filled
  * in for each, what Send still waits for, and the one request it becomes. Pure.
  */
-import { AUTONOMY_WORDS, gateFor, withDefaults } from "../onboard/defaults";
+import { AUTONOMY_SHORT, gateFor, withDefaults } from "../onboard/defaults";
 import { addressProblems, emptySignin, lines, setupBody, shortName, signinProblems, type AccessPick, type SigninDraft } from "../onboard/logic";
 import { agentId, attachBody, classesUpTo, emptyDraft, gatesBody, newCaseName, stepProblems, type CatalogueModel, type Draft, type StepContext } from "../onboarding/logic";
 import { draftFromAgent, gatesFromWire } from "../onboarding/resubmit";
@@ -34,6 +34,8 @@ export interface AddDraft {
   team: PersonRef[];
   /** A user id; always someone on the team. */
   owner: string;
+  /** A person chose the owner; until then it follows the team (`withTeam`). */
+  ownerPicked?: boolean;
   note: string;
   /** "Is this a security testing tool?": nothing is picked beforehand. */
   security: "" | "yes" | "no";
@@ -101,6 +103,12 @@ export function newDraft(kind: AddKind, start: Start, name = ""): AddDraft {
     ownerRole: null,
     toolsPicked: false,
   };
+}
+
+/** The team changed. An admin adds an app for its team: until an owner is picked, that is the first person they add, not the admin. */
+export function withTeam(d: AddDraft, team: PersonRef[], me: string, admin: boolean): AddDraft {
+  if (d.ownerPicked || !admin) return { ...d, team };
+  return { ...d, team, owner: team.find((p) => p.user_id !== me)?.user_id ?? me };
 }
 
 /** The draft with the tools the service starts such an agent with, until a person chooses: what a listed use case or a testing tool needs. */
@@ -187,7 +195,7 @@ function limitWords(a: Draft, dayLimit: number | null): string {
   return parts.length ? parts.join(", ") : "No daily limit";
 }
 
-export const GATE_WORDS: Record<string, string> = { "": "no action waits for a person", read: "a person approves every action first", write: "a person approves every change first", risky: "a person approves risky actions first", destructive: "a person approves destructive actions first" };
+export const GATE_WORDS: Record<string, string> = { "": "no approval step of its own", read: "a person approves every action first", write: "a person approves every change first", risky: "a person approves risky actions first", destructive: "a person approves destructive actions first" };
 
 export function partsOf(d: AddDraft, me: string, ctx: FlowContext): Part[] {
   const owner = d.team.find((p) => p.user_id === d.owner);
@@ -212,7 +220,7 @@ function agentParts(d: AddDraft, ctx: FlowContext): Part[] {
     {
       id: "usecase",
       label: "Use case",
-      value: listed?.kept ? `${listed.name}, listed already. Its use case stays as it is. Up to ${a.ceiling} data.` : `${listed ? `${listed.name}, listed already` : `Its own, named "${newCaseName(a) || "after it"}"`}. ${AUTONOMY_WORDS[a.autonomy] ?? "How much it may do alone is not set"}. Up to ${a.ceiling} data.`,
+      value: listed?.kept ? `${listed.name}, listed already. Its use case stays as it is. Up to ${a.ceiling} data.` : `${listed ? `${listed.name}, listed already` : `Its own, named "${newCaseName(a) || "after it"}"`}. ${AUTONOMY_SHORT[a.autonomy] ?? "How much it may do alone is not set"}. Up to ${a.ceiling} data.`,
       need: first("usecase"),
     },
     { id: "models", label: "Models", value: a.models.length ? listing(a.models.map(label)) : "None yet", need: (!a.models.length && noModelLine(ctx, a.ceiling)) || first("models") },
@@ -341,9 +349,10 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
 
+/** A request whose content could not be read gives an empty form with its name and team; the page never offers to edit one. */
 export function draftOf(r: AddRequest, start: Start): AddDraft {
   const base = newDraft(r.kind === "webapp" ? "webapp" : "agent", start, r.name);
-  const head = { ...base, team: r.team, owner: r.owner.user_id, note: r.note };
+  const head = { ...base, team: r.team, owner: r.owner.user_id, ownerPicked: true, note: r.note };
   return base.kind === "agent" ? agentBack(head, rec(r.sent.agent)) : webBack(head, rec(r.sent.webapp), r);
 }
 
