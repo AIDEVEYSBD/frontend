@@ -215,11 +215,11 @@ describe("models and limits", () => {
     expect(routingProblem({ model: "", models: ["stand-free"], fallbacks: ["stand-free"] })).toBe("");
   });
 
-  it("a limit is No limit or a number above 0 (whole for requests and tokens)", () => {
-    expect(limitWords("tokens_per_day", undefined)).toBe("No limit");
+  it("a limit is the default or a number above 0 (whole for requests and tokens)", () => {
+    expect(limitWords("tokens_per_day", undefined)).toBe("Saros's default");
     expect(limitWords("tokens_per_day", 200000)).toBe("200,000");
     expect(limitWords("cost_per_day_usd", 5)).toBe("$5.00");
-    expect(limitProblem("", true)).toMatch(/No limit/);
+    expect(limitProblem("", true)).toMatch(/default/);
     expect(limitProblem("1.5", true)).toMatch(/whole number/);
     expect(limitProblem("1.5", false)).toBe("");
     expect(limitProblem("0", false)).toMatch(/above 0/);

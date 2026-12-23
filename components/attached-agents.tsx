@@ -79,7 +79,7 @@ interface PolicyDraft {
   limits: AgentLimits;
 }
 
-/** A limit as typed: null is No limit. */
+/** A limit as typed: null is Saros's default. */
 type LimitText = Record<keyof AgentLimits, string | null>;
 
 const draftOf = (a: AttachedAgent): PolicyDraft => ({
@@ -94,7 +94,7 @@ const draftOf = (a: AttachedAgent): PolicyDraft => ({
 const limitTextOf = (l: AgentLimits = {}): LimitText =>
   Object.fromEntries(LIMITS.map(({ name }) => [name, typeof l[name] === "number" ? String(l[name]) : null])) as LimitText;
 
-/** The limits a typed set means: a valid number for each limit set, nothing for No limit or a number not yet valid. */
+/** The limits a typed set means: a valid number for each limit set, nothing for the default or a number not yet valid. */
 function limitsOf(text: LimitText): AgentLimits {
   const out: AgentLimits = {};
   for (const { name, whole } of LIMITS) {
@@ -244,7 +244,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
                   label={label}
                   value={t === null ? "none" : "set"}
                   options={[
-                    { value: "none", label: "No limit" },
+                    { value: "none", label: "Saros's default" },
                     { value: "set", label: "Limit" },
                   ]}
                   onChange={(v) => onLimitText({ ...limitText, [name]: v === "none" ? null : (t ?? "") })}
