@@ -163,4 +163,12 @@ describe("a restart waiting for a second person, and the shared budgets that are
   it("an old change of a shared budget still reads", () => {
     expect(targetLine({ kind: "budget", id: "estate" })).toBe("Shared budget (since removed)");
   });
+
+  it("names the app, not its id, in the dialog that approves a restart", async () => {
+    const { Facts } = await import("@/components/inbox/answer-dialog");
+    const item = { kind: "policy_change", id: "c1", detail: { target_kind: "spend_restart", target_id: "app-1", target_name: "Claims Desk", summary: ["Its dollars count from zero once this is approved"] } };
+    const html = renderToStaticMarkup(createElement(Facts, { item: item as unknown as Parameters<typeof Facts>[0]["item"] }));
+    expect(html).toContain("Claims Desk");
+    expect(html).not.toContain("app-1");
+  });
 });

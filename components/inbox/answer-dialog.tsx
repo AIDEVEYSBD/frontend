@@ -261,7 +261,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
       return (
         <>
           <F d={d} k="target_kind" label="Changes">
-            {TARGET_WORD[text(d.target_kind)] ?? text(d.target_kind).replace(/_/g, " ")} {text(d.target_id)}
+            {TARGET_WORD[text(d.target_kind)] ?? text(d.target_kind).replace(/_/g, " ")} {text(d.target_name) || text(d.target_id)}
           </F>
           <F d={d} k="summary" label="What changes">
             <span className="flex flex-col gap-0.5">{list(d.summary).length ? list(d.summary).map((s) => <span key={s}>{s}</span>) : "the service listed no difference"}</span>
