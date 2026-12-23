@@ -7,12 +7,12 @@ import { RadioCards } from "../../pick/wizard";
 import { createGrant, readGrants, readMachines, readUsers, sentenceOf, type App, type Scopes, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { useSession } from "@/lib/use-session";
-import { SAROS_APP, SAROS_EVERYWHERE_LINE, appName, groupsOffered, mayText, sentLine, words } from "../people-logic";
+import { SAROS_APP, appName, groupsOffered, mayText, sentLine, whereOf, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
 import { MachineLimit, PersonLimit } from "../apps/machine-limit";
 import { Choose, EffectBlock, HINT, Labelled, TaskDialog, Text, Ticket, mayGo, useEffectOf, type Option } from "./parts";
-import { GIVE_STEPS, giveBody, giveChange, machineKind, newDraft, openApps, stepProblems, type Draft, type HolderKind } from "./logic";
+import { GIVE_STEPS, giveBody, giveChange, giveSteps, machineKind, newDraft, openApps, stepProblems, type Draft, type HolderKind } from "./logic";
 
 /**
  * Give access: who (a person, a group or a machine, never mixed), which role in which app, where, until when and under which
@@ -53,7 +53,7 @@ export function useHolderOptions(kind: HolderKind): Read {
 }
 
 /** Everywhere (picked, never assumed), or the places it applies; how several places combine is said under them. */
-export function WherePick({ scopes, failed, value, onChange, everywhere = true, noPlaces }: { /** Why only Everywhere can be chosen. */ noPlaces?: string; scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (w: Where | null) => void; everywhere?: boolean }) {
+export function WherePick({ scopes, failed, value, onChange, everywhere = true }: { scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (w: Where | null) => void; everywhere?: boolean }) {
   const [mode, setMode] = useState<"" | "all" | "some">(!everywhere ? "some" : value === null ? "" : value === "everywhere" ? "all" : "some");
   const options = useMemo(() => scopeOptions(scopes), [scopes]);
   const picked = value === null || value === "everywhere" ? [] : value;
@@ -61,10 +61,9 @@ export function WherePick({ scopes, failed, value, onChange, everywhere = true, 
     <>
       {everywhere && (
         <RadioCards<"all" | "some"> label="Where it applies" value={mode} onPick={(m) => (setMode(m), onChange(m === "all" ? "everywhere" : null))}
-          options={[{ id: "all", name: "Everywhere", gloss: "No limit: every place, now and later." }, { id: "some", name: "Only in some places", gloss: "There, and everything beneath." }].filter((o): o is { id: "all" | "some"; name: string; gloss: string } => !noPlaces || o.id === "all")} />
+          options={[{ id: "all", name: "Everywhere", gloss: "No limit: every place, now and later." }, { id: "some", name: "Only in some places", gloss: "There, and everything beneath." }]} />
       )}
-      {noPlaces && <p style={HINT}>{noPlaces}</p>}
-      {mode === "some" && !noPlaces && (
+      {mode === "some" && (
         <Labelled label="Places" hint={COMBINE_LINE}>
           <Choose label="Places" noun="places" many options={options} failed={failed} picked={picked} onPick={(k) => onChange(k.length ? k : null)} empty="No places yet: add them under Scopes." />
           {picked.length > 0 && <p style={{ ...HINT, color: "var(--ar-text)" }} data-where="">Applies to {whereText(picked, scopes)}</p>}
@@ -89,14 +88,16 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
   const approvers = useApprovers(d.who.startsWith("user:") ? d.who.slice(5) : null);
   /** A group not seen here before: its object id in Entra, and the name to show for it. */
   const [fresh, setFresh] = useState("");
-  const last = at === GIVE_STEPS.length - 1;
+  const steps = giveSteps(d);
+  const step = GIVE_STEPS.indexOf(steps[at] as (typeof GIVE_STEPS)[number]);
+  const last = at === steps.length - 1;
   const effect = useEffectOf(last ? giveChange(d) : null);
   const set = (p: Partial<Draft>) => (setProblems([]), setD((x) => ({ ...x, ...p })));
   const app = apps?.find((a) => a.name === d.app);
   const role = app?.roles?.find((r) => r.name === d.role);
   const groupsOff = d.kind === "group" && !groupsOffered(session?.via);
   const next = async () => {
-    const p = groupsOff && at === 0 ? [GROUPS_OFF] : at === 0 && d.kind === "group" && fresh && !GUID.test(fresh.trim()) ? ["The group's object id is the 36-character id in Entra."] : stepProblems(at, d, now);
+    const p = groupsOff && at === 0 ? [GROUPS_OFF] : at === 0 && d.kind === "group" && fresh && !GUID.test(fresh.trim()) ? ["The group's object id is the 36-character id in Entra."] : stepProblems(step, d, now);
     setProblems(p);
     if (p.length) return;
     if (!last) return setAt(at + 1);
@@ -109,10 +110,10 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
     onDone(`${d.label}: ${role?.label || words(d.role)} in ${appName(d.app, apps)}. ${sentLine("pending" in r.data || r.data.state === "pending", approvers)}`);
   };
   return (
-    <TaskDialog title="Give access" steps={GIVE_STEPS} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} go={last ? "Send for approval" : "Next"} off={last && !mayGo(effect)} onGo={() => void next()}>
-      {at === 0 && (
+    <TaskDialog title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} go={last ? "Send for approval" : "Next"} off={last && !mayGo(effect)} onGo={() => void next()}>
+      {step === 0 && (
         <>
-          <Segmented label="Who is it for" value={d.kind} onChange={(k) => set({ kind: k, who: "", label: "" })} options={TO} size="filter" style={{ alignSelf: "flex-start" }} />
+          <Segmented label="Who is it for" value={d.kind} onChange={(k) => set({ kind: k, who: "", label: "", where: whereOf(d.app, k === "machine") })} options={TO} size="filter" style={{ alignSelf: "flex-start" }} />
           {groupsOff ? <Callout>{GROUPS_OFF}</Callout> : (
             <Labelled label={TO.find((t) => t.value === d.kind)?.label.replace(/^A /, "") ?? "Who"}>
               <Choose label="Who" noun={d.kind === "user" ? "people" : d.kind === "group" ? "groups" : "machines"} options={who.options} failed={who.failed} picked={d.who ? [d.who] : []} onPick={([k]) => (setFresh(""), set({ who: k, label: who.options?.find((o) => o.key === k)?.title ?? "" }))}
@@ -127,10 +128,10 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           )}
         </>
       )}
-      {at === 1 && (
+      {step === 1 && (
         <>
           <Labelled label="App">
-            <Choose label="App" noun="apps" options={apps ? openApps(apps).map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "This console" : undefined })) : null} picked={d.app ? [d.app] : []} onPick={([k]) => set({ app: k, role: "" })} />
+            <Choose label="App" noun="apps" options={apps ? openApps(apps).map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "This console" : undefined })) : null} picked={d.app ? [d.app] : []} onPick={([k]) => set({ app: k, role: "", where: whereOf(k, d.kind === "machine") })} />
           </Labelled>
           {app && (
             <Labelled label="Role">
@@ -140,8 +141,8 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
         </>
       )}
-      {at === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} noPlaces={d.app === SAROS_APP && d.kind !== "machine" ? SAROS_EVERYWHERE_LINE : undefined} />}
-      {at === 3 && (
+      {step === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} />}
+      {step === 3 && (
         <>
           <Text label="Ends (optional)" hint="Blank means it lasts until someone removes it." type="date" value={d.ends} onChange={(v) => set({ ends: v })} />
           <Text label="Review by (optional)" hint="When someone checks it is still needed." type="date" value={d.review} onChange={(v) => set({ review: v })} />

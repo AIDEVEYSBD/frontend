@@ -12,7 +12,7 @@ import { setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import { APPROVALS_HREF, IAM_SEED, day, endOfDay, isEnvSeedGrant, seedLine, seedShort } from "../logic";
-import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine } from "../people-logic";
+import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine, whereOf } from "../people-logic";
 import { ActivitySection, DirectoryFacts, Sessions } from "../person-facts";
 import { useRead } from "../parts";
 import { personIam } from "../role-source";
@@ -133,7 +133,7 @@ function AccessTab({ row, apps, may, roleSource, onAct }: { row: Holder; apps: A
             </div>
             {may && g.state !== "pending" && !seeded && (
               <KebabMenu label={`Actions for ${accessText(g, apps)}`} items={[
-                { label: "Change where it applies", onSelect: () => onAct({ kind: "where", grant: g }) }, { label: "Change dates", onSelect: () => onAct({ kind: "ends", grant: g }) },
+                ...(g.global && whereOf(g.app, g.principal.kind === "machine") ? [] : [{ label: "Change where it applies", onSelect: () => onAct({ kind: "where", grant: g }) }]), { label: "Change dates", onSelect: () => onAct({ kind: "ends", grant: g }) },
                 { label: "Review", onSelect: () => onAct({ kind: "review", grant: g }) }, "divider", { label: "Remove", danger: true, onSelect: () => onAct({ kind: "remove", grant: g }) }]} />
             )}
           </article>

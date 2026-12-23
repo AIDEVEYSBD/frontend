@@ -8,6 +8,8 @@ import type { App, Grant, Reviews, ScopeValue, User } from "@/lib/api/access-ui"
 export const SAROS_APP = "saros";
 
 /** Why a role of Saros itself is given everywhere (authz/admin.py `_saros_everywhere`); a machine never signs in, so it may have places. */
+/** Where a role of this app applies before anyone chose: a Saros role held by a person or a group is always everywhere, so it is not asked. */
+export const whereOf = (app: string, machine = false): "everywhere" | null => (app === SAROS_APP && !machine ? "everywhere" : null);
 export const SAROS_EVERYWHERE_LINE = "Saros roles apply everywhere: someone limited to some places could not sign in. To limit by place, give a role of one of the apps.";
 
 /** A person as `GET /api/iam/users` answers them: the sign-in register (team, hold, last seen, live sessions). */

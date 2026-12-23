@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { newDraft, stepProblems } from "@/components/access/manage/logic";
-import { emptyGive, giveProblems } from "@/components/access/give-access";
+import { giveBody, giveSteps, newDraft } from "@/components/access/manage/logic";
+import { emptyGive } from "@/components/access/give-access";
 
 describe("where a role applies", () => {
-  it("a Saros role for a person or a group takes no place; an app's role and a machine do", () => {
-    const at = (kind: "user" | "group" | "machine", app: string) => stepProblems(2, { ...newDraft(kind, `${kind}:1`, "x", app), role: "r", where: ["country:IT"] }, 0);
-    expect(at("user", "saros")).toHaveLength(1);
-    expect(at("group", "saros")).toHaveLength(1);
-    expect(at("machine", "saros")).toEqual([]);
-    expect(at("user", "desk")).toEqual([]);
-    expect(stepProblems(2, { ...newDraft("user", "user:1", "x", "saros"), where: "everywhere" }, 0)).toEqual([]);
-    expect(giveProblems(2, { ...emptyGive("user:1", "saros"), where: ["country:IT"] }, 0)).toHaveLength(1);
+  it("a Saros role for a person or a group is everywhere and never asked; an app's role and a machine are asked", () => {
+    for (const kind of ["user", "group"] as const) {
+      const d = { ...newDraft(kind, `${kind}:1`, "x", "saros"), role: "auditor" };
+      expect(giveSteps(d)).toEqual(["Who", "Role", "Until when", "Review"]);
+      expect(giveBody(d)).toMatchObject({ everywhere: true });
+    }
+    expect(giveSteps(newDraft("machine", "machine:1", "x", "saros"))).toContain("Where");
+    expect(giveSteps(newDraft("user", "user:1", "x", "desk"))).toContain("Where");
+    expect(newDraft("user", "user:1", "x", "desk").where).toBeNull();
+    expect([emptyGive("user:1", "saros").where, emptyGive("user:1", "desk").where]).toEqual(["everywhere", null]);
   });
 });

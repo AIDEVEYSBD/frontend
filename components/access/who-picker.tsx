@@ -94,7 +94,7 @@ export function whereText(where: Where | null, scopes: Scopes | null): string {
  * Where access applies: Everywhere (picked, never assumed), or only at the picked scope values and beneath them. `null` while nothing is
  * chosen. `everywhereOff` says why Everywhere cannot be chosen here (a change of an existing grant never widens it to all).
  */
-export function WhereAccess({ scopes, failed, value, onChange, everywhereOff, noPlaces }: { /** Why only Everywhere can be chosen. */ noPlaces?: string; scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (v: Where | null) => void; everywhereOff?: string }) {
+export function WhereAccess({ scopes, failed, value, onChange, everywhereOff }: { scopes: Scopes | null; failed: string | null; value: Where | null; onChange: (v: Where | null) => void; everywhereOff?: string }) {
   const options = useMemo(() => scopeOptions(scopes), [scopes]);
   const [mode, setMode] = useState<"" | "all" | "some">(everywhereOff ? "some" : value === null ? "" : value === "everywhere" ? "all" : "some");
   const picked = value === null || value === "everywhere" ? [] : value;
@@ -111,12 +111,11 @@ export function WhereAccess({ scopes, failed, value, onChange, everywhereOff, no
           options={[
             { id: "all", name: "Everywhere", gloss: "Every scope value, now and later." },
             { id: "some", name: "Only in some places", gloss: "Pick scope values; it applies there and beneath them." },
-          ].filter((o): o is { id: "all" | "some"; name: string; gloss: string } => !noPlaces || o.id === "all")}
+          ]}
         />
       )}
-      {noPlaces && <p className="text-[12.5px] text-dim">{noPlaces}</p>}
       {everywhereOff && <p className="text-[12.5px] text-dim">{everywhereOff}</p>}
-      {mode === "some" && !noPlaces && (
+      {mode === "some" && (
         <>
           <PickSome label="Scope values" options={options} failed={failed} value={picked} onChange={(v) => onChange(v.length ? v : null)} empty="No scope values yet." moreTitle="Choose where it applies" />
           <p className="m-0 text-[12px] text-faint">{COMBINE_LINE}</p>

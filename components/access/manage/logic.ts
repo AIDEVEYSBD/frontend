@@ -5,7 +5,7 @@
 import type { Added, App, Change, Grant, Machine, Reviews, ScopeValue, Scopes, User, Where } from "@/lib/api/access-ui";
 import { whereBody } from "@/lib/api/access-ui";
 import { endOfDay } from "../logic";
-import { SAROS_APP, accessRows, words, type AccessRow, type SignedIn } from "../people-logic";
+import { accessRows, whereOf, words, type AccessRow, type SignedIn } from "../people-logic";
 
 export type HolderKind = "user" | "group" | "machine";
 
@@ -87,9 +87,12 @@ export interface Draft {
   ticket: string;
 }
 
-export const newDraft = (kind: HolderKind = "user", who = "", label = "", app = ""): Draft => ({ kind, who, label, app, role: "", where: null, ends: "", review: "", ticket: "" });
+export const newDraft = (kind: HolderKind = "user", who = "", label = "", app = ""): Draft => ({ kind, who, label, app, role: "", where: whereOf(app, kind === "machine"), ends: "", review: "", ticket: "" });
 
 export const GIVE_STEPS = ["Who", "Role", "Where", "Until when", "Review"] as const;
+
+/** The steps of one draft: a Saros role applies everywhere, so nobody is asked where. */
+export const giveSteps = (d: Pick<Draft, "app" | "kind">): string[] => GIVE_STEPS.filter((s) => s !== "Where" || !whereOf(d.app, d.kind === "machine"));
 
 /** A date typed as a day, checked to be ahead; "" is no date. */
 export function dayProblem(day: string, what: string, now: number): string | null {
@@ -102,7 +105,6 @@ export function dayProblem(day: string, what: string, now: number): string | nul
 export function stepProblems(step: number, d: Draft, now: number): string[] {
   if (step === 0 && !d.who) return ["Choose who gets access."];
   if (step === 1) return [...(!d.app ? ["Choose the app."] : []), ...(d.app && !d.role ? ["Choose the role."] : [])];
-  if (step === 2 && d.app === SAROS_APP && d.kind !== "machine" && d.where !== "everywhere") return ["Choose Everywhere: a Saros role has no places."];
   if (step === 2 && (d.where === null || (d.where !== "everywhere" && !d.where.length))) return ["Choose Everywhere, or pick the places it applies."];
   if (step === 3) {
     const out = [dayProblem(d.ends, "The end date", now), dayProblem(d.review, "The review date", now)].filter((x): x is string => x !== null);

@@ -28,7 +28,7 @@ describe("Give access: each step says what it still needs", () => {
   it("asks who, app and role, where, and never insists on a ticket", () => {
     expect(giveProblems(0, emptyGive(), now)).toEqual(["Choose who gets access."]);
     expect(giveProblems(1, emptyGive("user:u1"), now)).toEqual(["Choose the app.", "Choose the role."]);
-    expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor" }, now)).toEqual(["Choose Everywhere: a Saros role has no places."]);
+    expect(giveProblems(2, { ...emptyGive("user:u1", "desk"), role: "auditor" }, now)).toEqual(["Choose Everywhere, or pick where it applies."]);
     expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere" }, now)).toEqual([]);
     expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere", ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future."]);
   });
