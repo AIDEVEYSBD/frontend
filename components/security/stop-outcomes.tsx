@@ -21,16 +21,16 @@ export interface StopProgress {
   id: number;
   total: number;
   ended: number;
-  /** Runs that could not be stopped; `run` is "" for one the reader may not see. */
-  failed: { run: string; error: string }[];
+  /** Runs that could not be stopped yet, each with why; the service tries them until they are. `run` is "" for one the reader may not see. */
+  trying: { run: string; error: string }[];
   done: boolean;
 }
 
 export function stopProgressOf(v: unknown): StopProgress | null {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
   if (!o || typeof o.id !== "number" || typeof o.total !== "number" || typeof o.ended !== "number") return null;
-  const failed = Array.isArray(o.failed) ? o.failed.map((f) => (f && typeof f === "object" ? (f as Record<string, unknown>) : {})) : [];
-  return { id: o.id, total: o.total, ended: o.ended, done: o.done === true, failed: failed.map((f) => ({ run: typeof f.run === "string" ? f.run : "", error: typeof f.error === "string" ? f.error : "" })) };
+  const trying = Array.isArray(o.trying) ? o.trying.map((f) => (f && typeof f === "object" ? (f as Record<string, unknown>) : {})) : [];
+  return { id: o.id, total: o.total, ended: o.ended, done: o.done === true, trying: trying.map((f) => ({ run: typeof f.run === "string" ? f.run : "", error: typeof f.error === "string" ? f.error : "" })) };
 }
 
 export interface StopAnswer {
@@ -140,24 +140,23 @@ export function useStopProgress(first: StopProgress | null): { now: StopProgress
   return { now: read && read.id === id ? read : first, unread };
 }
 
-/** "Stopping: 40 of 260 ended", until all have; then what could not be stopped, by name. */
+/** "Stopping: 40 of 260 ended", until all have; meanwhile the runs that could not be stopped yet, by name. */
 export function StopProgressView({ now, unread = "", auditId, runHref }: { now: StopProgress; unread?: string; auditId: number | null; runHref: (id: string) => string }) {
-  const failed = now.failed.length;
   return (
     <div className="flex flex-col gap-2" data-stop-progress={now.done ? "done" : "going"} aria-live="polite">
       <span className="flex flex-wrap items-center gap-2 text-[13px] text-fg">
-        <Status tone={!now.done ? "warn" : failed ? "err" : "ok"}>{!now.done ? "Stopping" : failed ? "Not every run could be stopped" : "All stopped"}</Status>
+        <Status tone={now.done ? "ok" : "warn"}>{now.done ? "All stopped" : now.trying.length ? "Still stopping" : "Stopping"}</Status>
         <span className="tnum">{`${now.ended} of ${now.total} ended`}</span>
         {auditId !== null && <span className="text-[12px] text-dim" data-audit-id={auditId}>audit event #{auditId}</span>}
       </span>
       {!now.done && <p className="text-[12px] leading-[1.5] text-dim">None of them can make another call. This finishes by itself, also if you close it.</p>}
       {!now.done && unread && <p className="text-[12px] leading-[1.5] text-warn">How far it is could not be read ({unread}). Trying again.</p>}
-      {failed > 0 && (
-        <ul className="flex max-h-[220px] flex-col overflow-y-auto rounded-md border border-line" aria-label="Runs that could not be stopped">
-          {now.failed.map((f, i) => (
+      {!now.done && now.trying.length > 0 && (
+        <ul className="flex max-h-[220px] flex-col overflow-y-auto rounded-md border border-line" aria-label="Runs still being stopped">
+          {now.trying.map((f, i) => (
             <li key={f.run || i} className="flex flex-col gap-0.5 border-b border-line px-3 py-1.5 last:border-b-0">
               {f.run ? <Link href={runHref(f.run)} className="focusable w-fit rounded-sm font-mono text-[11.5px] break-all text-fg hover:underline">{f.run}</Link> : <span className="text-[12px] text-fg">A run you can&rsquo;t open</span>}
-              <span className="text-[12px] leading-[1.5] text-warn">{f.error || "It could not be stopped."}</span>
+              <span className="text-[12px] leading-[1.5] text-warn">{f.error || "It could not be stopped yet."}</span>
             </li>
           ))}
         </ul>
@@ -172,14 +171,7 @@ export function StopAnswerView({ answer, onSendAgain, busy = false, runHref }: {
   const { now, unread } = useStopProgress(answer.stop);
   if (now)
     return (
-      <div className="flex flex-col gap-2">
-        <StopProgressView now={now} unread={unread} auditId={answer.auditId} runHref={runHref} />
-        {onSendAgain && now.done && now.failed.length > 0 && (
-          <Button size="sm" variant="solid" tone="err" className="self-start" loading={busy} disabled={busy} onClick={onSendAgain}>
-            Send again
-          </Button>
-        )}
-      </div>
+      <StopProgressView now={now} unread={unread} auditId={answer.auditId} runHref={runHref} />
     );
   return (
     <div className="flex flex-col gap-2" data-stop-answer={answer.partial ? "partial" : "complete"}>

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { everyRun, stopNotice } from "@/components/stop-form";
 import { StopAnswerView, StopProgressView, stopAnswerOf, watchStop, type StopProgress } from "@/components/security/stop-outcomes";
 
-const at = (ended: number, done = false, failed: StopProgress["failed"] = []): StopProgress => ({ id: 7, total: 260, ended, done, failed });
+const at = (ended: number, done = false, trying: StopProgress["trying"] = []): StopProgress => ({ id: 7, total: 260, ended, done, trying });
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const runHref = (id: string) => `/runs?id=${id}`;
 const answered = (stop: unknown) =>
@@ -18,11 +18,11 @@ describe("a stop of many runs, on the screen", () => {
     expect(answered(at(260, true))).not.toContain("Send again");
   });
 
-  it("names a run that could not be stopped, and only then offers to send it again", () => {
-    const said = answered(at(259, true, [{ run: "r9", error: "this run is stuck" }]));
-    expect(said).toContain("Not every run could be stopped");
-    expect(said).toContain("r9 this run is stuck");
-    expect(said).toContain("Send again");
+  it("names a run that is still being stopped, and offers nothing to press: it is tried until it is stopped", () => {
+    const said = answered(at(259, false, [{ run: "r9", error: "another request holds the run" }]));
+    expect(said).toContain("Still stopping 259 of 260 ended");
+    expect(said).toContain("r9 another request holds the run");
+    expect(said).not.toContain("Send again");
   });
 
   it("reads until nothing is left, and a read that fails is told and tried again", async () => {

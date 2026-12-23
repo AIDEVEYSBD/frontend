@@ -410,6 +410,20 @@ export function StopForm({
             ))}
           </ol>
       }
+      foot={
+        <StopFooter
+          step={step}
+          confirmLabel={confirmLabel[scope]}
+          releases={releases}
+          permission={permission}
+          busy={busy}
+          blocked={!chosen || Boolean(off[scope])}
+          onClose={onClose}
+          onBack={() => setStep("what")}
+          onReview={review}
+          onConfirm={() => void confirm()}
+        />
+      }
     >
       <div ref={panel} className="flex flex-col" data-stop-form={scope}>
         <div className="flex min-h-0 grow flex-col gap-4 px-4 py-4 sm:px-5">
@@ -650,19 +664,6 @@ export function StopForm({
             </>
           )}
         </div>
-
-        <StopFooter
-          step={step}
-          confirmLabel={confirmLabel[scope]}
-          releases={releases}
-          permission={permission}
-          busy={busy}
-          blocked={!chosen || Boolean(off[scope])}
-          onClose={onClose}
-          onBack={() => setStep("what")}
-          onReview={review}
-          onConfirm={() => void confirm()}
-        />
       </div>
     </DrillModal>
   );
@@ -696,7 +697,7 @@ export function StopFooter({
   onConfirm: () => void;
 }) {
   return (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
+        <>
           {step === "what" && (
             <>
               <Button variant="solid" tone="neutral" size="sm" onClick={onClose}>
@@ -726,7 +727,7 @@ export function StopFooter({
               Close
             </Button>
           )}
-        </div>
+        </>
   );
 }
 
