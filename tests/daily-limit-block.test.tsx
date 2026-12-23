@@ -107,7 +107,7 @@ describe("the Daily limit block", () => {
   it("a web app's record keeps the limit the service states, so its policy never says there is none", () => {
     const app = applicationOf({ id: "app-1", name: "Chat", class: "chatbot", source: "application", policy: { models: [], budget: null }, daily_limit: { amount_usd: 100, per: "day", default: true, editable: false, set_in: "run_limits", limit_id: "lim-1" } });
     expect(appPolicyRows("chatbot", app.policy, dailyLimitOf(app.daily_limit))).toContainEqual(["Budget", "$100 a day, filled in by default"]);
-    expect(appPolicyRows("chatbot", app.policy)).toContainEqual(["Budget", "None in its policy"]);
+    expect(appPolicyRows("chatbot", app.policy)).toContainEqual(["Budget", "None of its own"]);
   });
   it("is on both app pages under one anchor, beside the policy that sets it", () => {
     expect(readFileSync("components/apps/daily-limit.tsx", "utf8")).toContain('id="daily-limit"');
