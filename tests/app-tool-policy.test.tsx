@@ -12,7 +12,7 @@ describe("an application's tool policy", () => {
     expect(toolPolicyOf({})).toEqual({ grants: [], gate_at: null, review_before_sinks: false, argument_limits: [], mass_action: null });
     const rows = Object.fromEntries(toolPolicyRows(toolPolicyOf({})));
     expect(rows["Tools it may call"]).toBe("None");
-    expect(rows["After outside content"]).toContain("waits for one approval");
+    expect(rows["After outside content, when enforced"]).toContain("waits for one approval");
     expect(rows["Repeated calls"]).toContain("10");
     expect(rows["Repeated calls"]).toContain("(default)");
     expect(Object.fromEntries(toolPolicyRows(p))["Argument limits"]).toBe("notify.send, amount: at most 100");

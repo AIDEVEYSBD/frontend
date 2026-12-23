@@ -69,7 +69,7 @@ export function toolPolicyRows(p: ToolPolicy): [string, string][] {
     ["Tools it may call", p.grants.join(", ") || "None"],
     ["Waits for a person", p.gate_at ? `Every call rated ${p.gate_at} or above` : "No gate of its own; the platform's rule for destructive tools applies"],
     ["Review before sending", p.review_before_sinks ? "On" : "Off"],
-    ["After outside content", "A call that sends or changes something outside waits for one approval; fetches go on, up to 30 an hour in a conversation"],
+    ["After outside content, when enforced", "A call that sends or changes something outside waits for one approval; fetches go on, up to 30 an hour in a conversation"],
     ["Repeated calls", `Past ${p.mass_action ?? DEFAULT_MASS_ACTION} calls of one outside-acting tool an hour, each waits${p.mass_action === null ? " (default)" : ""}`],
     ["Argument limits", p.argument_limits.map(limitWords).join("; ") || "None"],
   ];
