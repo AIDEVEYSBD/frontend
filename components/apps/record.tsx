@@ -4,6 +4,7 @@ import { absoluteTime } from "../kit/metaText";
 import { useEffect, useMemo, useState } from "react";
 import { ComeBackActions } from "./come-back";
 import { DrillModal } from "../drill";
+import { TestAppLine } from "./test-app";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
 import { Embedded } from "../shell/views";
 import { ApplicationDashboard } from "../application-dashboard";
@@ -216,9 +217,10 @@ function Overview({ row, version, onChanged, onBlocked, onConnect }: { row: AppR
 }
 
 /** The Overview's later sections, in order, the same for every kind. */
-function OverviewSections({}: { row: AppRow; onChanged: () => void }) {
+function OverviewSections({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   return (
     <>
+      {row.register?.test_app !== undefined && <TestAppLine id={row.id} name={row.name} value={row.register.test_app} onChanged={onChanged} />}
       {/* 3. Subagents it declares (runs): one line here. */}
       {/* 4. Controls in force on it (counts): one line here. */}
     </>
