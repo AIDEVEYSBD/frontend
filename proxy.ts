@@ -193,11 +193,10 @@ async function signInDoor(request: NextRequest, origin: string, send_: (signal: 
 
 const SIGN_IN_DOORS = new Set(["/api/auth/login", "/api/auth/callback"]);
 
-/** Whether an address can be decoded: every percent sign starts a character that exists. */
+/** Whether an address can be decoded: every percent sign starts a character that exists, and none is a zero byte (no route can carry one). */
 export function decodes(pathname: string): boolean {
   try {
-    decodeURIComponent(pathname);
-    return true;
+    return !decodeURIComponent(pathname).includes("\0");
   } catch {
     return false;
   }
