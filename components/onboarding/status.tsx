@@ -11,6 +11,7 @@ import { useSession } from "@/lib/use-session";
 import { useResource, type Resource } from "@/lib/data/resource";
 import { ModeChoice } from "../apps/rule-mode";
 import { approveOff } from "@/lib/rule-mode";
+import { whyNotApprove } from "@/lib/may-answer";
 import type { ScreeningMode } from "@/lib/api/security-ui";
 import { editHref } from "./resubmit";
 import { bundleActions, bundleProgress, bundleSaysWho, keyLine, progressOf, utc, type BundleRead, type Kind, type ProgressRow, type StepState, type UseCaseRead, type WorkloadRead } from "./logic";
@@ -218,7 +219,7 @@ export function OnboardingStatus({ kind, id, bundle }: { kind: Kind; id: string;
   const readings = inbox.data !== undefined ? inboxReadings(inbox.data, items) : null;
   const inboxError = failure(inbox);
   const reload = () => [...r.reloads, inbox.reload].forEach((f) => f());
-  return <StatusScreen kind={kind} id={id} view={r.view} error={r.error} notFound={r.notFound} readings={readings} inboxError={inboxError} appApproval={appApproval} reload={reload} />;
+  return <StatusScreen kind={kind} id={id} view={r.view && withInboxAnswer(r.view, inbox)} error={r.error} notFound={r.notFound} readings={readings} inboxError={inboxError} appApproval={appApproval} reload={reload} />;
 }
 
 const permissionOf = (p: string): "approve" | "configure" => (p === "approve" ? "approve" : "configure");
@@ -242,6 +243,9 @@ export function changeOff(w: Waiting, readings: Record<string, InboxReading> | n
   if (!readings) return "reading the approvals inbox";
   return readings[`${w.change.kind}:${w.change.id}`]?.noChange ?? "the approvals inbox does not list this item";
 }
+
+/** Each waiting item with the inbox's own answer on whether this person may approve it; an item the inbox has no id for keeps what its bundle says. */
+export const withInboxAnswer = (view: View, inbox: Pick<Resource<unknown>, "data" | "error">): View => ({ ...view, waiting: view.waiting.map((w) => (w.change ? { ...w, barred: whyNotApprove(inbox, w.change.kind, w.change.id) } : w)) });
 
 export function StatusScreen({
   kind,
@@ -386,7 +390,7 @@ export function StatusScreen({
                     Request changes
                   </Button>
                 </div>
-                {w.barred && <span className="text-[11.5px] text-faint">{w.barred}.</span>}
+                {w.barred && <span className="text-[11.5px] text-faint">{w.barred.replace(/\.$/, "")}.</span>}
                 {changes.map((c) => (
                   <span key={`${c.at}:${c.by}`} className="text-[11.5px] text-warn">
                     Changes asked by {c.by || "someone"}

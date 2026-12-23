@@ -17,7 +17,7 @@ import { ApproveDialog } from "./rule-mode";
 import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-detectors";
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
-import { useSession } from "@/lib/use-session";
+import { useMayApprove } from "@/lib/may-answer";
 import { waits } from "@/components/inbox/waiting";
 import { setBlock } from "@/lib/waiting";
 
@@ -83,7 +83,6 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
 }
 
 export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name: string; retired: boolean; onChanged: () => void }) {
-  const { session } = useSession();
   const gate = useGate("configure");
   const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean; store: string }>({ row: null, error: "", read: false, store: "" });
   const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
@@ -118,6 +117,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   }, [load, onChanged]);
 
   const a = agent.row;
+  const barredFrom = useMayApprove("workload", Boolean(a) && !retired && a?.approval?.state !== "approved", a);
   const rows = useMemo(() => (a ? policyRows(a, controls.list, controls.error) : []), [a, controls]);
   if (!agent.read) return <p className="m-0 text-[12.5px] text-faint">Reading its policy…</p>;
   if (agent.error) return <Failure what="Its policy could not be read" message={agent.error} />;
@@ -125,7 +125,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   if (!a) return <p className="m-0 text-[12.5px] text-err">The attached-agents register has no agent {id}, so its policy cannot be shown.</p>;
 
   const awaiting = a.approval?.state !== "approved";
-  const mine = Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
+  const barred = barredFrom(a.id);
   const rule = ruleModeOf(a);
   const approve = async (mode: ScreeningMode) => {
     setSaid(null);
@@ -156,7 +156,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
           <h3 className="m-0 grow text-[13px] font-semibold">Its policy</h3>
           {a.blocked ? <Chip tone="err">Blocked</Chip> : awaiting ? <Chip tone="warn">Waiting for approval</Chip> : <Chip tone={rule && rule.mode !== "enforce" ? "neutral" : "ok"}>{rule ? modeName(rule.mode) : "Approved"}</Chip>}
           {awaiting && !retired && (
-            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={mine} title={mine ? "You attached it or changed its policy, so someone else approves it." : undefined} onClick={() => setAsking("approve")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={Boolean(barred)} title={barred || undefined} onClick={() => setAsking("approve")}>
               Approve
             </Button>
           )}
@@ -166,8 +166,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
             </Button>
           )}
         </span>
-        {awaiting && mine && <p className="m-0 text-[12px] text-dim">You attached it or changed its policy, so someone else approves it.</p>}
-        {awaiting && !mine && <p className="m-0 text-[12px] text-dim">Its key is refused until a second person approves it as it stands.</p>}
+        {awaiting && !retired && <p className="m-0 text-[12px] text-dim">{barred || "Its key is refused until it is approved as it stands."}</p>}
         {gate.off && !retired && <p className="m-0 text-[12px] text-dim">{gate.why}</p>}
         <section className="rounded-md border border-line bg-surface px-4 py-3">
           <ReviewRows rows={rows} />
