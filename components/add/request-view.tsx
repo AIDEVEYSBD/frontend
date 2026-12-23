@@ -91,7 +91,7 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
     ["Models", modelWords(r)],
     ["Limits", limitsWords(r)],
     ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
-    ["Tools", s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"],
+    ["Tools", <Lines key="t" lines={[s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"]} warn={s.cannot} />],
     ["Approval steps", gateWords(r)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
     ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
@@ -100,12 +100,13 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
   ];
 }
 
-function Lines({ lines }: { lines: string[] }) {
+function Lines({ lines, warn = "" }: { lines: string[]; warn?: string }) {
   return (
     <span style={{ display: "flex", flexDirection: "column" }}>
       {lines.map((l) => (
         <span key={l}>{l}</span>
       ))}
+      {warn && <span style={{ color: "var(--ar-warn)" }}>{warn}</span>}
     </span>
   );
 }

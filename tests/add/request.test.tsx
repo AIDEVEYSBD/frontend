@@ -62,6 +62,11 @@ describe("what the approval covers", () => {
     expect(modelWords({ ...r, shows: { ...r.shows, models: ["a", "b"], default_model: "b", fallbacks: ["a"] } })).toBe("b, a. If the first fails: a");
     expect(modelWords({ ...r, shows: { ...r.shows, models: [] } })).toBe("Any model offered");
   });
+  it("says what an agent can't do for want of a tool", () => {
+    const line = "It can't file findings until you add that tool.";
+    const html = view(request({ you: approver, shows: { ...(wire().shows as object), tools: [], cannot: line } }));
+    expect(html).toContain("It can&#x27;t file findings until you add that tool.");
+  });
   it("says what a web app's owner gets", () => {
     const with_ = (owner_gets: unknown) => view(request(webWire({ you: approver, shows: { ...(webWire().shows as object), owner_gets } })));
     expect(with_({ role: "Viewer", where: ["Everywhere"] })).toContain("Viewer, everywhere");

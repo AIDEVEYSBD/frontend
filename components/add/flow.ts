@@ -43,6 +43,8 @@ export interface AddDraft {
   web: SigninDraft;
   /** The role the owner of a web app gets when it is approved: null follows the fullest role, "" is none, else the one picked. */
   ownerRole: string | null;
+  /** A person chose the tools: the starting ones no longer follow the use case and the answer. */
+  toolsPicked: boolean;
 }
 
 export type PartId = "name" | "owner" | "team" | "usecase" | "models" | "tools" | "limits" | "connect" | "addresses" | "client" | "actions" | "ownerAccess" | "access" | "note" | "security";
@@ -95,11 +97,22 @@ export function newDraft(kind: AddKind, start: Start, name = ""): AddDraft {
     },
     web: emptySignin(""),
     ownerRole: null,
+    toolsPicked: false,
   };
 }
 
-/** The app's role that holds the most actions; the first of equals. */
-const fullestRole = (w: SigninDraft): string => w.roles.filter((r) => r.name.trim()).reduce((top, r) => (r.actions.length > top.most ? { name: r.name.trim(), most: r.actions.length } : top), { name: "", most: -1 }).name;
+/** The draft with the tools the service starts such an agent with, until a person chooses: what a listed use case or a testing tool needs. */
+export function withTools(d: AddDraft, listed: readonly ListedCase[], start: Start): AddDraft {
+  if (d.kind !== "agent" || d.toolsPicked) return d;
+  const by = start.default_tools;
+  const c = listedOf(d, listed);
+  const names = c ? (by.by_listed[c.id] ?? by.listed) : answerOf(d, listed) === "yes" ? by.security_testing : strs(rec(start.defaults.agent.policy).grants);
+  const grants = names.filter((n) => start.tools.some((t) => t.name === n));
+  return grants.join() === d.ai.grants.join() ? d : { ...d, ai: { ...d.ai, grants } };
+}
+
+/** The app's role that holds the most actions; the last of equals, as the service fills it in. */
+const fullestRole = (w: SigninDraft): string => w.roles.filter((r) => r.name.trim()).reduce((top, r) => (r.actions.length >= top.most ? { name: r.name.trim(), most: r.actions.length } : top), { name: "", most: -1 }).name;
 
 /** The role the owner gets when the app is approved; "" for none. It follows the roles until a person picks one. */
 export const ownerRoleOf = (d: AddDraft): string => d.ownerRole ?? fullestRole(d.web);
@@ -337,6 +350,7 @@ function agentBack(d: AddDraft, a: Rec): AddDraft {
   return {
     ...d,
     listed: str(a.id),
+    toolsPicked: true,
     security: mode === "monitor" ? "yes" : mode === "enforce" ? "no" : "",
     ai: { ...read, id: "", name: "", team: "", screeningMode: "", useCaseName: str(useCase.name), autonomy: str(useCase.autonomy), gates: gatesFromWire(useCase.gates) },
   };
