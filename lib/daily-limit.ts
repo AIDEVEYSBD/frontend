@@ -9,12 +9,18 @@ export interface DailyLimit {
   editable: boolean;
   /** Its models with no price: a default cannot count calls to them. */
   no_price: string[];
+  /** Where it is changed: in the policy, or as a limit of its own under Run limits (`limit_id`). */
+  set_in?: "policy" | "run_limits";
+  limit_id?: string | null;
 }
+
+/** An approved one whose limit stands under Run limits: its policy takes no second one (409 `daily_limit_elsewhere`). */
+export const setElsewhere = (l: DailyLimit | null): l is DailyLimit => l?.set_in === "run_limits" && !l.editable;
 
 export function dailyLimitOf(v: unknown): DailyLimit | null {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
   if (typeof o.amount_usd !== "number" || !(o.amount_usd > 0)) return null;
-  return { amount_usd: o.amount_usd, per: o.per === "week" || o.per === "month" ? o.per : "day", default: o.default === true, editable: o.editable === true, no_price: Array.isArray(o.no_price) ? o.no_price.filter((m): m is string => typeof m === "string") : [] };
+  return { amount_usd: o.amount_usd, per: o.per === "week" || o.per === "month" ? o.per : "day", default: o.default === true, editable: o.editable === true, no_price: Array.isArray(o.no_price) ? o.no_price.filter((m): m is string => typeof m === "string") : [], ...(o.set_in === "policy" || o.set_in === "run_limits" ? { set_in: o.set_in, limit_id: typeof o.limit_id === "string" ? o.limit_id : null } : {}) };
 }
 
 /** "$100 a day, filled in by default". */

@@ -247,8 +247,8 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
     );
   const disconnectService = (i: Identity) =>
     act(`service:${i.id}`, () => disconnectIdentity("attached_agent", i.id), () => ({ tone: "warn", text: `${i.name} is disconnected.` }));
-  const blockAgent = (i: Identity, blocked: boolean) =>
-    act(`block:${i.id}`, () => setBlock("agent", i.id, blocked), (waiting) => ({ tone: blocked || waits(waiting) ? "warn" : "ok", text: blocked ? `${i.name} is blocked.` : waiting ? `${i.name} stays blocked until a second person approves.` : `${i.name} is unblocked.` }));
+  const blockAgent = (i: Identity, blocked: boolean, reason = "") =>
+    act(`block:${i.id}`, () => setBlock("agent", i.id, blocked, reason), (waiting) => ({ tone: blocked || waits(waiting) ? "warn" : "ok", text: blocked ? `${i.name} is blocked.` : waiting ? `${i.name} stays blocked until a second person approves.` : `${i.name} is unblocked.` }));
   const gateAgent = (i: Identity) => act(`gate:${i.id}`, () => setAttachedPolicy({ id: i.id, gate_at: "write" }), () => ({ tone: "ok", text: `${i.name} now stops for a person at write and above.` }));
   const disconnectServer = (i: Identity) => act(`disconnect:${i.id}`, () => disconnectIdentity("mcp_server", i.id), () => ({ tone: "ok", text: `Disconnected ${i.name} from the registry.` }));
   const removeSecret = (i: Identity) => act(`secret:${i.id}`, () => removeVaultKey(i.id), () => ({ tone: "ok", text: `Removed \${secret:${i.id}} from the vault.` }));

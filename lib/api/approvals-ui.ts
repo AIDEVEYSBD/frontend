@@ -155,6 +155,8 @@ export async function openItem(i: InboxItem): Promise<Opened> {
     const got = await get("/api/approvals");
     if (got.state !== "ok") return { item: i, missing: got.message };
     const raw = arr(got.body.pending).find((g) => objOf(g).run === i.id);
+    const unreadable = objOf(raw).unreadable;
+    if (typeof unreadable === "string" && unreadable) return { item: i, missing: unreadable };
     return raw ? { item: i, gate: clearWithheld(gateOf(raw)) } : { item: i, missing: "The run gates list did not include this run; it may have been answered or timed out. Read the inbox again." };
   }
   if (i.kind === "budget_hold") {
@@ -174,7 +176,7 @@ export async function openItem(i: InboxItem): Promise<Opened> {
     if (got.state !== "ok") return { item: { ...i, detail: { ...i.detail, change_unread: got.message } } };
     const c = got.body;
     const target = objOf(c.target);
-    return { item: { ...i, detail: { ...i.detail, target_kind: target.kind ?? i.subject.type, target_id: target.id ?? i.subject.id, summary: objOf(c.diff).summary, effective_at: c.effective_at, emergency: c.emergency, ...(c.proposed && typeof c.proposed === "object" ? { proposed: c.proposed } : {}) } } };
+    return { item: { ...i, detail: { ...i.detail, target_kind: target.kind ?? i.subject.type, target_id: target.id ?? i.subject.id, summary: objOf(c.diff).summary ?? i.detail?.summary, effective_at: c.effective_at, emergency: c.emergency, ...(c.proposed && typeof c.proposed === "object" ? { proposed: c.proposed } : {}) } } };
   }
   return { item: i };
 }

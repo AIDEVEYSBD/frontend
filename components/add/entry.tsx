@@ -27,7 +27,9 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
-  const { can } = useSession();
+  const { can, session } = useSession();
+  /** What they asked for themselves is decided alone only by a platform admin (controls.py `one_person`). */
+  const alone = Boolean(session?.roles?.includes("platform_admin"));
   const [got, setGot] = useState<{ start: Start | null; error: string } | null>(null);
   const [chatbot, setChatbot] = useState<What | null>(what === "chatbot" || what === "rag" ? what : null);
   const [tick, setTick] = useState(0);
@@ -77,7 +79,7 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
       name={name}
       edit={request}
       configures={can("configure")}
-      approvesOwn={{ agent: !got.start.two_person && can("configure") && can("approve"), webapp: !got.start.two_person && can("configure") && can("iam") }}
+      approvesOwn={{ agent: alone && !got.start.two_person && can("configure") && can("approve"), webapp: alone && can("configure") && can("iam") }}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}
@@ -121,13 +123,16 @@ export function RequestsView({ list, error, shown, onOpen }: { list: readonly Ad
       <TableHead template={T} cols={[{ label: "Name" }, { label: "Kind" }, { label: "Status" }, { label: "Asked by" }]} />
       {rows.map((r) => (
         <TableRow key={r.id} template={T} onClick={() => onOpen(r)} title={`Open ${r.name}`}>
-          <span style={{ fontSize: 13, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{r.name}</span>
+          <span style={{ fontSize: 13, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>
+            {r.name || r.id}
+            {r.unreadable && <span data-unreadable="" style={{ display: "block", fontSize: 12, fontWeight: 400, color: "var(--ar-err)" }}>{r.unreadable}</span>}
+          </span>
           <span style={{ fontSize: 12.5, color: "var(--ar-text2)" }}>{KIND_NAME[r.kind][0].toUpperCase() + KIND_NAME[r.kind].slice(1)}</span>
           <span>
             <Chip tone={STATE_CHIP[r.state].tone}>{STATE_CHIP[r.state].word}</Chip>
           </span>
           <span style={{ fontSize: 12.5, color: "var(--ar-text2)", minWidth: 0, overflowWrap: "anywhere" }}>
-            {r.asked_by.name || r.asked_by.email}
+            {r.asked_by.name || r.asked_by.email || "could not be read"}
             {r.asked_at && (
               <>
                 , <RelTime iso={r.asked_at} />

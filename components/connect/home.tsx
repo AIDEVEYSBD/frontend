@@ -1,8 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { readMine, said, type MyApp } from "@/lib/api/connect";
+import { mayAdd } from "@/lib/may-add";
+import { useSession } from "@/lib/use-session";
 import { Button, Card, CardHead, ChoiceRow, Chevron, onChoiceKeys } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { Page, TopBar, UserChipFace } from "../kit/TopBar";
@@ -11,15 +14,22 @@ import { Loading } from "./connect";
 import { Failed, SMALL } from "./parts";
 import { refOf } from "./words";
 
+/* Loaded when it is opened: it links back to these pages. */
+const AddStart = dynamic(() => import("../onboarding/add-tool").then((m) => m.AddStart), { ssr: false });
+const AddToolButton = dynamic(() => import("../onboarding/add-tool").then((m) => m.AddToolButton), { ssr: false });
+const AskedFor = dynamic(() => import("../add/asked-for").then((m) => m.AskedFor), { ssr: false });
+
 export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
 
 /**
  * What a person who holds no role sees when they are on an app's team: that app's own page and nothing of the console. The
- * shell shows it in place of its own frame (`fallback` is what it shows today: the no-access screen, for someone on no team).
+ * shell shows it in place of its own frame (`fallback` is the no-access screen, for someone on no team who may not add an app either).
  * Who may open what is the service's decision on every request; this only chooses the screen.
  */
 export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string; signOut: () => void; canSignOut: boolean; fallback: ReactNode }) {
   const pathname = usePathname() || "/";
+  const { session } = useSession();
+  const adds = mayAdd(session);
   const [mine, setMine] = useState<{ apps: MyApp[] | null; error: string }>({ apps: null, error: "" });
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -32,11 +42,12 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
       live = false;
     };
   }, [tick]);
-  if (mine.apps && !mine.apps.length) return <>{fallback}</>;
+  if (mine.apps && !mine.apps.length && !adds) return <>{fallback}</>;
   const asked = pathname.startsWith("/connect/") ? refOf(pathname.slice("/connect/".length)) : "";
   const apps = mine.apps ?? [];
   const at = asked || (apps.length === 1 ? apps[0].ref : "");
-  const app = apps.find((a) => a.ref === at);
+  // Links use the listed use case's id; the list holds the id of the agent that runs it.
+  const app = apps.find((a) => a.ref === at) ?? apps.find((a) => a.use_case === at);
   return (
     <main style={{ height: "100dvh", overflowY: "auto", background: "var(--ar-page)" }}>
       <div style={{ maxWidth: 920, margin: "0 auto", padding: "0 20px 40px", display: "flex", flexDirection: "column" }}>
@@ -46,6 +57,8 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           bar={
             <TopBar
               homeHref="/connect"
+              // An app people only sign in to runs nothing, so its team has no runs to open.
+              sections={apps.some((a) => !a.no_agent && !a.ref.startsWith("app:")) ? [{ label: "Your apps", href: "/connect", current: true }, { label: "Runs", href: "/runs", current: false }] : undefined}
               user={<UserChipFace name={name} />}
               action={
                 canSignOut ? (
@@ -68,14 +81,46 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           )}
           {mine.apps && (
             <>
-              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : "Pick an app to connect it, or to see what it did."} />
-              {apps.length > 1 && <Pick apps={apps} at={at} />}
-              {at && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
+              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app?.no_agent ? "Not added to Saros yet. Add it, then copy its values and test it." : app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : apps.length ? "Pick an app to connect it, or to see what it did." : "You have no app yet."} />
+              {adds && <AddAnother first={!apps.length || app?.no_agent === true} onAdded={() => setTick((t) => t + 1)} />}
+              {/* The owner of a listed use case may add its tool without any role in Saros; it draws nothing for anyone else. */}
+              {!adds && <AddToolButton primary={!app || app.no_agent === true} onAdded={() => setTick((t) => t + 1)} />}
+              {adds && <AskedFor tick={tick} shown={apps.map((a) => a.ref)} onChanged={() => setTick((t) => t + 1)} />}
+              {apps.length > 1 && <Pick apps={apps} at={app?.ref ?? at} />}
+              {at && !app?.no_agent && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
             </>
           )}
         </Page>
       </div>
     </main>
+  );
+}
+
+/** For whoever may add an app or ask to: the first one is the next step here, one more is a quiet button. */
+function AddAnother({ first, onAdded }: { first: boolean; onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState("");
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+      <Button variant={first ? "primary" : "ghost"} h={32} onClick={() => setOpen(true)}>
+        {first ? "Add your app" : "Add another app"}
+      </Button>
+      {done && (
+        <span role="status" style={SMALL}>
+          {done}
+        </span>
+      )}
+      {open && (
+        <AddStart
+          onClose={() => setOpen(false)}
+          onDone={(text) => {
+            setOpen(false);
+            setDone(text);
+            onAdded();
+          }}
+        />
+      )}
+    </div>
   );
 }
 

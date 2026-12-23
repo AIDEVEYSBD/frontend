@@ -9,6 +9,8 @@ import {
   MODE_LABEL,
   actionLook,
   detectionFamily,
+  noAccessToRead,
+  NO_ACCESS_TO_READ,
   detectionLook,
   letThrough,
   detectionPageOf,
@@ -237,7 +239,7 @@ export function DetectionTable({ rows, onOpen }: { rows: Detection[]; onOpen: (d
               <td className="px-3 py-2 text-dim">{placeShown(d.place)}</td>
               <td className="px-3 py-2">
                 <span className="flex flex-col">
-                  <span className="text-fg">{d.action === "refused" && d.reasons[0] ? d.reasons[0][0].toUpperCase() + d.reasons[0].slice(1) : detectionFamily(d)}</span>
+                  <span className="text-fg">{noAccessToRead(d) ? NO_ACCESS_TO_READ : d.action === "refused" && d.reasons[0] ? d.reasons[0][0].toUpperCase() + d.reasons[0].slice(1) : detectionFamily(d)}</span>
                   <Mono className="text-[10.5px] break-all text-faint">{d.control}</Mono>
                 </span>
               </td>

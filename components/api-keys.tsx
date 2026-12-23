@@ -10,6 +10,7 @@ import { Dialog } from "./overlays";
 import { Failure } from "./pending";
 import { ago } from "./identity-shared";
 import { DrillModal } from "./drill";
+import { readsIdentity, useSession } from "@/lib/use-session";
 import { listKeys, mintKey, revokeKey, type KeyList, type KeyRow, type MintedKey } from "@/lib/api/l2";
 import { readAgents, readDoor, unavailableText, type Read } from "@/lib/api/access-ui";
 
@@ -85,7 +86,15 @@ export function actsAsHint(read: Read<{ id: string; name: string }[]> | null): s
   return "A bound key starts only that agent's runs.";
 }
 
+/** The keys, asked for only by who may read them: a refused read goes on the audit trail. */
 export function ApiKeys() {
+  const { session, loaded } = useSession();
+  if (!loaded) return <p className="px-4 py-3 text-[12.5px] text-faint">Reading the keys…</p>;
+  if (session && !readsIdentity(session)) return <p className="px-4 py-3 text-[12.5px] text-dim">Only an access admin or an auditor can see the API keys.</p>;
+  return <KeysHeld />;
+}
+
+function KeysHeld() {
   /** The key being bound to an app, so it may ask that app's access checks (the doors answer 403 "not_bound" until then). */
   const [binding, setBinding] = useState<{ id: string; name: string } | null>(null);
   const [list, setList] = useState<KeyList | null>(null);

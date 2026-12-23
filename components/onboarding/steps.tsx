@@ -1,5 +1,6 @@
 "use client";
 
+import { useWaits } from "@/lib/use-waits";
 import { MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
@@ -519,10 +520,11 @@ const GATE_AT: { value: GateAt; label: string }[] = [
 ];
 
 export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) {
+  const waits = useWaits("go_live", "loosen", "policy", "lockdown", "platform_admin");
   const toggle = (name: string) => set({ grants: draft.grants.includes(name) ? draft.grants.filter((g) => g !== name) : [...draft.grants, name] });
   return (
     <div className="flex flex-col gap-4">
-      <Field label="A person approves tool calls at" hint={choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : "Answered by a platform admin who did not propose this agent."}>
+      <Field label="A person approves tool calls at" hint={choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : waits === false ? "Answered by a platform admin." : "Answered by a platform admin who did not propose this agent."}>
         <Pick<GateAt> size="md" aria-label="Gate at" value={draft.gateAt} onChange={(v) => set({ gateAt: v })} options={GATE_AT} disabled={readOnly || Boolean(choices.kept?.includes("gate_at"))} />
       </Field>
       <Loaded read={choices.tools} what="the tools on offer">

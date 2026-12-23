@@ -367,14 +367,13 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
         }
         return (
           <>
-            <Fact k="Change">{text(g.what) || i.title}</Fact>
+            {text(g.what) && text(g.what) !== i.title && <Fact k="Change">{text(g.what)}</Fact>}
             {sent.length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="As it was sent" />} />}
           </>
         );
       }
       return (
         <>
-          <Fact k="Change">{i.title}</Fact>
           {Object.keys(g).length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={g} label="As it was sent" />} />}
         </>
       );
@@ -507,7 +506,7 @@ function CallFacts({ call }: { call: Record<string, unknown> }) {
 export function OutcomeLine(p: OutcomeProps) {
   // The buttons stay under the scrolling body, so what came back is brought into view beside them.
   const at = useRef<HTMLDivElement>(null);
-  useEffect(() => at.current?.scrollIntoView({ block: "nearest" }), [p.outcome]);
+  useEffect(() => { at.current?.scrollIntoView({ block: "nearest" }); }, [p.outcome]);
   return (
     <div ref={at}>
       <OutcomeBanner {...p} />

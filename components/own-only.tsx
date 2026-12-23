@@ -8,7 +8,8 @@ export function OwnOnlyLine({ own, none = false, className = "" }: { own: OwnOnl
   return (
     <p className={`text-[12px] leading-[1.55] text-dim ${className}`} data-own-only={none ? "none" : "some"}>
       {none && <span className="font-medium text-fg">None of the runs you can see. There may be others. </span>}
-      {own.said} Who can give it: {whoText(own.who)}.
+      {own.said}
+      {own.who && ` Who can give it: ${whoText(own.who)}.`}
     </p>
   );
 }

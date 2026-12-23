@@ -6,7 +6,7 @@ import { Chrome } from "@/components/chrome";
 import { InlineScript } from "@/components/inline-script";
 import { KitRoot } from "@/components/kit/KitRoot";
 import { ASSISTANT_ATTRIBUTE, ORIGIN_NOT_SET, serverOrigin } from "@/lib/site";
-import { serverAccent, serverAssistant } from "@/lib/accent-server";
+import { mayReadFrame, serverAccent, serverAssistant } from "@/lib/accent-server";
 import { GATE_HEADER, SESSION_HEADER, unpackSession } from "@/lib/session-check";
 
 export const metadata: Metadata = {
@@ -31,10 +31,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // page knows, and a service that does not answer must not hold up the page that says so.
   const incoming = await headers();
   const gate = incoming.get(GATE_HEADER);
-  const asks = gate === "in" || gate === "open";
-  const [accent, assistant] = asks ? await Promise.all([serverAccent(incoming), serverAssistant(incoming)]) : [null, null];
   // The person the service confirmed for this very request (lib/session-check.ts). Without one the frame is not drawn.
   const seed = gate === "in" ? unpackSession(incoming.get(SESSION_HEADER)) : null;
+  // Nor for somebody who may not read them (no role in Saros): asking would only put a refusal on record under their name.
+  const asks = gate === "open" || (gate === "in" && mayReadFrame(seed));
+  const [accent, assistant] = asks ? await Promise.all([serverAccent(incoming), serverAssistant(incoming)]) : [seed?.accent ?? null, null];
   return (
     <html
       lang="en"

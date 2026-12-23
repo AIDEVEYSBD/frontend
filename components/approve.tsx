@@ -317,6 +317,16 @@ export function ApproveDialog({
 
   const wide = gate.shape !== "decision" || batch;
 
+  // What it asks could not be read: its sentence, and no answer offered.
+  if (!batch && gate.unreadable)
+    return (
+      <DrillModal title={`A run of ${gate.agent || "an agent"} waits`} href={href} size="md" onClose={onClose}>
+        <p role="alert" data-unreadable="" className="m-0 p-4 text-[12.5px] leading-[1.55] text-err">
+          {gate.unreadable}
+        </p>
+      </DrillModal>
+    );
+
   return (
     <DrillModal
       title={

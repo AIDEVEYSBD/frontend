@@ -147,6 +147,8 @@ export function StopForm({
   const [agents] = useState(() => [...givenAgents]);
   const [labels] = useState(() => Object.fromEntries(givenAgents.map((id) => [id, names(id)])));
   const [scope, setScope] = useState<StopScope>(initial);
+  /** Asked for the lockdown, two choices fit (with or without stopping the open runs): neither is picked beforehand. */
+  const [chosen, setChosen] = useState(initial !== "lockdown");
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
   const [step, setStep] = useState<"what" | "review" | "done">("what");
@@ -249,7 +251,7 @@ export function StopForm({
       setMissing(true);
       return;
     }
-    if (off[scope]) return;
+    if (!chosen || off[scope]) return;
     setFailure("");
     setReadAt("");
     setStep("review");
@@ -390,7 +392,7 @@ export function StopForm({
             <>
               <div role="radiogroup" aria-label="What to do" className="grid gap-2 sm:grid-cols-2">
                 {options.map((o) => {
-                  const on = scope === o.id;
+                  const on = chosen && scope === o.id;
                   const why = off[o.id];
                   return (
                     <button
@@ -399,7 +401,10 @@ export function StopForm({
                       role="radio"
                       aria-checked={on}
                       disabled={Boolean(why)}
-                      onClick={() => setScope(o.id)}
+                      onClick={() => {
+                        setScope(o.id);
+                        setChosen(true);
+                      }}
                       className={`focusable flex items-start gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${FLEET_OF[o.id] && o.id !== "agents" || o.id === "unlock" ? "" : "sm:col-span-2"} ${on && !why ? "border-fg bg-raise/60" : "border-line bg-surface hover:bg-raise/40"} ${why ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
                     >
                       <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${on && !why ? "border-ink" : "border-line-strong"}`}>{on && !why && <span className="size-2 rounded-full bg-ink" />}</span>
@@ -624,7 +629,7 @@ export function StopForm({
           releases={releases}
           permission={permission}
           busy={busy}
-          blocked={Boolean(off[scope])}
+          blocked={!chosen || Boolean(off[scope])}
           onClose={onClose}
           onBack={() => setStep("what")}
           onReview={review}

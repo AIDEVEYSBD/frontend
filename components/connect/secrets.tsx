@@ -134,15 +134,15 @@ export function SecretCard({ page, onChanged }: { page: ConnectPage; onChanged: 
 /* ═══════════════════ the dialogs ═══════════════════ */
 
 const OVERLAPS = [
-  { id: "24", name: "In 24 hours", gloss: "The running app keeps working while you change the key." },
+  { id: "24", name: "In 24 hours", gloss: "The running app keeps working while you change the key. Choose this for a lost key too." },
   { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
-  { id: "0", name: "Now", gloss: "For a key that is lost or seen by somebody else. The running app stops until it has the new key." },
+  { id: "0", name: "Now", gloss: "Only for a key somebody else has seen. The app and the work it is doing stop at once, until it has the new key." },
 ];
 
 const SECRET_OVERLAPS = [
-  { id: "24", name: "In 24 hours", gloss: "People keep signing in while you change the secret." },
+  { id: "24", name: "In 24 hours", gloss: "People keep signing in while you change the secret. Choose this for a lost secret too." },
   { id: "168", name: "In 7 days", gloss: "For an app that takes days to change." },
-  { id: "0", name: "Now", gloss: "For a secret that is lost or seen by somebody else. Every earlier one stops too. Nobody can sign in until the app has the new one." },
+  { id: "0", name: "Now", gloss: "Only for a secret somebody else has seen. Every earlier one stops too. Nobody can sign in until the app has the new one." },
 ];
 
 function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; replaces: boolean; onClose: () => void; onMade: (o: Once) => void }) {
@@ -184,7 +184,7 @@ function MakeKey({ page, replaces, onClose, onMade }: { page: ConnectPage; repla
                 value: made.key,
                 keyId: made.minted.id,
                 line: !made.replaced ? "" : !made.old_stops_at || hours === 0 ? "The old key has stopped." : `The old key works until ${exact(made.old_stops_at)}.`,
-                name: page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY",
+                name: page.block?.lines.find((l) => l.from === "key")?.name ?? (page.app.sort === "agent" ? "AGENTFACTORY_KEY" : "SAROS_WORKLOAD_KEY"),
               });
             })
           }

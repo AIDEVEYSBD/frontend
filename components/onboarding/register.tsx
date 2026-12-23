@@ -2,6 +2,7 @@
 
 import { modeName } from "@/lib/rule-mode";
 import { type ReactNode } from "react";
+import { DrillLink } from "../drill";
 import { Button, Mono, Status } from "../ui";
 import { useDoor } from "../pending";
 import { UseCases } from "../use-cases";
@@ -74,9 +75,9 @@ export const recordHref = (id: string): string => `/workloads/${encodeURICompone
  * (passed down, so the register is read once); only when the register could not be read do they fall back to the
  * workloads door.
  */
-export function RegisterUseCases({ rows, requests, onRequest }: { rows: RegisterRow[] | null; requests?: readonly AddRequest[]; onRequest?: (id: string) => void }) {
+export function RegisterUseCases({ rows, requests, refresh, onRequest }: { rows: RegisterRow[] | null; requests?: readonly AddRequest[]; refresh?: number; onRequest?: (id: string) => void }) {
   const { answer } = useDoor<WorkloadList>("workloads", { skip: rows !== null });
-  return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} requests={requests} onRequest={onRequest} />;
+  return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} requests={requests} refresh={refresh} onRequest={onRequest} />;
 }
 
 export function Row({ k, children }: { k: string; children: ReactNode }) {
@@ -115,7 +116,7 @@ export function RecordRows({ w }: { w: RegisterRow }) {
       <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <Empty why="No use case names it" />}</Row>
       <Row k="Content and risk rules">{w.rule_mode ? modeName(w.rule_mode.mode) : <Empty why="Not recorded for this kind" />}</Row>
       <Row k="Version">{w.version !== null ? versionCell(w) : cap(versionCell(w))}</Row>
-      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <Mono className="text-[11px]">{w.last_run.id}</Mono></> : "No run yet"}</Row>
+      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <DrillLink href={`/runs?id=${encodeURIComponent(w.last_run.id)}`} className="focusable rounded-sm text-fg underline"><Mono className="text-[11px]">{w.last_run.id}</Mono></DrillLink></> : "No run yet"}</Row>
       <Row k="Placement">{cap(placementCell(w))}</Row>
       <Row k="Key">{w.key ? <><Mono className="text-[11px]">{w.key.prefix}…</Mono> · {w.key.live === null ? "how many work now is not said" : `${w.key.live} live`} · environment not verified (a key carries none)</> : <Empty why="No key issued" />}</Row>
       {w.created_at && <Row k="Registered">{utc(w.created_at)}</Row>}

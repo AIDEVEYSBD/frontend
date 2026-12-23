@@ -1,4 +1,8 @@
 "use client";
+import { RowOf } from "@/components/block-boundary";
+import { TraceExport, traceUnread } from "@/components/security/trace-export";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
@@ -46,6 +50,7 @@ import { StopForm, stopNotice, type StopScope } from "./stop-form";
 import { ALREADY_STOPPING, killFailureText, killRefusalOf, killRun, killTooLateOf, pendingKillOf, stoppingTitle, type KillInfo } from "@/lib/api/l7";
 import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { RunSourceTag } from "./run-source";
+import { RunAgents } from "./run-agents";
 import { JobsList } from "./jobs";
 import { runSourceOf } from "@/lib/api/l6";
 import { AttentionPanel } from "./attention";
@@ -55,6 +60,8 @@ import { VersionHistory } from "./versions";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
 import { escalationPath, servedAccess, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
+import { Allowed } from "./allowed";
+import { mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
 import { waits } from "@/components/inbox/waiting";
 
@@ -231,6 +238,8 @@ interface ControlData {
   workloads?: { id: string }[];
   /** The registry's peers. Null when the answer carries no list; `not_built.peers` then says why, in the platform's words. */
   peers: PartnerPeer[] | null;
+  /** There when the reader is held to their own runs and apps (lib/own-only.ts reads it). */
+  own_only?: unknown;
   finops: {
     /** Null: reading a cloud bill is not built (`not_built.billing` says so). */
     billing: null;
@@ -260,7 +269,7 @@ interface ControlData {
   windows: Record<Win, WindowFigures>;
   agents: AgentRow[];
   /** In flight. `step`, `stuck` and `waitingOn` come from the run ledger (GET /api/runs), laid over by `withLive`. */
-  live: { id: string; system: string; startedAt: string; stuck?: boolean; waitingOn?: string | null; step?: string; stepMs?: number; stepP95Ms?: number | null; source?: string; state?: string; kill?: KillInfo | null }[];
+  live: { id: string; system: string; startedAt: string; stuck?: boolean; waitingOn?: string | null; step?: string; stepMs?: number; stepP95Ms?: number | null; source?: string; state?: string; kill?: KillInfo | null; /** Whether the kill address takes it from this person, as the service says. */ may_stop?: boolean }[];
   days: DayRow[];
   models: ModelRow[];
   latency: WindowFigures["latency"];
@@ -331,7 +340,7 @@ const runCost = (r: { cost: number | null; priced: number | null; unpricedCalls:
 const unpricedLine = (n: number) => (n ? `${n} call${n === 1 ? "" : "s"} with no price` : "");
 
 /** The backend's view of what is in flight (GET /api/runs, the `live` flag), laid over the estate read. Null leaves the read as it came. */
-function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
+export function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
   if (rows === null) return d;
   const live = (rows as RunRowL5[]).map((r) => ({
     id: r.id,
@@ -347,6 +356,7 @@ function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
     state: r.state,
     // A stop asked and not yet carried out: the run reads "Stopping" and its Kill button is off.
     kill: pendingKillOf(r),
+    may_stop: mayStopOf(r),
   }));
   const bySystem = new Map<string, number>();
   for (const l of live) bySystem.set(l.system, (bySystem.get(l.system) ?? 0) + 1);
@@ -928,6 +938,8 @@ export function Control() {
   const batchServed = useBatchReadings(picked);
   const { gates: pickedGates, check: batchCheck, override: batchOverride } = batchFrom(gates ?? [], picked, batchServed);
 
+  const held = ownOnlyOf(data?.own_only);
+
   return (
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
       {/* ── Header: the shell's one page header ── */}
@@ -960,16 +972,19 @@ export function Control() {
               <LogExport />
               <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
               {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
-                <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
-                  <span className="size-1.5 rounded-[2px] bg-on-solid" />
-                  Kill all runs
-                </Button>
+                <Allowed permission="run">
+                  <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
+                    <span className="size-1.5 rounded-[2px] bg-on-solid" />
+                    Kill all runs
+                  </Button>
+                </Allowed>
               )}
             </span>
           </div>
         }
       />
 
+      {held && <OwnOnlyLine own={held} className="mt-4" />}
       {estateAnswer && estateAnswer.state === "pending" && (
         <div className="mt-4">
           <AnswerFailure answer={estateAnswer} compact={false} />
@@ -1213,6 +1228,7 @@ export function Control() {
               )}
 
               {(data?.agents ?? []).map((a) => (
+<RowOf key={a.id} what="This agent" draw={() => (
                 <div
                   key={a.id}
                   role="button"
@@ -1338,7 +1354,8 @@ export function Control() {
                     </Button>
                   </span>
                 </div>
-              ))}
+              )} />
+))}
 
               {workloads && workloads.length > 0 && (
                 <WorkloadRows workloads={workloads} win={win} onOpen={(w, figure) => modal.open(<WorkloadFiguresBody w={w} win={win} />, workloadDrillOptions(w, figure, win))} />
@@ -1373,6 +1390,7 @@ export function Control() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2">
               {(data?.runs ?? []).slice(0, 10).map((r, i) => (
+<RowOf key={r.id} what="This run" draw={() => (
                 <button
                   key={r.id}
                   type="button"
@@ -1395,7 +1413,8 @@ export function Control() {
                   </span>
                   <span className="shrink-0 text-[9.5px] whitespace-nowrap text-ghost">{ago(r.at)}</span>
                 </button>
-              ))}
+              )} />
+))}
             </div>
           </div>
         </section>
@@ -1412,6 +1431,7 @@ export function Control() {
               pulse={Boolean(data?.live.length)}
             />
             {(data?.live ?? []).map((r) => (
+<RowOf key={r.id} what="This run" draw={() => (
               <div key={r.id} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
                 <button
                   type="button"
@@ -1429,9 +1449,10 @@ export function Control() {
                     {r.state === "suspended" ? " · at a gate, waiting on a person" : r.waitingOn ? ` · waiting on ${r.waitingOn}` : ""}
                   </span>
                 </button>
-                <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} />
+                <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} mayStop={r.may_stop} />
               </div>
-            ))}
+            )} />
+))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
             {off && <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>}
             {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">Nothing in flight.</p>}
@@ -1504,7 +1525,7 @@ export function Control() {
                       which is where a run is *started* — the one place a person
                       with a gate to answer should never be sent. */}
                   <Button permission="approve" size="sm" variant="solid" tone="warn" onClick={() => setAnswering([g])}>
-                    Answer
+                    {g.unreadable ? "Open" : "Answer"}
                   </Button>
                 </div>
               ))}
@@ -1857,7 +1878,7 @@ function FinOpsPanel({
       {state && per && finops?.budget != null && (
         <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[10.5px] ${state.exceeded ? "text-err" : "text-faint"}`}>
           <span className="font-medium">{state.exceeded === true ? "Budget exhausted · new runs are refused" : state.exceeded === null ? `This ${PERIOD_LABEL[per]} so far: whether it is spent is unknown` : `This ${PERIOD_LABEL[per]} so far`}</span>
-          <span className="tnum">{state.spent === null ? "spent: unknown" : `${state.exceeded === null ? "at least " : ""}${fmtCost(state.spent)}`} of ${finops.budget.toFixed(2)}{usedPct !== null ? ` · ${usedPct}%` : ""}</span>
+          <span className="tnum" title={state.unknown_why ?? undefined}>{state.spent === null ? "spent: unknown" : `${state.exceeded === null ? "at least " : ""}${fmtCost(state.spent)}`} of ${finops.budget.toFixed(2)}{usedPct !== null ? ` · ${usedPct}%` : ""}</span>
           {state.remaining !== null && state.exceeded === false && <span className="tnum">{fmtCost(Math.max(0, state.remaining))} left</span>}
           {state.unpriced > 0 && <span className={state.unknown_why ? "text-warn" : undefined}>{unpricedLine(state.unpriced)}</span>}
         </div>
@@ -1991,12 +2012,13 @@ function LogExport() {
 
 /** A kill switch that names its consequence before it fires: the click opens
     the kill dialog, which asks for the reason the journal will carry. */
-function KillButton({
+export function KillButton({
   id,
   label = "Kill",
   busy,
   onKill,
   stopping = null,
+  mayStop,
 }: {
   id: string;
   label?: string;
@@ -2004,18 +2026,22 @@ function KillButton({
   onKill: (id: string) => void;
   /** A stop asked for the run and not yet carried out: the button is off, saying why on hover (a disabled button takes no hover itself). */
   stopping?: KillInfo | null;
+  /** The service's word on whether this person may stop this run. */
+  mayStop?: boolean;
 }) {
+  const { session, loaded } = useSession();
+  if (loaded && !mayStopRun(session, mayStop)) return null;
   if (stopping) {
     return (
       <span title={ALREADY_STOPPING} className="inline-flex">
-        <Button permission="run" size="sm" variant="solid" tone="err" disabled title={ALREADY_STOPPING}>
+        <Button size="sm" variant="solid" tone="err" disabled title={ALREADY_STOPPING}>
           {label}
         </Button>
       </span>
     );
   }
   return (
-    <Button permission="run" size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
+    <Button size="sm" variant="solid" tone="err" loading={busy} disabled={!loaded} onClick={() => onKill(id)}>
       {label}
     </Button>
   );
@@ -2523,9 +2549,10 @@ function renderDrill(
             {!l.stuck && l.waitingOn && <Fact k="Waiting on" v={<Mono className="text-[10.5px]">{l.waitingOn}</Mono>} />}
             <Fact k="Started" v={ago(l.startedAt)} />
             <Fact k="Run file" v={<Mono className="text-[10px]">{l.id}</Mono>} />
+            {l.source === "sdk" && <RunAgents runId={l.id} live className="border-b border-line px-4 py-2.5" />}
             <div className="flex gap-2 px-4 py-3">
               {/* The run itself, followed live with its kill switch and steering, is behind "Go to page". */}
-              <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
+              <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
             </div>
             <p className="px-4 pb-4 text-[11px] leading-[1.5] text-faint">Still running; the full record lands when it settles.</p>
           </div>
@@ -2566,6 +2593,7 @@ function renderDrill(
           <Fact k="Calls" v={`${r.modelCalls} model · ${r.toolCalls} tool`} />
           {r.artifacts > 0 && <Fact k="Artifacts" v={String(r.artifacts)} />}
           {r.denials > 0 && <Fact k="Guardrail denials" v={String(r.denials)} tone="text-err" />}
+          {r.source === "sdk" && <RunAgents runId={r.id} live={data.live.some((x) => x.id === r.id)} className="border-b border-line px-4 py-2.5" />}
           {r.byModel.length > 0 && (
             <div className="border-b border-line px-4 py-2.5">
               <span className="text-[11px] font-semibold text-dim">By model</span>
@@ -2587,14 +2615,14 @@ function renderDrill(
                 {traceState === "loading"
                   ? "reading the journal…"
                   : traceState === "failed"
-                    ? `the trace could not be read${traceFailure ? `: ${traceFailure}` : ""}`
+                    ? traceUnread(traceFailure)
                     : "click a span"}
               </span>
             </div>
             {trace && <Waterfall trace={trace} onPick={(sp) => onOpen({ kind: "span", run: r.id, span: sp })} />}
           </div>
           <div className="flex flex-wrap gap-2 px-4 py-3">
-            <DownloadLink href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>OpenTelemetry payload</DownloadLink>
+            <TraceExport run={r.id} />
             {r.state === "suspended" && (
               <Button size="sm" variant="solid" tone="warn" onClick={() => onAnswer(r.id)}>
                 Answer the gate
@@ -2816,7 +2844,7 @@ function renderDrill(
                     {l.state === "suspended" ? " · at a gate" : ""}
                   </span>
                 </button>
-                <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
+                <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
               </div>
             ))}
           </div>

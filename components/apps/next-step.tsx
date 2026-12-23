@@ -89,13 +89,29 @@ export function CardNextStep({ row }: { row: RegisterRow }) {
         </ButtonLink>
       </span>
     );
+  const asked = page ? askLine(page.access_admins?.people ?? [], session?.name ?? "") : "";
+  if (row.agentWaits)
+    return (
+      <section data-next-step={name} className="flex flex-col gap-2 rounded-md border border-line bg-surface px-4 py-3">
+        <span className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
+          <Chip tone="warn">Waiting</Chip> Its agent waits for approval
+        </span>
+        {page && !page.adds_agent && <p className="m-0 text-[12.5px] text-dim">{asked}</p>}
+        {error && <p className="m-0 text-[12.5px] text-err">Who can put you on its team could not be read. {error}</p>}
+        {page?.may.team && (
+          <span className="flex flex-wrap items-center gap-2">
+            <ItsTeam reference={row.id} />
+          </span>
+        )}
+      </section>
+    );
   return (
     <section data-next-step={name} className="flex flex-col gap-2 rounded-md border border-line bg-surface px-4 py-3">
       <span className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
-        <Chip>Not connected</Chip> Next step: add its agent here
+        <Chip>Not added yet</Chip> Next step: add its agent here
       </span>
       <p className="m-0 text-[12.5px] text-dim">
-        {row.name} is already listed. Its agent goes in under the name <b className="text-fg">{name}</b> and becomes this entry, so do not add a second one.
+        {row.name} is already listed. Its agent goes in under the name <b className="text-fg">{name}</b> <Copy text={name} label="The name" says="Copy the name" /> and becomes this entry, so do not add a second one.
       </p>
       <span className="flex flex-wrap items-center gap-2">
         {!loaded || (!page && !error) ? null : page?.adds_agent && mayAdd(session) ? (
@@ -104,11 +120,10 @@ export function CardNextStep({ row }: { row: RegisterRow }) {
           </Button>
         ) : (
           <span className={`text-[12.5px] ${error ? "text-err" : "text-dim"}`}>
-            {!page ? `Who can add it could not be read. ${error}` : page.adds_agent ? NO_RIGHT_LINE : askLine(page.access_admins?.people ?? [], session?.name ?? "")}
+            {!page ? `Who can add it could not be read. ${error}` : page.adds_agent ? NO_RIGHT_LINE : asked}
           </span>
         )}
         {page?.may.team && <ItsTeam reference={row.id} />}
-        <Copy text={name} label="The name" />
       </span>
     </section>
   );

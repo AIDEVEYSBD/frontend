@@ -1,4 +1,6 @@
 "use client";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { Failure } from "./pending";
 import { Named } from "./named";
 
@@ -11,6 +13,7 @@ import { stamp as whenStamp } from "@/lib/when";
 import { AgentRef } from "./agent-ref";
 import { useSession } from "@/lib/use-session";
 import { mayAdd } from "@/lib/may-add";
+import { YourApps, useOwnApps } from "./connect/own-apps";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { Banner } from "./overlays";
 import { PageHeader } from "./section";
@@ -100,7 +103,7 @@ function toolDrill(f: EstateFigures, win: Win) {
   };
 }
 
-const PRINCIPAL_KIND: Record<string, string> = { person: "A person", key: "An API key", service: "A service" };
+const PRINCIPAL_KIND: Record<string, string> = { person: "A person", key: "An API key", service: "A service", app: "An app, not a person" };
 
 /** A person's (or a key's, or a service's) row opens what they started and spent over the window. */
 function personDrill(f: EstateFigures, win: Win) {
@@ -175,6 +178,7 @@ function Overview() {
   const setWin = (w: Win) => window.history.replaceState(null, "", w === DEFAULT_WINDOW ? "/overview" : `/overview?window=${w}`);
 
   const { session } = useSession();
+  const own = useOwnApps();
   const figures = useFigures(win);
   const { gates, gatesError, attention, attentionError } = useWaiting();
   const f = figures.data;
@@ -191,6 +195,8 @@ function Overview() {
   const chip = WINDOWS.find((w) => w.id === win)!.label;
   const total = f?.runs.total ?? 0;
   const state = (s: string) => f?.runs.by_state[s] ?? 0;
+
+  const held = ownOnlyOf(f?.own_only);
 
   const agentLink = useAgentLinks();
   const agents = useMemo(() => (f ? leaders(rankAgents(f, agentMeasure, agentLink)) : { top: [], of: 0 }), [f, agentMeasure, agentLink]);
@@ -228,7 +234,7 @@ function Overview() {
   const noRows = (has: boolean, none: string) => {
     if (loading) return <Nothing>Reading the figures.</Nothing>;
     if (unread) return <Nothing>The figures could not be read.</Nothing>;
-    if (!total && !has) return <Nothing>{latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</Nothing>;
+    if (!total && !has) return <Nothing>{latest ? `No runs in ${windowWords(win)}.` : held ? "No runs of yours yet." : "No runs yet."}</Nothing>;
     return has ? null : <Nothing>{none}</Nothing>;
   };
   const sub = (said: string) => (loading ? "reading the figures" : unread ? "figures not read" : said);
@@ -247,6 +253,8 @@ function Overview() {
         What the estate is doing and what is waiting on a person.
       </PageHeader>
 
+      {held && <OwnOnlyLine own={held} none={!latest} />}
+      <YourApps {...own} />
       {unread && (
         <Banner tone="err" title="The figures could not be read">
           {figures.error}
@@ -265,7 +273,7 @@ function Overview() {
       {f && !latest && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
           <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">No agent has run on this deployment yet.</p>
-          {mayAdd(session) && (
+          {mayAdd(session) && own.apps?.length === 0 && (
             <Button size="sm" variant="solid" tone="ink" href="/workloads?onboard=1">
               Add your app
             </Button>
@@ -376,7 +384,7 @@ function Overview() {
             action={<MeasureSwitch label="Rank people by" value={peopleMeasure} onChange={setPeopleMeasure} options={RUN_MEASURES} />}
             footer={
               <>
-                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys and services included` : "Who started the runs and made the calls"}</FootNote>
+                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys, services and apps included` : "Who started the runs and made the calls"}</FootNote>
                 <Button size="sm" href="/access/users">
                   View all
                 </Button>

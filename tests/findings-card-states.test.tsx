@@ -45,6 +45,14 @@ describe("the cloud findings card's failure states (W-shell-78)", () => {
     expect(html).toContain("Try again");
   });
 
+  it("a security centre this environment has no way to is one neutral line, not a failure and not an empty list", async () => {
+    const r = failed(503, "the findings cannot be read: Google Security Command Center could not be reached: TimeoutError: timed out");
+    const html = await draw({ ...r, error: { ...r.error, code: "not_connected" } });
+    expect(html).toContain("security centre isn’t connected in this environment.");
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toMatch(/No cloud security findings|Try again|TimeoutError/);
+  });
+
   it("a 503 with its one automatic retry due shows the countdown, not Try again", async () => {
     const html = await draw(failed(503, "Busy.", { retryAt: Date.now() + 5000 }));
     expect(html).toMatch(/Busy, retrying in \d+ s/);

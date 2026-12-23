@@ -30,10 +30,11 @@ export function twoPeopleOf(body: unknown, ...kinds: TwoKind[]): boolean | null 
   return old === "on" ? true : old === "off" ? false : null;
 }
 
-/** The same, read while a screen needs it: null while it is read, or when it could not be. */
-export function useTwoPeople(...kinds: TwoKind[]): boolean | null {
-  const asked = kinds.join(",");
+/** The same, read while a screen needs it: null while it is read, or when it could not be. `false` among them: not read (it needs `view`). */
+export function useTwoPeople(...kinds: (TwoKind | false)[]): boolean | null {
+  const ask = !kinds.includes(false);
+  const asked = kinds.filter(Boolean).join(",");
   const read = useMemo(() => (body: unknown) => twoPeopleOf(body, ...(asked.split(",").filter(Boolean) as TwoKind[])), [asked]);
-  const r = useResource("/api/controls/settings", read);
+  const r = useResource(ask ? "/api/controls/settings" : null, read);
   return r.status === "ready" ? (r.data ?? null) : null;
 }

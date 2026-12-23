@@ -1,5 +1,6 @@
 "use client";
 
+import { useWaits, waitsWords } from "@/lib/use-waits";
 import { useMemo, useState } from "react";
 import { Button, Callout, Card, CardHead, Chip, CloseButton, SearchField, Segmented, SelectBox, TableHead, TableRow } from "../../kit/primitives";
 import { Drawer, DrawerHead, useDrawer } from "../../kit/Drawer";
@@ -125,6 +126,7 @@ function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s
   // Who would be signed out at once: asked only for Saros itself, where Saros keeps the sessions.
   const count = !own && s.signIn === "oidc" && !bad.length;
   const ending = useRead(() => (count ? readSessionsEnding(i, m) : Promise.resolve({ state: "ok" as const, data: 0 })), [count, i, m]).read;
+  const waits = useWaits("loosen");
   const label = edit?.label ?? (app ? appName(app, apps) : "the app");
   const send = async (body: Parameters<typeof setSessionLimits>[0], did: string) => {
     setBusy(true);
@@ -140,7 +142,7 @@ function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s
   };
   const taken = new Set(s.apps.map((a) => a.app));
   return (
-    <TaskDialog title={own ? (edit ? `Sign-in times for ${label}` : "Stricter times for an app") : "How long a sign-in lasts"} sub="Shorter applies at once, to people signed in now too. Longer waits for a second admin." go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={520}>
+    <TaskDialog title={own ? (edit ? `Sign-in times for ${label}` : "Stricter times for an app") : "How long a sign-in lasts"} sub={waits === false ? "Applies at once, to people signed in now too." : `Shorter applies at once, to people signed in now too. Longer ${waitsWords(waits)}.`} go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={520}>
       {!edit && (
         <Labelled label="App">
           <Choose label="App" noun="apps" options={apps?.filter((a) => a.name !== SAROS_APP && !a.retired && !taken.has(a.name)).map((a) => ({ key: a.name, title: appName(a.name, apps) })) ?? null} picked={app ? [app] : []} onPick={([k]) => (setApp(k), setProblems([]))} empty="Every app has its own times already." />

@@ -34,7 +34,7 @@ export function roleWords(id: string): string {
 
 export function noAccessCopy(who: { name: string; email: string }, help: AccessHelp | null | undefined): NoAccessCopy {
   const me = who.email || who.name;
-  const roles = help && Array.isArray(help.roles) && help.roles.length ? help.roles.map((r) => ({ name: roleWords(r.name), may: (r.may ?? []).filter(Boolean).join(", ") })) : null;
+  const roles = help && Array.isArray(help.roles) && help.roles.length ? help.roles.map((r) => ({ name: roleWords(r.name), may: (r.may ?? []).map((m) => m.trim().replace(/\.$/, "")).filter(Boolean).join("; ") })) : null;
   const admins = help && Array.isArray(help.admins) ? help.admins.filter(Boolean) : null;
   return {
     title: "You're signed in, but you don't have access to Saros yet",

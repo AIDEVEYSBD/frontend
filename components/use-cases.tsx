@@ -6,7 +6,7 @@ import { Dialog } from "./overlays";
 import { Section } from "./section";
 import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { RegisterDialog, TIER_CHOICES, tierLabel } from "./use-cases-dialog";
+import { RegisterDialog, tierLabel } from "./use-cases-dialog";
 import { useDrill } from "./drill";
 import { Facts } from "./workload-parts";
 import { WorkloadLink } from "./workload-tabs";
@@ -41,6 +41,8 @@ import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboardin
 
 type Notice = { tone: "ok" | "err"; text: string } | { door: Door };
 
+/** True whatever the app's own policy holds for a person. */
+const NO_GATE = "None set here. The app's policy decides which calls wait for a person.";
 const WHAT = "Registered use cases appear here.";
 const th = "px-3 py-2 font-medium whitespace-nowrap";
 
@@ -79,11 +81,11 @@ function Gate({ gate: g }: { gate: UseCaseGate }) {
 const ownerText = (u: UseCase): string => (u.owner ? u.owner.name || u.owner.email || u.owner.sub : "");
 
 /** One use case in a modal, from the row the register already gave. */
-function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadName: (id: string) => string }) {
+export function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadName: (id: string) => string }) {
   const s = STATE[u.state] ?? { tone: "neutral" as const, label: String(u.state) };
   const classes = Array.isArray(u.data_classes) ? u.data_classes : [];
   const gates = Array.isArray(u.gates) ? u.gates : [];
-  const tier = TIER_CHOICES.find((t) => t.value === u.autonomy);
+  // The level is what the use case was registered at. What a level asks for is the platform's rule, not what this app does: its policy decides that.
   return (
     <div className="flex flex-col gap-4 p-4" data-use-case={u.id}>
       <Facts
@@ -91,7 +93,7 @@ function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadN
           { k: "State", v: <span className="flex flex-wrap items-center gap-2"><Status tone={s.tone}>{s.label}</Status>{u.state === "approved" && u.approved_by && <span className="text-[11.5px] text-faint">by {u.approved_by.name || u.approved_by.email || u.approved_by.sub}</span>}</span> },
           { k: "Owner", v: u.owner ? <span>{ownerText(u)}{(u.owner.team || (u.owner.name && u.owner.email)) && <span className="text-faint"> · {u.owner.team || u.owner.email}</span>}</span> : <span className="text-faint">not recorded</span> },
           { k: "Data classes", v: classes.length ? <span className="flex flex-wrap gap-1">{classes.map((c) => <Tag key={c} tone={DATA_CLASS_TONE[c] ?? "neutral"}>{c}</Tag>)}</span> : <span className="text-faint">none declared</span> },
-          { k: "Autonomy level", v: u.autonomy ? <span>{tierLabel(u.autonomy)}{tier?.means && <span className="text-faint"> · {tier.means}</span>}</span> : <span className="text-faint">not set</span> },
+          { k: "Autonomy level", v: u.autonomy ? <span>{tierLabel(u.autonomy)}</span> : <span className="text-faint">not set</span> },
           { k: "Workload", v: u.workload ? <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">{workloadName(u.workload)}</WorkloadLink> : <span className="text-faint">not set</span> },
         ]}
       />
@@ -104,7 +106,7 @@ function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadN
             ))}
           </ul>
         ) : (
-          <span className="text-[12px] text-faint">No gate: no run waits for a person.</span>
+          <span className="text-[12px] text-faint">{NO_GATE}</span>
         )}
       </div>
     </div>
@@ -126,6 +128,7 @@ export function UseCases({
   calm,
   register: given,
   requests = [],
+  refresh = 0,
   onRequest,
 }: {
   /** The workloads door's answer, for the names of the workloads a use case can use (unused when the register answered). */
@@ -136,9 +139,14 @@ export function UseCases({
   register?: RegisterRow[];
   /** The requests to add an app this person can see: a use case one of them holds is answered there. */
   requests?: readonly AddRequest[];
+  /** Counts up when something was added on the page: the list is read again. */
+  refresh?: number;
   onRequest?: (id: string) => void;
 }) {
   const { answer, reload } = useDoor<UseCaseList>("useCases");
+  useEffect(() => {
+    if (refresh > 0) reload();
+  }, [refresh, reload]);
   const [registering, setRegistering] = useState(false);
   const [moving, setMoving] = useState<{ useCase: UseCase; to: UseCaseState } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -226,8 +234,8 @@ export function UseCases({
 
       {rows.length > 0 && (
         // Below 1024 each use case is a card of label: value lines; wider, the table scrolls inside the section with the names held in view.
-        <div className={`af-sticky-first af-stack-md overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
-          <table className="w-full min-w-[1080px] border-collapse text-[12px]">
+        <div className={`af-sticky-first af-stack-md relative overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
+          <table className="w-full min-w-[960px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 <th className={`${th} pl-4`}>Use case</th>
@@ -294,7 +302,7 @@ export function UseCases({
                         <span className="text-faint" title="Not set">—</span>
                       )}
                     </td>
-                    <td data-label="Gates" className="px-3 py-2.5 text-[11.5px] lg:min-w-[260px]">
+                    <td data-label="Gates" className={`px-3 py-2.5 text-[11.5px] ${gates.length ? "lg:min-w-[190px] 2xl:min-w-[260px]" : ""}`}>
                       {gates.length ? (
                         <ul className="flex flex-col gap-2">
                           {gates.map((g, i) => (
@@ -302,7 +310,7 @@ export function UseCases({
                           ))}
                         </ul>
                       ) : (
-                        <span className="text-faint" title="No gate: no run waits for a person.">None</span>
+                        <span className="text-faint" title={NO_GATE}>None</span>
                       )}
                     </td>
                     <td data-label="State" className="px-3 py-2.5">

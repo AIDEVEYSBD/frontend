@@ -4,6 +4,7 @@ import { forwardRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { UNKNOWN } from "./format";
 import { AFMark } from "@/components/brand";
+import { PartBoundary } from "@/components/block-boundary";
 
 export const MONO = "var(--ar-mono)";
 
@@ -263,7 +264,7 @@ export function Switch({ on, onToggle, label, disabled }: { on: boolean; onToggl
 export function Card({ children, style, as: Tag = "div", id, ...rest }: {
   children: ReactNode; style?: CSSProperties; as?: "div" | "section" | "article" | "aside"; id?: string;
 } & React.HTMLAttributes<HTMLElement>) {
-  return <Tag id={id} className="ar-card" style={style} {...rest}>{children}</Tag>;
+  return <Tag id={id} className="ar-card" style={style} {...rest}><PartBoundary>{children}</PartBoundary></Tag>;
 }
 
 export function CardRow({ children, cols, gap, style, className, ...rest }: {

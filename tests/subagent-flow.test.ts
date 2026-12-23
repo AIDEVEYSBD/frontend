@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SubagentFlow, SubagentTable, costWords, screeningWords } from "@/components/run-subagents";
+import { costWords } from "@/components/run-agents";
+import { SubagentFlow, SubagentTable, screeningWords } from "@/components/run-subagents";
 import { agentsNamed, entryIsOf, flowOf, insideRunOf, parentWords, stateWords, type InsideAgent } from "@/lib/subagent-flow";
 
 /** Deck item 5 for external agents: tiles, columns and lines only from what was reported or declared. */
@@ -35,7 +36,7 @@ describe("the picture", () => {
     const odd = run([raw("a", [[0, 1]], { parent: "b", parent_basis: "reported" }), raw("b", [[2, 3]], { parent: "a", parent_basis: "reported" }), raw("lost", [[4, 5]], { parent: "ghost", parent_basis: "reported" })], { loops: ["a", "b"], unknown_parents: ["ghost"] });
     expect(flowOf(odd).lines).toEqual([]);
     expect(flowOf(odd).tiles).toHaveLength(3);
-    expect(parentWords(odd.agents[2], odd.unknownParents)).toBe("Under ghost (not seen in this run)");
+    expect(parentWords(odd.agents[2], odd.unknownParents)).toBe("Started by ghost (not seen in this run)");
   });
   it("one name under two parents is two tiles", () => {
     expect(flowOf(run([raw("x", [[0, 1]], { parent: "a", parent_basis: "reported" }), raw("x", [[2, 3]], { parent: "b", parent_basis: "reported" })])).tiles).toHaveLength(2);
@@ -67,7 +68,7 @@ describe("the words", () => {
   });
   it("a reported parent that differs from the declared one says both", () => {
     const [a] = run([raw("sweep", [[0, 1]], { declared: true, declared_parent: "discovery", parent: "judge", parent_basis: "reported" })]).agents;
-    expect(parentWords(a, [])).toBe("Under judge (declared under discovery)");
+    expect(parentWords(a, [])).toBe("Started by judge (declared under discovery)");
   });
   it("an unknown cost is not $0, and unscreened calls are said", () => {
     const [a] = run([raw("x", [[0, 1]], { cost_usd: null, unpriced_calls: 2, screening: { checked: 0, flagged: 0, withheld: 0, blocked: 0, not_screened: 2 } })]).agents;

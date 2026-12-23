@@ -82,6 +82,8 @@ export const disconnect = (id: string, reason: string): Promise<Read<Disconnecte
 export interface CameBack {
   key: string;
   approved: boolean;
+  /** What comes next, in the service's words: without a key, that its team makes one. */
+  note: string;
   /** Why nobody could approve it, when that is so. */
   warning: string;
 }
@@ -89,7 +91,7 @@ export interface CameBack {
 export function cameBackOf(b: unknown): CameBack {
   const o = obj(b);
   if (!o.workload) throw new Error("no workload in the answer");
-  return { key: str(o.key), approved: str(obj(o.workload).state) === "approved", warning: str(o.warning) };
+  return { key: str(o.key), note: str(o.note), approved: str(obj(o.workload).state) === "approved", warning: str(o.warning) };
 }
 
 export const reconnect = (id: string): Promise<Read<CameBack>> => sendDoor("POST", "/api/workloads/register/{id}/reconnect", `${base(id)}/reconnect`, {}, cameBackOf);

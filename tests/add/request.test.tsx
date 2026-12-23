@@ -112,7 +112,7 @@ it("words the limits with the daily one first", () => {
 describe("who sees the button", () => {
   const as = (...permissions: string[]) => ({ permissions }) as unknown as SessionInfo;
   it("Onboard for admins, Add your app for the right to ask, one line for the rest", () => {
-    expect([mayAdd(as("configure")), addLabel(as("configure"))]).toEqual([true, "Onboard"]);
+    expect([mayAdd(as("configure")), addLabel(as("configure"))]).toEqual([true, "Add an app or agent"]);
     expect([mayAdd(as("view", "request")), addLabel(as("view", "request"))]).toEqual([true, "Add your app"]);
     expect([mayAdd(as("view", "run", "approve")), mayAdd(null)]).toEqual([false, false]);
     expect(NO_RIGHT_LINE).toContain("ask a platform admin");
