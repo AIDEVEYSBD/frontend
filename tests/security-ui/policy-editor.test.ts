@@ -218,6 +218,7 @@ describe("models and limits", () => {
   it("a limit is the default or a number above 0 (whole for requests and tokens)", () => {
     expect(limitWords("tokens_per_day", undefined)).toBe("Saros's default");
     expect(limitWords("tokens_per_day", 200000)).toBe("200,000");
+    expect(limitWords("cost_per_day_usd", "abc" as unknown as number)).toBe("can't be read");
     expect(limitWords("cost_per_day_usd", 5)).toBe("$5.00");
     expect(limitProblem("", true)).toMatch(/default/);
     expect(limitProblem("1.5", true)).toMatch(/whole number/);

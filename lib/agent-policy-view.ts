@@ -83,8 +83,9 @@ export function limitProblem(text: string, whole: boolean): string {
   return "";
 }
 
-/** A limit in words: "Saros's default", "60", "200,000", "$5.00". */
+/** A limit in words: "Saros's default", "can't be read" (stored damaged), "60", "200,000", "$5.00". */
 export function limitWords(name: keyof AgentLimits, v: number | undefined): string {
-  if (typeof v !== "number" || !(v > 0)) return "Saros's default";
+  if (v === undefined || v === null) return "Saros's default";
+  if (typeof v !== "number" || !(v > 0)) return "can't be read";
   return name === "cost_per_day_usd" ? `$${v.toFixed(2)}` : v.toLocaleString("en-GB");
 }
