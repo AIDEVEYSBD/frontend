@@ -150,7 +150,7 @@ export function ModeBar({ subject, initial, tick, onChanged }: { subject: ModeSu
 
 /** Change the mode of an approved agent or application: which, why, and who must approve it. */
 export function ModeChangeDialog({ subject, now, onClose, onOutcome }: { subject: Pick<ModeSubject, "id" | "name" | "kind">; now: ScreeningMode | null; onClose: () => void; onOutcome: (o: ModeOutcome) => void }) {
-  const twoPeople = useTwoPeople();
+  const twoPeople = useTwoPeople("policy", "loosen");
   const [to, setTo] = useState<ScreeningMode | "">("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);

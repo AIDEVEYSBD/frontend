@@ -233,7 +233,7 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
 }
 
 /** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */
-export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, a second admin approves every access change.";
+export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, making someone a platform admin takes a second admin.";
 
 /** The same where second-person approval is off: no second admin follows. */
 export const ONLY_ADMIN_ALONE_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it.";
@@ -255,6 +255,15 @@ export function sentLine(pending: boolean, who: Approvers): string {
   if (who === null) return "Waiting for a second admin to approve it. Nothing changes until then.";
   if (!who.length) return "Waiting for a second admin, but nobody else can approve access yet: give a second person the platform admin role first.";
   return `Waiting for a second admin: ${who.join(", ")}. Nothing changes until one of them approves.`;
+}
+
+/** What an access change says once it is made: saved, or waiting and for whom. `did` ends in "sent.". */
+export const outcomeLine = (did: string, waits: boolean, who: Approvers): string => (waits ? `${did} ${sentLine(true, who)}` : did.replace(/\bsent\.$/, "saved."));
+
+/** Said on the last step of giving access, from what the service answered about it. */
+export function giveLine(effect: { atOnce?: boolean; onlyAdmin?: boolean } | null, who: Approvers): string {
+  if (effect?.onlyAdmin) return who === "self" ? ONLY_ADMIN_ALONE_LINE : ONLY_ADMIN_LINE;
+  return effect?.atOnce ? "It applies at once." : beforeLine(who);
 }
 
 /** Groups can be given access only where Saros knows the asker's groups (signed in with Entra directly). */

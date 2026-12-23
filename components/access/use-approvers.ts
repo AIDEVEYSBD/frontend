@@ -16,7 +16,7 @@ export function useApprovers(forUser: string | null = null): Approvers {
   const { session } = useSession();
   const [got, setGot] = useState<{ apps: App[]; grants: Grant[] } | null>(null);
   const me = session?.userId ?? null;
-  const alone = useTwoPeople() === false && Boolean(session?.roles.includes("platform_admin")) && !(forUser && forUser === me);
+  const alone = useTwoPeople("platform_admin") === false && Boolean(session?.roles.includes("platform_admin")) && !(forUser && forUser === me);
   const email = session?.email ?? null;
   useEffect(() => {
     let live = true;

@@ -43,6 +43,6 @@ export function noAccessCopy(who: { name: string; email: string }, help: AccessH
       : admins
         ? "Nobody can give access right now. Ask the team that runs Saros for your company."
         : "Ask a Saros administrator in your company for a role. Send them your address and the role you need.",
-    second: "A second administrator approves every access change, so it applies once both have acted.",
+    second: "An administrator gives it. Making someone a platform admin takes two.",
   };
 }

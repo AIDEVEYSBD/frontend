@@ -12,7 +12,7 @@ describe("the no-access screen says what the service answered, never a fixed lis
     expect(c.signedInAs).toBe("New Person (new.person)");
     expect(c.roles).toEqual([{ name: "Platform admin", may: "Change access, See everything" }, { name: "Case reviewer", may: "" }]);
     expect(c.ask).toContain("Admin One");
-    expect(c.second).toMatch(/second administrator approves/);
+    expect(c.second).toMatch(/making someone a platform admin takes two/i);
   });
   it("says a sentence in place of the lists when they are not answered, and when nobody can give access", () => {
     const none = noAccessCopy({ name: "N", email: "" }, null);

@@ -6,7 +6,7 @@ import { Button, Chip, TextField } from "../kit/primitives";
 import { PickOne, PickSome } from "../pick/pick";
 import type { PickOption } from "../pick/logic";
 import { Part, RadioCards } from "../pick/wizard";
-import { bindClient, readAppByName, readApps, readMachines, readResourceScopes, sentenceOf, setResourceScopes, unbindClient, type App, type Machine } from "@/lib/api/access-ui";
+import { bindClient, readAppByName, readApps, readMachines, readResourceScopes, sentenceOf, setResourceScopes, unbindClient, waitsOf, type App, type Machine } from "@/lib/api/access-ui";
 import { listKeys } from "@/lib/api/l2";
 import { getJson } from "@/lib/api/http";
 import { REGISTER_PATH, registerOf } from "@/lib/api/onboarding";
@@ -14,7 +14,7 @@ import { useSession } from "@/lib/use-session";
 import { appName } from "./people-logic";
 import { scopeOptions, useScopes } from "./who-picker";
 import { useApprovers } from "./use-approvers";
-import { sentLine } from "./people-logic";
+import { outcomeLine, sentLine } from "./people-logic";
 
 /**
  * Two access chores the old Apps and Scopes pages held, on the pages they now belong to:
@@ -22,7 +22,7 @@ import { sentLine } from "./people-logic";
  *     (the doors answer 403 "not_bound" until it is). From an app's record, or from a key's row.
  *   Its scopes: the scope values a record is tagged with, which decide which scoped access sees it. From a record, or from
  *     Roles and permissions > Scopes for any record.
- * Every pick comes from a live list; each change takes an optional ticket, and waits for a second admin.
+ * Every pick comes from a live list; each change takes an optional ticket, and says whether it waits for a second admin.
  */
 
 function Foot({ busy, label, onGo, onClose, off }: { busy: boolean; label: string; onGo: () => void; onClose: () => void; off?: boolean }) {
@@ -90,7 +90,7 @@ export function BindDialog({ app: fixedApp, keyRef, keyName, onClose, onDone }: 
     const r = await bindClient(appName_, { kind: kind === "service" ? "service" : "api_key", ref }, ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblem(sentenceOf(r));
-    onDone(`${keyName ?? keys.options?.find((o) => o.key === who)?.title ?? "The key"} may ask about ${fixedApp ? appName(fixedApp.name, [fixedApp]) : appName(appName_, apps)} once approved. ${sentLine(true, approvers)}`);
+    onDone(`${keyName ?? keys.options?.find((o) => o.key === who)?.title ?? "The key"} may ask about ${fixedApp ? appName(fixedApp.name, [fixedApp]) : appName(appName_, apps)}${waitsOf(r.data) ? ` once approved. ${sentLine(true, approvers)}` : "."}`);
   };
   return (
     <DrillModal
@@ -98,7 +98,7 @@ export function BindDialog({ app: fixedApp, keyRef, keyName, onClose, onDone }: 
       subtitle="It may then ask Saros's access checks about this app only."
       size="md"
       onClose={() => !busy && onClose()}
-      foot={<Foot busy={busy} label="Send for approval" onGo={() => void go()} onClose={onClose} />}
+      foot={<Foot busy={busy} label="Save" onGo={() => void go()} onClose={onClose} />}
     >
       <div className="flex flex-col gap-4 px-[22px] py-4">
         {!fixedApp && (
@@ -248,7 +248,7 @@ export function TagDialog({ kind: fixedKind, id: fixedId, name, onClose, onDone 
     const r = await setResourceScopes(kind, id, chosen ?? [], ticket);
     setBusy(false);
     if (r.state !== "ok") return setProblem(sentenceOf(r));
-    onDone(`New scopes for ${name ?? records.options?.find((o) => o.key === id)?.title ?? id} sent. ${sentLine(true, approvers)}`);
+    onDone(outcomeLine(`New scopes for ${name ?? records.options?.find((o) => o.key === id)?.title ?? id} sent.`, waitsOf(r.data), approvers));
   };
   return (
     <DrillModal
@@ -256,7 +256,7 @@ export function TagDialog({ kind: fixedKind, id: fixedId, name, onClose, onDone 
       subtitle="Its scopes decide which access limited to scopes can see it; with none, only access that applies everywhere does."
       size="md"
       onClose={() => !busy && onClose()}
-      foot={<Foot busy={busy} label="Send for approval" onGo={() => void go()} onClose={onClose} off={!id || chosen === null} />}
+      foot={<Foot busy={busy} label="Save" onGo={() => void go()} onClose={onClose} off={!id || chosen === null} />}
     >
       <div className="flex flex-col gap-4 px-[22px] py-4">
         {!fixedId && (

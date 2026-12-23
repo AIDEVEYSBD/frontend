@@ -538,6 +538,8 @@ export interface Effect {
   notes: string[];
   /** The change applies with nobody to approve it: the only admin there has ever been appoints the second. */
   atOnce?: boolean;
+  /** The only admin there is gives it: nobody else could approve it. */
+  onlyAdmin?: boolean;
 }
 
 /* ═══════════════════ mappers ═══════════════════ */
@@ -677,6 +679,9 @@ export function pendingOf(body: unknown): string | null {
   return null;
 }
 
+/** Whether an access change waits for a second admin; else it is in place already. */
+export const waitsOf = (body: unknown): boolean => obj(body).waiting === true || pendingOf(body) !== null;
+
 /** A grant write's answer: the grant, or `{pending}` when it waits for a second person. */
 export function readGrantWrite(x: unknown): Grant | { pending: string } {
   const p = pendingOf(x);
@@ -778,6 +783,7 @@ export function readEffect(body: unknown): Effect {
     more: Number(o.more ?? 0),
     notes: strings(o.notes),
     atOnce: o.at_once === true,
+    onlyAdmin: o.only_admin === true,
   };
 }
 
@@ -1559,19 +1565,6 @@ export function datasetHistoryOf(body: unknown): DatasetHistory | null {
     latestApproved: typeof o.latest_approved === "number" ? o.latest_approved : null,
   };
 }
-
-/**
- * Whether a dataset version's uploader is refused as its approver right now: the service decides at approve time with
- * `second_person_admin` on and `second_person` not off (datasets/versions.py `drafts_wait`). Read from
- * `GET /api/controls/settings` (permission view); a control the answer does not carry is off, as the service treats it.
- */
-export const readDraftsWait = () =>
-  readDoor("/api/controls/settings", "/api/controls/settings", (b) => {
-    const rows = (b as { controls?: unknown } | null)?.controls;
-    if (!Array.isArray(rows)) throw new Error("no controls list");
-    const value = (key: string) => (rows.find((r) => (r as Obj)?.key === key) as Obj | undefined)?.value;
-    return value("second_person_admin") === "on" && value("second_person") !== "off";
-  });
 
 /** `PUT /api/datasets/{id}/grants` (permission configure): the workloads that may read it, `["*"]` for any; answers the grants in force. */
 export const putDatasetGrants = (id: string, workloads: string[]) =>

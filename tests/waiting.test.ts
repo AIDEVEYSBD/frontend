@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WaitingBody } from "@/components/inbox/waiting";
 import { rollbackWords } from "@/lib/policy";
-import { twoPeopleOf } from "@/lib/use-two-people";
+import { kindsOf, twoPeopleOf } from "@/lib/use-two-people";
 import { settledOutcome } from "@/lib/api/approvals-ui";
 import { setBlock, waitingOf } from "@/lib/waiting";
 
@@ -61,6 +61,16 @@ describe("a rollback says what the service does", () => {
     expect(rollbackWords("limit", true).what).toContain("Acts at once if it only tightens");
     expect(rollbackWords("attached", false).confirm).toBe("Roll back now");
     expect(rollbackWords("attached", null).what).toBe("A second person may have to approve it first");
+  });
+
+  it("asks the setting of the change it is, any of several, and an older service's one switch", () => {
+    const set = (over: Record<string, string>) => ({ controls: Object.entries({ two_go_live: "two", two_loosen: "two", two_policy: "two", two_lockdown: "two", two_platform_admin: "two", second_person: "on", ...over }).map(([key, value]) => ({ key, value })) });
+    expect(twoPeopleOf(set({}), "policy")).toBe(true);
+    expect(twoPeopleOf(set({ two_policy: "one" }), "policy")).toBe(false);
+    expect(twoPeopleOf(set({ two_policy: "one" }), "policy", "loosen")).toBe(true);
+    expect(twoPeopleOf(set({ second_person: "off" }), "go_live")).toBe(true);
+    expect(twoPeopleOf({ controls: [{ key: "second_person", value: "off" }] }, "go_live")).toBe(false);
+    expect([kindsOf("release"), kindsOf("limit"), kindsOf("workload_runner")]).toEqual([["lockdown"], ["loosen"], ["policy"]]);
   });
 
   it("reads the control, and an answer without it as unknown", () => {

@@ -38,7 +38,7 @@ export function RollbackButton({ id, name, onDone }: { id: string; name: string;
 }
 
 function RollbackDialog({ id, name, onClose, onDone }: { id: string; name: string; onClose: () => void; onDone: () => void }) {
-  const twoPeople = useTwoPeople();
+  const twoPeople = useTwoPeople("policy", "loosen");
   const [read, setRead] = useState<{ choice: RollbackChoice | null; error: string }>({ choice: null, error: "" });
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);

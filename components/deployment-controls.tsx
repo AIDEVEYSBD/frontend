@@ -15,7 +15,7 @@ import { SentForApprovalLine } from "./security/sent-for-approval";
  * The body of Configuration's Controls panel (components/configuration.tsx, id "controls"): how strictly the
  * platform holds, one row per control, drawn from the service's own list (`GET /api/controls/settings`).
  * A save posts only the keys that changed (`POST /api/controls/settings`, configure). A tightening applies at once; a
- * loosening (contracts/16 §2) answers 202 `{change}` while `second_person_admin` is on, and the row says "sent for
+ * loosening answers 202 `{change}` while loosening takes two admins, and the row says "sent for
  * approval" until a second person decides. A value the deployment starts at (CONTROL_DEFAULTS) is marked as such. A
  * person without "configure" sees every field disabled, with the reason.
  */
@@ -64,7 +64,10 @@ function parsed(c: DeploymentControl, raw: string): ControlValue | null {
 
 const range = (c: DeploymentControl) => [c.min !== null && c.max !== null ? `${c.min}–${c.max}` : c.min !== null ? `${c.min} or more` : c.max !== null ? `up to ${c.max}` : "", c.unit].filter(Boolean).join(" ");
 
-export function DeploymentControls() {
+/** Which rows a panel draws: the changes that can take two admins, or every other control. */
+export type ControlRows = "two" | "rest";
+
+export function DeploymentControls({ rows = "rest" }: { rows?: ControlRows }) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [sources, setSources] = useState<ControlsRead["sources"]>({});
   const [sent, setSent] = useState<SentForApproval | null>(null);
@@ -84,11 +87,12 @@ export function DeploymentControls() {
       live = false;
     };
   }, []);
-  return <DeploymentControlsView answer={answer} sources={sources} unread={unread} draft={draft} setDraft={setDraft} busy={busy} setBusy={setBusy} error={error} setError={setError} refused={refused} setRefused={setRefused} saved={saved} setSaved={setSaved} sent={sent} setSent={setSent} setAnswer={setAnswer} setSources={setSources} />;
+  return <DeploymentControlsView rows={rows} answer={answer} sources={sources} unread={unread} draft={draft} setDraft={setDraft} busy={busy} setBusy={setBusy} error={error} setError={setError} refused={refused} setRefused={setRefused} saved={saved} setSaved={setSaved} sent={sent} setSent={setSent} setAnswer={setAnswer} setSources={setSources} />;
 }
 
 /** The panel itself, from state the caller holds (apart so a recorded answer renders on its own). */
 export function DeploymentControlsView({
+  rows = "rest",
   answer,
   sources,
   unread,
@@ -107,6 +111,7 @@ export function DeploymentControlsView({
   setAnswer,
   setSources,
 }: {
+  rows?: ControlRows;
   answer: Answer | null;
   sources: ControlsRead["sources"];
   unread: string;
@@ -130,7 +135,7 @@ export function DeploymentControlsView({
   const denied = loaded && session !== null && !session.permissions.includes("configure");
   const deniedWhy = denied ? `Needs the "configure" permission. Your roles: ${session?.appRoles.join(", ") || "none"}.` : undefined;
 
-  const controls = useMemo(() => answer?.controls ?? [], [answer]);
+  const controls = useMemo(() => (answer?.controls ?? []).filter((c) => (rows === "two" ? c.secondAdmin : !c.secondAdmin && !c.replaced)), [answer, rows]);
   /** Only what differs from the value as stored. */
   const changed = useMemo(() => {
     const out: Record<string, ControlValue> = {};
@@ -259,7 +264,7 @@ export function DeploymentControlsView({
             <span className="min-w-0 grow text-[10.5px] text-faint">{answer.updated_at ? `Last changed ${stamp(answer.updated_at) || answer.updated_at}${answer.updated_by ? ` by ${answer.updated_by}` : ""}` : "As the platform ships."}</span>
           )}
           {saved && <span className="text-[11px] text-ok">Saved.</span>}
-          {sent && <SentForApprovalLine sent={sent} what="Loosening a control" />}
+          {sent && <SentForApprovalLine sent={sent} what={rows === "two" ? "Turning this to one admin" : "Loosening a control"} />}
           {dirty && (
             <Button size="sm" variant="solid" tone="neutral" disabled={busy || denied} onClick={undo}>
               Undo

@@ -370,7 +370,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   return (
     <DrillModal
       title={`Policy for ${agent.name}`}
-      subtitle={awaiting ? "Waiting for approval: saves at once, and whoever saves it cannot approve it." : "Changes go to review: a second person approves them."}
+      subtitle={awaiting ? "Waiting for approval: saves at once." : "A tighter policy applies at once. Any other change goes to review."}
       size="xl"
       onClose={() => {
         if (!saving) onClose();

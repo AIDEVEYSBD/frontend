@@ -97,7 +97,7 @@ function AddSignIn({ onClose, onDone }: { onClose: () => void; onDone: (text: st
         onClose={onClose}
         onDone={(w) => {
           if (w.secret) setSecret({ client: w.client, secret: w.secret });
-          else onDone(`Sign-in for ${appName(app, apps)} was sent.`);
+          else onDone(`Sign-in for ${appName(app, apps)} was saved.`);
         }}
       />
     );

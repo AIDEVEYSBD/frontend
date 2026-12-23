@@ -106,7 +106,7 @@ export function RolesPanel({ app, retired = false, roleSource = null, onChanged 
   );
 }
 
-const SEND = "Send for approval";
+const SEND = "Save";
 type Props = { app: App; onClose: () => void; onDone: (text: string) => void };
 
 function RoleDialog({ app, role, onClose, onDone }: Props & { role: Role | null }) {
@@ -154,7 +154,7 @@ function EndRoleDialog({ app, role, held, onClose, onDone }: Props & { role: Rol
   const effect = used ? retiring : trying;
   const name = roleWords(role);
   return (
-    <DangerDialog title={used ? `Retire ${name}?` : `Remove ${name}?`} go={SEND} off={!mayGo(effect)} onGo={() => void send(`${used ? "Retiring" : "Removing"} ${name} was sent.`, () => endPart(app.name, { role: role.name }, used, reason))} onClose={onClose} busy={busy} problems={problems}>
+    <DangerDialog title={used ? `Retire ${name}?` : `Remove ${name}?`} go={used ? "Retire" : "Remove"} off={!mayGo(effect)} onGo={() => void send(`${used ? "Retiring" : "Removing"} ${name} was sent.`, () => endPart(app.name, { role: role.name }, used, reason))} onClose={onClose} busy={busy} problems={problems}>
       {used ? (
         <>
           <p style={BODY}>Somebody has this role or had it, so it stays on record. Nobody new can be given it.</p>
@@ -195,7 +195,7 @@ function EndActionDialog({ app, action, onClose, onDone }: Props & { action: Act
   const effect = useEffectOf({ change: "remove_action", app: app.name, action: action.name, retire: used });
   const name = actionWords(action);
   return (
-    <DangerDialog title={used ? `Retire "${name}"?` : `Remove "${name}"?`} go={SEND} off={!mayGo(effect)} onGo={() => void send(`${used ? "Retiring" : "Removing"} "${name}" was sent.`, () => endPart(app.name, { action: action.name }, used, reason))} onClose={onClose} busy={busy} problems={problems}>
+    <DangerDialog title={used ? `Retire "${name}"?` : `Remove "${name}"?`} go={used ? "Retire" : "Remove"} off={!mayGo(effect)} onGo={() => void send(`${used ? "Retiring" : "Removing"} "${name}" was sent.`, () => endPart(app.name, { action: action.name }, used, reason))} onClose={onClose} busy={busy} problems={problems}>
       {used ? (
         <>
           <p style={BODY}>No other role can be given it.</p>

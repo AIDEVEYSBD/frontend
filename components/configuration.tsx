@@ -221,7 +221,7 @@ const TABS: { id: TabId; panels: string[]; about: string }[] = [
   },
   {
     id: "deployment",
-    panels: ["deployment", "controls"],
+    panels: ["deployment", "two-admins", "controls"],
     about: "Where records are kept and how strictly the platform holds.",
   },
 ];
@@ -244,6 +244,7 @@ const TITLES: Record<string, string> = {
   ingress: "Ingress",
   gates: "Where a person signs",
   deployment: "Deployment",
+  "two-admins": "Changes that take two admins",
   controls: "Controls",
 };
 
@@ -657,8 +658,8 @@ function ConfigurationTabs() {
           <>
             {/* ── what the deployment's own Google identity can see on Vertex AI: the one place it is shown ── */}
             <VertexPanel fold={fold("vertex")} onShown={lift.vertexShown} />
-            {/* ── connections: the deployment's own, and those added here after a second admin approves ── */}
-            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="One added here waits for a second admin unless Settings › Controls turn that off.">
+            {/* ── connections: the deployment's own, and those added here ── */}
+            <Panel id="model-connections" {...fold("model-connections")} title={TITLES["model-connections"]} caption="One admin adds a connection. A model offered on it takes two.">
               <ModelConnections onModelsChanged={() => { setModelsRead((n) => n + 1); changed(); }} />
             </Panel>
             {/* ── providers: where model calls can go ── */}
@@ -1100,6 +1101,10 @@ function ConfigurationTabs() {
                   </div>
                 ))}
               </div>
+            </Panel>
+            {/* ── which changes take two admins ── */}
+            <Panel id="two-admins" {...fold("two-admins")} title={TITLES["two-admins"]} caption="Everything else takes one, and stopping something always does. Turning one of these to one admin takes two.">
+              <DeploymentControls rows="two" />
             </Panel>
             {/* ── controls: how strictly the platform holds, set by a platform admin ── */}
             <Panel id="controls" {...fold("controls")} title={TITLES.controls} caption="How strictly the platform holds; a save applies at once and is audited.">

@@ -17,6 +17,7 @@
 
 import { waitingOf, type Waiting } from "@/lib/waiting";
 import { ruleModeOf, type RuleMode } from "@/lib/rule-mode";
+import { twoPeopleOf } from "@/lib/use-two-people";
 import type { ScreeningMode } from "./security-ui";
 import { DATA_CLASSES, ask, type Answer as DoorAnswer, type AuthServerList, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
 import { ApiError, getJson, sendJson } from "./http";
@@ -201,13 +202,13 @@ export const readPresets = (): Promise<Read<Preset[]>> =>
 export const readStores = (): Promise<Read<string[]>> =>
   settle(ask<RetrievalAccess>("retrievalAccess").then(answered).then((d) => list(d.stores).map((s) => str(rec(s).id)).filter(Boolean)));
 
-/** Whether a second person must approve (`second_person` control, default on): true, false, or an error when it cannot be read. */
+/** Whether an agent or app going live takes two admins: true, false, or an error when it cannot be read. */
 export const readSecondPerson = (): Promise<Read<boolean>> =>
   settle(
     readDeploymentControls().then((d) => {
-      const row = d.controls.find((c) => c.key === "second_person");
-      if (!row) throw new Error("the service's controls do not name second_person");
-      return row.value !== "off";
+      const two = twoPeopleOf(d, "go_live");
+      if (two === null) throw new Error("the service's controls do not say who approves");
+      return two;
     }),
   );
 

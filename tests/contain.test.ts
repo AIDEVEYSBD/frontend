@@ -28,7 +28,7 @@ describe("the L6 controls", () => {
 
   it("resolve to a row in the register", () => {
     expect(explainControl("supply_chain")).toMatchObject({ id: "AF-IN-05", name: "Tool supply-chain pinning" });
-    expect(explainControl("two_person")).toMatchObject({ id: "AF-HO-04", name: "Two-person tool admission" });
+    expect(explainControl("two_person")).toMatchObject({ id: "AF-HO-04", name: "Tool server admission" });
     expect(explainControl("screener")).toMatchObject({ id: "AF-DP-04", name: "Content screening" });
     expect(explainControl("egress")).toMatchObject({ id: "AF-AC-04" });
   });

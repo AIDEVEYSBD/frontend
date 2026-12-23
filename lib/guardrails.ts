@@ -282,11 +282,11 @@ export const CONTROLS: Control[] = [
   {
     id: "AF-HO-04",
     family: "HO",
-    title: "Two-person tool admission",
+    title: "Tool server admission",
     statement:
-      "Where the deployment requires it, a tool server shall not be approved by the person who registered it.",
+      "A tool server shall be approved by a platform admin before a run may use it.",
     implementation:
-      "With two-person approval on, the MCP registry refuses an approval signed by the server's own registrant and names this control, so admitting a server to runs takes two people.",
+      "The MCP registry refuses an approval by anyone who is not a signed-in platform admin, and an approval of a server by its own registrant unless they are one. A key or an agent never approves.",
     evidence: "Each server's registrant beside the approvals on its pin, and the refused approval in the access record.",
     // The registry refuses outside any run, naming `two_person` (an alias below).
     journal: "—",

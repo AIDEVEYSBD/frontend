@@ -74,8 +74,8 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
       <Guide
         name={d.label.trim()}
         sent={sent}
-        line={d.access.length ? "Sent for approval: the app, its sign-in and its access, together." : "Sent for approval: the app and its sign-in, together."}
-        onClose={() => onDone(`${d.label.trim()} was sent for approval.`)}
+        line={sent.requestId ? "Sent for approval: the app and its sign-in, together." : "The app and its sign-in are set up."}
+        onClose={() => onDone(`${d.label.trim()} was ${sent.requestId ? "sent for approval" : "added"}.`)}
       />
     );
   return (
@@ -91,7 +91,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
         if (at <= 1) onBack();
         else setAt(at - 1);
       }}
-      primary={{ label: at === STEPS.length - 1 ? "Send for approval" : "Next", onClick: () => void next() }}
+      primary={{ label: at === STEPS.length - 1 ? "Add the app" : "Next", onClick: () => void next() }}
     >
       {at === 1 && <NameStep d={d} set={set} me={session?.name || session?.email || ""} />}
       {at === 2 && <AddressStep d={d} set={set} shown={problems} />}

@@ -265,7 +265,9 @@ const WB_COLUMNS: { key: string; label: string }[] = [
   { key: "not applied", label: "Not applied" },
 ];
 
-/** Upload the access workbook, preview what it makes, then send it all for one second administrator's approval. */
+/** Upload the access workbook, preview what it makes, then import it all in one go. */
+const saidOf = (r: WorkbookResult) => (r.pending ? sentText(r.pending) : "The workbook was imported.");
+
 export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
   const { busy, run } = useWrite();
   const [file, setFile] = useState<File | null>(null);
@@ -287,9 +289,9 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
   };
   if (sent) {
     return (
-      <DrillModal title="Workbook sent for approval" subtitle="A second administrator approves it under Approvals." size="lg" onClose={() => onDone(sentText(sent.pending ?? "not named"))}>
+      <DrillModal title={sent.pending ? "Workbook sent for approval" : "Workbook imported"} size="lg" onClose={() => onDone(saidOf(sent))}>
         <div className="flex flex-col gap-3 p-4" data-dialog="workbook-sent">
-          <p className="text-[12.5px]">{sentText(sent.pending ?? "not named")}</p>
+          <p className="text-[12.5px]">{saidOf(sent)}</p>
           {sent.clients.some((c) => c.clientSecret) && (
             <section className="flex flex-col gap-2">
               <span className="text-[11.5px] font-medium">Sign-in client secrets: shown once, give each to its app team.</span>
@@ -304,7 +306,7 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
             </section>
           )}
           <span className="flex justify-end">
-            <Button size="sm" variant="solid" tone="ink" onClick={() => onDone(sentText(sent.pending ?? "not named"))}>
+            <Button size="sm" variant="solid" tone="ink" onClick={() => onDone(saidOf(sent))}>
               Done
             </Button>
           </span>
@@ -314,7 +316,7 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
   }
   const sheets = preview ? Object.keys(preview.summary) : [];
   return (
-    <DrillModal title="Import the access workbook" subtitle="Preview first; the import waits for a second administrator." size="lg" onClose={() => !busy && onClose()}>
+    <DrillModal title="Import the access workbook" subtitle="Preview first." size="lg" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4" data-dialog="workbook">
         <div className="flex flex-wrap items-center gap-3">
           <label className="focusable inline-flex h-7 cursor-pointer items-center rounded-sm border border-transparent bg-raise px-2.5 text-[12px] font-medium text-fg hover:brightness-[1.08]">
@@ -410,7 +412,7 @@ export function WorkbookDialog({ onClose, onDone }: { onClose: () => void; onDon
             Preview
           </Button>
           <Button size="sm" variant="solid" tone="ink" loading={busy && Boolean(preview)} disabled={!preview || preview.problems.length > 0} onClick={() => send(false)}>
-            Send for approval
+            Import
           </Button>
         </Footer>
       </div>

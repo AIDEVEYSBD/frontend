@@ -255,7 +255,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
               Undo all
             </Button>
             <Button h={32} onClick={() => setOpen({ what: "send" })}>
-              {first ? "Save the list" : "Send for approval"}
+              Save the list
             </Button>
           </span>
         </div>
@@ -316,7 +316,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
           onClose={close}
           onAgain={onAgain}
           onDone={(v) => {
-            toast.show(first ? "The list is saved" : "Sent for approval");
+            toast.show(v.waiting.length && !first ? "Sent for approval" : "The list is saved");
             onView(v);
           }}
         />
@@ -485,7 +485,7 @@ function Send({ reference, list, base, draft, first, onClose, onAgain, onDone }:
           });
         }}
       >
-        <DialogHead id={id} title={first ? "Save the list" : "Send for approval"} sub={first ? "It is approved with the app." : "It is in force once another person approves it. A run that is open keeps the list it started with."} />
+        <DialogHead id={id} title="Save the list" sub={first ? "It is approved with the app." : "A run that is open keeps the list it started with."} />
         <div style={{ padding: "16px 22px 4px", display: "flex", flexDirection: "column", gap: 14 }}>
           <p style={{ ...SMALL, overflowWrap: "anywhere" }}>{changeWords(draft)}</p>
           <Part label="Why" hint="Whoever approves it reads this.">
@@ -506,7 +506,7 @@ function Send({ reference, list, base, draft, first, onClose, onAgain, onDone }:
             Cancel
           </Button>
           <Button h={32} variant={why.trim() ? "primary" : "disabled"} type="submit" disabled={act.busy || !why.trim()}>
-            {act.busy ? "Sending…" : first ? "Save" : "Send"}
+            {act.busy ? "Sending…" : "Save"}
           </Button>
         </DialogFoot>
       </form>
