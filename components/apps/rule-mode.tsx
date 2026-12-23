@@ -17,7 +17,8 @@ import { useTwoPeople } from "@/lib/use-two-people";
  */
 
 /** The two choices, neither picked until a person does; what registration asked for is said, not picked. */
-export function ModeChoice({ value, onChange, asked = null, label = "How Saros applies its content and risk rules" }: { value: ScreeningMode | ""; onChange: (m: ScreeningMode) => void; asked?: ScreeningMode | null; label?: string }) {
+export function ModeChoice({ value, asked = null, label = "How Saros applies its content and risk rules", ...on }: { value: ScreeningMode | ""; asked?: ScreeningMode | null; label?: string } & ({ onChange: (m: ScreeningMode) => void } | { /** The older name of `onChange`; the onboarding page still passes it. */ onPick: (m: ScreeningMode) => void })) {
+  const onChange = "onChange" in on ? on.onChange : on.onPick;
   return (
     <div className="flex flex-col gap-2" data-mode-choice>
       <span className="text-[12.5px] font-medium text-fg">{label}</span>

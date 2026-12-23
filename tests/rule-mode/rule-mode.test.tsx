@@ -58,7 +58,7 @@ const stub = (status: number, body: unknown) => {
 
 describe("1. approving takes a choice", () => {
   it("offers both with the owner's lines, neither picked, what registration asked for said, and what always applies", () => {
-    const m = html(createElement(ModeChoice, { value: "", onPick: () => {}, asked: "monitor" }));
+    const m = html(createElement(ModeChoice, { value: "", onChange: () => {}, asked: "monitor" }));
     expect(checked(m)).toBe(0);
     for (const s of ["Monitor and alert", "Enforce", MODE_SAYS.monitor, MODE_SAYS.enforce, MODE_ALWAYS, "Asked for when it was registered: Monitor and alert"]) expect(text(m)).toContain(s);
   });
