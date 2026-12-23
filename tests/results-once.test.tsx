@@ -71,6 +71,18 @@ describe("Results", () => {
     expect(text(html)).toContain("Show test apps 1 hidden");
   });
 
+  it("an app or use case whose runs the reader can't see is not named, only that there may be others", async () => {
+    at.answer = { state: "ok", data: { ...summaryAnswer([]), runs_hidden: true, seen_whole: [] } };
+    const none = await drawn();
+    expect(text(none)).toContain("None you can see. There may be others.");
+    expect(none).not.toContain("data-workload=");
+    at.answer = { state: "ok", data: { ...summaryAnswer([]), runs_hidden: true, seen_whole: ["hunt"] } };
+    const mine = await drawn();
+    expect([...mine.matchAll(/data-workload="([^"]+)"/g)].map((m) => m[1])).toEqual(["hunt"]);
+    at.answer = null as never;
+    expect(await drawn()).not.toContain("data-workload=");
+  });
+
   it("asks for test apps when the address does, and every link keeps the choice", async () => {
     at.query = "tests=true";
     const html = await drawn();

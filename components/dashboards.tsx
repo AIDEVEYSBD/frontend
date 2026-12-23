@@ -3,7 +3,7 @@
 import { NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { OwnOnlyLine } from "./own-only";
 import { clockHere, spanFrom } from "@/lib/when";
-import { noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
+import { gatesSub, noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { appName, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
@@ -355,7 +355,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
           value={f ? fmtCount(f.now.at_gate) : null}
           off={off}
           tone={f?.now.at_gate ? "warn" : undefined}
-          sub={sub(f?.now.at_gate ? (oldest !== null ? `oldest waiting ${fmtAge(oldest)}` : "gates open") : noneOf(own, "no gates open"))}
+          sub={sub(gatesSub(own, f?.now.at_gate ? (oldest !== null ? `oldest waiting ${fmtAge(oldest)}` : "gates open") : "no gates open"))}
         />
         <FigureTile
           label="Refused calls"

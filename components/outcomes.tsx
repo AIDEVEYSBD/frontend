@@ -1,6 +1,6 @@
 "use client";
 
-import { FINDINGS_HIDDEN, NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
+import { NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useState, type ReactNode } from "react";
 import { Button, Status, Tag } from "./ui";
 import { OwnOnlyLine } from "./own-only";
@@ -204,9 +204,10 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
   const unproduced = answer?.state === "ok" && notBuilt(notBuiltOf(answer.data), "producer");
   const entries = summary?.workloads ?? [];
   const apps = testAppsOf(answer?.state === "ok" ? answer.data : null);
-  // A use case no app here ran for keeps a card, so it is not missing without a word; a hidden test app does not.
+  // A use case no app here ran for keeps a card, so it is not missing without a word; a hidden test app does not,
+  // and one whose runs the reader cannot see is not listed: the page says that there may be others.
   const held = new Set([...entries.flatMap((e) => [e.workload as string, ...e.use_cases.map((u) => u.id)]), ...(tests ? [] : (apps?.ids ?? []))]);
-  const idle = summary || answer === null ? (offered.data ?? []).filter((w) => !held.has(w.id)) : [];
+  const idle = summary ? (offered.data ?? []).filter((w) => !held.has(w.id) && !unseenIn(summary, w.id)) : [];
 
   const own = ownOnlyOf(summary?.own_only);
   const names = entries.map((e) => e.name);
@@ -225,9 +226,9 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
       {figures?.(summary, answer, tests)}
 
       {offered.status === "error" && <p className="text-[11.5px] leading-[1.55] text-err">The workload register could not be read: {offered.error?.text}</p>}
-      {answer === null && idle.length === 0 && <Quiet>Reading the summary…</Quiet>}
+      {answer === null && <Quiet>Reading the summary…</Quiet>}
       {unproduced && <Quiet>Not built</Quiet>}
-      {summary && !unproduced && entries.length === 0 && idle.length === 0 && <Quiet>{summary.runs_hidden ? NONE_SEEN : `${summary.scoped ? "None you can see" : "Nothing recorded"}${win === "all" ? "" : " in this window"}.`}</Quiet>}
+      {summary && !unproduced && entries.length + idle.length === 0 && <Quiet>{summary.runs_hidden ? NONE_SEEN : `${summary.scoped ? "None you can see" : "Nothing recorded"}${win === "all" ? "" : " in this window"}.`}</Quiet>}
 
       {!unproduced && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -236,7 +237,7 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
           ))}
           {idle.map((w) => (
             <CardShell key={w.id} id={w.id} name={w.name} line={w.line}>
-              <Quiet>{!summary ? "Reading the summary…" : unseenIn(summary, w.id) ? <span data-runs-hidden>{FINDINGS_HIDDEN}</span> : `${summary.scoped || own ? "No runs or findings you can see" : "No runs or findings"} ${WINDOW_WORDS[win]}.`}</Quiet>
+              <Quiet>{`${summary?.scoped || own ? "No runs or findings you can see" : "No runs or findings"} ${WINDOW_WORDS[win]}.`}</Quiet>
             </CardShell>
           ))}
         </div>
