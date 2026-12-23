@@ -552,6 +552,8 @@ export interface RegisterRow {
   runner?: string;
   /** For a listed use case: the agent that waits for approval to run it. */
   waitingAgent?: string;
+  /** A listed use case whose agent waits for approval, also for a reader who may not see which. */
+  agentWaits?: boolean;
   /** Disconnected until someone reconnects it: why, by whom and when. */
   disconnected?: { reason: string; by: string; at: string } | null;
 }
@@ -588,6 +590,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     ...(str(w.handle) ? { handle: str(w.handle) } : {}),
     ...(str(w.runner).trim() ? { runner: str(w.runner).trim() } : {}),
     ...(str(w.waiting_agent) ? { waitingAgent: str(w.waiting_agent) } : {}),
+    ...(w.agent_waits === true ? { agentWaits: true } : {}),
     ...(w.disconnected ? { disconnected: { reason: str(rec(w.disconnected).reason), by: str(rec(w.disconnected).by), at: str(rec(w.disconnected).at) } } : {}),
   };
 }
