@@ -58,7 +58,7 @@ const stub = (status: number, body: unknown) => {
 
 describe("1. approving takes a choice", () => {
   it("offers both with the owner's lines, neither picked, what registration asked for said, and what always applies", () => {
-    const m = html(createElement(ModeChoice, { value: "", onPick: () => {}, asked: "monitor" }));
+    const m = html(createElement(ModeChoice, { value: "", onChange: () => {}, asked: "monitor" }));
     expect(checked(m)).toBe(0);
     for (const s of ["Monitor and alert", "Enforce", MODE_SAYS.monitor, MODE_SAYS.enforce, MODE_ALWAYS, "Asked for when it was registered: Monitor and alert"]) expect(text(m)).toContain(s);
   });
@@ -85,13 +85,13 @@ describe("1. approving takes a choice", () => {
     expect(off(body(w[1]), "Approve")).toBe(false);
     expect(body(w[1])).not.toContain("data-mode-choice");
   });
-  it("sends the choice at every door, never through the inbox's own address, which drops it", async () => {
+  it("sends the choice at every door", async () => {
     const calls = stub(200, { agent: {}, workload: {} });
     await approveAttached("agent-1", "sha256:aa", "monitor");
     await takeStep({ step: "workload_approval", address: "POST /api/workloads/register/agent-1/approve", body: { digest: "sha256:aa" } } as never, "enforce");
     expect((await answerItem(item(), "approve", { note: "", mode: "monitor" })).ok).toBe(true);
-    expect(calls.map((c) => c.body)).toEqual([{ digest: "sha256:aa", screening_mode: "monitor" }, { digest: "sha256:aa", screening_mode: "enforce" }, { digest: "sha256:aa", screening_mode: "monitor" }]);
-    expect(calls[2].url).toContain("/api/workloads/register/agent-1/approve");
+    expect(calls.map((c) => c.body)).toEqual([{ digest: "sha256:aa", screening_mode: "monitor" }, { digest: "sha256:aa", screening_mode: "enforce" }, { decision: "approve", digest: "sha256:aa", screening_mode: "monitor" }]);
+    expect(calls[2].url).toContain("/api/inbox/workload/agent-1/answer");
   });
   it("sends nothing without a choice, and shows the service's own refusal when it comes", async () => {
     const calls = stub(400, { error: "choose how rules apply before you approve", field: "screening_mode", code: "mode_not_chosen" });
