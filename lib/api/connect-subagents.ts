@@ -1,6 +1,6 @@
 /**
  * The agents an app declares inside itself (`/api/connect/apps/{ref}/subagents`): what is in force, what waits, the names its calls
- * carry, and asking for a new list. A list asked for is in force once another person approves it. Listing an agent gives it no rights.
+ * carry, and asking for a new list. A list asked for is in force once it is approved, which is at once where one person is enough. Listing an agent gives it no rights.
  */
 import { getJson, sendJson } from "./http";
 
@@ -37,6 +37,8 @@ export interface DeclaredView {
   waiting: WaitingList[];
   seen: { name: string; model_calls: number; tool_calls: number; refused: number; last_seen: string | null }[];
   seen_days: number;
+  /** What a change this person sends now would do: be in force at once, or wait for one of `approvers`. Null where none can be sent, or the app itself still waits. */
+  if_sent?: { in_force: boolean; approvers: string[] } | null;
   last: { id: string; outcome: string; by: string; at: string | null; why: string } | null;
 }
 

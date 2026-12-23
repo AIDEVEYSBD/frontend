@@ -5,13 +5,25 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Subagents, SubagentsBody, callsText, approverWords, changeWords } from "@/components/connect/subagents";
+import { Subagents, SubagentsBody, callsText, approverWords, beforeWords, changeWords, sentWords } from "@/components/connect/subagents";
 import { changesOf, nameProblem, parentsFor, put, trimmed, without, type Declared, type DeclaredView } from "@/lib/api/connect-subagents";
 
 const LIST: Declared[] = [{ name: "discovery", title: "Discovery", purpose: "Finds the files" }, { name: "sweep", parent: "discovery" }];
 const view = (over: Partial<DeclaredView> = {}): DeclaredView => ({ holds: true, why: "", may: true, in_force: LIST, stored: LIST, base: "b", waiting: [], seen: [{ name: "sweep", model_calls: 3, tool_calls: 0, refused: 0, last_seen: null }, { name: "judge", model_calls: 1, tool_calls: 0, refused: 0, last_seen: null }], seen_days: 90, last: null, ...over });
 const change = { id: "chg-1", kind: "change" as const, subagents: [...LIST.slice(0, 1), { name: "judge" }], asked_by: "Ada <ada@example.com>", asked_at: "2026-12-23T00:00:00Z", reason: "new stage", approvers: ["Grace", "Alan"], yours: true };
 const draw = (v: DeclaredView) => renderToStaticMarkup(h(SubagentsBody, { reference: "one", view: v, onView: () => {}, onAgain: () => {} }));
+
+describe("sending a change says what really happens", () => {
+  it("before: at once, or who approves, or only what always holds", () => {
+    expect(beforeWords({ in_force: true, approvers: [] })).toMatch(/^It is in force as soon as you send it\./);
+    expect(beforeWords({ in_force: false, approvers: ["Grace"] })).toMatch(/^It waits for approval\. Can approve: Grace\./);
+    expect(beforeWords(undefined)).toMatch(/^It is in force once it is approved\./);
+  });
+  it("after: from the service's answer", () => {
+    expect(sentWords(view())).toBe("In force now");
+    expect(sentWords(view({ waiting: [change] }))).toBe("Waits for approval. Can approve: Grace, Alan.");
+  });
+});
 
 describe("the subagents card", () => {
   it("says what is in force, that listing gives no rights, and offers only the names not listed", () => {
