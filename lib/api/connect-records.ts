@@ -142,7 +142,7 @@ export async function readAppFindings(ref: string, q: { severity: string; status
   }
   return { findings: found, total: first.total };
 }
-export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}`);
+export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}?filings=2000`);
 export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
 export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}&tz=${encodeURIComponent(readersZone())}`);
 
