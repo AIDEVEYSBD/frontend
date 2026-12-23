@@ -17,7 +17,7 @@ export interface ToolSettings {
 export interface AddedAlready {
   ref: string;
   name: string;
-  state: "live" | "waiting" | "blocked" | "named";
+  state: "live" | "waiting" | "blocked" | "disconnected" | "named";
   by: { name: string; email: string } | null;
   at: string;
 }
@@ -31,6 +31,8 @@ export interface ToolOffer {
   /** Names the settings as read here; sent back, so nothing changed since is added. */
   read: string;
   owner: PersonRef | null;
+  /** The owner on record by name, also one who can't sign in any more. */
+  owned_by: string;
   added: AddedAlready | null;
   may_add: boolean;
   why_not: string;
@@ -77,7 +79,7 @@ const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const person = (o: Obj): PersonRef => ({ user_id: str(o.user_id), name: str(o.name) || str(o.email), email: str(o.email) });
 const named = (o: Obj) => ({ name: str(o.name) || str(o.email), email: str(o.email) });
-const STATES = ["live", "waiting", "blocked", "named"] as const;
+const STATES = ["live", "waiting", "blocked", "disconnected", "named"] as const;
 
 function toolOf(o: Obj): ToolOffer {
   const s = obj(o.settings);
@@ -89,6 +91,7 @@ function toolOf(o: Obj): ToolOffer {
     line: str(o.line),
     settings: { models: strs(s.models), default_model: str(s.default_model), mode: s.mode === "monitor" || s.mode === "enforce" ? s.mode : null, tools: strs(s.tools), day_limit_usd: typeof s.day_limit_usd === "number" ? s.day_limit_usd : null },
     read: str(o.read),
+    owned_by: str(o.owned_by),
     owner: o.owner ? person(obj(o.owner)) : null,
     added: a ? { ref: str(a.ref), name: str(a.name), state: STATES.find((x) => x === a.state) ?? "waiting", by: a.by ? named(obj(a.by)) : null, at: str(a.at) } : null,
     may_add: o.may_add === true,

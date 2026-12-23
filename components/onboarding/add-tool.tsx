@@ -39,7 +39,7 @@ export function addSays(o: Pick<Offer, "approves" | "approvers">): string {
   return who ? `Then ${who} approves it, with one click.` : "Then a platform admin approves it. Nobody else can right now.";
 }
 
-const STATE_SAYS = { live: "", waiting: " It waits for approval.", blocked: " It is blocked.", named: "" } as const;
+const STATE_SAYS = { live: "", waiting: " It waits for approval.", blocked: " It is blocked.", disconnected: " It is disconnected.", named: "" } as const;
 
 /** Who added it and when. */
 export function addedSays(t: ToolOffer): string {
@@ -47,6 +47,12 @@ export function addedSays(t: ToolOffer): string {
   if (!a) return "";
   if (a.state === "named") return t.why_not;
   return `Added${a.name && a.name !== t.name ? ` as ${a.name}` : ""}${a.by?.name ? ` by ${a.by.name}` : ""}${a.at ? `, ${absoluteTime(a.at)}` : ""}.${STATE_SAYS[a.state]}`;
+}
+
+/** Said before an admin's press moves the use case to somebody else, naming who owns it now; "" when nobody changes. */
+export function ownerSays(o: Pick<Offer, "adds_people">, t: Pick<ToolOffer, "name" | "owner" | "owned_by">, next: { user_id?: string; name: string } | null): string {
+  if (!o.adds_people || !next?.name.trim() || (t.owner && next.user_id === t.owner.user_id)) return "";
+  return `${next.name.trim()} becomes the owner of ${t.name}${t.owned_by ? `, in place of ${t.owned_by}` : ""}.`;
 }
 
 /** Only what differs from the settings kept. */
@@ -184,10 +190,10 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
             {fresh ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 <span style={{ flex: "1 1 180px" }}>
-                  <TextField h={34} autoFocus aria-label="Their name" placeholder="Name" value={fresh.name} onChange={(e) => (setProblem(""), setFresh({ ...fresh, name: e.target.value }))} />
+                  <TextField h={34} style={{ width: "100%" }} autoFocus aria-label="Their name" placeholder="Name" value={fresh.name} onChange={(e) => (setProblem(""), setFresh({ ...fresh, name: e.target.value }))} />
                 </span>
                 <span style={{ flex: "1 1 220px" }}>
-                  <TextField h={34} type="email" aria-label="Their email" placeholder="Email they sign in with" value={fresh.email} onChange={(e) => (setProblem(""), setFresh({ ...fresh, email: e.target.value }))} />
+                  <TextField h={34} style={{ width: "100%" }} type="email" aria-label="Their email" placeholder="Email they sign in with" value={fresh.email} onChange={(e) => (setProblem(""), setFresh({ ...fresh, email: e.target.value }))} />
                 </span>
                 <Button h={34} onClick={() => setFresh(null)}>
                   Pick someone instead
@@ -210,6 +216,11 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
               </div>
             )}
           </Part>
+          {ownerSays(offer, t, fresh ?? owner) && (
+            <p role="status" data-becomes="" style={{ ...TEXT, marginTop: -8, overflowWrap: "anywhere" }}>
+              {ownerSays(offer, t, fresh ?? owner)}
+            </p>
+          )}
           <Part label="Where does it run?" hint="You can change this later. The key stays the same.">
             <RadioCards<Placement>
               label="Where does it run?"
