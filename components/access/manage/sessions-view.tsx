@@ -17,7 +17,7 @@ import { readApps, readSessionLimits, readSessionsEnding, sentenceOf, setSession
 import { SAROS_APP, appName, sentLine } from "../people-logic";
 import { useRead } from "../parts";
 import { useApprovers } from "../use-approvers";
-import { attachedKey, clientWord, consequence, isEndable, isLive, kindWord } from "../../sessions-parts";
+import { attachedKey, clientWord, applicationKey, consequence, endWords, isEndable, isLive, kindWord } from "../../sessions-parts";
 import { BODY, CUT, Choose, DangerDialog, Empty, HINT, Labelled, ReadFailed, RowBones, TaskDialog, Text, Ticket } from "./parts";
 
 /**
@@ -203,7 +203,7 @@ function LiveSessions({ onChanged }: { onChanged: (text: string) => void }) {
           <Segmented label="Kind of session" size="filter" value={kind} onChange={(k) => (setKind(k), setPage(1))} options={KINDS.map((k) => ({ value: k.value, label: answer?.state === "ok" ? `${k.label} ${sessionsShown(all, k.value, "").length}` : k.label }))} />
         </div>
         <span style={{ flex: 1 }} />
-        {chosen.length > 0 && <Button variant="danger-outline" h={32} onClick={() => setEnding(chosen)}>End {chosen.length === 1 ? "one session" : `${chosen.length} sessions`}</Button>}
+        {chosen.length > 0 && <Button variant="danger-outline" h={32} onClick={() => setEnding(chosen)}>{endWords(chosen).go}</Button>}
         <SearchField value={q} onChange={(v) => (setQ(v), setPage(1))} placeholder="Search sessions" style={{ width: narrow ? "100%" : 260 }} />
       </div>
       <Card>
@@ -239,7 +239,7 @@ function LiveSessions({ onChanged }: { onChanged: (text: string) => void }) {
               { label: "Began", value: absoluteTime(open.started_at) }, { label: "Last seen", value: open.last_seen_at ? absoluteTime(open.last_seen_at) : "Not recorded" }, { label: "Ends", value: open.expires_at ? absoluteTime(open.expires_at) : "No end recorded" },
               { label: "Signed in by", value: open.issued_by?.name || "Not recorded" },
             ]} />
-            {mayEnd(open) && <><p style={BODY}>{consequence(open)}</p><span><Button variant="danger-outline" h={32} onClick={() => setEnding([open])}>End session</Button></span></>}
+            {mayEnd(open) && <><p style={BODY}>{consequence(open)}</p><span><Button variant="danger-outline" h={32} onClick={() => setEnding([open])}>{endWords([open]).go}</Button></span></>}
             {may && (attachedKey(open) || open.kind === "tool_server") && <p style={BODY}>{consequence(open)}</p>}
             {attachedKey(open) && <span style={{ display: "flex", gap: 14 }}><Link href={`/runs?agent=${encodeURIComponent(open.principal.id)}`} style={{ fontSize: 13, textDecoration: "underline" }}>Open its runs</Link><Link href={recordHref(open.principal.id)} style={{ fontSize: 13, textDecoration: "underline" }}>Open its record</Link></span>}
           </div>
@@ -254,13 +254,17 @@ function EndDialog({ rows, onClose, onDone }: { rows: Session[]; onClose: () => 
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const one = rows.length === 1 ? rows[0] : null;
+  const words = endWords(rows);
+  // Every application that would be blocked is named, whatever else is left to "and more".
+  const apps = rows.filter(applicationKey);
+  const listed = [...apps, ...rows.filter((s) => !applicationKey(s)).slice(0, Math.max(0, 5 - apps.length))];
   const go = async () => {
     setBusy(true);
     const a = one ? await ask<SessionsEnded>("sessionEnd", { params: { id: one.id } }) : await ask<SessionsEnded>("sessionsEnd", { body: { ids: rows.map((s) => s.id) } });
     setBusy(false);
     if (a.state === "ok") {
       const keys = a.data?.live_keys?.length ?? 0;
-      return onDone(`${one ? `The session of ${nameOf(one)} is ended.` : `${rows.length} sessions are ended.`}${keys ? ` ${keys} API key${keys === 1 ? "" : "s"} they made still work${keys === 1 ? "s" : ""}: see Agents and API keys.` : ""}`);
+      return onDone(`${words.done}${keys ? ` ${keys} API key${keys === 1 ? "" : "s"} they made still work${keys === 1 ? "s" : ""}: see Agents and API keys.` : ""}`);
     }
     // A batch refused part way names what it ended first: that is said, never hidden behind the refusal.
     const first = a.state === "error" ? refusalField(a, "ended") : null;
@@ -268,9 +272,9 @@ function EndDialog({ rows, onClose, onDone }: { rows: Session[]; onClose: () => 
     setProblems([a.state === "error" ? a.message : "This service does not end sessions.", ...(names.length ? [`Ended before that: ${names.join(", ")}. The rest were not.`] : [])]);
   };
   return (
-    <DangerDialog title={one ? `End the session of ${nameOf(one)}?` : `End ${rows.length} sessions?`} go={one ? "End session" : "End sessions"} busy={busy} problems={problems} onGo={() => void go()} onClose={onClose}>
-      {rows.slice(0, 5).map((s) => <p key={s.id} style={{ ...BODY, overflowWrap: "anywhere" }}>{consequence(s)}</p>)}
-      {rows.length > 5 && <p style={HINT}>And {rows.length - 5} more.</p>}
+    <DangerDialog title={words.title} go={words.go} busy={busy} problems={problems} onGo={() => void go()} onClose={onClose}>
+      {listed.map((s) => <p key={s.id} style={{ ...BODY, overflowWrap: "anywhere" }}>{consequence(s)}</p>)}
+      {rows.length > listed.length && <p style={HINT}>And {rows.length - listed.length} more.</p>}
     </DangerDialog>
   );
 }

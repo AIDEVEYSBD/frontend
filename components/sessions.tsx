@@ -10,7 +10,7 @@ import { Chips, FilterBar, SearchBox } from "./filters";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { LiveKeys, ago } from "./identity-shared";
 import { whenFull } from "./dataset-parts";
-import { Affected, KIND_WORD, STATE_TONE, SessionDetail, SessionGlyph, SessionState, clientWord, consequence, consequences, endedLine, isEndable, isLive, kindWord, sameWord, targetWord, until, whoLine } from "./sessions-parts";
+import { Affected, KIND_WORD, STATE_TONE, SessionDetail, SessionGlyph, SessionState, clientWord, consequence, consequences, endWords, isEndable, isLive, kindWord, sameWord, targetWord, until, whoLine } from "./sessions-parts";
 import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
 import { notBuiltOf } from "@/lib/not-built";
@@ -126,15 +126,12 @@ function SessionsPage() {
       return;
     }
     setPicked((p) => p.filter((id) => !ids.includes(id)));
-    const one = was.rows.length === 1 ? was.rows[0] : null;
     setNotice({
       tone: was.rows.some((r) => r.kind === "person") ? "warn" : "ok",
       text:
         was.what === "client"
           ? `The registration of ${was.client} and its sessions were ended.`
-          : one
-            ? endedLine(one)
-            : `${ids.length.toLocaleString("en-GB")} sessions were ended.`,
+          : endWords(was.rows).done,
       keys: was.rows.some((r) => r.kind === "person") ? (a.data?.live_keys ?? []) : undefined,
     });
     reload();
@@ -253,7 +250,7 @@ function SessionsPage() {
                 Clear selection
               </Button>
               <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setEnding({ what: "sessions", rows: selection })}>
-                End {selection.length === 1 ? "session" : `${selection.length.toLocaleString("en-GB")} sessions`}
+                {endWords(selection).go}
               </Button>
             </>
           )}
@@ -350,7 +347,7 @@ function SessionsPage() {
                     <td data-label="" className="py-2 pr-4 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {canEnd(s) && (
                         <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setEnding({ what: "sessions", rows: [s] })}>
-                          End session
+                          {endWords([s]).go}
                         </Button>
                       )}
                     </td>
@@ -403,7 +400,7 @@ function SessionsPage() {
                   </Button>
                 )}
                 <Button size="sm" variant="solid" tone="err" permission="iam" onClick={() => setEnding({ what: "sessions", rows: [row] })}>
-                  End session
+                  {endWords([row]).go}
                 </Button>
               </>
             ) : undefined
@@ -426,11 +423,9 @@ function SessionsPage() {
           title={
             ending.what === "client"
               ? `End the registration of ${ending.client}?`
-              : ending.rows.length === 1
-                ? `End the session of ${ending.rows[0].principal.name || ending.rows[0].principal.id}?`
-                : `End ${ending.rows.length.toLocaleString("en-GB")} sessions?`
+              : endWords(ending.rows).title
           }
-          go={ending.what === "client" ? "End registration" : ending.rows.length === 1 ? "End session" : `End ${ending.rows.length.toLocaleString("en-GB")} sessions`}
+          go={ending.what === "client" ? "End registration" : endWords(ending.rows).go}
         >
           <Affected rows={ending.rows} />
           <span className="text-[12.5px] leading-[1.55] text-dim">
