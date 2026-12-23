@@ -10,6 +10,7 @@
 
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { slugOf } from "@/lib/attached";
+import { stamp } from "@/lib/when";
 
 export type Kind = "agent" | "application";
 export type ScreeningMode = "enforce" | "monitor";
@@ -698,7 +699,8 @@ export interface ProgressRow {
 }
 
 /** A service time (`...Z`) as the console shows it: minutes, marked UTC. */
-export const utc = (t: string | null | undefined): string => (t ? `${t.slice(0, 16).replace("T", " ")} UTC` : "");
+/** A moment in the reader's own zone, with the zone's name. */
+export const utc = (t: string | null | undefined): string => stamp(t);
 
 /** An onboarded workload's approval as the workload register answers it (both kinds). */
 export interface WorkloadRead {

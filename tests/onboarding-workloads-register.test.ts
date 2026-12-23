@@ -49,7 +49,7 @@ describe("version and last run (W-onboarding-16)", () => {
   it("says the version and the last run, and 'no run yet' for none, never a zero or a blank date", () => {
     const [one, two, three] = REGISTER;
     expect([versionCell(one), versionCell(two), versionCell(three)]).toEqual(["v3", "none approved", "not said"]);
-    expect([lastRunCell(one), lastRunCell(two)]).toEqual(["2026-12-10 08:00 UTC · completed", "no run yet"]);
+    expect([lastRunCell(one), lastRunCell(two)]).toEqual(["10 Dec 2026, 08:00 UTC · completed", "no run yet"]);
   });
 
   it("says the placement the register records, and 'not recorded' when it answers none", () => {

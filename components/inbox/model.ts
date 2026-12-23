@@ -44,7 +44,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   budget_hold: "Budget hold",
   approval_request: "Application gate",
   workload_budget_hold: "Workload budget hold",
-  attachment: "Agent attachment",
+  attachment: "New agent",
   policy_change: "Policy change",
   use_case: "Use case",
   use_case_binding: "Use case binding",

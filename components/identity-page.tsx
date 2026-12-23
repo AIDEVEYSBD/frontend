@@ -646,8 +646,8 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
       { k: "Prefix", v: <Mono className="text-[11px]">{text(f.prefix)}…</Mono> },
       { k: "Bound to an agent", v: text(f.agent) ? `acts only as ${text(f.agent)}` : "no: it acts as any agent its permissions allow" },
       { k: "Permissions", v: chips(f.permissions) },
-      { k: "Minted by", v: text(minted.email) || text(minted.name) || text(minted.sub) || "not recorded" },
-      { k: "Minted", v: when(i.created_at, "not recorded") },
+      { k: "Made by", v: text(minted.email) || text(minted.name) || text(minted.sub) || "not recorded" },
+      { k: "Made", v: when(i.created_at, "not recorded") },
       // When it stops working: its own expiry, or its minting plus the longest lifetime the deployment allows now, whichever is first.
       { k: i.status === "expired" ? "Expired" : "Expires", v: typeof f.expires_at === "string" && f.expires_at ? new Date(f.expires_at).toLocaleString("en-GB") : "not said by the register" },
       ...(f.revoked_at ? [{ k: "Revoked", v: when(f.revoked_at, "") }] : []),
@@ -677,7 +677,7 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
           <span className="text-[11px] font-medium text-faint">Owner and purpose</span>
           {i.owner ? <OwnerChip owner={i.owner} /> : <span className="text-[12px] text-warn">No owner.</span>}
           {i.owner && (f.owner_from === "minted" || f.owner_from === "saved") && (
-            <span className="text-[11.5px] leading-[1.5] text-faint">Owner by default: the person who {f.owner_from === "minted" ? "minted it" : "first saved it"}.</span>
+            <span className="text-[11.5px] leading-[1.5] text-faint">Owner by default: the person who {f.owner_from === "minted" ? "made it" : "first saved it"}.</span>
           )}
           {i.owner?.review_due_at && (
             <span className="text-[11.5px] text-dim">

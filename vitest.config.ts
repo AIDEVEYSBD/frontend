@@ -3,6 +3,9 @@ import { defineConfig } from "vitest/config";
 
 const root = fileURLToPath(new URL(".", import.meta.url)).replace(/\/$/, "");
 
+// Times are written in the reader's own zone: the tests read them in one zone, wherever they run.
+process.env.TZ = "UTC";
+
 export default defineConfig({
   resolve: { alias: { "@": root } },
   test: {
