@@ -83,6 +83,9 @@ describe("what the approval covers", () => {
     expect(row(true)).toContain("so this gives you no access to the app");
     expect(row(true)).not.toContain("Viewer");
     expect(row(false)).toContain("Viewer, everywhere");
+    const after = (by: object) => JSON.stringify(requestRows(r({ state: "approved", decided_by: by })).find(([k]) => k === "Owner's access"));
+    expect(after(ME)).toContain("The owner approved it, so that gave them no access to the app.");
+    expect(after({ name: "Pat Admin", email: "pat@example.com" })).toContain("Viewer, everywhere");
   });
   it("opens the request from the listed use case's row and from its agent's", () => {
     const r = request({ app_id: "scan", connect_ref: "scan-agent", listed: { id: "scan.2", name: "Code scan" } });
