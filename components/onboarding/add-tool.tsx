@@ -36,14 +36,14 @@ export function addSays(o: Pick<Offer, "approves" | "approvers">): string {
   return who ? `Then ${who} approves it, with one click.` : "Then a platform admin approves it. Nobody else can right now.";
 }
 
-const STATE_SAYS = { live: "", waiting: " It waits for approval.", blocked: " It is blocked.", retired: " It was retired since.", named: "" } as const;
+const STATE_SAYS = { live: "", waiting: " It waits for approval.", blocked: " It is blocked.", named: "" } as const;
 
 /** Who added it and when. */
 export function addedSays(t: ToolOffer): string {
   const a = t.added;
   if (!a) return "";
   if (a.state === "named") return t.why_not;
-  return `Added${a.by?.name ? ` by ${a.by.name}` : ""}${a.at ? `, ${absoluteTime(a.at)}` : ""}.${STATE_SAYS[a.state]}`;
+  return `Added${a.name && a.name !== t.name ? ` as ${a.name}` : ""}${a.by?.name ? ` by ${a.by.name}` : ""}${a.at ? `, ${absoluteTime(a.at)}` : ""}.${STATE_SAYS[a.state]}`;
 }
 
 /** Only what differs from the settings kept. */
@@ -123,6 +123,8 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
       </DrillModal>
     );
 
+  /** An admin is shown where to retire what runs now; a request still waiting is refused in the inbox instead. */
+  const retires = (x: ToolOffer) => offer.adds_people && Boolean(x.added?.ref) && x.added?.state !== "waiting";
   const label = (id: string) => offer.models.find((m) => m.id === id)?.label ?? id;
   const flip = (id: string) => setShown((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const line = (id: string) => ({ id, need: "", open: shown.includes(id), onToggle: () => flip(id) });
@@ -156,7 +158,13 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflowWrap: "anywhere" }}>
                   {x.name}
                   <span style={{ display: "block", fontSize: 12, color: "var(--ar-text2)" }}>{addedSays(x)}</span>
+                  {retires(x) && <span style={{ display: "block", fontSize: 12, color: "var(--ar-text2)" }}>To add it again, retire this one first.</span>}
                 </span>
+                {x.added?.ref && retires(x) && (
+                  <ButtonLink variant="secondary" h={32} href={`/workloads/${encodeURIComponent(x.added.ref)}?tab=policy`}>
+                    Retire
+                  </ButtonLink>
+                )}
                 {x.added?.ref && (
                   <ButtonLink variant="secondary" h={32} href={`/connect/${encodeURIComponent(x.added.ref)}`}>
                     Open

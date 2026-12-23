@@ -17,7 +17,7 @@ export interface ToolSettings {
 export interface AddedAlready {
   ref: string;
   name: string;
-  state: "live" | "waiting" | "blocked" | "retired" | "named";
+  state: "live" | "waiting" | "blocked" | "named";
   by: { name: string; email: string } | null;
   at: string;
 }
@@ -77,7 +77,7 @@ const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const person = (o: Obj): PersonRef => ({ user_id: str(o.user_id), name: str(o.name) || str(o.email), email: str(o.email) });
 const named = (o: Obj) => ({ name: str(o.name) || str(o.email), email: str(o.email) });
-const STATES = ["live", "waiting", "blocked", "retired", "named"] as const;
+const STATES = ["live", "waiting", "blocked", "named"] as const;
 
 function toolOf(o: Obj): ToolOffer {
   const s = obj(o.settings);
