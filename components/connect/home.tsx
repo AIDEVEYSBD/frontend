@@ -16,16 +16,19 @@ import { refOf } from "./words";
 
 /* Loaded when it is opened: it links back to these pages. */
 const AddEntry = dynamic(() => import("../add/entry").then((m) => m.AddEntry), { ssr: false });
+const AskedFor = dynamic(() => import("../add/asked-for").then((m) => m.AskedFor), { ssr: false });
 
 export const connectHref = (reference: string) => `/connect/${encodeURIComponent(reference)}`;
 
 /**
  * What a person who holds no role sees when they are on an app's team: that app's own page and nothing of the console. The
- * shell shows it in place of its own frame (`fallback` is what it shows today: the no-access screen, for someone on no team).
+ * shell shows it in place of its own frame (`fallback` is the no-access screen, for someone on no team who may not add an app either).
  * Who may open what is the service's decision on every request; this only chooses the screen.
  */
 export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string; signOut: () => void; canSignOut: boolean; fallback: ReactNode }) {
   const pathname = usePathname() || "/";
+  const { session } = useSession();
+  const adds = mayAdd(session);
   const [mine, setMine] = useState<{ apps: MyApp[] | null; error: string }>({ apps: null, error: "" });
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -38,7 +41,7 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
       live = false;
     };
   }, [tick]);
-  if (mine.apps && !mine.apps.length) return <>{fallback}</>;
+  if (mine.apps && !mine.apps.length && !adds) return <>{fallback}</>;
   const asked = pathname.startsWith("/connect/") ? refOf(pathname.slice("/connect/".length)) : "";
   const apps = mine.apps ?? [];
   const at = asked || (apps.length === 1 ? apps[0].ref : "");
@@ -74,8 +77,9 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           )}
           {mine.apps && (
             <>
-              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : "Pick an app to connect it, or to see what it did."} />
-              <AddAnother onAdded={() => setTick((t) => t + 1)} />
+              <Title title={app ? app.name : at ? "Connect" : "Your apps"} sub={app ? `${app.kind}. Everything it needs to work with Saros.` : at ? "" : apps.length ? "Pick an app to connect it, or to see what it did." : "You have no app yet."} />
+              {adds && <AddAnother first={!apps.length} onAdded={() => setTick((t) => t + 1)} />}
+              {adds && <AskedFor tick={tick} shown={apps.map((a) => a.ref)} onChanged={() => setTick((t) => t + 1)} />}
               {apps.length > 1 && <Pick apps={apps} at={at} />}
               {at && <AppPage key={at} reference={at} name={app?.name ?? "this app"} />}
             </>
@@ -86,16 +90,14 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
   );
 }
 
-/** One more app, for whoever may add one or ask to: a quiet button here, as these pages have no list to add from. */
-export function AddAnother({ onAdded }: { onAdded: () => void }) {
-  const { session } = useSession();
+/** For whoever may add an app or ask to: the first one is the next step here, one more is a quiet button. */
+function AddAnother({ first, onAdded }: { first: boolean; onAdded: () => void }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState("");
-  if (!mayAdd(session)) return null;
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-      <Button variant="ghost" h={32} onClick={() => setOpen(true)}>
-        Add another app
+      <Button variant={first ? "primary" : "ghost"} h={32} onClick={() => setOpen(true)}>
+        {first ? "Add your app" : "Add another app"}
       </Button>
       {done && (
         <span role="status" style={SMALL}>
