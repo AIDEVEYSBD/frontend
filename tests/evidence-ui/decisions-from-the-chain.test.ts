@@ -158,6 +158,15 @@ describe("an answered gate on the assistant's approvals card", () => {
     expect(await at({ checked: false, approved: true, outcome: "approved" })).toMatchObject({ tone: "neutral", said: "Its chain entry was changed" });
     expect(await at({ record: undefined, approved: true })).toMatchObject({ tone: "neutral", said: "Not compared with the chain" });
   });
+  it("an invented copy is not counted as answered, and never hides the chain's answer on its run", async () => {
+    const invented = { ...decision(), record: "only", chained: false, approved: true, outcome: "" };
+    const changed = { ...decision(), checked: false, outcome: "not proven" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ pending: [], closed: [invented, changed, decision()], count: 0, pending_changes: [] }), { status: 200, headers: { "content-type": "application/json" } })));
+    const got = await loadCard({ kind: "approvals" } as never, "r1");
+    const card = got.state === "ok" && got.data.kind === "approvals" ? got.data.approvals : null;
+    expect(card?.closed).toBe(1);
+    expect(card?.answered).toMatchObject({ tone: "err", said: "", line: expect.stringMatching(/^Refused by bob/) });
+  });
 });
 
 describe("a pack's audit trail", () => {

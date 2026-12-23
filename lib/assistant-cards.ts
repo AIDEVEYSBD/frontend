@@ -179,10 +179,10 @@ export interface UseCasesCard {
 export interface ApprovalsCard {
   count: number;
   pending: Gate[];
+  /** The answers listed that a chain entry proves: never a copy the chain does not hold, nor one whose entry was changed. */
   closed: number;
   /** The run the link's label names exactly, when one waiting gate is on it. */
   picked: string | null;
-  /** The answer already given on the run the label names, when no gate waits there. */
   /** The gate the link named, already answered: the chain's answer in a line, and what stands against it. */
   answered: { run: string; line: string; tone: "ok" | "err" | "neutral"; said: string } | null;
   /** Who may answer each waiting gate, as the service says. */
@@ -458,17 +458,22 @@ export function standingOf(d: Record<string, unknown>): { tone: "ok" | "err" | "
   return { tone: str(d.outcome) === "answered" ? "neutral" : d.approved === true ? "ok" : "err", said };
 }
 
+/** Whether the chain proves this answer: it has an entry, and the entry is what its hash covers. */
+const proven = (d: Record<string, unknown>) => !!str(d.record) && d.record !== "only" && d.checked !== false;
+
 async function loadApprovals(label: string): Promise<CardLoad> {
   try {
     const [inbox, readings] = await Promise.all([listGates(), readGateReadings()]);
     const l = label.trim();
     const picked = l ? (inbox.pending.find((g) => g.run === l)?.run ?? null) : null;
-    // The closed list is newest first: the first decision on the named run is its latest.
-    const done = !picked && l ? inbox.closed.filter(isObj).find((c) => c.run === l) : undefined;
+    // The closed list is newest first: the first proven answer on the named run is its latest; one not proven is shown only when there is no other.
+    const closed = inbox.closed.filter(isObj);
+    const there = !picked && l ? closed.filter((c) => c.run === l) : [];
+    const done = there.find(proven) ?? there[0];
     const answered = done
       ? { run: l, line: decisionLine({ ...signedDecisionOf(done), record: str(done.record) || "unread" }), ...standingOf(done) }
       : null;
-    return { state: "ok", data: { kind: "approvals", approvals: { count: inbox.count, pending: inbox.pending, closed: inbox.closed.length, picked, answered, readings } } };
+    return { state: "ok", data: { kind: "approvals", approvals: { count: inbox.count, pending: inbox.pending, closed: closed.filter(proven).length, picked, answered, readings } } };
   } catch (e) {
     return missing((e as Error).message, statusOf(e));
   }
