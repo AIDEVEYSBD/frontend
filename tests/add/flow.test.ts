@@ -118,6 +118,13 @@ describe("a web app", () => {
     expect(owners({ ...d, ownerRole: "" })).toMatchObject([{ value: "None", need: "", warn: "The owner won't be able to open this app." }, null]);
     expect(owners({ ...d, ownerRole: "gone" })[0].need).toBe("Pick one of the app's roles for the owner.");
   });
+  it("says an owner's own approval gives them nothing", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    const line = (ownApproval: "alone" | "also", ownerRole: string | null = null) => partsOf({ ...d, ownerRole }, ME.user_id, ctx({ ownApproval })).find((p) => p.id === "ownerAccess")!;
+    expect(line("alone").value).toBe("You're the owner and the approver, so this gives you no access to the app. Another admin can give it.");
+    expect(line("also")).toMatchObject({ value: "Approver, everywhere", warn: "If you approve it yourself, it gives you no access to the app. Another admin can give it." });
+    expect(line("alone", "").warn).toBe("The owner won't be able to open this app.");
+  });
   it("keeps the owner's role of a request being edited", () => {
     const sent = (more: object) => draftOf(request(webWire({ sent: { webapp: { ...((webWire().sent as { webapp: object }).webapp), ...more } } })), start).ownerRole;
     expect([sent({}), sent({ owner_role: "viewer" }), sent({ owner_role: null })]).toEqual([null, null, ""]);

@@ -109,7 +109,9 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     if (c && d.name === under) setD((x) => joinListed(x, c));
   }
   const half = d.kind === "webapp" ? halfAdded(adding) : "";
-  const ctx: FlowContext = { models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent, offers: configures };
+  const others = start.can_approve.webapp.some((p) => p.email.toLowerCase() !== start.you.email.toLowerCase());
+  const ownApproval = d.kind === "webapp" && d.owner === me && approvesOwn.webapp ? (others ? "also" : "alone") : "";
+  const ctx: FlowContext = { ownApproval, models, useCases: null, listed, dayLimit: start.daily_limit_usd, scopes, halfAdded: half, modelsUnread: offered.error || "", approvers: start.can_approve.agent, offers: configures };
   const noModel = d.kind === "agent" && what === "agent" ? noModelLine(ctx, d.ai.ceiling) : "";
   const typedListed = namesListed(d, listed);
   const parts = partsOf(d, me, ctx);

@@ -69,6 +69,8 @@ export interface FlowContext extends StepContext {
   /** The reader may offer a model. */
   offers?: boolean;
   scopes: Scopes | null;
+  /** The reader owns this web app and may approve it: "alone" when nobody else can. */
+  ownApproval?: "" | "alone" | "also";
   /** Why the person being given access is not on the list yet, or "". */
   halfAdded: string;
 }
@@ -118,6 +120,8 @@ const fullestRole = (w: SigninDraft): string => w.roles.filter((r) => r.name.tri
 export const ownerRoleOf = (d: AddDraft): string => d.ownerRole ?? fullestRole(d.web);
 
 export const OWNER_SHUT_OUT = "The owner won't be able to open this app.";
+/** Nobody gives themselves access: an owner's own approval leaves their role to someone else. */
+export const OWNER_APPROVES = "You're the owner and the approver, so this gives you no access to the app. Another admin can give it.";
 
 /** The empty model choice filled once the catalogue is read; what a person picked stays. */
 export const withModel = (d: AddDraft, models: readonly CatalogueModel[] | null): AddDraft => ({ ...d, ai: withDefaults(d.ai, models) });
@@ -239,9 +243,9 @@ function webParts(d: AddDraft, ctx: FlowContext): Part[] {
     {
       id: "ownerAccess",
       label: "Owner's access",
-      value: owners ? `${role(owners)}, everywhere` : "None",
+      value: !owners ? "None" : ctx.ownApproval === "alone" ? OWNER_APPROVES : `${role(owners)}, everywhere`,
       need: owners && !w.roles.some((r) => r.name.trim() === owners) ? "Pick one of the app's roles for the owner." : "",
-      warn: owners ? "" : OWNER_SHUT_OUT,
+      warn: !owners ? OWNER_SHUT_OUT : ctx.ownApproval === "also" ? "If you approve it yourself, it gives you no access to the app. Another admin can give it." : "",
     },
     {
       id: "access",
