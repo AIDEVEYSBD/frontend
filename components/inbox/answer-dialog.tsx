@@ -353,6 +353,8 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
     case "grant": {
       // A grant's subject is what the IAM change asks for (authz/admin.py `open_change`): each of its fields, as sent.
       const g = d.subject && typeof d.subject === "object" ? (d.subject as Record<string, unknown>) : {};
+      // Access the request is about that came to its planned end while the request waited, in the service's words.
+      const earlier = typeof d.earlier_access === "string" && d.earlier_access ? <Fact k="Note">{d.earlier_access}</Fact> : null;
       if (g.op === "change") {
         // An access model change held for a second person (authz/held.py): what it does, and the values it sends.
         const sent = Array.isArray(g.args) ? g.args.filter((a): a is Record<string, unknown> => Boolean(a) && typeof a === "object" && !Array.isArray(a)) : [];
@@ -361,6 +363,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           return (
             <>
               <Fact k="Change">{text(g.what) || i.title}</Fact>
+              {earlier}
               <WorkbookFacts changes={book} />
             </>
           );
@@ -368,6 +371,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
         return (
           <>
             <Fact k="Change">{text(g.what) || i.title}</Fact>
+            {earlier}
             {sent.length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={withoutSecrets(Object.assign({}, ...sent) as Record<string, unknown>)} label="As it was sent" />} />}
           </>
         );
@@ -375,6 +379,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
       return (
         <>
           <Fact k="Change">{i.title}</Fact>
+          {earlier}
           {Object.keys(g).length > 0 && <ChangeFacts subject={g} raw={<EvidenceFacts evidence={g} label="As it was sent" />} />}
         </>
       );
