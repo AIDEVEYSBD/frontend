@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useWaits, waitsWords } from "@/lib/use-waits";
 import Link from "next/link";
 import { useState } from "react";
@@ -101,7 +102,7 @@ export function LimitsList({ items, policies = [], scoped, onEdit }: { items: Li
               <td className="tnum px-3 py-2" data-label="Used / limit">
                 {/* A disabled limit has no standing: it reads "disabled"; a used the service could not count reads "unknown", never 0. */}
                 <span className={l.standing?.used === null || !l.standing ? "text-faint" : "text-fg"} data-used={l.disabled && !l.standing ? "disabled" : l.standing?.used == null ? "unknown" : "counted"}>
-                  {l.disabled && !l.standing ? "disabled" : limitFigure(l.metric, l.standing ? l.standing.used : null)}
+                  {l.disabled && !l.standing ? "disabled" : l.runsHidden ? RUNS_HIDDEN : limitFigure(l.metric, l.standing ? l.standing.used : null)}
                 </span>
                 <span className="text-faint"> / </span>
                 {limitFigure(l.metric, l.amount)}
@@ -135,7 +136,7 @@ export function LimitsList({ items, policies = [], scoped, onEdit }: { items: Li
                   <span className="text-warn">Its policy could not be read</span>
                 ) : (
                   <>
-                    <span className={p.used === null ? "text-faint" : "text-fg"}>{limitFigure(p.metric, p.used)}</span>
+                    <span className={p.used === null ? "text-faint" : "text-fg"}>{p.runsHidden ? RUNS_HIDDEN : limitFigure(p.metric, p.used)}</span>
                     <span className="text-faint"> / </span>
                     {limitFigure(p.metric, p.amount)}
                   </>

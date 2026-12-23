@@ -78,6 +78,8 @@ export interface ResultTotals {
   remediated: number;
   /** Workloads the summary has runs or findings for. */
   workloads: number;
+  /** Some have runs the reader can't see: `runs` counts only those they can. */
+  runsHidden?: boolean;
 }
 
 const whole = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -90,6 +92,7 @@ export function resultTotals(answer: Answer<FindingsSummary> | null): ResultTota
     if (!w) continue;
     const found = SEVERITIES.reduce((a, s) => a + whole(w.by_severity?.[s]), 0);
     t.runs += whole(w.runs);
+    if (w.runs_hidden) t.runsHidden = true;
     t.findings += found;
     t.severe += whole(w.by_severity?.critical) + whole(w.by_severity?.high);
     t.open += whole(w.by_status?.open);

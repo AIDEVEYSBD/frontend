@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Field, Input } from "./forms";
 import { ReasonDialog } from "./retrieval-access-parts";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import type { BudgetHold, BudgetHoldDecision, BudgetMeasure } from "@/lib/api/pending";
 
 /**
@@ -56,7 +57,8 @@ export function amount(measure: string, n: number): string {
 }
 
 /** Used against the ceiling, in words: `1,200 of 1,200 calls used`, `$25.37 of $25.00 spent, $0.37 over`. */
-export function usedLine(h: Pick<BudgetHold, "measure" | "used" | "limit">): string {
+export function usedLine(h: Pick<BudgetHold, "measure" | "used" | "limit" | "runs_hidden">): string {
+  if (h.used === null) return `${h.runs_hidden ? RUNS_HIDDEN : "Not recorded"}. The ceiling is ${amount(h.measure, h.limit)}.`;
   const over = h.used > h.limit ? `, ${amount(h.measure, h.used - h.limit)} over` : "";
   switch (h.measure) {
     case "tool_calls":
@@ -135,22 +137,24 @@ export function DecideDialog({ hold: h, decision, busy, onConfirm, onClose }: { 
     );
   }
 
+  // Nobody who may answer a hold is kept from what it used; without it the ceiling reached is the floor.
+  const used = h.used ?? h.limit;
   const time = h.measure === "wall_clock_s";
   const typed = time ? Boolean(mins.trim() || secs.trim()) : Boolean(text.trim());
   const value = time ? (mins.trim() ? parse(mins, false) : 0) * 60 + (secs.trim() ? parse(secs, false) : 0) : parse(text, h.measure === "cost_usd");
-  const valid = typed && Number.isFinite(value) && value > h.used;
+  const valid = typed && Number.isFinite(value) && value > used;
   const problem = !typed
     ? "Enter the new ceiling."
     : !Number.isFinite(value)
       ? time || h.measure !== "cost_usd"
         ? "Enter whole numbers only."
         : "Enter an amount in dollars."
-      : value <= h.used
-        ? `It must be above what the run has used: ${amount(h.measure, h.used)}.`
+      : value <= used
+        ? `It must be above what the run has used: ${amount(h.measure, used)}.`
         : "";
   // The difference is shown as soon as the number stands; a problem only once something is typed or confirm was pressed.
   const error = !valid && (typed || pressed) ? problem : undefined;
-  const hint = `Above ${amount(h.measure, h.used)}, which the run has used.`;
+  const hint = `Above ${amount(h.measure, used)}, which the run has used.`;
 
   return (
     <ReasonDialog
@@ -193,7 +197,7 @@ export function DecideDialog({ hold: h, decision, busy, onConfirm, onClose }: { 
       )}
       {valid && (
         <span className="rounded-sm border border-line bg-canvas px-2 py-1.5 text-[12px] leading-[1.5] text-fg">
-          {value > h.limit ? `From ${amount(h.measure, h.limit)} to ${amount(h.measure, value)}` : `Ceiling ${amount(h.measure, value)}`}: {amount(h.measure, value - h.used)} more before it pauses again.
+          {value > h.limit ? `From ${amount(h.measure, h.limit)} to ${amount(h.measure, value)}` : `Ceiling ${amount(h.measure, value)}`}: {amount(h.measure, value - used)} more before it pauses again.
         </span>
       )}
     </ReasonDialog>

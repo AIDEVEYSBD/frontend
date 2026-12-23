@@ -538,6 +538,8 @@ export interface RegisterRow {
   version: number | null;
   /** The latest run; null when it has none or the service does not say (shown as "no run yet"). */
   last_run: { id: string; at: string; state: string } | null;
+  /** `last_run` is null because the reader can't see its runs. */
+  runsHidden?: boolean;
   /** `high` | `low` | `unset`; null when the service does not answer the field (contracts/16 section 5). */
   risk_tier: string | null;
   /** Empty: any environment. null when the service does not answer the field. */
@@ -583,6 +585,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     rule_mode: ruleModeOf(w),
     version: typeof w.version === "number" ? w.version : null,
     last_run: r && str(r.id) ? { id: str(r.id), at: str(r.at), state: str(r.state) } : null,
+    ...(w.runs_hidden === true ? { runsHidden: true } : {}),
     risk_tier: typeof w.risk_tier === "string" ? w.risk_tier : null,
     allowed_environments: Array.isArray(w.allowed_environments) ? w.allowed_environments.map(str).filter(Boolean) : null,
     blocked: w.blocked ? str(rec(w.blocked).reason) || "blocked" : "",

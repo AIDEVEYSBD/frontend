@@ -1,7 +1,8 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { OwnOnlyLine } from "./own-only";
-import { ownOnlyOf } from "@/lib/own-only";
+import { noneOf, ownOnlyOf } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { nameOf, titleOf, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
@@ -423,7 +424,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
           ) : gates === null ? (
             <Nothing>The approvals inbox could not be read: {gatesError}</Nothing>
           ) : waiting.length === 0 ? (
-            <Nothing>{f?.now.waiting ? `No run gate is waiting. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : "Nothing is waiting on a person."}</Nothing>
+            <Nothing>{f?.now.waiting ? `No run gate is waiting. ${plural(f.now.waiting, "request")} wait${f.now.waiting === 1 ? "s" : ""} in Approvals.` : noneOf(ownOnlyOf(f?.own_only), "Nothing is waiting on a person.")}</Nothing>
           ) : (
             <ul className="flex flex-col px-4 py-1">
               {waiting.slice(0, 5).map((g) => {
@@ -694,7 +695,7 @@ export function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
       <DrillTable<Row>
         columns={[
           { label: "Workload", cell: (w) => <span className="text-fg">{workloadName(String(w.workload))}</span> },
-          { label: "Runs", cell: (w) => fmtCount(n(w.runs)), right: true },
+          { label: "Runs", cell: (w) => (w.runs_hidden && !w.runs ? RUNS_HIDDEN : `${fmtCount(n(w.runs))}${w.runs_hidden ? " you can see" : ""}`), right: true },
           {
             label: "Last run",
             cell: (w) =>
@@ -707,6 +708,8 @@ export function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
                     {RUN_STATE[w.last_run.state]?.label ?? w.last_run.state} · {dateTime(w.last_run.at)}
                   </span>
                 </span>
+              ) : w.runs_hidden ? (
+                RUNS_HIDDEN
               ) : (
                 "—"
               ),
@@ -739,7 +742,7 @@ function ResultFigures({ answer, win }: { answer: Answer<FindingsSummary> | null
   const findings = (title: string, href: string): DrillSpec | null => summary && { title, subtitle: findingsFilterLine(href), size: "xl", body: findingsBody(href) };
   return (
     <FigureBand>
-      <FigureTile label="Workload runs" chip={chip} href="/outcomes" value={t ? fmtCount(t.runs) : null} off={off} sub={sub(t?.runs ? `across ${plural(t.workloads, "workload")}` : "none in this window")} drill={perWorkload("Workload runs")} />
+      <FigureTile label="Workload runs" chip={chip} href="/outcomes" value={t ? (t.runsHidden && !t.runs ? "Not shown" : fmtCount(t.runs)) : null} off={off} sub={sub(t?.runsHidden ? (t.runs ? "that you can see" : "you can't see these apps' runs") : t?.runs ? `across ${plural(t.workloads, "workload")}` : "none in this window")} drill={perWorkload("Workload runs")} />
       <FigureTile label="Findings" chip={chip} href="/findings" value={t ? fmtCount(t.findings) : null} off={off} sub={sub(t?.findings ? "every severity" : "none in this window")} drill={findings("Findings", "/findings")} />
       <FigureTile label="Critical and high" chip={chip} href="/findings" value={t ? fmtCount(t.severe) : null} off={off} tone={t?.severe ? "err" : undefined} sub={sub(t?.findings ? `${percent(t.severe, t.findings)} of findings` : "none in this window")} drill={perWorkload("Findings by severity")} />
       <FigureTile label="Open" chip={chip} href="/findings?status=open" value={t ? fmtCount(t.open) : null} off={off} tone={t?.open ? "warn" : undefined} sub={sub(t?.open ? "not yet looked at" : "none in this window")} drill={findings("Open findings", "/findings?status=open")} />

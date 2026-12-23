@@ -256,7 +256,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg"><Named id={f.agent} /></dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
           <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
-            <RunLink run={findingRun(f)} />
+            <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
           </dd>
           {f.owner?.name && (
             <>
@@ -431,7 +431,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
                 <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
                 <RowMarks finding={f} />
                 <div className="mt-0.5 hidden text-[10.5px] lg:max-[1440px]:block">
-                  <RunLink run={findingRun(f)} />
+                  <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
                 </div>
               </td>
               <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>
@@ -441,7 +441,7 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
               </td>
               <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim max-[1440px]:hidden"><Named id={f.agent} /></td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
-                <RunLink run={findingRun(f)} />
+                <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
               </td>
               <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
                 {stamp(f.created_at)}
@@ -826,7 +826,7 @@ export function FindingsDrill({ href }: { href: string }) {
                     <div className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">{f.id}</div>
                     <RowMarks finding={f} />
                     <div className="mt-0.5 hidden text-[10.5px] lg:block">
-                      <RunLink run={findingRun(f)} />
+                      <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
                     </div>
                   </td>
                   {!workload && <td className="px-3 py-2 whitespace-nowrap text-dim">{workloadName(f.workload)}</td>}
@@ -835,7 +835,7 @@ export function FindingsDrill({ href }: { href: string }) {
                   </td>
                   <td className="px-3 py-2 font-mono text-[10.5px] whitespace-nowrap text-dim lg:hidden"><Named id={f.agent} /></td>
                   <td className="px-3 py-2 whitespace-nowrap lg:hidden">
-                    <RunLink run={findingRun(f)} />
+                    <RunLink run={findingRun(f)} hidden={(f as { runs_hidden?: boolean }).runs_hidden} />
                   </td>
                   <td className="tnum px-3 py-2 whitespace-nowrap text-faint" title={f.created_at}>
                     {stamp(f.created_at)}

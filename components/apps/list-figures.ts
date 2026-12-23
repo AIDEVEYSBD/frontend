@@ -45,15 +45,19 @@ export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, sp
   const blockUnread = rows.filter(blockUnknown).length;
   const policiesUnread = read.apps || read.attached;
   let unread = 0;
+  let hidden = 0;
   const acts: NonNullable<NonNullable<AppRow["application"]>["activity"]>[] = [];
   for (const r of rows) {
     if (r.kind !== "chatbot" && r.kind !== "rag") continue;
     if (r.application?.source === "application") {
       if (r.application.activity) acts.push(r.application.activity);
+      else if (r.application.runsHidden) hidden += 1;
       else unread += 1;
     } else if (r.halves.policy === "unread") unread += 1;
   }
   const fired = acts.reduce((s, a) => s + a.controls_fired, 0);
+  // Apps whose runs the reader cannot see: left out of the sum, and said.
+  const unseen = hidden ? `without ${hidden} whose runs you can't see` : "";
   const notRead = unread ? `${unread} not read` : read.apps ? "chatbots not read" : "";
   const appsUnknown = unread > 0 || read.apps;
   return {
@@ -63,9 +67,9 @@ export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, sp
       note: blockUnread ? `${blockUnread} not read` : policiesUnread ? "policies not read" : "every call refused",
     },
     fired: {
-      value: appsUnknown && !acts.length ? "not read" : fired.toLocaleString("en-GB"),
-      partial: appsUnknown,
-      note: notRead || "chatbots: refusals and screening hits",
+      value: hidden && !acts.length ? "Not shown" : appsUnknown && !acts.length ? "not read" : fired.toLocaleString("en-GB"),
+      partial: appsUnknown || hidden > 0,
+      note: [notRead, unseen].filter(Boolean).join(", ") || "chatbots: refusals and screening hits",
     },
     spend: spendOf(spend),
   };

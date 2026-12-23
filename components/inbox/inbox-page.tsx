@@ -27,7 +27,7 @@ import { RequestDialog } from "../add/request-view";
 import { DecidedHolds } from "./decided-holds";
 import { groupsFor, overdueGroups, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
-import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, overdueFigure, itemKey as key, kindLabel, matches, pageHref, personLabel, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
+import { answeredKindLabel, askedBy, batchCheck, byUrgency, counts, gateName, overdueFigure, itemKey as key, kindLabel, matches, pageHref, sameKind, type InboxItem, type Kind, type View, type Waiting } from "./model";
 
 /**
  * Approvals: one inbox for everything waiting for a person, as the service's `GET /api/inbox` lists it, ordered by
@@ -297,7 +297,7 @@ export function InboxView() {
                             <span className="text-[11px] text-dim">{g.items.map((x) => kindLabel(x.kind)).join(" · ")}</span>
                           </span>
                         </td>
-                        <td className="max-w-[200px] px-3 py-2.5 break-words text-dim max-sm:max-w-none">{personLabel(first.asked_by) || "not recorded"}</td>
+                        <td className="max-w-[200px] px-3 py-2.5 break-words text-dim max-sm:max-w-none">{askedBy(first)}</td>
                         <td className="max-w-[300px] px-3 py-2.5 text-[11.5px] text-dim max-sm:max-w-none">{mine === g.items.length ? "You can approve every part" : mine ? `You can approve ${mine} of ${g.items.length} parts` : "Others approve these parts"}</td>
                         <td className="tnum px-3 py-2.5 whitespace-nowrap text-dim">{Number.isNaN(since) ? "not recorded" : span(now - since)}</td>
                         <td className="px-3 py-2.5 whitespace-nowrap">{deadline ? <Deadline deadline={deadline} now={now} /> : <span className="text-faint" title="No deadline">—</span>}</td>
@@ -345,7 +345,7 @@ export function InboxView() {
                           <span className="font-mono text-[10.5px] break-all text-faint">{i.id}</span>
                         </span>
                       </td>
-                      <td className="max-w-[200px] px-3 py-2.5 break-words text-dim max-sm:max-w-none">{personLabel(i.asked_by) || "not recorded"}</td>
+                      <td className="max-w-[200px] px-3 py-2.5 break-words text-dim max-sm:max-w-none">{askedBy(i)}</td>
                       <td className="max-w-[300px] px-3 py-2.5 max-sm:max-w-none">
                         <span className="flex flex-col gap-0.5">
                           <Eligibility item={i} />

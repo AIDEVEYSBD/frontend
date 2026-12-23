@@ -281,6 +281,8 @@ export interface AttachedAgent {
   denials30d: number;
   gates30d: number | null;
   p50ms: number | null;
+  /** The five above and `last_seen` are null: the reader can't see its runs. */
+  runs_hidden?: boolean;
 }
 
 /**

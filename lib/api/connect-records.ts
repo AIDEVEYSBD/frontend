@@ -29,7 +29,10 @@ export interface AppRun {
 export interface AppRuns {
   runs: AppRun[];
   next: string | null;
-  totals?: { total: number } | null;
+  /** `runs` holds the `shadows` too. */
+  totals?: { runs: number; shadows: number } | null;
+  /** There when the reader sees only the runs they started (`ownOnlyOf`). */
+  own_only?: unknown;
 }
 export interface AppFile {
   id: string;
@@ -80,6 +83,8 @@ export interface AppCosts {
   by_model: (Spent & { model: string; label: string })[];
   by_person: (Spent & { sub: string; name: string; email: string })[];
   series: { bucket: "hour" | "day"; points: (Spent & { at: string })[] };
+  /** Only the reader's own runs are counted: they can't see the others'. */
+  runs_hidden?: boolean;
 }
 export const COST_WINDOWS = ["24h", "7d", "30d", "90d", "all"] as const;
 export type CostWindow = (typeof COST_WINDOWS)[number];

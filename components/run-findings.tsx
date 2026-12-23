@@ -21,8 +21,8 @@ const LIMIT = 200;
 
 /** The agent inside the app that filed a finding, and the one that started it, as the filing call named them. Shared with the Findings page. */
 export function filedByWords(finding: unknown): string {
-  const f = (finding && typeof finding === "object" ? finding : {}) as { run?: unknown; subagent?: unknown; subagent_parent?: unknown };
-  if (!f.run) return "Filed outside a run";
+  const f = (finding && typeof finding === "object" ? finding : {}) as { run?: unknown; runs_hidden?: unknown; subagent?: unknown; subagent_parent?: unknown };
+  if (!f.run && f.runs_hidden !== true) return "Filed outside a run";
   if (typeof f.subagent !== "string" || !f.subagent) return "Agent not reported";
   const parent = typeof f.subagent_parent === "string" && f.subagent_parent ? (f.subagent_parent === "." ? "the run" : f.subagent_parent) : "";
   return `By ${f.subagent}${parent ? `, under ${parent}` : ""}`;

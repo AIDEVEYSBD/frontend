@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useState, type ReactNode } from "react";
 import { Button, Status } from "./ui";
 import { Banner } from "./overlays";
@@ -79,6 +80,7 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
   const total = SEVERITIES.reduce((a, s) => a + n(bySeverity[s]), 0);
   const runs = n(entry?.runs);
   const last = entry?.last_run;
+  const hidden = entry?.runs_hidden === true;
   const nothing = !entry || (runs === 0 && total === 0 && !last);
 
   return (
@@ -98,13 +100,17 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
         {state === "pending" && <p className="text-[12px] text-faint">Not built</p>}
         {state === "error" && <p className="text-[12px] text-faint">Not read.</p>}
         {state === "ok" && nothing && unproduced && <p className="text-[12px] text-dim">Not built</p>}
-        {state === "ok" && nothing && !unproduced && <p className="text-[12px] text-faint">{scoped ? "None you can see" : "No findings recorded"}{win === "all" ? "" : " in this window"}.</p>}
+        {state === "ok" && nothing && !unproduced && <p className="text-[12px] text-faint">{scoped || hidden ? "None you can see" : "No findings recorded"}{win === "all" ? "" : " in this window"}.</p>}
         {state === "ok" && !nothing && (
           <>
             {/* Runs, findings and the last run in a row; in a card narrower than 480px the last run takes its own row below the two figures. */}
             <div className="@container/top">
               <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line @min-[480px]/top:grid-cols-[repeat(2,minmax(0,150px))_minmax(0,1fr)]">
-                <Cell figure={count(runs)} label={`run${runs === 1 ? "" : "s"} ${WINDOW_WORDS[win]}`} />
+                {hidden && !runs ? (
+                  <span className="flex items-center bg-surface px-3 py-2.5 text-[11.5px] text-faint" data-runs-hidden>{RUNS_HIDDEN}</span>
+                ) : (
+                  <Cell figure={count(runs)} label={`run${runs === 1 ? "" : "s"} ${hidden ? "you can see " : ""}${WINDOW_WORDS[win]}`} />
+                )}
                 <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}`} href={findingsHref} title={`${name} findings`} />
                 <div className="col-span-2 flex min-w-0 flex-col justify-center gap-1 bg-surface px-3 py-2.5 @min-[480px]/top:col-span-1">
                   <span className="text-[10.5px] text-faint">Last run</span>
@@ -121,7 +127,7 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
                       )}
                     </span>
                   ) : (
-                    <span className="text-[11.5px] text-faint">—</span>
+                    <span className="text-[11.5px] text-faint">{hidden ? RUNS_HIDDEN : "—"}</span>
                   )}
                 </div>
               </div>

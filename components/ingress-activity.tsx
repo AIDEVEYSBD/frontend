@@ -51,7 +51,7 @@ type Fire = {
 
 type Schedule = { agent: string; name: string; cron: string; next_due: string | null; seen: boolean; problem: string | null; fires: Fire[] };
 
-type IngressView = { arrivals: Arrival[]; schedules: Schedule[]; workers_alive: number; clock: string };
+type IngressView = { arrivals: Arrival[]; schedules: Schedule[]; workers_alive: number; clock: string; runs_hidden?: boolean };
 
 const STATUS_TONE: Record<Arrival["status"], Tone> = { queued: "queue", running: "run", done: "ok", failed: "err", suspended: "warn", cancelled: "neutral" };
 const DOOR_LABEL: Record<Arrival["door"], string> = { trigger: "API key", webhook: "webhook", schedule: "schedule" };
@@ -122,7 +122,7 @@ export function IngressActivity() {
       )}
       {!view && !failed && <p className="px-4 py-3 text-[11.5px] text-faint">Reading what has arrived…</p>}
       {view && view.arrivals.length === 0 && (
-        <p className="px-4 py-3 text-[11.5px] text-faint">No run has been started from outside.</p>
+        <p className="px-4 py-3 text-[11.5px] text-faint">{view.runs_hidden ? "None you can see. There may be others." : "No run has been started from outside."}</p>
       )}
       {view && view.arrivals.length > 0 && (
         <>

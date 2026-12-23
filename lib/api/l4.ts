@@ -104,6 +104,8 @@ export interface Application {
   removed_by: string;
   /** Its last thirty days as the register answers them; null for a deployed agent, or when the answer carries none. */
   activity?: Activity | null;
+  /** `activity` is null because the reader can't see its calls. */
+  runsHidden?: boolean;
   /** Its spending limit, and whether the service filled it in by default. */
   daily_limit?: unknown;
 }
@@ -161,6 +163,8 @@ export interface ApplicationMetrics {
   flagged: number;
   models: ModelMix[];
   basis: string;
+  /** Every figure here is empty: the reader can't see its calls. */
+  runsHidden: boolean;
 }
 
 export interface ConversationRow {
@@ -335,6 +339,7 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     activity: a.activity && typeof a.activity === "object"
       ? { last_seen: str(rec(a.activity).last_seen) || null, cost: numOrNull(rec(a.activity).cost), unpriced: num(rec(a.activity).unpriced), completions: num(rec(a.activity).completions), controls_fired: num(rec(a.activity).controls_fired), unknown: false }
       : null,
+    ...(a.runs_hidden === true ? { runsHidden: true } : {}),
   };
 }
 
@@ -368,6 +373,7 @@ export function metricsOf(v: unknown): ApplicationMetrics {
       return { model: str(r.model), completions: num(r.completions), cost: numOrNull(r.cost), unpriced: num(r.unpriced), tokens: { in: num(t.in), out: num(t.out) } };
     }),
     basis: str(m.basis),
+    runsHidden: m.runs_hidden === true,
   };
 }
 
@@ -581,7 +587,7 @@ export async function activityOf(id: string): Promise<Activity> {
   try {
     const [m, c] = await Promise.all([applicationMetrics(id, "30d"), listConversations(id, 1)]);
     const screened = Object.values(m.screened).reduce((a, b) => a + b, 0);
-    return { last_seen: c[0]?.last || null, cost: m.cost, unpriced: m.unpriced, completions: m.completions, controls_fired: m.refusals + screened, unknown: false };
+    return { last_seen: c[0]?.last || null, cost: m.cost, unpriced: m.unpriced, completions: m.completions, controls_fired: m.refusals + screened, unknown: m.runsHidden };
   } catch {
     return { last_seen: null, cost: null, unpriced: 0, completions: 0, controls_fired: 0, unknown: true };
   }

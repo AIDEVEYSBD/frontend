@@ -11,6 +11,7 @@ import { PageHeader } from "../section";
 import { useSession } from "@/lib/use-session";
 import { useResource, type Resource } from "@/lib/data/resource";
 import { ModeChoice } from "../apps/rule-mode";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { approveOff } from "@/lib/rule-mode";
 import { whyNotApprove } from "@/lib/may-answer";
 import type { ScreeningMode } from "@/lib/api/security-ui";
@@ -82,11 +83,13 @@ export interface View {
   machine: { key: string; behind: string[] } | null;
   /** The workload's latest run, the first-call check (RW-81); null: none yet; undefined: its record was not read. */
   lastRun?: { id: string; at: string; state: string } | null;
+  /** The reader sees none of its runs, so no last run is told (never "none yet"). */
+  runsHidden?: boolean;
 }
 
 /** The first-call check in one line (RW-81: the status page's `last_run`). */
-export function firstCallLine(r: { id: string; at: string; state: string } | null): string {
-  if (!r) return "First call: none yet.";
+export function firstCallLine(r: { id: string; at: string; state: string } | null, hidden = false): string {
+  if (!r) return hidden ? `First call: ${RUNS_HIDDEN[0]!.toLowerCase()}${RUNS_HIDDEN.slice(1)}.` : "First call: none yet.";
   return `First call: ${[r.at ? utc(r.at) : "", r.state].filter(Boolean).join(" · ") || r.id}.`;
 }
 
@@ -184,7 +187,7 @@ function useBundleRead(kind: Kind, bundle: string | null, me: string): Read {
   const uc = cases.data?.find((u) => u.id === b.data?.use_case_id) ?? null;
   const asked = record.data?.rule_mode?.mode ?? null;
   const base = bundleView(kind, b.data, me, approvers(record.data, uc));
-  const view = { ...base, waiting: base.waiting.map((w) => (w.needsMode ? { ...w, asked } : w)), ...(record.data ? { lastRun: record.data.last_run } : {}) };
+  const view = { ...base, waiting: base.waiting.map((w) => (w.needsMode ? { ...w, asked } : w)), ...(record.data ? { lastRun: record.data.last_run, runsHidden: record.data.runsHidden } : {}) };
   return { view, error: failure(b), notFound: "", reloads: [b.reload, record.reload, cases.reload] };
 }
 
@@ -197,7 +200,7 @@ function useRecordsRead(kind: Kind, id: string, on: boolean, me: string): Read {
   const error = failure(record) || failure(cases);
   if (!record.data || !cases.data) return { view: null, error, notFound: "", reloads: [record.reload, cases.reload] };
   const uc = cases.data.find((u) => u.workload === id) ?? null;
-  return { view: { ...recordsView(kind, workloadReadOf(record.data), uc, me, record.data.rule_mode?.mode ?? null), lastRun: record.data.last_run }, error, notFound: "", reloads: [record.reload, cases.reload] };
+  return { view: { ...recordsView(kind, workloadReadOf(record.data), uc, me, record.data.rule_mode?.mode ?? null), lastRun: record.data.last_run, runsHidden: record.data.runsHidden }, error, notFound: "", reloads: [record.reload, cases.reload] };
 }
 
 export function OnboardingStatus({ kind, id, bundle }: { kind: Kind; id: string; bundle: string | null }) {
@@ -338,7 +341,7 @@ export function StatusScreen({
       )}
       {view && view.lastRun !== undefined && (
         <p className="text-[12px] text-dim" data-first-call>
-          {firstCallLine(view.lastRun)}
+          {firstCallLine(view.lastRun, view.runsHidden)}
         </p>
       )}
       {view && (

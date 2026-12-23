@@ -43,7 +43,12 @@ export interface RoomWorkload {
   /** Approvals it asked for that wait; null when the answer does not say. */
   askedWaiting: number | null;
   byWindow: Partial<Record<RoomWindow, WorkloadFigures>>;
+  /** The figures are of the reader's own runs alone: others may have run it, so a 0 is never drawn. */
+  runsHidden: boolean;
 }
+
+/** In place of figures the reader has no run behind. */
+export const RUNS_HIDDEN = "You can't see its runs";
 
 export type WorkloadFigure = "workload" | "runs" | "calls" | "cost" | "findings" | "gates";
 
@@ -95,6 +100,7 @@ export function roomWorkloadsOf(body: unknown): RoomWorkload[] | null {
           .map(([k, v]) => [k, figuresOf(v)])
           .filter(([, v]) => v !== null),
       ) as Partial<Record<RoomWindow, WorkloadFigures>>,
+      runsHidden: w.runs_hidden === true,
     }));
 }
 
@@ -116,7 +122,7 @@ const FIGURE_LABEL: Record<WorkloadFigure, string> = {
 export function workloadDrillOptions(w: RoomWorkload, figure: WorkloadFigure, win: RoomWindow): DrillOptions {
   return {
     title: `${w.name} · ${FIGURE_LABEL[figure]}`,
-    subtitle: `${KIND_LABEL[w.kind]} · ${w.id} · figures for ${win === "all" ? "all time" : `the last ${win}`}, from the estate read`,
+    subtitle: `${KIND_LABEL[w.kind]} · ${w.id}${w.runsHidden && !w.byWindow[win]?.runs ? "" : ` · figures for ${win === "all" ? "all time" : `the last ${win}`}, from the estate read`}`,
     href: `/workloads/${encodeURIComponent(w.id)}`,
     size: "md",
   };
@@ -131,9 +137,12 @@ function stateTone(w: RoomWorkload): "ok" | "warn" | "err" | "neutral" {
 /** What the modal shows: the workload now, and its figures in the window. */
 export function WorkloadFiguresBody({ w, win }: { w: RoomWorkload; win: RoomWindow }) {
   const f = w.byWindow[win] ?? null;
-  const rows: [string, string][] = [
+  const about: [string, string][] = [
     ["Kind", KIND_LABEL[w.kind]],
     ["State", w.state || "not stated"],
+  ];
+  const rows: [string, string][] = w.runsHidden ? [...about, ...(f?.runs ? ([["Runs you can see", figureText(f.runs)], ["Their model calls", figureText(f.calls)], ["Their cost", costText(f.cost)]] as [string, string][]) : ([["Runs", RUNS_HIDDEN]] as [string, string][]))] : [
+    ...about,
     ["Runs in flight", figureText(w.active)],
     ["Waiting at a gate", figureText(w.pending)],
     ["Approvals it asked for, waiting", figureText(w.askedWaiting)],
@@ -206,10 +215,11 @@ export function WorkloadRows({
               {w.active === null ? <Status tone="neutral">live runs unknown</Status> : w.active > 0 && <Status tone="run">{w.active} live</Status>}
               {w.pending !== null && w.pending > 0 && <Status tone="warn">{w.pending} waiting</Status>}
             </span>
-            {f ? fig("runs", countText(f.runs, "run", "runs"), `${countText(f.runs, "run", "runs")} in ${win}`) : <span className="text-[11px] text-faint">not in the answer</span>}
-            {f && fig("calls", countText(f.calls, "call", "calls"), `${countText(f.calls, "model call", "model calls")} in ${win}`)}
-            {f && fig("cost", costText(f.cost), `cost in ${win}: ${costText(f.cost)}`, f.cost === null)}
-            {f && fig("findings", countText(f.findings.total, "screening finding", "screening findings"), `${countText(f.findings.total, "screening finding", "screening findings")} in ${win}`)}
+            {w.runsHidden && (f?.runs ? fig("runs", `${countText(f.runs, "run", "runs")} you can see`, `${countText(f.runs, "run", "runs")} you can see in ${win}`) : <span className="text-[11px] text-faint" data-runs-hidden>{RUNS_HIDDEN}</span>)}
+            {w.runsHidden ? null : f ? fig("runs", countText(f.runs, "run", "runs"), `${countText(f.runs, "run", "runs")} in ${win}`) : <span className="text-[11px] text-faint">not in the answer</span>}
+            {!w.runsHidden && f && fig("calls", countText(f.calls, "call", "calls"), `${countText(f.calls, "model call", "model calls")} in ${win}`)}
+            {!w.runsHidden && f && fig("cost", costText(f.cost), `cost in ${win}: ${costText(f.cost)}`, f.cost === null)}
+            {!w.runsHidden && f && fig("findings", countText(f.findings.total, "screening finding", "screening findings"), `${countText(f.findings.total, "screening finding", "screening findings")} in ${win}`)}
           </div>
         );
       })}

@@ -357,6 +357,8 @@ export interface Finding {
   citations?: KnowledgeCitation[];
   detail?: SastDetail & PentestDetail & FirewallDetail & ThreatHuntDetail & Record<string, unknown>;
   owner?: Owner;
+  /** The reader can't see the run it came from: `run` is empty and `owner` absent. */
+  runs_hidden?: boolean;
   created_at: string;
   updated_at?: string;
   history?: { at: string; by: string; from: FindingStatus | null; to: FindingStatus; note?: string }[];
@@ -389,7 +391,9 @@ export interface FindingsSummary {
   window: string;
   workloads: {
     workload: Workload | string;
-    runs: number;
+    /** Null when the reader sees none of its runs; `runs_hidden` when there may be others than they see. */
+    runs: number | null;
+    runs_hidden?: boolean;
     last_run?: { id: string; at: string; state: string };
     by_severity: Partial<Record<Severity, number>>;
     by_status: Partial<Record<FindingStatus, number>>;
@@ -814,7 +818,9 @@ export interface BudgetHold {
   /** Which ceiling it reached. */
   measure: BudgetMeasure;
   limit: number;
-  used: number;
+  /** Null with `runs_hidden`: the reader neither sees the run nor may answer the hold. */
+  used: number | null;
+  runs_hidden?: boolean;
   paused_at: string;
   state: "waiting" | "continued" | "stopped" | "expired";
   /** When the hold ends by itself; the run then stops. */

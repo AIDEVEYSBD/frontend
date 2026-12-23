@@ -164,6 +164,8 @@ export interface CanaryView {
    */
   cancelled_jobs?: string[];
   released_jobs?: string[];
+  /** Its figures are empty: the reader can't see the agent's runs. */
+  runsHidden?: boolean;
 }
 
 /** A condition with `required` as the backend says it; required when it does not say. */
@@ -212,6 +214,7 @@ export function canaryViewOf(v: unknown): CanaryView {
     version: numOrNull(o.version),
     digest: str(o.digest),
     share: num(o.share),
+    ...(o.runs_hidden === true ? { runsHidden: true } : {}),
     mode: o.mode === "shadow" ? "shadow" : "canary",
     until: strOrNull(o.until),
     by: str(o.by),

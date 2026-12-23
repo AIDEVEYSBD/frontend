@@ -429,6 +429,8 @@ export interface FleetState {
   lockdown: LockdownState;
   /** Runs in flight per agent (running, or waiting at a gate); an agent with none is left out. */
   live: Record<string, number>;
+  /** `live` names only the agents whose every run the reader sees; of another it is not known. */
+  runsHidden?: boolean;
 }
 
 export interface LockdownState {
@@ -866,7 +868,7 @@ export function fleetStateOf(v: unknown): FleetState {
   const o = obj(v);
   const live: Record<string, number> = {};
   for (const [agent, n] of Object.entries(obj(o.live))) live[agent] = num(n);
-  return { paused: pausesOf(o.paused), lockdown: lockdownOf(o.lockdown), live };
+  return { paused: pausesOf(o.paused), lockdown: lockdownOf(o.lockdown), live, ...(o.runs_hidden === true ? { runsHidden: true } : {}) };
 }
 
 /**

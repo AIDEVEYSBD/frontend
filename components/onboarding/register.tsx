@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { modeName } from "@/lib/rule-mode";
 import { type ReactNode } from "react";
 import { DrillLink } from "../drill";
@@ -37,7 +38,7 @@ export function onboardOf(params: URLSearchParams | null): { open: boolean; star
 export const versionCell = (w: RegisterRow): string => (w.version !== null ? `v${w.version}` : w.approval?.state === "approved" ? "not said" : "none approved");
 
 /** The last-run cell: when and how it ended, or "no run yet" (never a zero or a blank date). */
-export const lastRunCell = (w: RegisterRow): string => (w.last_run ? [utc(w.last_run.at), w.last_run.state].filter(Boolean).join(" · ") || w.last_run.id : "no run yet");
+export const lastRunCell = (w: RegisterRow): string => (w.last_run ? [utc(w.last_run.at), w.last_run.state].filter(Boolean).join(" · ") || w.last_run.id : w.runsHidden ? RUNS_HIDDEN : "no run yet");
 
 /** The placement in words: the tier and where it may run; null fields (a service that does not answer them) say so. */
 export function placementCell(w: RegisterRow): string {
@@ -117,7 +118,7 @@ export function RecordRows({ w, changeLine }: { w: RegisterRow; /** The button t
       <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <Empty why="No use case names it" />}</Row>
       <Row k="Content and risk rules">{w.rule_mode ? modeName(w.rule_mode.mode) : <Empty why="Not recorded for this kind" />}</Row>
       <Row k="Version">{w.version !== null ? versionCell(w) : cap(versionCell(w))}</Row>
-      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <DrillLink href={`/runs?id=${encodeURIComponent(w.last_run.id)}`} className="focusable rounded-sm text-fg underline"><Mono className="text-[11px]">{w.last_run.id}</Mono></DrillLink></> : "No run yet"}</Row>
+      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <DrillLink href={`/runs?id=${encodeURIComponent(w.last_run.id)}`} className="focusable rounded-sm text-fg underline"><Mono className="text-[11px]">{w.last_run.id}</Mono></DrillLink></> : cap(lastRunCell(w))}</Row>
       <Row k="Placement">{cap(placementCell(w))}</Row>
       <Row k="Key">{w.key ? <><Mono className="text-[11px]">{w.key.prefix}…</Mono> · {w.key.live === null ? "how many work now is not said" : `${w.key.live} live`} · environment not verified (a key carries none)</> : <Empty why="No key issued" />}</Row>
       {w.created_at && <Row k="Registered">{utc(w.created_at)}</Row>}

@@ -9,6 +9,7 @@ import { useResource, type Resource } from "./shell/resource";
 import { RUN_STATE, Status, Tag, type Tone } from "./ui";
 import { FINDING_STATUSES, SEVERITIES, WORKLOADS, type Acceptance, type Finding, type FindingStatus, type KnowledgeCitation, type Severity } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
+import { RUN_HIDDEN } from "@/lib/runs-hidden";
 
 /**
  * The words and tones of findings, in one place.
@@ -203,9 +204,9 @@ const RUN_LINK = "focusable rounded-sm font-mono text-[10.5px] text-dim underlin
  * (its Open page goes to the run, at the entry); a middle or Cmd click opens the run page in a new tab. A
  * clickable row the link sits in never hears the click.
  */
-export function RunLink({ run, entry, children }: { run: string | null | undefined; entry?: string; children?: ReactNode }) {
+export function RunLink({ run, entry, children, hidden }: { run: string | null | undefined; entry?: string; children?: ReactNode; /** The record has a run and the reader cannot see it (`runs_hidden`). */ hidden?: boolean }) {
   const own = useOwnApp();
-  if (!run) return <span className="text-[10.5px] text-faint">{NO_RUN}</span>;
+  if (!run) return <span className="text-[10.5px] text-faint">{hidden ? RUN_HIDDEN : NO_RUN}</span>;
   if (own)
     return (
       <button type="button" className={`${RUN_LINK} cursor-pointer text-left`} onClick={() => own.openRun(run)}>
@@ -274,6 +275,9 @@ export function SeverityBar({ counts, href }: { counts: Partial<Record<Severity,
 
 /** What a finding or deliverable filed through the run-less outcome door shows where its run would be. */
 export const NO_RUN = "filed without a run";
+
+/** What stands where its run would, when it names none: filed without one, or one the reader cannot see. */
+export const noRunWords = (r: { runs_hidden?: unknown }): string => (r.runs_hidden === true ? RUN_HIDDEN : NO_RUN);
 
 /** The run a finding or deliverable came from, or null when it was filed without one (`run` or `run_id` null or empty). */
 export function findingRun(r: { run?: unknown; run_id?: unknown }): string | null {

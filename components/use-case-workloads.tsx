@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import dynamic from "next/dynamic";
 import { PageHeader } from "./section";
 import { Card, CardHead, Chip, type ChipTone } from "./kit/primitives";
@@ -118,6 +119,7 @@ export function UseCaseCardView({ c }: { c: UseCaseCard }) {
 function LastRunCell({ run }: { run: LastRun }) {
   if (run.kind === "unknown") return <span className="text-err">Could not be read: the register&apos;s answer does not carry it</span>;
   if (run.kind === "none") return <span className="text-faint">No run yet</span>;
+  if (run.kind === "hidden") return <span className="text-faint">{RUNS_HIDDEN}</span>;
   const state = run.state.replace(/_/g, " ");
   const said = [state && state[0].toUpperCase() + state.slice(1), relativeTime(run.at)].filter(Boolean).join(" · ");
   return (

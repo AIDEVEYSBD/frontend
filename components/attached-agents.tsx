@@ -1,4 +1,5 @@
 "use client";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { sendWord, useWaits } from "@/lib/use-waits";
 import { BlockAsk } from "./apps/unblock";
 import { RunLimitLine } from "./apps/run-limit-line";
@@ -813,13 +814,19 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                   </td>
                   <td className="px-2 py-2.5 align-top text-[11.5px] break-words">{a.owner || <span className="text-ghost">unowned</span>}</td>
                   <td className="px-2 py-2.5 align-top text-[11px] text-faint">
-                    {a.last_seen ? <span className="whitespace-nowrap">{ago(a.last_seen)}</span> : <span className="text-ghost">awaiting first run</span>}
+                    {a.last_seen ? <span className="whitespace-nowrap">{ago(a.last_seen)}</span> : <span className="text-ghost">{a.runs_hidden ? RUNS_HIDDEN : "awaiting first run"}</span>}
                   </td>
-                  <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap">{a.runs30d || <span className="text-ghost">0</span>}</td>
-                  <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap">{money(a.cost30d, a.runs30d)}</td>
-                  <td className="tnum px-2 py-2.5 text-right align-top">{a.denials30d ? <span className="text-warn">{a.denials30d}</span> : <span className="text-ghost">0</span>}</td>
-                  <td className="tnum px-2 py-2.5 text-right align-top">{a.gates30d === null ? <span className="text-ghost">—</span> : a.gates30d}</td>
-                  <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap text-faint">{a.p50ms === null ? <span className="text-ghost">—</span> : a.p50ms >= 1000 ? `${(a.p50ms / 1000).toFixed(1)} s` : `${a.p50ms} ms`}</td>
+                  {a.runs_hidden ? (
+                    <td colSpan={5} className="px-2 py-2.5 text-right align-top text-[11.5px] text-faint">{RUNS_HIDDEN}</td>
+                  ) : (
+                    <>
+                      <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap">{a.runs30d || <span className="text-ghost">0</span>}</td>
+                      <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap">{money(a.cost30d, a.runs30d)}</td>
+                      <td className="tnum px-2 py-2.5 text-right align-top">{a.denials30d ? <span className="text-warn">{a.denials30d}</span> : <span className="text-ghost">0</span>}</td>
+                      <td className="tnum px-2 py-2.5 text-right align-top">{a.gates30d === null ? <span className="text-ghost">—</span> : a.gates30d}</td>
+                      <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap text-faint">{a.p50ms === null ? <span className="text-ghost">—</span> : a.p50ms >= 1000 ? `${(a.p50ms / 1000).toFixed(1)} s` : `${a.p50ms} ms`}</td>
+                    </>
+                  )}
                   {/* Held at the right edge while the row scrolls under it, painted solid; the buttons stack so it stays narrow. */}
                   <td className="py-2.5 pr-4 pl-2 text-right align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)]">
                     {unblocking === a.id && <BlockAsk name={a.name} blocked={Boolean(a.blocked)} busy={saving} onGo={(reason) => void patch(a.id, { blocked: !a.blocked }, reason).then(() => setUnblocking(""))} onClose={() => setUnblocking("")} />}

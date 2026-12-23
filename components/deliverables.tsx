@@ -29,7 +29,7 @@ import {
 // The console's one date format: "23 Nov 2026, 11:02 UTC".
 import { stamp as whenText } from "@/lib/when";
 import { shareDeliverable, shareOf, sharesOf, sharesPath, type Outcome, type ShareRecord, type ShareTarget } from "@/lib/api/approvals-ui";
-import { NO_RUN, NOT_FOUND_LINE } from "./finding-marks";
+import { noRunWords, NOT_FOUND_LINE } from "./finding-marks";
 import {
   deliverableLine,
   deliverableQuery,
@@ -301,7 +301,7 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
             <span className="text-[11px] text-dim">{deliverableLine(d)}</span>
             {/* Each ID stays whole; the line wraps only at the " · " between them. */}
             <Mono className="text-[10px] text-faint">
-              {[d.agent, d.run || NO_RUN, d.id].filter(Boolean).map((part, i) => (
+              {[d.agent, d.run || noRunWords(d as { runs_hidden?: boolean }), d.id].filter(Boolean).map((part, i) => (
                 <span key={i}>
                   {i > 0 && " · "}
                   <span className="inline-block max-w-full truncate align-bottom whitespace-nowrap" title={part}>
@@ -351,7 +351,7 @@ export function DeliverableDetailView({ deliverable, heading = true }: { deliver
               </DrillLink>
             </>
           ) : (
-            NO_RUN
+            noRunWords(d as { runs_hidden?: boolean })
           )}
           {d.node ? `, node ${d.node}` : ""}
           {d.sub_run ? `, sub-run ${d.sub_run}` : ""}

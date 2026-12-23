@@ -1,4 +1,5 @@
 "use client";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { notBuiltDoorOf } from "@/lib/api/client";
 import { NotConnectedNote } from "./pending";
 
@@ -259,10 +260,10 @@ export function CanaryReport({ canary }: { canary: CanaryView }) {
           {canary.deployment ? <>{" · "}<span className="whitespace-nowrap">deployment {canary.deployment}</span></> : null}
         </Mono>
       </div>
-      <p className="text-[12px] leading-[1.55] text-dim">{canaryHeadline(canary)}</p>
+      <p className="text-[12px] leading-[1.55] text-dim">{canary.runsHidden ? `${RUNS_HIDDEN}, so its results are not shown.` : canaryHeadline(canary)}</p>
       {moved && <p className="text-[11.5px] text-warn">{moved}</p>}
 
-      {canary.mode === "shadow" ? (
+      {canary.runsHidden ? null : canary.mode === "shadow" ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="flex flex-col">
@@ -291,8 +292,8 @@ export function CanaryReport({ canary }: { canary: CanaryView }) {
           <ArmsTable canary={canary} />
         </div>
       )}
-      {canary.mode === "shadow" && <ArmsTable canary={canary} />}
-      {waiting && <p className="text-[11.5px] text-faint">{waiting}.</p>}
+      {canary.mode === "shadow" && !canary.runsHidden && <ArmsTable canary={canary} />}
+      {waiting && !canary.runsHidden && <p className="text-[11.5px] text-faint">{waiting}.</p>}
       {canary.conditions.length > 0 && (
         <details>
           <summary className="focusable cursor-pointer text-[11px] text-faint max-sm:-my-2.5 max-sm:py-2.5">The deploy conditions as read when it was configured</summary>

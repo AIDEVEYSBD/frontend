@@ -3,6 +3,7 @@
  * (lib/api/workload-ceremony.ts): retirement, holds, attestations, the lifecycle spine and the version diff.
  * tests/workload-ceremony.test.ts holds these.
  */
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { sentenceOf, type Read } from "./api/access-ui";
 import type { RegisterRow } from "./api/onboarding";
 import type { Attestation, Conditions, Lifecycle, Person, Retired, Standing, Version } from "./api/workload-ceremony";
@@ -77,17 +78,18 @@ export interface Hold {
   reason: string;
   by: string;
   at: string;
-  live: number;
+  /** Null: the reader can't see its runs. */
+  live: number | null;
 }
 
 export function holdOf(state: FleetState, id: string): Hold {
   const p = state.paused[id];
-  return { mode: p ? p.mode : null, reason: p?.reason ?? "", by: p?.by ?? "", at: p?.at ?? "", live: state.live[id] ?? 0 };
+  return { mode: p ? p.mode : null, reason: p?.reason ?? "", by: p?.by ?? "", at: p?.at ?? "", live: state.live[id] ?? (state.runsHidden ? null : 0) };
 }
 
 /** One line: the hold and who set it, then the runs in flight. */
 export function holdLine(h: Hold): string {
-  const runs = h.live ? ` ${plural(h.live, "run")} in flight.` : " No run in flight.";
+  const runs = h.live === null ? ` ${RUNS_HIDDEN}.` : h.live ? ` ${plural(h.live, "run")} in flight.` : " No run in flight.";
   if (!h.mode) return `Not paused or draining.${runs}`;
   const who = [h.by, whenText(h.at)].filter(Boolean).join(", ");
   return `${h.mode === "pause" ? "Paused" : "Draining"}: ${h.reason || "no reason given"}${who ? ` (${who})` : ""}.${runs}`;
