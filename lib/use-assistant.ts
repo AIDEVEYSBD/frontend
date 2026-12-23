@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { pageFor } from "./assistant";
 import { ASSISTANT_ATTRIBUTE } from "./site";
+import { onForget } from "./tab-memory";
 import { answerOf, type Answer } from "./answer-blocks";
 
 /**
@@ -15,7 +16,7 @@ import { answerOf, type Answer } from "./answer-blocks";
  * same turns, so a question asked in the drawer keeps streaming when the person
  * opens the full page, and the drawer shows what was asked on the page. The
  * store is copied to `sessionStorage` under `saros.ask.v1` after each change,
- * so a reload keeps the conversation for the session.
+ * so a reload keeps the conversation for the session. It is one person's: lib/tab-memory.ts drops it when they leave.
  *
  * A question is sent to `POST /api/assistant` with the conversation's words
  * (role and content only: tools, answers and cards stay in the browser) and the
@@ -239,6 +240,13 @@ function onLeave(): void {
   if (last && last.role === "assistant" && !last.error) turns[turns.length - 1] = { ...last, error: INTERRUPTED };
   save(turns);
 }
+
+// The person left this tab: the conversation goes with them, and an answer still on its way is not waited for.
+onForget(() => {
+  controller?.abort();
+  controller = null;
+  set({ turns: [], busy: false, focus: null }, false);
+});
 
 if (typeof window !== "undefined") {
   // A reload cancels the reply's fetch before "pagehide" in some browsers: "beforeunload" comes first. Should the page

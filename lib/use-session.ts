@@ -4,6 +4,7 @@ import { request } from "./api/shell";
 import { useEffect, useSyncExternalStore } from "react";
 import type { Permission } from "@/lib/permissions";
 import { signInPage, whereNow } from "@/lib/sign-in";
+import { claimTab, forgetPerson } from "@/lib/tab-memory";
 
 /**
  * The signed-in person, on the client.
@@ -103,8 +104,13 @@ let leaving = false;
 /** Take the console off the window, then go. The navigation waits for that render, so a page that asks before it is left (unsaved work) is gone and cannot hold it up. */
 function leave(go: () => void): void {
   leaving = true;
+  forgetPerson();
   publish(LEFT);
-  window.setTimeout(go, 0);
+  window.setTimeout(() => {
+    // Again, after the page has come down: a form taken off the window may have kept its draft once more.
+    forgetPerson();
+    go();
+  }, 0);
 }
 
 export function goToSignIn(ended: boolean): void {
@@ -143,7 +149,11 @@ export const UNCONFIRMED_MS = 5 * 60_000;
 /** A question nobody answers is given up after this long, so the next one is really asked. */
 const ANSWER_MS = 10_000;
 
-let confirmedAt = 0;
+/** This page's own clock: unlike Date, setting the computer's clock never moves it. */
+const now = () => performance.now();
+
+/** How long the service has been asked without an answer. Counted question by question, so hours asleep are not an outage. */
+let unansweredMs = 0;
 let askedAt = 0;
 let rechecking: Promise<void> | null = null;
 
@@ -154,8 +164,10 @@ let rechecking: Promise<void> | null = null;
  */
 export function recheckSession(): Promise<void> {
   if (leaving || !snapshot.session) return Promise.resolve();
-  askedAt = Date.now();
-  rechecking ??= (async () => {
+  if (rechecking) return rechecking;
+  const sinceLast = now() - askedAt;
+  askedAt = now();
+  rechecking = (async () => {
     try {
       const r = await request("/api/auth/session", { cache: "no-store", signal: AbortSignal.timeout(ANSWER_MS) });
       const j = (await r.json().catch(() => null)) as (Partial<SessionInfo> & { reason?: string; error?: string }) | null;
@@ -163,12 +175,13 @@ export function recheckSession(): Promise<void> {
       if (leaving || !held) return;
       if (r.status === 401 && j && !j.signedIn) {
         tellOtherTabs("check");
-        if (j.reauth) goToSignIn(true);
-        else publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
+        if (j.reauth) return goToSignIn(true);
+        forgetPerson();
+        publish({ session: null, loaded: true, failure: { status: 401, reason: j.reason || j.error || "the platform says nobody is signed in" } });
         return;
       }
-      if (!r.ok || !j?.signedIn) return unconfirmed(r.status);
-      confirmedAt = Date.now();
+      if (!r.ok || !j?.signedIn) return unconfirmed(r.status, sinceLast);
+      unansweredMs = 0;
       if (j.disabled) {
         tellOtherTabs("check");
         return leaveHeldOut();
@@ -176,10 +189,10 @@ export function recheckSession(): Promise<void> {
       if (j.sub !== held.sub) {
         return leave(() => window.location.reload());
       }
-      const now = { ...j, signInCutoff: held.signInCutoff } as SessionInfo;
-      if (JSON.stringify(now) !== JSON.stringify(held)) publish({ session: now, loaded: true, failure: null });
+      const fresh = { ...j, signInCutoff: held.signInCutoff } as SessionInfo;
+      if (JSON.stringify(fresh) !== JSON.stringify(held)) publish({ session: fresh, loaded: true, failure: null });
     } catch {
-      unconfirmed(0);
+      unconfirmed(0, sinceLast);
     }
   })().finally(() => {
     rechecking = null;
@@ -187,8 +200,9 @@ export function recheckSession(): Promise<void> {
   return rechecking;
 }
 
-function unconfirmed(status: number): void {
-  if (Date.now() - confirmedAt < UNCONFIRMED_MS) return;
+function unconfirmed(status: number, sinceLast: number): void {
+  unansweredMs += Math.min(sinceLast, WATCH_HIDDEN_MS);
+  if (unansweredMs < UNCONFIRMED_MS) return;
   publish({ session: null, loaded: true, failure: { status, reason: "the platform has not said who is signed in for 5 minutes" } });
 }
 
@@ -197,14 +211,15 @@ function unconfirmed(status: number): void {
  * tab is looked at again, and when another tab says the person left. Answers how to stop.
  */
 export function watchSession(): () => void {
-  confirmedAt = askedAt = Date.now();
-  const due = () => Date.now() - askedAt >= (document.visibilityState === "hidden" ? WATCH_HIDDEN_MS : WATCH_MS) - 50;
+  unansweredMs = 0;
+  askedAt = now();
+  const due = () => now() - askedAt >= (document.visibilityState === "hidden" ? WATCH_HIDDEN_MS : WATCH_MS) - 50;
   const timer = window.setInterval(() => {
     if (due()) void recheckSession();
   }, WATCH_MS);
   // Focus and visibility arrive together: one question, and none within a second of the last.
   const looked = () => {
-    if (document.visibilityState !== "hidden" && Date.now() - askedAt > 1_000) void recheckSession();
+    if (document.visibilityState !== "hidden" && now() - askedAt > 1_000) void recheckSession();
   };
   document.addEventListener("visibilitychange", looked);
   window.addEventListener("focus", looked);
@@ -253,6 +268,7 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
           leaveHeldOut();
           return session;
         }
+        claimTab(session.sub || session.email);
         publish({ session, loaded: true, failure: null });
         return session;
       })

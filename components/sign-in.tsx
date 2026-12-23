@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { request } from "@/lib/api/shell";
+import { forgetPerson } from "@/lib/tab-memory";
 import { tellOtherTabs } from "@/lib/use-session";
 import { Eclipse } from "@/components/eclipse";
 import { BrandLockup } from "@/components/kit/BrandLockup";
@@ -126,6 +127,10 @@ export function SignInScreen({ state = null, next, reference = null }: { state?:
   const c = signInCopy(state);
   const to = nextPage(next);
   const retry = state === "check-failed";
+  // Somebody has to sign in here: what this tab kept for whoever used it before is dropped. Not when only the check failed.
+  useLayoutEffect(() => {
+    if (!retry) forgetPerson();
+  }, [retry]);
   return (
     <FrontDoor>
       <div data-sign-in-state={state ?? "sign-in"}>
@@ -140,6 +145,7 @@ export function SignInScreen({ state = null, next, reference = null }: { state?:
 /** Signed in, but not let in: the reasons the service's sign-in door sends to /no-access. */
 export function NoAccess({ reason, next }: { reason: string; next?: string }) {
   const c = noAccessCopy(reason);
+  useLayoutEffect(forgetPerson, []);
   return (
     <FrontDoor>
       <div data-no-access-reason={reason}>
@@ -162,6 +168,7 @@ function SignOut() {
       const r = await request("/api/auth/logout", { method: "POST" });
       if (!r.ok) throw new Error(String(r.status));
       tellOtherTabs("signed-out");
+      forgetPerson();
       window.location.assign(((await r.json()) as { redirect?: string }).redirect || "/");
     } catch {
       setBusy(false);
