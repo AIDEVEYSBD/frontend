@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readPack } from "@/lib/evidence-pack";
-import { decisionsOnRun } from "@/lib/provenance";
 import type { SignedDecision } from "@/lib/api/l9";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), usePathname: () => "/evidence", useRouter: () => ({ push: () => {} }) }));
@@ -108,9 +107,26 @@ describe("a run page's decisions, against the run's own entries", () => {
     expect(panel([copy({ approved: true })], [{ ...answer, kind: "note" }])).toMatch(/not on the chain The run&#x27;s record alone says: Approved/);
   });
   it("entries that are withheld or not read claim nothing about the chain", () => {
-    expect(decisionsOnRun([{ ...answer, data: {} }], [copy()])[0].stamp).toBe("Its journal entry is not shown to you");
-    expect(panel([copy()], [])).toContain("From the run&#x27;s own record");
+    const hidden = { ...answer, data: { withheld: "needs replay.read" }, detail: { withheld: "needs replay.read" } };
+    for (const [entries, why] of [[[hidden], "its chain entry is not shown to you"], [[], "the chain entries are not read"]] as const) {
+      const text = panel([copy({ approved: true })], [...entries]);
+      expect(text).toMatch(/not compared The run&#x27;s record says: Approved by/);
+      expect(text).toContain(`Not compared: ${why}`);
+      expect(text).not.toMatch(/ approved |Read from the/);
+    }
     expect(panel([], [])).toBe("");
+  });
+  it.each([
+    ["a form", { shape: "form", approved: false }, { approved: undefined, merged: { ticket: "CHG-1" }, answer: "{}" }, "Answered"],
+    ["a form with a field called approved", { shape: "form", approved: true }, { approved: undefined, merged: { approved: true }, answer: "{}" }, "Answered"],
+    ["verdicts", { shape: "verdicts", approved: false }, { approved: undefined, verdicts: { a: "keep" } }, "Answered"],
+    ["a gate closed at its deadline", { aborted: true, by: "deadline check", note: "", via: "deadline" }, { by: "deadline check", note: "", aborted: true, reason: "nobody answered", timed_out: true }, "Closed at the gate"],
+    ["an answer by link", { via: "link" }, { via: "link" }, "Refused"],
+    ["a gate with no opening entry", { control_ids: [""] }, { opened: "" }, "Refused"],
+  ])("honest: %s raises no alarm", (_, held, said, word) => {
+    const text = panel([copy(held)], [{ ...answer, data: { ...answer.data, ...said } }]);
+    expect(text).toContain(`${word} by `);
+    expect(text).toMatch(/Read from the hash chain/);
   });
   it("a form's answer is neither approved nor refused, and is no disagreement", () => {
     expect(panel([copy()], [{ ...answer, data: { by: "bob@example.test", answer: "{}" } }])).toMatch(/answered Answered by bob@example\.test .*Read from the hash chain/);

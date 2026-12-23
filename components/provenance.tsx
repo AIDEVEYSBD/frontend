@@ -93,7 +93,7 @@ export function DecisionsPanel({ decisions, entries }: { decisions: SignedDecisi
         const entry = decisionEntry(entries, d);
         return (
           <div key={`${d.entry}:${d.digest}:${d.record}`} className="flex flex-wrap items-center gap-2 text-[11px] text-dim">
-            <Status tone={!d.chained || d.outcome === "answered" ? "neutral" : d.approved ? "ok" : "err"}>{!d.chained ? "not on the chain" : d.outcome === "answered" ? "answered" : d.approved ? "approved" : d.aborted ? "closed" : "refused"}</Status>
+            <Status tone={!d.chained || d.outcome === "answered" ? "neutral" : d.approved ? "ok" : "err"}>{d.record === "unread" ? "not compared" : !d.chained ? "not on the chain" : d.outcome === "answered" ? "answered" : d.approved ? "approved" : d.aborted ? "closed" : "refused"}</Status>
             <span className="min-w-0">{decisionLine(d)}</span>
             {d.control_ids.map((c) => (
               <ControlMark key={c} control={c} />

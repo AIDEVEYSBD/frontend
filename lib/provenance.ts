@@ -231,9 +231,9 @@ function differences(e: LineageEntry, chain: RunDecision, d: SignedDecision): Si
   const word = (aborted: boolean, approved: boolean) => (aborted ? "aborted" : approved ? "approved" : "refused");
   differ("approved", word(d.aborted, d.approved), word(chain.aborted, Boolean(said.approved || merged.approved)));
   if (e.at) differ("at", d.at, e.at, Math.abs(Date.parse(d.at) - Date.parse(e.at)) <= SAME_MOMENT);
-  if (e.node !== undefined) differ("node", d.node, e.node);
+  if (e.node !== undefined) differ("node", d.node, e.node ?? "");
   if (Array.isArray(said.controls)) differ("controls", [...d.controls].sort().join(", "), textsOf(said.controls).sort().join(", "));
-  if ("opened" in said) differ("gate", d.control_ids.join(", "), chain.gate, d.control_ids.includes(chain.gate));
+  if (chain.gate) differ("gate", d.control_ids.join(", "), chain.gate, d.control_ids.includes(chain.gate));
   if (chain.via || ["link", "deadline"].includes(d.via)) differ("via", d.via, chain.via);
   return out;
 }
@@ -242,17 +242,17 @@ function differences(e: LineageEntry, chain: RunDecision, d: SignedDecision): Si
  * The answers of a run, from its own `gate.answer` entries, beside the copies its record keeps (`decisions`). The page is
  * served the copies as they stand on the run's row, which no hash covers, so each is compared here: what is shown is the
  * entry's, whole; a copy that differs says on what, an answer with no copy is still listed, and a copy with no entry says
- * so. An entry whose data is withheld from the reader cannot be compared, and the line says that.
+ * so. An entry whose data is withheld from the reader cannot be compared: its copy reads as the record's word, never as the chain's.
  */
 export function decisionsOnRun(entries: readonly LineageEntry[], decisions: readonly SignedDecision[]): RunDecision[] {
-  if (!entries.length) return decisions.map((d) => ({ ...d, record: "", stamp: "From the run's own record" }));
+  if (!entries.length) return decisions.map((d) => ({ ...d, chained: false, record: "unread", stamp: "Not compared: the chain entries are not read" }));
   const answers = entries.filter((e) => e.kind === "gate.answer");
   const used = new Set<string>();
   const shown = decisions.map((d): RunDecision => {
     const entry = answers.find((e) => e.id === d.entry && !used.has(e.id));
     if (!entry) return { ...d, chained: false, disagrees: [], record: "only" };
     used.add(entry.id);
-    if (typeof entry.data?.by !== "string") return { ...d, record: "", stamp: "Its journal entry is not shown to you" };
+    if (typeof entry.data?.by !== "string") return { ...d, chained: false, record: "unread", stamp: "Not compared: its chain entry is not shown to you" };
     const chain = answerOf(entry);
     const disagrees = differences(entry, chain, d);
     return { ...chain, run: d.run, agent: d.agent, shape: d.shape, digest: d.digest, disagrees, record: disagrees.length ? "differs" : "same" };

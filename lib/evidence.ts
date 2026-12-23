@@ -78,7 +78,7 @@ export function decisionLine(d: Pick<SignedDecision, "approved" | "aborted" | "b
   const said = ANSWERED[d.outcome ?? ""] ?? (d.aborted ? "Closed at the gate" : d.approved ? "Approved" : "Refused");
   const note = contentText(d.note);
   const line = `${said} by ${d.by || "someone"} ${when(d.at)}${d.via && d.via !== "resume" ? ` (${d.via})` : ""}${note ? `: ${note}` : ""}`;
-  return d.record === "only" ? `The run's record alone says: ${line}` : line;
+  return d.record === "only" ? `The run's record alone says: ${line}` : d.record === "unread" ? `The run's record says: ${line}` : line;
 }
 
 /** The part of an answer two copies disagree on, in words. */
