@@ -24,7 +24,7 @@ export interface StatusMeta {
 
 export const STATUS_META: Record<ServerStatus, StatusMeta> = {
   approved: { label: "Approved", tone: "ok", alarming: false, means: "its pinned tool list attaches to runs" },
-  pending: { label: "Pending approval", tone: "warn", alarming: false, means: "nothing attaches until a platform admin approves its pinned list and sets its tools' risks; a server whose headers name a vault credential is first approved, by a second person, for its address and credentials, and only then is its list read and pinned" },
+  pending: { label: "Pending approval", tone: "warn", alarming: false, means: "nothing attaches until a platform admin approves its pinned list and sets its tools' risks; a server whose headers name a vault credential is first approved for its address and credentials, and only then is its list read and pinned" },
   changed: { label: "Tools changed", tone: "err", alarming: true, means: "the tool list moved from the approved one; detached until a platform admin approves the list again" },
   refused: { label: "Refused", tone: "err", alarming: true, means: "the screener refused its tool list, at admission, when the list was first read on approving its credentials, or on a rescan; it never attaches" },
 };

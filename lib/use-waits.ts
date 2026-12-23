@@ -16,5 +16,13 @@ export function useWaits(...kinds: TwoKind[]): boolean | null {
 /** What happens to such a change, to end a sentence with. */
 export const waitsWords = (waits: boolean | null): string => (waits === null ? "may wait for a second person" : waits ? "waits for a second person" : "applies at once");
 
+/** What saving a control does (Configuration, Controls), by whether loosening one takes two admins here. */
+export const savedWords = (two: boolean | null): string =>
+  two === false ? "A change applies at once and is audited." : two ? "Tightening applies at once; loosening waits for a second admin. Both are audited." : "Tightening applies at once; loosening may wait for a second admin.";
+
+/** What pressing "Lift lockdown" does, before it is pressed. */
+export const liftWords = (waits: boolean | null): string =>
+  waits === null ? "A second admin may have to approve it; until then nothing starts." : waits ? "A second admin approves it first. The lockdown stays on until then; after that, runs start again." : "Runs start again at once.";
+
 /** The button that sends it. */
 export const sendWord = (waits: boolean | null): string => (waits === false ? "Save" : "Propose for review");

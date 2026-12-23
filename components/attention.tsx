@@ -44,6 +44,7 @@ import { useNow } from "./gate-form";
 import { budgetDollars } from "./paused-at-budget";
 import { nameOf } from "@/lib/names";
 import { stamp } from "@/lib/when";
+import { liftWords, useWaits } from "@/lib/use-waits";
 
 /* An overdue attestation opens the record it is about; the record is loaded then. */
 const RecordDrill = dynamic(() => import("./apps/record-drill").then((m) => m.RecordDrillBody), { ssr: false, loading: () => <p className="m-0 px-[22px] py-4 text-[12.5px] text-faint">Reading its record…</p> });
@@ -346,6 +347,7 @@ export function AttentionPanel({
   const [killAsk, setKillAsk] = useState<AttentionItem | null>(null);
   /* A drift's pause, a redirect the guardian could not make, a held agent's resume or the lockdown's lift: the dialog, the backend's text to start from. */
   const [textAsk, setTextAsk] = useState<AttentionItem | null>(null);
+  const liftWaits = useWaits("lockdown");
 
   const refusedText = (item: AttentionItem, e: unknown) => {
     const rl = rateLimitOfError(e);
@@ -544,7 +546,7 @@ export function AttentionPanel({
       {textAsk && textAsk.action.kind === "lift" && (
         <TextDialog
           title="Lift the lockdown?"
-          what={`${textAsk.title}${textAsk.detail ? ` (${textAsk.detail})` : ""}. Runs start again; tool calls follow each agent's policy.`}
+          what={`${textAsk.title}${textAsk.detail ? ` (${textAsk.detail})` : ""}. ${liftWords(liftWaits)}`}
           label="Reason"
           hint="Recorded on the lift, with your name, and audited."
           missing="Lifting the lockdown needs a reason."

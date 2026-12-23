@@ -222,6 +222,7 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
   const saros = apps.find((a) => a.name === SAROS_APP);
   if (!saros?.roles) return null;
   const names = grants
+    .filter((g) => g.principal.kind !== "machine")
     .filter((g) => g.app === SAROS_APP && g.role === "platform_admin" && g.state !== "pending" && !g.revokedAt)
     .filter((g) => !(g.principal.kind === "user" && me.userId && g.principal.id === me.userId))
     .filter((g) => !(forUser && g.principal.kind === "user" && g.principal.id === forUser))
@@ -229,6 +230,11 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
     .map((g) => g.principal.label)
     .filter(Boolean);
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+/** What a change of an access's dates or places does. Only one that makes, or keeps, a platform admin waits, and not where a platform admin decides alone. */
+export function waitsOnlyForAdmins(what: string, two: boolean | null, platformAdmin: boolean): string {
+  return two === false && platformAdmin ? "It applies at once." : `It applies at once, unless it ${what}: that ${two === null ? "may wait" : "waits"} for another platform admin.`;
 }
 
 /** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */

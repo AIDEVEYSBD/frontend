@@ -34,6 +34,8 @@ import { VendorConnectors } from "./vendor-connectors";
 import { PeerList, meOf, usePeers } from "./peers";
 import { useMachineOrigin, useSession } from "@/lib/use-session";
 import { DeploymentControls } from "./deployment-controls";
+import { savedWords } from "@/lib/use-waits";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { peerCounts } from "@/lib/peers";
 
 /**
@@ -349,6 +351,7 @@ export function Configuration() {
 }
 
 function ConfigurationTabs() {
+  const loosenTakesTwo = useTwoPeople("loosen");
   const params = useSearchParams();
   const asked = params.get("tab");
   const named = TABS.find((t) => t.id === asked)?.id ?? null;
@@ -1107,7 +1110,7 @@ function ConfigurationTabs() {
               <DeploymentControls rows="two" />
             </Panel>
             {/* ── controls: how strictly the platform holds, set by a platform admin ── */}
-            <Panel id="controls" {...fold("controls")} title={TITLES.controls} caption="How strictly the platform holds; a save applies at once and is audited.">
+            <Panel id="controls" {...fold("controls")} title={TITLES.controls} caption={`How strictly the platform holds. ${savedWords(loosenTakesTwo)}`}>
               <DeploymentControls />
             </Panel>
           </>,

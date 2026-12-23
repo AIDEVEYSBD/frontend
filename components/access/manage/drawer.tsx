@@ -12,12 +12,13 @@ import { setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import { APPROVALS_HREF, IAM_SEED, day, endOfDay, isEnvSeedGrant, seedLine, seedShort } from "../logic";
-import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine, whereOf } from "../people-logic";
+import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine, waitsOnlyForAdmins, whereOf } from "../people-logic";
 import { ActivitySection, DirectoryFacts, Sessions } from "../person-facts";
 import { useRead } from "../parts";
 import { personIam } from "../role-source";
 import { GoogleCloudLink } from "../role-source-parts";
 import { useApprovers } from "../use-approvers";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { useScopes, whereText } from "../who-picker";
 import { WherePick } from "./give";
 import { dayProblem, machineKind, type Holder } from "./logic";
@@ -196,6 +197,7 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   const [ticket, setTicket] = useState("");
   const [now] = useState(() => Date.now());
   const { busy, problems, setProblems, send } = useSend(onDone, userOf(g));
+  const { two, platformAdmin } = useAdminsRule();
   const go = () => {
     const patch: { expires_at?: string | null; review_due_at?: string | null } = {};
     if (ends !== was.ends) patch.expires_at = ends ? (endOfDay(ends) ?? ends) : null;
@@ -207,11 +209,17 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   };
   return (
     <TaskDialog title="Change dates" sub={accessText(g, apps)} go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={480}>
-      <Text label="Ends" hint="Blank means no end. Later, or no end, waits for approval; sooner applies at once." type="date" value={ends} onChange={setEnds} />
+      <Text label="Ends" hint={`Blank means no end. ${waitsOnlyForAdmins("keeps someone a platform admin for longer", two, platformAdmin)}`} type="date" value={ends} onChange={setEnds} />
       <Text label="Review by" type="date" value={review} onChange={setReview} />
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
   );
+}
+
+/** Whether making a platform admin takes two here, and whether the signed-in person is one. */
+function useAdminsRule(): { two: boolean | null; platformAdmin: boolean } {
+  const { session } = useSession();
+  return { two: useTwoPeople("platform_admin"), platformAdmin: Boolean(session?.roles.includes("platform_admin")) };
 }
 
 export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
@@ -219,13 +227,14 @@ export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   const [where, setWhere] = useState<Where | null>(g.global ? null : g.scopes.map((s) => s.ref));
   const [ticket, setTicket] = useState("");
   const { busy, problems, send } = useSend(onDone, userOf(g));
+  const { two, platformAdmin } = useAdminsRule();
   const picked = Array.isArray(where) && where.length ? where : null;
   const same = picked !== null && [...picked].sort().join() === g.scopes.map((s) => s.ref).sort().join();
   const effect = useEffectOf(picked && !same ? { change: "change_access", grant: g.id, body: { scopes: picked } } : null);
   return (
     <TaskDialog title="Change where it applies" sub={accessText(g, apps)} go="Save" busy={busy} off={!mayGo(effect)} problems={problems} onGo={() => picked && void send(() => changeGrant(g.id, { scopes: picked }, ticket), `${accessText(g, apps)}: new places.`)} onClose={onClose}>
       <WherePick scopes={scopes} failed={failed} value={where} onChange={setWhere} everywhere={false} />
-      <p style={HINT}>Fewer places apply at once; more wait for approval. For everywhere, give access again and remove this one.</p>
+      <p style={HINT}>{waitsOnlyForAdmins("makes someone a platform admin", two, platformAdmin)} For everywhere, give access again and remove this one.</p>
       {picked && !same && <EffectBlock of={effect} />}
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
