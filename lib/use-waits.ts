@@ -8,8 +8,8 @@ import { useTwoPeople } from "./use-two-people";
  * deployment asks for one person and they are a platform admin. null while it is not known.
  */
 export function useWaits(): boolean | null {
-  const two = useTwoPeople();
   const { session } = useSession();
+  const two = useTwoPeople(Boolean(session?.permissions?.includes("view")));
   return two === null ? null : two || !session?.roles?.includes("platform_admin");
 }
 
