@@ -21,7 +21,7 @@ import { shownText } from "@/lib/gates";
 import { ToolRisks } from "./tool-risks";
 import { ModeChoice } from "../apps/rule-mode";
 import { approveOff, askedMode } from "@/lib/rule-mode";
-import type { ScreeningMode } from "@/lib/api/security-ui";
+import { sentForApprovalOf, type ScreeningMode } from "@/lib/api/security-ui";
 import { ChangeFacts, ClientFacts, RuleFacts } from "./request-facts";
 import { ToolChangeFacts } from "../tool-changes";
 import { toolChangesOf } from "@/lib/tool-changes";
@@ -405,6 +405,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           </F>
           <ClientFacts client={text(c.op) === "create" ? c.client : text(c.op) === "put" ? { redirect_uris: fields.acs_urls, slo_url: fields.slo_url, backchannel_logout_uri: fields.slo_backchannel_url } : null} />
           {Object.keys(fields).length > 0 && <EvidenceFacts evidence={fields} label="What changes" />}
+          {c.was !== null && typeof c.was === "object" && <EvidenceFacts evidence={c.was as Record<string, unknown>} label="As it is now" />}
           <F d={c} k="expected_version" label="Client version">
             {`applies only while the client is at version ${text(c.expected_version)}`}
           </F>
@@ -567,6 +568,10 @@ export function afterAnswer(o: Outcome, page: Pick<DialogProps, "onAnswered" | "
 
 /** Whether an answer ended the dialog's answering: it was taken, or the item moved on (409). */
 export const settled = (o: Outcome | null | undefined): boolean => Boolean(o && (o.ok || o.conflict));
+
+/** What an answer to a hold did: a raise that takes two admins is filed for the second (202 with the change), and the limit stands until then. */
+export const holdLine = (o: Outcome, done: string): string =>
+  o.ok && sentForApprovalOf(o.body) ? "Sent to a second admin. The limit stays as it is until they approve it in Approvals" : done;
 
 /** What a successful answer did, from what the service answered: a tool server whose credentials were cleared waits again, for its tool list. */
 function doneLine(i: InboxItem, decision: "approve" | "reject", o: Outcome): string {
@@ -903,7 +908,7 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
           <Eligibility item={i} />
           <Needs permission="approve" />
         </div>
-        {outcome && <OutcomeLine outcome={outcome} done="Decided" onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
+        {outcome && <OutcomeLine outcome={outcome} done={holdLine(outcome, "Decided")} onReload={() => { onReload(); onClose(); }} onClose={onClose} />}
       </div>
     </DrillModal>
   );
@@ -1094,7 +1099,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
     setBusy(decision);
     const o = await answerItem(i, decision, decision === "raise" ? { raise_to: raiseTo, for_hours: forHours, note: note.trim() } : { note: note.trim() });
     setBusy(null);
-    setOutcome({ o, done: decision === "raise" ? `Raised to ${raiseTo} for ${forHours} h` : decision === "stop" ? "Run stopped" : "Limit kept" });
+    setOutcome({ o, done: holdLine(o, decision === "raise" ? `Raised to ${raiseTo} for ${forHours} h` : decision === "stop" ? "Run stopped" : "Limit kept") });
     afterAnswer(o, { onAnswered, onReload });
   };
   const done = settled(outcome?.o);
