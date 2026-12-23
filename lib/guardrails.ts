@@ -747,6 +747,7 @@ export const CONTROL_LABELS: Record<string, string> = {
   "worker.takeover": "Another worker took the run over",
   "worker.interrupted": "The worker stopped before a call's answer was recorded",
   "worker.abandoned": "No worker carried the run on",
+  "person.out": "Person no longer allowed",
   not_available: "A service the run needed did not answer",
   // The tool-server registry's refusal of an approval by someone who is not a platform admin.
   role: "Only a platform admin may do this",

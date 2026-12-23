@@ -20,6 +20,7 @@ describe("the L6 controls", () => {
     expect(controlLabel("two_person")).toBe("A second person must approve");
     expect(controlLabel("screener")).toBe("A tool's name, description or schema failed screening");
     expect(controlLabel("egress")).toBe("Host outside the egress allowlist");
+    expect(controlLabel("person.out")).toBe("Person no longer allowed");
     for (const [key, label] of Object.entries(CONTROL_LABELS)) {
       expect(label, `${key} reads as words, not its key`).not.toBe(key);
       expect(label).not.toMatch(/_/);
