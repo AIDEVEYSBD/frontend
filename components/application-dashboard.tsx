@@ -30,6 +30,7 @@ import { Button, Mono, Status, Tag, useGate } from "./ui";
 import { CAT, Donut, RankBar } from "./charts";
 import { DrillModal, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
+import { AppToolPolicy } from "./apps/app-tool-policy";
 import { RetireDialog } from "./apps/retire";
 import { Skeleton } from "./loaders";
 import { usePageFacts } from "./assistant";
@@ -263,6 +264,7 @@ export function ApplicationDashboard({ id, given, inRecord, onChanged, onBlocked
             {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
           </div>
         </section>
+        <AppToolPolicy id={app.id} name={app.name} removed={removed} onChanged={onChanged} />
         {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
         <SystemPromptPanel app={app} onApplication={setApp} />
       </div>

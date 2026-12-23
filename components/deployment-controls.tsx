@@ -9,6 +9,7 @@ import { useSession } from "@/lib/use-session";
 import { Button, Tag } from "./ui";
 import { Input } from "./forms";
 import { Failure } from "./pending";
+import { ServerListControl, isServerList } from "./security/server-list-control";
 import { SentForApprovalLine } from "./security/sent-for-approval";
 
 /**
@@ -53,7 +54,7 @@ function parsed(c: DeploymentControl, raw: string): ControlValue | null {
   if (c.kind === "choice") return c.options.some((o) => o.value === raw) ? raw : null;
   if (c.kind === "list") {
     const names = raw.split(",").map((n) => n.trim().toLowerCase()).filter(Boolean);
-    return names.every((n) => /^[a-z][a-z0-9-]{0,40}[a-z0-9]$/.test(n)) ? Array.from(new Set(names)).join(", ") : null;
+    return names.every((n) => (isServerList(c.key) ? /^[a-z][a-z0-9-]{0,62}$/ : /^[a-z][a-z0-9-]{0,40}[a-z0-9]$/).test(n)) ? Array.from(new Set(names)).join(", ") : null;
   }
   if (raw.trim() === "") return null;
   const n = Number(raw);
@@ -207,7 +208,7 @@ export function DeploymentControlsView({
               <span className="flex flex-wrap items-center gap-2 text-[12px] text-fg">
                 {c.label}
                 {fromDefault && (
-                  <span title={`Default: ${c.kind === "choice" ? (c.options.find((o) => o.value === c.default)?.label ?? c.default) : c.kind === "list" ? c.default || "any" : `${c.default}${c.unit ? ` ${c.unit}` : ""}`}`}>
+                  <span title={`Default: ${c.kind === "choice" ? (c.options.find((o) => o.value === c.default)?.label ?? c.default) : c.kind === "list" ? c.default || (isServerList(c.key) ? "not set" : "any") : `${c.default}${c.unit ? ` ${c.unit}` : ""}`}`}>
                     <Tag tone="warn">changed</Tag>
                   </span>
                 )}
@@ -236,6 +237,8 @@ export function DeploymentControlsView({
                   </button>
                 ))}
               </span>
+            ) : isServerList(c.key) ? (
+              <ServerListControl label={c.label} value={raw} disabled={locked} title={deniedWhy} onChange={(x) => set(c.key, x)} />
             ) : c.kind === "list" ? (
               <span className="block w-[260px] max-w-full shrink-0">
                 <Input value={raw} onChange={(x) => set(c.key, x)} invalid={bad} disabled={locked} aria-label={c.label} autoComplete="off" placeholder="Any" />
