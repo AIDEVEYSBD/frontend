@@ -1730,7 +1730,7 @@ missing or altered row. Check it:
 kubectl exec --namespace agentfactory deploy/agentfactory -- python -m agentfactory verify-audit
 ```
 
-It exits 1 when the chain is broken. `LOG_FORWARD_TO` keeps a copy outside the database (12.2). `RETENTION_DAYS` can
+It exits 1 when the chain is broken or rows are missing. `LOG_FORWARD_TO` keeps a copy outside the database (12.2). `RETENTION_DAYS` can
 remove only unused uploads; evidence is never removed.
 
 **Logs.** The service logs to standard error at `LOG_LEVEL` (default `info`). GKE's logging collects them if it is
