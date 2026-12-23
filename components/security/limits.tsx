@@ -1,8 +1,10 @@
 "use client";
 
 import { useWaits, waitsWords } from "@/lib/use-waits";
+import Link from "next/link";
 import { useState } from "react";
-import { LIMIT_ACTIONS, LIMIT_METRIC_LABEL, limitFigure, limitPatch, limitScope, limitsOf, readOr, type LimitView } from "@/lib/api/security-ui";
+import { LIMIT_ACTIONS, LIMIT_METRIC_LABEL, limitFigure, limitPatch, limitScope, limitsOf, readOr, type LimitView, type PolicyLimit } from "@/lib/api/security-ui";
+import { recordHref } from "@/lib/agent-link";
 import { ApiError, sendJson } from "@/lib/api/shell";
 import { useResource } from "@/components/shell/resource";
 import { DrillModal } from "../drill";
@@ -16,8 +18,8 @@ import { waits } from "@/components/inbox/waiting";
  * Run limits (`/guardian`): every limit on the one limits table (pipeline, `GET /api/limits`, contracts/05 §2.4 and
  * contracts/16 §4) with its standing. A use the service could not count reads "unknown", never 0. A tool budget is a
  * limit that names its tool. An edit opens a modal and sends only what changed (`PATCH /api/limits/{id}`, configure);
- * a person without "configure" sees the edit disabled, with the reason. Limits from a workload's approved policy are
- * not rows here: changing them is a reviewed policy change on the workload.
+ * a person without "configure" sees the edit disabled, with the reason. Limits an app's own policy holds are listed too
+ * (`in_policies`), with a link to that policy: changing them is a policy change there.
  */
 
 export const readLimits = readOr(limitsOf, "GET /api/limits", "a list of limits");
@@ -34,7 +36,7 @@ export function LimitsPanel() {
       {r.status !== "ready" || !r.data ? (
         <ReadState resource={r} what="The limits" rows={3} />
       ) : (
-        <LimitsList items={r.data.items} scoped={r.data.scoped} onEdit={setEditing} />
+        <LimitsList items={r.data.items} policies={r.data.policies} scoped={r.data.scoped} onEdit={setEditing} />
       )}
       {editing && (
         <LimitEditModal
@@ -56,8 +58,8 @@ const FILLED_IN = ["new-agent-default", "new-agent-default-set"];
 const isDailyLimit = (l: LimitView): boolean => l.scope_kind === "workload" && FILLED_IN.includes(l.source) && !l.disabled;
 
 /** The list itself, from an answer already read. */
-export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scoped: boolean; onEdit: (l: LimitView) => void }) {
-  if (items.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">{scoped ? "None you can see." : "No limit is set. Set a per-run limit below."}</p>;
+export function LimitsList({ items, policies = [], scoped, onEdit }: { items: LimitView[]; policies?: PolicyLimit[]; scoped: boolean; onEdit: (l: LimitView) => void }) {
+  if (items.length === 0 && policies.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">{scoped ? "None you can see." : "No limit is set. Set a per-run limit below."}</p>;
   return (
     <div className="af-scroll-x af-stack">
       <table className="w-full min-w-[720px] border-collapse text-[12px]">
@@ -113,6 +115,39 @@ export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scop
                 <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => onEdit(l)}>
                   Edit
                 </Button>
+              </td>
+            </tr>
+          ))}
+          {policies.map((p) => (
+            <tr key={`${p.workload}:${p.metric}`} className="border-b border-line align-top last:border-b-0" data-policy-limit={p.workload}>
+              <td className="px-4 py-2" data-label="Scope">
+                <span className="text-fg">{p.name}</span>
+                <span className="block text-[11px] text-faint">In its own policy</span>
+              </td>
+              <td className="px-3 py-2" data-label="Metric">
+                {LIMIT_METRIC_LABEL[p.metric] ?? p.metric}
+              </td>
+              <td className="px-3 py-2 text-dim" data-label="Window">
+                {p.window || "—"}
+              </td>
+              <td className="tnum px-3 py-2" data-label="Used / limit">
+                {p.amount === null ? (
+                  <span className="text-warn">Its policy could not be read</span>
+                ) : (
+                  <>
+                    <span className={p.used === null ? "text-faint" : "text-fg"}>{limitFigure(p.metric, p.used)}</span>
+                    <span className="text-faint"> / </span>
+                    {limitFigure(p.metric, p.amount)}
+                  </>
+                )}
+              </td>
+              <td className="px-3 py-2 text-dim" data-label="At the limit">
+                —
+              </td>
+              <td className="px-3 py-2 text-right">
+                <Link href={`${recordHref(p.workload)}?tab=policy`} className="focusable rounded-sm text-[12px] font-medium text-fg underline" aria-label={`Change it in the policy of ${p.name}`}>
+                  Change in its policy
+                </Link>
               </td>
             </tr>
           ))}

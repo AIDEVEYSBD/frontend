@@ -6,6 +6,7 @@ import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { nameOf, titleOf, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
 import { Button, Meter, RUN_STATE } from "./ui";
+import Link from "next/link";
 import { DrillLink, DrillTable } from "./drill";
 import { ControlRef, resolveControl } from "./control-ref";
 import { AgentRef } from "./agent-ref";
@@ -59,6 +60,17 @@ const stamp = (t: number, unit: string) =>
 /** A small amount with its cents kept: a cost per run is often under a cent. */
 const fmtSmall = (c: number) => (c > 0 && c < 0.01 ? `$${c.toFixed(4)}` : fmtMoney(c));
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
+/** No budget over the whole deployment: said of that alone, because apps have limits of their own. */
+const NO_BUDGET = (
+  <>
+    No budget is set for the whole deployment. Each app&apos;s own limit, and what it used, is under{" "}
+    <Link href="/guardian" className="focusable rounded-sm text-fg underline">
+      Run limits
+    </Link>
+    ; a budget for the deployment is set on the Costs page.
+  </>
+);
+
 const PERIOD_WORDS = { day: "24 hours", week: "7 days", month: "30 days" } as const;
 
 /** The findings an href to the Findings page names, as the Findings page reads them; loaded when a tile first opens it. */
@@ -611,15 +623,15 @@ function CostBoard({ win, setWin }: BoardProps) {
           value={f ? (budget === null ? "Not set" : budget.used === null ? "Unknown" : percent(budget.used, 1)) : null}
           off={off}
           tone={budgetTone}
-          sub={sub(budget === null ? "spend is not capped" : budget.exceeded === true ? "spent, new runs are refused" : budgetUnknown ? "spend not known" : `${fmtMoney(budget.spent ?? 0)} of ${fmtMoney(budget.budget_usd)} this ${budget.period}`)}
+          sub={sub(budget === null ? "none for the whole deployment" : budget.exceeded === true ? "spent, new runs are refused" : budgetUnknown ? "spend not known" : `${fmtMoney(budget.spent ?? 0)} of ${fmtMoney(budget.budget_usd)} this ${budget.period}`)}
           drill={
             f && {
               title: "Budget",
-              subtitle: budget ? `A cap of ${fmtMoney(budget.budget_usd)} per ${budget.period}` : "No budget is set",
+              subtitle: budget ? `A cap of ${fmtMoney(budget.budget_usd)} per ${budget.period}` : "None for the whole deployment",
               size: "md",
               body: () =>
                 budget === null ? (
-                  <Nothing>No budget is set; spend is not capped. A budget is set on the Costs page.</Nothing>
+                  <Nothing>{NO_BUDGET}</Nothing>
                 ) : (
                   <Facts
                     rows={[
@@ -719,7 +731,7 @@ function CostBoard({ win, setWin }: BoardProps) {
           ) : off ? (
             <Nothing>{off}</Nothing>
           ) : budget === null ? (
-            <Nothing>No budget is set; set one on the Costs page.</Nothing>
+            <Nothing>{NO_BUDGET}</Nothing>
           ) : (
             <div className="flex flex-col gap-3 px-4 pt-4 pb-4">
               <div className="grid grid-cols-2 gap-4">

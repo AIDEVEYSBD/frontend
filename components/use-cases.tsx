@@ -128,6 +128,7 @@ export function UseCases({
   calm,
   register: given,
   requests = [],
+  refresh = 0,
   onRequest,
 }: {
   /** The workloads door's answer, for the names of the workloads a use case can use (unused when the register answered). */
@@ -138,9 +139,14 @@ export function UseCases({
   register?: RegisterRow[];
   /** The requests to add an app this person can see: a use case one of them holds is answered there. */
   requests?: readonly AddRequest[];
+  /** Counts up when something was added on the page: the list is read again. */
+  refresh?: number;
   onRequest?: (id: string) => void;
 }) {
   const { answer, reload } = useDoor<UseCaseList>("useCases");
+  useEffect(() => {
+    if (refresh > 0) reload();
+  }, [refresh, reload]);
   const [registering, setRegistering] = useState(false);
   const [moving, setMoving] = useState<{ useCase: UseCase; to: UseCaseState } | null>(null);
   const [busy, setBusy] = useState(false);

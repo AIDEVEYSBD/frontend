@@ -224,7 +224,7 @@ function Body() {
           Apps outside this network cannot reach the model gateway yet: the deployment has no public address for it.
         </p>
       )}
-      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.flatMap((r) => [r.entry?.register, r.register]).filter((x): x is NonNullable<typeof x> => Boolean(x))} requests={requests.list} onRequest={(id) => go({ request: id })} />}
+      {rows && (filter === "all" || filter === "declared") && <RegisterUseCases rows={rows.flatMap((r) => [r.entry?.register, r.register]).filter((x): x is NonNullable<typeof x> => Boolean(x))} requests={requests.list} refresh={tick} onRequest={(id) => go({ request: id })} />}
       {open && (
         <RecordModal
           row={open}
