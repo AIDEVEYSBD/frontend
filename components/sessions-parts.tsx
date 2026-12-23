@@ -29,14 +29,13 @@ export const isLive = (s: Session): boolean => s.state === "active" || s.state =
  * A session that can be ended: any not already ended. Ending acts on the
  * caller, not on a cookie, so a person or a key not seen lately ("expired")
  * still has something to stop: the person can come back, the key still works.
- * An attached agent's own key (client `sdk`) is not ended here: the platform
- * revokes it by detaching the agent, or refuses it while the agent is blocked,
- * both on its record under Apps and agents. A run's use of a tool server
+ * Ending an attached agent's (client `sdk`) or an application's blocks it, and
+ * it is unblocked on its record under Apps and agents. A run's use of a tool server
  * (`tool_server`) is not a connection the platform holds: there is nothing
  * to end, and the platform refuses it (409); removing the server from the
  * registry stops calls to it.
  */
-export const isEndable = (s: Session): boolean => s.state !== "revoked" && !attachedKey(s) && s.kind !== "tool_server";
+export const isEndable = (s: Session): boolean => s.state !== "revoked" && s.kind !== "tool_server";
 
 /** An attached agent's session: its own key at the SDK, gateway and broker doors. */
 export const attachedKey = (s: Session): boolean => s.kind === "agent" && s.client.kind === "sdk";
@@ -95,10 +94,9 @@ export function targetPhrase(s: Session): string {
 export function consequence(s: Session): string {
   const who = s.principal.name || s.principal.id;
   if (s.kind === "person") return `Ending it holds ${who} out of ${targetPhrase(s)} until an administrator lets them back.`;
-  if (applicationKey(s)) return `Ending it blocks ${who}: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
+  if (applicationKey(s) || attachedKey(s)) return `Ending it blocks ${who}: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
   if (s.kind === "agent" && s.client.kind === "api_key") return `Ending it revokes the API key ${who} for good.`;
   if (s.kind === "agent" && s.client.kind === "workload") return `Ending it refuses every token issued to ${who} until then.`;
-  if (attachedKey(s)) return `${who} is an attached agent: to stop it, block or retire it on its record under Apps and agents.`;
   if (s.kind === "tool_server") return "Nothing is held open; to stop calls to it, remove the server under Tools, Tool servers.";
   return `Ending it stops ${who} from its next request.`;
 }
@@ -107,7 +105,7 @@ export function consequence(s: Session): string {
 export function endedLine(s: Session): string {
   const who = s.principal.name || s.principal.id;
   if (s.kind === "person") return `${who} is held out of ${targetPhrase(s)} until an administrator lets them back.`;
-  if (applicationKey(s)) return `${who} is blocked: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
+  if (applicationKey(s) || attachedKey(s)) return `${who} is blocked: its calls are refused until somebody unblocks it on its record. Its key is not revoked.`;
   if (s.kind === "agent" && s.client.kind === "api_key") return `The API key ${who} is revoked for good.`;
   if (s.kind === "agent" && s.client.kind === "workload") return `Every token issued to ${who} until now is refused.`;
   return `The session of ${who} is ended.`;
@@ -117,7 +115,7 @@ export function endedLine(s: Session): string {
 export function consequences(rows: Session[]): string {
   const out: string[] = [];
   if (rows.some((s) => s.kind === "person")) out.push("holds people out");
-  if (rows.some(applicationKey)) out.push("blocks applications until somebody unblocks them");
+  if (rows.some((s) => applicationKey(s) || attachedKey(s))) out.push("blocks apps and agents until somebody unblocks them");
   if (rows.some((s) => s.kind === "agent" && s.client.kind === "api_key" && !applicationKey(s))) out.push("revokes API keys for good");
   if (rows.some((s) => s.kind === "agent" && s.client.kind === "workload")) out.push("refuses workload tokens issued until then");
   const line = out.join(", ");
