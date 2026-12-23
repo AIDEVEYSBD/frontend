@@ -1,5 +1,6 @@
 "use client";
 
+import { UnblockAsk } from "./apps/unblock";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -152,6 +153,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
     }
   };
 
+  const [unblocking, setUnblocking] = useState(false);
   const toggleBlock = async () => {
     if (!app) return;
     setBusy(true);
@@ -336,7 +338,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
                 </Button>
               )}
               {/* Blocking is undone by Unblock: a secondary action. Retire revokes the key: its dialog asks the reason and the replacement. */}
-              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={toggleBlock}>
+              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={() => (app.blocked ? setUnblocking(true) : void toggleBlock())}>
                 {app.blocked ? "Unblock" : "Block"}
               </Button>
               <Button variant="solid" tone="err" permission="configure" onClick={() => setRemoving(true)}>
@@ -346,6 +348,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           )}
         </header>
 
+        {unblocking && <UnblockAsk name={app.name} busy={busy} onGo={() => void toggleBlock().then(() => setUnblocking(false))} onClose={() => setUnblocking(false)} />}
         {error && <Failure what="Part of this application could not be read" message={error} />}
 
         {/* ── the band ── */}

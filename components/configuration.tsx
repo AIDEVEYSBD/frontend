@@ -1230,7 +1230,7 @@ function PeersPanel({ fold, onRead }: { fold: Fold; onRead: (peers: ReturnType<t
       id="peers"
       {...fold}
       title={TITLES.peers}
-      caption="Other parties' agents spoken with over A2A, once a second person approves."
+      caption="Other parties' agents spoken with over A2A, once approved."
       meta={changed > 0 ? <Tag tone="err" solid>{changed} changed</Tag> : undefined}
     >
       <PeerList peers={peers} twoPerson={twoPerson} me={meOf(session)} error={error} refresh={refresh} />

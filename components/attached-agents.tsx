@@ -1,4 +1,6 @@
 "use client";
+import { sendWord, useWaits } from "@/lib/use-waits";
+import { UnblockAsk } from "./apps/unblock";
 import { dailyLimitOf } from "@/lib/daily-limit";
 import { errorText, request } from "@/lib/api/client";
 import { Failure } from "./pending";
@@ -293,6 +295,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const [screeningDirty, setScreeningDirty] = useState(false);
   const onScreeningDirty = useCallback((d: boolean) => setScreeningDirty(d), []);
   const gate = useGate("configure");
+  const waits = useWaits();
   const awaiting = agent.approval?.state !== "approved";
 
   useEffect(() => {
@@ -341,7 +344,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
       return;
     }
     const { reviewed: proposal, direct } = split;
-    if (reviewing && !reason.trim()) return setPolicyError("Grants, the gate, routing and limits go to review: say why.");
+    if (reviewing && !reason.trim()) return setPolicyError("Say why: the reason stays on the change.");
     setSaving(true);
     try {
       if (Object.keys(direct).length) {
@@ -370,7 +373,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   return (
     <DrillModal
       title={`Policy for ${agent.name}`}
-      subtitle={awaiting ? "Waiting for approval: saves at once, and whoever saves it cannot approve it." : "Changes go to review: a second person approves them."}
+      subtitle={awaiting ? `Waiting for approval: saves at once${waits ? ", and whoever saves it cannot approve it" : ""}.` : waits === false ? "Changes apply at once." : waits ? "Changes go to review: a second person approves them." : "Changes may wait for a second person."}
       size="xl"
       onClose={() => {
         if (!saving) onClose();
@@ -450,7 +453,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={Boolean(blocked)} title={blocked || undefined} onClick={savePolicy}>
-            {reviewing ? "Propose for review" : "Save"}
+            {reviewing ? sendWord(waits) : "Save"}
           </Button>
         </div>
       </div>
@@ -572,6 +575,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [error, setError] = useState("");
   /** The agent whose retirement is asked (the register's retire door: a reason and a replacement). */
   const [confirming, setConfirming] = useState("");
+  const [unblocking, setUnblocking] = useState("");
   const [editing, setEditing] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -806,6 +810,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                   <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap text-faint">{a.p50ms === null ? <span className="text-ghost">—</span> : a.p50ms >= 1000 ? `${(a.p50ms / 1000).toFixed(1)} s` : `${a.p50ms} ms`}</td>
                   {/* Held at the right edge while the row scrolls under it, painted solid; the buttons stack so it stays narrow. */}
                   <td className="py-2.5 pr-4 pl-2 text-right align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)]">
+                    {unblocking === a.id && <UnblockAsk name={a.name} busy={saving} onGo={() => void patch(a.id, { blocked: false }).then(() => setUnblocking(""))} onClose={() => setUnblocking("")} />}
                     {confirming === a.id && (
                       <RetireDialog
                         id={a.id}
@@ -835,7 +840,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                       <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setEditing(a.id)} disabled={store === "db unreachable"}>
                         Policy
                       </Button>
-                      <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => patch(a.id, { blocked: !a.blocked })} disabled={store === "db unreachable" || saving}>
+                      <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => (a.blocked ? setUnblocking(a.id) : void patch(a.id, { blocked: true }))} disabled={store === "db unreachable" || saving}>
                         {a.blocked ? "Unblock" : "Block"}
                       </Button>
                       <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setConfirming(a.id)} disabled={store === "db unreachable"}>

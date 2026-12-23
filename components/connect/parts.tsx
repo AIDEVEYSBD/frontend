@@ -12,7 +12,7 @@ export const SMALL = { fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-text2)"
 export const HINT = { fontSize: 11.5, lineHeight: 1.5, color: "var(--ar-text3)", margin: 0 } as const;
 
 /** Copy a value. The words change to Copied for a moment, and a screen reader hears it from the toast. */
-export function Copy({ text, label, onCopied, variant = "ghost" }: { text: string; label: string; onCopied?: () => void; variant?: "ghost" | "primary" }) {
+export function Copy({ text, label, says = "Copy", onCopied, variant = "ghost" }: { text: string; label: string; /** The words on the button, where it stands alone. */ says?: string; onCopied?: () => void; variant?: "ghost" | "primary" }) {
   const [done, setDone] = useState(false);
   const toast = useToast();
   return (
@@ -32,7 +32,7 @@ export function Copy({ text, label, onCopied, variant = "ghost" }: { text: strin
         );
       }}
     >
-      {done ? "Copied" : "Copy"}
+      {done ? "Copied" : says}
     </Button>
   );
 }

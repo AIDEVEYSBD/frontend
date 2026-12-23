@@ -1,5 +1,6 @@
 "use client";
 
+import { UnblockAsk } from "./unblock";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmModal } from "../drill";
 import { Button, Mono, useGate } from "../ui";
@@ -91,7 +92,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean; store: string }>({ row: null, error: "", read: false, store: "" });
   const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
   const [editing, setEditing] = useState(false);
-  const [asking, setAsking] = useState<"approve" | "block" | "retire" | null>(null);
+  const [asking, setAsking] = useState<"approve" | "block" | "unblock" | "retire" | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
@@ -184,7 +185,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
         </p>
         {!retired && (
           <span className="flex flex-wrap gap-2">
-            <Button size="sm" variant="solid" tone={a.blocked ? "neutral" : "warn"} permission="configure" disabled={busy} onClick={() => (a.blocked ? void block() : setAsking("block"))}>
+            <Button size="sm" variant="solid" tone={a.blocked ? "neutral" : "warn"} permission="configure" disabled={busy} onClick={() => setAsking(a.blocked ? "unblock" : "block")}>
               {a.blocked ? "Unblock" : "Block"}
             </Button>
             <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setAsking("retire")}>
@@ -208,6 +209,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
         />
       )}
       {asking === "approve" && <ApproveDialog name={name} asked={rule?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
+      {asking === "unblock" && <UnblockAsk name={name} busy={busy} onGo={() => void block()} onClose={() => setAsking(null)} />}
       {asking === "block" && (
         <ConfirmModal title={`Block ${name}?`} go="Block now" loading={busy} permission="configure" onGo={() => void block()} onClose={() => setAsking(null)}>
           <p className="m-0 text-[12.5px] text-dim">Every door refuses its key until it is unblocked.</p>

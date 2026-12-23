@@ -1,5 +1,6 @@
 "use client";
 
+import { sendWord, useWaits } from "@/lib/use-waits";
 import { useEffect, useState } from "react";
 import { setAttachedPolicy, type AttachedPatch } from "@/lib/api/l2";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
@@ -19,6 +20,7 @@ import { ChangeLink, ProposalNote } from "./policy";
  */
 export function DiagnoseBlocks({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored = (agent as AttachedRow & { diagnose_blocks?: boolean }).diagnose_blocks === true;
+  const waits = useWaits();
   const [on, setOn] = useState(stored);
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState("");
@@ -86,7 +88,7 @@ export function DiagnoseBlocks({ agent, awaiting, onSaved }: { agent: AttachedRo
           )}
           {dirty && (
             <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={Boolean(effectiveProblem(effective))} onClick={save}>
-              {awaiting ? "Save" : "Propose for review"}
+              {awaiting ? "Save" : sendWord(waits)}
             </Button>
           )}
         </div>

@@ -741,7 +741,7 @@ export function progressOf(kind: Kind, workload: WorkloadRead | null, useCase: U
     rows.push({
       what: `${noun} approved`,
       state: approved ? "done" : "waiting",
-      line: approved ? [who(workload.approval?.by) ? `by ${who(workload.approval?.by)}` : "", utc(workload.approval?.at)].filter(Boolean).join(" · ") : "waits for someone with configure who did not propose it",
+      line: approved ? [who(workload.approval?.by) ? `by ${who(workload.approval?.by)}` : "", utc(workload.approval?.at)].filter(Boolean).join(" · ") : "waits for a platform admin",
       step: "workload_approval",
     });
   }

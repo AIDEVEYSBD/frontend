@@ -1,5 +1,6 @@
 "use client";
 
+import { sendWord, useWaits } from "@/lib/use-waits";
 import { useEffect, useState } from "react";
 import { setAttachedPolicy, type AttachedPatch } from "@/lib/api/l2";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
@@ -34,6 +35,7 @@ const TRADEOFFS: Record<Choice, string[]> = {
  */
 export function ReplyScreening({ agent, awaiting, onSaved }: { agent: AttachedRow; /** Not yet approved: saves at once. */ awaiting: boolean; onSaved: () => void | Promise<void> }) {
   const stored: Choice = (agent as AttachedRow & { reply_screening?: string | null }).reply_screening === "pieces" ? "pieces" : "whole";
+  const waits = useWaits();
   const [choice, setChoice] = useState<Choice>(stored);
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState("");
@@ -106,7 +108,7 @@ export function ReplyScreening({ agent, awaiting, onSaved }: { agent: AttachedRo
           )}
           {dirty && (
             <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={Boolean(effectiveProblem(effective))} onClick={save}>
-              {awaiting ? "Save" : "Propose for review"}
+              {awaiting ? "Save" : sendWord(waits)}
             </Button>
           )}
         </div>

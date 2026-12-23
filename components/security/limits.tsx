@@ -1,5 +1,6 @@
 "use client";
 
+import { useWaits, waitsWords } from "@/lib/use-waits";
 import { useState } from "react";
 import { LIMIT_ACTIONS, LIMIT_METRIC_LABEL, limitFigure, limitPatch, limitScope, limitsOf, readOr, type LimitView } from "@/lib/api/security-ui";
 import { ApiError, sendJson } from "@/lib/api/shell";
@@ -131,6 +132,7 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
   const [draft, setDraft] = useState({ amount: limit.amount === null ? "" : String(limit.amount), action: limit.action, disabled: limit.disabled });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const loosens = useWaits();
   const changed = Object.keys(limitPatch(limit, draft)).length > 0;
   const save = async () => {
     setBusy(true);
@@ -154,7 +156,7 @@ export function LimitEditModal({ limit, onClose, onSaved }: { limit: LimitView; 
           <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: a }))} aria-label="At the limit" disabled={busy} />
         </Field>
         <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
-        <p className="m-0 text-[11.5px] text-faint">Tightening acts at once. Loosening waits for a second person.</p>
+        <p className="m-0 text-[11.5px] text-faint">{loosens === false ? "Saved changes apply at once." : `Tightening applies at once. Loosening ${waitsWords(loosens)}.`}</p>
         {error && <p className="text-[11.5px] text-err">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="solid" tone="neutral" onClick={onClose} disabled={busy}>

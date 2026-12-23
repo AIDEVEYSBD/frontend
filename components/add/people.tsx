@@ -83,7 +83,7 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
 }
 
 /** The app's team: the person adding it is on it from the start and stays; others are searched for. */
-export function TeamStep({ team, me, owner, onChange }: { team: readonly PersonRef[]; me: string; owner: string; onChange: (team: PersonRef[]) => void }) {
+export function TeamStep({ team, me, owner, fixed = true, onChange }: { team: readonly PersonRef[]; me: string; owner: string; /** The owner was chosen, so they stay on the team; else the owner follows it. */ fixed?: boolean; onChange: (team: PersonRef[]) => void }) {
   const [adding, setAdding] = useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -93,7 +93,7 @@ export function TeamStep({ team, me, owner, onChange }: { team: readonly PersonR
           <li key={p.user_id} style={LINE}>
             <Who p={p} you={p.user_id === me} />
             {p.user_id === owner && <Chip>Owner</Chip>}
-            {p.user_id !== me && p.user_id !== owner && (
+            {p.user_id !== me && (p.user_id !== owner || !fixed) && (
               <Button variant="ghost" h={28} aria-label={`Take ${p.name || p.email} off the team`} onClick={() => onChange(team.filter((x) => x.user_id !== p.user_id))}>
                 Take off
               </Button>

@@ -8,7 +8,7 @@ import { Part, ReviewRows } from "../pick/wizard";
 import { useSession } from "@/lib/use-session";
 import { ModeChoice } from "../apps/rule-mode";
 import { connectHref } from "../connect/home";
-import { AUTONOMY_WORDS } from "../onboard/defaults";
+import { AUTONOMY_SHORT } from "../onboard/defaults";
 import { MODE_LABEL } from "@/lib/api/security-ui";
 import { absoluteTime } from "../kit/meta";
 import { answerRequest, readRequest, refusalOf, withdrawRequest, type AddRequest, type RequestState, type RuleModeId } from "@/lib/api/add-requests";
@@ -101,7 +101,7 @@ export function requestRows(r: AddRequest, own = false): [string, ReactNode][] {
     ["Tools", <Lines key="t" lines={[s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"]} warn={s.cannot} />],
     ["Approval steps", gateWords(r)],
     ...(s.subagents.length ? [["Agents inside", s.subagents.map((x) => x.title || x.name).join(", ")] as [string, ReactNode]] : []),
-    ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_WORDS[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
+    ...(s.use_case ? [["Use case", `${s.use_case.name}. ${AUTONOMY_SHORT[s.use_case.autonomy] ?? "How much it may do alone is not set"}.`] as [string, ReactNode]] : []),
     ["Most sensitive data", s.data_class || "Not said"],
     ...tail,
   ];
