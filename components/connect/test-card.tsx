@@ -103,7 +103,7 @@ export function Outcome({ got }: { got: TestResult }) {
             </div>
           )}
           <p style={HINT} data-halves="">
-            Saros: {got.saros ? "ready" : "not ready"}. The app: {got.last_connection ? `last came with its current key ${exact(got.last_connection.at)}` : got.app ? "came with its current key" : "hasn't come with its current key"}.
+            Saros: {got.saros ? "ready" : got.waiting ? "waits for the approval" : "not ready"}. The app: {got.last_connection ? `last came with its current key ${exact(got.last_connection.at)}` : got.app ? "came with its current key" : "hasn't come with its current key"}.
           </p>
         </>
       )}
