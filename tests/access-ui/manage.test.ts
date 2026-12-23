@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { changeUser, readGrants, readUsers, type App, type Grant, type Machine, type Scopes, type User } from "@/lib/api/access-ui";
+import { changeUser, readGrants, readUsers, removeAllAccess, type App, type Grant, type Machine, type Scopes, type User } from "@/lib/api/access-ui";
 import { approvers } from "@/components/access/people-logic";
-import { addedLine, addressesOf, beneath, giveBody, holders, inviteText, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
+import { addedLine, addressesOf, allRemovedLine, beneath, giveBody, holders, inviteText, newDraft, placeProblems, placesOf, principalOf, stepProblems, typeCode } from "@/components/access/manage/logic";
 import { actsText, effectLine } from "@/components/access/manage/parts";
 import { whyText } from "@/components/access/manage/why";
 import { appsHeldLines, limitProblems, limitText, minutesText, sessionsShown } from "@/components/access/manage/sessions-view";
@@ -206,5 +206,21 @@ describe("why someone can or cannot", () => {
     expect(say({ holds: [grant("1", "user", "ana")] }, "view", true)).toMatch(/other places/);
     expect(say({ holds: [grant("1", "user", "ana")] }, "close")).toBe("No. They have access to Code scanning, but no role that includes this:");
     expect(say({})).toBe("No. They have no access to Code scanning.");
+  });
+});
+
+describe("removing everything", () => {
+  it("never says nothing is left while something stays", () => {
+    expect(allRemovedLine("Ana", { removed: 2, stays: [] })).toBe("Ana has no access left.");
+    expect(allRemovedLine("Ana", { removed: 1, stays: ["Auditor stays: it comes from Google Cloud IAM, and is removed there."] })).toBe("1 piece of access removed from Ana. Auditor stays: it comes from Google Cloud IAM, and is removed there.");
+  });
+  it("asks about the person by kind and id, and sends the reason only when there is one", async () => {
+    const asked = vi.fn(async (..._: unknown[]) => new Response(JSON.stringify({ removed: 3, stays: ["x"] }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", asked);
+    const r = await removeAllAccess("user:u1");
+    vi.unstubAllGlobals();
+    expect(r.state === "ok" && r.data).toEqual({ removed: 3, stays: ["x"] });
+    expect(String(asked.mock.calls[0][0])).toContain("/api/authz/principals/user%3Au1/remove-access");
+    expect((asked.mock.calls[0][1] as RequestInit).body).toBe("{}");
   });
 });

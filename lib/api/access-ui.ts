@@ -76,6 +76,7 @@ export const AUTHZ = {
   grants: { method: "GET", path: "/api/authz/grants" },
   grantCreate: { method: "POST", path: "/api/authz/grants" },
   grantChange: { method: "PATCH", path: "/api/authz/grants/{id}" },
+  accessRemoveAll: { method: "POST", path: "/api/authz/principals/{ref}/remove-access" },
   grantRevoke: { method: "POST", path: "/api/authz/grants/{id}/revoke" },
   grantReview: { method: "POST", path: "/api/authz/grants/{id}/review" },
   reviews: { method: "GET", path: "/api/authz/reviews" },
@@ -862,10 +863,13 @@ export function grantBody(d: GrantDraft): Record<string, unknown> {
 export const createGrant = (d: GrantDraft) => call("grantCreate", readGrantWrite, { body: grantBody(d) });
 export const changeGrant = (id: string, patch: { expires_at?: string | null; review_due_at?: string | null; review_flag?: boolean; scopes?: string[] }, reason = "") => call("grantChange", readGrantWrite, { params: { id }, body: withReason(patch, reason) });
 export const revokeGrant = (id: string, reason: string) => call("grantRevoke", readGrant, { params: { id }, body: { reason } });
+/** Everything one person, group or machine holds and waits for; `ref` is "user:<id>", "group:<id>" or "machine:<id>". */
+export const removeAllAccess = (ref: string, reason = "") =>
+  call("accessRemoveAll", (b) => ({ removed: Number(obj(b).removed ?? 0), stays: strings(obj(b).stays) }), { params: { ref }, body: withReason({}, reason) });
 export const reviewGrant = (id: string, outcome: "keep" | "revoke", note: string, nextReviewAt: string | null, reason = "") =>
   call("grantReview", readGrant, { params: { id }, body: withReason(nextReviewAt ? { outcome, note, next_review_at: nextReviewAt } : { outcome, note }, reason) });
 /** One change, as the preview takes it: its name in `authz/effect.py CHANGES`, and what the change itself would be sent. */
-export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; grant?: string; retire?: boolean; body?: Record<string, unknown> };
+export type Change = { change: string; app?: string; role?: string; action?: string; type?: string; scope?: string; user?: string; grant?: string; principal?: string; retire?: boolean; body?: Record<string, unknown> };
 /** Who gains and who loses by a change, before it is saved; a change that would be refused fails with the sentence saving it would get. */
 export const previewChange = (c: Change) => call("preview", readEffect, { body: { ...c } });
 
