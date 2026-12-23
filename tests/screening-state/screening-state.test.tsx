@@ -16,6 +16,7 @@ import { ModeChoice } from "@/components/apps/rule-mode";
 import { ChildSafetyLine, ChildSafetyMissing } from "@/components/screening-state";
 import { EvidencePackView } from "@/components/evidence";
 import { evidencePackOf } from "@/lib/api/assurance";
+import { clockOf } from "@/components/kit/format";
 import { CHECKING, stillChecking } from "@/lib/use-again";
 
 const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -75,6 +76,30 @@ describe("screening is said as it is in this environment", () => {
     expect(line).not.toMatch(/Not answering|outage/);
     say("ready", DOWN);
     expect(text(createElement(ScreenerHealthLine))).toContain("Not answering");
+  });
+
+  it("while texts are not sent after an outage: never 'Answering', and it says which half, since when and for which copy", () => {
+    const since = "2026-12-23T18:02:11Z";
+    const half = { ...UP, ok: false, detail: { child_safety: true, detail: "x", paused: [{ check: "replies", what: "replies and tool calls", since }] } };
+    say("ready", half);
+    const line = text(createElement(ScreenerHealthLine));
+    expect(line).toContain("Checks paused after an outage");
+    expect(line).toContain(`Not checked now: replies and tool calls (since ${clockOf(since)}).`);
+    expect(line).toContain("from the copy of Saros that answered");
+    expect(line).not.toMatch(/Answering|Not answering|prompts/);
+    for (const s of screens()) {
+      expect(s).toContain("paused after an outage for replies and tool calls");
+      expect(s).not.toMatch(/not working|always blocks|always enforce/);
+    }
+    // Even over an answer that still says ok: what is not sent decides.
+    say("ready", { ...half, ok: true, detail: { ...half.detail, paused: [{ what: "prompts and tool results", since }, { what: "replies and tool calls", since }] } });
+    const both = text(createElement(ScreenerHealthLine));
+    expect(both).not.toContain("Answering");
+    expect(both).toMatch(/prompts and tool results .*replies and tool calls/);
+    say("ready", UP);
+    expect(text(createElement(ScreenerHealthLine))).toMatch(/Answering.*from the copy of Saros that answered/);
+    say("ready", { ok: true, implementation: "platform", detail: {} });
+    expect(text(createElement(ScreenerHealthLine))).not.toMatch(/copy of Saros|paused/);
   });
 
   it("an app on Enforce is refused, not let through, unless the deployment lets an outage pass", () => {
