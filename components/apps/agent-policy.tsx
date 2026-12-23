@@ -13,6 +13,7 @@ import { approveAttached, listAttached, setAttachedPolicy } from "@/lib/api/l2";
 import { listScreeningControls, screeningOf, type ScreeningControls } from "@/lib/api/connections";
 import { MODE_LABEL, modeOf, type ScreeningMode } from "@/lib/api/security-ui";
 import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-detectors";
+import { dailyLimitOf, dailyLimitWords } from "@/lib/daily-limit";
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
 import { useSession } from "@/lib/use-session";
@@ -38,6 +39,7 @@ const READ_LINE: Record<ScreeningMode, string> = {
 /** The read view's rows, from the agent and the screening controls (null while read, with `controlsError` when they failed). */
 export function policyRows(a: AttachedRow, controls: ScreeningControls | null, controlsError: string): [string, React.ReactNode][] {
   const mode = modeOfRow(a);
+  const daily = dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit);
   const flags = effectiveFlags(screeningOf((a as AttachedRow & { screening?: unknown }).screening), a.injection === "flag" ? "flag" : "block");
   const detectors = detectorsOf((controls?.controls ?? []).filter((c) => c.softenable));
   const { all, some } = flaggedSummary(detectors, flags);
@@ -75,7 +77,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
     ["Default model", modelWords(a.model ?? "", null)],
     ["Models it may name", (a.models ?? []).length ? (a.models ?? []).join(", ") : "Any offered"],
     ["If a model fails", (a.fallbacks ?? []).length ? (a.fallbacks ?? []).map((f, i) => `${i + 1}. ${f}`).join("  ") : "Nothing else is tried"],
-    ["Limits", LIMITS.map(({ name, label }) => `${label}: ${limitWords(name, a.limits?.[name])}`).join(" · ")],
+    ["Limits", LIMITS.map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : limitWords(name, a.limits?.[name])}`).join(" · ")],
   ];
 }
 

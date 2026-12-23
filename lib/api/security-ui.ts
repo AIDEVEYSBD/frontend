@@ -170,6 +170,7 @@ export const FAMILY_LABEL: Record<string, string> = {
   extraction: "Extraction and probing",
   authorization: "Authorization refusals",
   budget: "Budget and limit refusals",
+  budget_near: "80% of the spending limit used",
   model_clearance: "Model not cleared",
   routing_drift: "Routing drift",
   evidence_tamper: "Evidence tampering",
