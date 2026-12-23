@@ -56,6 +56,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
   const [sent, setSent] = useState<AppSetupSent | null>(null);
   // Someone picked on the access step and not yet put on the list: Next never leaves them behind unsaid.
   const [adding, setAdding] = useState<Adding | null>(NOBODY_YET);
+  const { scopes } = useScopes();
   const set = (patch: Partial<SigninDraft>) => setD((x) => ({ ...x, ...patch }));
   const next = async () => {
     const p = [...signinProblems(at, d), ...(at === 4 && halfAdded(adding) ? [halfAdded(adding)] : [])];
@@ -107,7 +108,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
               ...(d.backchannel.trim() ? [["Sign-out notices to", d.backchannel.trim()] as [string, string]] : []),
               ["People may", d.actions.filter((a) => a.name.trim()).map((a) => a.means.trim() || a.name).join(", ")],
               ["Roles", d.roles.filter((r) => r.name.trim()).map((r) => r.label.trim() || r.name).join(", ")],
-              ["Access", d.access.length ? d.access.map((a) => `${a.label}: ${d.roles.find((r) => r.name === a.role)?.label || a.role}`).join("; ") : "Nobody yet"],
+              ["Access", d.access.length ? d.access.map((a) => `${a.label}: ${d.roles.find((r) => r.name === a.role)?.label || a.role}, ${whereText(a.where, scopes)}`).join("; ") : "Nobody yet"],
             ]}
           />
           {!d.access.length && (
