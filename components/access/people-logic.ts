@@ -232,9 +232,10 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
 }
 
-/** What a change of an access's dates or places does. Only one that makes, or keeps, a platform admin waits, and not where a platform admin decides alone. */
-export function waitsOnlyForAdmins(what: string, two: boolean | null, platformAdmin: boolean): string {
-  return two === false && platformAdmin ? "It applies at once." : `It applies at once, unless it ${what}: that ${two === null ? "may wait" : "waits"} for another platform admin.`;
+/** What a later or an earlier end of an access does. It waits only where it keeps a platform admin, a role of Saros, and not where a platform admin decides alone. */
+export function waitsForAdmins(app: string, two: boolean | null, platformAdmin: boolean): string {
+  if (app !== SAROS_APP || (two === false && platformAdmin)) return "It applies at once.";
+  return `It applies at once, unless it keeps someone a platform admin for longer: that ${two === null ? "may wait" : "waits"} for another platform admin.`;
 }
 
 /** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */
