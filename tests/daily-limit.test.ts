@@ -50,18 +50,17 @@ describe("where it is approved", () => {
     expect(textOf(m)).toContain("Spending limit: $7 a day.");
     expect(m).not.toContain("approve-daily-limit");
   });
-  it("says beforehand what an amount of their own does to a model with no price", () => {
-    const l = { amount_usd: 100, per: "day", default: true, editable: true, no_price: ["m-1"], set_refuses: true };
-    expect(textOf(wait(l))).toContain("can't see calls to m-1: no price is set. If you set the amount yourself, those calls are refused.");
-    expect(textOf(wait({ ...l, set_refuses: false }))).not.toContain("are refused");
+  it("names the models it cannot see", () => {
+    const l = { amount_usd: 100, per: "day", default: true, editable: true, no_price: ["m-1"] };
+    expect(textOf(wait(l))).toContain("can't see calls to m-1: no price is set.");
     expect(textOf(wait({ ...l, no_price: [] }))).not.toContain("no price");
   });
   it("only a typed amount is sent", () => {
     const l = dailyLimitOf({ amount_usd: 100, per: "day", default: true, editable: true });
-    expect(dailyLimitSent(l, null)).toEqual({});
-    expect(dailyLimitSent(l, "100")).toEqual({ cost_per_day_usd: 100 }); // typed: they confirmed it
-    expect(dailyLimitSent(l, "250")).toEqual({ cost_per_day_usd: 250 });
-    expect(dailyLimitSent({ ...l!, editable: false }, "250")).toEqual({});
+    expect(dailyLimitSent(l, null)).toEqual({ daily_limit_read: 100 });
+    expect(dailyLimitSent(l, "100")).toEqual({ daily_limit_read: 100, cost_per_day_usd: 100 }); // typed: they confirmed it
+    expect(dailyLimitSent(l, "250")).toEqual({ daily_limit_read: 100, cost_per_day_usd: 250 });
+    expect(dailyLimitSent({ ...l!, editable: false }, "250")).toEqual({ daily_limit_read: 100 });
     for (const bad of ["", "0", "-1", "x"]) expect(dailyLimitProblem(bad)).not.toBe("");
   });
 });
