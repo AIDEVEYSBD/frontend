@@ -937,11 +937,16 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
   );
 }
 
+/** The items an answer to several could not reach (503, try again): the ones to press the same button for once more. */
+export const tryAgain = (rows: BatchRow[] | null): InboxItem[] =>
+  (rows ?? []).filter((r) => !r.outcome.ok && r.outcome.status === 503).map((r) => r.item);
+
 /** Several items answered with one yes or no, one call per kind; each row then shows its own outcome. */
 export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]; onClose: () => void; onAnswered: () => void }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [rows, setRows] = useState<BatchRow[] | null>(null);
+  const [did, setDid] = useState<"approve" | "reject">("approve");
   const rejectable = batchRejectable(items);
   const reasonNeeded = items.some((i) => refusalReason(i.kind) === "required");
   // An approval keeps the note only where the item's `keeps_note` lists approve; a refusal keeps it on every kind that can be refused.
@@ -959,11 +964,15 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
         : `Note, kept for ${keepers} of ${items.length}`;
   const go = async (decision: "approve" | "reject") => {
     setBusy(decision);
-    const r = await answerBatch(items, decision, note.trim());
+    setDid(decision);
+    // Pressed again: only what the service was too busy for the first time; the rest keeps its answer.
+    const now = await answerBatch(rows ? again : items, decision, note.trim());
+    const r = rows ? rows.map((x) => now.find((n) => n.item === x.item) ?? x) : now;
     setBusy(null);
     setRows(r);
-    if (r.some((x) => x.outcome.ok)) onAnswered();
+    if (now.some((x) => x.outcome.ok)) onAnswered();
   };
+  const again = tryAgain(rows);
   const answered = rows?.filter((r) => r.outcome.ok).length ?? 0;
   return (
     <DrillModal
@@ -973,7 +982,11 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
       count={items.length}
       onClose={onClose}
       foot={
-        !rows && (
+        rows ? again.length > 0 && (
+          <Button size="sm" variant="solid" tone={did === "approve" ? "ok" : "err"} disabled={Boolean(busy)} loading={Boolean(busy)} onClick={() => go(did)}>
+            {did === "approve" ? "Approve" : "Refuse"} {again.length}
+          </Button>
+        ) : (
           <>
             {rejectable && (
               <Button size="sm" variant="solid" tone="err" disabled={(reasonNeeded && !note.trim()) || Boolean(busy)} loading={busy === "reject"} onClick={() => go("reject")}>

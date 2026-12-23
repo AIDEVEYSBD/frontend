@@ -3,7 +3,7 @@ import { createElement } from "react";
 
 vi.mock("@/components/drill", () => import("./support"));
 
-import { GovernanceDialog } from "@/components/inbox/answer-dialog";
+import { GovernanceDialog, tryAgain } from "@/components/inbox/answer-dialog";
 import { answerBatch } from "@/lib/api/approvals-ui";
 import { BATCH_MAX, batchCalls, batchCheck, itemKey, pageHref } from "@/components/inbox/model";
 import { html, noop, served, textOf } from "./support";
@@ -53,6 +53,16 @@ describe("Answer together", () => {
       ["pc-2", false],
     ]);
     expect(rows[1].outcome).toMatchObject({ status: 403, message: "you proposed policy change pc-2, so someone other than you approves it" });
+  });
+
+  it("only an item the service was too busy for can be answered again", async () => {
+    const c = served("policy_change", "pc-3", { decisions: ["approve", "reject"] });
+    const said = "Nothing was imported: somebody's access was being taken away at that moment, and that goes first. Press Approve again.";
+    vi.stubGlobal("fetch", async () => json({ results: [{ id: "pc-1", ok: true, status: 200 }, { id: "pc-2", ok: false, status: 503, error: said }, { id: "pc-3", ok: false, status: 409, error: "no longer waits" }] }));
+    const rows = await answerBatch([a, b, c], "approve", "");
+    expect(rows[1].outcome).toMatchObject({ message: said });
+    expect(tryAgain(rows).map((i) => i.id)).toEqual(["pc-2"]);
+    expect(tryAgain(null)).toEqual([]);
   });
 
   it("an answer-many the service does not serve marks every row as not available, never as answered", async () => {
