@@ -219,6 +219,9 @@ export function actionLook(action: string): { label: string; tone: "err" | "warn
 /** A detection let through because its app is on Monitor and alert: the call went on. */
 export const letThrough = (d: { action: string }): boolean => d.action === "monitored";
 
+/** One of those that Enforce lets through too: a page read after outside content (the service's NOTED_REASON). */
+export const onlyNoted = (d: { action: string; reasons: string[] }): boolean => letThrough(d) && d.reasons.includes("Noted only.");
+
 /** Somebody opened a page of Saros their role does not cover: on record like every refusal, and nothing out of the ordinary. */
 export const noAccessToRead = (d: { action: string; source?: string | null; detail?: Record<string, unknown> }): boolean =>
   d.source === "authz_decisions" && d.action === "refused" && d.detail?.app === "saros" && d.detail?.action === "view";

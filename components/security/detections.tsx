@@ -13,6 +13,7 @@ import {
   NO_ACCESS_TO_READ,
   detectionLook,
   letThrough,
+  onlyNoted,
   detectionPageOf,
   emptyLine,
   familyLabel,
@@ -313,7 +314,9 @@ export function DetectionFacts({ d }: { d: Detection }) {
     <>
       {letThrough(d) && (
         <p className="border-b border-line px-4 py-2.5 text-[12.5px] text-fg" data-let-through>
-          {d.family === "screener_unavailable" ? "The call went through without being screened. In Enforce it would have been refused." : "The call went through unchanged. In Enforce this would have stopped, held or masked it."}
+          {d.family === "screener_unavailable" ? "The call went through without being screened. In Enforce it would have been refused."
+            : onlyNoted(d) ? "The call went through unchanged. In Enforce it would go through too."
+            : "The call went through unchanged. In Enforce this would have stopped, held or masked it."}
         </p>
       )}
       <dl className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2">
