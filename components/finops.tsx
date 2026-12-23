@@ -1,10 +1,10 @@
 "use client";
-import { bucketName, readersZone } from "@/lib/when";
+import { bucketName, readersZone, stamp } from "@/lib/when";
 import { RowOf } from "@/components/block-boundary";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
 import { getJson, sendJson } from "@/lib/api/shell";
-import { titleOf, useNames } from "@/lib/names";
+import { appName, useNames } from "@/lib/names";
 import { Failure } from "./pending";
 
 import Link from "next/link";
@@ -142,7 +142,7 @@ const groupCost = (f: Pick<Figures, "cost_usd" | "calls">) => (f.cost_usd === nu
 const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(Math.round(n)));
 const fmtMs = (ms: number) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${(ms / 60_000).toFixed(1)}m`);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "");
+const when = (iso: string | null) => stamp(iso);
 const ago = (iso: string, now: number) => {
   const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
   if (s < 60) return `${Math.round(s)}s ago`;
@@ -275,7 +275,7 @@ function Costs() {
   const runsIn = useMemo(() => (d ? d.runs.filter((r) => new Date(r.at).getTime() >= since) : []), [d, since]);
   const agentsById = useMemo(() => new Map((d?.agents ?? []).map((a) => [a.id, a])), [d]);
   useNames();
-  const name = (agent: string) => titleOf(agent) ?? agentsById.get(agent)?.name ?? agent;
+  const name = (agent: string) => appName(agent, agentsById.get(agent)?.name);
   const toggleFold = (id: string) => setFolds((f) => ({ ...f, [id]: !f[id] }));
 
   usePageFacts(
@@ -551,7 +551,7 @@ export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { 
       <Section id="workloads" title="Spend by workload" caption="Every call under the agent or application it was made for." folded={folds.workloads} onToggle={() => onToggle("workloads")}>
         {s.by_workload ? (
           <Groups
-            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${titleOf(w.workload ?? "") ?? w.label} · ${w.kind}` : w.label, f: w }))}
+            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${appName(w.workload ?? "", w.label)} · ${w.kind}` : w.label, f: w }))}
             totals={s.totals}
             empty={empty}
           />

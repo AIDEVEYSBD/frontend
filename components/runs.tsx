@@ -652,12 +652,12 @@ function RunHistory({ asked = NO_FILTERS }: { /** What the address asks for. */ 
                 {s && totals ? ` (${(totals.states[s] ?? 0).toLocaleString("en-GB")})` : ""}
               </button>
             ))}
-            {((totals?.shadows ?? 0) > 0 || filters.hideShadows) && (
+            {((totals?.shadows ?? 0) > 0 || !filters.hideShadows) && (
               <button
                 onClick={() => ask({ hideShadows: !filters.hideShadows })}
-                aria-pressed={filters.hideShadows}
+                aria-pressed={!filters.hideShadows}
                 title="A shadow run is a canary's mirror of a production run: its calls at or above write and calls that act outside were recorded as would-call, not made."
-                className={`focusable ml-2 shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${filters.hideShadows ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
+                className={`focusable ml-2 shrink-0 cursor-pointer rounded-sm px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors max-sm:min-h-8 ${!filters.hideShadows ? "bg-raise font-semibold text-fg" : "font-medium text-faint hover:text-dim"}`}
               >
                 {filters.hideShadows ? "Show shadow runs" : "Hide shadow runs"}{totals ? ` (${totals.shadows.toLocaleString("en-GB")})` : ""}
               </button>

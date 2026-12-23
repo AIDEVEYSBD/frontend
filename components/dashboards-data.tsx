@@ -1,7 +1,7 @@
 "use client";
 
 import type { FindingsSummary } from "@/lib/api/pending";
-import { titleOf } from "@/lib/names";
+import { appName } from "@/lib/names";
 import type { AgentTarget } from "@/lib/agent-link";
 import { CONTROLS, controlLabel, explainControl } from "@/lib/guardrails";
 import type { EstateFigures, RankRow } from "./overview-data";
@@ -67,7 +67,7 @@ export function windowBudget(f: EstateFigures): number | null {
 
 /** Agents by what their priced calls cost in the window. */
 export function spendByAgent(f: EstateFigures, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name, value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: appName(a.id, a.name), value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 /** Models by what their priced calls cost in the window. */
@@ -78,7 +78,8 @@ export function spendByModel(f: EstateFigures): RankRow[] {
 /* ═══════════════════ workload results ═══════════════════ */
 
 export interface ResultTotals {
-  runs: number;
+  /** Null when the reader may see none of the runs there were. */
+  runs: number | null;
   findings: number;
   /** Critical and high together. */
   severe: number;
@@ -93,6 +94,6 @@ export function resultTotals(s: FindingsSummary | null): ResultTotals | null {
   if (!s) return null;
   const { runs, findings, by_severity: sev, by_status: st } = s.totals;
   // The apps those runs are of: an app with only findings has none.
-  const apps = s.workloads.filter((w) => w.runs > 0).length;
+  const apps = s.workloads.filter((w) => w.runs === null || w.runs > 0).length;
   return { apps, runs, findings, severe: (sev.critical ?? 0) + (sev.high ?? 0), open: st.open ?? 0, remediated: st.remediated ?? 0 };
 }

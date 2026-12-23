@@ -386,6 +386,8 @@ export interface FindingList {
   total: number;
   /** How many match per severity, under every filter but the severity. */
   by_severity?: Partial<Record<Severity, number>>;
+  /** The `cursor` of the page after this one; null on the last. */
+  next?: string | null;
   /** True when the service left out what the person may not see (contracts/16 section 6). */
   scoped?: boolean;
 }
@@ -406,7 +408,13 @@ export interface FindingsSummary {
     test_app: boolean;
     /** The use cases it ran for, where that is another name than its own. */
     use_cases: { id: string; name: string }[];
-    runs: number;
+    /** Null when it ran and the reader may see none of its runs; `runs_hidden`: there are runs in the window they may not see. */
+    runs: number | null;
+    runs_hidden?: boolean;
+    /** Its newest run is one the reader may not see. */
+    last_run_hidden?: boolean;
+    /** When it was retired; null while it is in use. */
+    retired?: string | null;
     /** Whether the app has ever reported a finding. False is not "found none". */
     reported: boolean;
     findings: number;
@@ -416,9 +424,11 @@ export interface FindingsSummary {
     by_severity: Partial<Record<Severity, number>>;
     by_status: Partial<Record<FindingStatus, number>>;
   }[];
-  totals: { apps: number; runs: number; findings: number; by_severity: Partial<Record<Severity, number>>; by_status: Partial<Record<FindingStatus, number>> };
+  totals: { apps: number; runs: number | null; runs_hidden?: boolean; findings: number; by_severity: Partial<Record<Severity, number>>; by_status: Partial<Record<FindingStatus, number>> };
   /** True when the figures count only what the person may see (contracts/16 section 6). */
   scoped?: boolean;
+  /** Said to whoever sees only some runs (lib/own-only.ts). */
+  own_only?: unknown;
 }
 
 /** Which side of its threshold a result must fall: at or above it, or at or below it. */

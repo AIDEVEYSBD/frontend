@@ -3,7 +3,7 @@
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
-import { nameOf, titleOf, useNames } from "@/lib/names";
+import { appName, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
 import { Button, Meter, RUN_STATE } from "./ui";
 import Link from "next/link";
@@ -17,7 +17,7 @@ import { Banner } from "./overlays";
 import { PageHeader } from "./section";
 import { usePageFacts } from "./assistant";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
-import { NOT_REPORTED, OutcomesBody } from "./outcomes";
+import { NOT_REPORTED, OutcomesBody, RUNS_NOT_SEEN } from "./outcomes";
 import { AppRunsLink } from "./app-runs-link";
 import { TestAppsSwitch } from "./test-apps";
 import { sameCut, testAppsOf, useTests } from "@/lib/test-apps";
@@ -315,7 +315,7 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
   const chip = chipOf(win);
   const now = figures.at || 0;
   const held = useNames();
-  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? titleOf(a.id) ?? a.name : a.name])), [f, held]);
+  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? appName(a.id, a.name) : a.name])), [f, held]);
   const agentLink = useAgentLinks();
   const refusers = useMemo(() => (f ? leaders(rankRefusals(f, names, agentLink)) : { top: [], of: 0 }), [f, names, agentLink]);
   const controls = useMemo(() => (f ? leaders(rankControls(f)) : { top: [], of: 0 }), [f]);
@@ -453,9 +453,9 @@ function SecurityBoard({ win, setWin, tests, setTests }: BoardProps) {
                   <li key={g.run} className="border-b border-line last:border-0">
                     {/* The approvals card, with this gate's run picked out; its Open page goes to Approvals. */}
                     <DrillLink href="/approvals" label={g.run} className="focusable -mx-2 grid h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 hover:bg-raise/50">
-                      <span className="truncate text-[12px] text-mist" title={`${asks}${g.agent ? ` · ${names[g.agent] ?? nameOf(g.agent)}` : ""}`}>
+                      <span className="truncate text-[12px] text-mist" title={`${asks}${g.agent ? ` · ${names[g.agent] ?? appName(g.agent)}` : ""}`}>
                         {asks}
-                        {g.agent && <span className="text-faint"> · {names[g.agent] ?? nameOf(g.agent)}</span>}
+                        {g.agent && <span className="text-faint"> · {names[g.agent] ?? appName(g.agent)}</span>}
                       </span>
                       <span className="tnum text-right font-mono text-[11px] text-dim">{Number.isNaN(since) ? "" : fmtAge(now - since)}</span>
                     </DrillLink>
@@ -589,7 +589,7 @@ function CostBoard({ win, setWin, tests, setTests }: BoardProps) {
   );
   const unpricedNote = spend?.unpriced_calls ? ` · ${unpricedWords(spend)}` : "";
   const held = useNames();
-  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? titleOf(a.id) ?? a.name : a.name])), [f, held]);
+  const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? appName(a.id, a.name) : a.name])), [f, held]);
   const spendDrill: DrillSpec | null = f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> };
   const runsDrill: DrillSpec | null = f && {
     title: `Runs in ${windowWords(win)}`,
@@ -687,7 +687,7 @@ function CostBoard({ win, setWin, tests, setTests }: BoardProps) {
                     points={series.cost_usd}
                     titles={series.cost_usd.map(
                       (v, i) =>
-                        `${series.unit === "hour" ? "Hour" : series.unit === "day" ? "Day" : series.unit === "week" ? "Week" : "30 days"} from ${stamp(Date.parse(series.from) + i * series.size_s * 1000, series.unit)}: ${fmtSmall(v)}${series.unpriced_calls[i] ? `, and ${plural(series.unpriced_calls[i], "call")} with no price` : ""}`,
+                        `${series.unit === "hour" ? "Hour" : series.unit === "day" ? "Day" : series.unit === "week" ? "Week" : "30 days"} from ${stamp(series.starts ? Date.parse(series.starts[i]) : Date.parse(series.from) + i * series.size_s * 1000, series.unit)}: ${fmtSmall(v)}${series.unpriced_calls[i] ? `, and ${plural(series.unpriced_calls[i], "call")} with no price` : ""}`,
                     )}
                     from={stamp(Date.parse(series.from), series.unit)}
                     to="now"
@@ -793,6 +793,7 @@ export function WorkloadsDrill({ summary, win, tests = false }: { summary: Findi
             cell: (w) => (
               <span className="flex flex-col">
                 <span className="text-fg">{w.name}</span>
+                {w.retired && <span className="text-[10px] text-faint">Retired · {w.workload}</span>}
                 {!w.reported && <span className="text-[10px] text-faint">Findings: not reported by the app</span>}
               </span>
             ),
@@ -804,6 +805,8 @@ export function WorkloadsDrill({ summary, win, tests = false }: { summary: Findi
                 <AppRunsLink app={w.workload} name={w.name} win={win} tests={tests} className={COUNT_LINK}>
                   {fmtCount(w.runs)}
                 </AppRunsLink>
+              ) : w.runs === null ? (
+                <span className="text-[10.5px] text-faint">{RUNS_NOT_SEEN}</span>
               ) : (
                 <span className="text-ghost">0</span>
               ),
@@ -853,7 +856,7 @@ function ResultFigures({ summary, answer, win, tests }: { summary: FindingsSumma
   const findings = (title: string, to: string): DrillSpec | null => t && { title, subtitle: findingsFilterLine(to), size: "xl", body: findingsBody(to) };
   return (
     <FigureBand>
-      <FigureTile label="Runs" chip={chip} href={runsHref({ win, tests })} value={t ? fmtCount(t.runs) : null} off={off} sub={sub(t?.runs ? `across ${plural(t.apps, "app")}` : "none in this window")} drill={perApp("Runs")} />
+      <FigureTile label="Runs" chip={chip} href={runsHref({ win, tests })} value={t ? (t.runs === null ? "—" : fmtCount(t.runs)) : null} off={off} sub={sub(t?.runs === null ? "none you can see" : t?.runs ? `across ${plural(t.apps, "app")}` : "none in this window")} drill={perApp("Runs")} />
       <FigureTile label="Findings" chip={chip} href={href()} value={t ? fmtCount(t.findings) : null} off={off} sub={sub(t?.findings ? "each counted once" : "none in this window")} drill={findings("Findings", href())} />
       <FigureTile label="Critical and high" chip={chip} href={href()} value={t ? fmtCount(t.severe) : null} off={off} tone={t?.severe ? "err" : undefined} sub={sub(t?.findings ? `${percent(t.severe, t.findings)} of findings` : "none in this window")} drill={perApp("Findings by severity")} />
       <FigureTile label="Open" chip={chip} href={href("?status=open")} value={t ? fmtCount(t.open) : null} off={off} tone={t?.open ? "warn" : undefined} sub={sub(t?.open ? "no decision yet" : "none in this window")} drill={findings("Open findings", href("?status=open"))} />

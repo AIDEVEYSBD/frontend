@@ -99,7 +99,10 @@ describe("the lists a figure opens", () => {
     const { filtersIn, runListPath } = await import("@/lib/run-list");
     const f = filtersIn(new URLSearchParams("app=sast-ui&state=failed&window=7d&shadows=without&tests=true"));
     expect(runListPath(f)).toBe("/api/runs?agent=sast-ui&state=failed&shadows=without&window=7d&tests=true&totals=true");
-    expect(runListPath(filtersIn(new URLSearchParams("window=nonsense&state=nonsense")))).toBe("/api/runs?totals=true");
+    expect(runListPath(filtersIn(new URLSearchParams("window=nonsense&state=nonsense")))).toBe("/api/runs?shadows=without&totals=true");
+    // Opened with no cut it counts what Results and Overview count; shadow runs only when asked for.
+    expect(runListPath(filtersIn(new URLSearchParams("")))).toBe("/api/runs?shadows=without&totals=true");
+    expect(runListPath(filtersIn(new URLSearchParams("shadows=with")))).toBe("/api/runs?totals=true");
   });
 
   it("the findings list asks the service for the severity, the window and the test apps, not the rows it holds", async () => {
@@ -176,5 +179,96 @@ describe("a day of spend", () => {
       process.env.TZ = was;
       if (was === undefined) delete process.env.TZ;
     }
+  });
+});
+
+describe("somebody who may see only their own runs", () => {
+  const theirs = appEntry("bulk", { name: "Bulk", runs: null, runs_hidden: true, last_run_hidden: true, findings: 1205, by_severity: { low: 1205 }, by_status: { open: 1205 } });
+  const own_only = { said: "You can see only the runs you started. The Auditor role sees every run.", who: { role: "Access admin", people: [] } };
+  it("is told so, and never reads 0 runs for an app that ran", async () => {
+    at.answer = { state: "ok", data: { ...summaryAnswer([theirs], { runs: null, runs_hidden: true, findings: 1205 }), own_only } };
+    const html = await drawn();
+    const card = text(html.split('data-workload="bulk"')[1].split("</section>")[0]);
+    expect(text(html)).toContain("You can see only the runs you started");
+    expect(card).toContain("You can't see its runs");
+    expect(card).not.toMatch(/\b0 runs?\b|No run on record/);
+    expect(card).toContain("1,205 findings");
+    const { resultTotals } = await import("@/components/dashboards-data");
+    expect(resultTotals((at.answer as { data: never }).data)?.runs).toBeNull();
+  });
+  it("counts their own beside the word that there are others", async () => {
+    at.answer = { state: "ok", data: { ...summaryAnswer([{ ...theirs, runs: 2, last_run: { id: "r-2", at: "2026-12-23T04:30:00Z", state: "done" } }], { runs: 2 }), own_only } };
+    const html = text(await drawn());
+    expect(html).toContain("2 runs you can see in the last 7 days");
+    expect(html).toContain("Last run you can see");
+  });
+  it("a missing count is not read as hidden", async () => {
+    at.answer = { state: "ok", data: summaryAnswer([{ ...theirs, runs_hidden: undefined }]) };
+    expect(text(await drawn())).toContain("Could not read the summary");
+  });
+});
+
+describe("names", () => {
+  it("a retired app says so, and two of one name show their ids", async () => {
+    at.answer = { state: "ok", data: summaryAnswer([appEntry("desk", { name: "Case Desk", runs: 1, retired: "2026-12-18T04:30:00Z" }), appEntry("desk.2", { name: "Case Desk", runs: 2, retired: null })]) };
+    const [, old, now] = (await drawn()).split("data-workload=");
+    expect(text(old)).toMatch(/Case Desk Retired desk · Since 18 Dec 2026/);
+    expect(text(now)).toContain("desk.2");
+    expect(text(now)).not.toContain("Retired");
+  });
+  it("an app is named as on Results, with its id only where two share a name", async () => {
+    const { appName, holdNames } = await import("@/lib/names");
+    const row = (id: string, titleLabel: string) => ({ id, name: id, title: titleLabel, label: id, titleLabel, kind: "agent", state: "live" as const, burned: false, why: "", at: "", by: "", heldBy: null, cards: [] });
+    holdNames([row("vr-scan", "Scan A"), row("a-1", "Twin"), row("a-2", "Twin")]);
+    expect(appName("vr-scan")).toBe("Scan A");
+    expect(appName("a-1")).toBe("Twin (a-1)");
+    expect(appName("gone", "As the service said")).toBe("As the service said");
+    const { rankAgents } = await import("@/components/overview-data");
+    expect(rankAgents({ rank: { agents: [{ id: "vr-scan", name: "vr-scan", runs: 3, cost_usd: 0 }] } } as never, "runs")[0].label).toBe("Scan A");
+    const { FindingsDrill } = await import("@/components/findings");
+    at.answer = { state: "ok", data: { findings: [{ id: "fnd-1", run: "r-1", agent: "vr-scan", workload: "vr-scan", title: "T", severity: "low", status: "open", evidence: [], created_at: "2026-12-23T04:30:00Z" }], total: 1, next: null } };
+    expect(text(renderToStaticMarkup(createElement(FindingsDrill, { href: "/findings?agent=vr-scan" })))).toContain("Scan A");
+    holdNames([]);
+  });
+  it("an agent inside the app that was not named does not read as an unknown app", async () => {
+    const { filedByWords } = await import("@/components/run-findings");
+    expect(filedByWords({ run: "r-1", subagent: null })).toBe("Agent inside the app: not reported");
+  });
+});
+
+describe("a long list of findings", () => {
+  const row = (n: number) => ({ id: `fnd-${n}`, run: "r-1", agent: "bulk", workload: "bulk", title: `T${n}`, severity: "low", status: "open", evidence: [], created_at: "2026-12-23T04:30:00Z" });
+  it("says the full number and offers the rest", async () => {
+    const { FindingsDrill, FindingsView } = await import("@/components/findings");
+    at.answer = { state: "ok", data: { findings: [row(1), row(2)], total: 1205, next: "CUR" } };
+    for (const list of [createElement(FindingsDrill, { href: "/findings?agent=bulk" }), createElement(FindingsView)]) {
+      const html = text(renderToStaticMarkup(list));
+      expect(html).toContain("2 of 1,205 findings shown");
+      expect(html).toContain("Load more");
+    }
+    at.answer = { state: "ok", data: { findings: [row(1), row(2)], total: 2, next: null } };
+    expect(text(renderToStaticMarkup(createElement(FindingsDrill, { href: "/findings?agent=bulk" })))).not.toContain("Load more");
+  });
+  it("an app's own page reads every page of them", async () => {
+    const { readAppFindings } = await import("@/lib/api/connect-records");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify(String(url).includes("cursor=CUR") ? { findings: [row(3)], total: 3, next: null } : { findings: [row(1), row(2)], total: 3, next: "CUR" }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    try {
+      expect((await readAppFindings("bulk", { severity: "", status: "" })).findings.map((f) => f.id)).toEqual(["fnd-1", "fnd-2", "fnd-3"]);
+      expect(asked).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("a time on Costs and a day on Dashboards", () => {
+  it("name the reader's zone, to the reader and to the service", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("components/finops.tsx", "utf8")).toContain("const when = (iso: string | null) => stamp(iso);");
+    expect(readFileSync("components/overview-data.tsx", "utf8")).toContain("&tz=${encodeURIComponent(readersZone())}");
   });
 });

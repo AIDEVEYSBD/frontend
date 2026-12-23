@@ -23,7 +23,7 @@ const LIMIT = 200;
 export function filedByWords(finding: unknown): string {
   const f = (finding && typeof finding === "object" ? finding : {}) as { run?: unknown; subagent?: unknown; subagent_parent?: unknown };
   if (!f.run) return "Filed outside a run";
-  if (typeof f.subagent !== "string" || !f.subagent) return "Agent not reported";
+  if (typeof f.subagent !== "string" || !f.subagent) return "Agent inside the app: not reported";
   const parent = typeof f.subagent_parent === "string" && f.subagent_parent ? (f.subagent_parent === "." ? "the run" : f.subagent_parent) : "";
   return `By ${f.subagent}${parent ? `, under ${parent}` : ""}`;
 }

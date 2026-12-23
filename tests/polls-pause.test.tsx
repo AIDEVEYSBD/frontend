@@ -35,8 +35,9 @@ const draw = (use: () => unknown) => {
 describe("Overview's and Dashboards' polls pause while the tab is hidden (W-shell-09)", () => {
   it("the estate figures are a useResource poll on the window's address", async () => {
     const { useFigures } = await import("@/components/overview-data");
-    expect(draw(() => useFigures("7d"))).toEqual([{ path: "/api/estate?window=7d", opts: { pollMs: 15_000 } }]);
-    expect(draw(() => useFigures("30d", 30_000))).toEqual([{ path: "/api/estate?window=30d", opts: { pollMs: 30_000 } }]);
+    const tz = `&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+    expect(draw(() => useFigures("7d"))).toEqual([{ path: `/api/estate?window=7d${tz}`, opts: { pollMs: 15_000 } }]);
+    expect(draw(() => useFigures("30d", 30_000))).toEqual([{ path: `/api/estate?window=30d${tz}`, opts: { pollMs: 30_000 } }]);
   });
 
   it("what waits on a person: the inbox and the attention queue, both polled through useResource; the dashboards ask no attention", async () => {

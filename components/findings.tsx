@@ -3,7 +3,7 @@
 import { RowOf } from "@/components/block-boundary";
 import { FiledBy } from "./run-findings";
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { Named } from "./named";
+import { AppName } from "./named";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, TableScroll, Tag } from "./ui";
@@ -48,7 +48,8 @@ import { useWorkloadOffers } from "@/lib/workloads";
 import { listAgents } from "@/lib/api/l2";
 import { ask, type Door, type Finding, type FindingList, type FindingStatus, type Scope } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
-import { nameOf, useNames } from "@/lib/names";
+import { appName, useNames } from "@/lib/names";
+import { withPage } from "@/lib/run-list";
 import { testAppsOf, useTests } from "@/lib/test-apps";
 import { TestAppsSwitch } from "./test-apps";
 import { WINDOWS, WindowPick, type Win } from "./window-pick";
@@ -75,6 +76,45 @@ import { exportFindings, exportLine, type FindingsFilters } from "@/lib/api/appr
  */
 
 const LIMIT = 500;
+/** How many reports of one finding the service sends unless asked for more. */
+const FILINGS = 200;
+
+/** The findings door page by page: the first page and every one loaded after it, and how many match in all. */
+function useFindingPages(query: Record<string, string | number | undefined>) {
+  const { answer, reload } = useDoor<FindingList>("findings", { query });
+  const [held, setHeld] = useState<{ of: unknown; rows: Finding[]; next: string | null; busy: boolean; error: string } | null>(null);
+  const first = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : []), [answer]);
+  // Pages loaded after another first page (another filter, a reload) are not this list's.
+  const more = held && held.of === answer ? held : null;
+  const rows = useMemo(() => (more ? withPage(first, more.rows) : first), [first, more]);
+  const next = more ? more.next : answer?.state === "ok" ? (answer.data?.next ?? null) : null;
+  const loadMore = async () => {
+    if (!next || more?.busy) return;
+    const at = { of: answer, rows: more?.rows ?? [], next, busy: true, error: "" };
+    setHeld(at);
+    const got = await ask<FindingList>("findings", { query: { ...query, cursor: next } });
+    const ok = got.state === "ok" && Array.isArray(got.data?.findings);
+    setHeld((h) =>
+      h?.of !== at.of ? h : ok ? { ...at, rows: [...at.rows, ...got.data.findings], next: got.data.next ?? null, busy: false } : { ...at, busy: false, error: got.state === "error" ? got.message : "the service answered without them" },
+    );
+  };
+  return { answer, reload, rows, total: answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length, next, busy: more?.busy ?? false, error: more?.error ?? "", loadMore };
+}
+
+/** Under a list that holds fewer than match: the next page, or why it could not be read. */
+function LoadMore({ next, busy, error, loadMore }: Pick<ReturnType<typeof useFindingPages>, "next" | "busy" | "error" | "loadMore">) {
+  if (!next && !error) return null;
+  return (
+    <>
+      {next && (
+        <Button size="sm" variant="solid" tone="neutral" loading={busy} onClick={() => void loadMore()}>
+          Load more
+        </Button>
+      )}
+      {error && <span className="text-err" role="alert">The next findings could not be read: {error}</span>}
+    </>
+  );
+}
 
 /* A person's team is set on the IAM page; the platform answers a person with no team their own findings for "My team". */
 const SCOPES: { id: Scope; label: string; title: string; off?: boolean }[] = [
@@ -114,7 +154,7 @@ function AppOf({ finding }: { finding: Finding }) {
   if (!f.agent) return <>{workloadName(f.workload)}</>;
   return (
     <span className="flex flex-col gap-0.5">
-      <Named id={f.agent} />
+      <AppName id={f.agent} />
       {f.workload && f.workload !== f.agent && <span className="text-[10.5px] text-faint">for {workloadName(f.workload)}</span>}
     </span>
   );
@@ -243,7 +283,7 @@ function Triage({ finding, disabled = false, onChanged }: { finding: Finding | n
 /* ═══════════════════ one finding ═══════════════════ */
 
 /** One finding in full. Presentational, apart from the triage control. */
-export function FindingView({ finding, onChanged, partial = false }: { finding: Finding; onChanged: () => void; /** Only the list's row is known; the finding's own door has not answered. */ partial?: boolean }) {
+export function FindingView({ finding, onChanged, onMoreFilings, partial = false }: { finding: Finding; onChanged: () => void; /** Reads more of its reports, where there are more. */ onMoreFilings?: () => void; /** Only the list's row is known; the finding's own door has not answered. */ partial?: boolean }) {
   const workloadName = useWorkloadName();
   const own = useOwnApp();
   const f = finding;
@@ -292,7 +332,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
           <dt className="text-[11.5px] text-faint">Use case</dt>
           <dd className="text-[12px] text-fg">{workloadName(f.workload)}</dd>
           <dt className="text-[11.5px] text-faint">App</dt>
-          <dd className="font-mono text-[11px] [overflow-wrap:anywhere] text-fg"><Named id={f.agent} /></dd>
+          <dd className="text-[12px] [overflow-wrap:anywhere] text-fg">{f.agent ? <AppName id={f.agent} /> : workloadName(f.workload)}</dd>
           <dt className="text-[11.5px] text-faint">Run</dt>
           <dd className="flex min-w-0 items-center [overflow-wrap:anywhere]">
             <RunLink run={findingRun(f)} />
@@ -331,7 +371,16 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
                 </li>
               ))}
             </ul>
-            {f.seen.filings > f.filings.length && <p className="text-[11px] text-faint">The newest {count(f.filings.length)} of {count(f.seen.filings)} reports.</p>}
+            {f.seen.filings > f.filings.length && (
+              <span className="flex flex-wrap items-center gap-3">
+                <span className="text-[11px] text-faint">The newest {count(f.filings.length)} of {count(f.seen.filings)} reports.</span>
+                {onMoreFilings && (
+                  <Button size="sm" variant="solid" tone="neutral" onClick={onMoreFilings}>
+                    Load more
+                  </Button>
+                )}
+              </span>
+            )}
           </Block>
         )}
 
@@ -396,7 +445,8 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
 
 /** One finding in a modal. `row` is the list's copy, shown until the finding's own door answers; `href`, given, is its Go to page. */
 function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: Finding | null; href?: string; onClose: () => void; onChanged: () => void }) {
-  const { answer, reload } = useDoor<Finding>("finding", { params: { id } });
+  const [filings, setFilings] = useState(FILINGS);
+  const { answer, reload } = useDoor<Finding>("finding", { params: { id }, query: filings > FILINGS ? { filings } : {} });
   const full = answer?.state === "ok" && answer.data && typeof answer.data === "object" ? answer.data : null;
   const shown = full ?? row;
   const changed = () => {
@@ -411,7 +461,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
       subtitle={
         <span className="font-mono text-[10.5px] [overflow-wrap:anywhere]">
           {id}
-          {shown ? ` · ${shown.agent}` : ""}
+          {shown?.agent ? <> · <AppName id={shown.agent} /></> : null}
         </span>
       }
     >
@@ -434,7 +484,7 @@ function FindingPanel({ id, row, href, onClose, onChanged }: { id: string; row: 
         </div>
       )}
       {!answer && !shown && <p className="p-5 text-[12px] text-faint">Reading the finding…</p>}
-      {shown && !isNotFound(answer) && <FindingView finding={shown} partial={!full} onChanged={changed} />}
+      {shown && !isNotFound(answer) && <FindingView finding={shown} partial={!full} onChanged={changed} onMoreFilings={() => setFilings((n) => n + 1000)} />}
     </DrillModal>
   );
 }
@@ -608,7 +658,8 @@ function FindingsPage() {
     if (urlId) router.replace(hrefWith({}), { scroll: false });
   }, [urlId, router, hrefWith]);
 
-  const { answer, reload } = useDoor<FindingList>("findings", { query: { run, agent, workload, severity, status, verdict, evidence, scope, window: win, tests: tests ? "true" : "", limit: LIMIT } });
+  const list = useFindingPages({ run, agent, workload, severity, status, verdict, evidence, scope, window: win, tests: tests ? "true" : "", limit: LIMIT });
+  const { answer, reload, rows, total } = list;
   const testApps = testAppsOf(answer?.state === "ok" ? answer.data : null);
 
   useEffect(() => {
@@ -629,12 +680,10 @@ function FindingsPage() {
     };
   }, []);
 
-  const rows = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : []), [answer]);
-  const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
   const searched = useMemo(() => {
     const needle = q.trim().toLowerCase();
     if (!needle) return rows;
-    return rows.filter((f) => [f.title, f.id, findingRun(f) ?? "", f.agent, f.summary ?? "", workloadName(f.workload)].some((x) => x.toLowerCase().includes(needle)));
+    return rows.filter((f) => [f.title, f.id, findingRun(f) ?? "", f.agent, appName(f.agent), f.summary ?? "", workloadName(f.workload)].some((x) => x.toLowerCase().includes(needle)));
   }, [rows, q, workloadName]);
   // The service's counts, over every match and not only the rows read here; a search narrows the rows on the page, and its counts are theirs.
   const counts: Partial<Record<string, number>> | null = q.trim() ? countBySeverity(searched) : (answer?.state === "ok" && answer.data?.by_severity) || null;
@@ -691,7 +740,7 @@ function FindingsPage() {
             />
           </Filter>
           <Filter label="App" width="sm:w-44">
-            <Pick value={agent} onChange={(v) => filter({ agent: v || null })} aria-label="App" options={[{ value: "", label: "Every app" }, ...agentOptions.map((a) => ({ value: a, label: nameOf(a) }))]} />
+            <Pick value={agent} onChange={(v) => filter({ agent: v || null })} aria-label="App" options={[{ value: "", label: "Every app" }, ...agentOptions.map((a) => ({ value: a, label: appName(a) }))]} />
             {agentsError && <span className="text-[10.5px] leading-[1.4] text-err" title={agentsError}>The apps could not be read.</span>}
           </Filter>
           {(evidence || servesEvidenceFilter(rows)) && (
@@ -786,11 +835,8 @@ function FindingsPage() {
               {shown.length === total ? `${count(total)} finding${total === 1 ? "" : "s"}` : `${count(shown.length)} of ${count(total)} findings shown`}
             </span>
             <span>Sorted by severity, then most recent.</span>
-            {total > rows.length && (
-              <span className="text-warn">
-                The newest {count(rows.length)} are listed; narrow the filters for the rest.
-              </span>
-            )}
+            {q.trim() && list.next && <span>The search covers the newest {count(rows.length)}.</span>}
+            <LoadMore {...list} />
           </div>
         )}
       </section>
@@ -813,10 +859,9 @@ export function FindingsDrill({ href }: { href: string }) {
   const workloadName = useWorkloadName();
   const q = new URLSearchParams(href.split("?")[1] ?? "");
   const { window: win, tests, ...asked } = askedIn(q);
-  const { answer, reload } = useDoor<FindingList>("findings", { query: { ...asked, window: win, tests: tests ? "true" : "", limit: LIMIT } });
+  const list = useFindingPages({ ...asked, window: win, tests: tests ? "true" : "", limit: LIMIT });
+  const { answer, reload, rows, total } = list;
   const drill = useDrill();
-  const rows = useMemo(() => (answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : []), [answer]);
-  const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
   const shown = useMemo(() => [...rows].sort(bySeverityThenRecent), [rows]);
   const openFinding = (f: Finding) => drill.open((close) => <FindingPanel id={f.id} row={f} href={findingHref(f.id)} onClose={close} onChanged={reload} />);
 
@@ -901,13 +946,9 @@ export function FindingsDrill({ href }: { href: string }) {
       )}
       {answer?.state === "ok" && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-[11px] text-faint">
-          <span className="tnum">{`${count(total)} finding${total === 1 ? "" : "s"}`}</span>
+          <span className="tnum">{rows.length < total ? `${count(rows.length)} of ${count(total)} findings shown` : `${count(total)} finding${total === 1 ? "" : "s"}`}</span>
           <span>Sorted by severity, then most recent.</span>
-          {total > rows.length && (
-            <span className="text-warn">
-              The newest {count(rows.length)} are listed here.
-            </span>
-          )}
+          <LoadMore {...list} />
         </div>
       )}
       {drill.element}

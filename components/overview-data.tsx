@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { titleOf } from "@/lib/names";
+import { appName } from "@/lib/names";
+import { readersZone } from "@/lib/when";
 import { attentionListOf, inboxOf, type AttentionItem, type AttentionKind, type Gate } from "@/lib/api/l5";
 import { useResource } from "@/components/shell/resource";
 import { NO_FILTERS, runListPath, runTotalsOf } from "@/lib/run-list";
@@ -72,7 +73,7 @@ export interface EstateFigures {
   runs: { total: number; by_state: Record<string, number> };
   spend: Spend;
   latency: { p50: number; p95: number; p99: number; max: number; runs: number } | null;
-  trend: { unit: "hour" | "day" | "week" | "30 days"; size_s: number; from: string; failed: number[]; cost_usd: number[]; unpriced_calls: number[] };
+  trend: { unit: "hour" | "day" | "week" | "30 days"; size_s: number; from: string; /** When each span begins, on the reader's clock. */ starts?: string[]; failed: number[]; cost_usd: number[]; unpriced_calls: number[] };
   refusals: { total: number; runs: number; by_control: { control: string; count: number }[]; by_agent: { agent: string; count: number }[] };
   firings: { total: number; by_control: { control: string; count: number }[] };
   gates: { opened: number; answered: number };
@@ -164,7 +165,7 @@ export interface Figures {
  */
 export function useFigures(win: Win, everyMs = 15_000, tests = false): Figures {
   // Each answer is stamped with the moment it was read, so a later failure can say "shown as of" that time.
-  const res = useResource(`/api/estate?window=${win}${tests ? "&tests=true" : ""}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
+  const res = useResource(`/api/estate?window=${win}&tz=${encodeURIComponent(readersZone())}${tests ? "&tests=true" : ""}`, (b) => ({ figures: figuresOf(b), at: Date.now() }), { pollMs: everyMs });
   return { data: res.data?.figures ?? null, error: res.error?.text ?? "", at: res.data?.at ?? 0 };
 }
 
@@ -232,7 +233,7 @@ export type RunMeasure = "runs" | "spend";
 
 /** Agents by runs, or by what their priced calls cost (a cost of null, every call unpriced, ranks nowhere). */
 export function rankAgents(f: EstateFigures, measure: RunMeasure, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name ?? a.id ?? "name could not be read", value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: a.id ? appName(a.id, a.name) : "name could not be read", value: measure === "runs" ? a.runs : a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 const KIND_WORD: Record<string, string> = { key: "key", service: "service" };

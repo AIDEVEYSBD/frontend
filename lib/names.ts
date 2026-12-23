@@ -73,6 +73,14 @@ export function titleOf(id: string): string | null {
   return n && (n.state === "retired" || n.state === "name_given_away" || n.id !== n.name) && n.kind !== "application" ? n.titleLabel : null;
 }
 
+/** An app's display name, a retired one saying so; two that share one also show their id. `named`: what the service called it, for a reader who may not read the names. */
+export function appName(id: string, named = ""): string {
+  const n = held.get(id);
+  if (!n) return named || id;
+  for (const other of held.values()) if (other.id !== id && other.titleLabel === n.titleLabel) return `${n.titleLabel} (${id})`;
+  return n.titleLabel;
+}
+
 export function useNames(): ReadonlyMap<string, WorkloadName> {
   const names = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => { refreshNames(); }, []);

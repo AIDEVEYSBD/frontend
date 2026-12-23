@@ -17,7 +17,7 @@ export interface RunFilters {
   /** One state (contract `RunState.state`). */
   state: string;
   scope: "" | "mine" | "team" | "all";
-  /** Leave out a canary's shadow runs. */
+  /** Leave out a canary's shadow runs, as every count of runs does. The list opens so; they are shown when asked for. */
   hideShadows: boolean;
   /** Reported scope values, `type:value`: one type widens, different types narrow; a value takes in those beneath it. */
   scopes: string[];
@@ -32,13 +32,13 @@ export interface RunFilters {
 /** The longest text the service searches for; it refuses a longer one rather than search for a part of it. */
 export const SEARCH_MOST = 200;
 
-export const NO_FILTERS: RunFilters = { q: "", agent: "", state: "", scope: "", hideShadows: false, scopes: [], scopeCheck: "", window: "all", tests: false };
+export const NO_FILTERS: RunFilters = { q: "", agent: "", state: "", scope: "", hideShadows: true, scopes: [], scopeCheck: "", window: "all", tests: false };
 
 /** Every state the list can be filtered by, in the order a run passes through them. */
 export const LIST_STATES = ["running", "suspended", "done", "failed", "killed", "closed"] as const;
 
 /** Whether anything narrows the list, whose runs it shows included. */
-export const narrowed = (f: RunFilters): boolean => Boolean(f.q.trim() || f.agent || f.state || f.scope === "mine" || f.hideShadows || f.scopes.length || f.scopeCheck || f.window !== "all");
+export const narrowed = (f: RunFilters): boolean => Boolean(f.q.trim() || f.agent || f.state || f.scope === "mine" || !f.hideShadows || f.scopes.length || f.scopeCheck || f.window !== "all");
 
 function asked(f: RunFilters): URLSearchParams {
   const p = new URLSearchParams();
@@ -56,7 +56,7 @@ function asked(f: RunFilters): URLSearchParams {
 
 const WINS: readonly string[] = ["24h", "7d", "30d", "90d", "all"];
 
-/** What a link to the Runs page asks for (`?app=&state=&window=&shadows=without&tests=true`); anything else is every run. */
+/** What a link to the Runs page asks for (`?app=&state=&window=&shadows=with&tests=true`); anything else is every run. */
 export function filtersIn(q: { get(name: string): string | null }): RunFilters {
   const win = q.get("window") ?? "";
   const state = q.get("state") ?? "";
@@ -64,7 +64,7 @@ export function filtersIn(q: { get(name: string): string | null }): RunFilters {
     ...NO_FILTERS,
     agent: q.get("app") ?? "",
     state: (LIST_STATES as readonly string[]).includes(state) ? state : "",
-    hideShadows: q.get("shadows") === "without",
+    hideShadows: q.get("shadows") !== "with",
     window: WINS.includes(win) ? (win as Win) : "all",
     tests: q.get("tests") === "true",
   };

@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Button, Status } from "./ui";
+import { Button, Status, Tag } from "./ui";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
+import { stamp } from "@/lib/when";
 import { Banner } from "./overlays";
 import { GroupHeader } from "./page-tabs";
 import { WindowPick, type Win } from "./window-pick";
@@ -41,6 +44,8 @@ const WINDOW_WORDS: Record<Win, string> = {
 };
 
 export const NOT_REPORTED = "Not reported by the app";
+/** In place of a number: the app ran, and the reader may see none of its runs. */
+export const RUNS_NOT_SEEN = "You can't see its runs";
 
 const CELL = "flex min-w-0 flex-col gap-1.5 bg-surface px-3 py-2.5";
 const FIGURE = "tnum text-[17px] leading-none font-semibold tracking-[-0.01em] text-fg";
@@ -55,12 +60,15 @@ function Cell({ figure, label, href, title, row = false }: { figure: string; lab
   );
 }
 
-function CardShell({ id, name, line, action, children }: { id: string; name: string; line: ReactNode; action?: ReactNode; children: ReactNode }) {
+function CardShell({ id, name, tag, line, action, children }: { id: string; name: string; tag?: string; line: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" data-workload={id}>
       <div data-hue={hueFor("finding")} className="flex items-start gap-3 border-b border-line bg-raise/55 px-4 py-2.5">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[13px] font-semibold tracking-[-0.005em] break-words text-fg">{name}</span>
+          <span className="flex flex-wrap items-center gap-2 text-[13px] font-semibold tracking-[-0.005em] break-words text-fg">
+            {name}
+            {tag && <Tag>{tag}</Tag>}
+          </span>
           {line && <span className="text-[11px] leading-[1.5] break-words text-faint">{line}</span>}
         </span>
         {action}
@@ -73,7 +81,7 @@ function CardShell({ id, name, line, action, children }: { id: string; name: str
 const Quiet = ({ children }: { children: ReactNode }) => <p className="text-[12px] text-faint">{children}</p>;
 
 /** One app's figures. */
-export function WorkloadCard({ entry, win, tests = false }: { entry: Entry; win: Win; tests?: boolean }) {
+export function WorkloadCard({ entry, win, tests = false, twin = false }: { entry: Entry; win: Win; tests?: boolean; /** Another card has this name: the id tells them apart. */ twin?: boolean }) {
   const cut = { win, tests };
   const findings = (more = "") => sameCut(`/findings?agent=${encodeURIComponent(entry.workload)}${more}`, cut);
   const uses = entry.use_cases.map((u) => u.name).join(", ");
@@ -83,7 +91,8 @@ export function WorkloadCard({ entry, win, tests = false }: { entry: Entry; win:
     <CardShell
       id={entry.workload}
       name={entry.name}
-      line={[uses ? `Use case: ${uses}` : "", entry.test_app ? "Test app" : ""].filter(Boolean).join(" · ")}
+      tag={entry.retired ? "Retired" : undefined}
+      line={[twin ? entry.workload : "", entry.retired ? `Since ${stamp(entry.retired)}` : "", uses ? `Use case: ${uses}` : "", entry.test_app ? "Test app" : ""].filter(Boolean).join(" · ")}
       action={
         <Button size="sm" variant="solid" tone="neutral" href={findings()} className="shrink-0">
           Findings
@@ -93,10 +102,17 @@ export function WorkloadCard({ entry, win, tests = false }: { entry: Entry; win:
       {/* Runs, findings and the last run in a row; in a card narrower than 480px the last run takes its own row below the two figures. */}
       <div className="@container/top">
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line @min-[480px]/top:grid-cols-[repeat(2,minmax(0,150px))_minmax(0,1fr)]">
+          {entry.runs === null ? (
+            <span className={CELL} data-runs-hidden>
+              <span className="text-[12px] leading-[1.3] font-medium text-dim">{RUNS_NOT_SEEN}</span>
+              <span className={LABEL}>started by others</span>
+            </span>
+          ) : (
           <AppRunsLink app={entry.workload} name={entry.name} win={win} tests={tests} className={`focusable ${CELL} hover:bg-raise/50`}>
             <span className={FIGURE}>{count(entry.runs)}</span>
-            <span className={LABEL}>{`run${entry.runs === 1 ? "" : "s"} ${WINDOW_WORDS[win]}`}</span>
+            <span className={LABEL}>{`run${entry.runs === 1 ? "" : "s"} ${entry.runs_hidden ? "you can see " : ""}${WINDOW_WORDS[win]}`}</span>
           </AppRunsLink>
+          )}
           {entry.reported ? (
             <Cell figure={count(entry.findings)} label={`finding${entry.findings === 1 ? "" : "s"}`} href={findings()} title={`${entry.name}: findings`} />
           ) : (
@@ -106,7 +122,7 @@ export function WorkloadCard({ entry, win, tests = false }: { entry: Entry; win:
             </span>
           )}
           <div className="col-span-2 flex min-w-0 flex-col justify-center gap-1 bg-surface px-3 py-2.5 @min-[480px]/top:col-span-1">
-            <span className={LABEL}>Last run</span>
+            <span className={LABEL}>{entry.last_run_hidden && last?.id ? "Last run you can see" : "Last run"}</span>
             {last?.id ? (
               <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <Status tone={runStateMeta(last.state).tone}>{runStateMeta(last.state).label}</Status>
@@ -120,7 +136,7 @@ export function WorkloadCard({ entry, win, tests = false }: { entry: Entry; win:
                 )}
               </span>
             ) : (
-              <span className="text-[11.5px] text-faint">No run on record</span>
+              <span className="text-[11.5px] text-faint">{entry.last_run_hidden ? "Not one you can see" : "No run on record"}</span>
             )}
           </div>
         </div>
@@ -168,7 +184,7 @@ export function WorkloadCard({ entry, win, tests = false }: { entry: Entry; win:
 export function summaryOf(answer: Answer<FindingsSummary> | null): FindingsSummary | null {
   if (answer?.state !== "ok") return null;
   const d = answer.data;
-  return d && Array.isArray(d.workloads) && d.totals && d.workloads.every((w) => w && typeof w.workload === "string" && typeof w.runs === "number" && typeof w.reported === "boolean" && w.by_severity && w.by_status) ? d : null;
+  return d && Array.isArray(d.workloads) && d.totals && d.workloads.every((w) => w && typeof w.workload === "string" && (typeof w.runs === "number" || (w.runs === null && w.runs_hidden === true)) && typeof w.reported === "boolean" && w.by_severity && w.by_status) ? d : null;
 }
 
 /**
@@ -188,8 +204,12 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
   const held = new Set([...entries.flatMap((e) => [e.workload as string, ...e.use_cases.map((u) => u.id)]), ...(tests ? [] : (apps?.ids ?? []))]);
   const idle = summary || answer === null ? (offered.data ?? []).filter((w) => !held.has(w.id)) : [];
 
+  const own = ownOnlyOf(summary?.own_only);
+  const names = entries.map((e) => e.name);
+
   return (
     <WorkloadOffersProvider value={offered}>
+      {own && <OwnOnlyLine own={own} />}
       {answer?.state === "pending" && <NotConnected door={answer.door} compact={compact} />}
       {(answer?.state === "error" || (answer?.state === "ok" && !summary)) && (
         <Banner tone="err" title="Could not read the summary" action={<Button size="sm" variant="solid" tone="neutral" onClick={reload}>Try again</Button>}>
@@ -208,11 +228,11 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
       {!unproduced && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {entries.map((e) => (
-            <WorkloadCard key={e.workload} entry={e} win={win} tests={tests} />
+            <WorkloadCard key={e.workload} entry={e} win={win} tests={tests} twin={names.filter((n) => n === e.name).length > 1} />
           ))}
           {idle.map((w) => (
             <CardShell key={w.id} id={w.id} name={w.name} line={w.line}>
-              <Quiet>{!summary ? "Reading the summary…" : `${summary.scoped ? "No runs or findings you can see" : "No runs or findings"} ${WINDOW_WORDS[win]}.`}</Quiet>
+              <Quiet>{!summary ? "Reading the summary…" : `${summary.scoped || own ? "No runs or findings you can see" : "No runs or findings"} ${WINDOW_WORDS[win]}.`}</Quiet>
             </CardShell>
           ))}
         </div>
