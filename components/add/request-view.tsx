@@ -293,7 +293,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
         )}
         {waiting && !answers && !r.unreadable && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
         {answers && !refusing && testing && <Line>It is a security testing tool, so it starts in Monitor and alert. You can change that on its page later.</Line>}
-        {answers && !refusing && agent && !testing && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
+        {answers && !refusing && agent && !testing && <ModeChoice app={r.connect_ref} value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (
           <Part label="Daily limit in dollars" hint={`${day.default ? "Filled in by default. " : ""}You can change it. Saros alerts at 80%.`}>
             <TextField value={amount} onChange={(e) => setTyped(e.target.value)} h={34} inputMode="decimal" aria-label="Daily limit in dollars" aria-invalid={Boolean(amountProblem(amount)) || undefined} style={{ maxWidth: 160 }} />

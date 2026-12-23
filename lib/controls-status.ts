@@ -1,5 +1,6 @@
 "use client";
 
+import { stillChecking, useAgainWhile } from "@/lib/use-again";
 import { ApiError, getJson } from "./api/shell";
 import type { Answer, Door } from "./api/pending";
 import { useResource, type Resource } from "@/components/shell/resource";
@@ -189,12 +190,13 @@ export function controlsReadOf(r: Pick<Resource<Extract<ControlsRead, { state: "
  * answer on screen until the new one lands.
  */
 export function useControls(pollMs = 0): ControlsRead | null {
-  return controlsReadOf(useResource(CONTROLS_PATH, controlsOf, { pollMs }));
+  return useControlsResource(pollMs).read;
 }
 
 /** `useControls` with its reload, for a screen that offers Refresh. */
 export function useControlsResource(pollMs = 0): { read: ControlsRead | null; reload: () => void } {
   const r = useResource(CONTROLS_PATH, controlsOf, { pollMs });
+  useAgainWhile([...(r.data?.byId.values() ?? [])].some((c) => stillChecking(c.why) || stillChecking(c.facts)), r.reload);
   return { read: controlsReadOf(r), reload: r.reload };
 }
 

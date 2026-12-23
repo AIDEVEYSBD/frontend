@@ -293,7 +293,7 @@ export interface AttachedAgent {
 export type AttachedRow = AttachedAgent & {
   approval?: { state: "awaiting" | "approved"; digest: string; by?: { sub?: string; email?: string; name?: string }; at?: string | null; proposed_by?: string[] };
   policy_digest?: string;
-  /** No screener is asked for it at all; each call is recorded as `screening.off`. Absent reads as false. */
+  /** An older setting, read as Monitor and alert. Absent reads as false. */
   screening_off?: boolean;
   /** The agents its policy names inside it; a service that keeps none leaves it out. */
   subagents?: { name: string; title?: string; purpose?: string; parent?: string }[] | null;

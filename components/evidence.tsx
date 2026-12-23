@@ -3,7 +3,7 @@
 import { FailureOrUnserved, failureText } from "./observability-shared";
 import { Named } from "./named";
 import { nameOf } from "@/lib/names";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Mono, Status, TableScroll, Tag } from "./ui";
 import { Banner } from "./overlays";
@@ -16,6 +16,8 @@ import { GroupHeader } from "./page-tabs";
 import { ChainStatus } from "./chain";
 import { DrillLink, DrillModal } from "./drill";
 import { soon } from "@/lib/soon";
+import { stillChecking } from "@/lib/use-again";
+import { useAgainWhenChecked } from "./screener-health";
 import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
 import { downloadEvidence, listFrameworks, type FrameworkInfo } from "@/lib/api/assurance";
@@ -129,6 +131,13 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                     )}
                   </span>
                   <span className="text-[11.5px] leading-[1.5] text-dim">{c.statement}</span>
+                  {enforced?.childSafety && <span className={`text-[11.5px] leading-[1.5] ${enforced.childSafety.checked ? "text-dim" : "text-warn"}`} data-child-safety>{enforced.childSafety.said}</span>}
+                  {enforced && enforced.state !== "enforced" && enforced.why && (
+                    <details className="text-[11px] leading-[1.5] text-faint">
+                      <summary className="focusable w-fit cursor-pointer rounded-sm">Why</summary>
+                      <span className="break-words">{enforced.why}</span>
+                    </details>
+                  )}
                 </li>
               );
             })}
@@ -426,6 +435,7 @@ export function EvidencePackPanel({ form }: { form: PackForm }) {
       cancel();
     };
   }, [query]);
+  useAgainWhenChecked(shown, stillChecking(shown), () => void readPack(JSON.parse(query)).then(setShown, (e) => setError(failureText(e, "GET", "/api/evidence"))));
   const download = async () => {
     setSaving(true);
     setSaveError("");
@@ -536,7 +546,10 @@ function EvidencePage() {
     setSaved("");
   };
   const problem = packProblem(form);
+  // The form the shown pack was built from: the fields may have moved since.
+  const built = useRef<PackForm | null>(null);
   const build = useCallback((f: PackForm) => {
+    built.current = f;
     setBusy(true);
     setError("");
     readPack(packQuery(f))
@@ -558,6 +571,7 @@ function EvidencePage() {
       .then(setFrameworkList)
       .catch((e) => setLoadError((e as Error).message));
   }, []);
+  useAgainWhenChecked(pack, stillChecking(pack), () => built.current && build(built.current));
   // A link names what it wants: read it once.
   useEffect(() => {
     if (!packProblem(form)) return soon(() => build(form));

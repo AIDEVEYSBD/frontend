@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Mono, Status, TableScroll, Button } from "../ui";
 import { CopyButton } from "../code";
 import { DrillModal } from "../drill";
+import { ScreenedWorkload } from "../screener-health";
 import { Field, Input } from "../forms";
 import { useSession } from "@/lib/use-session";
 import { rotateKey, type Rotated, type WorkloadPage } from "@/lib/api/onboarding";
@@ -119,7 +120,9 @@ export function ControlsInForce({ id }: { id: string }) {
         <span className="grow" />
         <span className="text-[11px] font-normal text-faint">read only; changed on Configuration › Controls or in its policy</span>
       </header>
-      <WorkloadControls id={id} />
+      <ScreenedWorkload.Provider value={id}>
+        <WorkloadControls id={id} />
+      </ScreenedWorkload.Provider>
     </section>
   );
 }

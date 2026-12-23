@@ -439,7 +439,7 @@ export function ActionBody({ state, busy, onNote, onMode = () => {}, onAct }: { 
           <div>
             <ToolChangeFacts changes={action.on.changes ?? null} />
           </div>
-          {action.on.needsMode && <ModeChoice value={state.mode ?? ""} asked={action.on.asked} onPick={onMode} />}
+          {action.on.needsMode && <ModeChoice app={action.on.change?.id ?? ""} value={state.mode ?? ""} asked={action.on.asked} onPick={onMode} />}
         </>
       )}
       {error && (

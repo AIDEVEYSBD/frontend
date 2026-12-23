@@ -156,7 +156,7 @@ export function DetectorRow({ d, flags, onFlags, open, onOpen }: { d: Detector; 
 /** The detector rows, in enforce mode only: in monitor every detection is flagged, so there is nothing to set per detector. */
 export function DetectorList({ mode, off, state, detectors, flags, onFlags, opened, onOpen }: {
   mode: ScreeningMode | null;
-  /** The legacy `screening_off`: no screener is asked. */
+  /** The older `screening_off`: read as Monitor and alert. */
   off: boolean;
   /** Whether the service's list was read (a failure is said above, by the section). */
   state: "reading" | "read" | "failed";
@@ -326,10 +326,10 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
       {registered.status !== "loading" && registered.status !== "error" && !stated && !storedOff && <span className="px-3 text-[11.5px] text-dim">This service has no monitor mode yet: a detector that fires blocks, unless set to flag.</span>}
       {!stated && storedOff && (
         <span className="flex flex-wrap items-center gap-2 px-3 text-[11.5px] text-err">
-          {off ? "screening_off is set: this service asks no screener for this agent, so nothing is detected or alerted on." : "Screening goes back on when this is saved."}
+          {off ? "The older setting screening_off is on: it is screened as on Monitor and alert." : "It goes to Enforce when this is saved."}
           {off && (
             <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={busy} onClick={() => (setSaved(false), setOffDraft(false))}>
-              Turn screening back on
+              Set to Enforce
             </Button>
           )}
         </span>
@@ -349,11 +349,9 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
       )}
       <ScreeningDown mode={mode} child={false} className="px-3" />
       <DetectorList mode={mode} off={off} state={list ? "read" : unread ? "failed" : "reading"} detectors={detectors} flags={flags} onFlags={setFlags} opened={opened} onOpen={(hit, o) => setOpened((x) => ({ ...x, [hit]: o }))} />
-      {!off && (
-        <span className="px-3 text-[11.5px] text-dim" data-child-safety title={locked.flatMap((d) => d.places.map((p) => p.control)).join("\n") || undefined}>
-          <ChildSafetyLine />
-        </span>
-      )}
+      <span className="px-3 text-[11.5px] text-dim" data-child-safety title={locked.flatMap((d) => d.places.map((p) => p.control)).join("\n") || undefined}>
+        <ChildSafetyLine />
+      </span>
       <span className="px-3 text-[11px] text-faint" data-outside-blocks>
         {OUTSIDE_BLOCKS_LINE}
       </span>

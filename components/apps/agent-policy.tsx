@@ -52,7 +52,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
     ) : rule && !rule.mode && a.approval?.state !== "approved" ? (
       "Depends on what the approver chooses"
     ) : !mode && a.screening_off ? (
-      "None: no screener is asked"
+      "Every detector"
     ) : controlsError ? (
       <Failure inline what="The detectors could not be read" message={controlsError} />
     ) : !controls ? (
@@ -75,7 +75,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
       ) : mode ? (
         `${MODE_LABEL[mode]}: ${MODE_SAYS[mode]}`
       ) : a.screening_off ? (
-        <span className="text-err">screening_off is set: this service asks no screener for this agent</span>
+        <span className="text-err">Monitor and alert, by the older setting screening_off: screened and recorded, nothing refused but a child-safety match</span>
       ) : (
         "Enforce (this service states no mode)"
       ),
@@ -211,7 +211,7 @@ export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: s
           }}
         />
       )}
-      {asking === "approve" && <ApproveDialog name={name} asked={rule?.mode ?? null} changes={toolChangesIn(a)} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
+      {asking === "approve" && <ApproveDialog app={id} name={name} asked={rule?.mode ?? null} changes={toolChangesIn(a)} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
       {asking === "block" && <BlockAsk name={name} blocked={Boolean(a.blocked)} busy={busy} onGo={(reason) => void block(reason)} onClose={() => setAsking(null)} />}
       {asking === "retire" && (
         <RetireDialog

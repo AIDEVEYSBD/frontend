@@ -1,8 +1,11 @@
 "use client";
 
+import { createContext, useContext, useEffect, useRef } from "react";
 import { securityPath } from "@/lib/api/security-ui";
+import { useAgainWhile } from "@/lib/use-again";
 import { useResource, type Resource } from "@/components/shell/resource";
-import { screeningOffWords } from "@/lib/screening-state";
+import { CHILD_NOT_CHECKED, screeningOffWords } from "@/lib/screening-state";
+import { clockOf } from "./kit/format";
 import { ReadState } from "./security/area";
 import { Status } from "./ui";
 
@@ -28,13 +31,37 @@ interface Health {
 
 const LABEL: Record<string, string> = { platform: "Saros's own screener", model_armor: "Google Model Armor" };
 
+/** The agent or app the lines below are about: its own Model Armor template decides for it, when its policy names one. "" the deployment. */
+export const ScreenedWorkload = createContext("");
+
 /**
  * The screener's health, read through the shell's `useResource`: every `pollMs` while the tab is visible, keeping the
  * last answer on screen while it asks again, and never again on the clock once the address answers that it is not
  * served on this service (console-ia section 4).
  */
 export function useScreenerHealth(pollMs = 0): Resource<Health> {
-  return useResource<Health>(securityPath("screenerHealth"), (b) => (b && typeof b === "object" ? (b as Health) : {}), { pollMs });
+  const workload = useContext(ScreenedWorkload);
+  const r = useResource<Health>(securityPath("screenerHealth", { query: { workload: workload || undefined } }), (b) => (b && typeof b === "object" ? (b as Health) : {}), { pollMs });
+  useAgainWhile(r.data?.detail?.checking === true, r.reload);
+  return r;
+}
+
+/**
+ * Read an answer again once the screener's check has ended, when it was made before that (`waits`). For a read that is recorded each
+ * time (an evidence pack): asked again after the check, not every few seconds during it.
+ */
+export function useAgainWhenChecked(answer: unknown, waits: boolean, reload: () => void) {
+  const health = useScreenerHealth();
+  const known = health.status === "ready" && health.data?.detail?.checking !== true;
+  const now = useRef(reload);
+  useEffect(() => {
+    now.current = reload;
+  });
+  useEffect(() => {
+    if (!waits || !known) return;
+    const t = setTimeout(() => now.current(), 1000);
+    return () => clearTimeout(t);
+  }, [answer, waits, known]);
 }
 
 export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
@@ -66,7 +93,7 @@ export function ScreenerLine({ health: h }: { health: Health }) {
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-dim">
       <span className="font-medium text-fg">Screener</span>
       <span>{h.implementation ? LABEL[h.implementation] ?? h.implementation : "Not named"}</span>
-      {h.configured === false ? <Status tone="neutral">Not configured in this environment</Status> : h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not working in this environment</Status> : <Status tone="warn">Health not stated</Status>}
+      {h.configured === false ? <Status tone="neutral">Not configured in this environment</Status> : h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not working in this environment</Status> : <Status tone="warn">{d.checking === true ? "Checking" : "Health not stated"}</Status>}
       {typeof h.fail_closed === "boolean" && <span className="text-faint">· {h.fail_closed ? "an outage stops calls in Enforce, not in Monitor and alert" : "an outage lets calls through"}</span>}
       {h.region && <span className="text-faint">· {h.region}</span>}
       {timing && (
@@ -75,7 +102,9 @@ export function ScreenerLine({ health: h }: { health: Health }) {
           {typeof lat.count === "number" ? ` over ${lat.count} call${lat.count === 1 ? "" : "s"}` : ""}
         </span>
       )}
-      {why && h.ok !== true && h.configured !== false && <span className={`basis-full text-[11px] ${h.ok === false ? "text-err" : "text-faint"}`}>{why}</span>}
+      {typeof d.checked_at === "string" && <span className="text-faint">· checked {clockOf(d.checked_at)}{d.checking === true ? ", being checked again" : ""}</span>}
+      {h.ok === true && d.child_safety === false && <span className="basis-full text-[11px] text-warn" data-child-safety-missing>{typeof d.child_safety_detail === "string" ? d.child_safety_detail : CHILD_NOT_CHECKED}</span>}
+      {why && h.ok !== true && h.ok !== null && h.configured !== false && <span className={`basis-full text-[11px] ${h.ok === false ? "text-err" : "text-faint"}`}>{why}</span>}
     </p>
   );
 }

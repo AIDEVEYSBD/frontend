@@ -667,7 +667,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
 
   return (
     <div className="flex flex-col">
-      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} changes={toolChangesIn(approving)} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
+      {approving && <ApproveDialog app={approving.id} name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} changes={toolChangesIn(approving)} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
       {/* ── the way in ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
         <Seg value={mode} onChange={setMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />
@@ -746,7 +746,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
               { k: "Scope", v: "the argument values a granted tool may be called with" },
               { k: "Taint", v: "after untrusted output, no outside-acting tool runs in that run" },
               { k: "Gates", v: "a call at or above the gate risk waits for a person" },
-              { k: "Injection", v: "where the screener answers, prompts are screened before they reach the model, unless its policy turns screening off" },
+              { k: "Injection", v: "where the screener answers, prompts are screened before they reach the model" },
               { k: "Stop", v: "a stopped run's next call is refused" },
               { k: "Cost", v: "every completion priced; a model with no price shows unpriced" },
             ].map((r) => (

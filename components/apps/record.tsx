@@ -8,6 +8,7 @@ import { TestAppLine } from "./test-app";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
 import { Embedded } from "../shell/views";
 import { ApplicationDashboard } from "../application-dashboard";
+import { ScreenedWorkload } from "../screener-health";
 import { AgentPolicy } from "./agent-policy";
 import { Governance } from "./governance";
 import { ModeBar } from "./rule-mode";
@@ -70,6 +71,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
   // Whatever changed it (disconnected, blocked, a new key), the list is read again or `tick` moves: never the state from before beside it.
   const version = useMemo(() => ({ reg, app: row.app, tick }), [reg, row.app, tick]);
   return (
+    <ScreenedWorkload.Provider value={reg && !reg.retired ? row.id : ""}>
     <div className="flex flex-col">
       <BlockedLine row={row} />
       {reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
@@ -106,6 +108,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
         {/* Approvals 4. Roll back and retire (approvals): one line here, with shown === "approvals". */}
       </div>
     </div>
+    </ScreenedWorkload.Provider>
   );
 }
 
