@@ -15,6 +15,7 @@ import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
 import { ApproveDialog } from "./apps/rule-mode";
+import { toolChangesIn } from "@/lib/tool-changes";
 import { useMayApprove } from "@/lib/may-answer";
 import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
@@ -643,7 +644,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [approving, setApproving] = useState<AttachedRow | null>(null);
   const approve = async (a: AttachedRow, mode: ScreeningMode) => {
     setError("");
-    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd);
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd, toolChangesIn(a));
     await load();
   };
 
@@ -663,7 +664,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
 
   return (
     <div className="flex flex-col">
-      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
+      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} changes={toolChangesIn(approving)} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
       {/* ── the way in ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
         <Seg value={mode} onChange={setMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />

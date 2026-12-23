@@ -22,7 +22,9 @@ import { ToolRisks } from "./tool-risks";
 import { ModeChoice } from "../apps/rule-mode";
 import { approveOff, askedMode } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
-import { ChangeFacts, RuleFacts } from "./request-facts";
+import { ChangeFacts, ClientFacts, RuleFacts } from "./request-facts";
+import { ToolChangeFacts } from "../tool-changes";
+import { toolChangesOf } from "@/lib/tool-changes";
 
 /**
  * The inbox's answer dialogs, each a modal over the page: one governance item (approve, refuse where its surface
@@ -206,6 +208,7 @@ function WorkloadFacts({ d, mode }: { d: Record<string, unknown>; mode?: Screeni
         {CONNECTS[text(d.mode)] ?? text(d.mode)}
       </F>
       <F d={d} k="grants" label="Tools granted" />
+      <ToolChangeFacts changes={toolChangesOf(d.tool_changes)} />
       <RuleFacts kind={text(d.workload_kind)} policy={d.policy} spendBelow={dailyLimitOf(d.daily_limit) !== null} mode={mode} />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
@@ -400,6 +403,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           <F d={c} k="address" label="Address">
             <Mono className="text-[11px] break-all">{text(c.address)}</Mono>
           </F>
+          <ClientFacts client={text(c.op) === "create" ? c.client : text(c.op) === "put" ? { redirect_uris: fields.acs_urls, slo_url: fields.slo_url, backchannel_logout_uri: fields.slo_backchannel_url } : null} />
           {Object.keys(fields).length > 0 && <EvidenceFacts evidence={fields} label="What changes" />}
           <F d={c} k="expected_version" label="Client version">
             {`applies only while the client is at version ${text(c.expected_version)}`}

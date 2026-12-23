@@ -185,7 +185,7 @@ function Connection({ app, client: c, main, again, onMade }: { app: string; clie
       {open === "test" && <TestSignInDialog app={app} client={c} onClose={() => (setOpen(null), setN((x) => x + 1))} />}
       {open === "change" && <SetupDialog app={app} client={c} onClose={() => setOpen(null)} onDone={(w) => {
             setOpen(null);
-            toast.show(w.waiting ? "Sent to a second administrator. The old addresses work until it is approved." : "Addresses saved");
+            toast.show(w.waiting ? (c.state === "pending" ? "Sent for approval again, with the new addresses" : "Sent to a second administrator. The old addresses work until it is approved.") : "Addresses saved");
             again();
           }} />}
       {open === "replace" && (

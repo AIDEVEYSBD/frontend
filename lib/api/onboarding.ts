@@ -15,6 +15,7 @@
  * when the service does not serve it, the wizard says so and writes nothing.
  */
 
+import { toolChangesIn, toolsRead } from "@/lib/tool-changes";
 import { refuseWaiting, waitingOf, type Waiting } from "@/lib/waiting";
 import { ruleModeOf, type RuleMode } from "@/lib/rule-mode";
 import type { ScreeningMode } from "./security-ui";
@@ -345,6 +346,7 @@ export function workloadReadOf(w: WorkloadPage): WorkloadRead {
     blocked: Boolean(w.blocked),
     key_prefix: w.key?.prefix || null,
     policy_digest: w.policy_digest || null,
+    tool_changes: toolChangesIn(w),
     approve_path: `${REGISTER_PATH}/${encodeURIComponent(w.id)}/approve`,
     approval: w.approval ? { state: w.approval.state, digest: w.approval.digest || null, by: w.approval.by ? { name: w.approval.by } : null, at: w.approval.at || null, proposed_by: w.approval.proposed_by } : null,
   };
@@ -363,7 +365,7 @@ export async function readStatus(id: string): Promise<Status> {
 }
 
 /** Approve a workload at the digest the approver read, with the approver's choice of how rules apply. */
-export const approveWorkload = (w: WorkloadRead, digest: string, mode: ScreeningMode): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest, screening_mode: mode });
+export const approveWorkload = (w: WorkloadRead, digest: string, mode: ScreeningMode): Promise<unknown> => write<unknown>("POST", w.approve_path, { digest, screening_mode: mode, ...toolsRead(w.tool_changes ?? null) });
 
 /** Approve a use case as it stands (an approval carries no edits). */
 export const approveUseCase = (id: string): Promise<unknown> => ask<unknown>("useCase", { params: { id }, body: { state: "approved" } }).then(answered);
@@ -393,6 +395,7 @@ export function bundleOf(x: unknown): BundleRead {
         state: str(s.state),
         address: str(s.address),
         body: rec(s.body),
+        ...(s.tool_changes ? { tool_changes: toolChangesIn(s) } : {}),
         ...(s.by ? { by: person(s.by) } : {}),
         ...(str(s.at) ? { at: str(s.at) } : {}),
       })),

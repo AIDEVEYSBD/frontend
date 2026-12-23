@@ -97,6 +97,18 @@ function whoWords(principal: unknown, names: Names): string {
 
 const roleWords = (name: string, label: string) => label || capital(spaced(name));
 
+/** The other addresses of a sign-in, the ones Saros itself contacts included. */
+const addressLines = (c: Obj): Line[] =>
+  ([["Home page", c.home_url], ["Asks for access at", c.request_access], ["Sign-out", c.slo_url], ["Sign-out notices", c.backchannel_logout_uri], ["Reads its keys at", c.jwks_uri]] as const).flatMap(([k, v]) => (str(v) ? [{ k, lines: [str(v)] }] : []));
+
+/** Where a sign-in that waits to go live sends people, every address of it. */
+export function ClientFacts({ client }: { client: unknown }) {
+  const c = obj(client);
+  const back = strs(c.redirect_uris);
+  const out = strs(c.post_logout_redirect_uris);
+  return <Lines lines={[...(back.length ? [{ k: "Returns people to", lines: back }] : []), ...(out.length ? [{ k: "After sign-out", lines: out }] : []), ...addressLines(c)]} />;
+}
+
 function clientLines(c: Obj): Line[] {
   const back = strs(c.redirect_uris);
   const out = strs(c.post_logout_redirect_uris);
@@ -104,7 +116,7 @@ function clientLines(c: Obj): Line[] {
     { k: "Sign-in", lines: [c.kind === "public" ? "Through Saros, with no secret (an app in the browser or on a device)" : "Through Saros, with a secret the app keeps on its server"] },
     ...(back.length ? [{ k: "Returns people to", lines: back }] : []),
     ...(out.length ? [{ k: "After sign-out", lines: out }] : []),
-    ...(str(c.home_url) ? [{ k: "Home page", lines: [str(c.home_url)] }] : []),
+    ...addressLines(c),
   ];
 }
 
