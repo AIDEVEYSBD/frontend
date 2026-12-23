@@ -26,7 +26,7 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
-  const { session, can } = useSession();
+  const { can } = useSession();
   const [got, setGot] = useState<{ start: Start | null; error: string } | null>(null);
   const [chatbot, setChatbot] = useState<What | null>(what === "chatbot" || what === "rag" ? what : null);
   const [tick, setTick] = useState(0);
@@ -76,7 +76,6 @@ export function AddEntry({ start: what, name, edit, request, onClose, onDone }: 
       name={name}
       edit={request}
       chatbots={can("configure")}
-      listedAllowed={Boolean(session?.permissions.includes("configure"))}
       onChatbot={setChatbot}
       onClose={onClose}
       onDone={onDone}

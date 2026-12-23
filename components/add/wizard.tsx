@@ -32,7 +32,7 @@ type NameSaid = { key: string; taken: string; unread: string };
  * Add an agent or a web app in three steps: name, team, review. Everything else is filled in and listed on the review,
  * each with Change. `edit`: a request sent earlier, opened at its review.
  */
-export function AddWizard({ start, what: asked, name: under = "", edit, chatbots, listedAllowed, onChatbot, onClose, onDone, onReview }: {
+export function AddWizard({ start, what: asked, name: under = "", edit, chatbots, onChatbot, onClose, onDone, onReview }: {
   start: Start;
   what?: What;
   /** The name to start from. */
@@ -40,8 +40,6 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   edit?: AddRequest;
   /** Whether this person may add a chatbot, which has its own form. */
   chatbots: boolean;
-  /** Whether this person may add an agent to a use case listed already. */
-  listedAllowed: boolean;
   onChatbot: (w: What) => void;
   onClose: () => void;
   onDone: (text: string) => void;
@@ -151,7 +149,9 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
   }, [whole, body, edit]);
   const verdict = whole && checked?.body === body ? checked : null;
   const problems = [...(verdict?.problems ?? []), ...(refused ? [refused] : [])];
-  const problemAt = (id: PartId) => problems.find((p) => partOf(d.kind, p.field) === id)?.error ?? "";
+  // The listed use case chosen on the review answers for its own id; a typed name answers for the name.
+  const partAt = (p: Problem) => (p.field === "agent.id" && d.listed ? "usecase" : partOf(d.kind, p.field));
+  const problemAt = (id: PartId) => problems.find((p) => partAt(p) === id)?.error ?? "";
   const loose = [...new Set(problems.filter((p) => !partOf(d.kind, p.field)).map((p) => p.error))];
 
   const next = async () => {
@@ -232,7 +232,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, chatbots
       case "usecase":
         return (
           <>
-            {listedAllowed && listed.some((c) => c.open) && (
+            {listed.some((c) => c.open) && (
               <Part label="Is it for a use case Saros lists already?">
                 <PickOne
                   label="Listed use case"
