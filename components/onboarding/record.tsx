@@ -168,7 +168,7 @@ export function RotateBody({ made, hours, onHours, bad, error, busy, mayRotate, 
   }
   return (
     <div className="flex flex-col gap-3 p-4">
-      <Field label="Old keys keep working for (hours)" htmlFor="ob-overlap" hint="0 to 168; both keys work until then, so callers can switch." error={bad || undefined}>
+      <Field label="Old keys keep working for (hours)" htmlFor="ob-overlap" hint="0 to 168; both keys work until then, so callers can switch. 0 stops the app, and the work it is doing, at once." error={bad || undefined}>
         <Input id="ob-overlap" value={hours} onChange={onHours} mono disabled={!mayRotate} />
       </Field>
       {!mayRotate && <p className="text-[12px] text-faint">Rotating needs the configure permission.</p>}
