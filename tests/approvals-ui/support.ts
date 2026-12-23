@@ -8,9 +8,9 @@ import { keepsNoteOf } from "./i2-inbox";
 import { renderToStaticMarkup } from "react-dom/server";
 import { serviceItems, type InboxItem } from "@/components/inbox/model";
 
-/** The drill modal stand-in: a dialog box with its title, subtitle, "Go to page" link and body. */
-export function DrillModal({ title, subtitle, href, children }: { title: ReactNode; subtitle?: ReactNode; href?: string; children?: ReactNode }) {
-  return createElement("div", { role: "dialog", "aria-modal": "true", "data-href": href ?? "" }, createElement("h2", null, title), subtitle ? createElement("p", null, subtitle) : null, children);
+/** The drill modal stand-in: a dialog box with its title, subtitle, "Go to page" link, body and footer. */
+export function DrillModal({ title, subtitle, href, children, foot }: { title: ReactNode; subtitle?: ReactNode; href?: string; children?: ReactNode; foot?: ReactNode }) {
+  return createElement("div", { role: "dialog", "aria-modal": "true", "data-href": href ?? "" }, createElement("h2", null, title), subtitle ? createElement("p", null, subtitle) : null, children, foot);
 }
 
 /** Static markup of an element. */
