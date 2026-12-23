@@ -491,7 +491,9 @@ function FindingsTable({ rows, selected, onOpen }: { rows: Finding[]; selected: 
               </td>
               <td className="px-3 py-2">
                 <FindingStatusMark status={f.status} />
-                <FiledBy finding={f} />
+                <div>
+                  <FiledBy finding={f} />
+                </div>
               </td>
               <td className="px-3 py-2 whitespace-nowrap max-[1440px]:hidden">
                 <RunLink run={findingRun(f)} />

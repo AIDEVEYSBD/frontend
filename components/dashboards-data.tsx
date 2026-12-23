@@ -84,13 +84,15 @@ export interface ResultTotals {
   severe: number;
   open: number;
   remediated: number;
-  /** Apps with a run or a finding in the window. */
+  /** Apps with a run in the window. */
   apps: number;
 }
 
 /** The summary's own totals; null while there is no answer to read them from. A severity or a status the answer leaves out has none. */
 export function resultTotals(s: FindingsSummary | null): ResultTotals | null {
   if (!s) return null;
-  const { apps, runs, findings, by_severity: sev, by_status: st } = s.totals;
+  const { runs, findings, by_severity: sev, by_status: st } = s.totals;
+  // The apps those runs are of: an app with only findings has none.
+  const apps = s.workloads.filter((w) => w.runs > 0).length;
   return { apps, runs, findings, severe: (sev.critical ?? 0) + (sev.high ?? 0), open: st.open ?? 0, remediated: st.remediated ?? 0 };
 }
