@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useResource } from "@/components/shell/resource";
 import { stamp } from "@/lib/when";
 import { DrillModal } from "../drill";
+import { Named } from "../named";
 import { controlName } from "../observability-shared";
 import { Button, Mono } from "../ui";
 import { ReadState } from "./area";
@@ -89,7 +90,9 @@ export function RefusedList({ read, control, onPick }: { read: Refusals; control
             <span className="tnum text-faint">{stamp(e.at) || "—"}</span>
             <span className="font-medium text-fg">{nameOf(e.control)}</span>
             <span className="min-w-0 grow text-dim">{e.title}</span>
-            <span className="text-dim">{e.agent}</span>
+            <span className="text-dim">
+              <Named id={e.agent} />
+            </span>
             {e.run && (
               <a href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable rounded-sm underline">
                 <Mono className="text-[11px]">{e.run}</Mono>

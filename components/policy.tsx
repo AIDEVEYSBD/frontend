@@ -15,6 +15,7 @@ import { TextDialog } from "./text-dialog";
 import { Figures, JsonDetails, Section } from "./section";
 import { DrillLink, DrillModal } from "./drill";
 import { GroupHeader } from "./page-tabs";
+import { labelIn, useNames } from "@/lib/names";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
 import { useMayApprove } from "@/lib/may-answer";
@@ -723,6 +724,7 @@ export function SimulationView({ result }: { result: SimulationResult }) {
 export function SimulatePanel({ agents, agentsError = "", attached, preset, quiet = false }: { agents: AgentSummary[] | null; agentsError?: string; /** Each approved external agent's rules by id; null while the targets are read. */ attached: Record<string, Record<string, unknown>> | null; preset: string | null; quiet?: boolean }) {
   const simDoor = useDoorOff("POST", "/api/policy/simulate");
   const outside = Object.keys(attached ?? {});
+  const names = useNames();
   // An external agent first: the saved agent's policy is only where the address names one, none is attached, or it is picked.
   const [asked, setAsked] = useState<"attached" | "agent" | null>(preset ? "agent" : null);
   const subject = asked ?? (attached !== null && !outside.length ? "agent" : "attached");
@@ -735,7 +737,7 @@ export function SimulatePanel({ agents, agentsError = "", attached, preset, quie
   const [policy, setPolicy] = useState<{ key: string; text?: string; error?: string } | null>(null);
   const [edited, setEdited] = useState<{ key: string; text: string } | null>(null);
   const [outcome, setOutcome] = useState<{ key: string; result?: SimulationResult; error?: string; door?: boolean } | null>(null);
-  const options = subject === "attached" ? outside.sort().map((a) => ({ value: a, label: a })) : (agents ?? []).map((a) => ({ value: a.id, label: a.name }));
+  const options = subject === "attached" ? outside.map((a) => ({ value: a, label: labelIn(names, a) })).sort((a, b) => a.label.localeCompare(b.label)) : (agents ?? []).map((a) => ({ value: a.id, label: a.name }));
   const picked = options.some((o) => o.value === id) ? id : (options[0]?.value ?? "");
   const key = `${subject}:${picked}`;
   useEffect(() => {

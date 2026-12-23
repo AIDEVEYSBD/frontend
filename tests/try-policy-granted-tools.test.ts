@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GrantedToolsTable, grantedTools } from "@/components/granted-tools";
 import { TryPolicy } from "@/components/try-policy";
 import { SimulatePanel } from "@/components/policy";
+import { RefusedList } from "@/components/security/refusals";
+import { holdNames } from "@/lib/names";
 import { changedFields } from "@/lib/policy";
 import { html, textOf } from "./security-ui/harness";
 
@@ -35,5 +37,12 @@ describe("trying an external agent's policy", () => {
     const out = html(createElement(SimulatePanel, { agents: null, attached: { "ext-1": { gate_at: "write" } }, preset: null }));
     expect(out).toContain("An external agent&#x27;s policy");
     expect(out).toContain("gate_at");
+  });
+  it("an agent is shown by its name, in the simulator and beside a refused call", () => {
+    holdNames([{ id: "ext-1", name: "Desk agent", label: "Desk agent", kind: "agent", state: "live" } as never]);
+    expect(textOf(html(createElement(SimulatePanel, { agents: null, attached: { "ext-1": {} }, preset: null })))).toContain("Desk agent");
+    const read = { total: 1, controls: [], entries: [{ id: "1", run: null, at: "", agent: "ext-1", control: "breaker", title: "refused" }] };
+    expect(textOf(html(createElement(RefusedList, { read, control: "", onPick: () => {} })))).toContain("Desk agent");
+    holdNames([]);
   });
 });
