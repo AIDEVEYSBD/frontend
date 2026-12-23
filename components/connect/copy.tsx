@@ -288,7 +288,7 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
   const close = () => (taken || asked ? onClose() : setAsked(true));
   return (
     <Dialog onClose={close} labelledBy={id} width={680} scroll>
-      <DialogHead id={id} title={made.complete ? "Copy the block now" : "Copy the block now. It isn't complete"} sub="It holds the key. Saros doesn't keep it, so it is never shown again." />
+      <DialogHead id={id} title={made.complete ? "Download the block now" : "Download the block now. It isn't complete"} sub="It holds the key. Saros doesn't keep it, so it is never shown again." />
       <div style={{ padding: "14px 22px 0", display: "flex", flexDirection: "column", gap: 10 }}>
         {!made.complete && (
           <ul aria-label="Not known yet" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
@@ -310,11 +310,11 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
               Move the file into the folder of the connect script and run <Code>{`${made.script} connect ${made.file_name}`}</Code>. Then press Test.
             </>
           ) : (
-            "Put it where the app reads its settings, restart the app, then press Test."
+            "Put the file where the app reads its settings, restart the app, then press Test."
           )}
           {made.replaced > 0 && (made.old_stops_at ? ` The old key works until ${exact(made.old_stops_at)}.` : " The old key has stopped.")}
         </p>
-        {asked && !taken && <Failed>You have not copied or downloaded it. Close again to lose it, and make another later.</Failed>}
+        {asked && !taken && <Failed>You have not downloaded or copied it. Close again to lose it, and make another later.</Failed>}
       </div>
       <DialogFoot>
         <Button h={32} variant="ghost" aria-label={`${shown ? "Hide" : "Show"} the key`} onClick={() => setShown((s) => !s)}>
@@ -323,10 +323,10 @@ export function BlockOnce({ made, keyNames, onClose }: { made: MadeBlock; keyNam
         <Button h={32} onClick={close}>
           Close
         </Button>
-        <Button h={32} onClick={() => (saveBlock(made.text, made.file_name), setTaken(true), toast.show(`Saved ${made.file_name}. It holds the key.`))}>
+        <Copy text={made.text} label="The block" variant="secondary" onCopied={() => setTaken(true)} />
+        <Button h={32} variant="primary" onClick={() => (saveBlock(made.text, made.file_name), setTaken(true), toast.show(`Saved ${made.file_name}. It holds the key.`))}>
           Download
         </Button>
-        <Copy text={made.text} label="The block" variant="primary" onCopied={() => setTaken(true)} />
       </DialogFoot>
     </Dialog>
   );
