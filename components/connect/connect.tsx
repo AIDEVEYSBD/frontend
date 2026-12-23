@@ -42,6 +42,7 @@ export function Connect({ reference, signInTest, more, onRead }: { reference: st
   if (got.ref !== reference) return <Loading />;
   if (!got.page)
     return (
+      <>
       <Card style={{ padding: PAD, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
         {got.status === 403 || got.status === 404 ? (
           <p style={SMALL}>You cannot open this app&apos;s Connect page. An access admin adds people to an app&apos;s team.</p>
@@ -54,6 +55,8 @@ export function Connect({ reference, signInTest, more, onRead }: { reference: st
           </>
         )}
       </Card>
+      {more}
+      </>
     );
   return <ConnectBody page={got.page} onChanged={again} signInTest={signInTest} more={more} />;
 }

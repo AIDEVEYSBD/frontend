@@ -9,6 +9,7 @@ let roles = ["platform_admin"];
 vi.mock("@/lib/use-two-people", () => ({ useTwoPeople: () => two }));
 vi.mock("@/lib/use-session", async (real) => ({ ...(await real<object>()), useSession: () => ({ loaded: true, session: { name: "A", roles, appRoles: roles, permissions: ["configure"], scopedPermissions: {} }, can: (p: string) => p !== "identity" || reads }) }));
 vi.mock("@/components/kit/Dialog", async (real) => ({ ...(await real<object>()), Dialog: ({ children }: { children: unknown }) => h("div", null, children as never) }));
+vi.mock("@/components/connect/connect", async (real) => ({ ...(await real<object>()), Connect: ({ more }: { more?: unknown }) => h("div", null, more as never) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: ({ children, subtitle }: { children: unknown; subtitle?: string }) => h("div", null, subtitle, children as never) }));
@@ -87,6 +88,7 @@ it("a daily limit set under Run limits is never a second figure in the policy", 
   expect(limits({ ...daily, set_in: "policy" })).toContain("150");
 });
 
+// The team stands under the page's Details, so the page is handed it: this looks at what it is handed.
 it("an app's Connect tab has its team for who may read it, and nothing of it for anybody else", () => {
   reads = true;
   expect(draw(ConnectWithTeam, { reference: "a", name: "A" })).toContain('data-team="a"');
