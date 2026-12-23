@@ -21,13 +21,13 @@ export function AlwaysApplies() {
   return <>{words ? `${MODE_ALWAYS} ${words}` : MODE_ALWAYS}</>;
 }
 
-/** Shown only when screening does not work here: what that means for calls, and that child safety is not checked. */
+/** Shown only when screening is off or does not work here: what that means for calls, and that child safety is not checked. */
 export function ScreeningDown({ mode = null, child = true, className = "" }: { mode?: ScreeningMode | null; /** false where the line about child safety already stands beside it. */ child?: boolean; className?: string }) {
   const s = useScreeningState();
   const words = screeningDownWords(s, mode);
   if (!words) return null;
   return (
-    <p className={`m-0 text-[12.5px] text-warn ${className}`} role="status" data-screening-down>
+    <p className={`m-0 text-[12.5px] ${s.kind === "off" && !(s.failClosed && mode === "enforce") ? "text-dim" : "text-warn"} ${className}`} role="status" data-screening-down>
       {words}
       {child && ` ${childSafetyWords(s)}`}
     </p>
