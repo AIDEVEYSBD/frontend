@@ -150,7 +150,8 @@ function NeedDetail({ need }: { need: Need }) {
           ["What happened", budgetFigures(a) ? <span key="w" className="tnum" title={a.detail || undefined}>{budgetFigures(a)}</span> : a.detail ? <span key="w" className="line-clamp-2" title={a.detail}>{a.detail}</span> : ""],
           ["Agent", a.agent ? <AgentRef key="a" id={a.agent} className={LINK}>{a.agent}</AgentRef> : ""],
           ["Run", a.run ? <DrillLink key="r" href={`/runs?id=${encodeURIComponent(a.run)}`} className={`${LINK} font-mono text-[11px] break-all`}>{a.run}</DrillLink> : ""],
-          ["Open for", need.age === null ? "age unknown" : `${fmtAge(need.age)}${a.since ? ` · since ${dateTime(a.since)}` : ""}`],
+          // No start time given, no age: the service does not know since when.
+          ...(need.age === null ? [] : [["Open for", `${fmtAge(need.age)} · since ${dateTime(a.since)}`] as [string, string]]),
           ["Deadline", a.deadline ? dateTime(a.deadline) : "none"],
           ["Severity", `${a.severity} of 10`],
           ["What clears it", a.action?.says ?? ""],
@@ -506,7 +507,7 @@ function Overview() {
                         </span>
                         {subject && <span className="tnum truncate font-mono text-[10.5px] text-faint">{subject}</span>}
                       </span>
-                      <span className="tnum text-right font-mono text-[11px] text-dim">{n.age === null ? "age unknown" : fmtAge(n.age)}</span>
+                      <span className="tnum text-right font-mono text-[11px] text-dim">{n.age === null ? (n.item ? "" : "age unknown") : fmtAge(n.age)}</span>
                     </>
                   );
                   return (

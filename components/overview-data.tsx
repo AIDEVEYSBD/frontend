@@ -326,7 +326,7 @@ export function needsOf(attention: readonly AttentionItem[] | null, gates: reado
     tone: NEED_TONE[a.kind],
     title: a.title || a.detail || "An open item",
     agent: a.agent,
-    age: a.age_s * 1000,
+    age: a.since ? a.age_s * 1000 : null,
     href: a.kind === "gate" ? "/approvals" : "/control",
     item: a,
     run: a.run ?? "",
