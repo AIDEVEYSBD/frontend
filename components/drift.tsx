@@ -5,6 +5,7 @@ import { Named } from "./named";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DrillLink, DrillModal } from "./drill";
+import { DriftBaseline } from "./drift-baseline";
 import { NewBenchmarkLink } from "./evals";
 import { DependencyNodeLink } from "./dependencies";
 import { Button, Status, TableScroll, Tag } from "./ui";
@@ -23,7 +24,7 @@ import { stamp } from "@/lib/when";
  * run, the model mix and the findings' severities. Each measure carries its
  * statistic, its distance or z, its threshold and both windows side by side;
  * a measure with too little data in either window says so and carries no
- * number. Reading only. The answer is read here as the backend writes it
+ * number. A baseline a person approved is in its own modal (drift-baseline.tsx). The answer is read here as the backend writes it
  * (its measures are not the ones lib/api/l7.ts names).
  */
 
@@ -161,6 +162,7 @@ function DriftInner() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [onlyDrifted, setOnlyDrifted] = useState(false);
+  const [baseline, setBaseline] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -198,6 +200,9 @@ function DriftInner() {
             ) : (
               <Checkbox label="Only drifted" checked={onlyDrifted} onChange={setOnlyDrifted} />
             )}
+            <Button size="sm" variant="solid" tone="neutral" onClick={() => setBaseline(true)}>
+              Approved baseline
+            </Button>
             <Button size="sm" variant="solid" tone="neutral" loading={loading} onClick={load}>
               Read again
             </Button>
@@ -214,6 +219,7 @@ function DriftInner() {
         last {report?.windows.recent_h ?? 24} hours of ended runs against the {report?.windows.baseline_d ?? 30} days before.
       </GroupHeader>
 
+      {baseline && <DriftBaseline initial={agent} onApproved={load} onClose={() => setBaseline(false)} />}
       <section className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
         {[
           { k: "Drifted", v: report ? String(drifted) : "…", dot: drifted > 0 },

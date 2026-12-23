@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readsAsText } from "@/components/deliverables";
+import { AgainstView, windowOf } from "@/components/drift-baseline";
 import { ModelMark, modelCallOf } from "@/components/run-model";
 import { starterKind } from "@/components/run-authority";
 import { FAMILY_LABEL } from "@/lib/api/security-ui";
@@ -47,5 +48,19 @@ describe("the Deliverables page", () => {
   it("asks for no register: nothing writes one, and its address answers 501", async () => {
     const { readFileSync } = await import("node:fs");
     expect(readFileSync("components/deliverables.tsx", "utf8")).not.toMatch(/listRegisters|Registers/);
+  });
+});
+
+describe("an approved baseline", () => {
+  it("is approved from a window ending now, and read back with each measure's standing", () => {
+    expect(windowOf("24", Date.parse("2026-12-23T12:00:00Z"))).toEqual({ from: "2026-12-22T12:00:00.000Z", to: "2026-12-23T12:00:00.000Z" });
+    const at = "2026-12-23T07:00:00Z";
+    const html = renderToStaticMarkup(
+      <AgainstView a={{ baseline: { id: 1, from: at, to: at, approved_by: "An admin", approved_at: at }, recent: { hours: 24, calls: 6 }, drifted: true, measures: [
+        { name: "outcome_mix", enough: true, drifted: true, says: "distance 0.270, past 0.2" },
+        { name: "latency_ms", enough: false, drifted: false, says: "not enough values" },
+      ] }} />,
+    );
+    for (const s of ["An admin", "How calls ended", "Drifted", "Not enough calls"]) expect(html).toContain(s);
   });
 });
