@@ -111,7 +111,7 @@ function LimitsSection({ onChanged }: { onChanged: (text: string) => void }) {
   );
 }
 
-function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s: SessionLimits; apps: App[] | null; onClose: () => void; onDone: (text: string) => void }) {
+export function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | null; s: SessionLimits; apps: App[] | null; onClose: () => void; onDone: (text: string) => void }) {
   const approvers = useApprovers();
   const [app, setApp] = useState(edit?.app ?? "");
   const own = edit ? edit.app !== null : true;

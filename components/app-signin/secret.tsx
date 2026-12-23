@@ -182,7 +182,7 @@ export function SecretLines({ secrets, off, onStop }: { secrets: SecretFact[]; o
             </span>
             <span style={{ ...NOTE, display: "block" }}>{s.stops_at ? worksUntil(s.stops_at) : "Saros cannot show it again. It works until you replace it."}</span>
           </span>
-          {s.unused && <Chip tone="warn">unused for 90 days</Chip>}
+          {s.unused && <Chip tone="warn">unused</Chip>}
           {s.which === "old" && (
             <Button h={30} variant="danger-outline" disabled={off} onClick={() => onStop(s)}>
               Stop the old secret now

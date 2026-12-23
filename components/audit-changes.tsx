@@ -8,6 +8,7 @@ import { useDrill } from "./drill";
 import { Fact } from "./access/parts";
 import { readAuditEvents, unavailableText, type AuditEvent } from "@/lib/api/access-ui";
 import { stamp } from "@/lib/when";
+import { movedIn } from "@/lib/audit-moved";
 import { useSession } from "@/lib/use-session";
 
 /**
@@ -107,7 +108,7 @@ export function AuditRow({ e, onOpen }: { e: AuditEvent; onOpen: () => void }) {
   );
 }
 
-function AuditDetail({ e }: { e: AuditEvent }) {
+export function AuditDetail({ e }: { e: AuditEvent }) {
   return (
     <div className="flex flex-col p-4">
       <Fact k="Allowed">{e.allowed ? "Yes" : "No"}</Fact>
@@ -116,6 +117,14 @@ function AuditDetail({ e }: { e: AuditEvent }) {
       {e.permission && <Fact k="Permission">{e.permission}</Fact>}
       {e.path && <Fact k="Request">{`${e.method} ${e.path}`.trim()}</Fact>}
       {e.requestId && <Fact k="Request id">{e.requestId}</Fact>}
+      {typeof e.detail.limit === "string" && <Fact k="Limit">{e.detail.limit}</Fact>}
+      {movedIn(e).map((m) => (
+        <Fact key={m.path} k={m.label}>
+          <span data-moved={m.path}>
+            {m.from} <span className="text-faint">→</span> {m.to}
+          </span>
+        </Fact>
+      ))}
       {Object.keys(e.detail).length > 0 && (
         <details className="pt-2 text-[12px]">
           <summary className="focusable cursor-pointer text-dim">What was recorded</summary>

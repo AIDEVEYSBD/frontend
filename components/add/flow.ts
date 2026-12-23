@@ -198,7 +198,7 @@ function limitWords(a: Draft, dayLimit: number | null): string {
     a.rpm.trim() && `${a.rpm.trim()} requests a minute`,
     a.tokensPerDay.trim() && `${a.tokensPerDay.trim()} tokens a day`,
   ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "No daily limit";
+  return parts.length ? parts.join(", ") : "The defaults";
 }
 
 export const GATE_WORDS: Record<string, string> = { "": "no approval step of its own", read: "a person approves every action first", write: "a person approves every change first", risky: "a person approves risky actions first", destructive: "a person approves destructive actions first" };
@@ -305,7 +305,7 @@ function agentBody(d: AddDraft, listed: readonly ListedCase[]): Record<string, u
   const whole = attachBody(a, []);
   const id = listedOf(d, listed)?.id || d.listed || a.id.trim();
   const mode = modeOfAnswer(answerOf(d, listed));
-  const { per_run: _run, ...limits } = whole.limits as Record<string, unknown>;
+  const limits = whole.limits as Record<string, unknown>;
   return {
     ...(id ? { id } : {}),
     ...(a.framework ? { framework: a.framework } : {}),

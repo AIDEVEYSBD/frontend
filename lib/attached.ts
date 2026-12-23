@@ -293,6 +293,8 @@ export type AttachedRow = AttachedAgent & {
   policy_digest?: string;
   /** No screener is asked for it at all; each call is recorded as `screening.off`. Absent reads as false. */
   screening_off?: boolean;
+  /** What is stored as its limits can't be read: its calls are refused until they are set again. */
+  limits_unread?: boolean;
 };
 
 export function slugOf(name: string): string {

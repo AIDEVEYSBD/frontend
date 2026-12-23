@@ -66,11 +66,13 @@ import {
   simulationGaps,
   simulationLine,
   targetLabel,
+  changeTitle,
   targetLine,
   targetQuery,
   type Draft,
   type ProposalField,
 } from "@/lib/policy";
+import { limitsReadOf, movedTo } from "@/lib/limits-page";
 import { whenText } from "@/lib/lifecycle";
 import { restartField } from "@/lib/waiting";
 import { kindsOf, useTwoPeople } from "@/lib/use-two-people";
@@ -167,7 +169,7 @@ export function ChangeDetail({ change, onMoved }: { change: PolicyChange; onMove
   return (
     <div className="flex flex-col gap-3">
       <span className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-semibold text-fg">{targetLine(c.target)}</span>
+        <span className="text-[13px] font-semibold text-fg">{changeTitle(c)}</span>
         <ChangeStatus state={c.state} />
         {c.emergency && <Tag tone="err">emergency</Tag>}
         <span className="grow" />
@@ -363,17 +365,17 @@ export function ChangesListView({ list, selected, onSelect, onTarget, filtered =
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  title={`The rules ${targetLine(c.target)} holds now`}
+                  title={`The rules ${changeTitle(c)} holds now`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onTarget(c);
                   }}
                   className="focusable relative cursor-pointer rounded-sm text-[12.5px] font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-[7px] max-sm:before:content-['']"
                 >
-                  {capital(targetLine(c.target))}
+                  {capital(changeTitle(c))}
                 </button>
               ) : (
-                <span className="text-[12.5px] font-semibold text-fg">{capital(targetLine(c.target))}</span>
+                <span className="text-[12.5px] font-semibold text-fg">{capital(changeTitle(c))}</span>
               )}
               <ChangeStatus state={c.state} />
               {c.emergency && <Tag tone="err">emergency</Tag>}
@@ -440,7 +442,7 @@ function OpenChangeLink({ change: c, onMoved }: { change: PolicyChange; onMoved:
   return (
     <DrillLink
       href={href}
-      title={targetLine(c.target)}
+      title={changeTitle(c)}
       subtitle={`${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}`}
       size="lg"
       goTo={pathname === "/policy" ? null : href}
@@ -530,7 +532,7 @@ async function currentOf(target: TargetKind, id: string): Promise<{ rules: Recor
 }
 
 /** The proposal form for one target: its fields read from the door, with what it refused marked on them. */
-function ProposalFields({ target, id, current, inherits, onProposed }: { target: TargetKind; id: string; current: Record<string, unknown> | null; inherits: Record<string, unknown> | null; onProposed: (c: PolicyChange) => void }) {
+function ProposalFields({ target, id, current, inherits, onProposed, onMoved }: { target: TargetKind; id: string; current: Record<string, unknown> | null; inherits: Record<string, unknown> | null; onProposed: (c: PolicyChange) => void; /** Somebody else changed it since it was read: read it again. */ onMoved: () => void }) {
   const { can, loaded } = useSession();
   const editable = !loaded || can("configure");
   const fields = useMemo(() => fieldsFor(target, current, inherits), [target, current, inherits]);
@@ -550,14 +552,17 @@ function ProposalFields({ target, id, current, inherits, onProposed }: { target:
     setError("");
     setRefused(null);
     try {
-      const c = await proposePolicyChange({ target: { kind: target.kind, id }, proposed: patch, effective_at: effectiveAt(effective), reason: reason.trim() });
+      const c = await proposePolicyChange({ target: { kind: target.kind, id }, proposed: patch, effective_at: effectiveAt(effective), reason: reason.trim(), read: limitsReadOf(target.kind, patch, current) });
       setReason("");
       setEffective("");
       setSim(null);
       onProposed(c);
     } catch (e) {
       const field = proposedField(e);
-      if (field) setRefused({ field, error: (e as Error).message });
+      if (movedTo(e)) {
+        setError("Someone changed this since you opened it. Your numbers are kept: save again to replace what stands now.");
+        onMoved();
+      } else if (field) setRefused({ field, error: (e as Error).message });
       else setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -600,6 +605,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
   const [id, setId] = useState(initialId);
   const [current, setCurrent] = useState<{ key: string; rules: Record<string, unknown> | null; inherits: Record<string, unknown> | null } | null>(null);
   const [error, setError] = useState("");
+  const [again, setAgain] = useState(0);
   // A target is the estate's, the estate's or one saved agent's, or one approved attached agent's (listed in the target's by_id).
   const needs = target?.ids ?? "estate";
   const options =
@@ -627,7 +633,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
     return () => {
       stop = true;
     };
-  }, [target, picked, key]);
+  }, [target, picked, key, again]);
   if (!target) return null;
   return (
     <div className="flex flex-col gap-3">
@@ -642,7 +648,7 @@ function ProposeForm({ targets, agents, agentsError = "", kind, onKind, initialI
         )}
       </div>
       {error && (<p className="text-[11.5px] text-err">{error}</p>)}
-      {current?.key === key && <ProposalFields key={key} target={target} id={picked} current={current.rules} inherits={current.inherits} onProposed={onProposed} />}
+      {current?.key === key && <ProposalFields key={key} target={target} id={picked} current={current.rules} inherits={current.inherits} onProposed={onProposed} onMoved={() => setAgain((n) => n + 1)} />}
     </div>
   );
 }
@@ -958,7 +964,7 @@ function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targ
 }
 
 /** A change's modal title and its one quiet line. */
-const changeHead = (c: PolicyChange) => ({ id: c.id, title: targetLine(c.target), subtitle: `${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}` });
+const changeHead = (c: PolicyChange) => ({ id: c.id, title: changeTitle(c), subtitle: `${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}` });
 
 /** Whether the policy page reads the agents: only for the simulator's or the proposal dialog's pickers. */
 export function agentsWanted(simulatorOpen: boolean, proposing: boolean): boolean {

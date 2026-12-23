@@ -101,11 +101,10 @@ describe("an untouched resubmit leaves the record as stored (W3-onboarding-V2-01
     ["no default and no allow-list", { ...AGENT_VIEW, model: "", models: [], fallbacks: [] }],
     ["no default beside an allow-list", { ...AGENT_VIEW, model: "", models: ["big", "small"] }],
     ["monitor mode", { ...AGENT_VIEW, screening_mode: "monitor" }],
-    ["limits and per-run caps", { ...AGENT_VIEW, limits: { requests_per_minute: 60, cost_per_day_usd: 5, per_run: { steps: 10, action: "hold" } } }],
+    ["limits", { ...AGENT_VIEW, limits: { requests_per_minute: 60, cost_per_day_usd: 5 } }],
     // W3-onboarding-V3-02 (verify-3 N2): rows whose stored order or shape the draft does not hold as such.
     ["a default that is not the list's first", { ...AGENT_VIEW, model: "small", models: ["big", "small"] }],
     ["grants and fallbacks in a stored order", { ...AGENT_VIEW, grants: ["ticket.read", "finding.record"], fallbacks: ["small"] }],
-    ["a per-run cap stored without its action", { ...AGENT_VIEW, limits: { requests_per_minute: 60, per_run: { steps: 10 } } }],
   ];
   for (const [what, row] of rows) {
     it(`agent, ${what}: every key the PATCH sends equals the record's, and no asked step holds a problem`, () => {

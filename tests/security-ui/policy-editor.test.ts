@@ -215,11 +215,12 @@ describe("models and limits", () => {
     expect(routingProblem({ model: "", models: ["stand-free"], fallbacks: ["stand-free"] })).toBe("");
   });
 
-  it("a limit is No limit or a number above 0 (whole for requests and tokens)", () => {
-    expect(limitWords("tokens_per_day", undefined)).toBe("No limit");
+  it("a limit is the default or a number above 0 (whole for requests and tokens)", () => {
+    expect(limitWords("tokens_per_day", undefined)).toBe("Saros's default");
     expect(limitWords("tokens_per_day", 200000)).toBe("200,000");
+    expect(limitWords("cost_per_day_usd", "abc" as unknown as number)).toBe("can't be read");
     expect(limitWords("cost_per_day_usd", 5)).toBe("$5.00");
-    expect(limitProblem("", true)).toMatch(/No limit/);
+    expect(limitProblem("", true)).toMatch(/default/);
     expect(limitProblem("1.5", true)).toMatch(/whole number/);
     expect(limitProblem("1.5", false)).toBe("");
     expect(limitProblem("0", false)).toMatch(/above 0/);
@@ -241,7 +242,8 @@ describe("the record's read view of an agent's policy", () => {
     expect(t).toContain("At some places only: Deployment patterns, Prompt injection and jailbreak (Model Armor)");
     expect(t).toContain("Models it may name: stand-chat");
     expect(t).toContain("If a model fails: 1. stand-chat");
-    expect(t).toContain("Requests a minute: No limit · Tokens a day: 1,000 · Dollars a day: No limit");
+    // The defaults are not read here: said as none of its own, never as no limit.
+    expect(t).toContain("Requests a minute: None of its own · Tokens a day: 1,000 · Dollars a day: None of its own");
   });
 
   it("monitor mode reads as every detector flagged, and a failed read of the detectors says so, never \"none\"", () => {
@@ -265,14 +267,19 @@ describe("one agent's record shows its policy, not the fleet", () => {
     for (const action of ["Block", "Retire", "Approve", "AgentHold"]) expect(view).toContain(action);
   });
 
-  it("a chatbot's policy reads one row per field, an unset limit as No limit", async () => {
+  it("a chatbot's policy reads one row per field, an unset limit as the default that holds, never as no limit", async () => {
     const { appPolicyRows } = await import("@/components/application-dashboard");
     const p = { models: ["stand-chat"], knowledge_stores: ["default"], data_class: "internal", rate_per_minute: null, budget: null, system_prompt: "", answers: "text" } as Parameters<typeof appPolicyRows>[1];
     expect(appPolicyRows("chatbot", p)).toEqual([
       ["Data class", "internal"],
       ["Models it may name", "stand-chat"],
-      ["Requests a minute", "No limit"],
-      ["Budget", "No budget"],
+      ["Requests a minute", "None of its own"],
+      ["Budget", "None of its own"],
+    ]);
+    const now = { limits: [{ key: "calls_per_minute", value: 100000, unit: "a minute", own: false, at: "Refused", raisedTo: null }, { key: "usd_per_day", value: 16000, unit: "USD", own: false, at: "Alert only", raisedTo: null }] } as unknown as Parameters<typeof appPolicyRows>[3];
+    expect(appPolicyRows("chatbot", p, null, now).slice(2)).toEqual([
+      ["Requests a minute", "100,000 a minute by default"],
+      ["Budget", "$16,000 by default, alert only"],
     ]);
     expect(appPolicyRows("rag", p).at(-1)).toEqual(["Knowledge stores", "default"]);
   });

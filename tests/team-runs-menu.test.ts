@@ -4,8 +4,8 @@ import { TEAM_AREAS, areaHref, resolve } from "@/components/shell/nav";
 
 /** The menu of somebody with no role who is on an app's team: their apps' pages and the runs of those apps, and no other page. */
 describe("the menu of an app's team", () => {
-  it("holds two pages, each with its own address", () => {
-    expect(TEAM_AREAS.map((a) => [a.label, areaHref(a)])).toEqual([["Your apps", "/connect"], ["Runs", "/runs"]]);
+  it("holds three pages, each with its own address", () => {
+    expect(TEAM_AREAS.map((a) => [a.label, areaHref(a)])).toEqual([["Your apps", "/connect"], ["Runs", "/runs"], ["Limits", "/limits"]]);
     expect(TEAM_AREAS.every((a) => a.pages.every((p) => !p.needs))).toBe(true);
   });
   it("marks Runs as the page on show, by the ids the whole menu uses", () => {

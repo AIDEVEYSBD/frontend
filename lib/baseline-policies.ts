@@ -31,7 +31,7 @@ export interface BaselinePolicy {
   requires: string;
   kind: BaselineKind;
   /** The values it ships with: a name and what it is set to. */
-  settings: { name: string; value: string }[];
+  settings: { name: string; value: string; /** A limit of the Limits page: its number is read there, and the line is left out when it can't be. */ limit?: string }[];
   /** How the default changes. */
   changes: "policy change" | "agent version" | "deployment setting" | "control" | "cannot be changed";
   /** Catalogue controls that carry it. */
@@ -260,7 +260,7 @@ export const BASELINE: BaselinePolicy[] = [
     requires: "Every run has a ceiling on what it may consume, counted across its sub-runs, and every loop has a bound. A run that reaches its cost budget pauses for a person to decide; one that reaches another bound stops.",
     kind: "default",
     settings: [
-      { name: "Tool calls per run", value: "200" },
+      { name: "Tool calls per run", value: "", limit: "tool_calls_per_run" },
       { name: "Tokens, cost and elapsed time", value: "not capped until the agent declares a budget" },
       { name: "Steps inside one delegating step", value: "12" },
       { name: "Visits to one step in a cycle", value: "8" },

@@ -40,6 +40,12 @@ afterEach(() => {
 });
 
 describe("the spending answer", () => {
+  it("limits that can't be read are said as that, never as none", () => {
+    const said = view({ limits: [], unread: true });
+    expect(said).toContain("can't be read, so its calls are refused");
+    expect(said).not.toContain("no limit of its own");
+  });
+
   it("is read as served, and what is not known stays null, never 0", () => {
     const s = spendingOf(body({ limits: [{ ...DAY, used: null, left: null, uncounted: true }] }));
     expect([s.limits[0].used, s.limits[0].left, s.limits[0].uncounted]).toEqual([null, null, true]);

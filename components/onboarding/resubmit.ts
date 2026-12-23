@@ -12,14 +12,13 @@ import { ruleModeOf } from "@/lib/rule-mode";
 import { getJson, sendJson } from "@/lib/api/client";
 import { waitingOf } from "@/lib/waiting";
 import type { Preset } from "@/lib/api/onboarding";
-import { applicationBody, attachBody, classesUpTo, emptyDraft, gateProblems, gatesBody, newUid, stepProblems, type Draft, type GateDraft, type Kind, type RunAction, type StepContext, type StepId } from "./logic";
+import { applicationBody, attachBody, classesUpTo, emptyDraft, gateProblems, gatesBody, newUid, stepProblems, type Draft, type GateDraft, type Kind, type StepContext, type StepId } from "./logic";
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const num = (v: unknown): string => (typeof v === "number" && Number.isFinite(v) && v > 0 ? String(v) : "");
-const RUN_ACTIONS: RunAction[] = ["refuse", "hold", "stop"];
 
 /** The register reads each kind's records come from. */
 export const EDIT_SOURCE: Record<Kind, string> = { agent: "/api/attached", application: "/api/applications" };
@@ -77,8 +76,6 @@ export function keptOf(kind: Kind, v: unknown): KeptField[] {
 export function draftFromAgent(v: unknown, owner: string): Draft {
   const a = rec(v);
   const limits = rec(a.limits);
-  const run = rec(limits.per_run);
-  const action = str(run.action) as RunAction;
   const listed = strs(a.models);
   const own = str(a.model);
   const models = listed.length ? (own && listed.includes(own) ? [own, ...listed.filter((m) => m !== own)] : listed) : own ? [own] : [];
@@ -100,10 +97,6 @@ export function draftFromAgent(v: unknown, owner: string): Draft {
     rpm: num(limits.requests_per_minute),
     tokensPerDay: num(limits.tokens_per_day),
     costPerDay: num(limits.cost_per_day_usd),
-    runSteps: num(run.steps),
-    runSeconds: num(run.duration_s),
-    runCost: num(run.cost_usd),
-    runAction: RUN_ACTIONS.includes(action) ? action : "refuse",
   } as Draft;
 }
 
@@ -156,7 +149,7 @@ export function draftFromList(kind: Kind, body: unknown, id: string, owner: stri
  */
 export const EDIT_FIELDS: Record<Kind, { sent: (keyof Draft)[]; kept: (keyof Draft)[] }> = {
   agent: {
-    sent: ["ceiling", "models", "fallbacks", "grants", "gateAt", "preset", "screeningMode", "rpm", "tokensPerDay", "costPerDay", "runSteps", "runSeconds", "runCost", "runAction"],
+    sent: ["ceiling", "models", "fallbacks", "grants", "gateAt", "preset", "screeningMode", "rpm", "tokensPerDay", "costPerDay"],
     kept: ["kind", "name", "id", "owner", "team", "scopes", "riskTier", "environments", "issuers", "connect", "framework", "language", "cardUrl", "useCase", "useCaseName", "autonomy", "gates"],
   },
   application: {
@@ -308,7 +301,7 @@ function screeningOf(d: Draft, presets: Preset[]): Record<string, "flag" | "bloc
  *     first, the door stores the list in the order sent, and `model` already names the default, so resending the same
  *     models in another order would change the digest for nothing;
  *   - an agent's limits are sent only when one of them changed (V3-02): the door stores the object sent, so a stored key
- *     the wizard has no control for (a per-run cap without its action, say) would otherwise be rewritten;
+ *     the wizard has no control for would otherwise be dropped;
  *   - an application's autonomy is sent when it differs (it is edited with its waiting use case, and the two stay equal).
  */
 export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = [], base?: Draft): Record<string, unknown> {
@@ -342,7 +335,7 @@ export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = []
 /** Whether two lists hold the same entries, in any order. */
 const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 /** The draft fields an agent's `limits` is made of. */
-const AGENT_LIMIT_FIELDS = ["rpm", "tokensPerDay", "costPerDay", "runSteps", "runSeconds", "runCost", "runAction"] as const satisfies readonly (keyof Draft)[];
+const AGENT_LIMIT_FIELDS = ["rpm", "tokensPerDay", "costPerDay"] as const satisfies readonly (keyof Draft)[];
 
 /** The record read for editing: the draft (with its waiting use case's fields), the agent's stored softening, and what the edit may change. */
 export interface ReadForEdit {

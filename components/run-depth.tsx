@@ -72,7 +72,7 @@ export function RunDepth({ workload }: { workload: string }) {
   );
 }
 
-function DepthDialog({ d, onClose, onDone }: { d: Depth; onClose: () => void; onDone: () => void }) {
+export function DepthDialog({ d, onClose, onDone }: { d: Depth; onClose: () => void; onDone: () => void }) {
   const [most, setMost] = useState(String(d.most));
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
