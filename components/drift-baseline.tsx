@@ -25,9 +25,9 @@ interface Against {
 }
 
 const WINDOWS = [
-  { key: "24", label: "The last 24 hours", title: "The last 24 hours" },
-  { key: "168", label: "The last 7 days", title: "The last 7 days" },
-  { key: "720", label: "The last 30 days", title: "The last 30 days" },
+  { key: "24", title: "The last 24 hours" },
+  { key: "168", title: "The last 7 days" },
+  { key: "720", title: "The last 30 days" },
 ];
 
 const LABEL: Record<string, string> = { outcome_mix: "How calls ended", latency_ms: "Time per call", cost_per_call: "Cost per call" };
@@ -49,7 +49,7 @@ export function DriftBaseline({ onClose, onApproved, initial = "" }: { onClose: 
     let live = true;
     void readRegister().then((r) => {
       if (!live) return;
-      if (r.state === "ok") setWorkloads(r.data.map((w) => ({ key: w.id, label: w.name || w.id, title: w.name || w.id })));
+      if (r.state === "ok") setWorkloads(r.data.map((w) => ({ key: w.id, title: w.name || w.id })));
       else setFailed("The apps and agents could not be read.");
     });
     return () => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readsAsText } from "@/components/deliverables";
 import { AgainstView, windowOf } from "@/components/drift-baseline";
+import { versionChoices } from "@/lib/knowledge";
 import { ModelMark, modelCallOf } from "@/components/run-model";
 import { starterKind } from "@/components/run-authority";
 import { FAMILY_LABEL } from "@/lib/api/security-ui";
@@ -62,5 +63,15 @@ describe("an approved baseline", () => {
       ] }} />,
     );
     for (const s of ["An admin", "How calls ended", "Drifted", "Not enough calls"]) expect(html).toContain(s);
+  });
+});
+
+describe("uploading a changed file", () => {
+  it("can be the next version of a document that was uploaded, never of one that is fetched or taken out", () => {
+    const of = (id: string, kind: string, enabled = true) => ({ id, kind, name: id.toUpperCase(), enabled, version: 1 });
+    expect(versionChoices([of("a", "upload"), of("b", "address"), of("c", "upload", false)])).toEqual([
+      { key: "new", title: "A new document" },
+      { key: "a", title: "New version of A", sub: "Now at version 1" },
+    ]);
   });
 });

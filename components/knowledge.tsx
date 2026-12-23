@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { getJson, isAbort, sendJson } from "@/lib/api/http";
 import { Button, Meter, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
+import { PickOne } from "./pick/pick";
 import { Field, Input } from "./forms";
 import { GroupHeader } from "./page-tabs";
 import { CURRENT_USER } from "@/lib/user";
@@ -36,7 +37,9 @@ import {
   NAMESPACE_RULE,
   NAMESPACE_SLOT,
   SOURCES,
+  NEW_DOCUMENT,
   UPLOAD_FIELDS,
+  versionChoices,
   intervalOptions,
   type Licence,
   type SourceAddBody,
@@ -1863,6 +1866,20 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
   const [error, setError] = useState("");
   const [waits, setWaits] = useState<Door | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  /** The corpus's uploaded sources, for the corpus they were read from; `of` is the one this file is the next version of. */
+  const [read, setRead] = useState<{ into: string; choices: ReturnType<typeof versionChoices>; failed: boolean } | null>(null);
+  const [of, setOf] = useState(NEW_DOCUMENT);
+  useEffect(() => {
+    let live = true;
+    getJson<{ sources?: Parameters<typeof versionChoices>[0] }>(`/api/knowledge?namespace=${encodeURIComponent(into)}`).then(
+      (d) => live && setRead({ into, choices: versionChoices(d.sources ?? []), failed: false }),
+      () => live && setRead({ into, choices: versionChoices([]), failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [into]);
+  const versions = read?.into === into ? read : null;
 
   const pending = there === "pending" || waits !== null;
   const off = pending || busy;
@@ -1884,6 +1901,7 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
     form.append(UPLOAD_FIELDS.file, file);
     form.append(UPLOAD_FIELDS.namespace, into);
     form.append(UPLOAD_FIELDS.title, title.trim());
+    if (of !== NEW_DOCUMENT) form.append(UPLOAD_FIELDS.source, of);
     const a = await ask<{ document?: string; note?: string }>("knowledgeUpload", { form });
     setBusy(false);
     if (a.state === "pending") setWaits(a.door);
@@ -1941,7 +1959,10 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
           <Input value={title} onChange={setTitle} disabled={off} autoComplete="off" />
         </Field>
         <Field label="Corpus" hint="Where it can be searched.">
-          <Pick<string> size="md" value={into} disabled={off} onChange={setInto} options={corpora.map((n) => ({ value: n, label: n }))} />
+          <Pick<string> size="md" value={into} disabled={off} onChange={(n) => (setInto(n), setOf(NEW_DOCUMENT))} options={corpora.map((n) => ({ value: n, label: n }))} />
+        </Field>
+        <Field label="This file is" hint={versions?.failed ? "The corpus's documents could not be read, so it can only be a new one." : "A new version keeps its document's owner and class."}>
+          <PickOne label="This file is" moreTitle="Which document is it a new version of?" options={versions?.choices ?? null} value={of} onChange={setOf} />
         </Field>
         {error && (<p role="alert" className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{error}</p>)}
       </div>
